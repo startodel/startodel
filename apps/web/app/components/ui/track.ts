@@ -13,3 +13,18 @@ export interface TrackSummary {
   forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
   sources: TrackSources;
 }
+
+/** A Public Fork in the list under a Public Track. */
+export interface PublicFork {
+  login: string;
+  slug: string;
+  title: string;
+  language: TrackLanguage;
+  /** When the Fork was created, in words. */
+  updated: string;
+  to: LinkTarget;
+  /** The Owner's name, when the list has it. */
+  name?: string | null;
+  /** The Owner's Public Profile, while it is enabled. */
+  profileTo?: LinkTarget;
+}

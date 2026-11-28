@@ -496,3 +496,21 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   expect(reader).toContain('<slot v-else-if="b.type === \'quiz\'" name="quiz" :block="b">');
   expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
 });
+
+test("the Public Track and its specimen pass data to one screen and fill no slots", () => {
+  for (const file of [
+    "pages/u/[login]/[slug]/index.vue",
+    "components/showcase/screens/PublicTrack.vue",
+  ]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiPublicTrack");
+    expect(view, file).toContain(':viewer="');
+    expect(view, file).not.toMatch(
+      /<template #|<UiForkButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
+    );
+  }
+  const screen = sourceOf("components/ui/PublicTrack.vue");
+  for (const tag of ["UiForkedFrom", "UiForkButton", "UiTrackCard", "UiPagination"])
+    expect(screen).toContain("<" + tag);
+  expect(screen).not.toContain("<slot");
+});
