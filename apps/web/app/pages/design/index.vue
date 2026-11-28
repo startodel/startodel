@@ -207,7 +207,7 @@ const replay = ref(0);
           </p>
         </article>
       </div>
-      <ShowcaseSpecimen :label="$t('showcase.typeScale')" layout="block">
+      <ShowcaseSpecimen id="specimen-type-scale" :label="$t('showcase.typeScale')" layout="block">
         <UiTable
           :caption="$t('showcase.typeScale')"
           :rows="
@@ -240,7 +240,12 @@ const replay = ref(0);
           >
         </UiTable>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Prose" note=".s-prose styles rendered Markdown" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-prose"
+        label="Prose"
+        note=".s-prose styles rendered Markdown"
+        layout="block"
+      >
         <div class="s-prose">
           <h2>Tasks run to completion</h2>
           <p>
@@ -263,7 +268,7 @@ const replay = ref(0);
 
     <ShowcaseSection id="shape" title="Space and shape" :index="6">
       <template #lead>A 4px pitch, tight corners and hard edges.</template>
-      <ShowcaseSpecimen label="Space" note="--s-1 to --s-24" layout="block">
+      <ShowcaseSpecimen id="specimen-space" label="Space" note="--s-1 to --s-24" layout="block">
         <ul class="space">
           <li v-for="n in spaceScale" :key="n">
             <span class="s-mono">--s-{{ n }}</span>
@@ -272,7 +277,7 @@ const replay = ref(0);
           </li>
         </ul>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Radius">
+      <ShowcaseSpecimen id="specimen-radius" label="Radius">
         <div
           v-for="r in ['xs', 'sm', 'md', 'lg']"
           :key="r"
@@ -283,6 +288,7 @@ const replay = ref(0);
         </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-elevation"
         label="Elevation"
         note="Light surfaces print a hard edge. Dark surfaces rely on their outline."
       >
@@ -302,6 +308,7 @@ const replay = ref(0);
         </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-board-grid"
         label="Board grid"
         note=".s-grid, behind the Track board and empty states only"
         surface="grid"
@@ -315,7 +322,7 @@ const replay = ref(0);
         >Short and mechanical. Durations collapse to zero when the system asks for reduced
         motion.</template
       >
-      <ShowcaseSpecimen label="Durations" layout="stack">
+      <ShowcaseSpecimen id="specimen-durations" label="Durations" layout="stack">
         <div><UiButton size="sm" icon="play" @click="replay++">Replay</UiButton></div>
         <ul :key="replay" class="motion">
           <li
@@ -334,7 +341,11 @@ const replay = ref(0);
           </li>
         </ul>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Pending" note="Three pads light in turn while the system waits">
+      <ShowcaseSpecimen
+        id="specimen-pending"
+        label="Pending"
+        note="Three pads light in turn while the system waits"
+      >
         <UiPending label="Loading" /><span class="s-muted">Waiting for your agent</span>
       </ShowcaseSpecimen>
     </ShowcaseSection>

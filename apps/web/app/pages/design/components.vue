@@ -178,13 +178,13 @@ const prompt =
       <template #lead
         >One primary action per view. It is the only filled copper on the screen.</template
       >
-      <ShowcaseSpecimen label="Button · variants">
+      <ShowcaseSpecimen id="specimen-button-variants" label="Button · variants">
         <UiButton variant="primary">Start grill</UiButton>
         <UiButton>Open track</UiButton>
         <UiButton variant="ghost">Skip</UiButton>
         <UiButton variant="danger">Revoke token</UiButton>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Button · sizes and icons">
+      <ShowcaseSpecimen id="specimen-button-sizes" label="Button · sizes and icons">
         <UiButton size="sm" icon="plus">Small</UiButton>
         <UiButton icon="copy">Medium</UiButton>
         <UiButton size="lg" variant="primary" icon-right="arrow-right">Continue lesson</UiButton>
@@ -192,7 +192,7 @@ const prompt =
         <UiButton variant="ghost" icon="more" label="More" />
         <UiButton size="sm" variant="ghost" icon="x" label="Close" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Button · states">
+      <ShowcaseSpecimen id="specimen-button-states" label="Button · states">
         <UiButton variant="primary" loading>Saving</UiButton>
         <UiButton loading>Checking</UiButton>
         <UiButton variant="primary" disabled>Submit answer</UiButton>
@@ -201,10 +201,10 @@ const prompt =
           >Link button</UiButton
         >
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Button · block" layout="stack">
+      <ShowcaseSpecimen id="specimen-button-block" label="Button · block" layout="stack">
         <UiButton variant="primary" size="lg" icon="github" block>Sign in with GitHub</UiButton>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Kbd" note="Keys that act on the current view">
+      <ShowcaseSpecimen id="specimen-kbd" label="Kbd" note="Keys that act on the current view">
         <span class="s-muted">Choose an option</span><UiKbd>1</UiKbd><UiKbd>2</UiKbd
         ><UiKbd>3</UiKbd>
         <span class="s-muted">Submit</span><UiKbd>Ctrl</UiKbd><UiKbd>Enter</UiKbd>
@@ -217,6 +217,7 @@ const prompt =
         writes at length is set in the reading face.</template
       >
       <ShowcaseSpecimen
+        id="specimen-field-input"
         label="Field and Input"
         note="A Field wires its label, hint and error to the control inside it"
         layout="grid"
@@ -231,7 +232,7 @@ const prompt =
           <UiInput v-model="empty" placeholder="Laptop" />
         </UiField>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Input · states" layout="grid">
+      <ShowcaseSpecimen id="specimen-input-states" label="Input · states" layout="grid">
         <UiField label="Empty" hint="The placeholder is an example, never the label.">
           <UiInput v-model="empty" placeholder="TypeScript, Go, Rust" />
         </UiField>
@@ -251,7 +252,7 @@ const prompt =
           <UiInput model-value="" placeholder="Not available yet" disabled />
         </UiField>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Input · sizes" layout="grid">
+      <ShowcaseSpecimen id="specimen-input-sizes" label="Input · sizes" layout="grid">
         <UiField label="Small">
           <UiInput v-model="text" size="sm" icon="search" />
         </UiField>
@@ -279,6 +280,7 @@ const prompt =
         </UiField>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-input-trailing"
         label="Input · icon and trailing action"
         note="A click on the icon or the padding lands in the field"
         layout="grid"
@@ -302,6 +304,7 @@ const prompt =
         </UiField>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-field-long"
         label="Field · long label and long error"
         note="Text wraps. The control never moves sideways"
         layout="grid"
@@ -324,6 +327,7 @@ const prompt =
         </UiField>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-form-row"
         label="Form row"
         note="Fields with and without notes share a baseline"
         layout="block"
@@ -338,7 +342,12 @@ const prompt =
           <UiButton class="s-form-row__action" variant="primary" icon="plus">Create token</UiButton>
         </form>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Textarea" note="Answers are written in Literata" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-textarea"
+        label="Textarea"
+        note="Answers are written in Literata"
+        layout="grid"
+      >
         <UiField label="Your answer" hint="Explain it as you would to a colleague.">
           <UiTextarea v-model="answer" :rows="4" />
         </UiField>
@@ -355,7 +364,12 @@ const prompt =
           <UiTextarea :model-value="answer" :rows="4" disabled />
         </UiField>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Select" note="Typeahead, arrow keys, Home and End" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-select"
+        label="Select"
+        note="Typeahead, arrow keys, Home and End"
+        layout="grid"
+      >
         <UiField label="Grade" hint="Sets the depth of new Lessons.">
           <UiSelect v-model="grade" :options="grades" />
         </UiField>
@@ -375,7 +389,12 @@ const prompt =
           <UiSelect v-model="grade" size="lg" :options="grades" />
         </UiField>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Combobox" note="Filters as you type" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-combobox"
+        label="Combobox"
+        note="Filters as you type"
+        layout="grid"
+      >
         <UiField label="Main language" hint="Pick one or type to filter.">
           <UiCombobox v-model="language" :options="languages" placeholder="TypeScript" />
         </UiField>
@@ -386,7 +405,7 @@ const prompt =
           <UiCombobox v-model="language" :options="languages" disabled />
         </UiField>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Checkbox, Switch" layout="grid">
+      <ShowcaseSpecimen id="specimen-checkbox-switch" label="Checkbox, Switch" layout="grid">
         <div class="s-stack">
           <UiCheckbox v-model="agreed">I accept the terms for Public Tracks</UiCheckbox>
           <UiCheckbox :model-value="false" invalid>Required and not ticked</UiCheckbox>
@@ -399,12 +418,13 @@ const prompt =
           <UiSwitch :model-value="true" disabled>Disabled, on</UiSwitch>
         </div>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Radio group" layout="grid">
+      <ShowcaseSpecimen id="specimen-radio-group" label="Radio group" layout="grid">
         <UiRadioGroup v-model="grade" label="Grade" :options="grades" />
         <UiRadioGroup v-model="grade" label="Grade" variant="cards" :options="gradeCards" />
         <UiRadioGroup v-model="grade" label="Grade" :options="grades" disabled />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-form-errors"
         label="Form error summary"
         note="Shown above a form after a failed submit. Each line jumps to its field"
         layout="stack"
@@ -428,7 +448,7 @@ const prompt =
           </UiField>
         </div>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Choice chips · one" layout="stack">
+      <ShowcaseSpecimen id="specimen-choice-chips-one" label="Choice chips · one" layout="stack">
         <UiChoiceChips
           v-model="goal"
           legend="Goal"
@@ -440,7 +460,7 @@ const prompt =
           ]"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Choice chips · many" layout="stack">
+      <ShowcaseSpecimen id="specimen-choice-chips-many" label="Choice chips · many" layout="stack">
         <UiChoiceChips
           v-model="stack"
           legend="Stack"
@@ -485,7 +505,7 @@ const prompt =
       >
         <UiQuestionnaire @submit="notify({ title: 'Answers saved', tone: 'success' })" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Chip">
+      <ShowcaseSpecimen id="specimen-chip" label="Chip">
         <UiChip
           v-for="chip in chips"
           :key="chip"
@@ -508,14 +528,18 @@ const prompt =
 
     <ShowcaseSection id="status" title="Status" :index="3">
       <template #lead>Every state has a shape and a word. Colour only repeats them.</template>
-      <ShowcaseSpecimen label="Mastery · sizes" note="Signal strength, 0 to 4">
+      <ShowcaseSpecimen
+        id="specimen-mastery"
+        label="Mastery · sizes"
+        note="Signal strength, 0 to 4"
+      >
         <UiMastery v-for="n in 5" :key="n" :level="n - 1" size="sm" show="bars" />
         <span class="gap" />
         <UiMastery v-for="n in 5" :key="n" :level="n - 1" />
         <span class="gap" />
         <UiMastery :level="3" size="lg" show="full" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Verdict">
+      <ShowcaseSpecimen id="specimen-verdict" label="Verdict">
         <UiVerdict verdict="strong" /><UiVerdict verdict="partial" /><UiVerdict verdict="weak" />
         <UiVerdict verdict="pending" /><UiVerdict verdict="none" />
         <span class="gap" />
@@ -527,7 +551,7 @@ const prompt =
         <span class="gap" />
         <UiVerdict verdict="strong" size="lg" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Badge · tones">
+      <ShowcaseSpecimen id="specimen-badge-tones" label="Badge · tones">
         <UiBadge>draft</UiBadge>
         <UiBadge tone="copper" pad>ready</UiBadge>
         <UiBadge tone="verdigris" icon="check">passed</UiBadge>
@@ -535,7 +559,7 @@ const prompt =
         <UiBadge tone="oxide" icon="alert">revoked</UiBadge>
         <UiBadge tone="steel" icon="globe">public</UiBadge>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Badge · variants">
+      <ShowcaseSpecimen id="specimen-badge-variants" label="Badge · variants">
         <UiBadge variant="outline">theory</UiBadge>
         <UiBadge variant="outline" tone="copper">exercise</UiBadge>
         <UiBadge variant="outline" tone="oxide" icon="lock">blocked</UiBadge>
@@ -543,14 +567,19 @@ const prompt =
         <UiBadge variant="solid" tone="copper">new</UiBadge>
         <UiBadge variant="solid" tone="verdigris">complete</UiBadge>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Progress" layout="stack">
+      <ShowcaseSpecimen id="specimen-progress" label="Progress" layout="stack">
         <UiProgress :value="58" label="Track progress" show-value />
         <UiProgress :value="7" :max="15" label="Questions answered" segmented show-value />
         <UiProgress :value="12" :max="12" label="Topics complete" tone="verdigris" show-value />
         <UiProgress :value="35" label="Lesson read" size="sm" tone="neutral" />
         <UiProgress :value="0" label="Not started" show-value />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Stat" note="Readouts sit in a description list" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-stat"
+        label="Stat"
+        note="Readouts sit in a description list"
+        layout="block"
+      >
         <dl class="stats">
           <UiStat label="Topics complete" :value="7" unit="/ 12" live />
           <UiStat label="Due today" :value="4">2 overdue</UiStat>
@@ -558,7 +587,7 @@ const prompt =
           <UiStat label="Strong answers" :value="68" unit="%" />
         </dl>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Pending, Skeleton, Avatar">
+      <ShowcaseSpecimen id="specimen-pending-skeleton-avatar" label="Pending, Skeleton, Avatar">
         <UiPending label="Waiting" />
         <div class="skeleton"><UiSkeleton :lines="3" /></div>
         <UiAvatar name="Alice Petrova" /><UiAvatar name="hmbanan666" :size="36" />
@@ -570,7 +599,7 @@ const prompt =
         >Cards are plates on the board. A live card carries a copper edge and marks the one thing to
         do next.</template
       >
-      <ShowcaseSpecimen label="Card · variants" layout="grid">
+      <ShowcaseSpecimen id="specimen-card-variants" label="Card · variants" layout="grid">
         <UiCard
           ><strong>Default</strong>
           <p class="s-muted">A plate on the board.</p></UiCard
@@ -596,7 +625,11 @@ const prompt =
           <p class="s-muted">The whole plate is the target.</p></UiCard
         >
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Card · header and footer" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-card-header-footer"
+        label="Card · header and footer"
+        layout="grid"
+      >
         <UiCard padding="md">
           <template #header
             ><span class="s-label">{{ indexTag("lesson", 2) }} · Lesson</span
@@ -618,13 +651,22 @@ const prompt =
           <p class="pad s-muted">For lists, tables and media.</p>
         </UiCard>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Section heading" note="A trace that ends in a pad" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-section-heading"
+        label="Section heading"
+        note="A trace that ends in a pad"
+        layout="stack"
+      >
         <UiSectionHeading title="Lessons" :count="4" />
         <UiSectionHeading title="Prerequisites" :level="3"
           ><UiButton size="sm" variant="ghost" icon="plus">Add</UiButton></UiSectionHeading
         >
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Page header · system voice" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-page-header-system"
+        label="Page header · system voice"
+        layout="block"
+      >
         <UiPageHeader
           title="Reviews"
           kicker="4 due today"
@@ -648,6 +690,7 @@ const prompt =
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-page-header-content"
         label="Page header · content voice"
         note="Titles written for the learner use the reading face"
         layout="block"
@@ -663,7 +706,7 @@ const prompt =
           <template #actions><UiButton icon="track">Open track</UiButton></template>
         </UiPageHeader>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Empty state" layout="grid" flush>
+      <ShowcaseSpecimen id="specimen-empty-state" label="Empty state" layout="grid" flush>
         <UiEmptyState title="No tracks yet" icon="track">
           Connect your agent and ask it to build a Track for your goal.
           <template #actions
@@ -681,7 +724,7 @@ const prompt =
         >Notices stay in the page. Toasts confirm an action and leave. A dialog interrupts only for
         a decision that cannot be undone.</template
       >
-      <ShowcaseSpecimen label="Notice" layout="stack">
+      <ShowcaseSpecimen id="specimen-notice" label="Notice" layout="stack">
         <UiNotice title="Waiting for your agent"
           >Paste the prompt into your agent. This page updates when the verdicts arrive.</UiNotice
         >
@@ -699,13 +742,13 @@ const prompt =
           >Check your connection, then submit again.</UiNotice
         >
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Toast · tones" layout="stack">
+      <ShowcaseSpecimen id="specimen-toast-tones" label="Toast · tones" layout="stack">
         <UiToast title="Copied to clipboard" :dismissible="false" />
         <UiToast tone="success" title="Token created" text="Copy it now. It is shown once." />
         <UiToast tone="warning" title="Session expires in 5 minutes" />
         <UiToast tone="danger" title="Could not revoke the token" text="Try again." />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Toast · live">
+      <ShowcaseSpecimen id="specimen-toast-live" label="Toast · live">
         <UiButton
           @click="
             notify({
@@ -730,6 +773,7 @@ const prompt =
         >
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-modal"
         label="Modal"
         note="Focus is trapped, Escape closes it and focus returns to the trigger"
         layout="stack"
@@ -751,7 +795,7 @@ const prompt =
           >
         </UiModal>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Tooltip" note="On hover and on keyboard focus">
+      <ShowcaseSpecimen id="specimen-tooltip" label="Tooltip" note="On hover and on keyboard focus">
         <UiTooltip text="Copy the prompt"><UiButton icon="copy" label="Copy" /></UiTooltip>
         <UiTooltip text="Submit the answer" kbd="Ctrl Enter" side="right"
           ><UiButton variant="primary">Submit</UiButton></UiTooltip
@@ -760,7 +804,11 @@ const prompt =
           ><button type="button" class="plain"><UiMastery :level="2" /></button
         ></UiTooltip>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Popover" note="Detail that would crowd the page">
+      <ShowcaseSpecimen
+        id="specimen-popover"
+        label="Popover"
+        note="Detail that would crowd the page"
+      >
         <UiPopover title="Your agent starts a Grill" align="start">
           <template #trigger><UiButton icon="plus">New Grill</UiButton></template>
           <div class="s-stack" style="--s-gap: var(--s-3)">
@@ -773,7 +821,7 @@ const prompt =
           </div>
         </UiPopover>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Collapsible" layout="stack">
+      <ShowcaseSpecimen id="specimen-collapsible" label="Collapsible" layout="stack">
         <UiCollapsible v-model:open="hintOpen" title="Hint 1" icon="info">
           <p>Measure the gap between the tick you asked for and the tick you got.</p>
         </UiCollapsible>
@@ -786,6 +834,7 @@ const prompt =
         </UiCollapsible>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-skeleton-list"
         label="Skeleton list"
         note="Match the shape of what will arrive"
         layout="grid"
@@ -797,7 +846,12 @@ const prompt =
     </ShowcaseSection>
 
     <ShowcaseSection id="navigation" title="Navigation" :index="6">
-      <ShowcaseSpecimen label="Tabs" note="Arrow keys move between tabs" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-tabs"
+        label="Tabs"
+        note="Arrow keys move between tabs"
+        layout="stack"
+      >
         <UiTabs
           v-model="tab"
           label="Topic sections"
@@ -817,7 +871,11 @@ const prompt =
           >
         </UiTabs>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Segmented" note="A view switch with no panels">
+      <ShowcaseSpecimen
+        id="specimen-segmented"
+        label="Segmented"
+        note="A view switch with no panels"
+      >
         <UiSegmented
           v-model="segment"
           label="Track view"
@@ -829,7 +887,11 @@ const prompt =
         <UiThemeToggle />
         <UiLanguageSwitcher variant="inline" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Menu" note="Opens on click, Enter or the down arrow">
+      <ShowcaseSpecimen
+        id="specimen-menu"
+        label="Menu"
+        note="Opens on click, Enter or the down arrow"
+      >
         <UiMenu
           label="Track"
           align="start"
@@ -845,10 +907,14 @@ const prompt =
         </UiMenu>
         <UiLanguageSwitcher />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Pagination" layout="stack">
+      <ShowcaseSpecimen id="specimen-pagination" label="Pagination" layout="stack">
         <UiPagination v-model:page="page" :total="240" :per-page="20" label="Forks" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Breadcrumbs" note="A path, in the system voice">
+      <ShowcaseSpecimen
+        id="specimen-breadcrumbs"
+        label="Breadcrumbs"
+        note="A path, in the system voice"
+      >
         <UiBreadcrumbs
           :items="[
             { label: 'Tracks', to: { hash: '#navigation' } },
@@ -861,6 +927,7 @@ const prompt =
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-stepper"
         label="Stepper"
         note="Completed steps can be revisited. Steps ahead cannot be pressed"
         layout="stack"
@@ -901,7 +968,12 @@ const prompt =
           :next="{ hash: '#navigation' }"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Site header · signed out and signed in" layout="block" flush>
+      <ShowcaseSpecimen
+        id="specimen-site-header"
+        label="Site header · signed out and signed in"
+        layout="block"
+        flush
+      >
         <UiSiteHeader
           :home="{ hash: '#navigation' }"
           sign-in="#navigation"
@@ -920,7 +992,7 @@ const prompt =
           :links="[{ label: 'Public Tracks', to: { hash: '#navigation' } }]"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Footer" layout="block" flush>
+      <ShowcaseSpecimen id="specimen-footer" label="Footer" layout="block" flush>
         <UiFooter
           :links="[
             { label: 'Terms of Use', to: { hash: '#navigation' } },
@@ -932,7 +1004,13 @@ const prompt =
     </ShowcaseSection>
 
     <ShowcaseSection id="data" title="Data" :index="7">
-      <ShowcaseSpecimen label="Table" note="Click a header to sort" layout="block" flush>
+      <ShowcaseSpecimen
+        id="specimen-table"
+        label="Table"
+        note="Click a header to sort"
+        layout="block"
+        flush
+      >
         <UiTable
           v-model:sort="sort"
           :columns="columns"
@@ -950,12 +1028,17 @@ const prompt =
           </template>
         </UiTable>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Table · dense and empty" layout="block" flush>
+      <ShowcaseSpecimen
+        id="specimen-table-empty"
+        label="Table · dense and empty"
+        layout="block"
+        flush
+      >
         <UiTable :columns="columns" :rows="[]" :row-key="(r) => r.id" caption="No topics" dense>
           <template #empty>No Topics match this filter.</template>
         </UiTable>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Timeline" layout="block">
+      <ShowcaseSpecimen id="specimen-timeline" label="Timeline" layout="block">
         <ol class="timeline">
           <UiTimelineItem
             kind="Grill"
@@ -1007,17 +1090,21 @@ const prompt =
         >Code is highlighted with the same metals as the interface. Tokens are rendered as text,
         never as markup.</template
       >
-      <ShowcaseSpecimen label="Code block" layout="block">
+      <ShowcaseSpecimen id="specimen-code-block" label="Code block" layout="block">
         <UiCodeBlock :code="sampleCode" language="ts" title="event-loop.ts" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Code block · no title, no line numbers" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-code-block-plain"
+        label="Code block · no title, no line numbers"
+        layout="block"
+      >
         <UiCodeBlock
           code="pnpm install&#10;pnpm db:migrate&#10;pnpm dev"
           language="bash"
           :line-numbers="false"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Copy field" layout="stack">
+      <ShowcaseSpecimen id="specimen-copy-field" label="Copy field" layout="stack">
         <UiCopyField label="MCP server URL" value="https://startodel.ru/mcp" />
         <UiCopyField
           label="MCP Token"
@@ -1035,7 +1122,7 @@ const prompt =
         places, then the learner’s Tracks with their progress. It collapses to icons to give the
         Track board more room.</template
       >
-      <ShowcaseSpecimen label="Wide · rail open" layout="block" flush>
+      <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
         <div class="frame">
           <UiAppShell
             :items="sampleNav"
@@ -1052,7 +1139,13 @@ const prompt =
           </UiAppShell>
         </div>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Wide · rail collapsed" note="Dark theme scope" layout="block" flush>
+      <ShowcaseSpecimen
+        id="specimen-shell-collapsed"
+        label="Wide · rail collapsed"
+        note="Dark theme scope"
+        layout="block"
+        flush
+      >
         <div class="frame" data-theme="dark">
           <UiAppShell
             v-model:collapsed="collapsed"
@@ -1068,7 +1161,12 @@ const prompt =
           </UiAppShell>
         </div>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Narrow · tab bar" note="390px container" surface="grid">
+      <ShowcaseSpecimen
+        id="specimen-shell-narrow"
+        label="Narrow · tab bar"
+        note="390px container"
+        surface="grid"
+      >
         <div class="frame frame--phone">
           <UiAppShell
             :items="sampleNav"
@@ -1107,7 +1205,11 @@ const prompt =
         part carries. A Topic is complete at Mastery 2, and blocked while a prerequisite is below
         it.</template
       >
-      <ShowcaseSpecimen label="Topic part · states" note="Shape and word first, colour second">
+      <ShowcaseSpecimen
+        id="specimen-topic-part"
+        label="Topic part · states"
+        note="Shape and word first, colour second"
+      >
         <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
         <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
         <div class="part"><UiTopicPart :topic="readyTopic" state="ready" readonly /></div>
@@ -1116,6 +1218,7 @@ const prompt =
         <div class="part"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-track-board"
         label="Track board"
         note="Pan, zoom, select. The minimap appears once part of the board is out of view. A narrow container gets the list"
         layout="block"
@@ -1129,6 +1232,7 @@ const prompt =
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-track-map"
         label="Track map"
         note="A still board rendered on the server, here in outline for a Public Track"
         layout="block"
@@ -1143,7 +1247,7 @@ const prompt =
           outline
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Track list and legend" layout="stack">
+      <ShowcaseSpecimen id="specimen-track-list" label="Track list and legend" layout="stack">
         <UiTrackList
           v-model:selected="selectedTopic"
           :topics="boardTopics"
@@ -1152,7 +1256,7 @@ const prompt =
         />
         <UiTrackLegend :topics="sampleTopics" :edges="sampleEdges" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Topic card" layout="grid">
+      <ShowcaseSpecimen id="specimen-topic-card" label="Topic card" layout="grid">
         <UiTopicCard
           title="Timers and scheduling"
           :tag="indexTag('topic', 4)"
@@ -1180,7 +1284,7 @@ const prompt =
           :after="[indexTag('topic', 9), indexTag('topic', 11)]"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Topic details" layout="stack">
+      <ShowcaseSpecimen id="specimen-topic-details" label="Topic details" layout="stack">
         <UiTopicDetails
           :details="{
             topic: {
@@ -1195,7 +1299,12 @@ const prompt =
           }"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Track strip" note="One cell per Topic" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-track-strip"
+        label="Track strip"
+        note="One cell per Topic"
+        layout="stack"
+      >
         <UiTrackStrip
           v-for="t in sampleTracks"
           :key="t.id"
@@ -1214,6 +1323,7 @@ const prompt =
         loads nothing until it is played.</template
       >
       <ShowcaseSpecimen
+        id="specimen-lesson-block"
         label="Lesson block · theory and callout"
         layout="stack"
         class="lesson-blocks"
@@ -1225,7 +1335,7 @@ const prompt =
           <UiProse :markdown="calloutMarkdown" size="sm" />
         </UiLessonBlock>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Callout · kinds" layout="stack">
+      <ShowcaseSpecimen id="specimen-callout" label="Callout · kinds" layout="stack">
         <UiCallout kind="tip"
           ><p>Measure before you tune. The loop is rarely the bottleneck.</p></UiCallout
         >
@@ -1236,18 +1346,24 @@ const prompt =
           ><p>Alert on event loop lag at the 99th percentile, not on the mean.</p></UiCallout
         >
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Link and video" layout="grid">
+      <ShowcaseSpecimen id="specimen-link-video" label="Link and video" layout="grid">
         <UiResourceLink v-bind="linkBlock" />
         <UiVideoEmbed v-bind="videoBlock" />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-quiz-answering"
         label="Quiz · answering"
         note="The correct option arrives with the result, never with the questions"
         layout="block"
       >
         <UiQuiz v-model="quizOpen" name="specimen-open" :questions="quizQuestions" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Quiz · judged" note="One right, one wrong" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-quiz-judged"
+        label="Quiz · judged"
+        note="One right, one wrong"
+        layout="block"
+      >
         <UiQuiz
           v-model="quizDone"
           name="specimen-done"
@@ -1256,6 +1372,7 @@ const prompt =
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-exercise"
         label="Exercise"
         note="Hints open one at a time. The solution is fetched on request"
         layout="block"
@@ -1269,10 +1386,11 @@ const prompt =
           @reveal="solution = exerciseSolution"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Lesson list" layout="stack">
+      <ShowcaseSpecimen id="specimen-lesson-list" label="Lesson list" layout="stack">
         <UiLessonList :lessons="lessons" />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-agent-prompt"
         label="Agent prompt"
         note="How work passes to the learner's own agent"
         layout="grid"
@@ -1284,7 +1402,12 @@ const prompt =
           tool="create_lesson"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Next up" note="The only live plate on a page" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-next-up"
+        label="Next up"
+        note="The only live plate on a page"
+        layout="stack"
+      >
         <UiNextUp
           kind="Continue Lesson"
           title="When does a timer actually run?"
@@ -1309,20 +1432,33 @@ const prompt =
         >A GrillSession is a row of test pads. The learner answers on the page. An external agent
         judges, so an answer waits for its Verdict.</template
       >
-      <ShowcaseSpecimen label="Grill strip" note="Arrow keys move between pads" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-grill-strip"
+        label="Grill strip"
+        note="Arrow keys move between pads"
+        layout="stack"
+      >
         <UiGrillStrip v-model:current="pad" :questions="pads" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Grill question and answer" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-grill-question"
+        label="Grill question and answer"
+        layout="block"
+      >
         <UiGrillQuestion
           :number="11"
           :total="15"
           :prompt="grillPrompt"
           :topic="{ tag: indexTag('topic', 6), title: 'Streams and backpressure' }"
         >
-          <UiGrillAnswer id="specimen-answer" v-model="draft" @submit="draft = ''" />
+          <UiGrillAnswer id="sample-answer" v-model="draft" @submit="draft = ''" />
         </UiGrillQuestion>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Judgment · awaiting, strong, weak" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-grill-judgment"
+        label="Judgment · awaiting, strong, weak"
+        layout="stack"
+      >
         <UiGrillJudgment
           answer="Most likely the loop was busy: a long synchronous task or a burst of promise jobs."
           source="ui"
@@ -1351,11 +1487,11 @@ const prompt =
           judged-at="Yesterday, 19:41"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Verdict tally" layout="grid">
+      <ShowcaseSpecimen id="specimen-verdict-tally" label="Verdict tally" layout="grid">
         <UiVerdictTally :strong="9" :partial="4" :weak="2" />
         <UiVerdictTally :strong="6" :partial="2" :weak="1" :pending="3" :unanswered="3" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Review card" layout="stack">
+      <ShowcaseSpecimen id="specimen-review-card" label="Review card" layout="stack">
         <UiReviewCard
           v-for="r in reviewCards"
           :key="r.ordinal"
@@ -1374,7 +1510,11 @@ const prompt =
           </template>
         </UiReviewCard>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Review intervals and the week" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-review-intervals"
+        label="Review intervals and the week"
+        layout="grid"
+      >
         <UiLeitnerRack :counts="boxCounts" :current="1" />
         <UiLeitnerRack :counts="boxCounts" compact />
         <UiWeekStrip :days="week" />
@@ -1382,15 +1522,23 @@ const prompt =
     </ShowcaseSection>
 
     <ShowcaseSection id="public" title="Progress and public" :index="13">
-      <ShowcaseSpecimen label="Mastery histogram" layout="grid">
+      <ShowcaseSpecimen id="specimen-mastery-histogram" label="Mastery histogram" layout="grid">
         <UiMasteryHistogram :counts="sampleMasteryCounts" />
         <UiMasteryHistogram :counts="[0, 0, 0, 0, 0]" label="No Topics yet" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Forked from" note="Plain text once the source is no longer public">
+      <ShowcaseSpecimen
+        id="specimen-forked-from"
+        label="Forked from"
+        note="Plain text once the source is no longer public"
+      >
         <UiForkedFrom login="mkarpov" slug="node-internals" :to="{ hash: '#public' }" />
         <UiForkedFrom login="mkarpov" slug="node-internals" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Fork button" note="A Public Track can be forked once">
+      <ShowcaseSpecimen
+        id="specimen-fork-button"
+        label="Fork button"
+        note="A Public Track can be forked once"
+      >
         <UiForkButton
           :count="14 + (forked ? 1 : 0)"
           :forked="forked ? { hash: '#public' } : undefined"
@@ -1400,7 +1548,7 @@ const prompt =
         <UiForkButton :count="0" busy />
         <UiForkButton :count="3" disabled />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen label="Track card" layout="grid">
+      <ShowcaseSpecimen id="specimen-track-card" label="Track card" layout="grid">
         <UiTrackCard
           title="Node.js runtime internals"
           :to="{ hash: '#public' }"

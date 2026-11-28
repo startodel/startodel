@@ -1,6 +1,8 @@
 <script setup lang="ts">
 withDefaults(
   defineProps<{
+    /** A stable anchor, `specimen-<slug>`. Screenshots and links address a specimen by it. */
+    id: string;
     label: string;
     note?: string;
     layout?: "row" | "stack" | "grid" | "block";
@@ -11,7 +13,7 @@ withDefaults(
 );
 </script>
 <template>
-  <figure class="specimen">
+  <figure :id="id" class="specimen">
     <figcaption class="specimen__caption">
       <span class="specimen__label">{{ label }}</span>
       <span v-if="note" class="specimen__note">{{ note }}</span>
@@ -31,6 +33,7 @@ withDefaults(
 <style scoped>
 .specimen {
   min-width: 0;
+  scroll-margin-top: 4.5rem;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   overflow: hidden;
