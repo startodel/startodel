@@ -1,0 +1,94 @@
+<script setup lang="ts">
+import type { PublicBlock } from "@startodel/core";
+import type { LinkTarget } from "./nav";
+/** A Lesson laid out for reading: the trail, the heading, every Block and the contents list.
+ * A Quiz or an Exercise goes through the `quiz` or `exercise` slot, so the caller decides what
+ * it may show. Without the slot it is read-only.
+ */
+const props = defineProps<{
+  lessonId: string;
+  title: string;
+  /** The Track, the Topic and the Lesson, as the trail above the heading. */
+  crumbs?: { label: string; to?: LinkTarget }[];
+  tag: string;
+  topicTag?: string;
+  topicTitle: string;
+  blocks: PublicBlock[];
+  /** Whether the practice in a Block is done, for the contents list. */
+  done?: (blockId: string) => boolean | undefined;
+  /** The Lesson is the whole page of the site layout and keeps the page width and padding. */
+  page?: boolean;
+}>();
+const { t } = useI18n();
+const anchor = (blockId: string) => "lesson-block-" + blockId;
+const outline = computed(() =>
+  props.blocks.map((b) => ({
+    id: anchor(b.id),
+    title: blockOutlineTitle(b, t),
+    done: props.done?.(b.id),
+  })),
+);
+</script>
+<template>
+  <article class="lesson" :class="{ 's-page': page }">
+    <UiBreadcrumbs v-if="crumbs" :items="crumbs" />
+    <UiLessonHeader
+      :title="title"
+      :tag="tag"
+      :topic-tag="topicTag"
+      :topic-title="topicTitle"
+      :minutes="lessonMinutes(blocks)"
+      :block-count="blocks.length"
+    >
+      <slot name="meta" />
+    </UiLessonHeader>
+    <UiLessonLayout v-if="blocks.length || $slots.end">
+      <UiEmptyState v-if="!blocks.length" :title="$t('lesson.empty')" icon="lesson" />
+      <UiLessonBlock
+        v-for="(b, i) in blocks"
+        :key="b.id"
+        :index="i + 1"
+        :block="b"
+        :anchor="anchor(b.id)"
+      >
+        <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" />
+        <template v-else-if="b.type === 'code'">
+          <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
+          <UiProse v-if="b.explanation" :markdown="b.explanation" size="sm" />
+        </template>
+        <UiProse v-else-if="b.type === 'callout'" :markdown="b.markdown" size="sm" />
+        <template v-else-if="b.type === 'link' || b.type === 'video'">
+          <UiResourceLink v-if="b.type === 'link'" :title="b.title" :url="b.url" />
+          <UiVideoEmbed v-else :title="b.title" :url="b.url" />
+          <UiProse v-if="b.note" :markdown="b.note" size="sm" />
+        </template>
+        <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
+          <UiQuiz :name="b.id" :questions="b.questions" read-only />
+        </slot>
+        <slot v-else-if="b.type === 'exercise'" name="exercise" :block="b">
+          <UiExercise
+            :lesson-id="lessonId"
+            :block-id="b.id"
+            :prompt="b.prompt"
+            :starter-code="b.starterCode"
+            :language="b.language"
+            :hints="b.hints"
+            read-only
+          />
+        </slot>
+      </UiLessonBlock>
+      <template v-if="blocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
+      <template v-if="$slots.end" #end><slot name="end" /></template>
+    </UiLessonLayout>
+    <UiEmptyState v-else :title="$t('lesson.empty')" icon="lesson" />
+  </article>
+</template>
+<style scoped>
+.lesson {
+  display: grid;
+  gap: var(--s-10);
+}
+.lesson.s-page {
+  padding-block: var(--s-10) var(--s-16);
+}
+</style>

@@ -473,3 +473,26 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   expect(dialog).toContain("<UiModal");
   expect(dialog).toContain('keypath="visibility.agree"');
 });
+
+test("both Lesson pages and the specimen render one reader with the same Blocks", () => {
+  const specimen = sourceOf("components/showcase/screens/Lesson.vue");
+  const own = sourceOf("pages/lessons/[id].vue");
+  const shared = sourceOf("pages/u/[login]/[slug]/lessons/[lessonId].vue");
+  for (const view of [own, shared, specimen]) {
+    expect(view).toContain("<UiLessonReader");
+    expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
+  }
+  for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
+  expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
+  const reader = sourceOf("components/ui/LessonReader.vue");
+  // Without the slots a Quiz and an Exercise are read-only, so a caller cannot expose answers
+  // by leaving a slot out.
+  const quiz = reader.match(/<UiQuiz\b[^>]+>/)?.[0];
+  expect(quiz).toContain("read-only");
+  expect(quiz).not.toMatch(/:result=|v-bind=/);
+  const exercise = reader.match(/<UiExercise\b[^>]+>/)?.[0];
+  expect(exercise).toContain("read-only");
+  expect(exercise).not.toMatch(/:solution=|v-bind=/);
+  expect(reader).toContain('<slot v-else-if="b.type === \'quiz\'" name="quiz" :block="b">');
+  expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
+});

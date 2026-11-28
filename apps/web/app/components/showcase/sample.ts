@@ -379,6 +379,13 @@ In production, prefer \`perf_hooks.monitorEventLoopDelay()\`. It samples in nati
   ] satisfies SampleBlock[] as SampleBlock[],
 };
 
+// Lesson
+/** The Lessons before and after the sample Lesson, by their short titles. */
+export const sampleLessonNeighbours = {
+  previous: "The timers phase",
+  next: "setImmediate and nextTick",
+};
+
 export interface SampleQuestion {
   topic: string;
   prompt: string;
