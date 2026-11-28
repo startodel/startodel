@@ -6,7 +6,9 @@ alwaysApply: false
 
 All product pages in `apps/web/app/pages/` (excluding the `design/` showcase) must select the `app`, `site` or `focus` layout. Each wraps its page in `UiRoot`. Build the interface using only `Ui*` components from `apps/web/app/components/ui/` and `--s-*` tokens from `apps/web/app/assets/design/tokens.css`.
 
-- Match the corresponding showcase screen’s composition, including its responsive layout, typography, borders and spacing. Use `--s-*` tokens in scoped page styles or shared components. Do not declare raw hex, RGB or HSL colours or font families in pages.
+- Render the same shared `Ui*` components as the corresponding showcase screen, so the two cannot drift. Pages and mock screens carry no styles of their own: neither has a `<style>` block. Put the composition of a screen, including its responsive layout, typography, borders and spacing, in a shared component that uses `--s-*` tokens. The page passes Owner data to it and the mock screen passes sample data. See `docs/adr/0020-shared-screen-components.md`.
+- Keep requests, error handling, redirects, head tags and the Quiz and Exercise bindings of ADR 0014 in the page file.
+- Do not declare raw hex, RGB or HSL colours or font families in pages.
 - Use `UiInput`, `UiSelect`, `UiTextarea`, `UiButton` and the other design components. Bare `<input>`, `<select>`, `<textarea>` and `<button>` controls are forbidden in product pages.
 - Put new reusable UI components in `apps/web/app/components/ui/` and give each a specimen in `/design/components` or a showcase screen. Follow the specificity tiers in `docs/adr/0017-design-system.md` so the development and production cascades agree.
 - Put all UI copy in both `ru.json` and `en.json`, using the terms in `docs/CONTEXT.md`. Use `NuxtLinkLocale` for internal links.

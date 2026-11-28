@@ -24,3 +24,4 @@
 - [ADR 0017 — Design system](adr/0017-design-system.md) — tokens, themes, fonts, component placement, the behaviour layer and the showcase.
 - [ADR 0018 — Email sign-in](adr/0018-email-sign-in.md) — Email Challenges, account linking, rate limits and transactional mail.
 - [ADR 0019 — MCP OAuth authorization](adr/0019-mcp-oauth-authorization.md) — client registration, consent, rotating credentials and Connections.
+- [ADR 0020 — Shared screen components](adr/0020-shared-screen-components.md) — one set of components for a product page and its mock screen.
