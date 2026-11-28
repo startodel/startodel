@@ -414,3 +414,17 @@ test("the Dashboard and its specimen render the same overview and keep the Next 
   ])
     expect(overview).toContain("<" + tag);
 });
+
+test("the Landing and its specimen render one screen whose copy comes from the catalogs", () => {
+  for (const file of ["pages/index.vue", "components/showcase/screens/Landing.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiLanding");
+    expect(view, file).not.toMatch(/<section|<UiTrackMap|<UiButton|<style/);
+  }
+  const page = sourceOf("pages/index.vue");
+  expect(page).toContain('usePublicHead(t("login.title"), t("login.description"), "/")');
+  expect(page).toContain('@sign-in="rememberLanguage"');
+  const landing = sourceOf("components/ui/Landing.vue");
+  for (const key of ["login.heading", "login.steps", "login.mastery", "login.start"])
+    expect(landing).toContain(`$t("${key}")`);
+});
