@@ -491,14 +491,14 @@ export const sampleReviews = [
   },
 ];
 
-export const sampleUpcoming = [
+const sampleUpcoming = [
   { ordinal: 4, title: "Timers and scheduling", level: 2, box: 1, days: 2, questions: 4 },
   { ordinal: 2, title: "Event loop phases", level: 3, box: 3, days: 3, questions: 5 },
   { ordinal: 16, title: "B-tree indexes", level: 1, box: 2, days: 6, questions: 0 },
 ];
 
 // Dashboard, Reviews
-const sampleDay = (today: string, days: number) =>
+export const sampleDay = (today: string, days: number) =>
   new Date(Date.parse(today) + days * 86400000).toISOString();
 const sampleReviewNotes = [
   { lastResult: "partial", practiceCorrect: 3, practiceTotal: 5, reason: null },
@@ -537,6 +537,66 @@ export function sampleReviewQueue(today: string): ReviewQueue {
     })),
   };
 }
+
+// Reviews
+/** The Practice Quiz of the first due sample Topic. `correct` stands in for the server's scoring. */
+export const samplePracticeQuestions = [
+  {
+    prompt:
+      "How many times does `await` yield to the microtask queue when it awaits a native promise?",
+    options: ["Never", "Once", "Three times", "It depends on the promise"],
+    correct: 1,
+    explanation: "Since V8 7.2 an `await` of a native promise takes one microtask tick.",
+  },
+  {
+    prompt: "An `async` function throws before its first `await`. What does the caller get?",
+    options: [
+      "A synchronous exception",
+      "A rejected promise",
+      "`undefined`",
+      "An unhandled rejection at once",
+    ],
+    correct: 1,
+    explanation:
+      "The function body runs inside the promise machinery, so a throw becomes a rejection.",
+  },
+  {
+    prompt: "Which of these keeps the event loop responsive during a long loop?",
+    options: [
+      "`await null` in every iteration",
+      "`await setImmediate` wrapped in a promise",
+      "`process.nextTick`",
+      "A larger heap",
+    ],
+    correct: 1,
+    explanation:
+      "Only a macrotask boundary lets the loop reach the poll phase. Microtasks and `nextTick` run before it.",
+  },
+  {
+    prompt: "What does `Promise.all` do when one input rejects?",
+    options: [
+      "Waits for the rest, then rejects",
+      "Rejects at once and cancels the rest",
+      "Rejects at once; the rest keep running",
+      "Resolves with partial results",
+    ],
+    correct: 2,
+    explanation:
+      "Promises are not cancellable. The other operations continue and their results are dropped.",
+  },
+  {
+    prompt: "Where does the stack trace of a rejected `async` function begin?",
+    options: [
+      "At the original call site, always",
+      "At the last `await` that resumed",
+      "At `main`",
+      "It has no stack",
+    ],
+    correct: 1,
+    explanation:
+      "After a suspension the synchronous stack is gone. Async stack traces rebuild it from the await chain.",
+  },
+];
 
 /** ReviewItems in each Review Box, 0 to 4. */
 export const sampleBoxes = [

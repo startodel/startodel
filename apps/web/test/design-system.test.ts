@@ -428,3 +428,25 @@ test("the Landing and its specimen render one screen whose copy comes from the c
   for (const key of ["login.heading", "login.steps", "login.mastery", "login.start"])
     expect(landing).toContain(`$t("${key}")`);
 });
+
+test("Reviews, the Practice Quiz and their specimen render the same queue, frame and outcome", () => {
+  const specimen = sourceOf("components/showcase/screens/Reviews.vue");
+  const list = sourceOf("pages/reviews/index.vue");
+  const practice = sourceOf("pages/reviews/[topicId]/practice.vue");
+  for (const view of [list, specimen]) expect(view).toContain("<UiReviewsOverview");
+  for (const view of [practice, specimen]) {
+    expect(view).toContain("<UiPractice");
+    const quiz = view.match(/<UiQuiz\b[^>]+>/)?.[0];
+    expect(quiz).toContain('v-bind="quiz"');
+    expect(quiz).toContain(":submit-label=\"$t('review.submit')\"");
+  }
+  for (const view of [list, practice, specimen])
+    expect(view).not.toMatch(/<UiReviewCard|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/);
+  const frame = sourceOf("components/ui/Practice.vue");
+  expect(frame).toContain("<UiPracticeOutcome");
+  expect(frame).toContain("<slot />");
+  expect(frame).not.toContain("<UiQuiz");
+  const overview = sourceOf("components/ui/ReviewsOverview.vue");
+  for (const tag of ["UiReviewCard", "UiTable", "UiReviewSchedule"])
+    expect(overview).toContain("<" + tag);
+});
