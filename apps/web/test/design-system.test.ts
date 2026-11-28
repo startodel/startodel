@@ -514,3 +514,18 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
     expect(screen).toContain("<" + tag);
   expect(screen).not.toContain("<slot");
 });
+
+test("the legal pages and their specimen render the same framed document", () => {
+  for (const file of [
+    "pages/terms.vue",
+    "pages/rules.vue",
+    "components/showcase/screens/Legal.vue",
+  ]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiLegalDocument");
+    expect(view, file).not.toMatch(/<UiDocument|<UiLanguageSwitcher|class="|<style/);
+  }
+  const frame = sourceOf("components/ui/LegalDocument.vue");
+  expect(frame).toContain("<UiDocument");
+  expect(frame).toContain('<UiLanguageSwitcher variant="inline" />');
+});
