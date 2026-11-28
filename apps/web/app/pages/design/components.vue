@@ -2,6 +2,7 @@
 import type { TableColumn } from "../../components/ui/Table.vue";
 import type { QuizResult } from "../../components/ui/Quiz.vue";
 import { topicStates } from "../../components/ui/board";
+import type { ProgressTopic } from "../../utils/progress-data";
 import { specimenProfile } from "../../components/showcase/public-profile";
 import { specimenEmailActions } from "../../components/showcase/signin";
 import {
@@ -146,19 +147,34 @@ const segment = ref<"board" | "list">("board");
 const page = ref(3);
 const modal = ref(false);
 const collapsed = ref(true);
+const displayDate = useDisplayDate("short");
 const progressTopics = sampleProgressTopics(sampleTopics);
+const topicCount = progressTopics.length;
 const progress = sampleProgress(progressTopics);
 const { title: trackTitle, sources: trackSources } = sampleTrack;
 const userName = sampleUser.name ?? sampleUser.login;
-const sort = ref<{ key: string; dir: "asc" | "desc" } | undefined>({ key: "level", dir: "desc" });
-type Topic = (typeof sampleTopics)[number];
-const tableRows = sampleTopics.slice(0, 6);
-const columns: TableColumn<Topic>[] = [
-  { key: "tag", label: "Ref", width: "4rem" },
+// The table sorts and pages itself. The page only holds the two models, as UiProgressTopics does.
+const sort = ref<{ key: string; dir: "asc" | "desc" } | undefined>({
+  key: "nextReview",
+  dir: "asc",
+});
+const tablePage = ref(1);
+const tablePerPage = 8;
+watch(sort, () => {
+  tablePage.value = 1;
+});
+const columns: TableColumn<ProgressTopic>[] = [
+  { key: "ordinal", label: "Ref", sortable: true, width: "4rem" },
   { key: "title", label: "Topic", sortable: true },
   { key: "level", label: "Mastery", sortable: true },
-  { key: "lessons", label: "Lessons", align: "right", sortable: true },
-  { key: "due", label: "Next review" },
+  { key: "read", label: "Lessons", align: "right", sortable: true },
+  {
+    key: "nextReview",
+    label: "Next review",
+    align: "right",
+    sortable: true,
+    sortValue: (row) => (row.nextReview ? Date.parse(row.nextReview) : null),
+  },
 ];
 const step = ref("goals");
 const steps = [
@@ -1178,27 +1194,47 @@ const prompt =
     <ShowcaseSection id="data" title="Data" :index="7">
       <ShowcaseSpecimen
         id="specimen-table"
-        label="Table"
-        note="Click a header to sort"
-        layout="block"
-        flush
+        label="Table · sorting and pages"
+        note="A sortable header is a button: Enter or Space sorts, then reverses, then clears. The column in use carries aria-sort. The whole list is sorted before it is cut into pages, and a row without a value stays last in both directions"
+        layout="stack"
       >
         <UiTable
           v-model:sort="sort"
           :columns="columns"
-          :rows="tableRows"
+          :rows="progressTopics"
           :row-key="(r) => r.id"
-          caption="Topics by Mastery"
+          caption="Topics and their next review"
+          sort-locale="en"
+          :page="tablePage"
+          :per-page="tablePerPage"
         >
-          <template #cell-tag="{ row }"><span class="s-label">{{ row.tag }}</span></template>
+          <template #cell-ordinal="{ row }"
+            ><span class="s-label">{{ indexTag("topic", row.ordinal) }}</span></template
+          >
           <template #cell-title="{ row }"><strong>{{ row.title }}</strong></template>
           <template #cell-level="{ row }"><UiMastery :level="row.level" show="full" /></template>
-          <template #cell-due="{ row }">
-            <UiBadge v-if="row.due === 'today'" tone="brass" icon="clock">today</UiBadge>
-            <span v-else-if="row.due">{{ row.due }}</span>
+          <template #cell-read="{ row }"
+            ><span class="s-num">{{ row.read }} / {{ row.lessons }}</span></template
+          >
+          <template #cell-nextReview="{ row }">
+            <time v-if="row.nextReview" :datetime="row.nextReview">{{
+              displayDate(row.nextReview)
+            }}</time>
             <span v-else class="s-muted">not scheduled</span>
           </template>
         </UiTable>
+        <div class="s-cluster">
+          <UiPagination
+            v-model:page="tablePage"
+            :total="topicCount"
+            :per-page="tablePerPage"
+            label="Topics"
+          />
+          <span class="push" />
+          <p class="s-mono s-muted" role="status">
+            {{ sort ? sort.key + " · " + sort.dir : "not sorted" }} · page {{ tablePage }}
+          </p>
+        </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-table-empty"
