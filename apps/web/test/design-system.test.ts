@@ -395,3 +395,22 @@ test("Settings and its specimen render the same groups and the same MCP Token ma
   const tokens = sourceOf("components/ui/McpTokens.vue");
   for (const tag of ["UiCopyField", "UiTable", "UiModal"]) expect(tokens).toContain("<" + tag);
 });
+
+test("the Dashboard and its specimen render the same overview and keep the Next Step in the page", () => {
+  for (const file of ["pages/dashboard.vue", "components/showcase/screens/Dashboard.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiDashboardOverview");
+    expect(view, file).not.toMatch(/<UiNextUp|<UiTrackStrip|<UiTimelineItem|<UiWeekStrip|<style/);
+  }
+  expect(sourceOf("pages/dashboard.vue")).toContain("const hero = computed");
+  const overview = sourceOf("components/ui/DashboardOverview.vue");
+  for (const tag of [
+    "UiFirstTrack",
+    "UiNextUp",
+    "UiTrackRows",
+    "UiActivityTimeline",
+    "UiDueList",
+    "UiReviewSchedule",
+  ])
+    expect(overview).toContain("<" + tag);
+});

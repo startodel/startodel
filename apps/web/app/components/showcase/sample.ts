@@ -3,6 +3,9 @@ import type { BoardEdge, BoardTopic } from "../ui/board";
 import type { NavItem, NavTrack, NavUser } from "../ui/nav";
 import type { VerdictState } from "../ui/grill";
 import type { McpTokenRow } from "../ui/mcp";
+import type { TrackRow } from "../ui/dashboard";
+import type { ReviewQueue } from "../ui/review";
+import type { ProgressData } from "../../utils/progress-data";
 
 /** Sample data for the showcase. Nothing here is read from or written to the database. */
 export const screenPath = (screen: string) => `/design/screens/${screen}`;
@@ -489,11 +492,51 @@ export const sampleReviews = [
 ];
 
 export const sampleUpcoming = [
-  { ordinal: 4, title: "Timers and scheduling", box: 1, due: "in 2 days" },
-  { ordinal: 2, title: "Event loop phases", box: 3, due: "in 3 days" },
-  { ordinal: 16, title: "B-tree indexes", box: 2, due: "in 6 days" },
-  { ordinal: 1, title: "Call stack and execution contexts", box: 4, due: "in 21 days" },
+  { ordinal: 4, title: "Timers and scheduling", level: 2, box: 1, days: 2, questions: 4 },
+  { ordinal: 2, title: "Event loop phases", level: 3, box: 3, days: 3, questions: 5 },
+  { ordinal: 16, title: "B-tree indexes", level: 1, box: 2, days: 6, questions: 0 },
 ];
+
+// Dashboard, Reviews
+const sampleDay = (today: string, days: number) =>
+  new Date(Date.parse(today) + days * 86400000).toISOString();
+const sampleReviewNotes = [
+  { lastResult: "partial", practiceCorrect: 3, practiceTotal: 5, reason: null },
+  { lastResult: "weak", practiceCorrect: null, practiceTotal: null, reason: null },
+  { lastResult: "strong", practiceCorrect: 6, practiceTotal: 6, reason: null },
+  {
+    lastResult: "partial",
+    practiceCorrect: null,
+    practiceTotal: null,
+    reason: "Explained mark and sweep, but not when a minor collection runs.",
+  },
+] as const;
+/** The sample ReviewItems in the shape of the product's review queue, dated from today. */
+export function sampleReviewQueue(today: string): ReviewQueue {
+  return {
+    due: sampleReviews.map((r, i) => ({
+      topicId: "t" + r.ordinal,
+      title: r.title,
+      level: r.level,
+      box: r.box,
+      dueAt: sampleDay(today, r.overdue ? i - 2 : 0),
+      hasQuiz: r.questions > 0,
+      ...sampleReviewNotes[i]!,
+    })),
+    upcoming: sampleUpcoming.map((r) => ({
+      topicId: "t" + r.ordinal,
+      title: r.title,
+      level: r.level,
+      box: r.box,
+      dueAt: sampleDay(today, r.days),
+      hasQuiz: r.questions > 0,
+      lastResult: "strong",
+      practiceCorrect: r.questions || null,
+      practiceTotal: r.questions || null,
+      reason: null,
+    })),
+  };
+}
 
 /** ReviewItems in each Review Box, 0 to 4. */
 export const sampleBoxes = [
@@ -547,52 +590,40 @@ export const sampleTracks = [
   },
 ];
 
-export const sampleActivity = [
+// Dashboard
+export const sampleTrackRows: TrackRow[] = sampleTracks.map((track) => ({
+  trackId: track.id,
+  title: track.title,
+  language: track.language,
+  to: screenPath("track"),
+  levels: track.levels,
+  completed: track.complete,
+  total: track.topics,
+  percent: Math.floor((100 * track.complete) / track.topics),
+}));
+const sampleObservations: (Omit<ProgressData["activity"][number], "at"> & { days: number })[] = [
+  { id: "a1", kind: "Grill verdict", title: "Event loop phases", detail: "strong", days: 0 },
+  { id: "a2", kind: "Mastery", title: "Timers and scheduling", detail: null, days: 0 },
   {
-    kind: "Grill",
-    title: "Node.js runtime internals · 15 Questions judged",
-    time: "Today, 14:20",
-    icon: "grill",
-    tone: "copper",
-    verdicts: { strong: 9, partial: 4, weak: 2 },
+    id: "a3",
+    kind: "Quiz attempt",
+    title: "When does a timer actually run?",
+    detail: null,
+    days: -1,
   },
   {
-    kind: "Mastery",
-    title: "Timers and scheduling raised to level 2",
-    time: "Today, 11:02",
-    icon: "check",
-    tone: "verdigris",
-    level: 2,
+    id: "a4",
+    kind: "Lesson read",
+    title: "When does a timer actually run?",
+    detail: null,
+    days: -1,
   },
-  {
-    kind: "Quiz Attempt",
-    title: "When does a timer actually run? · 2 of 2",
-    time: "Today, 11:02",
-    icon: "quiz",
-    tone: "neutral",
-  },
-  {
-    kind: "Lesson",
-    title: "Read “When does a timer actually run?”",
-    time: "Today, 10:48",
-    icon: "lesson",
-    tone: "neutral",
-  },
-  {
-    kind: "Review",
-    title: "Event loop phases moved to a 16-day review interval",
-    time: "Yesterday",
-    icon: "review",
-    tone: "neutral",
-  },
-  {
-    kind: "Review",
-    title: "MVCC and snapshots returned to a 1-day review interval",
-    time: "22 Nov",
-    icon: "review",
-    tone: "oxide",
-  },
-] as const;
+  { id: "a5", kind: "Review result", title: "MVCC and snapshots", detail: "weak", days: -3 },
+];
+/** The latest sample Activity, dated from today. */
+export function sampleActivity(today: string): ProgressData["activity"] {
+  return sampleObservations.map(({ days, ...item }) => ({ ...item, at: sampleDay(today, days) }));
+}
 
 export const sampleProfile = {
   name: "Alice Petrova",
@@ -615,9 +646,6 @@ setTimeout(() => order.push("timer"), 0);
 await Promise.resolve().then(() => order.push("promise job"));
 console.log(order.join(" → ")); // promise job
 `;
-
-export const sampleNextPrompt =
-  "Use the Startodel MCP server. Call get_guide, then write the first Lesson for the Topic node/streams-backpressure. Include a Quiz and one Exercise.";
 
 export const sampleStackPresets = [
   "TypeScript",
