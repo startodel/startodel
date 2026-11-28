@@ -441,7 +441,9 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
     expect(quiz).toContain(":submit-label=\"$t('review.submit')\"");
   }
   for (const view of [list, practice, specimen])
-    expect(view).not.toMatch(/<UiReviewCard|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/);
+    expect(view).not.toMatch(
+      /<UiReviewCard|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/,
+    );
   const frame = sourceOf("components/ui/Practice.vue");
   expect(frame).toContain("<UiPracticeOutcome");
   expect(frame).toContain("<slot />");
