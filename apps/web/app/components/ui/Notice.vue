@@ -37,7 +37,9 @@ const glyph = computed<IconName>(
   --_ink: var(--s-ink-2);
   --_soft: var(--s-surface);
   --_line: var(--s-line-strong);
+  container: s-notice / inline-size;
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
@@ -88,5 +90,13 @@ const glyph = computed<IconName>(
   --_ink: initial;
   display: flex;
   gap: var(--s-2);
+}
+/* In a narrow notice the actions take their own line under the text, so the text keeps its width. */
+@container s-notice (max-width: 24rem) {
+  .s-notice__actions {
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    padding-left: calc(1rem + var(--s-3));
+  }
 }
 </style>
