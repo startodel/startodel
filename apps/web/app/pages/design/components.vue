@@ -1184,18 +1184,14 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-top-bar"
         label="Top bar"
-        note="The bar of the app shell, with an action a page may add. A narrow shell adds the mark and the avatar, because the rail is gone"
+        note="The bar of the app shell: the way back from a Track with an action a page may add, then a place of the product. A narrow shell adds the mark and the avatar, because the rail is gone"
         surface="grid"
       >
         <div class="frame frame--boxed frame--bar">
           <UiTopBar
             :home="{ hash: '#navigation' }"
             :user="sampleUser"
-            :crumbs="[
-              { label: 'Tracks', to: { hash: '#navigation' } },
-              { label: trackTitle, to: { hash: '#navigation' } },
-              { label: indexTag('topic', 4) + ' Timers and scheduling' },
-            ]"
+            :crumbs="[{ label: 'Dashboard', to: { hash: '#navigation' } }, { label: trackTitle }]"
           >
             <UiButton size="sm" icon="grill">Start grill</UiButton>
           </UiTopBar>
@@ -1204,7 +1200,7 @@ const prompt =
           <UiTopBar
             :home="{ hash: '#navigation' }"
             :user="sampleUser"
-            :crumbs="[{ label: 'Tracks', to: { hash: '#navigation' } }, { label: trackTitle }]"
+            :crumbs="[{ label: 'Reviews' }]"
           />
         </div>
       </ShowcaseSpecimen>
