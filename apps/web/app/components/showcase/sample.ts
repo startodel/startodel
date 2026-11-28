@@ -743,48 +743,8 @@ await Promise.resolve().then(() => order.push("promise job"));
 console.log(order.join(" → ")); // promise job
 `;
 
-export const sampleStackPresets = [
-  "TypeScript",
-  "Node.js",
-  "Go",
-  "Rust",
-  "Python",
-  "PostgreSQL",
-  "Redis",
-  "Kafka",
-  "Kubernetes",
-  "React",
-  "Vue",
-];
-export const sampleGoalPresets = [
-  "Go deeper in my stack",
-  "Prepare for interviews",
-  "Move to a new stack",
-  "Lead a team",
-];
-export const sampleGrades = [
-  { value: "junior", label: "Junior", hint: "You deliver tasks with guidance." },
-  { value: "middle", label: "Middle", hint: "You deliver features on your own." },
-  { value: "senior", label: "Senior", hint: "You own systems and their trade-offs." },
-  { value: "lead", label: "Lead", hint: "You set direction for a team." },
-] as const;
-
 export const sampleMcpUrl = "https://startodel.com/mcp";
 export const sampleToken = "stm_4f1c9a7be2d04c6f8a3b5d1e7c9f2a6b";
-export const sampleConfig = JSON.stringify(
-  {
-    mcpServers: {
-      startodel: {
-        type: "http",
-        url: sampleMcpUrl,
-        headers: { Authorization: "Bearer " + sampleToken },
-      },
-    },
-  },
-  null,
-  2,
-);
-export const sampleFirstPrompt = "Call get_guide and follow it.";
 
 // Settings
 export const sampleTokens: McpTokenRow[] = [
