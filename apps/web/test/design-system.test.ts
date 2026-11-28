@@ -380,3 +380,18 @@ test("consent and connected apps use the same controls in the product and the sh
   for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"])
     expect(sourceOf(file)).toContain("<UiConnectedApps");
 });
+
+test("Settings and its specimen render the same groups and the same MCP Token manager", () => {
+  for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toMatch(/<UiSettings\b/);
+    for (const tag of ["UiMcpTokens", "UiPublicProfileSettings"])
+      expect(view, file).toContain("<" + tag);
+    expect(view, file).not.toMatch(/<UiSettingsGroup|<UiTable|<UiModal|<style/);
+  }
+  const screen = sourceOf("components/ui/Settings.vue");
+  for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiProfileSummary"])
+    expect(screen).toContain("<" + tag);
+  const tokens = sourceOf("components/ui/McpTokens.vue");
+  for (const tag of ["UiCopyField", "UiTable", "UiModal"]) expect(tokens).toContain("<" + tag);
+});

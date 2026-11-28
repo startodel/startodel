@@ -163,11 +163,13 @@ export const screens: ScreenInfo[] = [
     title: "Settings",
     group: "Account",
     route: "/settings",
-    note: "Profile, MCP Tokens, language and theme.",
+    note: "Connections, Sign-in Methods, MCP Tokens, Profile, Public Profile, language and theme.",
     states: [
       { id: "tokens", label: "Tokens" },
       { id: "created", label: "Token created" },
       { id: "revoke", label: "Revoke dialog" },
+      { id: "disconnected", label: "No Connections" },
+      { id: "loading", label: "Loading tokens" },
     ],
   },
 ];

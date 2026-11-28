@@ -2,6 +2,7 @@ import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../ui/board";
 import type { NavItem, NavTrack, NavUser } from "../ui/nav";
 import type { VerdictState } from "../ui/grill";
+import type { McpTokenRow } from "../ui/mcp";
 
 /** Sample data for the showcase. Nothing here is read from or written to the database. */
 export const screenPath = (screen: string) => `/design/screens/${screen}`;
@@ -598,7 +599,7 @@ export const sampleProfile = {
   login: "alice",
   bio: "Backend engineer. Node.js, PostgreSQL, a little Go.",
   stack: ["TypeScript", "Node.js", "PostgreSQL", "Kubernetes"],
-  grade: "senior",
+  grade: "senior" as const,
   joined: "March 2026",
 };
 
@@ -661,30 +662,40 @@ export const sampleConfig = JSON.stringify(
 );
 export const sampleFirstPrompt = "Call get_guide and follow it.";
 
-export const sampleTokens = [
+// Settings
+export const sampleTokens: McpTokenRow[] = [
   {
     id: "k1",
     name: "Laptop · editor agent",
     prefix: "stm_4f1c",
-    created: "12 Nov 2026",
-    lastUsed: "2 minutes ago",
-    active: true,
+    createdAt: "2026-11-12T09:30:00.000Z",
+    lastUsedAt: "2026-11-28T08:12:00.000Z",
+    revokedAt: null,
   },
   {
     id: "k2",
     name: "Terminal agent",
     prefix: "stm_9b02",
-    created: "3 Oct 2026",
-    lastUsed: "Yesterday",
-    active: true,
+    createdAt: "2026-10-03T14:05:00.000Z",
+    lastUsedAt: "2026-11-27T19:40:00.000Z",
+    revokedAt: null,
   },
   {
     id: "k3",
     name: "Old workstation",
     prefix: "stm_17ae",
-    created: "8 Mar 2026",
-    lastUsed: "Never",
-    active: false,
+    createdAt: "2026-03-08T11:20:00.000Z",
+    lastUsedAt: null,
+    revokedAt: "2026-06-01T10:00:00.000Z",
+  },
+];
+export const sampleConnections = [
+  {
+    id: "sample",
+    name: "ChatGPT",
+    host: "chatgpt.com",
+    createdAt: "2026-11-20",
+    lastUsedAt: "2026-11-28",
   },
 ];
 
