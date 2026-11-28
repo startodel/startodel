@@ -189,6 +189,35 @@ const boardIds = new Set(boardTopics.map((t) => t.id));
 const boardEdges = sampleEdges.filter((e) => boardIds.has(e.from) && boardIds.has(e.to));
 const states = topicStates(sampleTopics, sampleEdges);
 const selectedTopic = ref<string | undefined>("t04");
+// The Topic the Track page shows in its details panel, with its neighbours on the board.
+const detailsTopic = sampleTopics.find((t) => t.id === "t04")!;
+const detailsState = states.get("t04");
+const topicDetails = {
+  topic: {
+    title: detailsTopic.title,
+    slug: detailsTopic.slug,
+    summary: "When the event loop runs a timer, and what can delay it.",
+  },
+  mastery: { level: detailsTopic.level },
+  lessons: sampleTopicLessons.map((l) => ({
+    id: l.id,
+    title: l.title,
+    readAt: l.read ? "2026-11-20T10:00:00Z" : null,
+  })),
+  prerequisites: [{ id: "t02", title: "Event loop phases" }],
+  dependents: [{ id: "t06", title: "Streams and backpressure" }],
+};
+const topicDetailsNew = {
+  topic: {
+    title: "Profiling in production",
+    slug: "node/profiling-production",
+    summary: "Find where a running service spends its time.",
+  },
+  mastery: { level: 0 },
+  lessons: [],
+  prerequisites: [{ id: "t09", title: "Memory leaks and heap snapshots" }],
+  dependents: [],
+};
 const partOf = (level: number) => sampleTopics.find((t) => t.level === level)!;
 const blockedTopic = sampleTopics.find((t) => states.get(t.id) === "blocked")!;
 const readyTopic = sampleTopics.find((t) => states.get(t.id) === "ready")!;
@@ -212,7 +241,13 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const grillPrompt = sampleQuestions[10]!.prompt;
-const reviewCards = sampleReviews.slice(0, 2);
+// One ReviewItem that is overdue and was practised, and one that is due for the first time.
+function reviewCard(at: number, box: number) {
+  const { ordinal, title, track, level, due } = sampleReviews[at]!;
+  return { title, tag: indexTag("topic", ordinal), track, level, box, due };
+}
+const reviewOverdue = reviewCard(0, sampleReviews[0]!.box);
+const reviewFirst = reviewCard(2, 0);
 const boxCounts = sampleBoxes.map((b) => b.count);
 const quizOpen = ref<(number | undefined)[]>([1]);
 const quizDone = ref<(number | undefined)[]>(quiz.questions.map((q, i) => (i ? 0 : q.correct)));
@@ -257,6 +292,10 @@ const {
   filtered: tracksShown,
 } = useTrackLanguageFilter(() => sampleTracks, false);
 const oneLanguageCount = sampleTracks.filter((t) => t.language === "en").length;
+const oneLanguage = [
+  { value: "*", label: "All languages" },
+  { value: "en", label: "EN" },
+];
 const savedLanguage = ref("en");
 function saveLanguage(tag: string) {
   savedLanguage.value = tag;
@@ -713,10 +752,15 @@ const prompt =
           <UiStat label="Strong answers" :value="68" unit="%" />
         </dl>
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen id="specimen-pending-skeleton-avatar" label="Pending, Skeleton, Avatar">
+      <ShowcaseSpecimen
+        id="specimen-pending-skeleton-avatar"
+        label="Pending, Skeleton, Avatar"
+        note="An avatar shows the picture of the account, or initials when there is none"
+      >
         <UiPending label="Waiting" />
         <div class="skeleton"><UiSkeleton :lines="3" /></div>
         <UiAvatar name="Alice Petrova" /><UiAvatar name="hmbanan666" :size="36" />
+        <UiAvatar name="Startodel" src="/brand/icon-maskable.svg" :size="36" />
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
@@ -936,20 +980,28 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-modal"
         label="Modal"
-        note="Focus is trapped, Escape closes it and focus returns to the trigger"
+        note="Focus is trapped, Escape closes it and focus returns to the trigger. The description under the title is announced when the dialog opens"
         layout="stack"
         surface="grid"
       >
-        <UiModal title="Revoke this token?" size="sm" inline>
-          <p>Agents that use “laptop” lose access at once. You cannot undo this.</p>
+        <UiModal
+          title="Revoke this token?"
+          description="Agents that use “laptop” lose access at once. You cannot undo this."
+          size="sm"
+          inline
+        >
           <template #footer
             ><UiButton variant="ghost">Cancel</UiButton
             ><UiButton variant="danger">Revoke token</UiButton></template
           >
         </UiModal>
         <div><UiButton icon="external" @click="modal = true">Open the dialog</UiButton></div>
-        <UiModal v-model:open="modal" title="Finish this grill?">
-          <p>You answered 12 of 15 Questions. Unanswered Questions get no Verdict.</p>
+        <UiModal
+          v-model:open="modal"
+          title="Finish this grill?"
+          description="You answered 12 of 15 Questions."
+        >
+          <p>Unanswered Questions get no Verdict.</p>
           <template #footer
             ><UiButton variant="ghost" @click="modal = false">Keep answering</UiButton
             ><UiButton variant="primary" @click="modal = false">Finish grill</UiButton></template
@@ -1249,8 +1301,8 @@ const prompt =
       <ShowcaseSpecimen id="specimen-timeline" label="Timeline" layout="block">
         <ol class="timeline">
           <UiTimelineItem
-            kind="Grill"
-            title="TypeScript internals · 15 questions"
+            kind="Grill verdict"
+            title="Node.js runtime internals · 15 questions"
             time="Today, 14:20"
             datetime="2026-11-25T14:20"
             icon="grill"
@@ -1264,7 +1316,7 @@ const prompt =
           </UiTimelineItem>
           <UiTimelineItem
             kind="Mastery"
-            title="Control flow narrowing reached level 2"
+            title="Timers and scheduling reached level 2"
             time="Today, 11:02"
             icon="check"
             tone="verdigris"
@@ -1272,21 +1324,21 @@ const prompt =
             <UiMastery :level="2" show="full" />
           </UiTimelineItem>
           <UiTimelineItem
-            kind="Review"
-            title="Structural typing moved to a 35-day review interval"
+            kind="Review result"
+            title="Event loop phases moved to a 35-day review interval"
             time="Yesterday"
             icon="review"
           />
           <UiTimelineItem
-            kind="Review"
-            title="Variance returned to a 1-day review interval"
+            kind="Review result"
+            title="Async functions under the hood returned to a 1-day review interval"
             time="22 Nov"
             icon="review"
             tone="oxide"
           />
           <UiTimelineItem
-            kind="Lesson"
-            title="Read “How narrowing follows control flow”"
+            kind="Lesson read"
+            title="When does a timer actually run?"
             time="21 Nov"
           />
         </ol>
@@ -1344,19 +1396,24 @@ const prompt =
         Track board more room. A page with one job drops the navigation and uses the focus
         layout.</template
       >
-      <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
+      <ShowcaseSpecimen
+        id="specimen-shell-wide"
+        label="Wide · rail open"
+        note="On a Track page the rail marks the Track and the bar leads back to the dashboard"
+        layout="block"
+        flush
+      >
         <div class="frame">
           <UiAppShell
             :items="sampleNav"
-            current="dashboard"
             :tracks="sampleNavTracks"
-            current-track="ts"
+            current-track="node"
             :user="sampleUser"
             :home="{ hash: '#shell' }"
-            :crumbs="[{ label: 'Dashboard' }]"
+            :crumbs="[{ label: 'Dashboard', to: { hash: '#shell' } }, { label: trackTitle }]"
           >
             <template #actions><UiThemeToggle /></template>
-            <UiPageHeader title="Dashboard" kicker="Wednesday, 25 November" />
+            <UiPageHeader :title="trackTitle" kicker="Track · 12 Topics" />
             <UiEmptyState title="Content area" compact>Screens are composed here.</UiEmptyState>
           </UiAppShell>
         </div>
@@ -1386,7 +1443,7 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-shell-narrow"
         label="Narrow · tab bar"
-        note="390px container"
+        note="390px container. A place of the product, then a Track page, which has no tab of its own"
         surface="grid"
       >
         <div class="frame frame--phone">
@@ -1405,16 +1462,13 @@ const prompt =
         <div class="frame frame--phone" data-theme="dark">
           <UiAppShell
             :items="sampleNav"
-            current="progress"
             :tracks="sampleNavTracks"
+            current-track="node"
             :user="sampleUser"
             :home="{ hash: '#shell' }"
-            :crumbs="[
-              { label: 'Tracks', to: { hash: '#shell' } },
-              { label: 'TypeScript internals' },
-            ]"
+            :crumbs="[{ label: 'Dashboard', to: { hash: '#shell' } }, { label: trackTitle }]"
           >
-            <UiPageHeader title="Progress" kicker="7 of 12 topics" />
+            <UiPageHeader :title="trackTitle" kicker="6 of 12 Topics" />
             <UiEmptyState title="Content area" compact>Screens are composed here.</UiEmptyState>
           </UiAppShell>
         </div>
@@ -1457,7 +1511,7 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-topic-part"
         label="Topic part · states"
-        note="Shape and word first, colour second"
+        note="Shape and word first, colour second. The last part is off the path of the selected Topic, so it fades"
       >
         <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
         <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
@@ -1465,11 +1519,12 @@ const prompt =
         <div class="part"><UiTopicPart :topic="blockedTopic" state="blocked" readonly /></div>
         <div class="part"><UiTopicPart :topic="partOf(3)" state="complete" selected /></div>
         <div class="part"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
+        <div class="part"><UiTopicPart :topic="readyTopic" state="ready" faded readonly /></div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-track-board"
         label="Track board"
-        note="Pan, zoom, select. The minimap appears once part of the board is out of view. A narrow container gets the list"
+        note="Pan, zoom, select. The minimap appears once part of the board is out of view. A narrow container starts on the list, and the switch brings the board back"
         layout="block"
       >
         <UiTrackBoard
@@ -1533,20 +1588,27 @@ const prompt =
           :after="[indexTag('topic', 9), indexTag('topic', 11)]"
         />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen id="specimen-topic-details" label="Topic details" layout="stack">
-        <UiTopicDetails
-          :details="{
-            topic: {
-              title: 'Timers and scheduling',
-              slug: 'node/timers',
-              summary: 'When the event loop runs a timer.',
-            },
-            mastery: { level: 1 },
-            lessons: [],
-            prerequisites: [{ id: 'loop', title: 'Event loop' }],
-            dependents: [{ id: 'delay', title: 'Measuring delay' }],
-          }"
-        />
+      <ShowcaseSpecimen
+        id="specimen-topic-details"
+        label="Topic details"
+        note="On the Track page its neighbours carry their designator and Mastery from the board. On its own page a Topic with no Lessons yet says so"
+        layout="stack"
+      >
+        <div class="state">
+          <p class="s-label">On the Track page</p>
+          <UiTopicDetails
+            :details="topicDetails"
+            :board="sampleTopics"
+            :selected="detailsTopic"
+            :state="detailsState"
+          >
+            <template #sources><UiTrackSources :sources="trackSources" /></template>
+          </UiTopicDetails>
+        </div>
+        <div class="state">
+          <p class="s-label">On its own page, before the first Lesson</p>
+          <UiTopicDetails :details="topicDetailsNew" />
+        </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-track-strip"
@@ -1566,7 +1628,7 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-track-filter-heading"
         label="Track filter heading"
-        note="The language filter appears once the list holds Tracks in more than one language"
+        note="The language filter appears once the list holds Tracks in more than one language. A Public Profile keeps it for a single language, so a visitor sees which one"
         layout="stack"
       >
         <UiTrackFilterHeading
@@ -1587,10 +1649,14 @@ const prompt =
           model-value="*"
           title="Tracks in one language"
           :count="oneLanguageCount"
-          :options="[
-            { value: '*', label: 'All languages' },
-            { value: 'en', label: 'EN' },
-          ]"
+          :options="oneLanguage"
+        />
+        <UiTrackFilterHeading
+          model-value="*"
+          title="Public Tracks"
+          :count="oneLanguageCount"
+          :options="oneLanguage"
+          show-single
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
@@ -1653,6 +1719,7 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-lesson-block"
         label="Lesson block · theory and callout"
+        note="The margin names the Block, so a callout inside it drops its own label"
         layout="stack"
         class="lesson-blocks"
       >
@@ -1700,6 +1767,14 @@ const prompt =
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-quiz-read-only"
+        label="Quiz · read only"
+        note="A visitor of a Public Track reads the questions. Answering needs a Fork"
+        layout="block"
+      >
+        <UiQuiz name="specimen-read" :questions="quizQuestions" read-only />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
         id="specimen-exercise"
         label="Exercise"
         note="Hints open one at a time. The solution is fetched on request"
@@ -1712,6 +1787,20 @@ const prompt =
           :hints="exerciseHints"
           :solution="solution"
           @reveal="solution = exerciseSolution"
+        />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-exercise-read-only"
+        label="Exercise · read only"
+        note="On a Public Track the task and the hints are shown. The solution stays with the Owner"
+        layout="block"
+      >
+        <UiExercise
+          lesson-id="design-components"
+          block-id="exercise-read-only"
+          :prompt="exercisePrompt"
+          :hints="exerciseHints"
+          read-only
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
@@ -1803,6 +1892,20 @@ const prompt =
         >
           <UiGrillAnswer id="sample-answer" v-model="draft" @submit="draft = ''" />
         </UiGrillQuestion>
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-grill-answer-states"
+        label="Grill answer · sending and not saved"
+        note="The box locks while the answer is sent. A failed save keeps the text and says what to do"
+        layout="grid"
+      >
+        <UiGrillAnswer id="sample-answer-busy" :model-value="answer" :rows="4" busy />
+        <UiGrillAnswer
+          id="sample-answer-error"
+          :model-value="answer"
+          :rows="4"
+          error="Could not save your answer. Check the current question and try again."
+        />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-grill-judgment"
@@ -1916,18 +2019,23 @@ const prompt =
         <UiVerdictTally :strong="9" :partial="4" :weak="2" />
         <UiVerdictTally :strong="6" :partial="2" :weak="1" :pending="3" :unanswered="3" />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen id="specimen-review-card" label="Review card" layout="stack">
+      <ShowcaseSpecimen
+        id="specimen-review-card"
+        label="Review card"
+        note="Overdue with the last result and the score of the Practice Quiz. Then due for the first time, with the reason an agent gave"
+        layout="stack"
+      >
+        <UiReviewCard v-bind="reviewOverdue" overdue last-result="partial">
+          <p>Practice Quiz: 3 of 5 correct</p>
+          <template #actions>
+            <UiButton variant="primary" icon="quiz">Practice Quiz</UiButton>
+            <UiButton variant="ghost">Lessons</UiButton>
+          </template>
+        </UiReviewCard>
         <UiReviewCard
-          v-for="r in reviewCards"
-          :key="r.ordinal"
-          :title="r.title"
-          :tag="indexTag('topic', r.ordinal)"
-          :track="r.track"
-          :level="r.level"
-          :box="r.box"
-          :due="r.due"
-          :overdue="r.overdue"
-          last-result="partial"
+          v-bind="reviewFirst"
+          :last-result="null"
+          reason="Two partial answers in the last Grill."
         >
           <template #actions>
             <UiButton variant="primary" icon="quiz">Practice Quiz</UiButton>
@@ -2187,12 +2295,18 @@ const prompt =
         <UiForkButton :count="0" busy />
         <UiForkButton :count="3" disabled />
       </ShowcaseSpecimen>
-      <ShowcaseSpecimen id="specimen-track-card" label="Track card" layout="grid">
+      <ShowcaseSpecimen
+        id="specimen-track-card"
+        label="Track card"
+        note="Pinned on a Public Profile, and with its Owner in a list of Forks"
+        layout="grid"
+      >
         <UiTrackCard
           title="Node.js runtime internals"
           :to="{ hash: '#public' }"
           description="From the call stack to production profiling: how Node.js spends time and memory."
           :topics="12"
+          pinned
           :lessons="31"
           :forks="14"
           updated="3 days ago"
@@ -2200,7 +2314,7 @@ const prompt =
         <UiTrackCard
           title="Node.js internals for SRE"
           :to="{ hash: '#public' }"
-          :owner="{ login: 'lena', name: 'Lena Orlova' }"
+          :owner="{ login: 'lena', name: 'Lena Orlova', to: { hash: '#public' } }"
           :forks="0"
           updated="last week"
         />
