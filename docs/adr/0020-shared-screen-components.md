@@ -20,7 +20,9 @@ Where a mock screen showed something the product does not have, the product wins
 
 The page keeps the bindings that carry a security rule. The practice page and the Lesson page pass Quiz feedback and Exercise solutions to `UiQuiz` and `UiExercise` themselves, through slots of the screen component, so the rule of [ADR 0014](0014-review-practice-and-ui-answers.md) can still be read and tested in one file. The slot fallback of `UiLessonReader` is the read-only form.
 
-`apps/web/test/design-system.test.ts` fails when a page, a mock screen or a layout declares styles, apart from a short list of exceptions, and checks for each pair that both sides render the same components.
+The layouts follow the same rule. `UiAppShell`, `UiSiteLayout` and `UiFocusLayout` are the frames of the three layouts and of the wrappers that stand in for them in the showcase.
+
+`apps/web/test/design-system.test.ts` fails when a page, a mock screen or a layout declares styles, and checks for each pair that both sides render the same components.
 
 ## Consequences
 
@@ -29,5 +31,3 @@ A change to a screen is made once and shows up in the product and the showcase t
 Screen components are larger than the base components and belong to one route. They are named after the domain, not after the route file.
 
 A page can no longer adjust its layout locally. A new variant is a prop of the shared component, with a state in the mock screen.
-
-The onboarding pages, their mock screens and the focus layout still carry their own styles and are listed as exceptions in the test. So is the site layout, which declares the container that its pages query.

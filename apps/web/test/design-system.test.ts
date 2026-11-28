@@ -531,29 +531,30 @@ test("the legal pages and their specimen render the same framed document", () =>
 });
 
 test("pages, mock screens and layouts leave their styles to shared components", () => {
-  // The onboarding pages, their specimens and the focus layout are still to be moved. The site
-  // layout declares the container its pages query.
-  const allowed = [
-    "pages/onboarding/index.vue",
-    "pages/onboarding/connect.vue",
-    "components/showcase/screens/Onboarding.vue",
-    "components/showcase/screens/Connect.vue",
-    "layouts/site.vue",
-    "layouts/focus.vue",
-  ];
   const views = [
     ...productPages,
     ...vueFiles("components/showcase/screens/"),
     ...vueFiles("layouts/"),
+    "components/showcase/App.vue",
+    "components/showcase/Site.vue",
   ];
   expect(views).toEqual(
     expect.arrayContaining([
       "pages/index.vue",
+      "pages/onboarding/connect.vue",
       "components/showcase/screens/Landing.vue",
       "layouts/app.vue",
+      "layouts/site.vue",
+      "layouts/focus.vue",
     ]),
   );
-  expect(
-    views.filter((file) => !allowed.includes(file) && /<style\b/.test(sourceOf(file))),
-  ).toEqual([]);
+  expect(views.filter((file) => /<style\b/.test(sourceOf(file)))).toEqual([]);
+  // Each layout and the wrapper that stands in for it in the showcase render one frame.
+  for (const [layout, wrapper, frame] of [
+    ["layouts/site.vue", "components/showcase/Site.vue", "UiSiteLayout"],
+    ["layouts/app.vue", "components/showcase/App.vue", "UiAppShell"],
+  ] as const) {
+    expect(sourceOf(layout), layout).toContain("<" + frame);
+    expect(sourceOf(wrapper), wrapper).toContain("<" + frame);
+  }
 });
