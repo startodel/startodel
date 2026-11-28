@@ -531,8 +531,8 @@ test("the legal pages and their specimen render the same framed document", () =>
 });
 
 test("pages, mock screens and layouts leave their styles to shared components", () => {
-  // The onboarding pages and their specimens are still to be moved. The site and focus layouts
-  // declare the container their pages query, which no component can do for them.
+  // The onboarding pages, their specimens and the focus layout are still to be moved. The site
+  // layout declares the container its pages query.
   const allowed = [
     "pages/onboarding/index.vue",
     "pages/onboarding/connect.vue",
