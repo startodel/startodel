@@ -1,7 +1,21 @@
 <script setup lang="ts">
 import { MASTERY_LABELS } from "@startodel/core";
 import { iconNames } from "../../components/ui/icons";
-import { colorGroups, spaceScale, typeScale } from "../../components/showcase/tokens";
+import {
+  colorGroups,
+  controlSizes,
+  durations,
+  easings,
+  fieldTextTokens,
+  layers,
+  measures,
+  radii,
+  shadows,
+  spaceScale,
+  tokenValue,
+  touchValue,
+  typeScale,
+} from "../../components/showcase/tokens";
 const indexTag = useIndexTag();
 definePageMeta({ middleware: "design" });
 useHead({ title: "Design foundations" });
@@ -12,6 +26,7 @@ const sections = [
   { id: "scales", title: "Mastery and Verdict" },
   { id: "type", title: "Typography" },
   { id: "shape", title: "Space and shape" },
+  { id: "layout", title: "Measures and layers" },
   { id: "motion", title: "Motion" },
   { id: "icons", title: "Icons" },
 ];
@@ -48,6 +63,22 @@ const principles = [
   ],
 ];
 const replay = ref(0);
+const sample = ref("Event loop");
+/** A token's value with its pixel size when it is a rem length, so a reader need not multiply by 16. */
+function sized(value: string) {
+  const rem = value.match(/^([\d.]+)rem$/);
+  return rem ? `${value} · ${Number(rem[1]) * 16}px` : value;
+}
+/** A field token points at a control token. Show the length it resolves to. */
+const resolved = (name: string) =>
+  tokenValue(name).replace(/^var\(--s-([a-z0-9-]+)\)$/, (_, target: string) => tokenValue(target));
+// A ch follows the face of the element that uses the token, so the real width is measured, not computed.
+const rules = useTemplateRef<HTMLElement[]>("rules");
+const widths = ref<number[]>([]);
+onMounted(async () => {
+  await document.fonts.ready;
+  widths.value = (rules.value ?? []).map((rule) => Math.round(rule.getBoundingClientRect().width));
+});
 </script>
 <template>
   <ShowcaseDocs :sections="sections">
@@ -183,6 +214,7 @@ const replay = ref(0);
       <div class="voices">
         <article class="voice">
           <p class="s-label">System · Martian Mono, condensed</p>
+          <p class="voice__token s-mono">--s-font-mono</p>
           <p class="voice__sample s-title">{{ indexTag("topic", 7) }} · Mastery 3 of 4</p>
           <p class="voice__sample voice__sample--sm s-title">Очередь микрозадач 0–4</p>
           <p class="voice__note">
@@ -192,12 +224,14 @@ const replay = ref(0);
         </article>
         <article class="voice">
           <p class="s-label">Controls · Onest</p>
+          <p class="voice__token s-mono">--s-font-ui</p>
           <p class="voice__sample voice__sample--ui">Continue grill session</p>
           <p class="voice__sample voice__sample--ui voice__sample--sm">Подключите своего агента</p>
           <p class="voice__note">Buttons, forms, navigation, tables and short interface text.</p>
         </article>
         <article class="voice">
           <p class="s-label">Reading · Literata</p>
+          <p class="voice__token s-mono">--s-font-read</p>
           <p class="voice__sample voice__sample--read">When does a timer run?</p>
           <p class="voice__sample voice__sample--read voice__sample--sm">
             <em>Браузер выполняет задачу до конца.</em>
@@ -207,13 +241,18 @@ const replay = ref(0);
           </p>
         </article>
       </div>
-      <ShowcaseSpecimen id="specimen-type-scale" :label="$t('showcase.typeScale')" layout="block">
+      <ShowcaseSpecimen
+        id="specimen-type-scale"
+        :label="$t('showcase.typeScale')"
+        note="--s-read-size is the size of the reading face. It sits between two steps of the interface scale."
+        layout="block"
+      >
         <UiTable
           :caption="$t('showcase.typeScale')"
           :rows="
-            typeScale.map(([name, size, sample, sampleClass]) => ({
+            typeScale.map(([name, sample, sampleClass]) => ({
               name,
-              size,
+              size: sized(tokenValue(name)),
               sample,
               sampleClass,
             }))
@@ -226,17 +265,15 @@ const replay = ref(0);
           ]"
         >
           <template #cell-name="{ row }"
-            ><span class="s-mono">--s-text-{{ row.name }}</span></template
+            ><span class="s-mono token">--s-{{ row.name }}</span></template
           >
           <template #cell-size="{ row }"
-            ><span class="s-mono s-muted">{{ row.size }}</span></template
+            ><span class="s-mono s-muted token">{{ row.size }}</span></template
           >
           <template #cell-sample="{ row }"
-            ><span
-              :class="row.sampleClass"
-              :style="{ fontSize: 'var(--s-text-' + row.name + ')' }"
-              >{{ row.sample }}</span
-            ></template
+            ><span :class="row.sampleClass" :style="{ fontSize: 'var(--s-' + row.name + ')' }">{{
+              row.sample
+            }}</span></template
           >
         </UiTable>
       </ShowcaseSpecimen>
@@ -279,32 +316,28 @@ const replay = ref(0);
       </ShowcaseSpecimen>
       <ShowcaseSpecimen id="specimen-radius" label="Radius">
         <div
-          v-for="r in ['xs', 'sm', 'md', 'lg']"
+          v-for="r in radii"
           :key="r"
           class="tile"
           :style="{ borderRadius: `var(--s-radius-${r})` }"
         >
-          <span class="s-mono">{{ r }}</span>
+          <span class="s-mono">--s-radius-{{ r }}</span>
+          <span class="s-mono s-muted">{{ tokenValue("radius-" + r) }}</span>
         </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-elevation"
         label="Elevation"
-        note="Light surfaces print a hard edge. Dark surfaces rely on their outline."
+        note="Light surfaces print a hard edge. Dark surfaces rely on their outline. The glow marks the part that is live: the Topic to study next."
       >
         <div
-          v-for="n in [1, 2, 3]"
-          :key="n"
+          v-for="shadow in shadows"
+          :key="shadow"
           class="tile tile--raised"
-          :style="{ boxShadow: `var(--s-shadow-${n})` }"
+          :class="{ 'tile--live': shadow === 'glow' }"
+          :style="{ boxShadow: `var(--s-${shadow})` }"
         >
-          <span class="s-mono">shadow-{{ n }}</span>
-        </div>
-        <div
-          class="tile tile--raised"
-          :style="{ boxShadow: 'var(--s-glow)', borderColor: 'var(--s-copper-fill)' }"
-        >
-          <span class="s-mono">glow</span>
+          <span class="s-mono">--s-{{ shadow }}</span>
         </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
@@ -317,7 +350,120 @@ const replay = ref(0);
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
-    <ShowcaseSection id="motion" title="Motion" :index="7">
+    <ShowcaseSection id="layout" title="Measures and layers" :index="7">
+      <template #lead
+        >The widths a page is built on, the heights of what you press and type into, and the order
+        in which surfaces stack.</template
+      >
+      <ShowcaseSpecimen
+        id="specimen-measures"
+        label="Measures"
+        note="Each rule is drawn at its real width, one tick every 16px. Scroll sideways on a narrow screen."
+        layout="block"
+      >
+        <ul class="measures">
+          <li v-for="(measure, i) in measures" :key="i" class="measure">
+            <p class="measure__head">
+              <span class="s-mono">--s-{{ measure.token }}</span>
+              <span class="s-mono s-muted"
+                >{{ tokenValue(measure.token)
+                }}<template v-if="widths[i]"> · {{ widths[i] }}px</template></span
+              >
+            </p>
+            <span
+              ref="rules"
+              class="measure__rule"
+              :class="{ 's-read': 'voice' in measure }"
+              :style="{ width: `var(--s-${measure.token})` }"
+            />
+            <p class="measure__use">{{ measure.use }}</p>
+          </li>
+        </ul>
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-control-heights"
+        label="Control and field heights"
+        note="A field follows the control height with a mouse. On a touch screen it grows and its text becomes 16px, so iOS does not zoom in on focus."
+        layout="stack"
+      >
+        <UiTable
+          caption="Control and field heights"
+          :rows="controlSizes.map((size) => ({ size }))"
+          :row-key="(row) => row.size"
+          :columns="[
+            { key: 'control', label: 'Control' },
+            { key: 'button', label: 'Button' },
+            { key: 'field', label: 'Field' },
+            { key: 'touch', label: 'On touch' },
+            { key: 'input', label: 'Input', width: '14rem' },
+          ]"
+        >
+          <template #cell-control="{ row }"
+            ><span class="s-mono token">--s-control-{{ row.size }}</span><br /><span
+              class="s-mono s-muted"
+              >{{ sized(tokenValue("control-" + row.size)) }}</span
+            ></template
+          >
+          <template #cell-button="{ row }"
+            ><UiButton :size="row.size" variant="secondary">Start grill</UiButton></template
+          >
+          <template #cell-field="{ row }"
+            ><span class="s-mono token">--s-field-{{ row.size }}</span><br /><span
+              class="s-mono s-muted token"
+              >{{ sized(resolved("field-" + row.size)) }}</span
+            >
+          </template>
+          <template #cell-touch="{ row }"
+            ><span class="s-mono s-muted token">{{
+              sized(touchValue("field-" + row.size) ?? "")
+            }}</span></template
+          >
+          <template #cell-input="{ row }"
+            ><UiInput v-model="sample" :size="row.size" :aria-label="'Field, ' + row.size"
+          /></template>
+        </UiTable>
+        <UiTable
+          caption="Field text sizes"
+          :rows="fieldTextTokens.map(([name, use]) => ({ name, use }))"
+          :row-key="(row) => row.name"
+          :columns="[
+            { key: 'name', label: $t('showcase.token') },
+            { key: 'size', label: $t('showcase.size') },
+            { key: 'touch', label: 'On touch' },
+            { key: 'use', label: 'Use' },
+          ]"
+        >
+          <template #cell-name="{ row }"
+            ><span class="s-mono token">--s-{{ row.name }}</span></template
+          >
+          <template #cell-size="{ row }"
+            ><span class="s-mono s-muted token">{{ sized(resolved(row.name)) }}</span></template
+          >
+          <template #cell-touch="{ row }"
+            ><span class="s-mono s-muted token">{{
+              sized(touchValue(row.name) ?? "")
+            }}</span></template
+          >
+          <template #cell-use="{ row }"><span class="token">{{ row.use }}</span></template>
+        </UiTable>
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-layers"
+        label="Layers"
+        note="Three steps, lowest first. Nothing in the system sets a z-index outside them, apart from local stacking inside one component."
+        layout="block"
+      >
+        <ol class="layers">
+          <li v-for="[token, use] in layers" :key="token" class="layers__step">
+            <span class="s-mono">--s-{{ token }}</span>
+            <span class="layers__value s-mono">{{ tokenValue(token) }}</span>
+            <span class="layers__use">{{ use }}</span>
+          </li>
+        </ol>
+      </ShowcaseSpecimen>
+    </ShowcaseSection>
+
+    <ShowcaseSection id="motion" title="Motion" :index="8">
       <template #lead
         >Short and mechanical. Durations collapse to zero when the system asks for reduced
         motion.</template
@@ -325,19 +471,31 @@ const replay = ref(0);
       <ShowcaseSpecimen id="specimen-durations" label="Durations" layout="stack">
         <div><UiButton size="sm" icon="play" @click="replay++">Replay</UiButton></div>
         <ul :key="replay" class="motion">
-          <li
-            v-for="[token, use] in [
-              ['dur-1', '120ms · hover, press'],
-              ['dur-2', '200ms · tabs, toggles'],
-              ['dur-3', '320ms · dialogs, progress'],
-            ]"
-            :key="token"
-          >
+          <li v-for="[token, use] in durations" :key="token">
             <span class="s-mono">--s-{{ token }}</span>
             <span class="motion__track"
               ><i :style="{ animationDuration: `var(--s-${token})` }"
             /></span>
-            <span class="s-muted">{{ use }}</span>
+            <span class="s-muted">{{ tokenValue(token) }} · {{ use }}</span>
+          </li>
+        </ul>
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-easings"
+        label="Easings"
+        note="Slowed to one second so the curve can be seen"
+        layout="stack"
+      >
+        <div><UiButton size="sm" icon="play" @click="replay++">Replay</UiButton></div>
+        <ul :key="replay" class="motion motion--ease">
+          <li v-for="[token, use] in easings" :key="token">
+            <span class="s-mono">--s-{{ token }}</span>
+            <span class="motion__track"
+              ><i :style="{ animationTimingFunction: `var(--s-${token})` }"
+            /></span>
+            <span class="s-muted"
+              >{{ use }}<br /><span class="s-mono">{{ tokenValue(token) }}</span></span
+            >
           </li>
         </ul>
       </ShowcaseSpecimen>
@@ -350,7 +508,7 @@ const replay = ref(0);
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
-    <ShowcaseSection id="icons" title="Icons" :index="8">
+    <ShowcaseSection id="icons" title="Icons" :index="9">
       <template #lead
         >Drawn for this system on a 16px grid with a 1.5px stroke, like schematic symbols. No icon
         font and no emoji.</template
@@ -525,6 +683,10 @@ const replay = ref(0);
   font-size: var(--s-text-sm);
   color: var(--s-ink-3);
 }
+.voice__token {
+  font-size: var(--s-text-xs);
+  color: var(--s-ink-2);
+}
 .ramp__sample {
   line-height: 1.15;
   font-weight: 600;
@@ -556,16 +718,96 @@ const replay = ref(0);
 }
 .tile {
   display: grid;
-  place-items: center;
-  width: 6.5rem;
+  place-content: center;
+  justify-items: center;
+  gap: var(--s-1);
+  width: 7.5rem;
   height: 4.5rem;
   border: 1px solid var(--s-line-strong);
   background: var(--s-surface);
+}
+.tile .s-mono {
+  font-size: var(--s-text-xs);
 }
 .tile--raised {
   border-color: var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
+}
+.tile--live {
+  border-color: var(--s-copper-fill);
+}
+.measures {
+  container-type: inline-size;
+  display: grid;
+  gap: var(--s-6);
+  padding-bottom: var(--s-2);
+  list-style: none;
+  overflow-x: auto;
+}
+.measure {
+  display: grid;
+  gap: var(--s-2);
+  justify-items: start;
+}
+.measure__head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-4);
+  font-size: var(--s-text-sm);
+}
+.measure__rule {
+  height: 0.75rem;
+  border-top: 2px solid var(--s-copper-fill);
+  background: repeating-linear-gradient(
+    to right,
+    var(--s-line-strong) 0 1px,
+    transparent 1px var(--s-4)
+  );
+}
+.measure__head,
+.measure__use {
+  position: sticky;
+  left: 0;
+  max-width: 100cqi;
+}
+.measure__use {
+  font-size: var(--s-text-sm);
+  color: var(--s-ink-2);
+}
+.layers {
+  display: grid;
+  list-style: none;
+}
+.layers__step {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--s-1) var(--s-4);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-md);
+  background: var(--s-raised);
+  font-size: var(--s-text-sm);
+}
+.layers__step + .layers__step {
+  margin-top: calc(var(--s-2) * -1);
+  margin-left: var(--s-4);
+  box-shadow: var(--s-shadow-2);
+}
+.layers__step + .layers__step + .layers__step {
+  margin-left: var(--s-8);
+  box-shadow: var(--s-shadow-3);
+}
+.layers__value {
+  color: var(--s-copper);
+}
+.layers__use {
+  flex: 1 1 14rem;
+  color: var(--s-ink-2);
+}
+.token {
+  white-space: nowrap;
 }
 .motion {
   display: grid;
@@ -591,6 +833,17 @@ const replay = ref(0);
   background: var(--s-copper-fill);
   transform-origin: left;
   animation: motion-run var(--s-dur-2) var(--s-ease) both;
+}
+.motion--ease li {
+  grid-template-columns: 5rem minmax(4rem, 14rem);
+  gap: var(--s-1) var(--s-4);
+}
+.motion--ease li > :last-child {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.motion--ease .motion__track i {
+  animation-duration: calc(var(--s-dur-3) * 3);
 }
 @keyframes motion-run {
   from {
