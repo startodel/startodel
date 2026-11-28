@@ -5,6 +5,7 @@ import type { VerdictState } from "../ui/grill";
 import type { McpTokenRow } from "../ui/mcp";
 import type { TrackRow } from "../ui/dashboard";
 import type { ReviewQueue } from "../ui/review";
+import type { TopicDetails } from "../ui/topic";
 import type { ProgressData } from "../../utils/progress-data";
 
 /** Sample data for the showcase. Nothing here is read from or written to the database. */
@@ -223,6 +224,34 @@ export const sampleTopicLessons = [
     read: true,
   },
 ];
+
+// Track
+const sampleSummaries: Record<string, string> = {
+  t04: "When a timer callback actually runs, and why its delay is only a lower bound.",
+};
+/** A sample Topic in the shape of the product's Topic details. */
+export function sampleTopicDetails(id: string | undefined): TopicDetails | undefined {
+  const topic = sampleTopics.find((t) => t.id === id);
+  if (!topic) return;
+  const linked = (ids: string[]) =>
+    sampleTopics.filter((t) => ids.includes(t.id)).map(({ id, title }) => ({ id, title }));
+  return {
+    topic: {
+      id: topic.id,
+      title: topic.title,
+      slug: topic.slug,
+      summary: sampleSummaries[topic.id],
+    },
+    mastery: { level: topic.level },
+    lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
+      id: lesson.id,
+      title: lesson.title,
+      readAt: i < topic.read ? "2026-11-20T09:00:00.000Z" : null,
+    })),
+    prerequisites: linked(sampleEdges.filter((e) => e.to === id).map((e) => e.from)),
+    dependents: linked(sampleEdges.filter((e) => e.from === id).map((e) => e.to)),
+  };
+}
 
 export type SampleBlock =
   | { id: string; type: "theory"; markdown: string }

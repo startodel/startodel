@@ -115,7 +115,12 @@ export const screens: ScreenInfo[] = [
     title: "Track",
     group: "Learning",
     route: "/tracks/:slug",
-    note: "The Track board as the hero, with the selected Topic beside it.",
+    note: "The Track board with the selected Topic under it, the visibility dialog and a Topic on its own page.",
+    states: [
+      { id: "board", label: "Board" },
+      { id: "publish", label: "Publish dialog" },
+      { id: "topic", label: "Topic page" },
+    ],
   },
   {
     id: "lesson",

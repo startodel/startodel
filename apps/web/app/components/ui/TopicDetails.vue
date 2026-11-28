@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../../shared/locale";
 import type { BoardTopic, TopicState } from "./board";
+import type { LinkTarget } from "./nav";
 const props = defineProps<{
   details: {
     topic: { title: string; slug: string; summary?: string | null };
@@ -13,6 +14,10 @@ const props = defineProps<{
   board?: BoardTopic[];
   selected?: BoardTopic;
   state?: TopicState;
+  /** Where a Lesson opens. Defaults to the Owner's Lesson page. */
+  lessonTo?: (lessonId: string) => LinkTarget;
+  /** Where a Topic of the signal path opens. Defaults to the Track board or the Topic page. */
+  topicTo?: (topicId: string) => LinkTarget;
 }>();
 const parts = computed(() => new Map(props.board?.map((t) => [t.id, t])));
 const lessons = computed(() =>
@@ -20,9 +25,17 @@ const lessons = computed(() =>
     id: l.id,
     title: l.title,
     read: !!l.readAt,
-    to: { path: "/lessons/" + l.id, query: { track: props.track } },
+    to: props.lessonTo?.(l.id) ?? { path: "/lessons/" + l.id, query: { track: props.track } },
   })),
 );
+function topicLink(id: string): LinkTarget {
+  return (
+    props.topicTo?.(id) ??
+    (props.track && parts.value.has(id)
+      ? { path: privateTrackPath(props.track), query: { topic: id } }
+      : "/topics/" + id)
+  );
+}
 </script>
 <template>
   <div class="s-split" style="--s-aside: 22rem">
@@ -55,11 +68,7 @@ const lessons = computed(() =>
                 v-for="topic in details[group]"
                 :key="topic.id"
                 class="path__topic"
-                :to="
-                  track && parts.has(topic.id)
-                    ? { path: privateTrackPath(track), query: { topic: topic.id } }
-                    : '/topics/' + topic.id
-                "
+                :to="topicLink(topic.id)"
               >
                 <span v-if="parts.has(topic.id)" class="s-label">{{
                   parts.get(topic.id)?.tag

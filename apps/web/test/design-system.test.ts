@@ -452,3 +452,24 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
   for (const tag of ["UiReviewCard", "UiTable", "UiReviewSchedule"])
     expect(overview).toContain("<" + tag);
 });
+
+test("the Track, the Topic and their specimen render the same overviews and visibility dialog", () => {
+  const specimen = sourceOf("components/showcase/screens/Track.vue");
+  const track = sourceOf("pages/tracks/[slug].vue");
+  const topic = sourceOf("pages/topics/[id].vue");
+  for (const view of [track, specimen]) {
+    expect(view).toContain("<UiTrackOverview");
+    expect(view).toContain("<UiTrackVisibility");
+  }
+  for (const view of [topic, specimen]) expect(view).toContain("<UiTopicOverview");
+  for (const view of [track, topic, specimen])
+    expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
+  expect(track).toContain("acceptTerms: true");
+  const overview = sourceOf("components/ui/TrackOverview.vue");
+  for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
+    expect(overview).toContain("<" + tag);
+  expect(sourceOf("components/ui/TopicOverview.vue")).toContain("<UiTopicDetails");
+  const dialog = sourceOf("components/ui/TrackVisibility.vue");
+  expect(dialog).toContain("<UiModal");
+  expect(dialog).toContain('keypath="visibility.agree"');
+});
