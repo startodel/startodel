@@ -529,3 +529,31 @@ test("the legal pages and their specimen render the same framed document", () =>
   expect(frame).toContain("<UiDocument");
   expect(frame).toContain('<UiLanguageSwitcher variant="inline" />');
 });
+
+test("pages, mock screens and layouts leave their styles to shared components", () => {
+  // The onboarding pages and their specimens are still to be moved. The site and focus layouts
+  // declare the container their pages query, which no component can do for them.
+  const allowed = [
+    "pages/onboarding/index.vue",
+    "pages/onboarding/connect.vue",
+    "components/showcase/screens/Onboarding.vue",
+    "components/showcase/screens/Connect.vue",
+    "layouts/site.vue",
+    "layouts/focus.vue",
+  ];
+  const views = [
+    ...productPages,
+    ...vueFiles("components/showcase/screens/"),
+    ...vueFiles("layouts/"),
+  ];
+  expect(views).toEqual(
+    expect.arrayContaining([
+      "pages/index.vue",
+      "components/showcase/screens/Landing.vue",
+      "layouts/app.vue",
+    ]),
+  );
+  expect(
+    views.filter((file) => !allowed.includes(file) && /<style\b/.test(sourceOf(file))),
+  ).toEqual([]);
+});
