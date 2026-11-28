@@ -717,6 +717,7 @@
   "oauth": {
     "wantsAccess": "Connect {name} to Startodel?",
     "declared": "The app chose this name itself. Allow only if you started this connection.",
+    "undeclared": "The app gave no name. Allow only if you started this connection.",
     "returnsTo": "After your answer you return to",
     "permission": "What the app can do",
     "canDo": "Read and change your learning data: Tracks, Lessons, Grills and Reviews.",

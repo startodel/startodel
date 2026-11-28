@@ -31,7 +31,7 @@ defineProps<{ name: string | null; host: string; request?: string }>();
         $t("oauth.deny")
       }}</UiButton>
     </form>
-    <p class="s-consent__note">{{ $t("oauth.declared") }}</p>
+    <p class="s-consent__note">{{ name ? $t("oauth.declared") : $t("oauth.undeclared") }}</p>
   </section>
 </template>
 <style scoped>
