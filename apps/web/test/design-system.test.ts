@@ -184,6 +184,77 @@ test("every UI component is rendered by a showcase specimen", () => {
   expect([...components.values()].filter((file) => !visited.has(file))).toEqual([]);
 });
 
+test("every UI component has its own specimen, a mock screen or a host that shows it", () => {
+  const components = new Map(
+    vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),
+  );
+  // The specimen pages alone. The mock screens under pages/design/screens/ do not count.
+  const pages = readdirSync(new URL("pages/design/", appDir), { encoding: "utf8" })
+    .filter((name) => name.endsWith(".vue"))
+    .map((name) => "pages/design/" + name);
+  const direct = new Set(
+    pages.flatMap((page) =>
+      [...sourceOf(page).matchAll(/<((?:Ui|Showcase)\w+)\b/g)].map(([, tag]) => tag!),
+    ),
+  );
+
+  // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
+  // components page lists the component with a link to that screen instead.
+  const screens: Record<string, string> = {
+    UiLessonLayout: "lesson",
+    UiProgressOverview: "progress",
+    UiPublicProfile: "public-profile",
+    UiPublicProfileSettings: "settings",
+    UiPublicTrack: "public-track",
+  };
+  // Parts that only their host mounts, so every specimen of the host shows them.
+  const parts: Record<string, string> = {
+    // The rail of a wide shell and the tabs of a narrow one.
+    UiNavRail: "UiAppShell",
+    UiTabBar: "UiAppShell",
+    // The client-only canvas behind the board view.
+    UiTrackCanvas: "UiTrackBoard",
+    // The root every showcase page renders inside, and the toasts it mounts once.
+    UiRoot: "ShowcaseRoot",
+    UiToaster: "UiRoot",
+  };
+
+  const problems: string[] = [];
+  for (const name of components.keys())
+    if (!direct.has(name) && !(name in screens) && !(name in parts))
+      problems.push(`${name} has no specimen and is in neither map`);
+  for (const name of [...Object.keys(screens), ...Object.keys(parts)]) {
+    if (!components.has(name)) problems.push(`${name} is not a UI component`);
+    if (direct.has(name)) problems.push(`${name} has a specimen now, drop it from the map`);
+  }
+
+  const registry = sourceOf("components/showcase/screens.ts");
+  for (const [name, id] of Object.entries(screens)) {
+    if (!registry.includes(`id: "${id}"`)) {
+      problems.push(`${name}: there is no screen "${id}"`);
+      continue;
+    }
+    const mock = id.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
+    if (!new RegExp(`<${name}\\b`).test(sourceOf(`components/showcase/screens/${mock}.vue`)))
+      problems.push(`${name}: the mock screen "${id}" does not render it`);
+  }
+  for (const [name, host] of Object.entries(parts)) {
+    const file = components.get(host) ?? host.replace("Showcase", "components/showcase/") + ".vue";
+    if (!new RegExp(`<${name}\\b`).test(sourceOf(file)))
+      problems.push(`${name}: ${host} does not render it`);
+    if (!direct.has(host) && !(host in parts)) problems.push(`${name}: ${host} has no specimen`);
+  }
+  expect(problems).toEqual([]);
+
+  // The components page links each screen-sized component to its screen.
+  const listed = [
+    ...sourceOf("pages/design/components.vue").matchAll(
+      /screen:\s*"([\w-]+)",\s*component:\s*"(Ui\w+)"/g,
+    ),
+  ].map(([, id, name]) => [name!, id!]);
+  expect(Object.fromEntries(listed)).toEqual(screens);
+});
+
 function usesDesignLayout(source: string) {
   const script = [...source.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g)]
     .map(([, block]) => block)
