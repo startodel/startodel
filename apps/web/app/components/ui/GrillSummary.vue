@@ -33,9 +33,9 @@ const heading = useId();
             ><NuxtLinkLocale class="s-reinforce__title" :to="topic.to">{{
               $t("grill.lessons", { title: topic.title })
             }}</NuxtLinkLocale>
-            <span v-if="topic.dueAt" class="s-reinforce__due">
-              · {{ $t("grill.due", { date: displayDate(topic.dueAt) }) }}</span
-            >
+            <span v-if="topic.dueAt" class="s-reinforce__due">{{
+              $t("grill.due", { date: displayDate(topic.dueAt) })
+            }}</span>
           </span>
         </li>
       </ul>
