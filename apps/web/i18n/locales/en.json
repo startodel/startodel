@@ -281,7 +281,7 @@
     "none": "No reviews scheduled for the next seven days.",
     "schedule": "Due {date} · interval {interval}",
     "last": "Last result: {result}",
-    "practice": "Practice quiz",
+    "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
     "return": "Return to reviews",
