@@ -100,11 +100,11 @@ export const sampleReinforce: GrillReviewTopic[] = [
   { id: "t03", title: "Microtasks and promise jobs", to: screenPath("track"), dueAt: "2026-11-28" },
 ];
 
-export const sampleConnections = [
+export const sampleConnectedApps = [
   {
     id: "c1",
-    name: "ChatGPT",
-    host: "chatgpt.com",
+    name: "Claude",
+    host: "claude.ai",
     createdAt: "2026-11-20",
     lastUsedAt: "2026-11-25",
   },

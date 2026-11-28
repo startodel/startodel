@@ -7,26 +7,31 @@ import { specimenProfile } from "../../components/showcase/public-profile";
 import { specimenEmailActions } from "../../components/showcase/signin";
 import {
   type SampleBlock,
+  sampleActivity,
   sampleBoxes,
   sampleCode,
   sampleEdges,
   sampleGrills,
   sampleLesson,
   sampleMasteryCounts,
+  sampleMcpUrl,
   useSampleNav,
   sampleNavTracks,
   sampleQuestions,
+  sampleReviewQueue,
   sampleReviews,
+  sampleTokens,
   sampleTopicLessons,
   sampleBoardTopics,
   sampleTrack,
+  sampleTrackRows,
   sampleTracks,
   sampleUser,
   sampleWeek,
   screenPath,
 } from "../../components/showcase/sample";
 import {
-  sampleConnections,
+  sampleConnectedApps,
   sampleDescriptionLong,
   sampleDescriptionShort,
   sampleDocument,
@@ -73,11 +78,42 @@ const sections = [
  * with "Property 'value' does not exist". The values a specimen needs are picked out below for
  * the same reason.
  */
+const shellScreens = [
+  {
+    screen: "dashboard",
+    component: "UiDashboardOverview",
+    note: "The Dashboard: the Next Step, the Tracks, the due Reviews and the latest Activity.",
+  },
+];
+const boardScreens = [
+  {
+    screen: "track",
+    component: "UiTrackOverview",
+    note: "The Track page: its header and actions, the board and the selected Topic.",
+  },
+  {
+    screen: "track",
+    component: "UiTopicOverview",
+    note: "A Topic on its own page, for a link that names the Topic alone.",
+  },
+];
 const lessonScreens = [
   {
     screen: "lesson",
-    component: "UiLessonLayout",
-    note: "The column of Blocks with the parts list beside it. The parts list needs a wider page than a specimen has.",
+    component: "UiLessonReader",
+    note: "A Lesson: its header, the column of Blocks with the parts list beside it, and its end.",
+  },
+];
+const reviewScreens = [
+  {
+    screen: "reviews",
+    component: "UiReviewsOverview",
+    note: "The Reviews page: what is due, what comes this week and the Review Boxes.",
+  },
+  {
+    screen: "reviews",
+    component: "UiPractice",
+    note: "A Practice Quiz with its outcome. The page passes the Quiz itself.",
   },
 ];
 const progressScreens = [
@@ -90,11 +126,21 @@ const progressScreens = [
 const accountScreens = [
   {
     screen: "settings",
+    component: "UiSettings",
+    note: "The Settings page: every group in its order. The page fills the groups that hold data.",
+  },
+  {
+    screen: "settings",
     component: "UiPublicProfileSettings",
     note: "The Public Profile form on the Settings page, with its pinned Tracks.",
   },
 ];
 const publicScreens = [
+  {
+    screen: "landing",
+    component: "UiLanding",
+    note: "The landing page of a signed-out visitor.",
+  },
   {
     screen: "public-profile",
     component: "UiPublicProfile",
@@ -104,6 +150,11 @@ const publicScreens = [
     screen: "public-track",
     component: "UiPublicTrack",
     note: "A Public Track with its outline, sources and Forks.",
+  },
+  {
+    screen: "legal",
+    component: "UiLegalDocument",
+    note: "The Terms of Use and the Publishing rules.",
   },
 ];
 const { push: notify } = useToast();
@@ -249,6 +300,15 @@ function reviewCard(at: number, box: number) {
 const reviewOverdue = reviewCard(0, sampleReviews[0]!.box);
 const reviewFirst = reviewCard(2, 0);
 const boxCounts = sampleBoxes.map((b) => b.count);
+const specimenDay = "2026-11-28";
+const dueItems = sampleReviewQueue(specimenDay).due;
+const activityItems = sampleActivity(specimenDay).slice(0, 4);
+const tokenName = ref("");
+const tokenRevoking = ref<{ id: string; name: string }>();
+const noTokens: typeof sampleTokens = [];
+const visibilityOpen = ref(false);
+const visibilityAgree = ref(false);
+const lessonRead = ref(false);
 const quizOpen = ref<(number | undefined)[]>([1]);
 const quizDone = ref<(number | undefined)[]>(quiz.questions.map((q, i) => (i ? 0 : q.correct)));
 const quizResult: QuizResult = {
@@ -304,8 +364,8 @@ function saveLanguage(tag: string) {
 const methodsEditing = useTemplateRef<HTMLElement>("methodsEditing");
 // UiSignInMethods keeps the editor closed until its first button is pressed and has no prop for it.
 onMounted(() => methodsEditing.value?.querySelector("button")?.click());
-const connections = ref(sampleConnections);
-const disconnected = computed(() => connections.value.length < sampleConnections.length);
+const connections = ref(sampleConnectedApps);
+const disconnected = computed(() => connections.value.length < sampleConnectedApps.length);
 const heatmap = specimenProfile.heatmap;
 const lessonHeader = {
   title: sampleLesson.title,
@@ -321,7 +381,7 @@ const indexAt = sampleLessonIndex[2]!.id;
 const indexStart = sampleLessonIndex.slice(0, 3);
 const indexStartAt = sampleLessonIndex[0]!.id;
 function disconnect(id?: string) {
-  connections.value = id ? connections.value.filter((c) => c.id !== id) : sampleConnections;
+  connections.value = id ? connections.value.filter((c) => c.id !== id) : sampleConnectedApps;
 }
 
 const token = "stm_4f1c9a7be2d04c6f8a3b5d1e7c9f2a6b";
@@ -1237,6 +1297,25 @@ const prompt =
           ]"
         />
       </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-site-layout"
+        label="Site layout"
+        note="The frame of every public page: the header, the page container and the footer"
+        layout="block"
+        flush
+      >
+        <div class="frame frame--site">
+          <UiSiteLayout
+            :home="{ hash: '#navigation' }"
+            sign-in="#navigation"
+            :how="{ hash: '#navigation' }"
+            :terms="{ hash: '#navigation' }"
+            :rules="{ hash: '#navigation' }"
+          >
+            <div class="s-page"><p class="s-muted">A public page renders here.</p></div>
+          </UiSiteLayout>
+        </div>
+      </ShowcaseSpecimen>
     </ShowcaseSection>
 
     <ShowcaseSection id="data" title="Data" :index="7">
@@ -1339,6 +1418,15 @@ const prompt =
           />
         </ol>
       </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-activity-timeline"
+        label="Activity timeline"
+        note="Dated Activity. Short on the Dashboard, with the result of each entry on Progress"
+        layout="grid"
+      >
+        <UiActivityTimeline :items="activityItems" />
+        <UiActivityTimeline :items="activityItems" details />
+      </ShowcaseSpecimen>
     </ShowcaseSection>
 
     <ShowcaseSection id="code" title="Code and copy" :index="8">
@@ -1385,7 +1473,7 @@ const prompt =
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
-    <ShowcaseSection id="shell" title="App shell and layouts" :index="9">
+    <ShowcaseSection id="shell" title="App shell and layouts" :index="9" :screens="shellScreens">
       <template #lead
         >A rail on wide containers, a tab bar on narrow ones. The rail lists the product’s five
         places, then the learner’s Tracks with their progress. It collapses to icons to give the
@@ -1498,7 +1586,7 @@ const prompt =
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
-    <ShowcaseSection id="board" title="Track board" :index="10">
+    <ShowcaseSection id="board" title="Track board" :index="10" :screens="boardScreens">
       <template #lead
         >A Track is a board. A Topic is a part, a TopicEdge is a trace, and Mastery is the signal a
         part carries. A Topic is complete at Mastery 2, and blocked while a prerequisite is below
@@ -1619,6 +1707,27 @@ const prompt =
           :levels="t.levels"
           :note="'Updated ' + t.updated"
           :to="{ hash: '#board' }"
+        />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-track-rows"
+        label="Track rows"
+        note="The Owner's Tracks with their completion and a language filter, as on the Dashboard"
+        layout="block"
+      >
+        <UiTrackRows :tracks="sampleTrackRows" />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-track-visibility"
+        label="Track visibility"
+        note="The dialog that publishes a Track. The first time it asks to accept the Publishing rules and the Terms of Use"
+      >
+        <UiButton icon="globe" @click="visibilityOpen = true">Publish the Track</UiButton>
+        <UiTrackVisibility
+          v-model:open="visibilityOpen"
+          v-model:agree="visibilityAgree"
+          :published="false"
+          @save="visibilityOpen = false"
         />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
@@ -1816,6 +1925,24 @@ const prompt =
         <UiLessonList :lessons="lessons" />
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
+        id="specimen-lesson-end"
+        label="Lesson end"
+        note="Mark the Lesson read, then move to the one before or after. Press the button to see it read"
+        layout="stack"
+      >
+        <UiLessonEnd
+          :read="lessonRead"
+          :previous="{
+            label: indexTag('lesson', 1) + ' Tasks and timers',
+            to: { hash: '#lesson' },
+          }"
+          :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
+          :topic-to="{ hash: '#lesson' }"
+          @mark="lessonRead = true"
+        />
+        <UiLessonEnd failed :topic-to="{ hash: '#lesson' }" />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
         id="specimen-agent-prompt"
         label="Agent prompt"
         note="How work passes to the learner's own agent"
@@ -1862,7 +1989,7 @@ const prompt =
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
-    <ShowcaseSection id="grill" title="Grill and review" :index="12">
+    <ShowcaseSection id="grill" title="Grill and review" :index="12" :screens="reviewScreens">
       <template #lead
         >A GrillSession is a row of test pads. The learner answers on the page. An external agent
         judges, so an answer waits for its Verdict.</template
@@ -2051,20 +2178,43 @@ const prompt =
       <ShowcaseSpecimen
         id="specimen-review-result"
         label="Review result"
-        note="Placeholder. Composed here from Verdict, Leitner rack and Stat until the shared review result component replaces it"
+        note="What a Practice Quiz changed: the Verdict, the Review Box the Topic moved to, the next date and Mastery"
         layout="stack"
       >
-        <div><UiBadge tone="brass" icon="alert">Placeholder specimen</UiBadge></div>
-        <div class="s-cluster">
-          <UiVerdict verdict="partial" size="lg" />
-          <span class="s-muted">3 of 5 correct</span>
-        </div>
-        <UiLeitnerRack :counts="boxCounts" :current="1" compact />
-        <dl class="stats">
-          <UiStat label="Review interval" value="3 days" />
-          <UiStat label="Next review" value="28 Nov" />
-          <UiStat label="Mastery" :value="2" />
-        </dl>
+        <UiPracticeOutcome
+          verdict="partial"
+          :correct="3"
+          :total="5"
+          :box="1"
+          due-at="2026-12-01T09:00:00.000Z"
+          :mastery="2"
+          :boxes="boxCounts"
+        />
+        <UiPracticeOutcome
+          verdict="strong"
+          :correct="5"
+          :total="5"
+          :box="3"
+          due-at="2026-12-14T09:00:00.000Z"
+          :mastery="2"
+        />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-review-schedule"
+        label="Review schedule"
+        note="The week ahead and the Review Boxes, as on Reviews and compact as on the Dashboard"
+        layout="grid"
+      >
+        <UiReviewSchedule :week="week" :boxes="boxCounts" />
+        <UiReviewSchedule :week="week" :boxes="boxCounts" compact />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-due-list"
+        label="Due list"
+        note="The Reviews that are due, each with its interval and date. A late one says so in brass"
+        layout="grid"
+      >
+        <UiDueList :items="dueItems" :today="specimenDay" :to="{ hash: '#grill' }" />
       </ShowcaseSpecimen>
     </ShowcaseSection>
 
@@ -2114,6 +2264,52 @@ const prompt =
         >A learner signs in with a code sent by email or with GitHub. One method always stays, so
         the account cannot be locked out.</template
       >
+      <ShowcaseSpecimen
+        id="specimen-settings-group"
+        label="Settings group and row"
+        note="A titled group with its controls. The title sits beside them in a wide container"
+        layout="block"
+      >
+        <div class="main">
+          <UiSettingsGroup title="Interface" text="Saved in this browser.">
+            <UiSettingsRow label="Theme"><UiThemeToggle /></UiSettingsRow>
+            <UiSettingsRow
+              ><UiSwitch v-model="agreed"
+                >Animate current on the Track board</UiSwitch
+              ></UiSettingsRow
+            >
+          </UiSettingsGroup>
+        </div>
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-profile-summary"
+        label="Profile summary"
+        note="Who the Owner is and what the agent knows about them, with the way to the questionnaire"
+        layout="block"
+      >
+        <UiProfileSummary
+          name="Alice Petrova"
+          login="alice"
+          :stack="['TypeScript', 'Node.js', 'PostgreSQL']"
+          experience="senior"
+          :edit-to="{ hash: '#account' }"
+        />
+      </ShowcaseSpecimen>
+      <ShowcaseSpecimen
+        id="specimen-mcp-tokens"
+        label="MCP Tokens"
+        note="Create a token, read its secret once, revoke it. Listed, empty and loading"
+        layout="stack"
+      >
+        <UiMcpTokens
+          v-model:name="tokenName"
+          v-model:revoking="tokenRevoking"
+          :tokens="sampleTokens"
+          :endpoint="sampleMcpUrl"
+        />
+        <UiMcpTokens :tokens="noTokens" />
+        <UiMcpTokens loading />
+      </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-sign-in-methods"
         label="Sign-in methods"
@@ -2362,8 +2558,15 @@ const prompt =
 .skeleton {
   width: 14rem;
 }
-.lesson-blocks {
+.lesson-blocks,
+.main {
   container: s-main / inline-size;
+}
+.frame--site {
+  --s-shell-height: 16rem;
+}
+.frame--site .s-page {
+  padding-block: var(--s-8);
 }
 .timeline {
   list-style: none;

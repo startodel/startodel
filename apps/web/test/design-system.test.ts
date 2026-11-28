@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { expect, test } from "vite-plus/test";
 import { designShowcaseEnabled, isDesignShowcasePath } from "../app/utils/design-showcase";
@@ -188,10 +188,15 @@ test("every UI component has its own specimen, a mock screen or a host that show
   const components = new Map(
     vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),
   );
-  // The specimen pages alone. The mock screens under pages/design/screens/ do not count.
-  const pages = readdirSync(new URL("pages/design/", appDir), { encoding: "utf8" })
-    .filter((name) => name.endsWith(".vue"))
-    .map((name) => "pages/design/" + name);
+  // The specimen pages and the sections of the planned page. Mock screens do not count.
+  const pages = [
+    ...readdirSync(new URL("pages/design/", appDir), { encoding: "utf8" })
+      .filter((name) => name.endsWith(".vue"))
+      .map((name) => "pages/design/" + name),
+    ...(existsSync(new URL("components/showcase/planned/", appDir))
+      ? vueFiles("components/showcase/planned/")
+      : []),
+  ];
   const direct = new Set(
     pages.flatMap((page) =>
       [...sourceOf(page).matchAll(/<((?:Ui|Showcase)\w+)\b/g)].map(([, tag]) => tag!),
@@ -201,11 +206,19 @@ test("every UI component has its own specimen, a mock screen or a host that show
   // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
   // components page lists the component with a link to that screen instead.
   const screens: Record<string, string> = {
-    UiLessonLayout: "lesson",
+    UiDashboardOverview: "dashboard",
+    UiLanding: "landing",
+    UiLegalDocument: "legal",
+    UiLessonReader: "lesson",
+    UiPractice: "reviews",
     UiProgressOverview: "progress",
     UiPublicProfile: "public-profile",
     UiPublicProfileSettings: "settings",
     UiPublicTrack: "public-track",
+    UiReviewsOverview: "reviews",
+    UiSettings: "settings",
+    UiTopicOverview: "track",
+    UiTrackOverview: "track",
   };
   // Parts that only their host mounts, so every specimen of the host shows them.
   const parts: Record<string, string> = {
@@ -214,6 +227,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTabBar: "UiAppShell",
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
+    // The column of Blocks with the parts list beside it.
+    UiLessonLayout: "UiLessonReader",
     // The root every showcase page renders inside, and the toasts it mounts once.
     UiRoot: "ShowcaseRoot",
     UiToaster: "UiRoot",
@@ -242,7 +257,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     const file = components.get(host) ?? host.replace("Showcase", "components/showcase/") + ".vue";
     if (!new RegExp(`<${name}\\b`).test(sourceOf(file)))
       problems.push(`${name}: ${host} does not render it`);
-    if (!direct.has(host) && !(host in parts)) problems.push(`${name}: ${host} has no specimen`);
+    if (!direct.has(host) && !(host in parts) && !(host in screens))
+      problems.push(`${name}: ${host} has no specimen`);
   }
   expect(problems).toEqual([]);
 

@@ -50,7 +50,7 @@ defineEmits<{ signIn: [] }>();
   --s-page-gutter: var(--s-5);
   display: flex;
   flex-direction: column;
-  min-height: 100dvh;
+  min-height: var(--s-shell-height, 100dvh);
 }
 .s-site-layout__main {
   container: s-main / inline-size;
