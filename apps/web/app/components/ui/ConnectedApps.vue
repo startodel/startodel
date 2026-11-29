@@ -7,7 +7,9 @@ withDefaults(
       name: string | null;
       host: string;
       createdAt: string;
-      lastUsedAt: string;
+      lastActiveAt: string | null;
+      clientName: string | null;
+      clientVersion: string | null;
     }[];
     busy?: boolean;
     /** Where an Owner with no Connection goes to make one. */
@@ -20,18 +22,28 @@ const date = useDisplayDate();
 </script>
 <template>
   <ul v-if="connections.length" class="s-connections">
-    <li v-for="item in connections" :key="item.id" class="s-connections__row">
-      <div>
-        <strong><bdi>{{ item.name ?? $t("oauth.unnamed") }}</bdi></strong>
-        <p class="s-mono"><bdi>{{ item.host }}</bdi></p>
-        <p class="s-connections__dates">
-          {{ $t("oauth.connectedOn", { date: date(item.createdAt) }) }} ·
-          {{ $t("oauth.usedOn", { date: date(item.lastUsedAt) }) }}
-        </p>
-      </div>
-      <UiButton size="sm" variant="danger" :disabled="busy" @click="$emit('disconnect', item.id)">{{
-        $t("oauth.disconnect")
-      }}</UiButton>
+    <li v-for="item in connections" :key="item.id">
+      <UiAgentIdentity
+        via="oauth"
+        :name="item.clientName"
+        :version="item.clientVersion"
+        :last-active-at="item.lastActiveAt"
+      >
+        <template #details>
+          <strong><bdi>{{ item.name ?? $t("oauth.unnamed") }}</bdi></strong>
+          <bdi class="s-mono">{{ item.host }}</bdi>
+          <span>{{ $t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
+        </template>
+        <template #action>
+          <UiButton
+            size="sm"
+            variant="danger"
+            :disabled="busy"
+            @click="$emit('disconnect', item.id)"
+            >{{ $t("oauth.disconnect") }}</UiButton
+          >
+        </template>
+      </UiAgentIdentity>
     </li>
   </ul>
   <UiEmptyState v-else :title="$t('oauth.empty')" icon="plug" compact>
@@ -47,25 +59,5 @@ const date = useDisplayDate();
   display: grid;
   gap: var(--s-3);
   list-style: none;
-}
-.s-connections__row {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: var(--s-3);
-  border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-sm);
-  padding: var(--s-4);
-  background: var(--s-surface);
-  overflow-wrap: anywhere;
-}
-.s-connections__row > div {
-  min-width: 0;
-}
-.s-connections__dates {
-  margin-top: var(--s-2);
-  font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
 }
 </style>

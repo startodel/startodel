@@ -101,6 +101,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   oauthHttpTests(
     () => ({ db, origin, publicOrigin, mail }),
     signIn,
+    rpc,
     async () => {
       const stopped = once(app, "exit");
       app.disconnect();
@@ -449,6 +450,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(issued.status).toBe(201);
     const result = await issued.json();
     expect(Object.keys(result).sort()).toEqual([
+      "clientName",
+      "clientVersion",
       "createdAt",
       "id",
       "lastUsedAt",
@@ -479,6 +482,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       id,
       prefix,
       name: "Learning agent",
+      clientName: null,
+      clientVersion: null,
       createdAt: expect.any(String),
       lastUsedAt: null,
       revokedAt: null,
@@ -804,6 +809,75 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     } finally {
       await client.close();
     }
+  });
+
+  test("initialize records the reported client only on the authenticated MCP Token", async () => {
+    const a = await signIn("alice");
+    const b = await signIn("bob");
+    const { token, id } = await issueToken(a);
+    const spare = await issueToken(a);
+    const other = await issueToken(b);
+    const headers = { authorization: "Bearer " + token, cookie: b };
+    const initialize = (name: string, version: string) =>
+      rpc(
+        "initialize",
+        {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name, version },
+        },
+        headers,
+      );
+    const list = async (cookie: string) => (await request("/api/mcp-tokens", cookie)).json();
+    const current = async () => (await list(a)).find((row: { id: string }) => row.id === id);
+
+    expect((await (await initialize("  <editor>  ", "  1.2  ")).json()).result).toBeDefined();
+    const first = await current();
+    expect(first).toMatchObject({
+      clientName: "<editor>",
+      clientVersion: "1.2",
+      lastUsedAt: expect.any(String),
+    });
+    // An unchanged timestamp alone would also pass if every request rewrote the same values.
+    const rowVersion = async () =>
+      (await db.$client.query("select xmin from mcp_tokens where id=$1", [id])).rows[0].xmin;
+    const initialVersion = await rowVersion();
+    await rpc("ping", {}, headers);
+    await initialize("<editor>", "1.2");
+    expect(await rowVersion()).toBe(initialVersion);
+    expect(await current()).toEqual(first);
+    await initialize("🧭".repeat(129), "v".repeat(65));
+    expect(await current()).toMatchObject({
+      clientName: "🧭".repeat(128),
+      clientVersion: "v".repeat(64),
+      lastUsedAt: first.lastUsedAt,
+    });
+    const { user } = await (await request("/api/me", b)).json();
+    await forUser(db, user.id).recordMcpActivity(
+      { kind: "token", id },
+      { name: "foreign", version: "9" },
+    );
+    expect((await current()).clientName).toBe("🧭".repeat(128));
+    await initialize(" \u0000  ", " 2\u202e.0 ");
+    expect(await current()).toMatchObject({ clientName: null, clientVersion: "2 .0" });
+    expect(await list(a)).toContainEqual(
+      expect.objectContaining({
+        id: spare.id,
+        clientName: null,
+        clientVersion: null,
+        lastUsedAt: null,
+      }),
+    );
+    const foreign = await list(b);
+    expect(foreign).not.toContainEqual(expect.objectContaining({ id }));
+    expect(foreign).toContainEqual(
+      expect.objectContaining({
+        id: other.id,
+        clientName: null,
+        clientVersion: null,
+        lastUsedAt: null,
+      }),
+    );
   });
 
   test("successful MCP requests advance lastUsedAt", async () => {

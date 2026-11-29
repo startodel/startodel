@@ -36,6 +36,7 @@
 | Grill Question           | An ordered prompt in a GrillSession, optionally associated with a Topic. It holds the submitted answer, Answer Source and the external agent's judgment.                                                                                    |
 | Verdict                  | A strong, partial or weak assessment. The external agent judges free text. A Practice Quiz derives its Verdict from the score.                                                                                                              |
 | Answer Source            | Where the learner submitted an answer, either the UI (`ui`) or an MCP client (`mcp`).                                                                                                                                                       |
+| Agent client             | The application that connects over MCP using an MCP Token or Connection and reports its own name and version.                                                                                                                               |
 | MCP Token                | A personal credential that lets an external agent act for one User until revoked.                                                                                                                                                           |
 | OAuth Client             | An application registered to request access to Startodel on a learner’s behalf.                                                                                                                                                             |
 | Connection               | One User’s revocable authorization for an OAuth Client to work with their learning data.                                                                                                                                                    |
@@ -83,5 +84,6 @@ Each Quiz Attempt has its own row. A Grill Question retains its answer and judgm
 | Onboarding Questionnaire | анкета при настройке профиля                                                  |
 | Connection               | подключение                                                                   |
 | OAuth Client             | OAuth-клиент                                                                  |
+| Agent client             | клиент агента                                                                 |
 | MCP Token                | MCP-токен                                                                     |
 | External agent           | агент                                                                         |

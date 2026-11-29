@@ -770,6 +770,8 @@ export const sampleTokens: McpTokenRow[] = [
   {
     id: "k1",
     name: "Laptop · editor agent",
+    clientName: "Study Desk",
+    clientVersion: "2.1.4",
     prefix: "stm_4f1c",
     createdAt: "2026-11-12T09:30:00.000Z",
     lastUsedAt: "2026-11-28T08:12:00.000Z",
@@ -778,14 +780,18 @@ export const sampleTokens: McpTokenRow[] = [
   {
     id: "k2",
     name: "Terminal agent",
+    clientName: null,
+    clientVersion: null,
     prefix: "stm_9b02",
     createdAt: "2026-10-03T14:05:00.000Z",
-    lastUsedAt: "2026-11-27T19:40:00.000Z",
+    lastUsedAt: null,
     revokedAt: null,
   },
   {
     id: "k3",
     name: "Old workstation",
+    clientName: null,
+    clientVersion: null,
     prefix: "stm_17ae",
     createdAt: "2026-03-08T11:20:00.000Z",
     lastUsedAt: null,
@@ -798,7 +804,9 @@ export const sampleConnections = [
     name: "ChatGPT",
     host: "chatgpt.com",
     createdAt: "2026-11-20",
-    lastUsedAt: "2026-11-28",
+    clientName: "Study Bridge",
+    clientVersion: "1.9",
+    lastActiveAt: "2026-11-28T10:00:00Z",
   },
 ];
 

@@ -106,14 +106,18 @@ export const sampleConnectedApps = [
     name: "Claude",
     host: "claude.ai",
     createdAt: "2026-11-20",
-    lastUsedAt: "2026-11-25",
+    clientName: "Study Desk",
+    clientVersion: "1.9",
+    lastActiveAt: "2026-11-25T09:00:00Z",
   },
   {
     id: "c2",
     name: null,
     host: "agent.example.org",
     createdAt: "2026-10-02",
-    lastUsedAt: "2026-11-18",
+    clientName: null,
+    clientVersion: null,
+    lastActiveAt: null,
   },
 ];
 

@@ -717,10 +717,6 @@
   "settings": {
     "tokenAccess": "Each token gives an agent access to your learning data. Create a separate token for each agent so you can revoke access individually.",
     "token": "MCP Token",
-    "prefix": "Prefix",
-    "created": "Created",
-    "lastUsed": "Last used",
-    "never": "Never",
     "edit": "Edit questionnaire",
     "appearance": "Interface",
     "session": "Session",
@@ -728,7 +724,8 @@
     "revokeEffect": "The token “{name}” will stop working immediately. Its agent will need a new token.",
     "intro": "Your Profile, connected agents and interface preferences.",
     "browser": "Saved in this browser.",
-    "motion": "Animate current on the Track board"
+    "motion": "Animate current on the Track board",
+    "tokenCreated": "Created {date}"
   },
   "publicProfile": {
     "activity": "Learning activity",
@@ -775,9 +772,7 @@
     "token": "MCP Token",
     "tokenNamed": "MCP Token “{name}”",
     "lastActive": "Last active {date}",
-    "active": "Active now",
-    "idle": "Idle",
-    "unused": "Never used",
+    "unused": "Never connected",
     "fitTitle": "How your agent teaches",
     "fitGood": "Works well",
     "fitAttention": "Needs attention",
@@ -811,7 +806,9 @@
     "evidencePoor": "Raises Mastery without checking. Ask it to run a Grill and record evidence.",
     "evidenceFix": "Do not raise Mastery without a Grill. Record the evidence with the level.",
     "fixLabel": "Send this to your agent",
-    "fixIntro": "Adjust how you work in Startodel:"
+    "fixIntro": "Adjust how you work in Startodel:",
+    "connected": "Connected",
+    "noActivity": "No activity recorded"
   },
   "comments": {
     "title": "Comments on Block {block}",
@@ -1103,7 +1100,6 @@
     "empty": "No connected apps",
     "disconnect": "Disconnect",
     "connectedOn": "Connected {date}",
-    "usedOn": "Last used {date}",
     "unnamed": "Unnamed app",
     "disconnectHint": "You can disconnect this app at any time in Settings."
   }

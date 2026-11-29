@@ -1,3 +1,4 @@
+import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { forkTrack } from "./fork.ts";
@@ -58,6 +59,8 @@ export function forUser(db: Connection, userId: string) {
     ...grillsForUser(db, userId),
     ...lessons,
     ...mastery,
+    recordMcpActivity: (credential: McpCredential, client?: AgentClient) =>
+      recordMcpActivity(db, userId, credential, client),
     mcpTokens: tokensForUser(db, userId),
     connections: connectionsForUser(db, userId),
     async getPublicHandle() {

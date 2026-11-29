@@ -38,5 +38,5 @@ export {
   registerOAuthClient,
   revokeOAuthAccess,
   revokeOAuthRefresh,
-  useOAuthAccess,
+  resolveOAuthAccess,
 } from "./oauth.ts";

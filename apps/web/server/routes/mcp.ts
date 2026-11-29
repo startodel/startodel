@@ -7,8 +7,8 @@ export default defineHandler(async (event) => {
   const { req } = event;
   const publicOrigin = new URL(useRuntimeConfig().oauth.github.redirectURL || req.url).origin;
   const token = /^Bearer +([^\s]+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
-  const data = token && (await mcpData(token, publicOrigin));
-  if (!data)
+  const authenticated = token && (await mcpData(token, publicOrigin));
+  if (!authenticated)
     return new Response(null, {
       status: 401,
       headers: {
@@ -21,6 +21,7 @@ export default defineHandler(async (event) => {
   }
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
 
+  const { data, credential } = authenticated;
   const server = createToolServer(data, publicOrigin);
   const transport = new WebStandardStreamableHTTPServerTransport({
     sessionIdGenerator: undefined,
@@ -28,7 +29,9 @@ export default defineHandler(async (event) => {
   });
   try {
     await server.connect(transport);
-    return await transport.handleRequest(req);
+    const response = await transport.handleRequest(req);
+    if (response.ok) await data.recordMcpActivity(credential, server.server.getClientVersion());
+    return response;
   } finally {
     await server.close();
   }
