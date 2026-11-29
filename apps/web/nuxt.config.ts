@@ -67,7 +67,10 @@ export default defineNuxtConfig({
     rollupConfig: { plugins: [ogAssets, emailTemplate] },
     externals: {
       external: ["@resvg/resvg-js"],
-      traceInclude: [fileURLToPath(new URL("../../packages/db/migrate.mjs", import.meta.url))],
+      traceInclude: [
+        fileURLToPath(new URL("../../packages/db/migrate.mjs", import.meta.url)),
+        fileURLToPath(new URL("../../packages/db/migration-error.mjs", import.meta.url)),
+      ],
     },
   },
 });

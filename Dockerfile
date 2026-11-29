@@ -19,7 +19,8 @@ FROM node AS runtime
 ENV NODE_ENV=production HOST=0.0.0.0 PORT=3000
 WORKDIR /app/.output/server
 COPY --from=build /app/apps/web/.output /app/.output
-COPY packages/db/migrate.mjs docker/start.mjs ./
+# migrate.mjs imports migration-error.mjs. Both must sit beside start.mjs.
+COPY packages/db/migrate.mjs packages/db/migration-error.mjs docker/start.mjs ./
 COPY packages/db/migrations/*.sql ./migrations/
 COPY packages/db/migrations/meta/_journal.json ./migrations/meta/
 USER node
