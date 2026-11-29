@@ -31,6 +31,6 @@ pnpm build
 pnpm shots --signin
 ```
 
-Run `pnpm shots` from the root or `apps/web`. Pass one of `--signin`, `--onboarding`, `--oauth` or `--progress` for a single flow. Omit the selector for the full product walkthrough. The harness starts its own server on a free loopback port. Add `--cascade` to audit the development build alongside `pnpm dev` using a separate Nuxt build directory.
+Run `pnpm shots` from the root or `apps/web`. Pass one of `--signin`, `--onboarding`, `--oauth`, `--progress` or `--lesson-blocks` for a single flow. Omit the selector for the full product walkthrough. The harness starts its own server on a free loopback port. Add `--cascade` to audit the development build alongside `pnpm dev` using a separate Nuxt build directory.
 
 Pictures go to `.screenshots/` in the workspace root. Set `SCREENSHOT_DIR` to compare two builds in separate directories. Add `--deterministic` to fix displayed URLs, fixture identities and Practice Quiz order, or set `SCREENSHOT_SEED` to choose a different repeatable order. Use `CHROME` to select an installed Chromium executable.

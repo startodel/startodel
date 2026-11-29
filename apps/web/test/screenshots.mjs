@@ -1,3 +1,4 @@
+import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
 import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
@@ -18,7 +19,7 @@ import assert from "node:assert/strict";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const directory = resolve(repo, process.env.SCREENSHOT_DIR || ".screenshots");
 const flags = new Set(process.argv.slice(2));
-const flows = ["--signin", "--onboarding", "--oauth", "--progress"];
+const flows = ["--signin", "--onboarding", "--oauth", "--progress", "--lesson-blocks"];
 const selected = flows.filter((flow) => flags.has(flow));
 assert(selected.length <= 1, "Choose one screenshot flow: " + flows.join(", "));
 for (const flag of flags)
@@ -135,6 +136,12 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  if (flow === "--lesson-blocks") {
+    await owner.updateProfile({ onboardedAt: new Date() });
+    await checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (oauthOnly || (cascade && !flow)) {
     await checkOAuth({ page, visit, request, origin, publicOrigin, directory, cascade, db });
     if (oauthOnly) {
@@ -1478,6 +1485,7 @@ async function exercise() {
     }
   }
   await checkSidebarProgress(page, owner, origin);
+  await checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade });
   assert.deepEqual(errors, []);
 }
 let fixtureLock;
