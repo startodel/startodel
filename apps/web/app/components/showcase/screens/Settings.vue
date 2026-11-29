@@ -29,6 +29,8 @@ function createToken() {
       name: name.value.trim(),
       prefix: sampleToken.slice(0, 8),
       createdAt: new Date().toISOString(),
+      clientName: null,
+      clientVersion: null,
       lastUsedAt: null,
       revokedAt: null,
     },

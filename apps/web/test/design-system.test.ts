@@ -492,7 +492,13 @@ test("Settings and its specimen render the same groups and the same MCP Token ma
   for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiProfileSummary"])
     expect(screen).toContain("<" + tag);
   const tokens = sourceOf("components/ui/McpTokens.vue");
-  for (const tag of ["UiCopyField", "UiTable", "UiModal"]) expect(tokens).toContain("<" + tag);
+  for (const tag of ["UiCopyField", "UiAgentIdentity", "UiModal"])
+    expect(tokens).toContain("<" + tag);
+  expect(sourceOf("components/ui/ConnectedApps.vue")).toContain("<UiAgentIdentity");
+  expect(sourceOf("components/showcase/sections/Account.vue")).toContain("<UiAgentIdentity");
+  const planned = sourceOf("components/showcase/planned/Agent.vue");
+  expect(planned).not.toContain("<UiAgentIdentity");
+  expect(planned).toContain("<UiAgentFit");
 });
 
 test("the Dashboard and its specimen render the same overview and keep the Next Step in the page", () => {

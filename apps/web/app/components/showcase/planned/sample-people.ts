@@ -32,44 +32,6 @@ function useDaysAgo() {
     new Date(Date.parse(today.value) - days * 86400000 + hour * 3600000).toISOString();
 }
 
-export function useSampleAgents() {
-  const pick = usePick();
-  const daysAgo = useDaysAgo();
-  return computed(() => [
-    {
-      id: "claude",
-      name: "Claude Code",
-      version: "2.1.4",
-      via: "oauth" as const,
-      status: "active" as const,
-      lastActiveAt: daysAgo(0),
-    },
-    {
-      id: "cursor",
-      name: "Cursor",
-      version: "1.9",
-      via: "token" as const,
-      tokenName: pick({ ru: "Рабочий ноутбук", en: "Work laptop" }),
-      status: "idle" as const,
-      lastActiveAt: daysAgo(3),
-    },
-    {
-      id: "chatgpt",
-      name: "ChatGPT",
-      via: "oauth" as const,
-      status: "idle" as const,
-      lastActiveAt: daysAgo(12),
-    },
-    {
-      id: "unknown",
-      name: null,
-      via: "token" as const,
-      tokenName: pick({ ru: "Домашний сервер", en: "Home server" }),
-      status: "unused" as const,
-    },
-  ]);
-}
-
 export const sampleAgentFit: Record<
   AgentFitState,
   { result: AgentFitState; signals?: Partial<Record<AgentFitSignal, AgentFitState>> }

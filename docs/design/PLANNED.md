@@ -13,7 +13,7 @@ Read [the design concept](CONCEPT.md) and [ADR 0017](../adr/0017-design-system.m
 | [#82](https://github.com/startodel/startodel/issues/82) | Lesson blocks    | `UiLessonDiff`, `UiLessonDiagram`                                                         |
 | [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                                     |
 | [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`                               |
-| [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentIdentity`, `UiAgentFit`                                                           |
+| [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentFit`                                                                              |
 | [#58](https://github.com/startodel/startodel/issues/58) | Block comments   | `UiBlockComments`, `UiFeedbackInbox`                                                      |
 | [#58](https://github.com/startodel/startodel/issues/58) | Change proposals | `UiChangeProposal`, `UiChangeProposalList`                                                |
 | [#56](https://github.com/startodel/startodel/issues/56) | Versions, export | `UiTrackVersions`, `UiTrackExport`, `UiTrackImport`                                       |
@@ -30,7 +30,7 @@ Issues without an interface of their own are left out: the MCP health view of #6
 - **`UiLessonBlock`** now takes its own `kind` and `icon`, so a new Block type sits in the same frame.
 - **`UiExerciseWorkbench`** places an editor beside its results and shows whether the attempt is saved. **`UiTestRunner`** lists each test with its result and shows the tally and the runtime.
 - **`UiAttachment`**, **`UiUpload`** and **`UiStorageQuota`** cover a file through its upload, the drop zone and the Owner's storage. **`UiVideoFile`** is the plate of an uploaded video with its expired and locked states.
-- **`UiAgentIdentity`** names the client that connected and when it was last active. **`UiAgentFit`** reads how the agent follows the guide as three steps with a shape and a word, with advice for each signal and a prompt to send.
+- **`UiAgentIdentity`** is in Settings and the Account section of `/design/components`. It shows the Agent client and its last MCP activity for each MCP Token and Connection. **`UiAgentFit`** stays planned. Its behavioural signals depend on telemetry from [#61](https://github.com/startodel/startodel/issues/61).
 - **`UiBlockComments`** is the thread of one Block. **`UiFeedbackInbox`** is the author's list of open comments by Lesson, with reply, resolve and a prompt for the agent.
 - **`UiChangeProposal`** shows an edit from a Fork as a Block-level difference with Accept and Decline. **`UiChangeProposalList`** lists proposals by status.
 - **`UiTrackVersions`** lists published versions with their notes. **`UiTrackExport`** and **`UiTrackImport`** move a Track as a file and report validation errors by path.
