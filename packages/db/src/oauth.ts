@@ -132,6 +132,9 @@ export function connectionsForUser(db: Connection, userId: string) {
           redirectUri: grants.redirectUri,
           createdAt: grants.createdAt,
           lastUsedAt: grants.lastUsedAt,
+          lastActiveAt: grants.lastActiveAt,
+          clientName: grants.clientName,
+          clientVersion: grants.clientVersion,
         })
         .from(grants)
         .innerJoin(clients, eq(clients.id, grants.clientId))
@@ -268,12 +271,11 @@ function matchingGrant(access: AccessGrant) {
     eq(grants.resource, access.resource),
   );
 }
-export async function useOAuthAccess(db: Database, access: AccessGrant) {
+export async function resolveOAuthAccess(db: Database, access: AccessGrant) {
   const [row] = await db
-    .update(grants)
-    .set({ lastUsedAt: usedNow })
-    .where(and(matchingGrant(access), active))
-    .returning({ userId: grants.userId });
+    .select({ userId: grants.userId })
+    .from(grants)
+    .where(and(matchingGrant(access), active));
   return row?.userId ?? null;
 }
 export async function revokeOAuthAccess(db: Database, access: AccessGrant) {

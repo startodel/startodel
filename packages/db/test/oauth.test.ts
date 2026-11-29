@@ -11,7 +11,7 @@ import {
   registerOAuthClient,
   revokeOAuthRefresh,
   signInWithGitHub,
-  useOAuthAccess,
+  resolveOAuthAccess,
 } from "@startodel/db";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -85,9 +85,9 @@ test.skipIf(!url)(
         expect(await exchangeOAuthCode(db, appSecret, { ...code, ...change })).toBeUndefined();
       expect(await exchangeOAuthCode(db, otherAppSecret, code)).toBeUndefined();
       const issued = (await exchangeOAuthCode(db, appSecret, code))!;
-      expect(await useOAuthAccess(db, issued)).toBe(owner.id);
+      expect(await resolveOAuthAccess(db, issued)).toBe(owner.id);
       expect(await exchangeOAuthCode(db, appSecret, code)).toBeUndefined();
-      expect(await useOAuthAccess(db, issued)).toBeNull();
+      expect(await resolveOAuthAccess(db, issued)).toBeNull();
       expect(await refresh(issued.refreshToken)).toBeUndefined();
 
       const first = await exchange();
@@ -101,7 +101,7 @@ test.skipIf(!url)(
       ]);
       expect(next!.refreshToken).not.toBe(retry!.refreshToken);
       for (const pair of [next!, retry!]) {
-        expect(await useOAuthAccess(db, pair)).toBe(owner.id);
+        expect(await resolveOAuthAccess(db, pair)).toBe(owner.id);
         expect(await refresh(pair.refreshToken)).toBeDefined();
       }
       await db.$client.query(
@@ -109,20 +109,24 @@ test.skipIf(!url)(
         [owner.id, first.grantId],
       );
       expect(await refresh(first.refreshToken)).toBeUndefined();
-      expect(await useOAuthAccess(db, retry!)).toBeNull();
+      expect(await resolveOAuthAccess(db, retry!)).toBeNull();
 
       const idle = await exchange();
       await db.$client.query(
         "update oauth_connections set last_used_at=now()-interval '90 days' where id=$1",
         [idle.grantId],
       );
-      expect(await useOAuthAccess(db, idle)).toBeNull();
+      expect(await resolveOAuthAccess(db, idle)).toBeNull();
       expect(await refresh(idle.refreshToken)).toBeUndefined();
 
       const active = await exchange();
       const foreign = forUser(db, other.id).connections;
       expect(await foreign.list()).toEqual([]);
       expect(await foreign.revoke(active.grantId)).toBeUndefined();
+      await forUser(db, other.id).recordMcpActivity(
+        { kind: "oauth", id: active.grantId },
+        { name: "foreign", version: "9" },
+      );
       await expect(
         db.$client.query(
           "insert into oauth_refresh_tokens(hash,user_id,connection_id,rotated_at) values ('foreign',$1,$2,now())",
@@ -130,10 +134,15 @@ test.skipIf(!url)(
         ),
       ).rejects.toMatchObject({ code: "23503" });
       expect(await connections.list()).toEqual([
-        expect.objectContaining({ id: active.grantId, host: "example.test" }),
+        expect.objectContaining({
+          id: active.grantId,
+          host: "example.test",
+          clientName: null,
+          lastActiveAt: null,
+        }),
       ]);
       await connections.revoke(active.grantId);
-      expect(await useOAuthAccess(db, active)).toBeNull();
+      expect(await resolveOAuthAccess(db, active)).toBeNull();
       expect(await refresh(active.refreshToken)).toBeUndefined();
     } finally {
       await db.$client.query("delete from users where id=any($1)", [[owner.id, other.id]]);

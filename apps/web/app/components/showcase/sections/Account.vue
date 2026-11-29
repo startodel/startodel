@@ -63,6 +63,31 @@ function disconnect(id?: string) {
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
+      id="specimen-agent-identity"
+      label="UiAgentIdentity"
+      note="The client as it names itself in MCP initialize and its most recent activity"
+      layout="stack"
+    >
+      <UiAgentIdentity
+        v-for="row in sampleTokens"
+        :key="row.id"
+        via="token"
+        :name="row.clientName"
+        :version="row.clientVersion"
+        :token-name="row.name"
+        :revoked="!!row.revokedAt"
+        :last-active-at="row.lastUsedAt"
+      />
+      <UiAgentIdentity
+        v-for="row in sampleConnectedApps"
+        :key="row.id"
+        via="oauth"
+        :name="row.clientName"
+        :version="row.clientVersion"
+        :last-active-at="row.lastActiveAt"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-mcp-tokens"
       label="MCP Tokens"
       note="Create a token, read its secret once, revoke it. Listed, empty and loading"

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * One connected agent: the name and version its client reports in MCP `initialize`, how it reaches
- * Startodel and when it last did. It names the client, never a model.
+ * Startodel and when it last did.
  */
 const props = defineProps<{
   /** Leave empty when the client did not report a name. */
@@ -10,19 +10,30 @@ const props = defineProps<{
   via: "oauth" | "token";
   /** The name of the MCP Token, when the agent connects with one. */
   tokenName?: string | null;
-  status: "active" | "idle" | "unused";
+  revoked?: boolean;
   lastActiveAt?: string | null;
 }>();
-const { t } = useI18n();
-const displayDate = useDisplayDate("short");
-const word = computed(
+const { t, locale } = useI18n();
+const dateTime = computed(
   () =>
-    ({
-      active: t("connectedAgent.active"),
-      idle: t("connectedAgent.idle"),
-      unused: t("connectedAgent.unused"),
-    })[props.status],
+    new Intl.DateTimeFormat(locale.value, {
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone: "UTC",
+      timeZoneName: "short",
+    }),
 );
+const status = computed(() =>
+  props.revoked ? "revoked" : props.lastActiveAt ? "connected" : "unused",
+);
+const word = computed(() => {
+  if (status.value === "revoked") return t("token.revoked");
+  if (status.value === "connected") return t("connectedAgent.connected");
+  return props.via === "oauth" ? t("connectedAgent.noActivity") : t("connectedAgent.unused");
+});
 const connection = computed(() =>
   props.via === "oauth"
     ? t("connectedAgent.oauth")
@@ -37,7 +48,7 @@ const connection = computed(() =>
       <p class="s-agent-identity__name">
         <bdi v-if="name">{{ name }}</bdi>
         <span v-else class="s-agent-identity__unknown">{{ t("connectedAgent.unknown") }}</span>
-        <span v-if="name && version" class="s-agent-identity__version">{{ version }}</span>
+        <bdi v-if="version" class="s-agent-identity__version">{{ version }}</bdi>
       </p>
       <p class="s-agent-identity__facts">
         <span class="s-agent-identity__via"
@@ -45,14 +56,15 @@ const connection = computed(() =>
             connection
           }}</bdi></span
         >
-        <time v-if="lastActiveAt && status !== 'unused'" :datetime="lastActiveAt">{{
-          t("connectedAgent.lastActive", { date: displayDate(lastActiveAt) })
+        <time v-if="lastActiveAt" :datetime="lastActiveAt">{{
+          t("connectedAgent.lastActive", { date: dateTime.format(new Date(lastActiveAt)) })
         }}</time>
       </p>
+      <p v-if="$slots.details" class="s-agent-identity__facts"><slot name="details" /></p>
     </div>
     <p class="s-agent-identity__status">
       <svg class="s-agent-identity__pad" viewBox="0 0 16 16" aria-hidden="true">
-        <template v-if="status === 'active'">
+        <template v-if="status === 'connected'">
           <circle cx="8" cy="8" r="3.5" fill="currentColor" />
           <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.5" />
         </template>
@@ -116,6 +128,7 @@ const connection = computed(() =>
 }
 .s-agent-identity__via {
   display: inline-flex;
+  max-width: 100%;
   align-items: center;
   gap: 0.375rem;
 }
@@ -134,7 +147,7 @@ const connection = computed(() =>
   white-space: nowrap;
   color: var(--s-ink-3);
 }
-.s-agent-identity--active .s-agent-identity__status {
+.s-agent-identity--connected .s-agent-identity__status {
   color: var(--s-copper);
 }
 .s-agent-identity__pad {

@@ -26,6 +26,7 @@ import {
   unique,
   uniqueIndex,
   uuid,
+  varchar,
 } from "drizzle-orm/pg-core";
 
 function rowColumns() {
@@ -359,6 +360,13 @@ export const grillQuestions = pgTable(
     validSource("grill_questions_source_check", t.answerSource),
   ],
 );
+
+export const agentClientLimits = { name: 128, version: 64 };
+const agentClientColumns = () => ({
+  clientName: varchar("client_name", { length: agentClientLimits.name }),
+  clientVersion: varchar("client_version", { length: agentClientLimits.version }),
+});
+
 export const mcpTokens = pgTable("mcp_tokens", {
   id: uuid("id")
     .default(sql`uuidv7()`)
@@ -367,6 +375,7 @@ export const mcpTokens = pgTable("mcp_tokens", {
     .notNull()
     .references(() => users.id, { onDelete: "cascade" }),
   name: text("name").notNull(),
+  ...agentClientColumns(),
   tokenPrefix: text("token_prefix").notNull(),
   tokenHash: text("token_hash").notNull().unique(),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -422,6 +431,8 @@ export const oauthConnections = pgTable(
       .notNull()
       .default(sql`now() + interval '5 minutes'`),
     exchangedAt: time("exchanged_at"),
+    ...agentClientColumns(),
+    lastActiveAt: time("last_active_at"),
     createdAt: time("created_at").defaultNow().notNull(),
     lastUsedAt: time("last_used_at").defaultNow().notNull(),
     revokedAt: time("revoked_at"),

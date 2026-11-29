@@ -18,6 +18,7 @@ export function oauthHttpTests(
     mail: Map<string, { subject: string }>;
   },
   signIn: (login: string) => Promise<string>,
+  rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
   restart: () => Promise<void>,
 ) {
   test("registration limits each IP independently", async () => {
@@ -176,22 +177,32 @@ export function oauthHttpTests(
       );
       const first = await tokens(exchange);
       expect(first).toMatchObject({ scope: "mcp", expires_in: 3600, token_type: "Bearer" });
+      const headers = (access: string) => ({ cookie: a, authorization: "Bearer " + access });
       const call = (access: string) =>
-        get("/mcp", {
-          method: "POST",
-          headers: {
-            cookie: a,
-            authorization: "Bearer " + access,
-            accept: "application/json, text/event-stream",
-            "content-type": "application/json",
-          },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name: "get_profile", arguments: {} },
-          }),
-        });
+        rpc("tools/call", { name: "get_profile", arguments: {} }, headers(access));
+      const list = async (cookie: string) =>
+        (await get("/api/connections", { headers: { cookie } })).json();
+      const [unused] = await list(b);
+      expect(unused).toMatchObject({ clientName: null, clientVersion: null, lastActiveAt: null });
+      const initialized = await rpc(
+        "initialize",
+        {
+          protocolVersion: "2025-11-25",
+          capabilities: {},
+          clientInfo: { name: "  Study Desk ", version: " 4.1 " },
+        },
+        headers(first.access_token),
+      );
+      expect((await initialized.json()).result).toBeDefined();
+      const [connected] = await list(b);
+      expect(connected).toMatchObject({
+        id: unused.id,
+        name: "ChatGPT",
+        clientName: "Study Desk",
+        clientVersion: "4.1",
+        lastActiveAt: expect.any(String),
+      });
+      expect(await list(a)).not.toContainEqual(expect.objectContaining({ id: unused.id }));
       const profile = await (await call(first.access_token)).json();
       const me = await (await get("/api/me", { headers: { cookie: b } })).json();
       expect(JSON.parse(profile.result.content[0].text)).toMatchObject({
@@ -212,7 +223,22 @@ export function oauthHttpTests(
       expect((await call(final.access_token)).status).toBe(200);
       const connections = await (await get("/api/connections", { headers: { cookie: b } })).json();
       const grant = connections.find((c: { name: string }) => c.name === "ChatGPT");
-      expect(grant.host).toBe("chatgpt.com");
+      expect(grant).toMatchObject({
+        host: "chatgpt.com",
+        clientName: "Study Desk",
+        clientVersion: "4.1",
+        lastActiveAt: connected.lastActiveAt,
+      });
+      await db.$client.query(
+        "update oauth_connections set last_active_at=now()-interval '2 minutes' where id=$1",
+        [grant.id],
+      );
+      expect((await call(final.access_token)).status).toBe(200);
+      const [activeAgain] = await list(b);
+      expect(Date.parse(activeAgain.lastActiveAt)).toBeGreaterThan(
+        Date.parse(connected.lastActiveAt),
+      );
+      expect(activeAgain.clientName).toBe("Study Desk");
       const disconnect = (session: string) =>
         get("/api/connections/" + grant.id, { method: "DELETE", headers: { cookie: session } });
       expect((await disconnect(a)).status).toBe(404);

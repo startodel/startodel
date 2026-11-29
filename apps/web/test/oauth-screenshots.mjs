@@ -36,7 +36,7 @@ export async function checkOAuth({
       assert.equal(r.status(), 302);
       return new URL(r.headers().location, origin).search;
     };
-    const screenshots = async (stem, locator) => {
+    const screenshots = async (stem, through) => {
       if (cascade) {
         await checkCascade(page);
         return;
@@ -44,7 +44,12 @@ export async function checkOAuth({
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.evaluate(() => document.fonts.ready);
-        if (locator) await locator.scrollIntoViewIfNeeded();
+        if (through) {
+          await page.evaluate(() => window.scrollTo(0, 0));
+          const bottom = await through.evaluate((el) => el.getBoundingClientRect().bottom);
+          await page.setViewportSize({ width, height: Math.ceil(bottom) + 100 });
+          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        }
         if (stem.startsWith("consent-specimen") && width === 390) continue;
         await page.screenshot({
           path: directory + "/" + stem + "-" + width + ".png",
@@ -86,27 +91,59 @@ export async function checkOAuth({
     assert.equal(callback.origin + callback.pathname, redirect);
     const code = callback.searchParams.get("code");
     assert.ok(code);
-    assert.equal(
-      (
-        await request.post(origin + "/oauth/token", {
-          form: {
-            client_id,
-            resource: publicOrigin + "/mcp",
-            grant_type: "authorization_code",
-            redirect_uri: redirect,
-            code_verifier: verifier,
-            code,
+    const exchange = await request.post(origin + "/oauth/token", {
+      form: {
+        client_id,
+        resource: publicOrigin + "/mcp",
+        grant_type: "authorization_code",
+        redirect_uri: redirect,
+        code_verifier: verifier,
+        code,
+      },
+    });
+    assert.equal(exchange.status(), 200);
+    const initialize = async (token, name, version) => {
+      const response = await request.post(origin + "/mcp", {
+        headers: {
+          authorization: "Bearer " + token,
+          accept: "application/json, text/event-stream",
+        },
+        data: {
+          jsonrpc: "2.0",
+          id: 1,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-11-25",
+            capabilities: {},
+            clientInfo: { name, version },
           },
-        })
-      ).status(),
-      200,
-    );
+        },
+      });
+      assert.ok((await response.json()).result);
+    };
+    await initialize((await exchange.json()).access_token, "Study Bridge", "4.1");
+    const createToken = async (name) => {
+      const result = await request.post(origin + "/api/mcp-tokens", { data: { name } });
+      assert.equal(result.status(), 201);
+      return result.json();
+    };
+    const laptop = await createToken("Laptop");
+    const spare = await createToken("Spare");
+    await initialize(laptop.token, "Study Desk", "2.3");
     for (const locale of ["en", "ru"]) {
       await visit((locale === "ru" ? "/ru" : "") + "/settings");
       const group = page.locator("#connected-apps");
       await group.getByText("ChatGPT", { exact: true }).waitFor();
-      await screenshots("settings-connections-" + locale, group);
+      await group.getByText("Study Bridge", { exact: true }).waitFor();
+      await group.getByText("4.1", { exact: true }).waitFor();
+      const tokens = page.locator(".s-tokens__list");
+      await tokens.getByText("Study Desk", { exact: true }).waitFor();
+      await tokens.getByText("2.3", { exact: true }).waitFor();
+      await tokens.getByText(locale === "en" ? "Never connected" : "Ещё не подключался").waitFor();
+      await screenshots("settings-connections-" + locale, tokens);
     }
+    for (const { id } of [laptop, spare])
+      assert.equal((await request.delete(origin + "/api/mcp-tokens/" + id)).status(), 204);
     await page.getByRole("button", { name: "Отключить", exact: true }).click();
     await page.getByText("Подключений пока нет", { exact: true }).waitFor();
   } finally {

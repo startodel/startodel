@@ -20,15 +20,7 @@ const emit = defineEmits<{ create: []; revoke: [id: string]; retry: []; dismiss:
 const name = defineModel<string>("name", { default: "" });
 /** The token awaiting confirmation in the revoke dialog. */
 const revoking = defineModel<Pick<McpTokenRow, "id" | "name">>("revoking");
-const { t } = useI18n();
 const displayDate = useDisplayDate();
-const columns = computed(() => [
-  { key: "name", label: t("token.name") },
-  { key: "prefix", label: t("settings.prefix") },
-  { key: "createdAt", label: t("settings.created") },
-  { key: "lastUsedAt", label: t("settings.lastUsed") },
-  { key: "actions", label: "", align: "right" as const },
-]);
 function confirmRevoke() {
   if (!revoking.value) return;
   const id = revoking.value.id;
@@ -61,28 +53,28 @@ function confirmRevoke() {
       >
     </UiNotice>
     <UiSkeletonList v-else-if="loading" variant="table" />
-    <UiTable
-      v-else-if="tokens?.length"
-      :caption="$t('token.title')"
-      :columns="columns"
-      :rows="tokens"
-      :row-key="(row) => row.id"
-    >
-      <template #cell-name="{ row }"
-        ><strong :class="{ 's-muted': row.revokedAt }">{{ row.name }}</strong></template
-      >
-      <template #cell-prefix="{ row }"><code class="s-mono">{{ row.prefix }}…</code></template>
-      <template #cell-createdAt="{ row }">{{ displayDate(row.createdAt) }}</template>
-      <template #cell-lastUsedAt="{ row }">{{
-        row.lastUsedAt ? displayDate(row.lastUsedAt) : $t("settings.never")
-      }}</template>
-      <template #cell-actions="{ row }">
-        <UiBadge v-if="row.revokedAt">{{ $t("token.revoked") }}</UiBadge>
-        <UiButton v-else variant="danger" size="sm" :disabled="busy" @click="revoking = row">{{
-          $t("token.revoke")
-        }}</UiButton>
-      </template>
-    </UiTable>
+    <ul v-else-if="tokens?.length" class="s-tokens__list" :aria-label="$t('token.title')">
+      <li v-for="row in tokens" :key="row.id">
+        <UiAgentIdentity
+          via="token"
+          :name="row.clientName"
+          :version="row.clientVersion"
+          :token-name="row.name"
+          :last-active-at="row.lastUsedAt"
+          :revoked="!!row.revokedAt"
+        >
+          <template #details>
+            <code class="s-mono">{{ row.prefix }}…</code>
+            <span>{{ $t("settings.tokenCreated", { date: displayDate(row.createdAt) }) }}</span>
+          </template>
+          <template v-if="!row.revokedAt" #action>
+            <UiButton variant="danger" size="sm" :disabled="busy" @click="revoking = row">{{
+              $t("token.revoke")
+            }}</UiButton>
+          </template>
+        </UiAgentIdentity>
+      </li>
+    </ul>
     <UiEmptyState v-else :title="$t('token.none')" icon="key" compact />
     <UiCopyField v-if="endpoint" :label="$t('token.endpoint')" :value="endpoint" />
     <UiModal
@@ -106,6 +98,11 @@ function confirmRevoke() {
   display: grid;
   gap: var(--s-5);
   min-width: 0;
+}
+.s-tokens__list {
+  display: grid;
+  gap: var(--s-3);
+  list-style: none;
 }
 .s-tokens__create {
   display: flex;

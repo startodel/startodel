@@ -38,9 +38,9 @@ const sections = [
   },
   {
     id: "agent",
-    title: "Connected agent",
+    title: "Agent fit",
     issue: 48,
-    lead: "Which client is connected, and how well it follows the way Startodel teaches.",
+    lead: "How well the connected agent follows the way Startodel teaches.",
     view: ShowcasePlannedAgent,
   },
   {

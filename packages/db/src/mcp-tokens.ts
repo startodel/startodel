@@ -7,6 +7,8 @@ const metadata = {
   id: mcpTokens.id,
   name: mcpTokens.name,
   prefix: mcpTokens.tokenPrefix,
+  clientName: mcpTokens.clientName,
+  clientVersion: mcpTokens.clientVersion,
   createdAt: mcpTokens.createdAt,
   lastUsedAt: mcpTokens.lastUsedAt,
   revokedAt: mcpTokens.revokedAt,
@@ -49,9 +51,8 @@ export function tokensForUser(db: Connection, userId: string) {
 export async function resolveMcpToken(db: Connection, plaintext: string) {
   if (!/^sto_[A-Za-z0-9_-]{43}$/.test(plaintext)) return null;
   const [row] = await db
-    .update(mcpTokens)
-    .set({ lastUsedAt: sql`clock_timestamp()` })
-    .where(and(eq(mcpTokens.tokenHash, hashToken(plaintext)), isNull(mcpTokens.revokedAt)))
-    .returning({ userId: mcpTokens.userId });
-  return row?.userId ?? null;
+    .select({ id: mcpTokens.id, userId: mcpTokens.userId })
+    .from(mcpTokens)
+    .where(and(eq(mcpTokens.tokenHash, hashToken(plaintext)), isNull(mcpTokens.revokedAt)));
+  return row ?? null;
 }
