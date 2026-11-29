@@ -395,6 +395,39 @@ export function publicHttpTests(
       expect(await res.json()).toEqual({ message: "Not found" });
     }
   });
+  test("the stream overlay is public and renders catalog copy without site chrome", async () => {
+    for (const lang of ["ru", "en"] as const) {
+      const res = await request(lang === "ru" ? "/ru/overlay" : "/overlay");
+      expect(res.status).toBe(200);
+      expectPublicHtml(res);
+      const html = await res.text();
+      const messages = lang === "ru" ? ru : en;
+      expect(html).toContain(`<title>${messages.overlay.title} · ${messages.brand}</title>`);
+      expect(html).toContain(messages.overlay.pitch);
+      expect(html).toContain(messages.overlay.summary);
+      expect(html).toContain(messages.overlay.goal);
+      for (const key of [
+        "done",
+        "now",
+        "next",
+        "doneMcp",
+        "doneBlocks",
+        "doneEmail",
+        "nowEditor",
+        "nowFeedback",
+        "nowSpec",
+        "nextGated",
+        "nextAnalytics",
+      ] as const)
+        expect(html).toContain(messages.overlay[key]);
+      expect(html).toContain('class="s-overlay');
+      expect(html).toContain('data-theme="dark"');
+      expect(html).not.toContain('class="s-site"');
+      expect(html).not.toContain('class="s-footer"');
+      expect(html).not.toContain('class="s-shell"');
+      expectSocialHead(html, "/overlay", lang);
+    }
+  });
   test("the Landing has a localized title, site card and app icons", async () => {
     for (const lang of ["ru", "en"]) {
       const res = await request(lang === "ru" ? "/ru" : "/");
@@ -427,7 +460,7 @@ export function publicHttpTests(
     const session = await signIn("alice");
     const { handle } = await (await request("/api/profile/handle", session)).json();
     for (const prefix of ["", "/ru"]) {
-      for (const path of ["", "/terms", "/rules", "/u/" + handle]) {
+      for (const path of ["", "/terms", "/rules", "/overlay", "/u/" + handle]) {
         for (const cookie of ["", "startodel_language=ru"]) {
           const res = await request(prefix + path || "/", cookie);
           expect(res.status).toBe(!prefix && !path && cookie ? 302 : 200);
@@ -929,7 +962,7 @@ export function publicHttpTests(
     const robots = await (await request("/robots.txt")).text();
     const sitemap = await (await request("/sitemap.xml")).text();
     for (const prefix of ["", "/ru"]) {
-      for (const path of ["/u/", "/terms", "/rules"])
+      for (const path of ["/u/", "/terms", "/rules", "/overlay"])
         expect(robots).toContain("Allow: " + prefix + path);
       for (const path of [
         "/api/",
@@ -948,7 +981,7 @@ export function publicHttpTests(
       expect(sitemap).toContain("<loc>https://startodel.example" + (prefix || "/") + "</loc>");
       for (const path of ["/login", "/dashboard"])
         expect(sitemap).not.toContain(prefix + path + "</loc>");
-      for (const path of ["/terms", "/rules"]) {
+      for (const path of ["/terms", "/rules", "/overlay"]) {
         expect(sitemap).toContain("<loc>https://startodel.example" + prefix + path + "</loc>");
       }
     }

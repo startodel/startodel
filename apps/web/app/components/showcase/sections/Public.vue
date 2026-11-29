@@ -70,6 +70,15 @@ const heatmap = specimenProfile.heatmap;
       <UiForkButton :count="3" disabled />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
+      id="specimen-stream-overlay"
+      label="Stream overlay"
+      note="The same plate as /overlay, dark and without site chrome. Built for a 1920×1080 capture."
+      layout="block"
+      flush
+    >
+      <UiStreamOverlay />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-track-card"
       label="Track card"
       note="Pinned on a Public Profile, and with its Owner in a list of Forks"

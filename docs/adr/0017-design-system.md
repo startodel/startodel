@@ -59,3 +59,7 @@ A Reka UI upgrade can change the parts or the `data-state` attributes that the s
 A rule that ties with a rule in another file is a defect even when it looks right in development. Run `apps/web/test/cascade.mjs` after a style change. It needs Playwright and Chrome, which are not dependencies, so it does not run in CI.
 
 Browsers older than the baseline get an unstyled or partly styled interface. Startodel's audience uses current browsers.
+
+## Amendment — Stream overlay
+
+`/overlay` uses a fourth layout, `overlay`, with no header, footer or navigation, so the page can be captured during a stream. See [ADR 0022](0022-stream-overlay-layout.md).

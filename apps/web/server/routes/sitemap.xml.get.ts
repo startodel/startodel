@@ -10,6 +10,7 @@ export default defineHandler(async (event) => {
     ["/", undefined],
     ["/rules", undefined],
     ["/terms", undefined],
+    ["/overlay", undefined],
   ]);
   const content = new Map<string, string | undefined>();
   for (const row of await publicData().sitemap()) {

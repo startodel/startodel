@@ -19,7 +19,7 @@ import assert from "node:assert/strict";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const directory = resolve(repo, process.env.SCREENSHOT_DIR || ".screenshots");
 const flags = new Set(process.argv.slice(2));
-const flows = ["--signin", "--onboarding", "--oauth", "--progress", "--lesson-blocks"];
+const flows = ["--signin", "--onboarding", "--oauth", "--progress", "--lesson-blocks", "--overlay"];
 const selected = flows.filter((flow) => flags.has(flow));
 assert(selected.length <= 1, "Choose one screenshot flow: " + flows.join(", "));
 for (const flag of flags)
@@ -34,6 +34,7 @@ const signinOnly = flow === "--signin";
 const onboardingOnly = flow === "--onboarding";
 const progressOnly = flow === "--progress";
 const oauthOnly = flow === "--oauth";
+const overlayOnly = flow === "--overlay";
 const dbUrl = process.env.DATABASE_URL_TEST;
 assert(dbUrl, "Set DATABASE_URL_TEST to a dedicated, migrated test database");
 const db = createDatabase(dbUrl);
@@ -136,6 +137,51 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  async function captureOverlay() {
+    const previous = page.viewportSize();
+    const kept = await context.cookies();
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await context.addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
+    for (const [locale, path] of [
+      ["ru", "/ru/overlay"],
+      ["en", "/overlay"],
+    ]) {
+      await visit(path);
+      await page.evaluate(() => document.fonts.ready);
+      const overlay = page.locator(".s-overlay");
+      await overlay.waitFor();
+      assert.equal(await page.locator(".s-site, .s-footer, .s-shell, .s-focus").count(), 0);
+      assert.equal(await overlay.evaluate((el) => getComputedStyle(el).colorScheme), "dark");
+      assert.equal(
+        await overlay.evaluate((el) => getComputedStyle(el).backgroundColor),
+        "rgb(11, 16, 15)",
+      );
+      const fit = await page.evaluate(() => ({
+        scroll: document.documentElement.scrollHeight,
+        height: window.innerHeight,
+      }));
+      assert.equal(
+        fit.scroll <= fit.height,
+        true,
+        `overlay ${locale} is ${fit.scroll}px tall in a ${fit.height}px frame`,
+      );
+      if (!cascade) {
+        await page.screenshot({
+          path: directory + "/overlay-" + locale + "-1920.png",
+          animations: "disabled",
+        });
+        console.log("overlay-" + locale + "-1920");
+      }
+    }
+    if (previous) await page.setViewportSize(previous);
+    await context.clearCookies();
+    if (kept.length) await context.addCookies(kept);
+  }
+  if (overlayOnly || (!flow && !cascade)) await captureOverlay();
+  if (overlayOnly) {
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--lesson-blocks") {
     await owner.updateProfile({ onboardedAt: new Date() });
     await checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade });

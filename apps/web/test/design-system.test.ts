@@ -315,7 +315,7 @@ function usesDesignLayout(source: string) {
         (ts.isIdentifier(prop.name) || ts.isStringLiteral(prop.name)) &&
         prop.name.text === "layout" &&
         ts.isStringLiteral(prop.initializer) &&
-        ["app", "site", "focus"].includes(prop.initializer.text),
+        ["app", "site", "focus", "overlay"].includes(prop.initializer.text),
     );
   }
   return false;
@@ -332,7 +332,7 @@ test("a layout must be declared directly in page metadata", () => {
   expect(usesDesignLayout("<template><input /></template>")).toBe(false);
   expect(usesDesignLayout(page('{ layout: "default" }'))).toBe(false);
   expect(usesDesignLayout(page('{ custom: { layout: "app" } }'))).toBe(false);
-  for (const layout of ["app", "site", "focus"])
+  for (const layout of ["app", "site", "focus", "overlay"])
     expect(usesDesignLayout(page(`{ custom: {}, layout: "${layout}" }`))).toBe(true);
 });
 
@@ -364,6 +364,7 @@ test.each([
   ["topics/[id]", "app"],
   ["grills/index", "app"],
   ["grills/[id]", "app"],
+  ["overlay", "overlay"],
 ])("%s selects the %s layout", (page, layout) => {
   const file = "pages/" + page + ".vue";
   expect(productPages).toContain(file);
@@ -644,6 +645,24 @@ test("the legal pages and their specimen render the same framed document", () =>
   const frame = sourceOf("components/ui/LegalDocument.vue");
   expect(frame).toContain("<UiDocument");
   expect(frame).toContain('<UiLanguageSwitcher variant="inline" />');
+});
+
+test("the stream overlay and its specimen render one dark plate with no site chrome", () => {
+  for (const file of [
+    "pages/overlay.vue",
+    "components/showcase/screens/Overlay.vue",
+    "components/showcase/sections/Public.vue",
+  ])
+    expect(sourceOf(file), file).toContain("<UiStreamOverlay");
+  for (const file of ["pages/overlay.vue", "components/showcase/screens/Overlay.vue"])
+    expect(sourceOf(file), file).not.toMatch(/<style|class="/);
+  const plate = sourceOf("components/ui/StreamOverlay.vue");
+  expect(plate).toContain('data-theme="dark"');
+  for (const key of ["pitch", "summary", "goalLabel", "goal", "title", "done", "now", "next"])
+    expect(plate).toMatch(new RegExp(`\\$?t\\(["']overlay\\.${key}["']\\)`));
+  const layout = sourceOf("layouts/overlay.vue");
+  expect(layout).toContain("<UiRoot");
+  expect(layout).not.toMatch(/UiSiteLayout|UiAppShell|UiFocusLayout|<style|<header|<footer|<nav/);
 });
 
 test("pages, mock screens and layouts leave their styles to shared components", () => {

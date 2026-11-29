@@ -160,6 +160,25 @@
     "parameters": "Parameterized plans",
     "analysis": "Plan analysis"
   },
+  "overlay": {
+    "title": "On stream",
+    "description": "The pitch, the current goal and what comes next.",
+    "pitch": "Your agent builds the course. Startodel makes you learn it.",
+    "summary": "Connect the agent you already use. It builds a Track for what you need to learn. Startodel keeps the Lessons, your Mastery and the reviews.",
+    "goalLabel": "Current goal",
+    "goal": "A learning loop you can trust: the agent writes the Track, you practice, reviews bring it back.",
+    "done": "Done",
+    "now": "Now",
+    "next": "Next",
+    "doneMcp": "Agent connection over MCP",
+    "doneBlocks": "Lesson blocks",
+    "doneEmail": "Email sign-in",
+    "nowEditor": "Code editor in exercises",
+    "nowFeedback": "Track feedback",
+    "nowSpec": "Open Track Spec",
+    "nextGated": "Gated tracks",
+    "nextAnalytics": "Author analytics"
+  },
   "progress": {
     "load": "Could not load your progress.",
     "levels": "Mastery across Topics",
