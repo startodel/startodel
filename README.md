@@ -35,6 +35,33 @@ Startodel is an open-source, personal learning platform for experienced develope
 
 Prefer a token? Create one in **Settings → MCP tokens** and send `Authorization: Bearer <token>` with every request. Manage or disconnect agents in **Settings → Connected apps**. Details are in the [agent guide](docs/agent-guide/README.md).
 
+<details>
+<summary>Example <code>mcp.json</code> with an MCP Token</summary>
+
+The editor prompts for the token, so it never lands in the file. [Client configuration reference](https://code.visualstudio.com/docs/agents/reference/mcp-configuration#_input-variables-for-sensitive-data)
+
+```json
+{
+  "servers": {
+    "startodel": {
+      "type": "http",
+      "url": "https://startodel.com/mcp",
+      "headers": { "Authorization": "Bearer ${input:startodel-token}" }
+    }
+  },
+  "inputs": [
+    {
+      "id": "startodel-token",
+      "type": "promptString",
+      "description": "Startodel MCP Token",
+      "password": true
+    }
+  ]
+}
+```
+
+</details>
+
 ## Tech stack
 
 - [Nuxt 4](https://nuxt.com) and Vue, with [@nuxtjs/i18n](https://i18n.nuxtjs.org) for English and Russian routes
