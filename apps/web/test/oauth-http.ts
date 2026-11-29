@@ -1,3 +1,5 @@
+import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
 import { createHash, randomBytes } from "node:crypto";
 import { test, expect } from "vite-plus/test";
 import type { Database } from "@startodel/db";
@@ -141,7 +143,7 @@ export function oauthHttpTests(
       const request = new URL(path, publicOrigin).searchParams.get("request")!;
       const cookie = credential(callback);
       expect(await (await get(path, { headers: { cookie } })).text()).toContain(
-        "Connect ChatGPT to Startodel?",
+        en.oauth.wantsAccess.replace("{name}", client.client_name!),
       );
       const decide = (choice: string, id: string, session: string, origin = publicOrigin) =>
         post("/oauth/decision", { [choice]: id }, { cookie: session, origin });
@@ -242,7 +244,7 @@ export function oauthHttpTests(
           id: challenge.id,
           code: env()
             .mail.get(email)!
-            .subject.match(/\d{6}$/)![0],
+            .subject.match(/\b\d{6}\b/)![0],
         });
         const destination = (await verification.json()).consent;
         expect(destination).toMatch(/^\/consent\?request=/);
@@ -256,7 +258,7 @@ export function oauthHttpTests(
         const user = await (await get("/api/me", { headers: { cookie: emailCookie } })).json();
         const settings = await get("/ru/settings", { headers: { cookie: emailCookie } });
         expect(settings.status).toBe(200);
-        expect(await settings.text()).toContain("Подключения");
+        expect(await settings.text()).toContain(ru.oauth.connections);
         expect(
           JSON.parse((await (await call(pair.access_token)).json()).result.content[0].text).userId,
         ).toBe(user.user.id);

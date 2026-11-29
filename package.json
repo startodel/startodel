@@ -19,6 +19,7 @@
     "i18n:check": "node scripts/i18n.mjs"
   },
   "devDependencies": {
+    "@intlify/message-compiler": "11.4.23",
     "vite-plus": "1.8.0"
   },
   "engines": {
