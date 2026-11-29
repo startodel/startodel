@@ -21,7 +21,7 @@ export async function mermaidImage(source: string, palette: HTMLElement, signal:
   frame.tabIndex = -1;
   // Mermaid needs a layout box to measure its text.
   frame.style.cssText = "position:fixed;left:-10000px;width:800px;height:600px;visibility:hidden";
-  const nonce = crypto.randomUUID().replaceAll("-", "");
+  const nonce = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16))));
   frame.srcdoc = frameDocument
     .replaceAll("NONCE", nonce)
     .replace("MERMAID_URL", new URL(bundle, location.href).href);

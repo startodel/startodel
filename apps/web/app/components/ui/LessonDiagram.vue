@@ -160,8 +160,9 @@ const id = useId();
   border-radius: var(--s-radius-sm);
   background-color: var(--s-bg);
 }
-.s-root .s-diagram__stage--expanded > svg {
+.s-root .s-diagram__stage--expanded > :is(svg, img) {
   width: 100%;
+  min-width: max(36rem, var(--_min, 0px));
 }
 .s-root .s-diagram__stage--loading {
   display: flex;

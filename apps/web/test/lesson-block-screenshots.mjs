@@ -72,11 +72,11 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         await toggle.click();
         assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
         await toggle.click();
+        const inlineSize = await drawing.boundingBox();
         await diagram.locator(".s-diagram__expand").click();
-        await page
-          .getByRole("dialog")
-          .locator("img")
-          .evaluate((img) => img.decode());
+        const enlarged = page.getByRole("dialog").locator("img");
+        await enlarged.evaluate((img) => img.decode());
+        assert.ok((await enlarged.boundingBox()).width > inlineSize.width, "enlarged drawing");
         await page.keyboard.press("Escape");
         const diff = page.locator(".s-diff").first();
         assert.deepEqual(
@@ -119,6 +119,11 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
         await page.mouse.move(0, 0);
+        // Keep the fixed mobile tab bar at the foot of a full-page capture.
+        if (reader === "owner" && width === 390) {
+          const height = await page.evaluate(() => document.documentElement.scrollHeight);
+          await page.setViewportSize({ width, height });
+        }
         await shot(`lesson-blocks-${reader}-${locale}-${width}`);
       }
       if (cascade) await checkCascade(page, path);
