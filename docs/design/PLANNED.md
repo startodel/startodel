@@ -10,7 +10,6 @@ Read [the design concept](CONCEPT.md) and [ADR 0017](../adr/0017-design-system.m
 
 | Issue                                                   | Section          | Components                                                                                |
 | ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| [#82](https://github.com/startodel/startodel/issues/82) | Lesson blocks    | `UiLessonDiff`, `UiLessonDiagram`                                                         |
 | [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                                     |
 | [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`                               |
 | [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentIdentity`, `UiAgentFit`                                                           |
@@ -25,9 +24,6 @@ Issues without an interface of their own are left out: the MCP health view of #6
 
 ## What each part does
 
-- **`UiLessonDiff`** compares two versions of a snippet, side by side or unified, as before and after or as bad and good. Changed lines carry an edge and a sign. With the language `text` it compares prose, which `UiChangeProposal` uses. `utils/line-diff.ts` computes the lines.
-- **`UiLessonDiagram`** frames a diagram that arrives as inline SVG: title, caption as the text alternative, the source on request, a larger view, and the loading and failed states. It does not render Mermaid.
-- **`UiLessonBlock`** now takes its own `kind` and `icon`, so a new Block type sits in the same frame.
 - **`UiExerciseWorkbench`** places an editor beside its results and shows whether the attempt is saved. **`UiTestRunner`** lists each test with its result and shows the tally and the runtime.
 - **`UiAttachment`**, **`UiUpload`** and **`UiStorageQuota`** cover a file through its upload, the drop zone and the Owner's storage. **`UiVideoFile`** is the plate of an uploaded video with its expired and locked states.
 - **`UiAgentIdentity`** names the client that connected and when it was last active. **`UiAgentFit`** reads how the agent follows the guide as three steps with a shape and a word, with advice for each signal and a prompt to send.
@@ -44,8 +40,6 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 
 | Concept                  | English UI                                  | Russian UI                                        |
 | ------------------------ | ------------------------------------------- | ------------------------------------------------- |
-| Comparison Block         | Comparison · Before, After · Bad, Good      | Сравнение · До, После · Плохо, Хорошо             |
-| Diagram Block            | Diagram                                     | Схема                                             |
 | Saved attempt            | Save attempt · Saved at                     | Сохранить попытку · Сохранено в                   |
 | Test result              | passed, failed, not run                     | пройден, не пройден, не запущен                   |
 | Storage                  | Storage · Almost full · Full                | Хранилище · Почти заполнено · Заполнено           |

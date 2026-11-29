@@ -51,7 +51,17 @@ const families = {
   "verdict.": ["strong", "partial", "weak"],
   "callout.": ["gotcha", "production", "tip"],
   "grade.": ["junior", "middle", "senior", "lead"],
-  "block.": ["theory", "code", "callout", "link", "video", "quiz", "exercise"],
+  "block.": [
+    "theory",
+    "code",
+    "comparison",
+    "diagram",
+    "callout",
+    "link",
+    "video",
+    "quiz",
+    "exercise",
+  ],
   "topicState.": ["complete", "ready", "blocked"],
 };
 // Most showcase screens still use English sample copy. Check their catalog references too.

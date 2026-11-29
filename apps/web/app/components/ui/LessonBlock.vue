@@ -8,7 +8,7 @@ const props = defineProps<{
   index: number;
   /** Names the kind and picks the icon. Optional when both kind and icon are given. */
   block?: PublicBlock;
-  /** The word for a kind that is not a Block type yet. It replaces the one derived from block. */
+  /** Override the kind derived from the Block. */
   kind?: string;
   icon?: IconName;
   anchor?: string;
@@ -70,6 +70,9 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
 .s-block__body {
   min-width: 0;
   max-width: var(--s-read-measure);
+}
+.s-block__body:has(.s-diff, .s-diagram) {
+  max-width: none;
 }
 @container s-main (max-width: 46rem) {
   .s-block {

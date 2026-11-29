@@ -1,0 +1,73 @@
+<script setup lang="ts">
+import { mermaidImage } from "../../utils/mermaid-image";
+const props = defineProps<{ title: string; caption: string; source: string }>();
+const host = useTemplateRef("host");
+const visible = ref(false);
+const themeRevision = ref(0);
+const state = ref<"loading" | "failed" | "ready">("loading");
+const image = ref("");
+
+onMounted(() => {
+  const element = host.value!;
+  const observer = new IntersectionObserver(([entry]) => {
+    if (entry?.isIntersecting) {
+      visible.value = true;
+      observer.disconnect();
+    }
+  });
+  observer.observe(element);
+  const themeChanged = () => themeRevision.value++;
+  const themes = new MutationObserver(themeChanged);
+  for (let parent: HTMLElement | null = element; parent; parent = parent.parentElement) {
+    themes.observe(parent, { attributes: true, attributeFilter: ["data-theme"] });
+  }
+  const scheme = matchMedia("(prefers-color-scheme: dark)");
+  scheme.addEventListener("change", themeChanged);
+  onBeforeUnmount(() => {
+    observer.disconnect();
+    themes.disconnect();
+    scheme.removeEventListener("change", themeChanged);
+  });
+});
+watch([visible, () => props.source, themeRevision], async ([seen, source], _, onCleanup) => {
+  if (!seen || !host.value) return;
+  const controller = new AbortController();
+  let url: string | undefined;
+  onCleanup(() => {
+    controller.abort();
+    if (url) URL.revokeObjectURL(url);
+  });
+  state.value = "loading";
+  try {
+    url = await mermaidImage(source, host.value, controller.signal);
+    if (controller.signal.aborted) URL.revokeObjectURL(url);
+    else {
+      image.value = url;
+      state.value = "ready";
+    }
+  } catch {
+    if (!controller.signal.aborted) state.value = "failed";
+  }
+});
+</script>
+<template>
+  <div ref="host" class="s-mermaid">
+    <UiLessonDiagram :title="title" :description="caption" :source="source" :state="state">
+      <img class="s-mermaid__image" :src="image" alt="" @error="state = 'failed'" />
+    </UiLessonDiagram>
+  </div>
+</template>
+<style scoped>
+/* Read the resolved colours so the isolated drawing follows the active theme. */
+.s-mermaid {
+  min-width: 0;
+  color: var(--s-ink);
+  background-color: var(--s-surface);
+  border-color: var(--s-copper);
+}
+.s-mermaid__image {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+</style>

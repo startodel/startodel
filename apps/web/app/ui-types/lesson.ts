@@ -1,6 +1,7 @@
 import type { PublicBlock } from "@startodel/core";
 
 export function blockIcon(block: PublicBlock) {
+  if (block.type === "comparison") return "diff";
   return block.type === "callout" ? block.variant : block.type;
 }
 

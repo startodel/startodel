@@ -26,3 +26,4 @@
 - [ADR 0018 — Email sign-in](adr/0018-email-sign-in.md) — Email Challenges, account linking, rate limits and transactional mail.
 - [ADR 0019 — MCP OAuth authorization](adr/0019-mcp-oauth-authorization.md) — client registration, consent, rotating credentials and Connections.
 - [ADR 0020 — Shared screen components](adr/0020-shared-screen-components.md) — one set of components for a product page and its mock screen.
+- [ADR 0021 — Comparison and Diagram Blocks](adr/0021-comparison-and-diagram-blocks.md) — bounded comparisons and accessible Mermaid drawings in both Lesson readers.

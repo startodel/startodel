@@ -1,8 +1,7 @@
 <script setup lang="ts">
 /**
  * A Lesson Block that frames a diagram. It does not draw one: the drawing arrives in the default
- * slot as inline SVG built from currentColor, the tokens and the s-diagram__* drawing classes
- * below, with board traces (s-trace, s-trace-pad) between the parts.
+ * slot. The reader supplies an isolated Mermaid image.
  */
 withDefaults(
   defineProps<{
@@ -211,56 +210,5 @@ const id = useId();
   line-height: 1.5;
   color: var(--s-ink-2);
   text-wrap: pretty;
-}
-
-/*
- * Drawing classes for the SVG in the slot. A part is a plate, as a Topic is on the Track board.
- * Traces and their pads come from board.css: a solid copper trace is the main path, a dashed
- * tin trace is a side path.
- */
-.s-root .s-diagram__part {
-  fill: var(--s-raised);
-  stroke: var(--s-line-strong);
-  stroke-width: 1;
-}
-.s-root .s-diagram__part.is-live {
-  stroke: var(--s-copper-fill);
-  stroke-width: 1.5;
-}
-.s-root .s-diagram__part.is-outside {
-  fill: var(--s-surface);
-  stroke-dasharray: 3 3;
-}
-.s-root .s-diagram__label,
-.s-root .s-diagram__tag,
-.s-root .s-diagram__note {
-  font-family: var(--s-font-mono);
-  font-stretch: 75%;
-  font-variant-ligatures: none;
-}
-.s-root .s-diagram__label {
-  fill: var(--s-ink);
-  font-size: 12px;
-  font-weight: 600;
-  letter-spacing: -0.01em;
-}
-.s-root .s-diagram__tag {
-  fill: var(--s-ink-3);
-  font-size: 10px;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-}
-.s-root .s-diagram__note {
-  fill: var(--s-ink-2);
-  font-size: 11px;
-  font-weight: 500;
-  letter-spacing: 0;
-}
-.s-root .s-diagram__arrow {
-  fill: var(--s-line-strong);
-}
-.s-root .s-diagram__arrow.is-live {
-  fill: var(--s-copper-fill);
 }
 </style>

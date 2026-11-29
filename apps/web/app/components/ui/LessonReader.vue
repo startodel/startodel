@@ -56,6 +56,20 @@ const outline = computed(() =>
           <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
           <UiProse v-if="b.explanation" :markdown="b.explanation" size="sm" />
         </template>
+        <UiLessonDiff
+          v-else-if="b.type === 'comparison'"
+          :before="b.before"
+          :after="b.after"
+          :language="b.language"
+          :mode="b.labels"
+          :explanation="b.explanation"
+        />
+        <UiMermaidDiagram
+          v-else-if="b.type === 'diagram'"
+          :source="b.source"
+          :title="b.title"
+          :caption="b.caption"
+        />
         <UiProse v-else-if="b.type === 'callout'" :markdown="b.markdown" size="sm" />
         <template v-else-if="b.type === 'link' || b.type === 'video'">
           <UiResourceLink v-if="b.type === 'link'" :title="b.title" :url="b.url" />

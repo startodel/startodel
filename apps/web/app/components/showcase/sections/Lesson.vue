@@ -63,7 +63,7 @@ const prompt =
 <template>
   <ShowcaseSection id="lesson" title="Lesson" :index="11" :screens="lessonScreens">
     <template #lead
-      >A Lesson is a column of Blocks. Each of the seven Block types has one renderer. Content
+      >A Lesson is a column of Blocks. Each of the nine Block types has one renderer. Content
       written by an agent is untrusted: Markdown is escaped, links are HTTP(S) only, and a video
       loads nothing until it is played.</template
     >

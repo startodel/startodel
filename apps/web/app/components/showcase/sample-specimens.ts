@@ -145,6 +145,8 @@ Anyone with the link can read a Public Track, including the Lessons of every mem
 };
 
 const blockTitles: Record<SampleBlock["type"], string> = {
+  comparison: "Measure elapsed time",
+  diagram: "When a timer can run",
   theory: "Not sooner, maybe later",
   code: "timers.cjs",
   callout: "The 1 ms floor",
