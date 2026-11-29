@@ -70,6 +70,44 @@ export function learningMcpTests(
       });
     });
 
+    test("an Owner creates, edits and reads Comparison and Diagram Blocks over MCP", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      await call("upsert_topics", { topics: [{ slug: "queue", title: "Queue" }] });
+      const comparison = {
+        id: "change",
+        type: "comparison",
+        language: "text",
+        labels: "before-after",
+        before: "Poll",
+        after: "Subscribe",
+      };
+      const diagram = {
+        id: "flow",
+        type: "diagram",
+        title: "Delivery",
+        caption: "The queue delivers a job to the worker.",
+        source: "flowchart LR\nQueue --> Worker",
+      };
+      const { id } = await call("create_lesson", {
+        topic: "queue",
+        title: "Delivery",
+        blocks: [comparison, diagram],
+      });
+      expect((await call("get_lesson", { id })).blocks).toEqual([comparison, diagram]);
+      const blocks = [
+        { ...diagram, source: "flowchart LR\nQueue --> Handler" },
+        { ...comparison, labels: "bad-good", explanation: "Subscribe once." },
+      ];
+      for (const [tool, args] of [
+        ["get_lesson", { id }],
+        ["update_lesson", { id, blocks }],
+      ] as const)
+        expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      expect((await call("update_lesson", { id, blocks })).blocks).toEqual(blocks);
+      expect((await call("get_lesson", { id })).blocks).toEqual(blocks);
+    });
+
     test("records an answer for each question in a ten-question Quiz", async () => {
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "tasks", title: "Tasks" }] });

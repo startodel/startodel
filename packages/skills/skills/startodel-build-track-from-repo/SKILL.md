@@ -63,21 +63,29 @@ console.log(score);
 
 For the complete [browser tasks Lesson](references/browser-tasks.md), call `resources/read` with URI `startodel://guide/references/browser-tasks`. Its Link Block names the standard and points to the exact steps to trace.
 
+## Comparisons and diagrams
+
+Use a Code Block for one example. Use a Comparison Block when the change between two versions teaches the point. Keep the surrounding lines that locate the change. Choose `before-after` for a refactor and `bad-good` for a mistake and its correction. Use `text` for prose. Each version can contain up to 200 lines and 12,000 characters. Use the optional explanation to say what the change accomplishes.
+
+Use a Diagram Block when a learner needs to trace a lifecycle, follow a request or understand which parts communicate. Keep the Mermaid source small enough to follow in one reading. Use plain labels and omit configuration directives and frontmatter. Always supply a title and a caption that explains the relationships in words. For example, a diagram titled “Job delivery” might use `flowchart LR; Queue --> Worker` with the caption “The worker takes each job from the queue and runs it.”
+
 ## Block checklist
 
 1. Give each Block a `type` and a unique, stable `id` of 1–64 letters, digits, underscores or hyphens. The schema accepts up to 200 ordered Blocks per Lesson.
 2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory, Callout and Exercise Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the code explanation, then the first line of code.
 3. Give each Link and Video a title naming the resource. A Quiz can take an optional `title` of up to 120 characters, but its sidebar entry always shows the question count and ignores that `title`.
 
-| Type       | Required content                                                                                                                                               |
-| ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `theory`   | `markdown`                                                                                                                                                     |
-| `code`     | `language` and `code`, optionally `explanation`                                                                                                                |
-| `callout`  | `markdown` and `variant` (`gotcha`, `production` or `tip`)                                                                                                     |
-| `link`     | `title` and HTTP(S) `url`, optionally `note`                                                                                                                   |
-| `video`    | `title` and a YouTube video `url`, optionally `note`                                                                                                           |
-| `quiz`     | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Each question may include an `explanation`. |
-| `exercise` | `prompt` and `solution`, optionally `hints`, `starterCode` and `language`                                                                                      |
+| Type         | Required content                                                                                                                                               |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `theory`     | `markdown`                                                                                                                                                     |
+| `code`       | `language` and `code`, optionally `explanation`                                                                                                                |
+| `comparison` | `before`, `after`, `language` and `labels`, optionally a short `explanation`                                                                                   |
+| `diagram`    | `title` (120 characters), `caption` (1,000 characters) and Mermaid `source` (4,000 characters maximum)                                                         |
+| `callout`    | `markdown` and `variant` (`gotcha`, `production` or `tip`)                                                                                                     |
+| `link`       | `title` and HTTP(S) `url`, optionally `note`                                                                                                                   |
+| `video`      | `title` and a YouTube video `url`, optionally `note`                                                                                                           |
+| `quiz`       | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Each question may include an `explanation`. |
+| `exercise`   | `prompt` and `solution`, optionally `hints`, `starterCode` and `language`                                                                                      |
 
 # Rules for external agents
 

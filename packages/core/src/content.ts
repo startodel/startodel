@@ -68,6 +68,12 @@ const videoUrl = httpUrl.pipe(
   }, "Expected a YouTube video URL"),
 );
 
+// Bound both dimensions of the line-by-line comparison.
+const comparisonText = NonemptyText.max(12_000).refine(
+  (text) => text.replace(/(?:\r\n|[\r\n])$/u, "").split(/\r\n|[\r\n]/u).length <= 200,
+  "Expected at most 200 lines per version",
+);
+
 const maxQuizQuestions = 10;
 export const QuizAnswers = z.array(z.int().nonnegative()).min(1).max(maxQuizQuestions);
 
@@ -92,6 +98,40 @@ export const Block = z.discriminatedUnion("type", [
     language: z.string().min(1).max(100),
     code: markdown,
     explanation: markdown.optional(),
+  }),
+  z.strictObject({
+    type: z
+      .literal("comparison")
+      .describe("Compare two versions of one snippet or passage. Use code for a single example."),
+    id,
+    title: shortTitle,
+    before: comparisonText,
+    after: comparisonText,
+    language: NonemptyText.max(100).describe("Use text for prose or a code language for snippets."),
+    labels: z.enum(["before-after", "bad-good"]),
+    explanation: NonemptyText.max(1000).optional(),
+  }),
+  z.strictObject({
+    type: z
+      .literal("diagram")
+      .describe("Show a flow, lifecycle or relationship with a small Mermaid diagram."),
+    id,
+    title: z.string().trim().min(1).max(120),
+    caption: NonemptyText.max(1000).describe(
+      "Explain the relationships in words for someone who cannot see the drawing.",
+    ),
+    source: NonemptyText.max(4000)
+      .refine((source) => {
+        const header = source
+          .split(/[\r\n]/)
+          .map((line) => line.trim())
+          .find((line) => line && !line.startsWith("%%"));
+        return header !== undefined && /^[a-z]/i.test(header);
+      }, "Start with a Mermaid diagram type")
+      .refine(
+        (source) => !/%%\s*\{|^\s*---/m.test(source),
+        "Omit Mermaid configuration directives and frontmatter",
+      ),
   }),
   z.strictObject({
     type: z.literal("callout"),

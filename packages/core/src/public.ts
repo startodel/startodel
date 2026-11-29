@@ -42,6 +42,19 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         language: block.language,
         explanation: block.explanation,
       };
+    case "comparison":
+      return {
+        type,
+        id,
+        title,
+        before: block.before,
+        after: block.after,
+        language: block.language,
+        labels: block.labels,
+        explanation: block.explanation,
+      };
+    case "diagram":
+      return { type, id, title: block.title, caption: block.caption, source: block.source };
     case "link":
     case "video":
       return { type, id, title: block.title, url: block.url, note: block.note };

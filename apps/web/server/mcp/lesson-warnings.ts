@@ -49,6 +49,7 @@ export function lessonWarnings(lesson: { summary?: string | null; blocks: Lesson
       case "callout":
         check(field("markdown"), block.markdown);
         break;
+      case "comparison":
       case "code":
         check(field("explanation"), block.explanation);
         break;
