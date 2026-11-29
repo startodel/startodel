@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { expect, test } from "vite-plus/test";
 import { designShowcaseEnabled, isDesignShowcasePath } from "../app/utils/design-showcase";
@@ -182,6 +182,93 @@ test("every UI component is rendered by a showcase specimen", () => {
     }
   }
   expect([...components.values()].filter((file) => !visited.has(file))).toEqual([]);
+});
+
+test("every UI component has its own specimen, a mock screen or a host that shows it", () => {
+  const components = new Map(
+    vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),
+  );
+  // The specimen pages and the sections of the planned page. Mock screens do not count.
+  const pages = [
+    ...readdirSync(new URL("pages/design/", appDir), { encoding: "utf8" })
+      .filter((name) => name.endsWith(".vue"))
+      .map((name) => "pages/design/" + name),
+    ...(existsSync(new URL("components/showcase/planned/", appDir))
+      ? vueFiles("components/showcase/planned/")
+      : []),
+  ];
+  const direct = new Set(
+    pages.flatMap((page) =>
+      [...sourceOf(page).matchAll(/<((?:Ui|Showcase)\w+)\b/g)].map(([, tag]) => tag!),
+    ),
+  );
+
+  // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
+  // components page lists the component with a link to that screen instead.
+  const screens: Record<string, string> = {
+    UiDashboardOverview: "dashboard",
+    UiLanding: "landing",
+    UiLegalDocument: "legal",
+    UiLessonReader: "lesson",
+    UiPractice: "reviews",
+    UiProgressOverview: "progress",
+    UiPublicProfile: "public-profile",
+    UiPublicProfileSettings: "settings",
+    UiPublicTrack: "public-track",
+    UiReviewsOverview: "reviews",
+    UiSettings: "settings",
+    UiTopicOverview: "track",
+    UiTrackOverview: "track",
+  };
+  // Parts that only their host mounts, so every specimen of the host shows them.
+  const parts: Record<string, string> = {
+    // The rail of a wide shell and the tabs of a narrow one.
+    UiNavRail: "UiAppShell",
+    UiTabBar: "UiAppShell",
+    // The client-only canvas behind the board view.
+    UiTrackCanvas: "UiTrackBoard",
+    // The column of Blocks with the parts list beside it.
+    UiLessonLayout: "UiLessonReader",
+    // The root every showcase page renders inside, and the toasts it mounts once.
+    UiRoot: "ShowcaseRoot",
+    UiToaster: "UiRoot",
+  };
+
+  const problems: string[] = [];
+  for (const name of components.keys())
+    if (!direct.has(name) && !(name in screens) && !(name in parts))
+      problems.push(`${name} has no specimen and is in neither map`);
+  for (const name of [...Object.keys(screens), ...Object.keys(parts)]) {
+    if (!components.has(name)) problems.push(`${name} is not a UI component`);
+    if (direct.has(name)) problems.push(`${name} has a specimen now, drop it from the map`);
+  }
+
+  const registry = sourceOf("components/showcase/screens.ts");
+  for (const [name, id] of Object.entries(screens)) {
+    if (!registry.includes(`id: "${id}"`)) {
+      problems.push(`${name}: there is no screen "${id}"`);
+      continue;
+    }
+    const mock = id.replace(/(?:^|-)(\w)/g, (_, letter: string) => letter.toUpperCase());
+    if (!new RegExp(`<${name}\\b`).test(sourceOf(`components/showcase/screens/${mock}.vue`)))
+      problems.push(`${name}: the mock screen "${id}" does not render it`);
+  }
+  for (const [name, host] of Object.entries(parts)) {
+    const file = components.get(host) ?? host.replace("Showcase", "components/showcase/") + ".vue";
+    if (!new RegExp(`<${name}\\b`).test(sourceOf(file)))
+      problems.push(`${name}: ${host} does not render it`);
+    if (!direct.has(host) && !(host in parts) && !(host in screens))
+      problems.push(`${name}: ${host} has no specimen`);
+  }
+  expect(problems).toEqual([]);
+
+  // The components page links each screen-sized component to its screen.
+  const listed = [
+    ...sourceOf("pages/design/components.vue").matchAll(
+      /screen:\s*"([\w-]+)",\s*component:\s*"(Ui\w+)"/g,
+    ),
+  ].map(([, id, name]) => [name!, id!]);
+  expect(Object.fromEntries(listed)).toEqual(screens);
 });
 
 function usesDesignLayout(source: string) {
@@ -379,4 +466,182 @@ test("consent and connected apps use the same controls in the product and the sh
     expect(sourceOf(file)).toContain("<UiConsentPanel");
   for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"])
     expect(sourceOf(file)).toContain("<UiConnectedApps");
+});
+
+test("Settings and its specimen render the same groups and the same MCP Token manager", () => {
+  for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toMatch(/<UiSettings\b/);
+    for (const tag of ["UiMcpTokens", "UiPublicProfileSettings"])
+      expect(view, file).toContain("<" + tag);
+    expect(view, file).not.toMatch(/<UiSettingsGroup|<UiTable|<UiModal|<style/);
+  }
+  const screen = sourceOf("components/ui/Settings.vue");
+  for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiProfileSummary"])
+    expect(screen).toContain("<" + tag);
+  const tokens = sourceOf("components/ui/McpTokens.vue");
+  for (const tag of ["UiCopyField", "UiTable", "UiModal"]) expect(tokens).toContain("<" + tag);
+});
+
+test("the Dashboard and its specimen render the same overview and keep the Next Step in the page", () => {
+  for (const file of ["pages/dashboard.vue", "components/showcase/screens/Dashboard.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiDashboardOverview");
+    expect(view, file).not.toMatch(/<UiNextUp|<UiTrackStrip|<UiTimelineItem|<UiWeekStrip|<style/);
+  }
+  expect(sourceOf("pages/dashboard.vue")).toContain("const hero = computed");
+  const overview = sourceOf("components/ui/DashboardOverview.vue");
+  for (const tag of [
+    "UiFirstTrack",
+    "UiNextUp",
+    "UiTrackRows",
+    "UiActivityTimeline",
+    "UiDueList",
+    "UiReviewSchedule",
+  ])
+    expect(overview).toContain("<" + tag);
+});
+
+test("the Landing and its specimen render one screen whose copy comes from the catalogs", () => {
+  for (const file of ["pages/index.vue", "components/showcase/screens/Landing.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiLanding");
+    expect(view, file).not.toMatch(/<section|<UiTrackMap|<UiButton|<style/);
+  }
+  const page = sourceOf("pages/index.vue");
+  expect(page).toContain('usePublicHead(t("login.title"), t("login.description"), "/")');
+  expect(page).toContain('@sign-in="rememberLanguage"');
+  const landing = sourceOf("components/ui/Landing.vue");
+  for (const key of ["login.heading", "login.steps", "login.mastery", "login.start"])
+    expect(landing).toContain(`$t("${key}")`);
+});
+
+test("Reviews, the Practice Quiz and their specimen render the same queue, frame and outcome", () => {
+  const specimen = sourceOf("components/showcase/screens/Reviews.vue");
+  const list = sourceOf("pages/reviews/index.vue");
+  const practice = sourceOf("pages/reviews/[topicId]/practice.vue");
+  for (const view of [list, specimen]) expect(view).toContain("<UiReviewsOverview");
+  for (const view of [practice, specimen]) {
+    expect(view).toContain("<UiPractice");
+    const quiz = view.match(/<UiQuiz\b[^>]+>/)?.[0];
+    expect(quiz).toContain('v-bind="quiz"');
+    expect(quiz).toContain(":submit-label=\"$t('review.submit')\"");
+  }
+  for (const view of [list, practice, specimen])
+    expect(view).not.toMatch(
+      /<UiReviewCard|<UiTable|<UiPageHeader|<UiLeitnerRack|outcome__|<style/,
+    );
+  const frame = sourceOf("components/ui/Practice.vue");
+  expect(frame).toContain("<UiPracticeOutcome");
+  expect(frame).toContain("<slot />");
+  expect(frame).not.toContain("<UiQuiz");
+  const overview = sourceOf("components/ui/ReviewsOverview.vue");
+  for (const tag of ["UiReviewCard", "UiTable", "UiReviewSchedule"])
+    expect(overview).toContain("<" + tag);
+});
+
+test("the Track, the Topic and their specimen render the same overviews and visibility dialog", () => {
+  const specimen = sourceOf("components/showcase/screens/Track.vue");
+  const track = sourceOf("pages/tracks/[slug].vue");
+  const topic = sourceOf("pages/topics/[id].vue");
+  for (const view of [track, specimen]) {
+    expect(view).toContain("<UiTrackOverview");
+    expect(view).toContain("<UiTrackVisibility");
+  }
+  for (const view of [topic, specimen]) expect(view).toContain("<UiTopicOverview");
+  for (const view of [track, topic, specimen])
+    expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
+  expect(track).toContain("acceptTerms: true");
+  const overview = sourceOf("components/ui/TrackOverview.vue");
+  for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
+    expect(overview).toContain("<" + tag);
+  expect(sourceOf("components/ui/TopicOverview.vue")).toContain("<UiTopicDetails");
+  const dialog = sourceOf("components/ui/TrackVisibility.vue");
+  expect(dialog).toContain("<UiModal");
+  expect(dialog).toContain('keypath="visibility.agree"');
+});
+
+test("both Lesson pages and the specimen render one reader with the same Blocks", () => {
+  const specimen = sourceOf("components/showcase/screens/Lesson.vue");
+  const own = sourceOf("pages/lessons/[id].vue");
+  const shared = sourceOf("pages/u/[login]/[slug]/lessons/[lessonId].vue");
+  for (const view of [own, shared, specimen]) {
+    expect(view).toContain("<UiLessonReader");
+    expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
+  }
+  for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
+  expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
+  const reader = sourceOf("components/ui/LessonReader.vue");
+  // Without the slots a Quiz and an Exercise are read-only, so a caller cannot expose answers
+  // by leaving a slot out.
+  const quiz = reader.match(/<UiQuiz\b[^>]+>/)?.[0];
+  expect(quiz).toContain("read-only");
+  expect(quiz).not.toMatch(/:result=|v-bind=/);
+  const exercise = reader.match(/<UiExercise\b[^>]+>/)?.[0];
+  expect(exercise).toContain("read-only");
+  expect(exercise).not.toMatch(/:solution=|v-bind=/);
+  expect(reader).toContain('<slot v-else-if="b.type === \'quiz\'" name="quiz" :block="b">');
+  expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
+});
+
+test("the Public Track and its specimen pass data to one screen and fill no slots", () => {
+  for (const file of [
+    "pages/u/[login]/[slug]/index.vue",
+    "components/showcase/screens/PublicTrack.vue",
+  ]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiPublicTrack");
+    expect(view, file).toContain(':viewer="');
+    expect(view, file).not.toMatch(
+      /<template #|<UiForkButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
+    );
+  }
+  const screen = sourceOf("components/ui/PublicTrack.vue");
+  for (const tag of ["UiForkedFrom", "UiForkButton", "UiTrackCard", "UiPagination"])
+    expect(screen).toContain("<" + tag);
+  expect(screen).not.toContain("<slot");
+});
+
+test("the legal pages and their specimen render the same framed document", () => {
+  for (const file of [
+    "pages/terms.vue",
+    "pages/rules.vue",
+    "components/showcase/screens/Legal.vue",
+  ]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiLegalDocument");
+    expect(view, file).not.toMatch(/<UiDocument|<UiLanguageSwitcher|class="|<style/);
+  }
+  const frame = sourceOf("components/ui/LegalDocument.vue");
+  expect(frame).toContain("<UiDocument");
+  expect(frame).toContain('<UiLanguageSwitcher variant="inline" />');
+});
+
+test("pages, mock screens and layouts leave their styles to shared components", () => {
+  const views = [
+    ...productPages,
+    ...vueFiles("components/showcase/screens/"),
+    ...vueFiles("layouts/"),
+    "components/showcase/App.vue",
+    "components/showcase/Site.vue",
+  ];
+  expect(views).toEqual(
+    expect.arrayContaining([
+      "pages/index.vue",
+      "pages/onboarding/connect.vue",
+      "components/showcase/screens/Landing.vue",
+      "layouts/app.vue",
+      "layouts/site.vue",
+      "layouts/focus.vue",
+    ]),
+  );
+  expect(views.filter((file) => /<style\b/.test(sourceOf(file)))).toEqual([]);
+  // Each layout and the wrapper that stands in for it in the showcase render one frame.
+  for (const [layout, wrapper, frame] of [
+    ["layouts/site.vue", "components/showcase/Site.vue", "UiSiteLayout"],
+    ["layouts/app.vue", "components/showcase/App.vue", "UiAppShell"],
+  ] as const) {
+    expect(sourceOf(layout), layout).toContain("<" + frame);
+    expect(sourceOf(wrapper), wrapper).toContain("<" + frame);
+  }
 });

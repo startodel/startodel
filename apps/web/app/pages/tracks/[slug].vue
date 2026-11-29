@@ -1,20 +1,28 @@
 <script setup lang="ts">
 import { LEGAL_TERMS_VERSION, type TrackLanguage } from "@startodel/core";
-import { topicStates } from "../../components/ui/board";
-import type { MenuItem } from "../../components/ui/Menu.vue";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
-const countArgs = useCountArgs();
-const displayDate = useDisplayDate();
 const route = useRoute();
 const url = `/api/tracks/${encodeURIComponent(String(route.params.slug))}` as const;
 const { data, error, refresh } = await useFetch(`${url}/graph`);
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
-const animate = useBoardMotion();
+const track = computed(() => {
+  const track = data.value?.track;
+  if (!track) return;
+  const source = track.forkedFrom?.source;
+  return {
+    ...track,
+    forkedFrom: track.forkedFrom && {
+      login: track.forkedFrom.login,
+      slug: track.forkedFrom.slug,
+      to: source ? "/u/" + encodeURIComponent(source.login) + "/" + source.slug : undefined,
+    },
+  };
+});
 const topics = computed(
   () =>
     data.value?.topics.map(({ id, title, level, readCount, lessonCount }, i) => ({
@@ -28,6 +36,14 @@ const topics = computed(
 const edges = computed(
   () => data.value?.edges.map((e) => ({ from: e.fromTopicId, to: e.toTopicId })) ?? [],
 );
+const next = computed(() => {
+  const lesson = data.value?.nextLesson;
+  if (!lesson) return;
+  return {
+    to: { path: "/lessons/" + lesson.id, query: { track: data.value!.track.slug } },
+    started: lesson.started,
+  };
+});
 const selected = ref<string>();
 watch(
   () => topics.value.find((row) => row.id === route.query.topic)?.id ?? topics.value[0]?.id,
@@ -37,30 +53,13 @@ watch(
   { immediate: true },
 );
 const { data: details, error: topicError, refresh: retryTopic } = await useTopicDetails(selected);
-const states = computed(() => topicStates(topics.value, edges.value));
-const completed = computed(
-  () => [...states.value.values()].filter((state) => state === "complete").length,
-);
 const me = useMe();
 const origin = usePublicOrigin();
 const localePath = useLocalePath();
 const publicPath = computed(
   () => "/u/" + encodeURIComponent(me.value?.handle ?? "") + "/" + data.value?.track.slug,
 );
-const { state: copyState, copy } = useCopy();
 const publicUrl = computed(() => origin.value + localePath(publicPath.value));
-const actions = computed(() => {
-  const isPublic = data.value?.track.public;
-  const items: MenuItem[] = [
-    {
-      id: "visibility",
-      label: isPublic ? t("visibility.unpublish") : t("visibility.makePublic"),
-      icon: isPublic ? "lock" : "globe",
-    },
-  ];
-  if (isPublic) items.push({ id: "copy", label: t("visibility.copy"), icon: "copy" });
-  return items;
-});
 const open = ref(route.query.visibility === "edit");
 const agree = ref(false);
 const saving = ref(false);
@@ -70,14 +69,10 @@ const accepted = computed(
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
 );
 const canSave = computed(() => !!(data.value?.track.public || accepted.value || agree.value));
-function selectAction(id: string) {
-  if (id === "visibility") {
-    agree.value = false;
-    saveError.value = false;
-    open.value = true;
-  } else if (id === "copy") {
-    copy(publicUrl.value);
-  }
+function editVisibility() {
+  agree.value = false;
+  saveError.value = false;
+  open.value = true;
 }
 async function saveLanguage(language: TrackLanguage) {
   await $fetch(`/api/tracks/${data.value!.track.id}`, { method: "PATCH", body: { language } });
@@ -105,167 +100,30 @@ async function save() {
 }
 </script>
 <template>
-  <div class="s-stack" style="--s-gap: var(--s-6)">
-    <UiNotice v-if="error" tone="danger" :title="$t('common.error')">
-      <template #actions><UiButton @click="refresh()">{{ $t("common.retry") }}</UiButton></template>
-    </UiNotice>
-    <UiSkeletonList v-else-if="!data" />
-    <template v-else>
-      <UiPageHeader
-        clamp-description
-        :title="data.track.title"
-        :description="data.track.description ?? undefined"
-      >
-        <template #meta>
-          <UiTrackLanguageEditor :language="data.track.language" :save="saveLanguage" />
-          <UiBadge tone="copper" pad>{{
-            $t("track.mastered", { done: $n(completed), total: $n(topics.length) })
-          }}</UiBadge>
-          <UiBadge v-if="topics.length && completed === topics.length" icon="check">{{
-            $t("dashboard.completed")
-          }}</UiBadge>
-          <UiBadge :icon="data.track.public ? 'globe' : 'lock'">{{
-            data.track.public ? $t("visibility.public") : $t("visibility.private")
-          }}</UiBadge>
-          <UiBadge icon="fork">{{ $t("count.forks", countArgs(data.track.forkCount)) }}</UiBadge>
-          <UiForkedFrom
-            v-if="data.track.forkedFrom"
-            :login="data.track.forkedFrom.login"
-            :slug="data.track.forkedFrom.slug"
-            :to="
-              data.track.forkedFrom.source
-                ? '/u/' +
-                  encodeURIComponent(data.track.forkedFrom.source.login) +
-                  '/' +
-                  data.track.forkedFrom.source.slug
-                : undefined
-            "
-          />
-        </template>
-        <template #actions>
-          <UiButton
-            v-if="data.nextLesson"
-            variant="primary"
-            icon="lesson"
-            :to="{ path: '/lessons/' + data.nextLesson.id, query: { track: data.track.slug } }"
-            >{{
-              data.nextLesson.started ? $t("track.continue") : $t("track.startLearning")
-            }}</UiButton
-          >
-          <UiMenu :items="actions" @select="selectAction">
-            <UiButton icon="more" :label="$t('track.actions')" />
-          </UiMenu>
-        </template>
-      </UiPageHeader>
-      <div v-if="data.track.public" class="s-cluster">
-        <NuxtLinkLocale :to="publicPath" class="s-link">{{ publicUrl }}</NuxtLinkLocale>
-        <span role="status">{{
-          copyState === "copied"
-            ? $t("common.copied")
-            : copyState === "failed"
-              ? $t("visibility.manual")
-              : ""
-        }}</span>
-      </div>
-      <UiModal
-        v-model:open="open"
-        :title="data.track.public ? $t('visibility.closeTitle') : $t('visibility.publishTitle')"
-        :description="data.track.public ? $t('visibility.closeInfo') : $t('visibility.publishInfo')"
-      >
-        <template v-if="!data.track.public">
-          <ul class="publish__facts">
-            <li><UiIcon name="eye" :size="14" />{{ $t("visibility.shared") }}</li>
-            <li><UiIcon name="lock" :size="14" />{{ $t("visibility.personal") }}</li>
-            <li><UiIcon name="fork" :size="14" />{{ $t("visibility.copies") }}</li>
-          </ul>
-          <p v-if="accepted">{{ $t("visibility.accepted", { date: displayDate(accepted) }) }}</p>
-          <UiCheckbox v-else v-model="agree" required>
-            <i18n-t keypath="visibility.agree" scope="global">
-              <template #rules
-                ><NuxtLinkLocale
-                  to="/rules"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="s-link"
-                  >{{ $t("visibility.rules") }}</NuxtLinkLocale
-                ></template
-              >
-              <template #terms
-                ><NuxtLinkLocale
-                  to="/terms"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  class="s-link"
-                  >{{ $t("visibility.terms") }}</NuxtLinkLocale
-                ></template
-              >
-            </i18n-t>
-          </UiCheckbox>
-        </template>
-        <UiNotice v-if="saveError" tone="danger" :title="$t('visibility.error')" />
-        <template #footer>
-          <UiButton @click="open = false">{{ $t("common.cancel") }}</UiButton>
-          <UiButton
-            variant="primary"
-            :disabled="!canSave || saving"
-            :loading="saving"
-            @click="save"
-            >{{
-              data.track.public ? $t("visibility.unpublish") : $t("visibility.publish")
-            }}</UiButton
-          >
-        </template>
-      </UiModal>
-      <template v-if="topics.length">
-        <UiTrackBoard
-          v-model:selected="selected"
-          :topics="topics"
-          :edges="edges"
-          :flow="animate"
-          :label="$t('track.graph')"
-        />
-        <UiEmptyState v-if="!selected" :title="$t('track.details')" icon="track" compact>{{
-          $t("track.select")
-        }}</UiEmptyState>
-        <UiNotice v-else-if="topicError" tone="danger" :title="$t('topic.load')"
-          ><template #actions
-            ><UiButton @click="retryTopic()">{{ $t("common.retry") }}</UiButton></template
-          ></UiNotice
-        >
-        <UiTopicDetails
-          v-else-if="details && details.topic.id === selected"
-          :details="details"
-          :track="data.track.slug"
-          :board="topics"
-          :selected="topics.find((t) => t.id === selected)"
-          :state="states.get(selected)"
-          ><template #sources><UiTrackSources :sources="data.track.sources" /></template
-        ></UiTopicDetails>
-        <UiSkeletonList v-else />
-      </template>
-      <UiEmptyState v-else :title="$t('track.empty')" icon="track" />
-      <UiTrackSources
-        v-if="!details || details.topic.id !== selected || topicError"
-        :sources="data.track.sources"
-      />
-    </template>
-  </div>
+  <UiTrackOverview
+    v-model:selected="selected"
+    :track="track"
+    :load-failed="!!error"
+    :topics="topics"
+    :edges="edges"
+    :details="details"
+    :topic-failed="!!topicError"
+    :next="next"
+    :public-link="{ to: publicPath, url: publicUrl }"
+    :save-language="saveLanguage"
+    @retry="refresh()"
+    @retry-topic="retryTopic()"
+    @visibility="editVisibility"
+  >
+    <UiTrackVisibility
+      v-if="data"
+      v-model:open="open"
+      v-model:agree="agree"
+      :published="data.track.public"
+      :accepted="accepted"
+      :saving="saving"
+      :failed="saveError"
+      @save="save"
+    />
+  </UiTrackOverview>
 </template>
-<style scoped>
-.publish__facts {
-  display: grid;
-  gap: var(--s-2);
-  list-style: none;
-  font-size: var(--s-text-sm);
-}
-.publish__facts li {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--s-3);
-  align-items: start;
-}
-.publish__facts svg {
-  margin-top: var(--s-1);
-  color: var(--s-ink-3);
-}
-</style>

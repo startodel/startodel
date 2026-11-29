@@ -7,7 +7,9 @@ defineProps<{ name: string | null; host: string; request?: string }>();
 </script>
 <template>
   <section class="s-consent">
-    <UiFocusHeader :title="$t('oauth.wantsAccess', { name: name ?? $t('oauth.unnamed') })" />
+    <UiFocusHeader
+      :title="name ? $t('oauth.wantsAccess', { name }) : $t('oauth.wantsAccessUnnamed')"
+    />
     <dl class="s-consent__facts">
       <div class="s-consent__fact">
         <dt class="s-label">{{ $t("oauth.permission") }}</dt>
@@ -31,7 +33,7 @@ defineProps<{ name: string | null; host: string; request?: string }>();
         $t("oauth.deny")
       }}</UiButton>
     </form>
-    <p class="s-consent__note">{{ $t("oauth.declared") }}</p>
+    <p class="s-consent__note">{{ name ? $t("oauth.declared") : $t("oauth.undeclared") }}</p>
   </section>
 </template>
 <style scoped>

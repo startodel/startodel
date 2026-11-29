@@ -79,15 +79,23 @@ async function fork() {
     busy.value = false;
   }
 }
-const perPage = 4;
-const page = ref(1);
-const { language, options, filtered } = useTrackLanguageFilter(() => track.forks);
-watch(language, () => {
-  page.value = 1;
-});
-const forks = computed(() =>
-  filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
-);
+const source = track.forkedFrom?.source;
+const forkedFrom = track.forkedFrom && {
+  login: track.forkedFrom.login,
+  slug: track.forkedFrom.slug,
+  to: source
+    ? "/u/" + encodeURIComponent(source.login) + "/" + encodeURIComponent(source.slug)
+    : undefined,
+};
+const forks = track.forks.map((f) => ({
+  login: f.login,
+  slug: f.slug,
+  title: f.title,
+  language: f.language,
+  updated: displayDate(f.createdAt),
+  to: "/u/" + encodeURIComponent(f.login) + "/" + encodeURIComponent(f.slug),
+  profileTo: f.profileEnabled ? "/u/" + encodeURIComponent(f.login) : undefined,
+}));
 </script>
 <template>
   <UiPublicTrack
@@ -107,79 +115,14 @@ const forks = computed(() =>
         updated: displayDate(track.updatedAt),
       })
     "
-  >
-    <template #forked-from>
-      <UiForkedFrom
-        v-if="track.forkedFrom"
-        :login="track.forkedFrom.login"
-        :slug="track.forkedFrom.slug"
-        :to="
-          track.forkedFrom.source
-            ? '/u/' +
-              encodeURIComponent(track.forkedFrom.source.login) +
-              '/' +
-              encodeURIComponent(track.forkedFrom.source.slug)
-            : undefined
-        "
-      />
-    </template>
-    <template #actions>
-      <UiButton
-        v-if="isOwner"
-        variant="primary"
-        icon-right="arrow-right"
-        :to="privateTrackPath(slug)"
-        >{{ $t("public.workspace") }}</UiButton
-      >
-      <UiForkButton
-        v-else-if="user"
-        :count="track.forkCount"
-        :busy="busy"
-        :count-to="{ path, hash: '#forks' }"
-        @fork="fork"
-      />
-      <UiButton v-else variant="primary" icon="fork" to="/">{{ $t("public.loginFork") }}</UiButton>
-    </template>
-    <template #action-detail>
-      <template v-if="isOwner">
-        <UiButton
-          icon="lock"
-          :to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
-          >{{ $t("public.visibility") }}</UiButton
-        >
-        <UiBadge tone="verdigris" icon="globe">{{ $t("visibility.public") }}</UiBadge>
-      </template>
-      <p v-else class="s-muted">{{ $t("public.forkHint") }}</p>
-    </template>
-    <template #notice>
-      <UiNotice v-if="forkFailed" tone="danger" :title="$t('public.forkError')" />
-    </template>
-    <template #forks>
-      <UiTrackFilterHeading
-        v-model="language"
-        :options="options"
-        :title="$t('public.forks')"
-        :count="filtered.length"
-      />
-      <UiTrackCard
-        v-for="f in forks"
-        :key="f.login + '/' + f.slug"
-        :title="f.title"
-        :to="'/u/' + encodeURIComponent(f.login) + '/' + encodeURIComponent(f.slug)"
-        :owner="{
-          login: f.login,
-          to: f.profileEnabled ? '/u/' + encodeURIComponent(f.login) : undefined,
-        }"
-        :updated="displayDate(f.createdAt)"
-      />
-      <UiEmptyState v-if="!track.forks.length" :title="$t('public.noForks')" icon="fork" compact />
-      <UiPagination
-        v-if="filtered.length > perPage"
-        v-model:page="page"
-        :total="filtered.length"
-        :per-page="perPage"
-        :label="$t('public.forks')"
-      />
-    </template>
-  </UiPublicTrack>
+    :forked-from="forkedFrom"
+    :viewer="isOwner ? 'owner' : user ? 'learner' : 'guest'"
+    :forking="busy"
+    :fork-failed="forkFailed"
+    :forks="forks"
+    :workspace-to="privateTrackPath(slug)"
+    :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
+    :forks-to="{ path, hash: '#forks' }"
+    @fork="fork"
+  />
 </template>

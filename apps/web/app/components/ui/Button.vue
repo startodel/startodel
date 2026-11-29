@@ -74,6 +74,7 @@ const classes = computed(() => [
   color: var(--_ink, var(--s-ink));
   font: 600 var(--s-text-sm) / 1 var(--s-font-ui);
   letter-spacing: 0.005em;
+  max-width: 100%;
   white-space: nowrap;
   text-decoration: none;
   cursor: pointer;
@@ -84,6 +85,14 @@ const classes = computed(() => [
     color var(--s-dur-1) var(--s-ease),
     translate var(--s-dur-1) var(--s-ease),
     box-shadow var(--s-dur-1) var(--s-ease);
+}
+/* A label longer than its container ends in an ellipsis. The padding keeps its descenders. */
+.s-button__text {
+  min-width: 0;
+  margin-block: -0.25em;
+  padding-block: 0.25em;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .s-button--sm {
   --_h: var(--s-control-sm);

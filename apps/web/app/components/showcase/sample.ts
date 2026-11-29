@@ -2,6 +2,11 @@ import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../ui/board";
 import type { NavItem, NavTrack, NavUser } from "../ui/nav";
 import type { VerdictState } from "../ui/grill";
+import type { McpTokenRow } from "../ui/mcp";
+import type { TrackRow } from "../ui/dashboard";
+import type { ReviewQueue } from "../ui/review";
+import type { TopicDetails } from "../ui/topic";
+import type { ProgressData } from "../../utils/progress-data";
 
 /** Sample data for the showcase. Nothing here is read from or written to the database. */
 export const screenPath = (screen: string) => `/design/screens/${screen}`;
@@ -220,6 +225,34 @@ export const sampleTopicLessons = [
   },
 ];
 
+// Track
+const sampleSummaries: Record<string, string> = {
+  t04: "When a timer callback actually runs, and why its delay is only a lower bound.",
+};
+/** A sample Topic in the shape of the product's Topic details. */
+export function sampleTopicDetails(id: string | undefined): TopicDetails | undefined {
+  const topic = sampleTopics.find((t) => t.id === id);
+  if (!topic) return;
+  const linked = (ids: string[]) =>
+    sampleTopics.filter((t) => ids.includes(t.id)).map(({ id, title }) => ({ id, title }));
+  return {
+    topic: {
+      id: topic.id,
+      title: topic.title,
+      slug: topic.slug,
+      summary: sampleSummaries[topic.id],
+    },
+    mastery: { level: topic.level },
+    lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
+      id: lesson.id,
+      title: lesson.title,
+      readAt: i < topic.read ? "2026-11-20T09:00:00.000Z" : null,
+    })),
+    prerequisites: linked(sampleEdges.filter((e) => e.to === id).map((e) => e.from)),
+    dependents: linked(sampleEdges.filter((e) => e.from === id).map((e) => e.to)),
+  };
+}
+
 export type SampleBlock =
   | { id: string; type: "theory"; markdown: string }
   | { id: string; type: "code"; language: string; title: string; code: string; explanation: string }
@@ -344,6 +377,13 @@ export function measureLag(intervalMs, report) {
 In production, prefer \`perf_hooks.monitorEventLoopDelay()\`. It samples in native code and costs less.`,
     },
   ] satisfies SampleBlock[] as SampleBlock[],
+};
+
+// Lesson
+/** The Lessons before and after the sample Lesson, by their short titles. */
+export const sampleLessonNeighbours = {
+  previous: "The timers phase",
+  next: "setImmediate and nextTick",
 };
 
 export interface SampleQuestion {
@@ -487,11 +527,111 @@ export const sampleReviews = [
   },
 ];
 
-export const sampleUpcoming = [
-  { ordinal: 4, title: "Timers and scheduling", box: 1, due: "in 2 days" },
-  { ordinal: 2, title: "Event loop phases", box: 3, due: "in 3 days" },
-  { ordinal: 16, title: "B-tree indexes", box: 2, due: "in 6 days" },
-  { ordinal: 1, title: "Call stack and execution contexts", box: 4, due: "in 21 days" },
+const sampleUpcoming = [
+  { ordinal: 4, title: "Timers and scheduling", level: 2, box: 1, days: 2, questions: 4 },
+  { ordinal: 2, title: "Event loop phases", level: 3, box: 3, days: 3, questions: 5 },
+  { ordinal: 16, title: "B-tree indexes", level: 1, box: 2, days: 6, questions: 0 },
+];
+
+// Dashboard, Reviews
+export const sampleDay = (today: string, days: number) =>
+  new Date(Date.parse(today) + days * 86400000).toISOString();
+const sampleReviewNotes = [
+  { lastResult: "partial", practiceCorrect: 3, practiceTotal: 5, reason: null },
+  { lastResult: "weak", practiceCorrect: null, practiceTotal: null, reason: null },
+  { lastResult: "strong", practiceCorrect: 6, practiceTotal: 6, reason: null },
+  {
+    lastResult: "partial",
+    practiceCorrect: null,
+    practiceTotal: null,
+    reason: "Explained mark and sweep, but not when a minor collection runs.",
+  },
+] as const;
+/** The sample ReviewItems in the shape of the product's review queue, dated from today. */
+export function sampleReviewQueue(today: string): ReviewQueue {
+  return {
+    due: sampleReviews.map((r, i) => ({
+      topicId: "t" + r.ordinal,
+      title: r.title,
+      level: r.level,
+      box: r.box,
+      dueAt: sampleDay(today, r.overdue ? i - 2 : 0),
+      hasQuiz: r.questions > 0,
+      ...sampleReviewNotes[i]!,
+    })),
+    upcoming: sampleUpcoming.map((r) => ({
+      topicId: "t" + r.ordinal,
+      title: r.title,
+      level: r.level,
+      box: r.box,
+      dueAt: sampleDay(today, r.days),
+      hasQuiz: r.questions > 0,
+      lastResult: "strong",
+      practiceCorrect: r.questions || null,
+      practiceTotal: r.questions || null,
+      reason: null,
+    })),
+  };
+}
+
+// Reviews
+/** The Practice Quiz of the first due sample Topic. `correct` stands in for the server's scoring. */
+export const samplePracticeQuestions = [
+  {
+    prompt:
+      "How many times does `await` yield to the microtask queue when it awaits a native promise?",
+    options: ["Never", "Once", "Three times", "It depends on the promise"],
+    correct: 1,
+    explanation: "Since V8 7.2 an `await` of a native promise takes one microtask tick.",
+  },
+  {
+    prompt: "An `async` function throws before its first `await`. What does the caller get?",
+    options: [
+      "A synchronous exception",
+      "A rejected promise",
+      "`undefined`",
+      "An unhandled rejection at once",
+    ],
+    correct: 1,
+    explanation:
+      "The function body runs inside the promise machinery, so a throw becomes a rejection.",
+  },
+  {
+    prompt: "Which of these keeps the event loop responsive during a long loop?",
+    options: [
+      "`await null` in every iteration",
+      "`await setImmediate` wrapped in a promise",
+      "`process.nextTick`",
+      "A larger heap",
+    ],
+    correct: 1,
+    explanation:
+      "Only a macrotask boundary lets the loop reach the poll phase. Microtasks and `nextTick` run before it.",
+  },
+  {
+    prompt: "What does `Promise.all` do when one input rejects?",
+    options: [
+      "Waits for the rest, then rejects",
+      "Rejects at once and cancels the rest",
+      "Rejects at once; the rest keep running",
+      "Resolves with partial results",
+    ],
+    correct: 2,
+    explanation:
+      "Promises are not cancellable. The other operations continue and their results are dropped.",
+  },
+  {
+    prompt: "Where does the stack trace of a rejected `async` function begin?",
+    options: [
+      "At the original call site, always",
+      "At the last `await` that resumed",
+      "At `main`",
+      "It has no stack",
+    ],
+    correct: 1,
+    explanation:
+      "After a suspension the synchronous stack is gone. Async stack traces rebuild it from the await chain.",
+  },
 ];
 
 /** ReviewItems in each Review Box, 0 to 4. */
@@ -546,59 +686,47 @@ export const sampleTracks = [
   },
 ];
 
-export const sampleActivity = [
+// Dashboard
+export const sampleTrackRows: TrackRow[] = sampleTracks.map((track) => ({
+  trackId: track.id,
+  title: track.title,
+  language: track.language,
+  to: screenPath("track"),
+  levels: track.levels,
+  completed: track.complete,
+  total: track.topics,
+  percent: Math.floor((100 * track.complete) / track.topics),
+}));
+const sampleObservations: (Omit<ProgressData["activity"][number], "at"> & { days: number })[] = [
+  { id: "a1", kind: "Grill verdict", title: "Event loop phases", detail: "strong", days: 0 },
+  { id: "a2", kind: "Mastery", title: "Timers and scheduling", detail: null, days: 0 },
   {
-    kind: "Grill",
-    title: "Node.js runtime internals · 15 Questions judged",
-    time: "Today, 14:20",
-    icon: "grill",
-    tone: "copper",
-    verdicts: { strong: 9, partial: 4, weak: 2 },
+    id: "a3",
+    kind: "Quiz attempt",
+    title: "When does a timer actually run?",
+    detail: null,
+    days: -1,
   },
   {
-    kind: "Mastery",
-    title: "Timers and scheduling raised to level 2",
-    time: "Today, 11:02",
-    icon: "check",
-    tone: "verdigris",
-    level: 2,
+    id: "a4",
+    kind: "Lesson read",
+    title: "When does a timer actually run?",
+    detail: null,
+    days: -1,
   },
-  {
-    kind: "Quiz Attempt",
-    title: "When does a timer actually run? · 2 of 2",
-    time: "Today, 11:02",
-    icon: "quiz",
-    tone: "neutral",
-  },
-  {
-    kind: "Lesson",
-    title: "Read “When does a timer actually run?”",
-    time: "Today, 10:48",
-    icon: "lesson",
-    tone: "neutral",
-  },
-  {
-    kind: "Review",
-    title: "Event loop phases moved to a 16-day review interval",
-    time: "Yesterday",
-    icon: "review",
-    tone: "neutral",
-  },
-  {
-    kind: "Review",
-    title: "MVCC and snapshots returned to a 1-day review interval",
-    time: "22 Nov",
-    icon: "review",
-    tone: "oxide",
-  },
-] as const;
+  { id: "a5", kind: "Review result", title: "MVCC and snapshots", detail: "weak", days: -3 },
+];
+/** The latest sample Activity, dated from today. */
+export function sampleActivity(today: string): ProgressData["activity"] {
+  return sampleObservations.map(({ days, ...item }) => ({ ...item, at: sampleDay(today, days) }));
+}
 
 export const sampleProfile = {
   name: "Alice Petrova",
   login: "alice",
   bio: "Backend engineer. Node.js, PostgreSQL, a little Go.",
   stack: ["TypeScript", "Node.js", "PostgreSQL", "Kubernetes"],
-  grade: "senior",
+  grade: "senior" as const,
   joined: "March 2026",
 };
 
@@ -615,76 +743,43 @@ await Promise.resolve().then(() => order.push("promise job"));
 console.log(order.join(" → ")); // promise job
 `;
 
-export const sampleNextPrompt =
-  "Use the Startodel MCP server. Call get_guide, then write the first Lesson for the Topic node/streams-backpressure. Include a Quiz and one Exercise.";
-
-export const sampleStackPresets = [
-  "TypeScript",
-  "Node.js",
-  "Go",
-  "Rust",
-  "Python",
-  "PostgreSQL",
-  "Redis",
-  "Kafka",
-  "Kubernetes",
-  "React",
-  "Vue",
-];
-export const sampleGoalPresets = [
-  "Go deeper in my stack",
-  "Prepare for interviews",
-  "Move to a new stack",
-  "Lead a team",
-];
-export const sampleGrades = [
-  { value: "junior", label: "Junior", hint: "You deliver tasks with guidance." },
-  { value: "middle", label: "Middle", hint: "You deliver features on your own." },
-  { value: "senior", label: "Senior", hint: "You own systems and their trade-offs." },
-  { value: "lead", label: "Lead", hint: "You set direction for a team." },
-] as const;
-
 export const sampleMcpUrl = "https://startodel.com/mcp";
 export const sampleToken = "stm_4f1c9a7be2d04c6f8a3b5d1e7c9f2a6b";
-export const sampleConfig = JSON.stringify(
-  {
-    mcpServers: {
-      startodel: {
-        type: "http",
-        url: sampleMcpUrl,
-        headers: { Authorization: "Bearer " + sampleToken },
-      },
-    },
-  },
-  null,
-  2,
-);
-export const sampleFirstPrompt = "Call get_guide and follow it.";
 
-export const sampleTokens = [
+// Settings
+export const sampleTokens: McpTokenRow[] = [
   {
     id: "k1",
     name: "Laptop · editor agent",
     prefix: "stm_4f1c",
-    created: "12 Nov 2026",
-    lastUsed: "2 minutes ago",
-    active: true,
+    createdAt: "2026-11-12T09:30:00.000Z",
+    lastUsedAt: "2026-11-28T08:12:00.000Z",
+    revokedAt: null,
   },
   {
     id: "k2",
     name: "Terminal agent",
     prefix: "stm_9b02",
-    created: "3 Oct 2026",
-    lastUsed: "Yesterday",
-    active: true,
+    createdAt: "2026-10-03T14:05:00.000Z",
+    lastUsedAt: "2026-11-27T19:40:00.000Z",
+    revokedAt: null,
   },
   {
     id: "k3",
     name: "Old workstation",
     prefix: "stm_17ae",
-    created: "8 Mar 2026",
-    lastUsed: "Never",
-    active: false,
+    createdAt: "2026-03-08T11:20:00.000Z",
+    lastUsedAt: null,
+    revokedAt: "2026-06-01T10:00:00.000Z",
+  },
+];
+export const sampleConnections = [
+  {
+    id: "sample",
+    name: "ChatGPT",
+    host: "chatgpt.com",
+    createdAt: "2026-11-20",
+    lastUsedAt: "2026-11-28",
   },
 ];
 

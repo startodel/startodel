@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0020](0020-shared-screen-components.md) makes each page and its mock screen render the same components.
 
 ## Context
 

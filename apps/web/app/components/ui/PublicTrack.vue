@@ -2,21 +2,45 @@
 import { NuxtLinkLocale } from "#components";
 import type { PublicAuthor, TrackSources } from "@startodel/core";
 import type { BoardEdge } from "./board";
+import type { LinkTarget } from "./nav";
+import type { PublicFork } from "./track";
 import type { publicTrackTopics } from "../../utils/public-track";
 
-const props = defineProps<{
-  title: string;
-  slug: string;
-  description: ReturnType<typeof splitTrackDescription>;
-  author: PublicAuthor;
-  profileTo?: string;
-  publicUrl: string;
-  topics: ReturnType<typeof publicTrackTopics>;
-  edges: BoardEdge[];
-  sources: TrackSources;
-  forkCount: number;
-  dates: string;
-}>();
+/** A Public Track as anyone reads it: the heading with the Fork action, the board, the
+ * syllabus, the Track Sources, the author and the Public Forks.
+ */
+const props = withDefaults(
+  defineProps<{
+    title: string;
+    slug: string;
+    description: ReturnType<typeof splitTrackDescription>;
+    author: PublicAuthor;
+    profileTo?: string;
+    publicUrl: string;
+    topics: ReturnType<typeof publicTrackTopics>;
+    edges: BoardEdge[];
+    sources: TrackSources;
+    forkCount: number;
+    dates: string;
+    /** The Track this one was forked from. It links to the source while the source is public. */
+    forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
+    /** Who reads the page: the Owner, a signed-in learner or a guest. */
+    viewer: "owner" | "learner" | "guest";
+    forking?: boolean;
+    forkFailed?: boolean;
+    forks: PublicFork[];
+    /** The Owner's own Track page. */
+    workspaceTo: LinkTarget;
+    /** Where the Owner changes the visibility. */
+    visibilityTo: LinkTarget;
+    /** Where a guest signs in to create a Fork. */
+    signInTo?: LinkTarget;
+    /** The list of Public Forks on this page. */
+    forksTo: LinkTarget;
+  }>(),
+  { signInTo: "/" },
+);
+defineEmits<{ fork: [] }>();
 const countArgs = useCountArgs();
 const lessonCount = computed(() =>
   props.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
@@ -24,6 +48,15 @@ const lessonCount = computed(() =>
 const selected = ref<string>();
 const preview = computed(() => props.topics.find((topic) => topic.id === selected.value));
 const { state: copyState, copy } = useCopy();
+const perPage = 4;
+const page = ref(1);
+const { language, options, filtered } = useTrackLanguageFilter(() => props.forks);
+watch(language, () => {
+  page.value = 1;
+});
+const visibleForks = computed(() =>
+  filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
+);
 </script>
 <template>
   <article class="s-page public">
@@ -39,21 +72,46 @@ const { state: copyState, copy } = useCopy();
       <h1 class="s-title">{{ title }}</h1>
       <p v-if="description.lead" class="public__lead">{{ description.lead }}</p>
       <div class="s-cluster public__stats">
-        <slot name="forked-from" />
+        <UiForkedFrom
+          v-if="forkedFrom"
+          :login="forkedFrom.login"
+          :slug="forkedFrom.slug"
+          :to="forkedFrom.to"
+        />
         <UiBadge icon="track">{{ $t("count.topics", countArgs(topics.length)) }}</UiBadge>
         <UiBadge icon="lesson">{{ $t("count.lessons", countArgs(lessonCount)) }}</UiBadge>
         <UiBadge icon="fork">{{ $t("count.forks", countArgs(forkCount)) }}</UiBadge>
         <span class="s-muted">{{ dates }}</span>
       </div>
       <div class="s-cluster public__actions">
-        <slot name="actions" />
+        <UiButton
+          v-if="viewer === 'owner'"
+          variant="primary"
+          icon-right="arrow-right"
+          :to="workspaceTo"
+          >{{ $t("public.workspace") }}</UiButton
+        >
+        <UiForkButton
+          v-else-if="viewer === 'learner'"
+          :count="forkCount"
+          :busy="forking"
+          :count-to="forksTo"
+          @fork="$emit('fork')"
+        />
+        <UiButton v-else variant="primary" icon="fork" :to="signInTo">{{
+          $t("public.loginFork")
+        }}</UiButton>
         <UiButton icon="link" @click="copy(publicUrl)">{{ $t("visibility.copy") }}</UiButton>
-        <slot name="action-detail" />
+        <template v-if="viewer === 'owner'">
+          <UiButton icon="lock" :to="visibilityTo">{{ $t("public.visibility") }}</UiButton>
+          <UiBadge tone="verdigris" icon="globe">{{ $t("visibility.public") }}</UiBadge>
+        </template>
+        <p v-else class="s-muted">{{ $t("public.forkHint") }}</p>
         <span role="status">{{
           copyState === "copied" ? $t("common.copied") : copyState === "failed" ? publicUrl : ""
         }}</span>
       </div>
-      <slot name="notice" />
+      <UiNotice v-if="forkFailed" tone="danger" :title="$t('public.forkError')" />
     </header>
 
     <figure v-if="topics.length" class="public__board">
@@ -126,7 +184,30 @@ const { state: copyState, copy } = useCopy();
           <UiIcon v-if="profileTo" name="arrow-right" :size="16" />
         </component>
       </section>
-      <section id="forks" class="s-stack"><slot name="forks" /></section>
+      <section id="forks" class="s-stack">
+        <UiTrackFilterHeading
+          v-model="language"
+          :options="options"
+          :title="$t('public.forks')"
+          :count="filtered.length"
+        />
+        <UiTrackCard
+          v-for="f in visibleForks"
+          :key="f.login + '/' + f.slug"
+          :title="f.title"
+          :to="f.to"
+          :owner="{ login: f.login, name: f.name, to: f.profileTo }"
+          :updated="f.updated"
+        />
+        <UiEmptyState v-if="!forks.length" :title="$t('public.noForks')" icon="fork" compact />
+        <UiPagination
+          v-if="filtered.length > perPage"
+          v-model:page="page"
+          :total="filtered.length"
+          :per-page="perPage"
+          :label="$t('public.forks')"
+        />
+      </section>
     </footer>
   </article>
 </template>

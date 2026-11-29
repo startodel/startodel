@@ -6,8 +6,13 @@ const value = computed(() => colorTokens[props.token]);
 <template>
   <div class="swatch">
     <div class="swatch__chips">
-      <span data-theme="light" class="swatch__chip" :style="{ background: `var(--s-${token})` }" />
-      <span data-theme="dark" class="swatch__chip" :style="{ background: `var(--s-${token})` }" />
+      <span
+        v-for="theme in ['light', 'dark']"
+        :key="theme"
+        :data-theme="theme"
+        class="swatch__chip"
+        :style="{ '--_swatch': `var(--s-${token})` }"
+      />
     </div>
     <p class="swatch__name">--s-{{ token }}</p>
     <p class="swatch__role">{{ role }}</p>
@@ -17,6 +22,7 @@ const value = computed(() => colorTokens[props.token]);
 <style scoped>
 .swatch {
   display: grid;
+  align-content: start;
   gap: 0.125rem;
   min-width: 0;
 }
@@ -28,6 +34,10 @@ const value = computed(() => colorTokens[props.token]);
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   overflow: hidden;
+}
+/* A translucent token, the scrim, is shown over the ground of its own theme. */
+.swatch__chip {
+  background: linear-gradient(var(--_swatch), var(--_swatch)), var(--s-bg);
 }
 .swatch__name,
 .swatch__value {

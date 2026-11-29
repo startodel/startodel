@@ -281,7 +281,7 @@
     "none": "No reviews scheduled for the next seven days.",
     "schedule": "Due {date} · interval {interval}",
     "last": "Last result: {result}",
-    "practice": "Practice quiz",
+    "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
     "return": "Return to reviews",
@@ -716,7 +716,9 @@
   },
   "oauth": {
     "wantsAccess": "Connect {name} to Startodel?",
+    "wantsAccessUnnamed": "Connect an app to Startodel?",
     "declared": "The app chose this name itself. Allow only if you started this connection.",
+    "undeclared": "The app gave no name. Allow only if you started this connection.",
     "returnsTo": "After your answer you return to",
     "permission": "What the app can do",
     "canDo": "Read and change your learning data: Tracks, Lessons, Grills and Reviews.",

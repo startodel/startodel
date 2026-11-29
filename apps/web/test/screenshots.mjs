@@ -810,9 +810,9 @@ async function exercise() {
     [me.user.id, by.tasks.id],
   );
   await visit("/reviews");
-  await page.getByRole("link", { name: "Practice quiz" }).waitFor();
+  await page.getByRole("link", { name: "Practice Quiz" }).waitFor();
   await shot("pr9-reviews");
-  await page.getByRole("link", { name: "Practice quiz" }).click();
+  await page.getByRole("link", { name: "Practice Quiz" }).click();
   async function answerPracticeQuiz() {
     const practice = page.locator(".s-quiz");
     await practice.getByRole("radio", { name: /message from the last line$/ }).check();

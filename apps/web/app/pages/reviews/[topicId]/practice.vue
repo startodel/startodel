@@ -1,9 +1,6 @@
 <script setup lang="ts">
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
-const countArgs = useCountArgs();
-const formatInterval = useReviewInterval();
-const displayDate = useDisplayDate();
 const id = String(useRoute().params.topicId);
 const url = `/api/reviews/${id}/practice` as const;
 const { data, error, refresh } = await useFetch(url);
@@ -74,116 +71,31 @@ async function reload() {
 const quiz = computed(() => practiceQuizProps(data.value?.questions ?? [], result.value?.results));
 </script>
 <template>
-  <div class="practice">
-    <div>
-      <UiButton to="/reviews" variant="ghost" icon="arrow-left">{{ $t("nav.reviews") }}</UiButton>
-    </div>
-    <UiPageHeader :title="data?.title ?? $t('review.practice')" :kicker="$t('review.practice')">
-      <template v-if="data" #meta>
-        <UiBadge icon="quiz">{{ $t("count.questions", countArgs(data.questions.length)) }}</UiBadge>
-        <UiBadge v-if="item" icon="box">{{
-          $t("review.boxFull", { interval: formatInterval(item.box) })
-        }}</UiBadge>
-        <UiMastery v-if="item" :level="item.level" show="full" />
-      </template>
-    </UiPageHeader>
-    <UiNotice v-if="error" tone="danger" :title="$t('common.error')"
-      ><template #actions
-        ><UiButton @click="reload">{{ $t("common.retry") }}</UiButton></template
-      ></UiNotice
+  <UiPractice
+    :title="data?.title"
+    :question-count="data?.questions.length"
+    :item="item"
+    :loading="!data"
+    :load-failed="!!error"
+    :outcome="result"
+    :boxes="schedule ? boxes : undefined"
+    :failure="message"
+    :stale="stale"
+    @reload="reload"
+  >
+    <UiQuiz
+      v-model="answers"
+      name="practice"
+      v-bind="quiz"
+      :busy="busy"
+      :disabled="stale"
+      :submit-label="$t('review.submit')"
+      @submit="submit"
+      @retry="reload"
     >
-    <UiSkeletonList v-else-if="!data" variant="cards" />
-    <template v-else>
-      <section
-        v-if="result"
-        class="outcome"
-        :class="'outcome--' + result.verdict"
-        aria-live="polite"
+      <template #result
+        ><UiButton to="/reviews" icon="arrow-left">{{ $t("review.return") }}</UiButton></template
       >
-        <div class="outcome__main">
-          <p class="s-label">{{ $t("grill.verdictTitle") }}</p>
-          <h2 class="outcome__title">
-            <UiVerdict :verdict="result.verdict" size="lg" />{{
-              $t("quiz.score", { correct: $n(result.correct), total: $n(result.total) })
-            }}
-          </h2>
-        </div>
-        <UiLeitnerRack v-if="schedule" :counts="boxes" :current="result.box" compact />
-        <dl class="outcome__facts">
-          <UiStat :label="$t('review.boxLabel')" :value="formatInterval(result.box)" />
-          <UiStat :label="$t('review.nextDate')" :value="displayDate(result.dueAt)" />
-          <UiStat :label="$t('progress.mastery')" :value="$n(result.mastery)" />
-        </dl>
-      </section>
-      <UiQuiz
-        v-model="answers"
-        name="practice"
-        v-bind="quiz"
-        :busy="busy"
-        :disabled="stale"
-        :submit-label="$t('review.submit')"
-        @submit="submit"
-        @retry="reload"
-      >
-        <template #result
-          ><UiButton to="/reviews" icon="arrow-left">{{ $t("review.return") }}</UiButton></template
-        >
-      </UiQuiz>
-      <UiNotice v-if="message" tone="danger" :title="message">
-        <template v-if="stale" #actions
-          ><UiButton @click="reload">{{ $t("review.reload") }}</UiButton></template
-        >
-      </UiNotice>
-    </template>
-  </div>
+    </UiQuiz>
+  </UiPractice>
 </template>
-<style scoped>
-.practice {
-  display: grid;
-  gap: var(--s-8);
-  max-width: 48rem;
-  margin: 0 auto;
-}
-.outcome {
-  display: grid;
-  gap: var(--s-5);
-  padding: var(--s-5) var(--s-6);
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-lg);
-  background: var(--s-raised);
-  box-shadow:
-    inset 3px 0 0 var(--s-outcome-edge, var(--s-brass)),
-    var(--s-shadow-2);
-}
-.outcome__main {
-  display: grid;
-  gap: var(--s-2);
-}
-.outcome__title {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--s-3);
-  font: 600 var(--s-text-2xl) / 1.15 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: -0.03em;
-}
-.outcome--strong {
-  --s-outcome-edge: var(--s-verdigris);
-}
-.outcome--weak {
-  --s-outcome-edge: var(--s-oxide);
-}
-.outcome__facts {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--s-4);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--s-line);
-}
-@container s-main (max-width: 32rem) {
-  .outcome__facts {
-    grid-template-columns: 1fr;
-  }
-}
-</style>

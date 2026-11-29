@@ -1,0 +1,174 @@
+import type { ProgressData, ProgressTopic } from "../../utils/progress-data";
+import type { GrillReviewTopic, VerdictState } from "../ui/grill";
+import {
+  sampleLesson,
+  sampleQuestions,
+  sampleTrack,
+  sampleTracks,
+  screenPath,
+  type SampleBlock,
+} from "./sample";
+
+/**
+ * Sample data for the specimens of the components page. The sample day is Wednesday, 25 November
+ * 2026, the same day sample.ts calls "today".
+ */
+const reviewDates: Record<string, string> = {
+  t01: "2026-12-16",
+  t02: "2026-11-28",
+  t03: "2026-11-25",
+  t04: "2026-11-27",
+  t05: "2026-11-23",
+  t08: "2026-11-25",
+};
+
+interface SampleTopic {
+  id: string;
+  title: string;
+  level: number;
+  lessons: number;
+  read: number;
+}
+
+/** The sample Topics as Progress rows. A Topic that is not in the review schedule has no date. */
+export const sampleProgressTopics = (topics: SampleTopic[]): ProgressTopic[] =>
+  topics.map((topic, i) => ({
+    id: topic.id,
+    ordinal: i + 1,
+    title: topic.title,
+    level: topic.level,
+    read: topic.read,
+    lessons: topic.lessons,
+    nextReview: reviewDates[topic.id] ?? null,
+    to: screenPath("track"),
+  }));
+
+/** The Progress of a learner whose one Track holds the given Topics. */
+export const sampleProgress = (perTopic: ProgressTopic[]): ProgressData => ({
+  perTopic,
+  perTrack: sampleTracks.slice(0, 1).map((track) => ({
+    trackId: track.id,
+    title: track.title,
+    language: track.language,
+    completed: track.complete,
+    levels: track.levels,
+    updatedAt: "2026-11-25",
+    to: screenPath("track"),
+  })),
+  masteryDistribution: [0, 1, 2, 3, 4].map(
+    (level) => perTopic.filter((topic) => topic.level === level).length,
+  ),
+  grill: { answers: 42, strong: 29, partial: 9, weak: 4 },
+  recentVerdicts: { strong: 9, partial: 4, weak: 2 },
+  reviews: { scheduled: 7, onTime: 6 },
+  activity: [],
+});
+
+/** A learner who has a Track but has not studied yet. */
+export const sampleProgressEmpty: ProgressData = {
+  perTopic: [],
+  perTrack: [],
+  masteryDistribution: [0, 0, 0, 0, 0],
+  grill: { answers: 0, strong: 0, partial: 0, weak: 0 },
+  recentVerdicts: { strong: 0, partial: 0, weak: 0 },
+  reviews: { scheduled: 0, onTime: 0 },
+  activity: [],
+};
+
+/** The Verdicts of the sample GrillSession once every answer is judged. */
+export const sampleTally = sampleQuestions.reduce<Record<VerdictState, number>>(
+  (tally, question) => ({ ...tally, [question.verdict]: tally[question.verdict] + 1 }),
+  { strong: 0, partial: 0, weak: 0, pending: 0, none: 0 },
+);
+
+export const sampleTallyStrong: Record<VerdictState, number> = {
+  strong: sampleQuestions.length,
+  partial: 0,
+  weak: 0,
+  pending: 0,
+  none: 0,
+};
+
+export const sampleReinforce: GrillReviewTopic[] = [
+  { id: "t06", title: "Streams and backpressure", to: screenPath("track") },
+  {
+    id: "t05",
+    title: "Async functions under the hood",
+    to: screenPath("track"),
+    dueAt: "2026-11-26",
+  },
+  { id: "t03", title: "Microtasks and promise jobs", to: screenPath("track"), dueAt: "2026-11-28" },
+];
+
+export const sampleConnectedApps = [
+  {
+    id: "c1",
+    name: "Claude",
+    host: "claude.ai",
+    createdAt: "2026-11-20",
+    lastUsedAt: "2026-11-25",
+  },
+  {
+    id: "c2",
+    name: null,
+    host: "agent.example.org",
+    createdAt: "2026-10-02",
+    lastUsedAt: "2026-11-18",
+  },
+];
+
+/** More links than the list shows at once, so the specimen has a "Show all" control. */
+export const sampleSourcesLong = {
+  repo: sampleTrack.sources.repo,
+  docs: [
+    ...sampleTrack.sources.docs,
+    "https://nodejs.org/api/perf_hooks.html",
+    "https://nodejs.org/api/worker_threads.html",
+    "https://nodejs.org/en/learn/diagnostics/memory/using-heap-snapshot",
+    "https://libuv.org/",
+  ],
+};
+
+export const sampleDocument = {
+  title: "Publishing rules",
+  version: "2026-11-01",
+  updated: "1 November 2026",
+  markdown: `These rules apply to every Public Track. By publishing you confirm that you have read them.
+
+## What you may publish
+
+Publish lawful learning materials. Share copyrighted work only when you hold the necessary rights.
+
+## Who can read a Public Track
+
+Anyone with the link can read a Public Track, including the Lessons of every member Topic. Your Mastery, your reviews and your GrillSessions stay private.`,
+};
+
+const blockTitles: Record<SampleBlock["type"], string> = {
+  theory: "Not sooner, maybe later",
+  code: "timers.cjs",
+  callout: "The 1 ms floor",
+  link: "The Node.js event loop guide",
+  video: "Talk: the event loop in depth",
+  quiz: "Quiz · 2 questions",
+  exercise: "Exercise: measure the lag",
+};
+
+/** The parts list of the sample Lesson. The ids do not match an element on the specimen page. */
+export const sampleLessonIndex = sampleLesson.blocks.map((block) => ({
+  id: "sample-" + block.id,
+  title: blockTitles[block.type],
+  done: block.type === "quiz" ? true : block.type === "exercise" ? false : undefined,
+}));
+
+export const sampleHeatmapEmpty = { through: "2026-11-01", days: [], total: 0 };
+
+export const sampleDescriptionShort =
+  "From the call stack to production profiling: how Node.js spends time and memory.";
+
+export const sampleDescriptionLong =
+  "Follow a request from the first JavaScript frame to the runtime work that delays a response. The Track starts with the call stack and execution contexts, moves through the phases of the event loop, microtasks and timers, and then turns to streams, memory and garbage collection. Every Topic ends with a measurement you can take on a running service, so that each mechanism is tied to a number you can chart. The last Topics cover worker threads and profiling in production.";
+
+export const sampleStarter = `export function measureLag(intervalMs, report) {
+  // Report how late each tick fires.
+}`;

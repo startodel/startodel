@@ -39,7 +39,11 @@ export const screens: ScreenInfo[] = [
     title: "Landing",
     group: "Public",
     route: "/",
-    note: "What a signed-out visitor sees: the idea, how it works, sign in with GitHub.",
+    note: "What a signed-out visitor sees: the idea, an example Track, how it works and the way to sign in.",
+    states: [
+      { id: "visitor", label: "Visitor" },
+      { id: "error", label: "Sign-in failed" },
+    ],
   },
   {
     id: "public-track",
@@ -48,9 +52,9 @@ export const screens: ScreenInfo[] = [
     route: "/u/:login/:slug",
     note: "A Public Track with its board, Forked From, the Fork action and the list of Public Forks.",
     states: [
-      { id: "visitor", label: "Visitor" },
+      { id: "visitor", label: "Guest" },
+      { id: "learner", label: "Signed-in learner" },
       { id: "owner", label: "Owner" },
-      { id: "publish", label: "Publish dialog" },
     ],
   },
   {
@@ -111,17 +115,23 @@ export const screens: ScreenInfo[] = [
     title: "Track",
     group: "Learning",
     route: "/tracks/:slug",
-    note: "The Track board as the hero, with the selected Topic beside it.",
+    note: "The Track board with the selected Topic under it, the visibility dialog and a Topic on its own page.",
+    states: [
+      { id: "board", label: "Board" },
+      { id: "publish", label: "Publish dialog" },
+      { id: "topic", label: "Topic page" },
+    ],
   },
   {
     id: "lesson",
     title: "Lesson",
     group: "Learning",
     route: "/lessons/:id",
-    note: "A Lesson with all seven Block types.",
+    note: "A Lesson with all seven Block types, for its Owner and as a Public Lesson.",
     states: [
       { id: "reading", label: "Reading" },
       { id: "answered", label: "Quiz judged" },
+      { id: "public", label: "Public Lesson" },
     ],
   },
   {
@@ -163,11 +173,13 @@ export const screens: ScreenInfo[] = [
     title: "Settings",
     group: "Account",
     route: "/settings",
-    note: "Profile, MCP Tokens, language and theme.",
+    note: "Connections, Sign-in Methods, MCP Tokens, Profile, Public Profile, language and theme.",
     states: [
       { id: "tokens", label: "Tokens" },
       { id: "created", label: "Token created" },
       { id: "revoke", label: "Revoke dialog" },
+      { id: "disconnected", label: "No Connections" },
+      { id: "loading", label: "Loading tokens" },
     ],
   },
 ];

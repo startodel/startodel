@@ -2,8 +2,6 @@
 import type { ProgressData } from "../../utils/progress-data";
 const props = defineProps<{ data?: ProgressData }>();
 const { locale, t } = useI18n();
-const { activityLabel, verdictLabel } = useLearningLabels();
-const displayDate = useDisplayDate();
 const countArgs = useCountArgs();
 const view = ref("topics");
 const { language, options, filtered } = useTrackLanguageFilter(() => props.data?.perTrack);
@@ -66,22 +64,7 @@ function updated(at: string) {
                 :title="$t('progress.emptyHistory')"
                 compact
               />
-              <ol v-else class="s-progress__timeline">
-                <UiTimelineItem
-                  v-for="a in data.activity"
-                  :key="a.kind + a.id"
-                  :kind="activityLabel(a.kind)"
-                  :title="a.title"
-                  :time="displayDate(a.at)"
-                  :datetime="a.at"
-                >
-                  <template v-if="a.detail">{{
-                    a.kind === "Grill verdict" || a.kind === "Review result"
-                      ? verdictLabel(a.detail)
-                      : a.detail
-                  }}</template>
-                </UiTimelineItem>
-              </ol>
+              <UiActivityTimeline v-else :items="data.activity" details />
             </template>
           </UiTabs>
         </div>
@@ -110,8 +93,5 @@ function updated(at: string) {
 <style scoped>
 .s-progress__tracks > * + * {
   border-top: 1px solid var(--s-line);
-}
-.s-progress__timeline {
-  list-style: none;
 }
 </style>
