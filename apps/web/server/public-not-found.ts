@@ -20,6 +20,7 @@ export default defineNitroErrorHandler(async (error, event) => {
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="icon" type="image/svg+xml" href="/brand/favicon.svg">
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
 </head>
 <body>
 <main><h1>${common.notFound}</h1><a href="${localizedPath("/", lang)}">${brand}</a></main>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { formatLocalTimestamp } from "../../../shared/local-time";
 /**
  * One connected agent: the name and version its client reports in MCP `initialize`, how it reaches
- * Startodel and when it last did.
+ * Startodel and when it last did. The activity time uses the browser zone after mount so server
+ * HTML and hydration render the same empty text, then the viewer’s local time with no zone suffix.
  */
 const props = defineProps<{
   /** Leave empty when the client did not report a name. */
@@ -14,17 +16,16 @@ const props = defineProps<{
   lastActiveAt?: string | null;
 }>();
 const { t, locale } = useI18n();
-const dateTime = computed(
-  () =>
-    new Intl.DateTimeFormat(locale.value, {
-      year: "numeric",
-      month: "short",
-      day: "numeric",
-      hour: "numeric",
-      minute: "2-digit",
-      timeZone: "UTC",
-      timeZoneName: "short",
-    }),
+const timeZone = ref<string>();
+onMounted(() => {
+  timeZone.value = Intl.DateTimeFormat().resolvedOptions().timeZone;
+});
+const activeLabel = computed(() =>
+  props.lastActiveAt && timeZone.value
+    ? t("connectedAgent.lastActive", {
+        date: formatLocalTimestamp(locale.value, props.lastActiveAt, timeZone.value),
+      })
+    : "",
 );
 const status = computed(() =>
   props.revoked ? "revoked" : props.lastActiveAt ? "connected" : "unused",
@@ -56,9 +57,7 @@ const connection = computed(() =>
             connection
           }}</bdi></span
         >
-        <time v-if="lastActiveAt" :datetime="lastActiveAt">{{
-          t("connectedAgent.lastActive", { date: dateTime.format(new Date(lastActiveAt)) })
-        }}</time>
+        <time v-if="lastActiveAt" :datetime="lastActiveAt">{{ activeLabel }}</time>
       </p>
       <p v-if="$slots.details" class="s-agent-identity__facts"><slot name="details" /></p>
     </div>

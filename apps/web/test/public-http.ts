@@ -1,6 +1,7 @@
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
+import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
 import { LEGAL_TERMS_VERSION } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
@@ -70,6 +71,7 @@ function expectIconLinks(html: string) {
     ['rel="icon"', 'href="/favicon.ico"', 'sizes="any"'],
     ['rel="icon"', 'href="/brand/favicon.svg"', 'type="image/svg+xml"'],
     ['rel="apple-touch-icon"', 'href="/brand/apple-touch-icon.png"'],
+    ['rel="manifest"', 'href="/site.webmanifest"'],
   ]) {
     const matching = links.filter((link) => attributes.every((attr) => link.includes(" " + attr)));
     expect(matching, attributes.join(" ")).toHaveLength(1);
@@ -452,8 +454,36 @@ export function publicHttpTests(
     const svg = await request("/brand/favicon.svg");
     expect(svg.status).toBe(200);
     expect(svg.headers.get("content-type")).toMatch(/^image\/svg\+xml\b/);
+    expect(svg.headers.get("cache-control")).toBe(brandIconCacheControl);
     expect(await svg.text()).toBe(
       await readFile(new URL("../public/brand/favicon.svg", import.meta.url), "utf8"),
+    );
+    expect(ico.headers.get("cache-control")).toBe(brandIconCacheControl);
+
+    for (const size of serverIconSizes) {
+      const png = await request("/brand/icon-" + size + ".png");
+      expect(png.status, String(size)).toBe(200);
+      expect(png.headers.get("content-type")).toMatch(/^image\/png\b/);
+      expect(png.headers.get("cache-control")).toBe(brandIconCacheControl);
+      const bytes = Buffer.from(await png.arrayBuffer());
+      expect(bytes.readUInt32BE(16)).toBe(size);
+      expect(bytes.readUInt32BE(20)).toBe(size);
+    }
+    const apple = await request("/brand/apple-touch-icon.png");
+    expect(apple.status).toBe(200);
+    expect(apple.headers.get("cache-control")).toBe(brandIconCacheControl);
+    const manifest = await request("/site.webmanifest");
+    expect(manifest.status).toBe(200);
+    expect(manifest.headers.get("content-type")).toMatch(/json|manifest/);
+    expect(manifest.headers.get("cache-control")).toBe(brandIconCacheControl);
+    const icons = (await manifest.json()).icons as { src: string; sizes: string }[];
+    expect(icons.map((icon) => icon.src)).toEqual(
+      expect.arrayContaining([
+        "/brand/icon-192.png",
+        "/brand/icon-512.png",
+        "/brand/favicon.svg",
+        "/brand/apple-touch-icon.png",
+      ]),
     );
   });
   test("public HTML varies on Session cookie presence and public files are shared", async () => {

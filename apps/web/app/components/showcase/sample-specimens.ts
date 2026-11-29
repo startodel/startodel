@@ -111,6 +111,15 @@ export const sampleConnectedApps = [
     lastActiveAt: "2026-11-25T09:00:00Z",
   },
   {
+    id: "c3",
+    name: "Cursor",
+    host: "grok.com",
+    createdAt: "2026-11-22",
+    clientName: "Study Desk",
+    clientVersion: "1.9",
+    lastActiveAt: "2026-11-28T14:42:00Z",
+  },
+  {
     id: "c2",
     name: null,
     host: "agent.example.org",
