@@ -202,7 +202,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-end"
       label="Lesson end"
-      note="Mark the Lesson read, then move to the one before or after. Press the button to see it read"
+      note="The main button goes on and marks the Lesson read. Press either button to see it read. Below: read, the last Lesson, and a failed mark"
       layout="stack"
     >
       <UiLessonEnd
@@ -214,8 +214,26 @@ const prompt =
         :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
         :topic-to="{ hash: '#lesson' }"
         @mark="lessonRead = true"
+        @advance="lessonRead = true"
       />
-      <UiLessonEnd failed :topic-to="{ hash: '#lesson' }" />
+      <UiLessonEnd
+        read
+        :previous="{
+          label: indexTag('lesson', 1) + ' Tasks and timers',
+          to: { hash: '#lesson' },
+        }"
+        :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
+        :topic-to="{ hash: '#lesson' }"
+      />
+      <UiLessonEnd
+        :previous="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
+        :topic-to="{ hash: '#lesson' }"
+      />
+      <UiLessonEnd
+        failed
+        :next="{ label: indexTag('lesson', 2) + ' Promises', to: { hash: '#lesson' } }"
+        :topic-to="{ hash: '#lesson' }"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-agent-prompt"
