@@ -5,7 +5,7 @@ import { checkOAuth } from "./oauth-screenshots.mjs";
 import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
 import { checkProgress } from "./progress-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
-import { icons } from "../app/components/ui/icons.ts";
+import { icons } from "../app/ui-types/icons.ts";
 import { localGitHub } from "./github.ts";
 import { createDatabase, forUser } from "@startodel/db";
 import { spawn } from "node:child_process";

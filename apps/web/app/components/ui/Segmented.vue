@@ -1,6 +1,6 @@
 <script setup lang="ts" generic="T extends string">
 import { ToggleGroupItem, ToggleGroupRoot } from "reka-ui";
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 /** A small set of exclusive options, such as a view or a theme. One option is always chosen. */
 defineProps<{
   options: readonly { id: T; label: string; icon?: IconName }[];

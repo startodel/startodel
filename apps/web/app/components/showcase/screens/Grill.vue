@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { VerdictState } from "../../ui/grill";
+import type { VerdictState } from "../../../ui-types/grill";
 import {
   grillSessionsPath,
   sampleGrills,

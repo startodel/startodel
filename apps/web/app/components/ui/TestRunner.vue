@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TestCase } from "./test-run";
+import type { TestCase } from "../../ui-types/test-run";
 /** The result panel of a sandboxed test run. The run either finished with results or did not start. */
 const props = withDefaults(
   defineProps<{

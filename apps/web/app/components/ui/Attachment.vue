@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { type FileKind, useFileSize } from "./files";
-import type { IconName } from "./icons";
+import { type FileKind, useFileSize } from "../../ui-types/files";
+import type { IconName } from "../../ui-types/icons";
 /** One uploaded file as a row of a list. Rows that follow each other are separated by a hairline. */
 const props = withDefaults(
   defineProps<{

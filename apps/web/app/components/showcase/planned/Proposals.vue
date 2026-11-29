@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ProposalStatus, ProposalSummary } from "../../ui/proposals";
+import type { ProposalStatus, ProposalSummary } from "../../../ui-types/proposals";
 import { screenPath } from "../sample";
 import { usePlannedSample } from "./sample-content";
 const sample = usePlannedSample();

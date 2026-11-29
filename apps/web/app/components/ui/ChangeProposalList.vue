@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { ProposalStatus, ProposalSummary } from "./proposals";
+import type { ProposalStatus, ProposalSummary } from "../../ui-types/proposals";
 /** The inbox of change proposals for the Owner of a Track: a count per status and a compact list. */
 const props = defineProps<{
   proposals: ProposalSummary[];

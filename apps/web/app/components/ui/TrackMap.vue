@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { boardModel, type BoardEdge, type BoardTopic } from "./board";
+import { boardModel, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 /**
  * A Track Graph drawn as a still board, rendered on the server. Use it where the board is an
  * illustration or a preview: a landing page, a Public Track, the fallback of UiTrackBoard.

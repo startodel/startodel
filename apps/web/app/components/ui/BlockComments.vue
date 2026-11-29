@@ -1,13 +1,13 @@
 <script setup lang="ts">
 import { UiPopover } from "#components";
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import {
   commentKindIcon,
   commentKinds,
   useCommentKindLabel,
   type BlockComment,
   type CommentKind,
-} from "./comments";
+} from "../../ui-types/comments";
 /**
  * Learners' comments on one Lesson Block. A quiet trigger sits with the Block and opens the thread
  * in a popover. `inline` renders the same thread in place, for a narrow container and for the

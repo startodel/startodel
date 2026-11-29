@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import type { TrackLanguage } from "@startodel/core";
-import { topicStates, type BoardEdge, type BoardTopic } from "./board";
+import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
-import type { LinkTarget } from "./nav";
-import type { TopicDetails } from "./topic";
-import type { TrackSummary } from "./track";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { TopicDetails } from "../../ui-types/topic";
+import type { TrackSummary } from "../../ui-types/track";
 /** The Track screen of its Owner: the heading with the Track's facts and actions, the Track
  * board, the selected Topic and the Track Sources. Dialogs go in the default slot.
  */

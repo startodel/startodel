@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,7 +10,7 @@ import {
   DropdownMenuTrigger,
 } from "reka-ui";
 import type { UiLocale } from "../../../shared/locale";
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 export interface MenuItem {
   id: string;
   label: string;

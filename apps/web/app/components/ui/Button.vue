@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
-import type { IconName } from "./icons";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { IconName } from "../../ui-types/icons";
 const props = withDefaults(
   defineProps<{
     variant?: "primary" | "secondary" | "ghost" | "danger";

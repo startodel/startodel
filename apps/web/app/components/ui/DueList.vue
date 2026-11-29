@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
-import type { ReviewRow } from "./review";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { ReviewRow } from "../../ui-types/review";
 /** Due Reviews as a short list: the interval, the Topic and the date, late ones marked. */
 defineProps<{
   items: Pick<ReviewRow, "topicId" | "title" | "box" | "dueAt">[];

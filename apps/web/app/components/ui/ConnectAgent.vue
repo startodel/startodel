@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 export type AgentClient = "claude" | "chatgpt" | "other";
 /**
  * Connecting an external agent by URL. The learner picks the client they use, pastes the MCP URL

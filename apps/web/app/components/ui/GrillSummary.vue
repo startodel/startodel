@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { GrillReviewTopic, VerdictState } from "./grill";
-import type { LinkTarget } from "./nav";
+import type { GrillReviewTopic, VerdictState } from "../../ui-types/grill";
+import type { LinkTarget } from "../../ui-types/nav";
 
 withDefaults(
   defineProps<{

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { SyllabusTopic } from "./access";
+import type { SyllabusTopic } from "../../ui-types/access";
 /**
  * The syllabus of a gated Track as a plain list: Topics in order, each with its Lessons. A
  * visitor sees which Lessons are locked and which are open as a preview. A learner with access

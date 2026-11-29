@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
-import type { ReviewQueue } from "./review";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { ReviewQueue } from "../../ui-types/review";
 /** The Reviews screen: the ReviewItems due now, those coming up, and when Reviews fall due. */
 const props = withDefaults(
   defineProps<{

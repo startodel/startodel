@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { TableColumn } from "../../components/ui/Table.vue";
 import type { QuizResult } from "../../components/ui/Quiz.vue";
-import { topicStates } from "../../components/ui/board";
+import { topicStates } from "../../ui-types/board";
 import type { ProgressTopic } from "../../utils/progress-data";
 import { specimenProfile } from "../../components/showcase/public-profile";
 import { specimenEmailActions } from "../../components/showcase/signin";

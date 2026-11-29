@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { BoardTopic, TopicState } from "./board";
+import type { BoardTopic, TopicState } from "../../ui-types/board";
 /** One Topic on the Track board: designator, state, Mastery and title on a small plate. */
 const props = defineProps<{
   topic: BoardTopic;

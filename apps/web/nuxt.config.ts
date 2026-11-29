@@ -14,6 +14,7 @@ export default defineNuxtConfig({
       ],
     },
   },
+  components: [{ path: "~/components", extensions: ["vue"] }],
   typescript: { strict: true },
   // Render providers and their slots with the same Vue instance during SSR.
   build: { transpile: ["reka-ui"] },

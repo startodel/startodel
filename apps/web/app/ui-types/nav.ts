@@ -1,6 +1,6 @@
 import type { TrackLanguage } from "@startodel/core";
 import type { RouteLocationNamedI18n } from "vue-router";
-import { basePath } from "../../../shared/locale";
+import { basePath } from "../../shared/locale";
 import type { IconName } from "./icons";
 
 /** Where a link leads. Components resolve it in the current interface language. */

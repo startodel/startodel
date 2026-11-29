@@ -2,7 +2,7 @@
  * Sample content for the planned-component specimens, in Russian and English.
  * Nothing here is read from or written to the database.
  */
-import type { TestCase } from "../../ui/test-run";
+import type { TestCase } from "../../../ui-types/test-run";
 
 const code = {
   sequential: `export async function loadDashboard(userId: string) {

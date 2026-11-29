@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { FileKind } from "../../ui/files";
+import type { FileKind } from "../../../ui-types/files";
 import { usePlannedSample } from "./sample-content";
 const sample = usePlannedSample();
 const media = computed(() => sample.value.media);

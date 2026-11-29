@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vite-plus/test";
 
-import { createFileSize, fileUnit } from "../app/components/ui/files";
+import { createFileSize, fileUnit } from "../app/ui-types/files";
 
 describe("file sizes", () => {
   test("picks the largest unit that keeps the number at one or above", () => {

@@ -7,7 +7,7 @@ import {
   ToastTitle,
   ToastViewport,
 } from "reka-ui";
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 /** Renders the toast queue. It must sit inside UiRoot, which provides the toast context. */
 const { toasts, dismiss } = useToast();
 const icons: Record<string, IconName> = {

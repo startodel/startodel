@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { AccessGrant, AccessPending } from "./access";
-import { useNarrow } from "./narrow";
+import type { AccessGrant, AccessPending } from "../../ui-types/access";
+import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
 /**
  * The author's side of a gated Track: answer the requests for access, let a learner in by handle,

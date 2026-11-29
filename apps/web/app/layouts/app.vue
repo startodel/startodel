@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
-import { appNavigation, type NavItem } from "../components/ui/nav";
+import { appNavigation, type NavItem } from "../ui-types/nav";
 
 const { t } = useI18n();
 const { user } = useUserSession();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /**
  * The Forked From line of a Fork. It links to the source while the source is public, and
  * stays as plain text once it is not.

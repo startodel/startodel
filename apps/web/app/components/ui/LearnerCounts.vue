@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LearnerChange, LearnerCounts } from "./analytics";
+import type { LearnerChange, LearnerCounts } from "../../ui-types/analytics";
 /**
  * The headline readouts of a Track for its author: how many learners started, how many are
  * active, and how many read it to the end. A change from the previous period is an arrow and a

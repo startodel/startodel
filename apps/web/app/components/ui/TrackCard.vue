@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /** A Public Track in a list: on a Public Profile or among the Forks of a Track. */
 defineProps<{
   title: string;

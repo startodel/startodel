@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type TrackContents, useTrackContents } from "./track-contents";
+import { type TrackContents, useTrackContents } from "../../ui-types/track-contents";
 /**
  * Import of a Track from a portable file. The caller checks the file and reports back:
  * either what will be created, or where the file breaks the format.

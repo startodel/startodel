@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LeaderboardPeriod } from "../../ui/ranking";
+import type { LeaderboardPeriod } from "../../../ui-types/ranking";
 import { screenPath } from "../sample";
 import { useSamplePoints } from "./sample-people";
 const { points, board, outside } = useSamplePoints();

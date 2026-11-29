@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
 const indexTag = useIndexTag();
 /** The Lessons of a Topic in order. A read Lesson carries a tick. */

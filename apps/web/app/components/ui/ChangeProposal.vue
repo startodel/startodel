@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { IconName } from "./icons";
-import type { LinkTarget } from "./nav";
-import type { ProposalAuthor, ProposalStatus, ProposalTarget } from "./proposals";
+import type { IconName } from "../../ui-types/icons";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { ProposalAuthor, ProposalStatus, ProposalTarget } from "../../ui-types/proposals";
 /**
  * An edit of one Block, made in a Fork and offered back to the source Track.
  * The Owner of the source Track accepts or declines it. The proposer can withdraw it.

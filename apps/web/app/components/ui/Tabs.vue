@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { TabsContent, TabsList, TabsRoot, TabsTrigger } from "reka-ui";
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 /**
  * Tabs with their panels. Give each panel as a slot named after its tab id.
  * Arrow keys move between tabs. For a switch with no panels, use UiSegmented.

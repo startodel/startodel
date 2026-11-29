@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
-import type { PracticeResult } from "./review";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { PracticeResult } from "../../ui-types/review";
 /** The Practice Quiz of one Topic: the way back, the heading, the result and the questions.
  * The Quiz itself goes in the default slot, so the caller decides what it may show.
  */

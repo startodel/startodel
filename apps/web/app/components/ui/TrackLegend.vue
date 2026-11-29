@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { topicStates, type BoardEdge, type BoardTopic } from "./board";
+import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 /** The readout under a board: how many Topics are live, ready and blocked, and what the marks mean. */
 const props = defineProps<{ topics: BoardTopic[]; edges: BoardEdge[]; keys?: boolean }>();
 const countArgs = useCountArgs();

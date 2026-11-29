@@ -8,7 +8,7 @@ import {
   layoutBoard,
   topicStates,
   traceHop,
-} from "../app/components/ui/board";
+} from "../app/ui-types/board";
 
 const topic = (id: string, level: number): BoardTopic => ({
   id,

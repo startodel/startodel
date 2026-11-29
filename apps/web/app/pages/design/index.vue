@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { MASTERY_LABELS } from "@startodel/core";
-import { iconNames } from "../../components/ui/icons";
+import { iconNames } from "../../ui-types/icons";
 import {
   colorGroups,
   controlSizes,

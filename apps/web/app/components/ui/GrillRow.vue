@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { GrillSession } from "@startodel/core";
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 
 defineProps<{ to: LinkTarget; title: string; createdAt: string; status: GrillSession["status"] }>();
 const displayDate = useDisplayDate("short");

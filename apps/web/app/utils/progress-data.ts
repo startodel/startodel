@@ -1,5 +1,5 @@
 import type { TrackLanguage, Verdict } from "@startodel/core";
-import type { LinkTarget } from "../components/ui/nav";
+import type { LinkTarget } from "../ui-types/nav";
 
 export interface ProgressTopic {
   id: string;

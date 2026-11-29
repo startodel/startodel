@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { PublicBlock } from "@startodel/core";
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /** A Lesson laid out for reading: the trail, the heading, every Block and the contents list.
  * A Quiz or an Exercise goes through the `quiz` or `exercise` slot, so the caller decides what
  * it may show. Without the slot it is read-only.

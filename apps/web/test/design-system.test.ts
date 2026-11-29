@@ -128,6 +128,14 @@ test("only showcase paths skip the Session check", () => {
 
 const appDir = new URL("../app/", import.meta.url);
 
+test("UI helper modules live outside the component directory", () => {
+  const files = readdirSync(new URL("components/ui/", appDir), {
+    recursive: true,
+    encoding: "utf8",
+  });
+  expect(files.filter((file) => file.endsWith(".ts"))).toEqual([]);
+});
+
 function vueFiles(dir: string) {
   return readdirSync(new URL(dir, appDir), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".vue"))

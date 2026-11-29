@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /**
  * A page with one job and no navigation: sign-in, onboarding, consent. The logo leads home and
  * the content sits in one centred column. The bar shows who is signed in with a way out, or

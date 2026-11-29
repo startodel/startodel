@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { type TrackContents, useTrackContents } from "./track-contents";
+import { type TrackContents, useTrackContents } from "../../ui-types/track-contents";
 /** Export of a Track as a portable file. The caller builds the file. This only asks how. */
 const props = withDefaults(
   defineProps<{

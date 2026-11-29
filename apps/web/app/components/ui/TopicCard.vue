@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
-import type { TopicState } from "./board";
+import type { TopicState } from "../../ui-types/board";
 /** A Topic outside the board: in a list, a grid, or as the header of its detail panel. */
 defineProps<{
   title: string;

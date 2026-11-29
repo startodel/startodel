@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
 /**
  * The Fork action with the number of Public Forks beside it. After a Fork exists the button

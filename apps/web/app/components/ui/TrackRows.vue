@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackRow } from "./dashboard";
+import type { TrackRow } from "../../ui-types/dashboard";
 /** The Owner's Tracks as ruled rows, each with its Topic cells and how much of it is complete. */
 const props = defineProps<{ tracks: TrackRow[] }>();
 const { n } = useI18n();

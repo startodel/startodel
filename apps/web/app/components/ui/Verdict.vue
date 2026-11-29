@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** A Verdict, or the two states before one exists. Shape and word carry it; colour repeats it. */
-import type { VerdictState } from "./grill";
+import type { VerdictState } from "../../ui-types/grill";
 const props = withDefaults(
   defineProps<{ verdict: VerdictState; size?: "sm" | "md" | "lg"; glyphOnly?: boolean }>(),
   { size: "md" },
