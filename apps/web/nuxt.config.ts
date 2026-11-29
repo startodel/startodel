@@ -4,6 +4,9 @@ import { emailTemplate } from "./build-email.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
 
 export default defineNuxtConfig({
+  $env: {
+    screenshots: { buildDir: ".nuxt-shots", vite: { cacheDir: ".nuxt-shots/vite" } },
+  },
   compatibilityDate: "2026-11-25",
   app: {
     head: {

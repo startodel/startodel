@@ -5,7 +5,8 @@
   "scripts": {
     "dev": "nuxt dev",
     "build": "nuxt build",
-    "typecheck": "nuxt typecheck"
+    "typecheck": "nuxt typecheck",
+    "shots": "node test/screenshots.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "6.20.4",
@@ -44,6 +45,7 @@
   "devDependencies": {
     "@types/nodemailer": "8.0.2",
     "@vue/compiler-sfc": "3.5.46",
+    "playwright": "1.65.1",
     "typescript": "6.0.3",
     "vue-tsc": "3.3.14",
     "wawoff2": "2.0.1"

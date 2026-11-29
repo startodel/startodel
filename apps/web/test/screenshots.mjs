@@ -1,6 +1,5 @@
-// Run from the workspace root after building the app. PLAYWRIGHT_MODULE may point to a local installation.
-const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
+import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
 import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
 import { checkProgress } from "./progress-screenshots.mjs";
@@ -8,89 +7,68 @@ import { checkCascade } from "./cascade.mjs";
 import { icons } from "../app/ui-types/icons.ts";
 import { localGitHub } from "./github.ts";
 import { createDatabase, forUser } from "@startodel/db";
-import { spawn } from "node:child_process";
-import { createServer } from "node:net";
-import { once } from "node:events";
+import { freePort, startScreenshotServer } from "./screenshot-server.mjs";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
 import { readFile, mkdir } from "node:fs/promises";
-import { setTimeout as delay } from "node:timers/promises";
 import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
-const dbUrl = process.env.DATABASE_URL_TEST;
-const target = new URL(dbUrl);
-assert.equal(target.hostname, "127.0.0.1");
-assert.equal(target.port, "55432");
-assert.equal(target.pathname, "/startodel_test");
-const db = createDatabase(dbUrl);
-const github = await localGitHub();
-const socket = createServer().listen(0, "127.0.0.1");
-await once(socket, "listening");
-const port = socket.address().port;
-await new Promise((r) => socket.close(r));
-const origin = "http://127.0.0.1:" + port;
-const cascade = process.argv.includes("--cascade");
-const oauthOnly = process.argv.includes("--oauth");
-const signinOnly = process.argv.includes("--signin");
-const progressOnly = process.argv.includes("--progress");
-const command = cascade
-  ? [
-      "apps/web/node_modules/nuxt/bin/nuxt.mjs",
-      "dev",
-      "apps/web",
-      "--host",
-      "127.0.0.1",
-      "--port",
-      String(port),
-      "--no-fork",
-      "--no-tui",
-    ]
-  : ["apps/web/.output/server/index.mjs"];
-const mail = new Map();
-function startServer(capture) {
-  const instance = spawn(
-    process.execPath,
-    ["--import", "./apps/web/test/mail-capture.mjs", ...command],
-    {
-      env: {
-        ...process.env,
-        SMTP_HOST: "",
-        NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
-        MAIL_TRANSPORT: capture ? "capture" : "",
-        ...(!capture && { NODE_ENV: "production" }),
-        ...((progressOnly || signinOnly || oauthOnly) && { NUXT_PUBLIC_DESIGN_SHOWCASE: "true" }),
-        NITRO_HOST: "127.0.0.1",
-        NITRO_PORT: String(port),
-        DATABASE_URL: dbUrl,
-        NUXT_APP_SECRET: randomBytes(32).toString("hex"),
-        NUXT_OAUTH_GITHUB: JSON.stringify({
-          clientId: "test-client",
-          clientSecret: "test-secret",
-          authorizationURL: github.origin + "/authorize",
-          tokenURL: github.origin + "/token",
-          apiURL: github.origin,
-        }),
-      },
-      stdio: ["ignore", "ignore", "ignore", "ipc"],
-    },
+
+const repo = fileURLToPath(new URL("../../../", import.meta.url));
+const directory = resolve(repo, process.env.SCREENSHOT_DIR || ".screenshots");
+const flags = new Set(process.argv.slice(2));
+const flows = ["--signin", "--onboarding", "--oauth", "--progress"];
+const selected = flows.filter((flow) => flags.has(flow));
+assert(selected.length <= 1, "Choose one screenshot flow: " + flows.join(", "));
+for (const flag of flags)
+  assert(
+    [...flows, "--cascade", "--deterministic", "--pr11", "--pr12", "--include-pr8"].includes(flag),
+    "Unknown screenshot option: " + flag,
   );
-  instance.on("message", (message) => {
-    if (message.mail) mail.set(message.mail.to, message.mail);
+const [flow] = selected;
+const cascade = flags.has("--cascade");
+const deterministic = flags.has("--deterministic") || process.env.SCREENSHOT_SEED !== undefined;
+const signinOnly = flow === "--signin";
+const onboardingOnly = flow === "--onboarding";
+const progressOnly = flow === "--progress";
+const oauthOnly = flow === "--oauth";
+const dbUrl = process.env.DATABASE_URL_TEST;
+assert(dbUrl, "Set DATABASE_URL_TEST to a dedicated, migrated test database");
+const db = createDatabase(dbUrl);
+const port = await freePort();
+const origin = "http://127.0.0.1:" + port;
+const publicOrigin = deterministic ? "https://startodel.example" : origin;
+const mail = new Map();
+let github, browser, server;
+function startServer(capture) {
+  return startScreenshotServer({
+    cwd: repo,
+    dev: cascade,
+    port,
+    mail,
+    env: {
+      ...process.env,
+      SMTP_HOST: "",
+      NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
+      MAIL_TRANSPORT: capture ? "capture" : "",
+      NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
+      SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
+      NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
+      DATABASE_URL: dbUrl,
+      NUXT_APP_SECRET: randomBytes(32).toString("hex"),
+      NUXT_OAUTH_GITHUB_REDIRECT_URL: publicOrigin + "/auth/github",
+      NUXT_OAUTH_GITHUB: JSON.stringify({
+        clientId: "test-client",
+        clientSecret: "test-secret",
+        authorizationURL: github.origin + "/authorize",
+        tokenURL: github.origin + "/token",
+        apiURL: github.origin,
+      }),
+    },
   });
-  return instance;
-}
-let server = startServer(true);
-const directory = process.env.SCREENSHOT_DIR || "/home/coder/startodel-screens";
-let browser;
-async function waitForServer() {
-  for (let i = 0; i < (cascade ? 900 : 100); i++) {
-    try {
-      if ((await fetch(origin + "/api/health")).ok) return;
-    } catch {}
-    await delay(100);
-  }
-  throw new Error("Screenshot server did not become ready");
 }
 async function exercise() {
-  await waitForServer();
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
@@ -132,10 +110,11 @@ async function exercise() {
   await mkdir(directory, { recursive: true });
   const pr12 = process.argv.includes("--pr12");
   const shot = async (name, { fullPage = true, locator } = {}) => {
-    if (cascade) return;
+    if (cascade && !onboardingOnly) return;
     if (pr12 && !name.startsWith("pr12-")) return;
     if (process.argv.includes("--pr11") && !name.startsWith("pr11-")) return;
     if (
+      !onboardingOnly &&
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
       !name.startsWith("track-header-") &&
@@ -156,27 +135,39 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
-  if (oauthOnly || (cascade && !signinOnly && !progressOnly)) {
-    await checkOAuth({ page, visit, request, origin, directory, cascade, db });
+  if (oauthOnly || (cascade && !flow)) {
+    await checkOAuth({ page, visit, request, origin, publicOrigin, directory, cascade, db });
     if (oauthOnly) {
       assert.deepEqual(errors, []);
       return;
     }
   }
-  if (cascade || signinOnly) {
+  if ((cascade && !flow) || signinOnly) {
     await visit("/onboarding");
-    await checkSignIn({ page, visit, context, directory, cascade, mail, db, signIn });
+    await checkSignIn({
+      page,
+      visit,
+      context,
+      directory,
+      cascade,
+      deterministic,
+      mail,
+      db,
+      signIn,
+    });
     if (signinOnly) {
       assert.deepEqual(errors, []);
       return;
     }
     await signIn("bob");
   }
-  if (cascade || progressOnly) {
+  if ((cascade && !flow) || progressOnly) {
     await checkProgress({
       page,
       visit,
-      directory: process.env.PROGRESS_SCREENSHOT_DIR || process.env.SCREENSHOT_DIR,
+      directory:
+        process.env.PROGRESS_SCREENSHOT_DIR ||
+        (progressOnly ? directory : process.env.SCREENSHOT_DIR),
       cascade,
       signInOwner: async (login) => {
         await signIn(login);
@@ -193,68 +184,20 @@ async function exercise() {
     await visit("/onboarding");
     await checkCascade(page, "/onboarding");
   }
-  await visit("/dashboard");
-  await page.getByText("Understand internals", { exact: true }).click();
-  await page.getByText("TypeScript", { exact: true }).click();
-  await page.getByLabel("Your own option").fill("SQL,");
-  await page.getByLabel("Your own option").press("Enter");
-  await page.getByRole("radio", { name: /Senior/ }).click();
-  await page.getByRole("button", { name: "More details" }).click();
-  await page.getByLabel("Notes for your agent").fill("Browser internals");
-  await page.getByLabel("Years of experience").fill("8");
-  await shot("onboarding");
-  await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.waitForURL(origin + "/onboarding/connect");
-  const profile = await owner.getProfile();
-  assert.deepEqual(profile.stack, ["TypeScript", "SQL"]);
-  assert.deepEqual(profile.goals, ["Understand internals"]);
-  assert.equal(profile.experience, "senior");
-  assert.equal(profile.yearsOfExperience, 8);
-  assert.equal(profile.notes, "Browser internals");
-  await page.getByRole("heading", { name: "Connect your agent", exact: true }).waitFor();
-  if (cascade) await checkCascade(page, "/onboarding/connect");
-  assert((await page.locator("main").innerText()).includes(origin + "/mcp"));
-  await shot("connect");
-  // A personal MCP Token is the way in for an agent that cannot sign in through a browser.
-  for (const [client, step] of [
-    ["ChatGPT", "Add custom MCP server"],
-    ["Another agent", "Add an MCP server with this URL"],
-  ]) {
-    await page.getByRole("radio", { name: new RegExp(client) }).click();
-    await page.getByText(step).waitFor();
-    if (cascade) await checkCascade(page, "/onboarding/connect");
+  await checkOnboarding({
+    page,
+    visit,
+    owner,
+    origin,
+    publicOrigin,
+    cascade,
+    shot,
+    directory: onboardingOnly || process.env.SCREENSHOT_DIR ? directory : undefined,
+  });
+  if (onboardingOnly) {
+    assert.deepEqual(errors, []);
+    return;
   }
-  await page.getByRole("button", { name: "Your agent can’t open a browser to sign in?" }).click();
-  await page.getByLabel("Token name").fill("Local demo");
-  await page.getByRole("button", { name: "Create token" }).click();
-  await page.getByRole("button", { name: "Copy MCP Token" }).waitFor();
-  const dismiss = page.getByRole("button", { name: "Dismiss" });
-  for (const theme of ["light", "dark"]) {
-    await page.emulateMedia({ colorScheme: theme, reducedMotion: "reduce" });
-    const aligned = await dismiss.evaluate((button) => {
-      const notice = button.closest(".s-notice");
-      const title = notice.querySelector(".s-notice__title");
-      const text = notice.querySelector(".s-notice__text");
-      return (
-        getComputedStyle(button).color === getComputedStyle(text).color &&
-        Math.abs(button.getBoundingClientRect().top - title.getBoundingClientRect().top) <= 1
-      );
-    });
-    assert.ok(aligned, "notice action alignment and ink in " + theme);
-    if (process.env.SCREENSHOT_DIR) {
-      await page
-        .locator(".s-notice")
-        .filter({ has: dismiss })
-        .screenshot({
-          path: directory + "/token-notice-" + theme + ".png",
-          animations: "disabled",
-        });
-    }
-  }
-  await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
-  await dismiss.click();
-  await page.getByRole("link", { name: "Skip for now" }).click();
-  await page.getByRole("link", { name: "Connect agent", exact: true }).waitFor();
   const dashboardRequest = (r) => r.url() === origin + "/api/dashboard";
   const expectQuiet = () =>
     assert.rejects(page.waitForRequest(dashboardRequest, { timeout: 5500 }), {
@@ -336,7 +279,10 @@ async function exercise() {
     { from: "microtasks", to: "rendering" },
   ]);
   await owner.setMastery(by.runtime.id, 3);
-  const guide = await readFile("docs/agent-guide/references/browser-tasks.md", "utf8");
+  const guide = await readFile(
+    resolve(repo, "docs/agent-guide/references/browser-tasks.md"),
+    "utf8",
+  );
   const blocks = JSON.parse(guide.split("```json\n")[1].split("\n```")[0]);
   // Exercise the outline fallback for an older Theory Block alongside authored titles.
   delete blocks.find((b) => b.id === "order-trace").title;
@@ -1194,7 +1140,7 @@ async function exercise() {
       .getByRole("checkbox", { name: "I agree to the Publishing rules and Terms of Use" })
       .check();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    const permalink = origin + profilePath + "/" + track.slug;
+    const permalink = publicOrigin + profilePath + "/" + track.slug;
     await page.getByRole("link", { name: permalink, exact: true }).waitFor();
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await actions.click();
@@ -1320,7 +1266,7 @@ async function exercise() {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   async function checkCopy(label, path) {
     await page.getByRole("button", { name: label }).click();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), origin + path);
+    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), publicOrigin + path);
   }
   await checkCopy("Copy public URL", publicPath);
   await checkTrackSources();
@@ -1452,7 +1398,7 @@ async function exercise() {
   await page.waitForFunction(() => document.documentElement.lang === "ru");
   assert.equal(
     await page.locator('link[rel="canonical"]').getAttribute("href"),
-    origin + profilePath + "/" + second.slug,
+    publicOrigin + profilePath + "/" + second.slug,
   );
   assert.equal(await page.locator("link[hreflang]").count(), 0);
   await page.locator(".public__login").click();
@@ -1534,22 +1480,51 @@ async function exercise() {
   await checkSidebarProgress(page, owner, origin);
   assert.deepEqual(errors, []);
 }
+let fixtureLock;
+let startedFlow = false;
 try {
+  // Check the connected database before creating or cleaning up any fixture.
+  const {
+    rows: [{ name }],
+  } = await db.$client.query("select current_database() as name");
+  assert(
+    process.env.SCREENSHOT_DB_NAME
+      ? name === process.env.SCREENSHOT_DB_NAME
+      : name.endsWith("_test"),
+    "Use a database ending in _test or set SCREENSHOT_DB_NAME to the dedicated test database name",
+  );
+  if (deterministic) {
+    fixtureLock = await db.$client.connect();
+    const {
+      rows: [{ locked }],
+    } = await fixtureLock.query(
+      "select pg_try_advisory_lock(hashtext('startodel-screenshots')) as locked",
+    );
+    assert(locked, "Another deterministic screenshot run is using this test database");
+  }
+  github = await localGitHub(deterministic);
+  server = startServer(true);
+  await server.ready();
+  startedFlow = true;
   await exercise();
   if (signinOnly && !cascade) {
-    const stopped = once(server, "exit");
-    server.kill();
-    await stopped;
+    await server.stop();
     server = startServer(false);
-    await waitForServer();
+    await server.ready();
     await checkUnavailableSignIn(browser, origin, directory);
   }
 } finally {
-  await browser?.close();
-  server.kill();
-  github.close();
-  await db.$client.query("delete from users where github_id=any($1::bigint[])", [
-    github.users.map((u) => u.id),
-  ]);
-  await db.$client.end();
+  try {
+    await browser?.close();
+    await server?.stop();
+    github?.close();
+    if (startedFlow) {
+      await db.$client.query("delete from users where github_id=any($1::bigint[])", [
+        github.users.map((u) => u.id),
+      ]);
+    }
+  } finally {
+    fixtureLock?.release(true);
+    await db.$client.end();
+  }
 }

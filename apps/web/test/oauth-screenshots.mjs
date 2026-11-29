@@ -2,7 +2,16 @@ import { createHash, randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 import { checkCascade } from "./cascade.mjs";
 
-export async function checkOAuth({ page, visit, request, origin, directory, cascade, db }) {
+export async function checkOAuth({
+  page,
+  visit,
+  request,
+  origin,
+  publicOrigin,
+  directory,
+  cascade,
+  db,
+}) {
   const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
   const response = await request.post(origin + "/oauth/register", {
     data: { client_name: "ChatGPT", redirect_uris: [redirect], token_endpoint_auth_method: "none" },
@@ -15,7 +24,7 @@ export async function checkOAuth({ page, visit, request, origin, directory, casc
       client_id,
       redirect_uri: redirect,
       response_type: "code",
-      resource: origin + "/mcp",
+      resource: publicOrigin + "/mcp",
       code_challenge: createHash("sha256").update(verifier).digest("base64url"),
       code_challenge_method: "S256",
       state: "screen",
@@ -58,7 +67,10 @@ export async function checkOAuth({ page, visit, request, origin, directory, casc
     // Inspect the actual form POST and end navigation locally before following the callback.
     let location;
     await page.route(origin + "/oauth/decision", async (route) => {
-      const response = await route.fetch({ maxRedirects: 0 });
+      const response = await route.fetch({
+        maxRedirects: 0,
+        headers: { ...route.request().headers(), origin: publicOrigin },
+      });
       location = response.headers().location;
       await route.fulfill({
         status: 200,
@@ -79,7 +91,7 @@ export async function checkOAuth({ page, visit, request, origin, directory, casc
         await request.post(origin + "/oauth/token", {
           form: {
             client_id,
-            resource: origin + "/mcp",
+            resource: publicOrigin + "/mcp",
             grant_type: "authorization_code",
             redirect_uri: redirect,
             code_verifier: verifier,

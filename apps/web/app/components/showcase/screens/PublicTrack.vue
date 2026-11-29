@@ -16,7 +16,7 @@ const topics = publicTrackTopics(
 const description = splitTrackDescription(track.description);
 const displayDate = useDisplayDate();
 const localePath = useLocalePath();
-const publicUrl = useRequestURL().origin + localePath(screenPath("public-track"));
+const publicUrl = usePublicOrigin().value + localePath(screenPath("public-track"));
 const forks = sampleForks.map(({ login, name, slug, title, language, updated }) => ({
   login,
   name,

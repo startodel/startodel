@@ -16,7 +16,8 @@
     "skills:check": "node scripts/skills.mjs --check",
     "legal:build": "node scripts/legal.mjs",
     "legal:check": "node scripts/legal.mjs --check",
-    "i18n:check": "node scripts/i18n.mjs"
+    "i18n:check": "node scripts/i18n.mjs",
+    "shots": "pnpm --filter @startodel/web shots"
   },
   "devDependencies": {
     "@intlify/message-compiler": "11.4.23",
