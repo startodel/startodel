@@ -20,6 +20,12 @@ Run `pnpm i18n:check` for catalog parity, empty, missing and unused messages, an
 
 Write a literal at sign as `{'@'}`, for example `name{'@'}example.com`. While staging new translations on a work-in-progress branch, run `pnpm i18n:check --allow-unused`. The flag skips only the unused-key check. `pnpm check` and CI require every key to be used.
 
+## Development machine
+
+`bash scripts/agent-setup.sh` prepares an Ubuntu machine. It installs Node.js 26.13.1 from nodejs.org. That tarball does not include Corepack, so the script installs Corepack 0.36.0, the same version as the Docker image, and activates the pnpm version in `package.json`. It installs PostgreSQL 19 from the PGDG apt repository. It starts the cluster with `pg_ctlcluster`, which still works when `policy-rc.d` refuses service starts. It creates the `startodel` and `startodel_test` databases, writes `DATABASE_URL` and `DATABASE_URL_TEST` to `/etc/profile.d/startodel.sh`, installs dependencies, and applies migrations. Run `bash scripts/agent-setup.sh --services` on a later boot to start PostgreSQL only. `.cursor/environment.json` uses the full script for install and `--services` for start. Login shells load that file. The script also sources it from `~/.bashrc` so a version manager does not leave an older Node first on `PATH`.
+
+`pnpm db:migrate` runs `packages/db/migrate.mjs`. On failure it prints the database error message, code and detail. It does not print the connection string.
+
 ## Browser screenshots
 
 Set `DATABASE_URL_TEST` to a dedicated PostgreSQL test database. Its name must end in `_test`, or match `SCREENSHOT_DB_NAME` exactly. From the workspace root, prepare the database, browser and app:
@@ -33,4 +39,10 @@ pnpm shots --signin
 
 Run `pnpm shots` from the root or `apps/web`. Pass one of `--signin`, `--onboarding`, `--oauth`, `--progress`, `--lesson-blocks` or `--overlay` for a single flow. Omit the selector for the full product walkthrough. The overlay flow captures `/overlay` at 1920×1080. The harness starts its own server on a free loopback port. Add `--cascade` to audit the development build alongside `pnpm dev` using a separate Nuxt build directory.
 
+The development server is not a reliable screenshot target. A development render of `/overlay` was 1104px tall in a 1080px frame, so the production fit check fails there. The fast loop is one `pnpm build`, then `pnpm shots` with a single flow. `pnpm shots` reuses `apps/web/.output` and does not rebuild. Run `pnpm build` again only after a change to the app. `pnpm shots --overlay` is the shortest flow. `pnpm shots --deterministic` is the full walk. Run that before a pull request. The GitHub-only sign-in page is part of `pnpm shots --signin` after the production build, because development always captures mail.
+
 Pictures go to `.screenshots/` in the workspace root. Set `SCREENSHOT_DIR` to compare two builds in separate directories. Add `--deterministic` to fix displayed URLs, fixture identities and Practice Quiz order, or set `SCREENSHOT_SEED` to choose a different repeatable order. Use `CHROME` to select an installed Chromium executable.
+
+## Static files
+
+Files in `apps/web/public/` do not pass through `apps/web/server/middleware/00.cache.ts`. Set cache headers for them in `routeRules` in `apps/web/nuxt.config.ts`.

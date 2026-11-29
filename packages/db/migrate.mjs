@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
+import { migrationFailure } from "./migration-error.mjs";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) throw new Error("DATABASE_URL is required to run migrations");
@@ -19,10 +20,9 @@ try {
     client.release(true);
   }
 } catch (error) {
-  // Connection errors may include credentials from a malformed URL.
-  throw new Error(
-    `Startup migrations failed (${error.cause?.code ?? error.code ?? "unknown error"})`,
-  );
+  const failure = migrationFailure(error, connectionString);
+  console.error(failure.message);
+  throw failure;
 } finally {
   await pool.end();
 }

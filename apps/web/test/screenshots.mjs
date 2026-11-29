@@ -1538,6 +1538,7 @@ async function exercise() {
 }
 let fixtureLock;
 let startedFlow = false;
+let failure;
 try {
   // Check the connected database before creating or cleaning up any fixture.
   const {
@@ -1569,6 +1570,8 @@ try {
     await server.ready();
     await checkUnavailableSignIn(browser, origin, directory);
   }
+} catch (error) {
+  failure = error;
 } finally {
   try {
     await browser?.close();
@@ -1579,8 +1582,31 @@ try {
         github.users.map((u) => u.id),
       ]);
     }
+  } catch (error) {
+    console.error("Screenshot cleanup failed:", cleanupText(error));
+    failure ??= cleanupFailure(error);
   } finally {
-    fixtureLock?.release(true);
-    await db.$client.end();
+    try {
+      fixtureLock?.release(true);
+      await db.$client.end();
+    } catch (error) {
+      console.error("Screenshot cleanup failed:", cleanupText(error));
+      failure ??= cleanupFailure(error);
+    }
   }
+}
+if (failure) throw failure;
+
+function cleanupText(error) {
+  const source = error?.cause?.code || error?.cause?.detail ? error.cause : error;
+  const parts = [String(source?.message ?? error)];
+  if (source?.code) parts.push("code: " + source.code);
+  if (source?.detail) parts.push("detail: " + source.detail);
+  let text = parts.join("\n");
+  if (dbUrl) text = text.split(dbUrl).join("[redacted]");
+  return text.replace(/postgres(?:ql)?:\/\/\S+/gi, "[redacted]");
+}
+
+function cleanupFailure(error) {
+  return new Error("Screenshot cleanup failed: " + cleanupText(error));
 }

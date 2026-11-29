@@ -57,7 +57,7 @@ export default defineNuxtConfig({
       ];
     },
   },
-  // Public files do not pass through server middleware, so the brand mark is cached here.
+  // Files in public/ do not pass through server middleware. Cache headers for them belong in routeRules.
   routeRules: {
     "/favicon.ico": { headers: { "cache-control": brandIconCacheControl } },
     "/site.webmanifest": { headers: { "cache-control": brandIconCacheControl } },
@@ -67,7 +67,10 @@ export default defineNuxtConfig({
     rollupConfig: { plugins: [ogAssets, emailTemplate] },
     externals: {
       external: ["@resvg/resvg-js"],
-      traceInclude: [fileURLToPath(new URL("../../packages/db/migrate.mjs", import.meta.url))],
+      traceInclude: [
+        fileURLToPath(new URL("../../packages/db/migrate.mjs", import.meta.url)),
+        fileURLToPath(new URL("../../packages/db/migration-error.mjs", import.meta.url)),
+      ],
     },
   },
 });

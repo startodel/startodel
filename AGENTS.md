@@ -1,6 +1,6 @@
 # Working in Startodel
 
-- `apps/web/` contains the Nuxt app. Pages live in `app/pages/` and HTTP handlers in `server/api/`.
+- `apps/web/` contains the Nuxt app. Pages live in `app/pages/` and HTTP handlers in `server/api/`. Files in `apps/web/public/` are static assets and do not pass through `server/middleware/00.cache.ts`. Set their cache headers in `routeRules` in `apps/web/nuxt.config.ts`.
 - `packages/core/` contains shared domain types. Keep it framework-free.
 - Put project documentation in `docs/`. Use the exact terms in [CONTEXT.md](docs/CONTEXT.md) when naming types or describing the domain. Never replace them with synonyms.
 - Record architectural decisions in numbered ADRs under `docs/adr/`. Follow [ADR 0001](docs/adr/0001-record-architecture-decisions.md).
@@ -35,9 +35,10 @@ Interface for roadmap features is built ahead of them and shown at `/design/plan
 
 Run from the workspace root:
 
+- `bash scripts/agent-setup.sh` installs Node.js 26.13.1, pnpm, and PostgreSQL 19, creates the local databases, exports `DATABASE_URL` and `DATABASE_URL_TEST`, and applies migrations. `.cursor/environment.json` runs it for a cloud development machine. `bash scripts/agent-setup.sh --services` only starts PostgreSQL on a later boot. The variables live in `/etc/profile.d/startodel.sh`.
 - `pnpm install` installs the workspace dependencies.
 - `pnpm db:generate` generates a migration after a schema change.
-- `pnpm db:migrate` applies pending migrations to `DATABASE_URL`.
+- `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
 - `pnpm db:studio` opens Drizzle Studio for `DATABASE_URL`.
 - `pnpm dev` starts the web app.
 - `pnpm check` validates formatting, lint rules, and types.
