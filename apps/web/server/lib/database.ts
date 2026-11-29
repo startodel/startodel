@@ -1,7 +1,7 @@
 import { database } from "./pool";
 import {
   forUser,
-  useOAuthAccess,
+  resolveOAuthAccess,
   resolveMcpToken,
   signInWithGitHub,
   type GitHubIdentity,
@@ -25,9 +25,14 @@ export async function mcpData(plaintext: string, issuer: string) {
   const db = database();
   if (!plaintext.startsWith("sto_")) {
     const access = await verifyAccess(useRuntimeConfig().appSecret, issuer, plaintext);
-    const owner = access && (await useOAuthAccess(db, access));
-    return owner ? forUser(db, owner) : null;
+    if (!access) return null;
+    const owner = await resolveOAuthAccess(db, access);
+    return owner
+      ? { data: forUser(db, owner), credential: { kind: "oauth" as const, id: access.grantId } }
+      : null;
   }
-  const userId = await resolveMcpToken(db, plaintext);
-  return userId === null ? null : forUser(db, userId);
+  const token = await resolveMcpToken(db, plaintext);
+  return token
+    ? { data: forUser(db, token.userId), credential: { kind: "token" as const, id: token.id } }
+    : null;
 }
