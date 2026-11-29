@@ -75,6 +75,7 @@ export function oauthHttpTests(
         issuer: publicOrigin,
         registration_endpoint: publicOrigin + "/oauth/register",
         code_challenge_methods_supported: ["S256"],
+        logo_uri: publicOrigin + "/brand/icon-512.png",
       });
       for (const path of [
         "/.well-known/oauth-protected-resource",
@@ -143,9 +144,10 @@ export function oauthHttpTests(
       expect(path).toMatch(/^\/consent\?request=/);
       const request = new URL(path, publicOrigin).searchParams.get("request")!;
       const cookie = credential(callback);
-      expect(await (await get(path, { headers: { cookie } })).text()).toContain(
-        en.oauth.wantsAccess.replace("{name}", client.client_name!),
-      );
+      const consent = await (await get(path, { headers: { cookie } })).text();
+      expect(consent).toContain(en.oauth.wantsAccess.replace("{name}", client.client_name!));
+      expect(consent).toContain(en.oauth.declared.replace("{name}", client.client_name!));
+      expect(consent).toContain("chatgpt.com");
       const decide = (choice: string, id: string, session: string, origin = publicOrigin) =>
         post("/oauth/decision", { [choice]: id }, { cookie: session, origin });
       expect((await decide("allow", request, a)).status).toBe(403);

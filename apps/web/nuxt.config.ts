@@ -2,6 +2,7 @@ import { fileURLToPath } from "node:url";
 
 import { emailTemplate } from "./build-email.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
+import { brandIconCacheControl } from "./shared/server-icons";
 
 export default defineNuxtConfig({
   $env: {
@@ -14,6 +15,7 @@ export default defineNuxtConfig({
         { rel: "icon", href: "/favicon.ico", sizes: "any" },
         { rel: "icon", type: "image/svg+xml", href: "/brand/favicon.svg" },
         { rel: "apple-touch-icon", href: "/brand/apple-touch-icon.png" },
+        { rel: "manifest", href: "/site.webmanifest" },
       ],
     },
   },
@@ -54,6 +56,12 @@ export default defineNuxtConfig({
         ...[defaults].flat(),
       ];
     },
+  },
+  // Public files do not pass through server middleware, so the brand mark is cached here.
+  routeRules: {
+    "/favicon.ico": { headers: { "cache-control": brandIconCacheControl } },
+    "/site.webmanifest": { headers: { "cache-control": brandIconCacheControl } },
+    "/brand/**": { headers: { "cache-control": brandIconCacheControl } },
   },
   nitro: {
     rollupConfig: { plugins: [ogAssets, emailTemplate] },

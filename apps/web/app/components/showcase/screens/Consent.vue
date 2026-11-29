@@ -3,7 +3,7 @@ import { sampleUser } from "../sample";
 </script>
 <template>
   <UiFocusLayout :user="sampleUser">
-    <UiConsentPanel name="ChatGPT" host="chatgpt.com" />
+    <UiConsentPanel name="Cursor" host="www.cursor.com" />
     <template #footer>{{ $t("oauth.disconnectHint") }}</template>
   </UiFocusLayout>
 </template>

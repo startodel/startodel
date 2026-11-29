@@ -15,6 +15,7 @@ import { localGitHub } from "./github";
 import { publicHttpTests } from "./public-http";
 import { practiceHttpTests } from "./practice-http";
 import { learningMcpTests } from "./learning-mcp";
+import { serverIcons } from "../shared/server-icons";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
@@ -831,7 +832,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const list = async (cookie: string) => (await request("/api/mcp-tokens", cookie)).json();
     const current = async () => (await list(a)).find((row: { id: string }) => row.id === id);
 
-    expect((await (await initialize("  <editor>  ", "  1.2  ")).json()).result).toBeDefined();
+    const initialized = await (await initialize("  <editor>  ", "  1.2  ")).json();
+    expect(initialized.result.serverInfo).toMatchObject({
+      name: "Startodel",
+      version: "1.0.0",
+      icons: serverIcons(publicOrigin),
+    });
     const first = await current();
     expect(first).toMatchObject({
       clientName: "<editor>",

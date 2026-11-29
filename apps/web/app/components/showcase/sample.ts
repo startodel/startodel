@@ -808,6 +808,15 @@ export const sampleConnections = [
     clientVersion: "1.9",
     lastActiveAt: "2026-11-28T10:00:00Z",
   },
+  {
+    id: "grok",
+    name: "Cursor",
+    host: "www.cursor.com",
+    createdAt: "2026-11-22",
+    clientName: "Study Bridge",
+    clientVersion: "1.9",
+    lastActiveAt: "2026-11-28T14:42:00Z",
+  },
 ];
 export const sampleConnectAgents = [
   {

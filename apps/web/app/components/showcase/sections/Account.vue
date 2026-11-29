@@ -205,12 +205,20 @@ function disconnect(id?: string) {
     <ShowcaseSpecimen
       id="specimen-consent-panel"
       label="Consent panel"
-      note="What an app asks for before it may act for the learner. An app may not state its name"
+      note="What an app asks for before it may act for the learner. A known redirect host can name the product. Anything else keeps the name the app sent"
       layout="grid"
     >
       <div class="state">
         <p class="s-label">Named app</p>
         <UiConsentPanel name="ChatGPT" host="chatgpt.com" />
+      </div>
+      <div class="state">
+        <p class="s-label">Known redirect</p>
+        <UiConsentPanel name="Cursor" host="www.cursor.com" />
+      </div>
+      <div class="state">
+        <p class="s-label">Unknown redirect</p>
+        <UiConsentPanel name="Cursor" host="agent.example.org" />
       </div>
       <div class="state">
         <p class="s-label">Unnamed app</p>

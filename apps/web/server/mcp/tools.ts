@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { ProfilePatch, TrackLanguage, TrackLookup, TrackSlug, TrackSources } from "@startodel/core";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
+import { serverIcons } from "../../shared/server-icons";
 import {
   catalogKey,
   empty,
@@ -17,7 +18,10 @@ import { registerPractice } from "./practice";
 import { guide, instructions, sections } from "./guide";
 
 export function createToolServer(data: UserData, origin: string) {
-  const server = new McpServer({ name: "Startodel", version: "1.0.0" }, { instructions });
+  const server = new McpServer(
+    { name: "Startodel", version: "1.0.0", icons: serverIcons(origin) },
+    { instructions },
+  );
   const register = registerTools(server);
   register(
     "get_profile",

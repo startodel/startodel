@@ -12,9 +12,9 @@ export async function checkOAuth({
   cascade,
   db,
 }) {
-  const redirect = "https://chatgpt.com/connector_platform_oauth_redirect";
+  const redirect = "https://www.cursor.com/oauth/callback";
   const response = await request.post(origin + "/oauth/register", {
-    data: { client_name: "ChatGPT", redirect_uris: [redirect], token_endpoint_auth_method: "none" },
+    data: { client_name: "Cursor", redirect_uris: [redirect], token_endpoint_auth_method: "none" },
   });
   assert.equal(response.status(), 201);
   const { client_id } = await response.json();
@@ -66,7 +66,7 @@ export async function checkOAuth({
         .waitFor();
       await screenshots("consent-" + locale);
       await visit(prefix + "/design/screens/consent?chrome=0");
-      await page.getByRole("heading", { name: /ChatGPT/ }).waitFor();
+      await page.getByRole("heading", { name: /Grok Bot/ }).waitFor();
       await screenshots("consent-specimen-" + locale);
     }
     // Inspect the actual form POST and end navigation locally before following the callback.
@@ -133,7 +133,8 @@ export async function checkOAuth({
     for (const locale of ["en", "ru"]) {
       await visit((locale === "ru" ? "/ru" : "") + "/settings");
       const group = page.locator("#connected-apps");
-      await group.getByText("ChatGPT", { exact: true }).waitFor();
+      await group.getByText("Grok Bot / Cursor", { exact: true }).waitFor();
+      await group.getByText("www.cursor.com", { exact: true }).waitFor();
       await group.getByText("Study Bridge", { exact: true }).waitFor();
       await group.getByText("4.1", { exact: true }).waitFor();
       const tokens = page.locator(".s-tokens__list");

@@ -1115,7 +1115,14 @@
   "oauth": {
     "wantsAccess": "Подключить {name} к Startodel?",
     "wantsAccessUnnamed": "Подключить приложение к Startodel?",
-    "declared": "Название указало само приложение. Разрешайте, только если начали подключение сами.",
+    "declared": "Название «{name}» указало само приложение. Разрешайте, только если начали подключение сами.",
+    "knownAs": "{product} / {name}",
+    "product": {
+      "chatgpt": "ChatGPT",
+      "claude": "Claude",
+      "cursor": "Cursor",
+      "grok": "Grok Bot"
+    },
     "undeclared": "Приложение не назвало себя. Разрешайте, только если начали подключение сами.",
     "returnsTo": "После ответа вы вернётесь на",
     "permission": "Что сможет приложение",

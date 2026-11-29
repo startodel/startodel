@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
+import { connectionLabel, formatConnectionLabel } from "../../../shared/connection-label";
+const { t } = useI18n();
+function appLabel(name: string | null, host: string) {
+  return formatConnectionLabel(connectionLabel(name, host), t) ?? t("oauth.unnamed");
+}
 withDefaults(
   defineProps<{
     connections: {
@@ -30,7 +35,7 @@ const date = useDisplayDate();
         :last-active-at="item.lastActiveAt"
       >
         <template #details>
-          <strong><bdi>{{ item.name ?? $t("oauth.unnamed") }}</bdi></strong>
+          <strong><bdi>{{ appLabel(item.name, item.host) }}</bdi></strong>
           <bdi class="s-mono">{{ item.host }}</bdi>
           <span>{{ $t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
         </template>

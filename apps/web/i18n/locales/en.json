@@ -1115,7 +1115,14 @@
   "oauth": {
     "wantsAccess": "Connect {name} to Startodel?",
     "wantsAccessUnnamed": "Connect an app to Startodel?",
-    "declared": "The app chose this name itself. Allow only if you started this connection.",
+    "declared": "The app chose the name “{name}” itself. Allow only if you started this connection.",
+    "knownAs": "{product} / {name}",
+    "product": {
+      "chatgpt": "ChatGPT",
+      "claude": "Claude",
+      "cursor": "Cursor",
+      "grok": "Grok Bot"
+    },
     "undeclared": "The app gave no name. Allow only if you started this connection.",
     "returnsTo": "After your answer you return to",
     "permission": "What the app can do",
