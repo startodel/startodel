@@ -20,6 +20,8 @@
 | Block                    | One element of a Lesson's ordered content, identified by a stable ID unique within that Lesson.                                                                                                                                             |
 | Theory Block             | Lesson text written in Markdown.                                                                                                                                                                                                            |
 | Code Block               | Code in a named language with an optional explanation.                                                                                                                                                                                      |
+| Comparison Block         | Two versions of code or text shown with before/after or bad/good labels and an optional explanation.                                                                                                                                        |
+| Diagram Block            | A titled drawing of a flow, lifecycle or relationship with a caption that explains it in words.                                                                                                                                             |
 | Callout Block            | Markdown highlighting a gotcha, production consideration or tip.                                                                                                                                                                            |
 | Link Block               | A titled HTTP or HTTPS resource with an optional note.                                                                                                                                                                                      |
 | Video Block              | A titled YouTube watch, short or shortened video link with an optional note.                                                                                                                                                                |
@@ -70,6 +72,8 @@ Each Quiz Attempt has its own row. A Grill Question retains its answer and judgm
 | Public Track             | публичный трек                                                                |
 | Topic                    | тема                                                                          |
 | Lesson                   | урок                                                                          |
+| Comparison Block         | сравнение · до / после · плохо / хорошо                                       |
+| Diagram Block            | схема                                                                         |
 | Quiz / Practice Quiz     | тест / тренировочный тест                                                     |
 | Grill / GrillSession     | разбор                                                                        |
 | Review                   | повторение                                                                    |

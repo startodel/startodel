@@ -22,6 +22,10 @@ export function lessonMinutes(blocks: PublicBlock[]) {
       case "video":
         count(block.note);
         break;
+      case "diagram":
+        count(block.caption);
+        break;
+      case "comparison":
       case "code":
         count(block.explanation);
         practice += 1;
@@ -64,6 +68,9 @@ export function blockOutlineTitle(
         break;
       case "exercise":
         title = shortPhrase(markdownOutlinePhrase(block.prompt));
+        break;
+      case "comparison":
+        title = shortPhrase(markdownOutlinePhrase(block.explanation ?? ""));
         break;
       case "code":
         title = shortPhrase(

@@ -1,3 +1,4 @@
+import type { PublicBlock } from "@startodel/core";
 import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../../ui-types/board";
 import type { NavItem, NavTrack, NavUser } from "../../ui-types/nav";
@@ -254,6 +255,7 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
 }
 
 export type SampleBlock =
+  | Extract<PublicBlock, { type: "comparison" | "diagram" }>
   | { id: string; type: "theory"; markdown: string }
   | { id: string; type: "code"; language: string; title: string; code: string; explanation: string }
   | { id: string; type: "callout"; variant: "gotcha" | "production" | "tip"; markdown: string }
@@ -304,6 +306,23 @@ while (performance.now() - start < 50);
 console.log("sync done", since());`,
       explanation:
         "The output is `sync done`, `nextTick`, `promise job`, `timer`, `immediate`, all at about 50 ms. The timer asked for 10 ms and got 50.",
+    },
+    {
+      id: "elapsed",
+      type: "comparison",
+      language: "js",
+      labels: "bad-good",
+      before: "report(intervalMs);",
+      after: "report(performance.now() - start);",
+      explanation: "Measure how long the timer actually waited.",
+    },
+    {
+      id: "timer",
+      type: "diagram",
+      title: "When a timer can run",
+      caption:
+        "Once the delay has elapsed, the callback still waits for the event loop to reach it.",
+      source: "flowchart TD\n  A[Timer scheduled] --> B[Delay elapses] --> C[Callback can run]",
     },
     {
       id: "b03",

@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This worked Lesson uses all seven Block types. The snippet runs in a browser console.
+This worked Lesson uses seven Block types. The snippet runs in a browser console.
 
 ```json
 [

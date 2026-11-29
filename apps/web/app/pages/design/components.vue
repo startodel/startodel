@@ -13,6 +13,7 @@ const sections = [
   { id: "shell", title: "App shell and layouts" },
   { id: "board", title: "Track board" },
   { id: "lesson", title: "Lesson" },
+  { id: "comparisons-and-diagrams", title: "Comparisons and diagrams" },
   { id: "grill", title: "Grill and review" },
   { id: "progress", title: "Progress" },
   { id: "account", title: "Account and sign-in" },
@@ -41,6 +42,7 @@ const sections = [
     <ShowcaseSectionsShell />
     <ShowcaseSectionsBoard />
     <ShowcaseSectionsLesson />
+    <ShowcaseSectionsLessonBlocks />
     <ShowcaseSectionsGrill />
     <ShowcaseSectionsProgress />
     <ShowcaseSectionsAccount />

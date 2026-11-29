@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import { checkCascade } from "./cascade.mjs";
+
+export async function checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade }) {
+  const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
+  const track = await owner.createTrack({ title: "Working with queues", language: "en" });
+  await owner.attachTopics(track.id, [topic.slug]);
+  const longLine =
+    'await queue.publish("invoice.created", { customerId: invoice.customerId, invoiceId: invoice.id, total: invoice.total });';
+  const source = "flowchart LR\n  Invoice --> Queue --> Worker";
+  const blocks = [
+    {
+      id: "publish",
+      type: "comparison",
+      labels: "before-after",
+      title: "Publish an invoice",
+      before: longLine,
+      after: 'await queue.publish("invoice.created", invoice.toMessage());',
+      language: "js",
+      explanation: "Build the message in one place so each publisher sends the same fields.",
+    },
+    {
+      id: "ack",
+      type: "comparison",
+      labels: "bad-good",
+      title: "When to acknowledge",
+      before: "Acknowledge the message.\nSave the invoice.",
+      after: "Save the invoice.\nAcknowledge the message.",
+      language: "text",
+      explanation:
+        "A worker that stops before saving can retry a message it has not yet acknowledged.",
+    },
+    {
+      id: "delivery",
+      type: "diagram",
+      title: "Invoice delivery",
+      source,
+      caption:
+        "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
+    },
+  ];
+  const lesson = await owner.createLesson({
+    topicId: topic.id,
+    title: "Deliver an invoice",
+    blocks,
+  });
+  await owner.setTrackVisibility(track.id, true, true);
+  for (const reader of ["owner", "public"]) {
+    if (reader === "public") await page.context().clearCookies();
+    for (const locale of ["en", "ru"]) {
+      const prefix = locale === "ru" ? "/ru" : "";
+      const path =
+        prefix +
+        (reader === "public" ? profilePath + "/" + track.slug : "") +
+        "/lessons/" +
+        lesson.id;
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
+        await visit(path);
+        const diagram = page.locator(".s-diagram");
+        await diagram.scrollIntoViewIfNeeded();
+        const drawing = diagram.locator("img");
+        await drawing.waitFor();
+        await drawing.evaluate((img) => img.decode());
+        assert.ok(await drawing.evaluate((img) => img.naturalWidth > 0 && img.naturalHeight > 0));
+        const svg = await drawing.evaluate(async (img) => (await fetch(img.src)).text());
+        for (const node of ["Invoice", "Queue", "Worker"]) assert.ok(svg.includes(node), node);
+        const toggle = diagram.getByRole("button", {
+          name: locale === "ru" ? "Показать исходник" : "Show source",
+        });
+        await toggle.click();
+        assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
+        await toggle.click();
+        const inlineSize = await drawing.boundingBox();
+        await diagram.locator(".s-diagram__expand").click();
+        const enlarged = page.getByRole("dialog").locator("img");
+        await enlarged.evaluate((img) => img.decode());
+        assert.ok((await enlarged.boundingBox()).width > inlineSize.width, "enlarged drawing");
+        await page.keyboard.press("Escape");
+        const diff = page.locator(".s-diff").first();
+        assert.deepEqual(
+          await page.locator(".s-diff__word").allTextContents(),
+          locale === "ru" ? ["До", "После", "Плохо", "Хорошо"] : ["Before", "After", "Bad", "Good"],
+        );
+        const pre = diff.locator("pre").first();
+        // The entire long line must be reachable inside the pane, including its final character.
+        const checkLine = async () => {
+          const reachable = await pre.evaluate((el) => {
+            const text = el.querySelector(".s-diff__text");
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            el.scrollLeft = el.scrollWidth;
+            const end = range.getBoundingClientRect().right;
+            const bounds = el.getBoundingClientRect();
+            el.scrollLeft = 0;
+            return end <= bounds.right + 1 && bounds.right <= innerWidth + 1;
+          });
+          assert.ok(
+            reachable,
+            reader + " " + locale + " at " + width + ": end of diff line is reachable",
+          );
+        };
+        const panes = diff.locator(".s-diff__pane");
+        const left = await panes.first().boundingBox();
+        const right = await panes.last().boundingBox();
+        if (width === 1440) assert.ok(right.x >= left.x + left.width - 1, "wide split view");
+        else {
+          assert.ok(right.y >= left.y + left.height - 1, "narrow stacked view");
+          assert.ok(
+            await pre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+            "long code wraps on mobile",
+          );
+        }
+        await checkLine();
+        await diff.locator(".s-segmented__option").last().click();
+        await checkLine();
+        await diff.locator(".s-segmented__option").first().click();
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+        await page.mouse.move(0, 0);
+        // Keep the fixed mobile tab bar at the foot of a full-page capture.
+        if (reader === "owner" && width === 390) {
+          const height = await page.evaluate(() => document.documentElement.scrollHeight);
+          await page.setViewportSize({ width, height });
+        }
+        await shot(`lesson-blocks-${reader}-${locale}-${width}`);
+      }
+      if (cascade) await checkCascade(page, path);
+    }
+  }
+  const invalid = await owner.createLesson({
+    topicId: topic.id,
+    title: "Incomplete drawing",
+    blocks: [{ ...blocks[2], source: "flowchart LR\n  Queue --> [" }],
+  });
+  await visit(profilePath + "/" + track.slug + "/lessons/" + invalid.id);
+  const failed = page.locator(".s-diagram");
+  await failed.scrollIntoViewIfNeeded();
+  await failed.getByText("Queue --> [", { exact: false }).waitFor();
+  assert.equal(await failed.locator(":scope > figcaption").textContent(), blocks[2].caption);
+  assert.equal(await failed.locator(".s-diagram__expand").count(), 0);
+}

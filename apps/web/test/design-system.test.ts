@@ -596,6 +596,11 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   expect(end).toContain('v-if="action.hint"');
   expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
   const reader = sourceOf("components/ui/LessonReader.vue");
+  const examples = sourceOf("components/showcase/sections/LessonBlocks.vue");
+  for (const component of ["UiLessonBlock", "UiLessonDiff", "UiMermaidDiagram"]) {
+    expect(reader).toContain("<" + component);
+    expect(examples).toContain("<" + component);
+  }
   // Without the slots a Quiz and an Exercise are read-only, so a caller cannot expose answers
   // by leaving a slot out.
   const quiz = reader.match(/<UiQuiz\b[^>]+>/)?.[0];

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks.
 
 ## Context
 

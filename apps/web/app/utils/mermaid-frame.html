@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8" />
+<meta
+  http-equiv="Content-Security-Policy"
+  content="default-src 'none'; script-src 'nonce-NONCE'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"
+/>
+<script nonce="NONCE" src="MERMAID_URL"></script>
+<script nonce="NONCE">
+  addEventListener("message", async ({ source, data, ports }) => {
+    if (source !== parent || !ports[0]) return;
+    const port = ports[0];
+    try {
+      mermaid.initialize({
+        startOnLoad: false,
+        securityLevel: "strict",
+        suppressErrorRendering: true,
+        maxTextSize: 4000,
+        maxEdges: 100,
+        htmlLabels: false,
+        theme: "base",
+        themeVariables: data.colors,
+      });
+      const { svg } = await mermaid.render("lesson-diagram", data.source);
+      port.postMessage(svg);
+    } catch {
+      port.postMessage(null);
+    } finally {
+      port.close();
+    }
+  });
+</script>

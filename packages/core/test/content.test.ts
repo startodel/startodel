@@ -142,3 +142,55 @@ test("Track language accepts lowercase language tags and rejects malformed or fr
   ])
     expect(TrackLanguage.safeParse(tag).success, tag).toBe(false);
 });
+
+test("Comparison Blocks preserve each version and label mode in the public Lesson", () => {
+  const comparison = {
+    id: "change",
+    type: "comparison",
+    before: "  old()",
+    after: "  new()",
+    language: "js",
+    labels: "before-after",
+    explanation: "Use the new API.",
+  };
+  for (const labels of ["before-after", "bad-good"]) {
+    const block = { ...comparison, labels };
+    expect(publicBlock(Block.parse(block))).toEqual(block);
+  }
+  for (const fields of [
+    { before: " " },
+    { after: "" },
+    { before: "a".repeat(12001) },
+    { after: Array(201).fill("x").join("\r") },
+    { labels: "left-right" },
+    { language: " " },
+    { language: "a".repeat(101) },
+    { explanation: "x".repeat(1001) },
+    { extra: true },
+  ])
+    expect(Block.safeParse({ ...comparison, ...fields }).success).toBe(false);
+});
+
+test("Diagram Blocks require bounded Mermaid source, a title and a readable text alternative", () => {
+  const diagram = {
+    type: "diagram",
+    id: "flow",
+    title: "A job",
+    caption: "The worker runs each queued job.",
+    source: "flowchart LR\n  Queue --> Worker",
+  };
+  expect(publicBlock(Block.parse(diagram))).toEqual(diagram);
+  for (const fields of [
+    { title: " " },
+    { title: "t".repeat(121) },
+    { caption: "\n" },
+    { caption: "c".repeat(1001) },
+    { source: "" },
+    { source: "x".repeat(4001) },
+    { source: "<svg/>" },
+    { source: "---\nconfig: {}\n---\nflowchart LR" },
+    { source: "%%{init: {}}%%\nflowchart LR" },
+    { svg: "<svg/>" },
+  ])
+    expect(Block.safeParse({ ...diagram, ...fields }).success).toBe(false);
+});

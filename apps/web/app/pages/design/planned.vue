@@ -6,7 +6,6 @@ import {
   ShowcasePlannedCodePractice,
   ShowcasePlannedFeedback,
   ShowcasePlannedLeaderboard,
-  ShowcasePlannedLessonBlocks,
   ShowcasePlannedMedia,
   ShowcasePlannedProposals,
   ShowcasePlannedVersions,
@@ -15,13 +14,6 @@ definePageMeta({ middleware: "design" });
 useHead({ title: "Design planned components" });
 const issues = "https://github.com/startodel/startodel/issues/";
 const sections = [
-  {
-    id: "lesson-blocks",
-    title: "Lesson blocks",
-    issue: 82,
-    lead: "A before-and-after comparison and a diagram, in the visual language of the Code Block.",
-    view: ShowcasePlannedLessonBlocks,
-  },
   {
     id: "code-practice",
     title: "Code practice",

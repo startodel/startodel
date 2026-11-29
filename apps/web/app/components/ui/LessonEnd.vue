@@ -38,9 +38,9 @@ function press(button: "mark" | "advance") {
       previous?.label ?? $t("topic.lessons")
     }}</UiButton>
     <div class="lesson-end__actions">
-      <UiBadge v-if="read" tone="verdigris" icon="check" class="lesson-end__read">{{
-        $t("lesson.read")
-      }}</UiBadge>
+      <UiBadge v-if="read" tone="verdigris" icon="check" role="status" class="lesson-end__read">
+        <span>{{ $t("lesson.read") }}</span>
+      </UiBadge>
       <UiButton
         v-else
         icon="check"

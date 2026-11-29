@@ -127,7 +127,7 @@ export const screens: ScreenInfo[] = [
     title: "Lesson",
     group: "Learning",
     route: "/lessons/:id",
-    note: "A Lesson with all seven Block types, for its Owner and as a Public Lesson.",
+    note: "A Lesson with all nine Block types, for its Owner and as a Public Lesson.",
     states: [
       { id: "reading", label: "Reading" },
       { id: "answered", label: "Quiz judged" },

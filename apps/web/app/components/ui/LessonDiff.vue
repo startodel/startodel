@@ -207,7 +207,7 @@ const panes = computed(() => {
 .s-diff__pane + .s-diff__pane {
   border-top: 1px solid var(--s-line);
 }
-@container s-diff (min-width: 46rem) {
+@container s-diff (min-width: 32rem) {
   .s-diff--split .s-diff__panes {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
@@ -300,6 +300,15 @@ const panes = computed(() => {
   grid-template-columns: 1.75rem minmax(0, 1fr);
   min-height: 1lh;
   background: var(--s-code-bg);
+}
+@container s-diff (max-width: 31.99rem) {
+  .s-diff__code {
+    width: auto;
+  }
+  .s-diff__text {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
 }
 /* The gutter stays in view while a long line scrolls under it. */
 .s-diff__line::before {
