@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { connectedAgents, pollsForAnotherAgent } from "../../utils/connect-agents";
 definePageMeta({ layout: "focus", connect: true });
 const { t, n } = useI18n();
 useHead({ title: t("agent.connect") });
@@ -6,19 +7,23 @@ const { tokens, refresh, status, name, endpoint, issued, busy, message, createTo
   useMcpTokens();
 const { data: connections, refresh: refreshConnections } = await useFetch("/api/connections");
 const prompt = useFirstTrackPrompt();
-const connected = computed(() => {
-  const app = connections.value?.[0];
-  if (app) return { name: app.name };
-  const token = tokens.value?.find((token) => !token.revokedAt && token.lastUsedAt);
-  return token && { name: token.name };
-});
+const adding = ref(false);
+const agents = computed(() => connectedAgents(connections.value ?? [], tokens.value ?? []));
 async function createNamed(tokenName: string) {
   name.value = tokenName;
   await createToken();
 }
-// An approval happens in the agent's own window, so ask again while this page waits.
+// Approval happens in the window the client opens, so ask again while this page waits.
 async function check() {
-  if (connected.value || busy.value || document.visibilityState === "hidden") return;
+  if (
+    !pollsForAnotherAgent({
+      connected: agents.value.length > 0,
+      adding: adding.value,
+      busy: busy.value,
+      hidden: document.visibilityState === "hidden",
+    })
+  )
+    return;
   await refreshConnections();
   if (tokens.value?.some((token) => !token.revokedAt) && status.value !== "pending")
     await refresh();
@@ -41,8 +46,9 @@ onBeforeUnmount(() => {
       :lead="t('agent.access')"
     />
     <UiConnectAgent
+      v-model:adding="adding"
       :endpoint="endpoint ?? ''"
-      :connected="connected"
+      :agents="agents"
       :prompt="prompt"
       next="/dashboard"
       :issued="issued"

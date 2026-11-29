@@ -1,40 +1,47 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-export type AgentClient = "claude" | "chatgpt" | "other";
+import type { AgentClient, ConnectedAgent } from "../../ui-types/connect-agent";
 /**
- * Connecting an external agent by URL. The learner picks the client they use, pastes the MCP URL
- * there and allows access on the consent page. A personal MCP Token is the way in for an agent
- * that cannot open a browser to sign in.
+ * Connecting an external agent by URL. The learner picks the client, pastes the MCP URL and
+ * allows access from the sign-in window that client opens. A personal MCP Token for a CLI or
+ * automation sits under Advanced. When an agent is already connected, the same picker adds another.
  */
-const props = defineProps<{
-  /** The MCP URL to paste into the agent. */
-  endpoint: string;
-  /** Set once an app or a token of this Owner has connected. */
-  connected?: { name: string | null };
-  /** What to send to the agent once it is connected. */
-  prompt: string;
-  /** Where the learner goes next. */
-  next: LinkTarget;
-  /** The personal MCP Token, shown once after it is issued. */
-  issued?: { token: string };
-  tokenBusy?: boolean;
-  tokenError?: string;
-}>();
+const props = withDefaults(
+  defineProps<{
+    /** The MCP URL to paste into the client. */
+    endpoint: string;
+    /** Agents that have already connected. Each one stays listed. */
+    agents?: ConnectedAgent[];
+    /** What to send to the agent once it is connected. */
+    prompt: string;
+    /** Where the learner goes next. */
+    next: LinkTarget;
+    /** The personal MCP Token, shown once after it is issued. */
+    issued?: { token: string };
+    tokenBusy?: boolean;
+    tokenError?: string;
+  }>(),
+  { agents: () => [] },
+);
 const emit = defineEmits<{ token: [name: string]; dismiss: [] }>();
 const client = defineModel<AgentClient>("client", { default: "claude" });
+const adding = defineModel<boolean>("adding", { default: false });
 const { t } = useI18n();
+const date = useDisplayDate();
 const copied = ref(false);
 const sample = ref("code");
 const tokenName = ref(t("agent.tokenName"));
 const clients = computed(() => [
-  { value: "claude" as const, label: "Claude", hint: t("agent.claudeHint") },
-  { value: "chatgpt" as const, label: "ChatGPT", hint: t("agent.chatgptHint") },
+  { value: "chatgpt" as const, label: t("agent.chatgpt"), hint: t("agent.chatgptHint") },
+  { value: "claude" as const, label: t("agent.claude"), hint: t("agent.claudeHint") },
+  { value: "grok" as const, label: t("agent.grok"), hint: t("agent.grokHint") },
   { value: "other" as const, label: t("agent.other"), hint: t("agent.otherHint") },
 ]);
 const links = {
   claude: "https://claude.ai/customize/connectors",
   chatgpt: "https://chatgpt.com/plugins",
 };
+const showSetup = computed(() => props.agents.length === 0 || adding.value);
 const config = (headers?: Record<string, string>) =>
   JSON.stringify(
     {
@@ -50,20 +57,43 @@ const tokenConfig = computed(() =>
 </script>
 <template>
   <div class="s-connect">
-    <section v-if="connected" class="s-connect__done" aria-live="polite">
+    <section v-if="agents.length" class="s-connect__done">
       <p class="s-connect__state">
         <UiBadge tone="verdigris" variant="solid" icon="check">{{ t("agent.connected") }}</UiBadge>
-        <bdi v-if="connected.name" class="s-connect__name">{{ connected.name }}</bdi>
       </p>
-      <p class="s-connect__text">{{ t("agent.ask") }}</p>
-      <UiAgentPrompt :text="prompt" tool="get_guide" />
-      <div>
+      <ul class="s-connect__agents" :aria-label="t('oauth.connections')">
+        <li v-for="agent in agents" :key="agent.via + agent.id">
+          <UiAgentIdentity
+            :via="agent.via"
+            :name="agent.clientName"
+            :version="agent.clientVersion"
+            :token-name="agent.via === 'token' ? agent.label : undefined"
+            :last-active-at="agent.lastActiveAt"
+          >
+            <template v-if="agent.via === 'oauth'" #details>
+              <strong><bdi>{{ agent.label ?? t("oauth.unnamed") }}</bdi></strong>
+              <bdi v-if="agent.host" class="s-mono">{{ agent.host }}</bdi>
+              <span v-if="agent.createdAt">{{
+                t("oauth.connectedOn", { date: date(agent.createdAt) })
+              }}</span>
+            </template>
+          </UiAgentIdentity>
+        </li>
+      </ul>
+      <template v-if="!adding">
+        <p class="s-connect__text">{{ t("agent.ask") }}</p>
+        <UiAgentPrompt :text="prompt" tool="get_guide" />
+      </template>
+      <div class="s-cluster">
         <UiButton variant="primary" size="lg" :to="next" icon-right="arrow-right">{{
           t("agent.done")
         }}</UiButton>
+        <UiButton v-if="!adding" size="lg" icon="plug" @click="adding = true">{{
+          t("agent.another")
+        }}</UiButton>
       </div>
     </section>
-    <template v-else>
+    <template v-if="showSetup">
       <UiRadioGroup
         v-model="client"
         :label="t('agent.choose')"
@@ -75,17 +105,7 @@ const tokenConfig = computed(() =>
         <UiStep :title="t('agent.copyUrl')" :done="copied">
           <UiCopyField :label="t('agent.url')" :value="endpoint" @copied="copied = true" />
         </UiStep>
-        <template v-if="client === 'claude'">
-          <UiStep :title="t('agent.claudeAdd')">
-            <div>
-              <UiButton size="sm" :href="links.claude" icon-right="external">{{
-                t("agent.openClaude")
-              }}</UiButton>
-            </div>
-          </UiStep>
-          <UiStep :title="t('agent.claudeAllow')" />
-        </template>
-        <template v-else-if="client === 'chatgpt'">
+        <template v-if="client === 'chatgpt'">
           <UiStep :title="t('agent.chatgptAdd')">
             <div>
               <UiButton size="sm" :href="links.chatgpt" icon-right="external">{{
@@ -95,13 +115,27 @@ const tokenConfig = computed(() =>
           </UiStep>
           <UiStep :title="t('agent.chatgptAllow')" />
         </template>
-        <template v-else>
+        <template v-else-if="client === 'claude'">
+          <UiStep :title="t('agent.claudeAdd')">
+            <div>
+              <UiButton size="sm" :href="links.claude" icon-right="external">{{
+                t("agent.openClaude")
+              }}</UiButton>
+            </div>
+          </UiStep>
+          <UiStep :title="t('agent.claudeAllow')" />
+        </template>
+        <template v-else-if="client === 'grok'">
+          <UiStep :title="t('agent.grokAdd')" />
+          <UiStep :title="t('agent.grokAllow')" />
+        </template>
+        <template v-else-if="client === 'other'">
           <UiStep :title="t('agent.otherAdd')">
             <UiTabs
               v-model="sample"
               :label="t('agent.config')"
               :tabs="[
-                { id: 'code', label: 'Claude Code' },
+                { id: 'code', label: t('agent.claudeCode') },
                 { id: 'json', label: t('agent.json') },
               ]"
             >
@@ -117,7 +151,7 @@ const tokenConfig = computed(() =>
         </template>
       </UiSteps>
       <UiNotice v-if="client === 'chatgpt'" :title="t('agent.chatgptNote')" />
-      <UiCollapsible v-if="client === 'other'" :title="t('agent.tokenTitle')" icon="key">
+      <UiCollapsible :title="t('agent.advanced')">
         <div class="s-connect__token">
           <p class="s-connect__text">{{ t("agent.tokenText") }}</p>
           <UiNotice v-if="issued" tone="warning" :title="t('token.once')">
@@ -161,15 +195,18 @@ const tokenConfig = computed(() =>
 .s-connect__token {
   gap: var(--s-4);
 }
+.s-connect__agents {
+  display: grid;
+  gap: var(--s-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
 .s-connect__state {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
-}
-.s-connect__name {
-  font-weight: 600;
-  overflow-wrap: anywhere;
 }
 .s-connect__text {
   color: var(--s-ink-2);

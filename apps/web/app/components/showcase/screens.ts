@@ -96,12 +96,14 @@ export const screens: ScreenInfo[] = [
     title: "Connect an agent",
     group: "Getting started",
     route: "/onboarding/connect",
-    note: "The MCP URL, the steps for Claude, ChatGPT or another agent, and a personal token as the fallback.",
+    note: "The client picker, the steps for ChatGPT, Claude, Grok Bot or another agent, and a connected list that can add another.",
     states: [
-      { id: "claude", label: "Claude" },
       { id: "chatgpt", label: "ChatGPT" },
-      { id: "other", label: "Another agent" },
+      { id: "claude", label: "Claude" },
+      { id: "grok", label: "Grok Bot" },
+      { id: "other", label: "Other agent" },
       { id: "connected", label: "Connected" },
+      { id: "another", label: "Connect another" },
     ],
   },
   {

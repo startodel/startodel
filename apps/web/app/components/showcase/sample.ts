@@ -809,6 +809,17 @@ export const sampleConnections = [
     lastActiveAt: "2026-11-28T10:00:00Z",
   },
 ];
+export const sampleConnectAgents = [
+  {
+    id: "grok",
+    via: "oauth" as const,
+    clientName: "Grok Bot",
+    clientVersion: "1.4.2",
+    lastActiveAt: "2026-11-28T10:00:00.000Z",
+    label: "Grok Bot",
+    createdAt: "2026-11-20",
+  },
+];
 
 const publicPitch =
   "From the call stack to production profiling: how Node.js schedules work, manages memory and where latency comes from.";

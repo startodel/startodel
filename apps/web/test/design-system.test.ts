@@ -467,11 +467,20 @@ test("onboarding and its specimens share the questionnaire and the connect step"
     }
   }
   expect(sourceOf("layouts/focus.vue")).not.toContain("<style");
-  // Every client gets the same URL, and a token only backs up an agent that cannot sign in.
+  // Every client gets the same URL. A personal token is the Advanced path, not a client tile.
   const connect = sourceOf("components/ui/ConnectAgent.vue");
-  for (const client of ["claude", "chatgpt", "other"]) expect(connect).toContain(`"${client}"`);
+  for (const client of ["chatgpt", "claude", "grok", "other"])
+    expect(connect).toContain(`"${client}"`);
+  expect(connect).toContain('t("agent.another")');
+  expect(connect).toContain("t('agent.advanced')");
+  expect(connect).toContain("<UiAgentIdentity");
+  expect(sourceOf("pages/onboarding/connect.vue")).toContain('v-model:adding="adding"');
   expect(connect.match(/<UiCopyField\b[^>]*:value="endpoint"/g)).toHaveLength(1);
-  expect(connect).toMatch(/<UiCollapsible v-if="client === 'other'"[\s\S]*token\.create/);
+  expect(connect).toMatch(/<UiCollapsible :title="t\('agent\.advanced'\)"[\s\S]*token\.create/);
+  expect(connect).not.toMatch(/UiCollapsible[^>]*client === 'other'/);
+  const tokens = sourceOf("components/ui/McpTokens.vue");
+  expect(tokens).toContain("actionableTokens");
+  expect(tokens).toContain("t('token.showRevoked'");
 });
 
 test("consent and connected apps use the same controls in the product and the showcase", () => {

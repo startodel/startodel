@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { McpTokenRow } from "../../ui-types/mcp";
+import { actionableTokens } from "../../utils/mcp-tokens";
 /**
  * The Owner's MCP Tokens: create one, read its secret once, see when each was used, revoke it.
+ * Revoked tokens stay stored and stay out of the list until the Owner asks to see them.
  * The secret lives only in `issued`. Clear it on `dismiss`.
  */
-defineProps<{
+const props = defineProps<{
   tokens?: McpTokenRow[] | null;
   loading?: boolean;
   loadFailed?: boolean;
@@ -20,7 +22,10 @@ const emit = defineEmits<{ create: []; revoke: [id: string]; retry: []; dismiss:
 const name = defineModel<string>("name", { default: "" });
 /** The token awaiting confirmation in the revoke dialog. */
 const revoking = defineModel<Pick<McpTokenRow, "id" | "name">>("revoking");
+const { t, n } = useI18n();
 const displayDate = useDisplayDate();
+const active = computed(() => actionableTokens(props.tokens ?? []));
+const revoked = computed(() => (props.tokens ?? []).filter((row) => row.revokedAt));
 function confirmRevoke() {
   if (!revoking.value) return;
   const id = revoking.value.id;
@@ -53,21 +58,20 @@ function confirmRevoke() {
       >
     </UiNotice>
     <UiSkeletonList v-else-if="loading" variant="table" />
-    <ul v-else-if="tokens?.length" class="s-tokens__list" :aria-label="$t('token.title')">
-      <li v-for="row in tokens" :key="row.id">
+    <ul v-else-if="active.length" class="s-tokens__list" :aria-label="$t('token.title')">
+      <li v-for="row in active" :key="row.id">
         <UiAgentIdentity
           via="token"
           :name="row.clientName"
           :version="row.clientVersion"
           :token-name="row.name"
           :last-active-at="row.lastUsedAt"
-          :revoked="!!row.revokedAt"
         >
           <template #details>
             <code class="s-mono">{{ row.prefix }}…</code>
             <span>{{ $t("settings.tokenCreated", { date: displayDate(row.createdAt) }) }}</span>
           </template>
-          <template v-if="!row.revokedAt" #action>
+          <template #action>
             <UiButton variant="danger" size="sm" :disabled="busy" @click="revoking = row">{{
               $t("token.revoke")
             }}</UiButton>
@@ -75,7 +79,29 @@ function confirmRevoke() {
         </UiAgentIdentity>
       </li>
     </ul>
-    <UiEmptyState v-else :title="$t('token.none')" icon="key" compact />
+    <UiEmptyState v-else-if="!revoked.length" :title="$t('token.none')" icon="key" compact />
+    <UiCollapsible
+      v-if="!loading && !loadFailed && revoked.length"
+      :title="t('token.showRevoked', { n: n(revoked.length) })"
+    >
+      <ul class="s-tokens__list" :aria-label="t('token.revoked')">
+        <li v-for="row in revoked" :key="row.id">
+          <UiAgentIdentity
+            via="token"
+            :name="row.clientName"
+            :version="row.clientVersion"
+            :token-name="row.name"
+            :last-active-at="row.lastUsedAt"
+            revoked
+          >
+            <template #details>
+              <code class="s-mono">{{ row.prefix }}…</code>
+              <span>{{ $t("settings.tokenCreated", { date: displayDate(row.createdAt) }) }}</span>
+            </template>
+          </UiAgentIdentity>
+        </li>
+      </ul>
+    </UiCollapsible>
     <UiCopyField v-if="endpoint" :label="$t('token.endpoint')" :value="endpoint" />
     <UiModal
       :open="!!revoking"
