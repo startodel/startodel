@@ -811,7 +811,7 @@ export const sampleConnections = [
   {
     id: "grok",
     name: "Cursor",
-    host: "grok.com",
+    host: "www.cursor.com",
     createdAt: "2026-11-22",
     clientName: "Study Bridge",
     clientVersion: "1.9",

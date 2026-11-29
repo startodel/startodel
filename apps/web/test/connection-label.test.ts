@@ -33,15 +33,30 @@ test("a known redirect host names the product and keeps a different self-reporte
   );
 });
 
-test("an exact product name is not repeated, and an uncertain host keeps the raw name", () => {
+test("cursor.com and www.cursor.com with the declared name Cursor are Grok Bot / Cursor", () => {
+  const label = t("oauth.knownAs", {
+    product: t("oauth.product.grok"),
+    name: t("oauth.product.cursor"),
+  });
+  for (const host of ["cursor.com", "www.cursor.com", "WWW.CURSOR.COM"]) {
+    expect(formatConnectionLabel(connectionLabel("Cursor", host), t), host).toBe(label);
+    expect(connectionLabel("Cursor", host).product, host).toBe("cursor");
+  }
+  expect(formatConnectionLabel(connectionLabel("cursor", "www.cursor.com"), t)).toBe(label);
+});
+
+test("www hosts of the other products match exactly, and uncertain hosts keep the raw name", () => {
   expect(formatConnectionLabel(connectionLabel("ChatGPT", "chatgpt.com"), t)).toBe(
     en.oauth.product.chatgpt,
   );
-  expect(formatConnectionLabel(connectionLabel("cursor", "cursor.com"), t)).toBe(
-    en.oauth.product.cursor,
+  expect(formatConnectionLabel(connectionLabel("ChatGPT", "www.chatgpt.com"), t)).toBe(
+    en.oauth.product.chatgpt,
   );
-  expect(formatConnectionLabel(connectionLabel("  Claude  ", "claude.ai"), t)).toBe(
+  expect(formatConnectionLabel(connectionLabel("  Claude  ", "www.claude.ai"), t)).toBe(
     en.oauth.product.claude,
+  );
+  expect(formatConnectionLabel(connectionLabel("Cursor", "www.grok.com"), t)).toBe(
+    t("oauth.knownAs", { product: t("oauth.product.grok"), name: "Cursor" }),
   );
   expect(formatConnectionLabel(connectionLabel(null, "grok.com"), t)).toBe(en.oauth.product.grok);
   expect(formatConnectionLabel(connectionLabel("   ", "cursor.com"), t)).toBe(
@@ -52,8 +67,12 @@ test("an exact product name is not repeated, and an uncertain host keeps the raw
     "preview.grok.com",
     "grok.com.evil.test",
     "notgrok.com",
-    "www.cursor.com",
+    "oauth.cursor.com",
+    "api.cursor.com",
+    "www.cursor.com.evil.test",
+    "www.www.cursor.com",
     "cursor.com:8443",
+    "www.cursor.com:443",
     "cursor.sh",
     "agent.example.org",
     "localhost",

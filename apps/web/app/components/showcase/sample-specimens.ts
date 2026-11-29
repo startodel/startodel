@@ -113,7 +113,7 @@ export const sampleConnectedApps = [
   {
     id: "c3",
     name: "Cursor",
-    host: "grok.com",
+    host: "www.cursor.com",
     createdAt: "2026-11-22",
     clientName: "Study Desk",
     clientVersion: "1.9",

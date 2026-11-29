@@ -12,7 +12,7 @@ export async function checkOAuth({
   cascade,
   db,
 }) {
-  const redirect = "https://grok.com/oauth/callback";
+  const redirect = "https://www.cursor.com/oauth/callback";
   const response = await request.post(origin + "/oauth/register", {
     data: { client_name: "Cursor", redirect_uris: [redirect], token_endpoint_auth_method: "none" },
   });
@@ -134,7 +134,7 @@ export async function checkOAuth({
       await visit((locale === "ru" ? "/ru" : "") + "/settings");
       const group = page.locator("#connected-apps");
       await group.getByText("Grok Bot / Cursor", { exact: true }).waitFor();
-      await group.getByText("grok.com", { exact: true }).waitFor();
+      await group.getByText("www.cursor.com", { exact: true }).waitFor();
       await group.getByText("Study Bridge", { exact: true }).waitFor();
       await group.getByText("4.1", { exact: true }).waitFor();
       const tokens = page.locator(".s-tokens__list");

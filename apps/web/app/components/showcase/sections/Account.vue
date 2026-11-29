@@ -214,7 +214,7 @@ function disconnect(id?: string) {
       </div>
       <div class="state">
         <p class="s-label">Known redirect</p>
-        <UiConsentPanel name="Cursor" host="grok.com" />
+        <UiConsentPanel name="Cursor" host="www.cursor.com" />
       </div>
       <div class="state">
         <p class="s-label">Unknown redirect</p>
