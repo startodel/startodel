@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { CollapsibleContent, CollapsibleRoot, CollapsibleTrigger } from "reka-ui";
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 /** Content the learner opens on request, such as a hint or a solution. */
 defineProps<{ title: string; icon?: IconName; disabled?: boolean; keepMounted?: boolean }>();
 const open = defineModel<boolean>("open", { default: false });

@@ -1,5 +1,5 @@
 import type { ProgressData, ProgressTopic } from "../../utils/progress-data";
-import type { GrillReviewTopic, VerdictState } from "../ui/grill";
+import type { GrillReviewTopic, VerdictState } from "../../ui-types/grill";
 import {
   sampleLesson,
   sampleQuestions,

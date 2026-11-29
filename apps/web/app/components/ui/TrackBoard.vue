@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { boardModel, type BoardEdge, type BoardTopic } from "./board";
+import { boardModel, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 /**
  * The Track Graph as a circuit board. Topics are parts and TopicEdges are traces. A trace
  * carries signal once its source Topic is complete. The learner can pan, zoom and select a

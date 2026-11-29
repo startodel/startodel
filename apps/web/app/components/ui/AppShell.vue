@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavItem, NavTrack, NavUser } from "./nav";
+import type { LinkTarget, NavItem, NavTrack, NavUser } from "../../ui-types/nav";
 withDefaults(
   defineProps<{
     items: NavItem[];

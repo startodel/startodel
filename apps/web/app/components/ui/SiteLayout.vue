@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "./nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * The frame of public pages: the site header, the page and the footer. It declares the container
  * that public pages query, and sets the page width for the header, the content and the footer.

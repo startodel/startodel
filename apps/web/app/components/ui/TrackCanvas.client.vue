@@ -2,7 +2,7 @@
 import { Handle, Panel, Position, VueFlow, type VueFlowStore } from "@vue-flow/core";
 import { MiniMap } from "@vue-flow/minimap";
 import "@vue-flow/core/dist/style.css";
-import type { BoardModel } from "./board";
+import type { BoardModel } from "../../ui-types/board";
 /**
  * The interactive surface of UiTrackBoard: pan, zoom, select and a minimap. It draws the parts
  * and traces that boardModel() laid out, so it matches the static UiTrackMap exactly.

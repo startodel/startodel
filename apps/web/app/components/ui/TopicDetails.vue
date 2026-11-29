@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../../shared/locale";
-import type { BoardTopic, TopicState } from "./board";
-import type { LinkTarget } from "./nav";
+import type { BoardTopic, TopicState } from "../../ui-types/board";
+import type { LinkTarget } from "../../ui-types/nav";
 const props = defineProps<{
   details: {
     topic: { title: string; slug: string; summary?: string | null };

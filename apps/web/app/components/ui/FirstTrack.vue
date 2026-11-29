@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 
 defineProps<{
   connected: boolean;

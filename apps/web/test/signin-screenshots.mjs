@@ -3,9 +3,21 @@ import assert from "node:assert/strict";
 import { writeFile } from "node:fs/promises";
 import { checkCascade } from "./cascade.mjs";
 
-export async function checkSignIn({ page, visit, context, directory, cascade, mail, db, signIn }) {
+export async function checkSignIn({
+  page,
+  visit,
+  context,
+  directory,
+  cascade,
+  deterministic,
+  mail,
+  db,
+  signIn,
+}) {
   const origin = new URL(page.url()).origin;
-  const address = "learner+" + randomBytes(4).toString("hex") + "@example.test";
+  const address = deterministic
+    ? "signin-screenshot@example.test"
+    : "learner+" + randomBytes(4).toString("hex") + "@example.test";
   const shot = async (name) => {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
@@ -63,10 +75,17 @@ export async function checkSignIn({ page, visit, context, directory, cascade, ma
         const message = mail.get(address);
         assert.ok(message, "the built server rendered a captured message");
         mail.delete(address);
-        await writeFile(directory + "/email-" + locale + ".html", message.html);
+        const digits = message.subject.match(/\b\d{6}\b/)[0];
+        const link = new URL(message.text.match(/https?:\/\/\S+/)[0]);
+        const html = deterministic
+          ? message.html
+              .replaceAll(link.href, link.origin + link.pathname)
+              .replaceAll(digits, "123456")
+          : message.html;
+        await writeFile(directory + "/email-" + locale + ".html", html);
         const preview = await context.newPage();
         try {
-          await preview.setContent(message.html);
+          await preview.setContent(html);
           for (const width of locale === "ru" ? [390, 600] : [600]) {
             const height = await preview
               .locator("body > table")
@@ -81,9 +100,8 @@ export async function checkSignIn({ page, visit, context, directory, cascade, ma
           await preview.close();
         }
         if (locale === "ru") {
-          await page.goto(message.text.match(/http:\/\/\S+/)[0]);
+          await page.goto(origin + link.pathname + link.search + link.hash);
         } else {
-          const digits = message.subject.match(/\d{6}$/)[0];
           // The sixth digit submits the code. A wrong one clears the cells for the next try.
           await code.fill(digits === "000000" ? "000001" : "000000");
           await page.getByRole("alert").getByText("Incorrect code. Attempts left: 4.").waitFor();

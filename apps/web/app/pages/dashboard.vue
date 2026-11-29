@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
-import type { DashboardNext } from "../components/ui/dashboard";
+import type { DashboardNext } from "../ui-types/dashboard";
 definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
 const countArgs = useCountArgs();

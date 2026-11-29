@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { McpTokenRow } from "./mcp";
+import type { McpTokenRow } from "../../ui-types/mcp";
 /**
  * The Owner's MCP Tokens: create one, read its secret once, see when each was used, revoke it.
  * The secret lives only in `issued`. Clear it on `dismiss`.

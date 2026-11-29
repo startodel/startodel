@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { appNavigation } from "../app/components/ui/nav";
+import { appNavigation } from "../app/ui-types/nav";
 
 const items = [
   { id: "dashboard", to: "/dashboard", label: "Dashboard" },

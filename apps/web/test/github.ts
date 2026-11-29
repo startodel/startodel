@@ -5,8 +5,8 @@ import type { AddressInfo } from "node:net";
 
 // Only the provider's token and identity endpoints are replaced. The app handles
 // OAuth state and issues its own sealed Session cookie through /auth/github.
-export async function localGitHub() {
-  const id = -randomInt(1, 2 ** 44) * 16;
+export async function localGitHub(stableIds = false) {
+  const id = stableIds ? -(2 ** 52) : -randomInt(1, 2 ** 44) * 32;
   const users = [
     { id, login: "alice", name: "Alice", avatar_url: "https://example.org/alice.png" },
     { id: id - 1, login: "bob", name: "Bob", avatar_url: null },
@@ -33,7 +33,8 @@ export async function localGitHub() {
       avatar_url: null,
     })),
   ];
-  const email = (login: string) => login + "." + Math.abs(id) + "@example.test";
+  const email = (login: string) =>
+    login + "." + (stableIds ? "screenshot" : Math.abs(id)) + "@example.test";
   const server = createServer(async (req, res) => {
     res.setHeader("Content-Type", "application/json");
     if (req.url === "/token" && req.method === "POST") {

@@ -1,11 +1,11 @@
 import type { IndexTag } from "../../composables/useIndexTag";
-import type { BoardEdge, BoardTopic } from "../ui/board";
-import type { NavItem, NavTrack, NavUser } from "../ui/nav";
-import type { VerdictState } from "../ui/grill";
-import type { McpTokenRow } from "../ui/mcp";
-import type { TrackRow } from "../ui/dashboard";
-import type { ReviewQueue } from "../ui/review";
-import type { TopicDetails } from "../ui/topic";
+import type { BoardEdge, BoardTopic } from "../../ui-types/board";
+import type { NavItem, NavTrack, NavUser } from "../../ui-types/nav";
+import type { VerdictState } from "../../ui-types/grill";
+import type { McpTokenRow } from "../../ui-types/mcp";
+import type { TrackRow } from "../../ui-types/dashboard";
+import type { ReviewQueue } from "../../ui-types/review";
+import type { TopicDetails } from "../../ui-types/topic";
 import type { ProgressData } from "../../utils/progress-data";
 
 /** Sample data for the showcase. Nothing here is read from or written to the database. */

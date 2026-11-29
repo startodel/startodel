@@ -1,5 +1,5 @@
-import type { TopicState } from "../components/ui/board";
-import type { VerdictState } from "../components/ui/grill";
+import type { TopicState } from "../ui-types/board";
+import type { VerdictState } from "../ui-types/grill";
 
 /** The words for the states the design system draws: a Verdict pad and a Topic on the board. */
 export function useStateWords() {

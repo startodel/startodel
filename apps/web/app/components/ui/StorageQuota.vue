@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { fileUnit, useFileSize } from "./files";
+import { fileUnit, useFileSize } from "../../ui-types/files";
 /** The storage meter of an Owner. Without a total the instance sets no limit and only the use is shown. */
 const props = withDefaults(
   defineProps<{

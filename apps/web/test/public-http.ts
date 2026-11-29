@@ -1,3 +1,5 @@
+import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { LEGAL_TERMS_VERSION } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
@@ -39,7 +41,7 @@ function expectSocialHead(
   expect(meta("property", "og:type")).toBe(type);
   expect(meta("property", "og:locale")).toBe(contentLocale ?? (lang === "en" ? "en_US" : "ru_RU"));
   expect(meta("property", "og:description")).toBe(description);
-  expect(meta("property", "og:site_name")).toBe(lang === "ru" ? "Стартодел" : "Startodel");
+  expect(meta("property", "og:site_name")).toBe((lang === "ru" ? ru : en).brand);
   expect(meta("property", "og:image")).toBe(image);
   expect(meta("property", "og:image:width")).toBe("1200");
   expect(meta("property", "og:image:height")).toBe("630");
@@ -91,7 +93,8 @@ export function publicHttpTests(
     async (accept) => {
       const session = await signIn("alice");
       for (const prefix of ["", "/ru"]) {
-        const title = prefix ? "Страница не найдена · Стартодел" : "Page not found · Startodel";
+        const messages = prefix ? ru : en;
+        const title = messages.common.notFound + " · " + messages.brand;
         const alias = await requestPage(prefix + "/@hmbanan666", "", accept);
         expect(alias.status).toBe(301);
         expect(alias.headers.get("location")).toBe(prefix + "/u/hmbanan666");
@@ -399,9 +402,8 @@ export function publicHttpTests(
       expectPublicHtml(res);
       const html = await res.text();
       expect(html).toMatch(new RegExp('<html[^>]* lang="' + lang + '"'));
-      expect(html.match(/<title>([^<]*)<\/title>/)?.[1]).toMatch(
-        lang === "ru" ? / · Стартодел$/ : / · Startodel$/,
-      );
+      const messages = lang === "ru" ? ru : en;
+      expect(html).toContain(`<title>${messages.login.title} · ${messages.brand}</title>`);
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
     }
@@ -650,6 +652,7 @@ export function publicHttpTests(
           expect(html).toMatch(
             new RegExp('<html[^>]* lang="' + (profile ? (prefix ? "ru" : "en") : "pt-br") + '"'),
           );
+          const messages = prefix ? ru : en;
           if (suffix === path) {
             expect(main).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
             expect(main).toContain("s-part is-outline");
@@ -657,11 +660,9 @@ export function publicHttpTests(
             for (const item of [lesson, sourceLesson])
               expect(main).toContain('href="' + prefix + "/u" + path + "/lessons/" + item.id + '"');
             expect(html).toContain(
-              "<title>Public curriculum · " +
-                (prefix ? "Публичный трек · Стартодел" : "Public Track · Startodel") +
-                "</title>",
+              `<title>${messages.public.trackTitle.replace("{title}", track.title)} · ${messages.brand}</title>`,
             );
-            expect(html).toContain(prefix ? "Карта тем" : "Topic map");
+            expect(html).toContain(messages.track.graph);
           }
           if (suffix.includes("/lessons/")) {
             expect(main).toContain('class="s-block"');
@@ -671,12 +672,8 @@ export function publicHttpTests(
             expect(main).not.toMatch(
               /s-quiz__feedback|s-exercise__solution|type="radio"|type="submit"/,
             );
-            expect(html).toContain(
-              prefix
-                ? "Создайте форк трека, чтобы выполнить задания"
-                : "Fork this track to practice",
-            );
-            expect(html).not.toContain(prefix ? "Показать решение" : "Show solution");
+            expect(html).toContain(messages.lesson.forkPractice);
+            expect(html).not.toContain(messages.lesson.solution);
           }
         }
     }
@@ -733,8 +730,10 @@ export function publicHttpTests(
       expect(await inaccessible.text()).toBe(body);
       if (prefix !== "/api/public") {
         const english = prefix === "/u";
-        const title = english ? "Page not found" : "Страница не найдена";
-        const brand = english ? "Startodel" : "Стартодел";
+        const {
+          common: { notFound: title },
+          brand,
+        } = english ? en : ru;
         expect(body).toContain(`<h1>${title}</h1>`);
         expect(body).toContain(`<title>${title} · ${brand}</title>`);
         expect(body).toContain('<meta name="robots" content="noindex"');
@@ -917,9 +916,7 @@ export function publicHttpTests(
         for (const [, heading] of body.matchAll(/^## (.+)$/gm)) {
           expect(html).toContain(heading + "</h2>");
         }
-        expect(html).toContain(
-          `<title>${title} · ${lang === "ru" ? "Стартодел" : "Startodel"}</title>`,
-        );
+        expect(html).toContain(`<title>${title} · ${(lang === "ru" ? ru : en).brand}</title>`);
         expect(html).toContain('name="description"');
         expect(html).toContain('lang="' + lang + '"');
         for (const legal of ["terms", "rules"])

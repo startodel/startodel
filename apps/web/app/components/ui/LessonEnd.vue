@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /** The end of the Owner's Lesson: mark it read, then go to the Lesson before or after it. */
 defineProps<{
   read?: boolean;

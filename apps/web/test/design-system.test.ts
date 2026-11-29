@@ -1,4 +1,4 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
 import { expect, test } from "vite-plus/test";
 import { designShowcaseEnabled, isDesignShowcasePath } from "../app/utils/design-showcase";
@@ -128,6 +128,14 @@ test("only showcase paths skip the Session check", () => {
 
 const appDir = new URL("../app/", import.meta.url);
 
+test("UI helper modules live outside the component directory", () => {
+  const files = readdirSync(new URL("components/ui/", appDir), {
+    recursive: true,
+    encoding: "utf8",
+  });
+  expect(files.filter((file) => file.endsWith(".ts"))).toEqual([]);
+});
+
 function vueFiles(dir: string) {
   return readdirSync(new URL(dir, appDir), { recursive: true, encoding: "utf8" })
     .filter((name) => name.endsWith(".vue"))
@@ -188,14 +196,17 @@ test("every UI component has its own specimen, a mock screen or a host that show
   const components = new Map(
     vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),
   );
-  // The specimen pages and the sections of the planned page. Mock screens do not count.
+  // Only sections mounted by the specimen pages count here.
+  const page = sourceOf("pages/design/components.vue");
+  const sections = [...page.matchAll(/<ShowcaseSections(\w+)\b/g)].map(
+    ([, name]) => `components/showcase/sections/${name}.vue`,
+  );
   const pages = [
     ...readdirSync(new URL("pages/design/", appDir), { encoding: "utf8" })
       .filter((name) => name.endsWith(".vue"))
       .map((name) => "pages/design/" + name),
-    ...(existsSync(new URL("components/showcase/planned/", appDir))
-      ? vueFiles("components/showcase/planned/")
-      : []),
+    ...vueFiles("components/showcase/planned/"),
+    ...sections,
   ];
   const direct = new Set(
     pages.flatMap((page) =>
@@ -264,9 +275,10 @@ test("every UI component has its own specimen, a mock screen or a host that show
 
   // The components page links each screen-sized component to its screen.
   const listed = [
-    ...sourceOf("pages/design/components.vue").matchAll(
-      /screen:\s*"([\w-]+)",\s*component:\s*"(Ui\w+)"/g,
-    ),
+    ...sections
+      .map(sourceOf)
+      .join("\n")
+      .matchAll(/screen:\s*"([\w-]+)",\s*component:\s*"(Ui\w+)"/g),
   ].map(([, id, name]) => [name!, id!]);
   expect(Object.fromEntries(listed)).toEqual(screens);
 });

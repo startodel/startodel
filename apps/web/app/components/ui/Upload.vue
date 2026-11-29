@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFileSize } from "./files";
+import { useFileSize } from "../../ui-types/files";
 /** A drop zone for files. It hands the chosen files to the caller and uploads nothing itself. */
 const props = defineProps<{
   /** Passed to the file dialog, such as "video/mp4,.pdf". A drop is not filtered by it. */

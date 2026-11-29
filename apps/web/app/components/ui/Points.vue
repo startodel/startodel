@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PointsBreakdown } from "./ranking";
+import type { PointsBreakdown } from "../../ui-types/ranking";
 /**
  * A learner's points: the total, what this week added, and what earned them. `compact` is one
  * inline readout for a header or a table cell.

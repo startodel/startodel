@@ -164,8 +164,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   test("guests see the Landing and logout expires the sealed Session", async () => {
     expect((await request("/")).status).toBe(200);
     for (const [path, label] of [
-      ["/ru", "Войти"],
-      ["/", "Sign in"],
+      ["/ru", ru.nav.signIn],
+      ["/", en.nav.signIn],
     ] as const) {
       const html = await (await request(path)).text();
       expect(html).toContain(label);
@@ -187,9 +187,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(legacy.status).toBe(302);
       expect(legacy.headers.get("location")).toBe((prefix || "/") + "?error=oauth");
       const landing = await (await request((prefix || "/") + "?error=oauth")).text();
-      expect(landing).toContain(
-        prefix ? "Попробуйте войти ещё раз" : "Please try signing in again",
-      );
+      expect(landing).toContain((prefix ? ru : en).login.error);
       for (const path of [
         "/dashboard",
         "/settings",
@@ -225,8 +223,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect((await request("/onboarding", cookie)).status).toBe(200);
     const html = await (await request("/ru/onboarding", cookie)).text();
     expect(html).toContain("Alice");
-    expect(html).toContain("Расскажите о себе");
-    expect(html).toContain("Чего хотите достичь?");
+    expect(html).toContain(ru.onboarding.about);
+    expect(html).toContain(ru.onboarding.goal);
     const { user } = await (await request("/api/_auth/session", cookie)).json();
     expect(user).toEqual({
       id: expect.any(String),
@@ -543,7 +541,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     for (const [prefix, messages] of locales) {
       const html = await page(prefix);
       expect(html).toContain(`href="${prefix}/onboarding/connect"`);
-      expect(html).toContain(prefix ? "Подключить агента" : "Connect agent");
+      expect(html).toContain(messages.dashboard.connect);
       expect(html).toContain(messages.dashboard.start);
       expect(html).not.toMatch(/class="s-prompt"|class="s-empty|is-collapsed|s-rail--collapsed/);
     }

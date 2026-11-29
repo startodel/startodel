@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /** The landing page: the offer, an example Track board, the four steps, the Mastery scale and the
  * closing call to sign in. Every word comes from the `login` catalog namespace.
  */

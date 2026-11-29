@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { AccessRequestState } from "./access";
-import type { IconName } from "./icons";
-import type { LinkTarget } from "./nav";
+import type { AccessRequestState } from "../../ui-types/access";
+import type { IconName } from "../../ui-types/icons";
+import type { LinkTarget } from "../../ui-types/nav";
 /**
  * The visitor's panel on a gated Track: where their request for access stands and the one thing
  * to do next. Startodel takes no payments, and the panel says so.

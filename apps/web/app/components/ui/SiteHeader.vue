@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "./nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * The header of public pages: the landing page, Public Tracks, Public Profiles and legal pages.
  * A signed-in learner sees a way back to their dashboard instead of the sign-in action.

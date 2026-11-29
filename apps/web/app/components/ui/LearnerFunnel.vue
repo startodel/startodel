@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { FunnelStep } from "./analytics";
-import { usePercent } from "./analytics";
+import type { FunnelStep } from "../../ui-types/analytics";
+import { usePercent } from "../../ui-types/analytics";
 /**
  * How far learners get, step by step. Each bar is drawn against the first step, with the share
  * lost since the step before. The largest loss is marked with a shape and words.

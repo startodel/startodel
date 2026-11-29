@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 /** The look of one toast, for documentation. To show a toast, call useToast().push(). */
 const props = withDefaults(
   defineProps<{

@@ -1,0 +1,37 @@
+<template>
+  <ShowcaseSection id="actions" title="Actions" :index="1">
+    <template #lead
+      >One primary action per view. It is the only filled copper on the screen.</template
+    >
+    <ShowcaseSpecimen id="specimen-button-variants" label="Button · variants">
+      <UiButton variant="primary">Start grill</UiButton>
+      <UiButton>Open track</UiButton>
+      <UiButton variant="ghost">Skip</UiButton>
+      <UiButton variant="danger">Revoke token</UiButton>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-button-sizes" label="Button · sizes and icons">
+      <UiButton size="sm" icon="plus">Small</UiButton>
+      <UiButton icon="copy">Medium</UiButton>
+      <UiButton size="lg" variant="primary" icon-right="arrow-right">Continue lesson</UiButton>
+      <UiButton icon="copy" label="Copy" />
+      <UiButton variant="ghost" icon="more" label="More" />
+      <UiButton size="sm" variant="ghost" icon="x" label="Close" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-button-states" label="Button · states">
+      <UiButton variant="primary" loading>Saving</UiButton>
+      <UiButton loading>Checking</UiButton>
+      <UiButton variant="primary" disabled>Submit answer</UiButton>
+      <UiButton disabled>Reveal solution</UiButton>
+      <UiButton href="https://github.com/startodel/startodel" icon="github" icon-right="external"
+        >Link button</UiButton
+      >
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-button-block" label="Button · block" layout="stack">
+      <UiButton variant="primary" size="lg" icon="github" block>Sign in with GitHub</UiButton>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-kbd" label="Kbd" note="Keys that act on the current view">
+      <span class="s-muted">Choose an option</span><UiKbd>1</UiKbd><UiKbd>2</UiKbd><UiKbd>3</UiKbd>
+      <span class="s-muted">Submit</span><UiKbd>Ctrl</UiKbd><UiKbd>Enter</UiKbd>
+    </ShowcaseSpecimen>
+  </ShowcaseSection>
+</template>

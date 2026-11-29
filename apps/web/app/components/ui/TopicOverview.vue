@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
-import type { TopicDetails } from "./topic";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { TopicDetails } from "../../ui-types/topic";
 /** A Topic on its own page, outside a Track board. */
 defineProps<{
   /** The Topic. Absent while it loads. */

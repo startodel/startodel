@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavTrack } from "../ui/nav";
+import type { LinkTarget, NavTrack } from "../../ui-types/nav";
 import { useSampleNav, sampleNavTracks, sampleUser, screenPath } from "./sample";
 /** The signed-in shell with sample navigation, shared by the mock screens. */
 defineProps<{

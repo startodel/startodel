@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import type { CohortLearner, CohortSummary } from "./analytics";
-import { useNarrow } from "./narrow";
+import type { CohortLearner, CohortSummary } from "../../ui-types/analytics";
+import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
 /**
  * The learners of a Track for its author. A gated Track lists them, because each one asked for

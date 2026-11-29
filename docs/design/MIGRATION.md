@@ -37,7 +37,7 @@ Follow the same form in new code. A parent that styles the root element of a chi
 node apps/web/test/cascade.mjs http://localhost:3000 /design/components /settings
 ```
 
-It needs Playwright and Chrome, which are not dependencies of the repository. Set `PLAYWRIGHT_MODULE` and `CHROME` to their paths. To exercise the product routes with seeded Track, Lesson, Grill and Review data, run `node apps/web/test/screenshots.mjs --cascade` with `DATABASE_URL_TEST` set to the local `startodel_test` database. It starts the development server, signs in through the local OAuth fixture and checks both 390px and 1440px, including the guest Landing after clearing the Session.
+For the browser and test database setup, see [Browser screenshots](../../CONTRIBUTING.md#browser-screenshots). Run `pnpm shots --cascade` to exercise the product routes with seeded Track, Lesson, Grill and Review data. It starts a separate development server, signs in through the local OAuth fixture and checks both 390px and 1440px, including the guest Landing after clearing the Session.
 
 ## Step 0. Layouts
 
@@ -51,26 +51,129 @@ The three layouts each render `UiRoot` once. It hosts the theme, toasts and over
 
 Each product page selects its layout with `definePageMeta({ layout: "app" })`. `UiAppShell` sets `--s-sticky-top`, which sticky elements inside a page use as their offset.
 
-## Step 1 to 11. Pages
+## Migrated routes
 
-The order goes from pages with the least data and risk to the ones with the most. Each row names the mock screen, the shared components that the page and the mock screen both render, and the components replaced during the migration.
+### `/terms`
 
-| #   | Route                                                                     | Layout  | Mock screen                                | Page and mock screen render                                                           | Replaces                                                                                                                                                                             |
-| --- | ------------------------------------------------------------------------- | ------- | ------------------------------------------ | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1   | `/terms`, `/rules`                                                        | `site`  | `legal`                                    | `UiLegalDocument`                                                                     | `LegalDocument` → `UiDocument`                                                                                                                                                       |
-| 2   | `/`                                                                       | `site`  | `landing`                                  | `UiLanding`                                                                           | page markup                                                                                                                                                                          |
-| 3   | `/settings`                                                               | `app`   | `settings`                                 | `UiSettings` with `UiConnectedApps`, `UiSignInMethods` and `UiMcpTokens` in its slots | `McpTokens` → `UiTable`, `UiCopyField`, `UiModal`; `LanguageSwitcher` → `UiLanguageSwitcher`                                                                                         |
-| 4   | `/onboarding`, `/onboarding/connect`                                      | `focus` | `onboarding`, `connect`                    | `UiQuestionnaire`; `UiConnectAgent`                                                   | `AgentConfig` → `UiTabs`, `UiCodeBlock`, `UiCopyField`; `AgentPrompt` → `UiAgentPrompt`                                                                                              |
-| 5   | `/dashboard`                                                              | `app`   | `dashboard`                                | `UiDashboardOverview`                                                                 | `NextStep` → `UiNextUp`; Track rows → `UiTrackStrip`                                                                                                                                 |
-| 6   | `/progress`                                                               | `app`   | `progress`                                 | `UiProgressOverview`                                                                  | page and specimen share `UiProgressOverview`, `UiProgressSummary` and `UiProgressTopics`                                                                                             |
-| 7   | `/reviews`, `/reviews/[topicId]/practice`                                 | `app`   | `reviews`                                  | `UiReviewsOverview`; `UiPractice` around `UiQuiz`                                     | `QuestionChoices` → `UiQuiz`; rows → `UiReviewCard`                                                                                                                                  |
-| 8   | `/lessons/[id]`                                                           | `app`   | `lesson`                                   | `UiLessonReader`, `UiLessonEnd`                                                       | `LessonContent`, `LessonMarkdown`, `LessonCode`, `LessonQuiz` → `UiLessonBlock` with `UiProse`, `UiCodeBlock`, `UiCallout`, `UiResourceLink`, `UiVideoEmbed`, `UiQuiz`, `UiExercise` |
-| 9   | `/tracks/[slug]`, `/topics/[id]`                                          | `app`   | `track`                                    | `UiTrackOverview`, `UiTrackVisibility`; `UiTopicOverview`                             | `TrackGraph.client` → `UiTrackBoard`; `TopicPanel` → `UiTopicCard`, `UiLessonList`; `TrackVisibility` → `UiModal` with `UiCheckbox`                                                  |
-| 10  | `/grills`, `/grills/[id]`                                                 | `app`   | `grill`                                    | `UiGrillRow`; `UiGrillBench`, `UiGrillAnswer`, `UiGrillJudgment`                      | list and specimen share `UiGrillRow` for the date, title and status. Session and specimen share `UiGrillBench`, `UiGrillAnswer`, `UiGrillJudgment` and `UiGrillSummary`              |
-| 11  | `/u/[login]`, `/u/[login]/[slug]`, `/u/[login]/[slug]/lessons/[lessonId]` | `site`  | `public-profile`, `public-track`, `lesson` | `UiPublicProfile`; `UiPublicTrack`; `UiLessonReader`                                  | `ForkedFrom` → `UiForkedFrom`; page markup → `UiTrackMap` with `outline`, `UiForkButton`, `UiTrackCard`, `UiLessonList`                                                              |
-| 12  | `/signin`, `/signin/link`                                                 | `focus` | `signin`                                   | `UiSignInPanel`                                                                       | The page and specimen share `UiSignInPanel` for the email and GitHub-only states. Settings uses `UiSignInMethods`.                                                                   |
+- Step 1 · `site` layout · `legal` screen
+- Shared components — `UiLegalDocument`
+- Migration — `LegalDocument` → `UiDocument`
 
-Notes for single steps:
+### `/rules`
+
+- Step 1 · `site` layout · `legal` screen
+- Shared components — `UiLegalDocument`
+- Migration — `LegalDocument` → `UiDocument`
+
+### `/`
+
+- Step 2 · `site` layout · `landing` screen
+- Shared components — `UiLanding`
+- Migration — page markup
+
+### `/settings`
+
+- Step 3 · `app` layout · `settings` screen
+- Shared components — `UiSettings` with `UiConnectedApps`, `UiSignInMethods` and `UiMcpTokens` in its slots
+- Migration — `McpTokens` → `UiTable`, `UiCopyField`, `UiModal`; `LanguageSwitcher` → `UiLanguageSwitcher`
+
+### `/onboarding`
+
+- Step 4 · `focus` layout · `onboarding` screen
+- Shared components — `UiQuestionnaire`
+- Migration — Questionnaire controls
+
+### `/onboarding/connect`
+
+- Step 4 · `focus` layout · `connect` screen
+- Shared components — `UiConnectAgent`
+- Migration — `AgentConfig` → `UiTabs`, `UiCodeBlock`, `UiCopyField`. `AgentPrompt` → `UiAgentPrompt`.
+
+### `/dashboard`
+
+- Step 5 · `app` layout · `dashboard` screen
+- Shared components — `UiDashboardOverview`
+- Migration — `NextStep` → `UiNextUp`; Track rows → `UiTrackStrip`
+
+### `/progress`
+
+- Step 6 · `app` layout · `progress` screen
+- Shared components — `UiProgressOverview`
+- Migration — page and specimen share `UiProgressOverview`, `UiProgressSummary` and `UiProgressTopics`
+
+### `/reviews`
+
+- Step 7 · `app` layout · `reviews` screen
+- Shared components — `UiReviewsOverview`
+- Migration — Review rows → `UiReviewCard`.
+
+### `/reviews/[topicId]/practice`
+
+- Step 7 · `app` layout · `reviews` screen
+- Shared components — `UiPractice` around `UiQuiz`
+- Migration — `QuestionChoices` → `UiQuiz`.
+
+### `/lessons/[id]`
+
+- Step 8 · `app` layout · `lesson` screen
+- Shared components — `UiLessonReader`, `UiLessonEnd`
+- Migration — `LessonContent`, `LessonMarkdown`, `LessonCode`, `LessonQuiz` → `UiLessonBlock` with `UiProse`, `UiCodeBlock`, `UiCallout`, `UiResourceLink`, `UiVideoEmbed`, `UiQuiz`, `UiExercise`
+
+### `/tracks/[slug]`
+
+- Step 9 · `app` layout · `track` screen
+- Shared components — `UiTrackOverview`, `UiTrackVisibility`
+- Migration — `TrackGraph.client` → `UiTrackBoard`. `TrackVisibility` → `UiModal` with `UiCheckbox`.
+
+### `/topics/[id]`
+
+- Step 9 · `app` layout · `track` screen
+- Shared components — `UiTopicOverview`
+- Migration — `TopicPanel` → `UiTopicCard` and `UiLessonList`.
+
+### `/grills`
+
+- Step 10 · `app` layout · `grill` screen
+- Shared components — `UiGrillRow`
+- Migration — The list shares the date, title and status in `UiGrillRow`.
+
+### `/grills/[id]`
+
+- Step 10 · `app` layout · `grill` screen
+- Shared components — `UiGrillBench`, `UiGrillAnswer`, `UiGrillJudgment`
+- Migration — The session shares the bench, answer, judgment and summary.
+
+### `/u/[login]`
+
+- Step 11 · `site` layout · `public-profile` screen
+- Shared components — `UiPublicProfile`
+- Migration — Profile markup → `UiPublicProfile` and `UiTrackCard`.
+
+### `/u/[login]/[slug]`
+
+- Step 11 · `site` layout · `public-track` screen
+- Shared components — `UiPublicTrack`
+- Migration — `ForkedFrom` → `UiForkedFrom`. The outline uses `UiTrackMap`, with `UiForkButton` and `UiLessonList`.
+
+### `/u/[login]/[slug]/lessons/[lessonId]`
+
+- Step 11 · `site` layout · `lesson` screen
+- Shared components — `UiLessonReader`
+- Migration — Lesson markup → `UiLessonReader`.
+
+### `/signin`
+
+- Step 12 · `focus` layout · `signin` screen
+- Shared components — `UiSignInPanel`
+- Migration — The page and specimen share `UiSignInPanel` for the email and GitHub-only states. Settings uses `UiSignInMethods`.
+
+### `/signin/link`
+
+- Step 12 · `focus` layout · `signin` screen
+- Shared components — `UiSignInPanel`
+- Migration — The page and specimen share `UiSignInPanel` for the email and GitHub-only states. Settings uses `UiSignInMethods`.
+
+### Migration notes
 
 - **Step 1.** `UiLegalDocument` frames `UiDocument` and places the language switch beside it, because each language has its own text.
 - **Step 2.** `UiLanding` holds all five sections and their copy. The landing mock is the signed-out page. Anonymous visitors see it at `/` or `/ru`. Signed-in visitors go to their localized Dashboard. Legacy `/login` links redirect.
@@ -78,9 +181,9 @@ Notes for single steps:
 - **Step 5.** `UiDashboardOverview` renders the header, the Next Step, the Track rows, the latest Activity and the review aside. `UiDueList`, `UiTrackRows`, `UiReviewSchedule` and `UiActivityTimeline` carry its parts. The page works out the Next Step and passes it as data.
 - **Step 6.** Progress and its specimen both fill the app shell’s content width. The page supplies Owner data and the specimen supplies localized sample data to the same screen. Track strips use prerequisite order. The Topic table sorts the entire catalog before pagination and keeps unscheduled reviews last in either direction. Set `PROGRESS_SCREENSHOT_DIR` when running the cascade audit to capture both screens in English and Russian at 390px and 1440px. After `pnpm build`, `node apps/web/test/screenshots.mjs --progress` repeats the browser checks against the production build.
 - **Step 7 and 8.** `UiQuiz` receives questions and options only. The correct option and the explanation arrive in the `result` prop after submission. `UiExercise` receives the solution only after `reveal`. Do not preload either. These bindings stay in the page files: the practice page puts its `UiQuiz` in the default slot of `UiPractice`, and the Lesson page fills the `quiz` and `exercise` slots of `UiLessonReader`. A reader without those slots renders both in their read-only form.
-- **Step 7.** `UiReviewsOverview` renders the queue with `UiReviewCard`, the upcoming table and `UiReviewSchedule`. `UiPractice` frames a Practice Quiz and shows `UiPracticeOutcome` after submission. The server shuffles the questions of a Practice Quiz, so two screenshots of the practice page match only when the order happens to repeat.
+- **Step 7.** `UiReviewsOverview` renders the queue with `UiReviewCard`, the upcoming table and `UiReviewSchedule`. `UiPractice` frames a Practice Quiz and shows `UiPracticeOutcome` after submission. Use `--deterministic` to repeat the Practice Quiz question order across screenshot runs.
 - **Step 8.** `UiLessonReader` renders the header, the outline and the Blocks of the private and the public Lesson. `UiLessonEnd` holds the read button and the links to the neighbouring Lessons.
-- **Step 9.** `UiTrackOverview` renders the Track header, the board, the selected Topic and the menu. `UiTrackVisibility` is the dialog that publishes or closes a Track, and the page keeps the request and the Terms Acceptance. `UiTopicOverview` is the Topic page. `UiTrackBoard` and `UiTrackMap` share `boardModel()` in `components/ui/board.ts`, so the interactive board and the server-rendered board are identical. `@vue-flow/core` and `@dagrejs/dagre` stay. The board falls back to `UiTrackList` in a narrow container.
+- **Step 9.** `UiTrackOverview` renders the Track header, the board, the selected Topic and the menu. `UiTrackVisibility` is the dialog that publishes or closes a Track, and the page keeps the request and the Terms Acceptance. `UiTopicOverview` is the Topic page. `UiTrackBoard` and `UiTrackMap` share `boardModel()` in `ui-types/board.ts`, so the interactive board and the server-rendered board are identical. `@vue-flow/core` and `@dagrejs/dagre` stay. The board falls back to `UiTrackList` in a narrow container.
 - **Step 10.** The Grill session and specimen center the entire `UiGrillBench` within the shell. The `--s-bench-measure` token caps the column at 54rem on desktop. It fills the available width at 390px. The header, progress strip, answer form and navigation share its edges.
 - **Step 11.** `UiPublicTrack` takes the viewer (`owner`, `learner` or `guest`) and the Public Forks as data and renders the actions, the Forked From line and the paged list itself. The page keeps the request, the head tags and the Fork. A Public Track has no Mastery, so `UiPublicTrack` passes `outline` to `UiTrackMap`. The public Lesson renders `UiLessonReader` without the `quiz` and `exercise` slots, so the Quiz and Exercise appear in their read-only form.
 
@@ -105,7 +208,7 @@ A mock screen shows only what its page shows. Some elements have no field of the
 
 ## Step 12. Cleanup
 
-The default layout, the global styles from `app.vue` and the superseded components in the table above have been removed. Nuxt keys pages by route path so moving between Public Tracks, Lessons or languages reloads the matching data and metadata.
+The default layout, the global styles from `app.vue` and the superseded components in the route list above have been removed. Nuxt keys pages by route path so moving between Public Tracks, Lessons or languages reloads the matching data and metadata.
 
 The design entry point imports `reset.css` for element defaults. `UiRoot` retains `.s-root` and the overlay layer. Nuxt’s standalone error view renders outside this boundary. Every product page under `app/pages/` selects a Signal layout and participates in the colour, font and control checks. The showcase has its own roots and specimens.
 

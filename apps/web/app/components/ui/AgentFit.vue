@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { h } from "vue";
-import { agentFitSignals, type AgentFitSignal, type AgentFitState } from "./agent";
+import { agentFitSignals, type AgentFitSignal, type AgentFitState } from "../../ui-types/agent";
 /**
  * How well the connected agent follows the way Startodel teaches. It is read from behaviour, the
  * Tools the agent calls and the Lessons it writes, and never from the name of a model. It gives

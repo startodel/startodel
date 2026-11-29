@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "./nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 withDefaults(
   defineProps<{
     crumbs?: { label: string; to?: LinkTarget }[];

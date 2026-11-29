@@ -4,6 +4,9 @@ import { emailTemplate } from "./build-email.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
 
 export default defineNuxtConfig({
+  $env: {
+    screenshots: { buildDir: ".nuxt-shots", vite: { cacheDir: ".nuxt-shots/vite" } },
+  },
   compatibilityDate: "2026-11-25",
   app: {
     head: {
@@ -14,6 +17,7 @@ export default defineNuxtConfig({
       ],
     },
   },
+  components: [{ path: "~/components", extensions: ["vue"] }],
   typescript: { strict: true },
   // Render providers and their slots with the same Vue instance during SSR.
   build: { transpile: ["reka-ui"] },

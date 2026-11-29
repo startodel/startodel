@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { PublicBlock } from "@startodel/core";
-import type { IconName } from "./icons";
-import { blockIcon } from "./lesson";
+import type { IconName } from "../../ui-types/icons";
+import { blockIcon } from "../../ui-types/lesson";
 const indexTag = useIndexTag();
 const props = defineProps<{
   /** The Block's position in the Lesson, from 1. */

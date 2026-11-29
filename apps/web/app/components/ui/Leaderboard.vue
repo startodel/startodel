@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { LinkTarget } from "./nav";
-import type { LeaderboardPeriod, LeaderboardRow } from "./ranking";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { LeaderboardPeriod, LeaderboardRow } from "../../ui-types/ranking";
 /**
  * A ranking of learners with a Public Profile by points. The signed-in learner's row carries the
  * copper trace of the current place, and it is pinned below the list when their rank falls

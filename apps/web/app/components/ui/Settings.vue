@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "./nav";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * The Settings screen: every group in its order, with its heading. The slots take the parts that
  * read and write the Owner's data.

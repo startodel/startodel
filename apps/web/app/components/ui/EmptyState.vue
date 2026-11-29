@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 defineProps<{ title: string; icon?: IconName; compact?: boolean }>();
 </script>
 <template>

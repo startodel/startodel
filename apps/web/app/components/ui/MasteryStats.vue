@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { MasteryTopic } from "./analytics";
-import { usePercent } from "./analytics";
+import type { MasteryTopic } from "../../ui-types/analytics";
+import { usePercent } from "../../ui-types/analytics";
 /**
  * Mastery across the learners of a Track, Topic by Topic: how many learners sit at each level,
  * the median level, and how the Quizzes and Exercises of the Topic go.

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { IconName } from "./icons";
+import type { IconName } from "../../ui-types/icons";
 const props = withDefaults(
   defineProps<{
     tone?: "neutral" | "info" | "success" | "warning" | "danger";

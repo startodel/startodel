@@ -1,3 +1,4 @@
+import { CompileErrorCodes, createParser } from "@intlify/message-compiler";
 import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -12,18 +13,32 @@ function flatten(messages, prefix = "", result = new Map()) {
   return result;
 }
 
-export function checkMessages(ru, en, references) {
+export function checkMessages(ru, en, references, { allowUnused = false } = {}) {
   const locales = { ru: flatten(ru), en: flatten(en) };
   const keys = new Set([...locales.ru.keys(), ...locales.en.keys()]);
   const used = new Set(references);
   const errors = [];
   for (const key of keys) {
     for (const [lang, messages] of Object.entries(locales)) {
+      const message = messages.get(key);
       if (!messages.has(key)) errors.push(lang + ": missing " + key);
-      else if (typeof messages.get(key) !== "string" || !messages.get(key).trim())
-        errors.push(lang + ": empty " + key);
+      else if (typeof message !== "string" || !message.trim()) errors.push(lang + ": empty " + key);
+      else if (message.includes("@")) {
+        let invalidLink = false;
+        createParser({
+          onError(error) {
+            if (
+              error.code === CompileErrorCodes.INVALID_LINKED_FORMAT ||
+              error.code === CompileErrorCodes.UNEXPECTED_EMPTY_LINKED_KEY
+            )
+              invalidLink = true;
+          },
+        }).parse(message);
+        if (invalidLink)
+          errors.push(lang + ": bare @ in " + key + " (write {'@'} for a literal @)");
+      }
     }
-    if (!used.has(key)) errors.push("unused key " + key);
+    if (!allowUnused && !used.has(key)) errors.push("unused key " + key);
   }
   for (const key of used) if (!keys.has(key)) errors.push("unknown key " + key);
   return errors;
@@ -45,7 +60,7 @@ const showcase = [
   "apps/web/app/pages/design.vue",
   "apps/web/app/components/showcase/",
 ];
-function inspect() {
+function inspect(options) {
   const load = (lang) =>
     JSON.parse(readFileSync("apps/web/i18n/locales/" + lang + ".json", "utf8"));
   const errors = [];
@@ -88,10 +103,10 @@ function inspect() {
     const template = compiler.parse(source, { filename: file }).descriptor.template;
     if (template?.ast) visit(template.ast);
   }
-  return [...errors, ...checkMessages(load("ru"), load("en"), references)];
+  return [...errors, ...checkMessages(load("ru"), load("en"), references, options)];
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  const errors = inspect();
+  const errors = inspect({ allowUnused: process.argv.includes("--allow-unused") });
   if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;

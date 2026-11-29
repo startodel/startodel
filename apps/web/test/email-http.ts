@@ -1,3 +1,5 @@
+import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
 import { fork } from "node:child_process";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
@@ -43,7 +45,7 @@ export function emailHttpTests(
     const { id } = await response.json();
     await expect.poll(() => env().mail.has(email)).toBe(true);
     const mail = env().mail.get(email)!;
-    const code = mail.subject.match(/\d{6}$/)![0];
+    const code = mail.subject.match(/\b\d{6}\b/)![0];
     expect(mail.html).toContain(code);
     expect(mail.text).toContain(code);
     env().mail.delete(email);
@@ -111,8 +113,9 @@ export function emailHttpTests(
         expect(signIn).not.toContain('type="email"');
         const settings = await (await fetch(origin + "/settings", { headers: { cookie } })).text();
         expect(settings).toContain(ownerAddress);
-        expect(settings).toContain("Link GitHub");
-        expect(settings).not.toMatch(/>Change email<|>Add email</);
+        expect(settings).toContain(en.signin.link);
+        for (const label of [en.signin.change, en.signin.add])
+          expect(settings).not.toContain(">" + label + "<");
         for (const prefix of ["/api/auth/email", "/api/sign-in/email"]) {
           for (const [action, body] of [
             ["request", { email: address, locale: "ru" }],
@@ -153,13 +156,13 @@ export function emailHttpTests(
     const email = newAddress();
     try {
       const first = await result(email);
-      expect(first.mail.subject).toBe("Your Startodel sign-in code: " + first.code);
+      expect(first.mail.subject).toBe(en.mail.subject.replace("{code}", first.code));
       const response = await verify(first.id, first.code);
       expect(response.status).toBe(200);
       const a = session(response);
       const me = await (await request("/api/me", a)).json();
       const second = await result(email, "ru");
-      expect(second.mail.subject).toBe("Код входа в Startodel: " + second.code);
+      expect(second.mail.subject).toBe(ru.mail.subject.replace("{code}", second.code));
       const url = new URL(second.mail.text.match(/https:\/\/\S+/)![0]);
       expect(url.origin).toBe(env().publicOrigin);
       expect(url.pathname).toBe("/ru/signin/link");

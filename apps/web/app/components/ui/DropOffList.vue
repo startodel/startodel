@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
-import type { DropOffItem, DropOffSignal } from "./analytics";
-import { usePercent } from "./analytics";
-import type { IconName } from "./icons";
+import type { DropOffItem, DropOffSignal } from "../../ui-types/analytics";
+import { usePercent } from "../../ui-types/analytics";
+import type { IconName } from "../../ui-types/icons";
 /**
  * The weak spots of a Track: Lessons or Topics where learners stall. Each one carries the signals
  * that flag it, one plain sentence that reads them, and a link to the Lesson.

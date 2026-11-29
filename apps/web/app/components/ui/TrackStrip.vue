@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
-import { COMPLETE_LEVEL } from "./board";
+import { COMPLETE_LEVEL } from "../../ui-types/board";
 /**
  * A Track in one row: its title and one cell per Topic, coloured by Mastery. The strip reads
  * like a signal meter, so a learner can compare Tracks at a glance.

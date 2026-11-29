@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { NavItem } from "./nav";
+import type { NavItem } from "../../ui-types/nav";
 defineProps<{ items: NavItem[]; current?: string }>();
 </script>
 <template>

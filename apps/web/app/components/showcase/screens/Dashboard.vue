@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DashboardNext } from "../../ui/dashboard";
+import type { DashboardNext } from "../../../ui-types/dashboard";
 import {
   sampleActivity,
   sampleReviewQueue,

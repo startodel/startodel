@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ProgressData } from "../../utils/progress-data";
-import type { LinkTarget, NavUser } from "./nav";
-import type { ReviewQueue } from "./review";
-import type { DashboardNext, TrackRow } from "./dashboard";
+import type { LinkTarget, NavUser } from "../../ui-types/nav";
+import type { ReviewQueue } from "../../ui-types/review";
+import type { DashboardNext, TrackRow } from "../../ui-types/dashboard";
 /**
  * The Dashboard: the Next Step, then the Owner's Tracks and latest Activity beside what is due.
  * Each part appears when its data arrives.

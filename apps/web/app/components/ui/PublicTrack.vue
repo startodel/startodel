@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { NuxtLinkLocale } from "#components";
 import type { PublicAuthor, TrackSources } from "@startodel/core";
-import type { BoardEdge } from "./board";
-import type { LinkTarget } from "./nav";
-import type { PublicFork } from "./track";
+import type { BoardEdge } from "../../ui-types/board";
+import type { LinkTarget } from "../../ui-types/nav";
+import type { PublicFork } from "../../ui-types/track";
 import type { publicTrackTopics } from "../../utils/public-track";
 
 /** A Public Track as anyone reads it: the heading with the Fork action, the board, the

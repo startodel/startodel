@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { buildNuxt, loadNuxt } from "nuxt/kit";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
-const buildDir = join(rootDir, ".nuxt/integration");
+const buildDir = join(rootDir, ".nuxt-integration");
 const outputDir = join(buildDir, "output");
 if (!process.argv.includes("--built")) {
   const nuxt = await loadNuxt({

@@ -1,5 +1,5 @@
-import type { AccessGrant, AccessPending, SyllabusTopic } from "../../ui/access";
-import type { AgentFitSignal, AgentFitState } from "../../ui/agent";
+import type { AccessGrant, AccessPending, SyllabusTopic } from "../../../ui-types/access";
+import type { AgentFitSignal, AgentFitState } from "../../../ui-types/agent";
 import type {
   CohortLearner,
   CohortSummary,
@@ -8,9 +8,9 @@ import type {
   LearnerChange,
   LearnerCounts,
   MasteryTopic,
-} from "../../ui/analytics";
-import type { BlockComment, FeedbackLesson } from "../../ui/comments";
-import type { LeaderboardPeriod, LeaderboardRow, PointsBreakdown } from "../../ui/ranking";
+} from "../../../ui-types/analytics";
+import type { BlockComment, FeedbackLesson } from "../../../ui-types/comments";
+import type { LeaderboardPeriod, LeaderboardRow, PointsBreakdown } from "../../../ui-types/ranking";
 import { screenPath } from "../sample";
 
 /**

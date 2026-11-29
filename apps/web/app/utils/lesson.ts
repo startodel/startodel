@@ -1,6 +1,6 @@
 import type { IndexTag } from "../composables/useIndexTag";
 import type { PublicBlock } from "@startodel/core";
-import type { LinkTarget } from "../components/ui/nav";
+import type { LinkTarget } from "../ui-types/nav";
 import { markdownOutlinePhrase } from "./markdown";
 
 /** Read 200 words/minute, plus one minute per code example or Quiz question and three per Exercise.

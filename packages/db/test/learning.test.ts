@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { LEGAL_TERMS_VERSION, type LessonBlocks, type ProfileQuestionnaire } from "@startodel/core";
 import { inArray } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { users } from "@startodel/db/schema";
 
@@ -333,6 +333,33 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       expect(await alice.getTrackGraph(track.id)).toMatchObject({
         topics: [{ id: topic.id, lessonCount: 1, level: 3 }],
       });
+    }
+  });
+
+  test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
+    const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    const questions = Array.from({ length: 8 }, (_, i) => ({
+      prompt: "Question " + i,
+      options: ["A", "B"],
+      correctIndex: 0,
+    }));
+    await alice.createLesson({
+      topicId: topic.id,
+      title: "Delivery",
+      blocks: [{ type: "quiz", id: "order", questions }],
+    });
+    await alice.recordReviewResult(topic.id, "weak");
+    const order = async () => (await alice.getPractice(topic.id))!.questions.map((q) => q.prompt);
+    try {
+      vi.stubEnv("SCREENSHOT_SEED", "first");
+      const first = await order();
+      expect(first.toSorted()).toEqual(questions.map((q) => q.prompt));
+      vi.stubEnv("SCREENSHOT_SEED", "second");
+      expect(await order()).not.toEqual(first);
+      vi.stubEnv("SCREENSHOT_SEED", "first");
+      expect(await order()).toEqual(first);
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

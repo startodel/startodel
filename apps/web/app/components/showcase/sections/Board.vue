@@ -1,0 +1,299 @@
+<script setup lang="ts">
+import { topicStates } from "../../../ui-types/board";
+import {
+  sampleEdges,
+  sampleTopicLessons,
+  sampleBoardTopics,
+  sampleTrack,
+  sampleTrackRows,
+  sampleTracks,
+} from "../sample";
+import { sampleSourcesLong } from "../sample-specimens";
+const indexTag = useIndexTag();
+const sampleTopics = sampleBoardTopics(indexTag);
+const boardScreens = [
+  {
+    screen: "track",
+    component: "UiTrackOverview",
+    note: "The Track page: its header and actions, the board and the selected Topic.",
+  },
+  {
+    screen: "track",
+    component: "UiTopicOverview",
+    note: "A Topic on its own page, for a link that names the Topic alone.",
+  },
+];
+const { push: notify } = useToast();
+const language = ref("Go");
+const { title: trackTitle, sources: trackSources } = sampleTrack;
+const boardTopics = sampleTopics.slice(0, 8);
+const boardIds = new Set(boardTopics.map((t) => t.id));
+const boardEdges = sampleEdges.filter((e) => boardIds.has(e.from) && boardIds.has(e.to));
+const states = topicStates(sampleTopics, sampleEdges);
+const selectedTopic = ref<string | undefined>("t04");
+// The Topic the Track page shows in its details panel, with its neighbours on the board.
+const detailsTopic = sampleTopics.find((t) => t.id === "t04")!;
+const detailsState = states.get("t04");
+const topicDetails = {
+  topic: {
+    title: detailsTopic.title,
+    slug: detailsTopic.slug,
+    summary: "When the event loop runs a timer, and what can delay it.",
+  },
+  mastery: { level: detailsTopic.level },
+  lessons: sampleTopicLessons.map((l) => ({
+    id: l.id,
+    title: l.title,
+    readAt: l.read ? "2026-11-20T10:00:00Z" : null,
+  })),
+  prerequisites: [{ id: "t02", title: "Event loop phases" }],
+  dependents: [{ id: "t06", title: "Streams and backpressure" }],
+};
+const topicDetailsNew = {
+  topic: {
+    title: "Profiling in production",
+    slug: "node/profiling-production",
+    summary: "Find where a running service spends its time.",
+  },
+  mastery: { level: 0 },
+  lessons: [],
+  prerequisites: [{ id: "t09", title: "Memory leaks and heap snapshots" }],
+  dependents: [],
+};
+const partOf = (level: number) => sampleTopics.find((t) => t.level === level)!;
+const blockedTopic = sampleTopics.find((t) => states.get(t.id) === "blocked")!;
+const readyTopic = sampleTopics.find((t) => states.get(t.id) === "ready")!;
+const visibilityOpen = ref(false);
+const visibilityAgree = ref(false);
+const {
+  language: trackLanguage,
+  options: trackLanguages,
+  filtered: tracksShown,
+} = useTrackLanguageFilter(() => sampleTracks, false);
+const oneLanguageCount = sampleTracks.filter((t) => t.language === "en").length;
+const oneLanguage = [
+  { value: "*", label: "All languages" },
+  { value: "en", label: "EN" },
+];
+const savedLanguage = ref("en");
+function saveLanguage(tag: string) {
+  savedLanguage.value = tag;
+  notify({ tone: "success", title: "Track language saved", text: tag });
+}
+</script>
+<template>
+  <ShowcaseSection id="board" title="Track board" :index="10" :screens="boardScreens">
+    <template #lead
+      >A Track is a board. A Topic is a part, a TopicEdge is a trace, and Mastery is the signal a
+      part carries. A Topic is complete at Mastery 2, and blocked while a prerequisite is below
+      it.</template
+    >
+    <ShowcaseSpecimen
+      id="specimen-topic-part"
+      label="Topic part · states"
+      note="Shape and word first, colour second. The last part is off the path of the selected Topic, so it fades"
+    >
+      <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
+      <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
+      <div class="part"><UiTopicPart :topic="readyTopic" state="ready" readonly /></div>
+      <div class="part"><UiTopicPart :topic="blockedTopic" state="blocked" readonly /></div>
+      <div class="part"><UiTopicPart :topic="partOf(3)" state="complete" selected /></div>
+      <div class="part"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
+      <div class="part"><UiTopicPart :topic="readyTopic" state="ready" faded readonly /></div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-board"
+      label="Track board"
+      note="Pan, zoom, select. The minimap appears once part of the board is out of view. A narrow container starts on the list, and the switch brings the board back"
+      layout="block"
+    >
+      <UiTrackBoard
+        v-model:selected="selectedTopic"
+        :topics="sampleTopics"
+        :edges="sampleEdges"
+        label="Node.js runtime internals board"
+        height="24rem"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-map"
+      label="Track map"
+      note="A still board rendered on the server, here in outline for a Public Track"
+      layout="block"
+      surface="grid"
+    >
+      <UiTrackMap
+        :topics="boardTopics"
+        :edges="boardEdges"
+        label="The first eight Topics of a Public Track"
+        :flow="false"
+        compact
+        outline
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-track-list" label="Track list and legend" layout="stack">
+      <UiTrackList
+        v-model:selected="selectedTopic"
+        :topics="boardTopics"
+        :edges="boardEdges"
+        label="Topics in study order"
+      />
+      <UiTrackLegend :topics="sampleTopics" :edges="sampleEdges" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-topic-card" label="Topic card" layout="grid">
+      <UiTopicCard
+        title="Timers and scheduling"
+        :tag="indexTag('topic', 4)"
+        slug="node/timers"
+        :level="2"
+        state="complete"
+        :lessons="{ read: 3, total: 3 }"
+        due="Review in 2 days"
+        :after="[indexTag('topic', 2)]"
+      />
+      <UiTopicCard
+        title="Streams and backpressure"
+        :tag="indexTag('topic', 6)"
+        :level="0"
+        state="ready"
+        :lessons="{ read: 0, total: 0 }"
+        :after="[indexTag('topic', 2), indexTag('topic', 5)]"
+        :to="{ hash: '#board' }"
+      />
+      <UiTopicCard
+        title="Profiling in production"
+        :tag="indexTag('topic', 12)"
+        :level="0"
+        state="blocked"
+        :after="[indexTag('topic', 9), indexTag('topic', 11)]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-topic-details"
+      label="Topic details"
+      note="On the Track page its neighbours carry their designator and Mastery from the board. On its own page a Topic with no Lessons yet says so"
+      layout="stack"
+    >
+      <div class="state">
+        <p class="s-label">On the Track page</p>
+        <UiTopicDetails
+          :details="topicDetails"
+          :board="sampleTopics"
+          :selected="detailsTopic"
+          :state="detailsState"
+        >
+          <template #sources><UiTrackSources :sources="trackSources" /></template>
+        </UiTopicDetails>
+      </div>
+      <div class="state">
+        <p class="s-label">On its own page, before the first Lesson</p>
+        <UiTopicDetails :details="topicDetailsNew" />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-strip"
+      label="Track strip"
+      note="One cell per Topic"
+      layout="stack"
+    >
+      <UiTrackStrip
+        v-for="t in sampleTracks"
+        :key="t.id"
+        :title="t.title"
+        :levels="t.levels"
+        :note="'Updated ' + t.updated"
+        :to="{ hash: '#board' }"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-rows"
+      label="Track rows"
+      note="The Owner's Tracks with their completion and a language filter, as on the Dashboard"
+      layout="block"
+    >
+      <UiTrackRows :tracks="sampleTrackRows" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-visibility"
+      label="Track visibility"
+      note="The dialog that publishes a Track. The first time it asks to accept the Publishing rules and the Terms of Use"
+    >
+      <UiButton icon="globe" @click="visibilityOpen = true">Publish the Track</UiButton>
+      <UiTrackVisibility
+        v-model:open="visibilityOpen"
+        v-model:agree="visibilityAgree"
+        :published="false"
+        @save="visibilityOpen = false"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-filter-heading"
+      label="Track filter heading"
+      note="The language filter appears once the list holds Tracks in more than one language. A Public Profile keeps it for a single language, so a visitor sees which one"
+      layout="stack"
+    >
+      <UiTrackFilterHeading
+        v-model="trackLanguage"
+        title="Tracks"
+        :count="tracksShown.length"
+        :options="trackLanguages"
+      />
+      <UiTrackStrip
+        v-for="t in tracksShown"
+        :key="t.id"
+        :title="t.title"
+        :levels="t.levels"
+        :note="t.language.toUpperCase() + ' · updated ' + t.updated"
+        :to="{ hash: '#board' }"
+      />
+      <UiTrackFilterHeading
+        model-value="*"
+        title="Tracks in one language"
+        :count="oneLanguageCount"
+        :options="oneLanguage"
+      />
+      <UiTrackFilterHeading
+        model-value="*"
+        title="Public Tracks"
+        :count="oneLanguageCount"
+        :options="oneLanguage"
+        show-single
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-language"
+      label="Track language"
+      note="A badge where the Track is read, an editor where its owner can correct the tag"
+    >
+      <UiTrackLanguageBadge language="en" />
+      <UiTrackLanguageBadge language="ru" />
+      <UiTrackLanguageBadge language="pt-BR" />
+      <span class="gap" />
+      <UiTrackLanguageEditor :language="savedLanguage" :save="saveLanguage" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-sources"
+      label="Track sources"
+      note="The repository first, then the documents. A long list shows five and offers the rest"
+      layout="grid"
+    >
+      <UiTrackSources :sources="trackSources" />
+      <UiTrackSources :sources="sampleSourcesLong" />
+    </ShowcaseSpecimen>
+  </ShowcaseSection>
+</template>
+<style scoped>
+.gap {
+  width: var(--s-4);
+}
+.part {
+  width: 184px;
+  height: 66px;
+}
+.state {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+  min-width: 0;
+}
+</style>

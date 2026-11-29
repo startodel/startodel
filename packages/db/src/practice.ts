@@ -1,4 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
+import { env } from "node:process";
 import { practiceVerdict, type MasteryLevel } from "@startodel/core";
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -66,6 +67,16 @@ export function reviewsThrough(db: Connection, userId: string, until: Date) {
     .orderBy(reviewItems.dueAt, topics.id);
 }
 
+function practiceIndex(limit: number) {
+  const seed = env.SCREENSHOT_SEED;
+  if (seed === undefined || (env.NODE_ENV !== "test" && env.NODE_ENV !== "development"))
+    return randomInt(limit);
+  const digest = createHash("sha256")
+    .update(seed + ":" + limit)
+    .digest();
+  return digest.readUInt32BE() % limit;
+}
+
 export function practiceForUser(db: Connection, userId: string) {
   return {
     async listReviews(now = new Date()) {
@@ -90,7 +101,7 @@ export function practiceForUser(db: Connection, userId: string) {
             })),
           );
           for (let i = questions.length - 1; i > 0; i--) {
-            const j = randomInt(i + 1);
+            const j = practiceIndex(i + 1);
             [questions[i], questions[j]] = [questions[j]!, questions[i]!];
           }
           return { title: content.title, revision: content.revision, questions };

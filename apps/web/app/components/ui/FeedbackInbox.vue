@@ -4,7 +4,7 @@ import {
   useCommentKindLabel,
   type FeedbackComment,
   type FeedbackLesson,
-} from "./comments";
+} from "../../ui-types/comments";
 /**
  * The author's inbox: learners' comments on the Blocks of their Tracks, grouped by Lesson. The
  * author answers a comment, marks it resolved, or hands it to the agent with a prompt that names

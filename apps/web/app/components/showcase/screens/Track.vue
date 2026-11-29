@@ -38,7 +38,7 @@ const track = computed(() => ({
   forkedFrom: { login: "mkarpov", slug: "node-internals", to: screenPath("public-track") },
   sources: sampleTrack.sources,
 }));
-const publicUrl = useRequestURL().origin + useLocalePath()(screenPath("public-track"));
+const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("public-track"));
 const open = ref(props.state === "publish");
 const agree = ref(false);
 const saving = ref(false);

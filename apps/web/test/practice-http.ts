@@ -128,8 +128,8 @@ export function practiceHttpTests(
       expect(response.status, path).toBe(200);
       return (await response.text()).split('<script type="application/json"')[0]!;
     }
-    expectShellNavigation(await page("/progress", "/ru"), "/ru/progress", "Прогресс");
-    expectShellNavigation(await page("/progress"), "/progress", "Progress");
+    expectShellNavigation(await page("/progress", "/ru"), "/ru/progress", ru.nav.progress);
+    expectShellNavigation(await page("/progress"), "/progress", en.nav.progress);
     const lessonPath = "/lessons/" + lesson.id + "?track=" + track.slug;
     const trackPath = "/tracks/" + track.slug + "?topic=" + topic.id;
     const board = await page(trackPath);
@@ -150,17 +150,17 @@ export function practiceHttpTests(
     expect(await page("/lessons/" + lesson.id + "?track=" + track.id, "/ru")).toContain(
       'href="/ru' + trackPath + '"',
     );
-    expect(lessonPage).toContain("Mark as read");
+    expect(lessonPage).toContain(en.lesson.mark);
     expect(lessonPage).toMatch(/<pre\b[^>]*\bs-editor__fallback\b[^>]*>select 42<\/pre>/);
     expect(lessonPage).not.toMatch(/Private explanation|Private solution|class="s-quiz__feedback"/);
     expect((await request("/api/lessons/" + lesson.id + "/read", cookie, "POST")).status).toBe(200);
-    expect(await page(lessonPath)).toContain("Marked as read");
+    expect(await page(lessonPath)).toContain(en.lesson.read);
     expect(await page(trackPath)).toContain("is-read");
 
     const grillPath = "/grills/" + grill.id;
     expect(await page("/grills")).toContain('href="' + grillPath + '"');
     const grillPage = await page(grillPath);
-    expectShellNavigation(grillPage, "/grills", "Grills", true);
+    expectShellNavigation(grillPage, "/grills", en.nav.grills, true);
     expect(grillPage).toContain('href="/tracks/' + track.slug + '"');
     expect(grillPage).toContain("What repeats?");
     const renamed = "Delivery guarantees";
@@ -190,7 +190,7 @@ export function practiceHttpTests(
     ).toBe(200);
     const waiting = await page(grillPath);
     expect(waiting).toContain("The message");
-    expect(waiting).toContain("Refresh feedback");
+    expect(waiting).toContain(en.grill.feedback);
     expect(waiting).not.toContain('class="s-tally"');
     await data.judgeGrillQuestion(question.id, "partial", "Trace the delivery");
     expect(await (await request("/api/grills", cookie)).json()).toContainEqual(
@@ -258,7 +258,7 @@ export function practiceHttpTests(
     const cards = html.match(/<section class="s-next"[^>]*>[\s\S]*?<\/section>/g);
     expect(cards).toHaveLength(1);
     const hero = cards![0]!;
-    expect(hero).not.toMatch(/Эти темы уже можно изучать|These Topics are ready to study|<ul\b/i);
+    expect(hero).not.toMatch(/<ul\b/i);
     expect(hero).toContain(" · " + mode + "</span>");
     expect(hero).toContain(">" + title + "</h2>");
     const primary = hero.match(/<a\b[^>]*\bs-button--primary\b[^>]*>/g);
@@ -407,7 +407,7 @@ export function practiceHttpTests(
       "/tracks/" + track.slug,
     );
     expect(mixed).toContain('href="/reviews"');
-    expect(mixed).toContain("Review 1 Topic first");
+    expect(mixed).toContain(en.next.reviewFirst.split("|")[0]!.trim().replace("{n}", "1"));
 
     const grill = (await data.startGrill({ title: "Recall" }))!;
     await data.addGrillQuestion(grill.id, { prompt: "Explain delivery" });
@@ -460,7 +460,7 @@ export function practiceHttpTests(
         goals: ["Understand internals", "queues"],
       });
       const dashboard = await (await request("/ru/dashboard", cookie)).text();
-      expect(dashboard).toContain("Разобраться, как всё устроено внутри, queues");
+      expect(dashboard).toContain(ru.onboarding.internals + ", queues");
       expect((await step("build-track-technology")).prompt).toContain("queues");
       const track = await data.createTrack("Delivery");
       expect((await step("agent-workflow")).why).toContain("No Track Topics");
@@ -691,7 +691,7 @@ export function practiceHttpTests(
     expect(stale.status).toBe(409);
     expect(practiceFailure(stale.status, ruPracticeMessage)).toEqual({
       stale: true,
-      message: "Вопросы изменились. Загрузите новую версию теста.",
+      message: ru.review.stale,
     });
     const current = await (await request(practiceUrl(topic.id), b.cookie)).json();
     submission.revision = current.revision;
@@ -711,7 +711,7 @@ export function practiceHttpTests(
     expect(rejected.status).toBe(400);
     expect(practiceFailure(rejected.status, ruPracticeMessage)).toEqual({
       stale: false,
-      message: "Проверьте, что для каждого вопроса выбран один из предложенных ответов.",
+      message: ru.review.invalid,
     });
     expect((await b.data.getProgress()).recentQuizAttempts).toEqual([]);
     await b.data.markLessonRead(lesson.id);
@@ -745,7 +745,7 @@ export function practiceHttpTests(
     await b.data.updateProfile({ onboardedAt: new Date() });
     const practice = await request("/reviews/" + topic.id + "/practice", b.cookie);
     const practicePage = await practice.text();
-    expectShellNavigation(practicePage, "/reviews", "Reviews");
+    expectShellNavigation(practicePage, "/reviews", en.nav.reviews);
     const quizForm = practicePage.split('class="s-quiz"')[1]?.split("</form>")[0];
     expect(quizForm).toContain("Which is a duplicate?");
     expect(quizForm).not.toMatch(/private key|correctIndex|explanation|is-judged/);
@@ -757,10 +757,8 @@ export function practiceHttpTests(
     const overview = await (await request("/progress", b.cookie)).text();
     expect(overview).toContain('class="s-histogram"');
     expect(overview).toContain('href="/topics/' + topic.id + '"');
-    for (const [prefix, score] of [
-      ["/ru", "Тренировочный тест: 2 из 2 верно"],
-      ["", "Practice Quiz: 2 of 2 correct"],
-    ]) {
+    for (const [prefix, messages] of dashboardLocales) {
+      const score = messages.review.score.replace("{correct}", "2").replace("{total}", "2");
       expect(await (await request(prefix + "/reviews", b.cookie)).text()).toContain(
         "<p>" + score + "</p>",
       );

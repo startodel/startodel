@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { LinkTarget } from "./nav";
+import type { LinkTarget } from "../../ui-types/nav";
 /** Who the Owner is and what the external agent reads about them, with the way to change it. */
 defineProps<{
   name: string | null;

@@ -1,6 +1,6 @@
 import type { IndexTag } from "../composables/useIndexTag";
 import { studyOrder, type PublicLessonSummary, type PublicTopic } from "@startodel/core";
-import type { BoardEdge } from "../components/ui/board";
+import type { BoardEdge } from "../ui-types/board";
 
 type Topic = Pick<PublicTopic, "slug" | "title" | "summary"> & {
   lessons: Pick<PublicLessonSummary, "id" | "title">[];

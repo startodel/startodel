@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { useFileSize } from "./files";
+import { useFileSize } from "../../ui-types/files";
 /**
  * An uploaded video as a Lesson plate. Nothing is requested until the learner presses play,
  * and the address of the file is short-lived, so an expired one offers a reload.
