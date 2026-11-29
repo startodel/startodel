@@ -33,16 +33,17 @@ export async function checkOnboarding({
   await page.getByRole("heading", { name: messages.agent.connect, exact: true }).waitFor();
   if (cascade) await checkCascade(page, "/onboarding/connect");
   assert((await page.locator("main").innerText()).includes(publicOrigin + "/mcp"));
+  await page.getByText(messages.agent.claudeAllow).waitFor();
+  await page.getByRole("button", { name: messages.agent.advanced, exact: true }).waitFor();
+  assert.equal(await page.getByLabel(messages.token.name).count(), 0);
   await shot("connect");
-  for (const [hint, step] of [
-    [messages.agent.chatgptHint, messages.agent.chatgptAdd],
-    [messages.agent.otherHint, messages.agent.otherAdd],
-  ]) {
-    await page.getByRole("radio", { name: hint }).click();
-    await page.getByText(step).waitFor();
+  for (const client of ["chatgpt", "grok", "other"]) {
+    await page.getByRole("radio", { name: messages.agent[client + "Hint"] }).click();
+    await page.getByText(messages.agent[client + "Add"]).waitFor();
+    await page.getByText(messages.agent[client + "Allow"]).waitFor();
     if (cascade) await checkCascade(page, "/onboarding/connect");
   }
-  await page.getByRole("button", { name: messages.agent.tokenTitle }).click();
+  await page.getByRole("button", { name: messages.agent.advanced, exact: true }).click();
   await page.getByLabel(messages.token.name).fill("Local demo");
   await page.getByRole("button", { name: messages.token.create }).click();
   await page.getByRole("button", { name: "Copy MCP Token" }).waitFor();

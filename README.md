@@ -21,7 +21,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 ## What's inside
 
 - **Sign-in** with email (a one-time code or link) or GitHub, on one page.
-- **Onboarding** in three questions, then a **Connect your agent** step with instructions for Claude, ChatGPT and other agents.
+- **Onboarding** in three questions, then a **Connect your agent** step with instructions for ChatGPT, Claude, Grok Bot and other agents.
 - **MCP server** at [`https://startodel.com/mcp`](https://startodel.com/mcp) with 38 Tools for Tracks, Topics, Lessons, progress, reviews and Grills. Agents connect with OAuth, or with a personal MCP Token. Every Tool acts only on its owner's data.
 - **Agent guide and skills.** `get_guide` reads your learning state and suggests the next step. Five ready [agent skills](packages/skills/README.md) cover onboarding, building a Track, building a Track from a repository, Grills and reviews.
 - **Signal**, the design system. Every product page is built from the same components as its specimen in the [showcase](https://startodel.com/design). Interface for upcoming features is already drawn at [/design/planned](https://startodel.com/design/planned).
@@ -30,12 +30,13 @@ Startodel is an open-source, personal learning platform for experienced develope
 
 1. [Sign in to Startodel](https://startodel.com) and answer the three onboarding questions.
 2. Add `https://startodel.com/mcp` to your agent:
-   - **Claude:** Customize → Connectors → **+** → **Add custom connector**.
    - **ChatGPT** (web): Plugins → **+** → **Add custom MCP server**. Custom MCP servers are available on some ChatGPT plans only.
-   - **Other MCP clients:** add the URL as a Streamable HTTP server.
-3. Startodel opens in your browser. Select **Allow**, then ask your agent to call `get_guide` and build your first Track.
+   - **Claude:** Customize → Connectors → **+** → **Add custom connector**.
+   - **Grok Bot:** add a custom connector and paste the URL.
+   - **Other MCP clients** such as Codex or Claude Code: add the URL as a Streamable HTTP server.
+3. Open the sign-in window from your client, sign in to Startodel, and select **Allow**. Then ask your agent to call `get_guide` and build your first Track.
 
-Prefer a token? Create one in **Settings → MCP tokens** and send `Authorization: Bearer <token>` with every request. Manage or disconnect agents in **Settings → Connected apps**. Details are in the [agent guide](docs/agent-guide/README.md).
+For a CLI or automation, open **Advanced** on the connect step, or **Settings → MCP tokens**, and send `Authorization: Bearer <token>` with every request. Manage or disconnect agents in **Settings → Connected apps**. Details are in the [agent guide](docs/agent-guide/README.md).
 
 <details>
 <summary>Example <code>mcp.json</code> with an MCP Token</summary>

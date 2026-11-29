@@ -1,5 +1,6 @@
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
 import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
+import { checkConnectAnother } from "./connect-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
 import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
@@ -201,6 +202,7 @@ async function exercise() {
     shot,
     directory: onboardingOnly || process.env.SCREENSHOT_DIR ? directory : undefined,
   });
+  await checkConnectAnother({ page, visit, request, origin, directory, cascade });
   if (onboardingOnly) {
     assert.deepEqual(errors, []);
     return;

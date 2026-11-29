@@ -90,7 +90,7 @@ function disconnect(id?: string) {
     <ShowcaseSpecimen
       id="specimen-mcp-tokens"
       label="MCP Tokens"
-      note="Create a token, read its secret once, revoke it. Listed, empty and loading"
+      note="Create a token, read its secret once, revoke it. Revoked tokens stay hidden until Show revoked. Listed, empty and loading"
       layout="stack"
     >
       <UiMcpTokens

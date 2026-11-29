@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { sampleTrack, sampleUser } from "../sample";
+import { sampleConnectAgents, sampleTrack, sampleUser } from "../sample";
 const indexTag = useIndexTag();
 const { push: notify } = useToast();
 const tab = ref("lessons");
@@ -108,13 +108,15 @@ const steps = [
         <UiStep title="Open your agent’s connectors and paste the URL.">
           <div><UiButton size="sm" icon-right="external">Open the agent</UiButton></div>
         </UiStep>
-        <UiStep title="Select “Connect”. Startodel opens: select “Allow”." />
+        <UiStep
+          title="From your client, open the sign-in window, sign in to Startodel, and select “Allow”."
+        />
       </UiSteps>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-connect-agent"
       label="Connect an agent"
-      note="The MCP URL, the steps of each client and a personal token as the fallback"
+      note="The MCP URL, the steps of each client, a connected list that can add another, and a personal token as the fallback"
       layout="grid"
     >
       <UiConnectAgent
@@ -124,7 +126,7 @@ const steps = [
       />
       <UiConnectAgent
         endpoint="https://startodel.com/mcp"
-        :connected="{ name: 'Claude' }"
+        :agents="sampleConnectAgents"
         prompt="Call get_guide, then build me a Track for understanding internals."
         :next="{ hash: '#navigation' }"
       />

@@ -1,12 +1,17 @@
 <script setup lang="ts">
-import type { AgentClient } from "../../ui/ConnectAgent.vue";
-import { sampleMcpUrl, sampleToken, screenPath } from "../sample";
+import type { AgentClient } from "../../../ui-types/connect-agent";
+import { sampleConnectAgents, sampleMcpUrl, sampleToken, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
+const clients = ["chatgpt", "claude", "grok", "other"] as const;
 const client = ref<AgentClient>(
-  props.state === "chatgpt" ? "chatgpt" : props.state === "other" ? "other" : "claude",
+  clients.includes(props.state as AgentClient) ? (props.state as AgentClient) : "claude",
 );
+const adding = ref(props.state === "another");
 const issued = ref(false);
 const busy = ref(false);
+const agents = computed(() =>
+  props.state === "connected" || props.state === "another" ? sampleConnectAgents : [],
+);
 function create() {
   busy.value = true;
   setTimeout(() => {
@@ -30,8 +35,9 @@ function create() {
       />
       <UiConnectAgent
         v-model:client="client"
+        v-model:adding="adding"
         :endpoint="sampleMcpUrl"
-        :connected="state === 'connected' ? { name: 'Claude' } : undefined"
+        :agents="agents"
         :prompt="$t('next.buildPrompt', { goals: $t('onboarding.internals') })"
         :next="screenPath('dashboard')"
         :issued="issued ? { token: sampleToken } : undefined"
