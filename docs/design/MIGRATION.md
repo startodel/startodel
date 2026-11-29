@@ -41,13 +41,14 @@ For the browser and test database setup, see [Browser screenshots](../../CONTRIB
 
 ## Step 0. Layouts
 
-The three layouts each render `UiRoot` once. It hosts the theme, toasts and overlay layer `#s-layer`.
+The layouts each render `UiRoot` once. It hosts the theme, toasts and overlay layer `#s-layer`. `overlay` is the capture plate and has no chrome. See [ADR 0022](../adr/0022-stream-overlay-layout.md).
 
-| Layout  | Built from      | Mock                                                 | Data it needs                                                                                                 |
-| ------- | --------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `app`   | `UiAppShell`    | `components/showcase/App.vue`                        | The User from the Session, the Track list from `/api/tracks`, the due count from `/api/dashboard`, and logout |
-| `site`  | `UiSiteLayout`  | `components/showcase/Site.vue`                       | The Session, to choose between “Sign in” and “Dashboard”                                                      |
-| `focus` | `UiFocusLayout` | the Sign-in, Onboarding, Connect and Consent screens | The User from the Session                                                                                     |
+| Layout    | Built from      | Mock                                                 | Data it needs                                                                                                 |
+| --------- | --------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `app`     | `UiAppShell`    | `components/showcase/App.vue`                        | The User from the Session, the Track list from `/api/tracks`, the due count from `/api/dashboard`, and logout |
+| `site`    | `UiSiteLayout`  | `components/showcase/Site.vue`                       | The Session, to choose between “Sign in” and “Dashboard”                                                      |
+| `focus`   | `UiFocusLayout` | the Sign-in, Onboarding, Connect and Consent screens | The User from the Session                                                                                     |
+| `overlay` | `UiRoot` only   | `components/showcase/screens/Overlay.vue`            | None. The pitch, goal and roadmap come from the `overlay` catalog                                             |
 
 Each product page selects its layout with `definePageMeta({ layout: "app" })`. `UiAppShell` sets `--s-sticky-top`, which sticky elements inside a page use as their offset.
 
@@ -160,6 +161,12 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 - Step 11 · `site` layout · `lesson` screen
 - Shared components — `UiLessonReader`
 - Migration — Lesson markup → `UiLessonReader`.
+
+### `/overlay`
+
+- Step 13 · `overlay` layout · `overlay` screen
+- Shared components — `UiStreamOverlay`
+- The page is public and has no header, footer or navigation, so it can be captured at 1920×1080. Copy is in the `overlay` catalog. `pnpm shots --overlay --deterministic` writes `.screenshots/overlay-ru-1920.png` and `.screenshots/overlay-en-1920.png`.
 
 ### `/signin`
 

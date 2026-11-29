@@ -72,6 +72,13 @@ export const screens: ScreenInfo[] = [
     note: "The layout of the Terms of Use and the Publishing rules.",
   },
   {
+    id: "overlay",
+    title: "Stream overlay",
+    group: "Public",
+    route: "/overlay",
+    note: "A 1920×1080 plate for a stream: the pitch, the current goal and Done, Now, Next.",
+  },
+  {
     id: "onboarding",
     title: "Onboarding",
     group: "Getting started",

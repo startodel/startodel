@@ -19,7 +19,9 @@ export default defineHandler((event) => {
     [
       "User-agent: *",
       ...(["en", "ru"] as const).flatMap((locale) => [
-        ...["/u/", "/terms", "/rules"].map((path) => "Allow: " + localizedPath(path, locale)),
+        ...["/u/", "/terms", "/rules", "/overlay"].map(
+          (path) => "Allow: " + localizedPath(path, locale),
+        ),
         ...privatePaths.map((path) => "Disallow: " + localizedPath(path, locale)),
       ]),
       "Sitemap: " + origin + "/sitemap.xml",
