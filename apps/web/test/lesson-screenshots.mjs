@@ -75,7 +75,9 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     });
     const status = footer.getByRole("status");
     const readLabel = ru ? "Урок пройден" : "Marked as read";
-    const forward = footer.getByRole("link", { name: (ru ? "У02 " : "L02 ") + next.title });
+    const forwardName = (ru ? "У02 " : "L02 ") + next.title;
+    // An unread Lesson renders the next action as a button. It marks this Lesson read, then leaves.
+    const forwardButton = footer.getByRole("button", { name: forwardName });
 
     // Inspect the server response before hydration, including its escaping of JSX.
     const html = await (await page.request.get(new URL(path, page.url()).href)).text();
@@ -140,21 +142,31 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       assert.ok(await mark.isEnabled());
       assert.equal(await footer.locator(".s-button--primary").count(), 1);
       const navBox = await footer.getByRole("navigation").boundingBox();
-      const nextBox = await forward.boundingBox();
+      const nextBox = await forwardButton.boundingBox();
       assert.ok(Math.abs(navBox.x + navBox.width - nextBox.x - nextBox.width) <= 1);
       assert.equal(await status.count(), 0);
-      assert.match(await forward.getAttribute("class"), /s-button--primary/);
-      assert.ok((await forward.getAttribute("href")).startsWith(prefix + "/lessons/" + next.id));
+      assert.equal(await forwardButton.evaluate((el) => el.tagName), "BUTTON");
+      assert.match(await forwardButton.getAttribute("class"), /s-button--primary/);
+      assert.equal(await footer.getByRole("link", { name: forwardName }).count(), 0);
       await capture("footer-unread", footer);
     }
 
-    await mark.click();
-    await status.getByText(readLabel, { exact: true }).waitFor();
+    const readUrl = new URL("/api/lessons/" + lesson.id + "/read", page.url()).href;
+    const [read] = await Promise.all([
+      page.waitForResponse(
+        (response) => response.url() === readUrl && response.request().method() === "POST",
+      ),
+      page.waitForURL((url) => url.pathname === prefix + "/lessons/" + next.id),
+      forwardButton.click(),
+    ]);
+    assert.ok(read.ok());
     await visit(path);
+    const forward = footer.getByRole("link", { name: forwardName });
     assert.equal(await status.count(), 1);
     assert.equal(await footer.getByRole("button").count(), 0);
     assert.ok(await status.getByText(readLabel, { exact: true }).isVisible());
     assert.match(await forward.getAttribute("class"), /s-button--primary/);
+    assert.ok((await forward.getAttribute("href")).startsWith(prefix + "/lessons/" + next.id));
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await shot(`lesson-footer-read-${locale}-${width}`, { locator: footer });

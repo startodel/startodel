@@ -1,0 +1,5 @@
+{
+  "name": "startodel",
+  "install": "bash scripts/agent-setup.sh",
+  "start": "bash scripts/agent-setup.sh --services"
+}

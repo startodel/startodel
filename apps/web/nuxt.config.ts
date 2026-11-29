@@ -57,7 +57,7 @@ export default defineNuxtConfig({
       ];
     },
   },
-  // Public files do not pass through server middleware, so the brand mark is cached here.
+  // Files in public/ do not pass through server middleware. Cache headers for them belong in routeRules.
   routeRules: {
     "/favicon.ico": { headers: { "cache-control": brandIconCacheControl } },
     "/site.webmanifest": { headers: { "cache-control": brandIconCacheControl } },

@@ -1,3 +1,4 @@
+// Files in public/ never reach this middleware. Cache those with routeRules in nuxt.config.ts.
 import { defineHandler, parseCookies, getRequestURL, useRuntimeConfig } from "nuxt/server";
 import { basePath } from "../../shared/locale";
 import { isPublicPage } from "../../shared/public-pages";
