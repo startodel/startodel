@@ -136,6 +136,7 @@ const read = ref(props.state === "answered");
           }"
           :topic-to="screenPath('track')"
           @mark="read = true"
+          @advance="read = true"
         />
       </template>
     </UiLessonReader>

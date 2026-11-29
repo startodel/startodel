@@ -251,6 +251,9 @@
     "empty": "This Lesson has no Blocks yet.",
     "read": "Marked as read",
     "mark": "Mark as read",
+    "markHint": "This Lesson will be marked read",
+    "finish": "Done, back to Topic",
+    "toTopic": "Back to Topic",
     "readError": "Could not save your read state. Try again.",
     "forkPractice": "Fork this track to practice",
     "hint": "Hint {index}",
@@ -270,8 +273,7 @@
     "minutes": "{n} min",
     "unread": "Not read",
     "videoLazy": "YouTube · loads when you press play",
-    "videoOff": "This video link cannot be embedded",
-    "readHint": "Reading all the Lessons in a Topic raises its Mastery to at least 1."
+    "videoOff": "This video link cannot be embedded"
   },
   "review": {
     "load": "Could not load your reviews.",

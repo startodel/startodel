@@ -2,6 +2,7 @@
 import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock } from "@startodel/core";
 import type { QuizResult } from "../../components/ui/Quiz.vue";
+import type { LinkTarget } from "../../ui-types/nav";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
@@ -50,6 +51,7 @@ const lessonLink = (id: string) => ({
 });
 const marking = ref(false);
 const readError = ref(false);
+const localePath = useLocalePath();
 async function read() {
   const details = data.value;
   if (!details || marking.value || details.readAt) return;
@@ -65,6 +67,11 @@ async function read() {
   } finally {
     marking.value = false;
   }
+}
+/** The main button at the end marks the Lesson read, then leaves. If marking fails it stays. */
+async function advance(to: LinkTarget) {
+  await read();
+  if (data.value?.readAt) await navigateTo(localePath(to));
 }
 
 const answers = reactive<Record<string, (number | undefined)[]>>(Object.create(null));
@@ -169,6 +176,7 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
         :next="neighbour(data.next, 1)"
         :topic-to="'/topics/' + data.topic.id"
         @mark="read"
+        @advance="advance"
       />
     </template>
   </UiLessonReader>

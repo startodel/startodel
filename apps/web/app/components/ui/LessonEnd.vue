@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-/** The end of the Owner's Lesson: mark it read, then go to the Lesson before or after it. */
-defineProps<{
+import { lessonEndAction } from "../../ui-types/lesson";
+/**
+ * The end of the Owner's Lesson. The main button goes on to the next Lesson, or back to the Topic
+ * after the last one, and marks this Lesson read on the way. A quiet button marks it read without
+ * leaving.
+ */
+const props = defineProps<{
   read?: boolean;
   /** Marking the Lesson read failed. */
   failed?: boolean;
@@ -11,28 +16,103 @@ defineProps<{
   next?: { label: string; to: LinkTarget };
   topicTo: LinkTarget;
 }>();
-defineEmits<{ mark: [] }>();
+const emit = defineEmits<{ mark: []; advance: [to: LinkTarget] }>();
+const action = computed(() => lessonEndAction(props));
+// Which button started the current request, so only that one shows it is pending.
+const hintId = useId();
+const pressed = ref<"mark" | "advance">();
+watch(
+  () => props.marking,
+  (busy) => busy || (pressed.value = undefined),
+);
+function press(button: "mark" | "advance") {
+  pressed.value = button;
+  if (button === "mark") emit("mark");
+  else emit("advance", action.value.to);
+}
 </script>
 <template>
   <UiNotice v-if="failed" tone="danger" :title="$t('lesson.readError')" />
-  <UiNotice v-if="read" tone="success" :title="$t('lesson.read')">{{
-    $t("lesson.readHint")
-  }}</UiNotice>
-  <div v-else>
-    <UiButton
-      icon="check"
-      :variant="next ? 'secondary' : 'primary'"
-      :loading="marking"
-      @click="$emit('mark')"
-      >{{ $t("lesson.mark") }}</UiButton
-    >
-  </div>
-  <nav class="s-cluster lesson__nav" :aria-label="$t('topic.lessons')">
-    <UiButton icon="arrow-left" :to="previous?.to ?? topicTo">{{
+  <nav class="lesson-end" :aria-label="$t('topic.lessons')">
+    <UiButton v-if="action.back" variant="ghost" icon="arrow-left" :to="previous?.to ?? topicTo">{{
       previous?.label ?? $t("topic.lessons")
     }}</UiButton>
-    <UiButton v-if="next" variant="primary" icon-right="arrow-right" :to="next.to">{{
-      next.label
-    }}</UiButton>
+    <div class="lesson-end__actions">
+      <UiBadge v-if="read" tone="verdigris" icon="check" class="lesson-end__read">{{
+        $t("lesson.read")
+      }}</UiBadge>
+      <UiButton
+        v-else
+        icon="check"
+        :loading="marking && pressed !== 'advance'"
+        :disabled="marking && pressed === 'advance'"
+        @click="press('mark')"
+        >{{ $t("lesson.mark") }}</UiButton
+      >
+      <div class="lesson-end__next">
+        <UiButton v-if="read" variant="primary" icon-right="arrow-right" :to="action.to">{{
+          action.label ?? (read ? $t("lesson.toTopic") : $t("lesson.finish"))
+        }}</UiButton>
+        <UiButton
+          v-else
+          variant="primary"
+          icon-right="arrow-right"
+          :loading="marking && pressed === 'advance'"
+          :disabled="marking && pressed !== 'advance'"
+          :aria-describedby="hintId"
+          @click="press('advance')"
+          >{{ action.label ?? (read ? $t("lesson.toTopic") : $t("lesson.finish")) }}</UiButton
+        >
+        <p v-if="action.hint" :id="hintId" class="s-muted lesson-end__hint">
+          {{ $t("lesson.markHint") }}
+        </p>
+      </div>
+    </div>
   </nav>
 </template>
+<style scoped>
+.lesson-end {
+  container: lesson-end / inline-size;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s-3) var(--s-4);
+}
+.lesson-end__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: flex-end;
+  gap: var(--s-3);
+  margin-inline-start: auto;
+}
+.lesson-end__read {
+  align-self: center;
+}
+.lesson-end__next {
+  display: grid;
+  justify-items: end;
+  gap: var(--s-1);
+  min-width: 0;
+}
+.lesson-end__hint {
+  margin: 0;
+  font-size: var(--s-text-sm);
+}
+/* On a phone the main button comes first and spans the width, the quiet one sits under it. */
+@container lesson-end (max-width: 36rem) {
+  .lesson-end__actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+    width: 100%;
+  }
+  .lesson-end__next {
+    justify-items: stretch;
+    text-align: center;
+  }
+  .lesson-end__read {
+    align-self: center;
+  }
+}
+</style>

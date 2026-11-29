@@ -582,6 +582,12 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
     expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
   }
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
+  // The main button marks the Lesson read on the way out, so both views must handle it.
+  for (const view of [own, specimen]) expect(view).toMatch(/<UiLessonEnd[^>]+@advance=/);
+  expect(own).toMatch(/async function advance[^}]+await read\(\);\s+if \(data\.value\?\.readAt\)/);
+  const end = sourceOf("components/ui/LessonEnd.vue");
+  expect(end).toContain("@click=\"press('advance')\"");
+  expect(end).toContain('v-if="action.hint"');
   expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
   const reader = sourceOf("components/ui/LessonReader.vue");
   // Without the slots a Quiz and an Exercise are read-only, so a caller cannot expose answers
