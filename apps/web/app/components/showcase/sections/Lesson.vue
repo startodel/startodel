@@ -1,0 +1,276 @@
+<script setup lang="ts">
+import type { QuizResult } from "../../ui/Quiz.vue";
+import { type SampleBlock, sampleLesson, sampleTopicLessons, screenPath } from "../sample";
+import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
+const indexTag = useIndexTag();
+const lessonScreens = [
+  {
+    screen: "lesson",
+    component: "UiLessonReader",
+    note: "A Lesson: its header, the column of Blocks with the parts list beside it, and its end.",
+  },
+];
+function blockOf<K extends SampleBlock["type"]>(type: K) {
+  return sampleLesson.blocks.find((b) => b.type === type) as Extract<SampleBlock, { type: K }>;
+}
+const quiz = blockOf("quiz");
+const exercise = blockOf("exercise");
+const { title: linkTitle, url: linkUrl, note: linkNote } = blockOf("link");
+const linkBlock = { title: linkTitle, url: linkUrl, note: linkNote };
+const { title: videoTitle, url: videoUrl, note: videoNote } = blockOf("video");
+const videoBlock = { title: videoTitle, url: videoUrl, note: videoNote };
+const theoryMarkdown = blockOf("theory").markdown;
+const calloutMarkdown = blockOf("callout").markdown;
+const quizQuestions = quiz.questions;
+const {
+  id: exerciseId,
+  prompt: exercisePrompt,
+  hints: exerciseHints,
+  solution: exerciseSolution,
+} = exercise;
+const lessonRead = ref(false);
+const quizOpen = ref<(number | undefined)[]>([1]);
+const quizDone = ref<(number | undefined)[]>(quiz.questions.map((q, i) => (i ? 0 : q.correct)));
+const quizResult: QuizResult = {
+  perQuestion: quiz.questions.map((q, i) => quizDone.value[i] === q.correct),
+  feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
+};
+const solution = ref<string>();
+const lessons = sampleTopicLessons.map((l, i) => ({
+  id: l.id,
+  title: l.title,
+  blocks: l.blocks,
+  minutes: l.minutes,
+  read: i < 2,
+  to: screenPath("lesson"),
+}));
+const lessonHeader = {
+  title: sampleLesson.title,
+  tag: indexTag("lesson", sampleLesson.ordinal),
+  topicTitle: sampleLesson.topic.title,
+  topicTag: indexTag("topic", sampleLesson.topicOrdinal),
+  minutes: sampleLesson.minutes,
+  blockCount: sampleLesson.blocks.length,
+};
+const lessonTopic = sampleLesson.topic.title;
+const lessonLevel = sampleLesson.topic.level;
+const indexAt = sampleLessonIndex[2]!.id;
+const indexStart = sampleLessonIndex.slice(0, 3);
+const indexStartAt = sampleLessonIndex[0]!.id;
+const prompt =
+  "Use the Startodel MCP server. Read my Profile, then create a Track for my goal and write the first Lesson.";
+</script>
+<template>
+  <ShowcaseSection id="lesson" title="Lesson" :index="11" :screens="lessonScreens">
+    <template #lead
+      >A Lesson is a column of Blocks. Each of the seven Block types has one renderer. Content
+      written by an agent is untrusted: Markdown is escaped, links are HTTP(S) only, and a video
+      loads nothing until it is played.</template
+    >
+    <ShowcaseSpecimen
+      id="specimen-lesson-header"
+      label="Lesson header"
+      note="With the Topic designator inside a Track, and without it on a Public Track"
+      layout="stack"
+    >
+      <UiLessonHeader v-bind="lessonHeader">
+        <UiMastery :level="lessonLevel" show="full" />
+      </UiLessonHeader>
+      <UiLessonHeader
+        title="The timers phase"
+        :tag="indexTag('lesson', 1)"
+        :topic-title="lessonTopic"
+        :minutes="1"
+        :block-count="1"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-lesson-index"
+      label="Lesson index"
+      note="The parts list beside the column. It marks the Block in view and the Blocks that are done"
+    >
+      <div class="aside">
+        <UiLessonIndex :blocks="sampleLessonIndex" :current="indexAt" />
+      </div>
+      <div class="aside">
+        <UiLessonIndex :blocks="indexStart" :current="indexStartAt" label="In this preview" />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-lesson-block"
+      label="Lesson block · theory and callout"
+      note="The margin names the Block, so a callout inside it drops its own label"
+      layout="stack"
+      class="lesson-blocks"
+    >
+      <UiLessonBlock :index="1" :block="blockOf('theory')">
+        <UiProse :markdown="theoryMarkdown" />
+      </UiLessonBlock>
+      <UiLessonBlock :index="3" :block="blockOf('callout')">
+        <UiProse :markdown="calloutMarkdown" size="sm" />
+      </UiLessonBlock>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-callout" label="Callout · kinds" layout="stack">
+      <UiCallout kind="tip"
+        ><p>Measure before you tune. The loop is rarely the bottleneck.</p></UiCallout
+      >
+      <UiCallout kind="gotcha"
+        ><p>A zero timeout is not zero. Node.js raises it to 1 ms.</p></UiCallout
+      >
+      <UiCallout kind="production"
+        ><p>Alert on event loop lag at the 99th percentile, not on the mean.</p></UiCallout
+      >
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-link-video" label="Link and video" layout="grid">
+      <UiResourceLink v-bind="linkBlock" />
+      <UiVideoEmbed v-bind="videoBlock" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-quiz-answering"
+      label="Quiz · answering"
+      note="The correct option arrives with the result, never with the questions"
+      layout="block"
+    >
+      <UiQuiz v-model="quizOpen" name="specimen-open" :questions="quizQuestions" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-quiz-judged"
+      label="Quiz · judged"
+      note="One right, one wrong"
+      layout="block"
+    >
+      <UiQuiz
+        v-model="quizDone"
+        name="specimen-done"
+        :questions="quizQuestions"
+        :result="quizResult"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-quiz-read-only"
+      label="Quiz · read only"
+      note="A visitor of a Public Track reads the questions. Answering needs a Fork"
+      layout="block"
+    >
+      <UiQuiz name="specimen-read" :questions="quizQuestions" read-only />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise"
+      label="Exercise"
+      note="Hints open one at a time. The solution is fetched on request"
+      layout="block"
+    >
+      <UiExercise
+        lesson-id="design-components"
+        :block-id="exerciseId"
+        :prompt="exercisePrompt"
+        :hints="exerciseHints"
+        :solution="solution"
+        @reveal="solution = exerciseSolution"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-read-only"
+      label="Exercise · read only"
+      note="On a Public Track the task and the hints are shown. The solution stays with the Owner"
+      layout="block"
+    >
+      <UiExercise
+        lesson-id="design-components"
+        block-id="exercise-read-only"
+        :prompt="exercisePrompt"
+        :hints="exerciseHints"
+        read-only
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-editor"
+      label="Exercise editor"
+      note="The editor inside an Exercise. The draft is kept in this browser, and Reset returns the starter code"
+      layout="block"
+    >
+      <UiExerciseEditor
+        :starter="sampleStarter"
+        language="javascript"
+        lesson-id="design-components"
+        block-id="editor"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-lesson-list" label="Lesson list" layout="stack">
+      <UiLessonList :lessons="lessons" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-lesson-end"
+      label="Lesson end"
+      note="Mark the Lesson read, then move to the one before or after. Press the button to see it read"
+      layout="stack"
+    >
+      <UiLessonEnd
+        :read="lessonRead"
+        :previous="{
+          label: indexTag('lesson', 1) + ' Tasks and timers',
+          to: { hash: '#lesson' },
+        }"
+        :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
+        :topic-to="{ hash: '#lesson' }"
+        @mark="lessonRead = true"
+      />
+      <UiLessonEnd failed :topic-to="{ hash: '#lesson' }" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-agent-prompt"
+      label="Agent prompt"
+      note="How work passes to the learner's own agent"
+      layout="grid"
+    >
+      <UiAgentPrompt :text="prompt" tool="create_track" label="Prompt for your agent" />
+      <UiAgentPrompt
+        compact
+        text="Write the first Lesson for the Topic node/streams-backpressure in Startodel."
+        tool="create_lesson"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-next-up"
+      label="Next up"
+      note="The only live plate on a page"
+      layout="stack"
+    >
+      <UiNextUp
+        kind="Continue Lesson"
+        title="When does a timer actually run?"
+        why="You read four of seven Blocks. The Quiz at the end raises Timers and scheduling to Mastery 2."
+      >
+        <template #actions>
+          <UiButton variant="primary" icon-right="arrow-right">Continue Lesson</UiButton>
+        </template>
+      </UiNextUp>
+      <UiNextUp
+        kind="Study"
+        title="Streams and backpressure"
+        why="Both prerequisites are complete. The Topic has no Lessons yet, so the next step is your agent's."
+        prompt="Write the first Lesson for the Topic node/streams-backpressure. Include a Quiz and one Exercise."
+        tool="create_lesson"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-first-track"
+      label="First Track"
+      note="The dashboard of a learner with no Track: before an agent is connected, and after"
+      layout="stack"
+    >
+      <UiFirstTrack :connected="false" :prompt="prompt" :connect-to="screenPath('connect')" />
+      <UiFirstTrack connected :prompt="prompt" />
+    </ShowcaseSpecimen>
+  </ShowcaseSection>
+</template>
+<style scoped>
+.lesson-blocks {
+  container: s-main / inline-size;
+}
+.aside {
+  width: 15rem;
+  max-width: 100%;
+  align-self: start;
+}
+</style>

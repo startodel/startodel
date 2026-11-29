@@ -1,0 +1,225 @@
+<script setup lang="ts">
+import { specimenEmailActions } from "../signin";
+import { sampleMcpUrl, sampleTokens } from "../sample";
+import { sampleConnectedApps } from "../sample-specimens";
+const accountScreens = [
+  {
+    screen: "settings",
+    component: "UiSettings",
+    note: "The Settings page: every group in its order. The page fills the groups that hold data.",
+  },
+  {
+    screen: "settings",
+    component: "UiPublicProfileSettings",
+    note: "The Public Profile form on the Settings page, with its pinned Tracks.",
+  },
+];
+const agreed = ref(true);
+const tokenName = ref("");
+const tokenRevoking = ref<{ id: string; name: string }>();
+const noTokens: typeof sampleTokens = [];
+const methodsEditing = useTemplateRef<HTMLElement>("methodsEditing");
+// UiSignInMethods keeps the editor closed until its first button is pressed and has no prop for it.
+onMounted(() => methodsEditing.value?.querySelector("button")?.click());
+const connections = ref(sampleConnectedApps);
+const disconnected = computed(() => connections.value.length < sampleConnectedApps.length);
+function disconnect(id?: string) {
+  connections.value = id ? connections.value.filter((c) => c.id !== id) : sampleConnectedApps;
+}
+</script>
+<template>
+  <ShowcaseSection id="account" title="Account and sign-in" :index="14" :screens="accountScreens">
+    <template #lead
+      >A learner signs in with a code sent by email or with GitHub. One method always stays, so the
+      account cannot be locked out.</template
+    >
+    <ShowcaseSpecimen
+      id="specimen-settings-group"
+      label="Settings group and row"
+      note="A titled group with its controls. The title sits beside them in a wide container"
+      layout="block"
+    >
+      <div class="main">
+        <UiSettingsGroup title="Interface" text="Saved in this browser.">
+          <UiSettingsRow label="Theme"><UiThemeToggle /></UiSettingsRow>
+          <UiSettingsRow
+            ><UiSwitch v-model="agreed">Animate current on the Track board</UiSwitch></UiSettingsRow
+          >
+        </UiSettingsGroup>
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-profile-summary"
+      label="Profile summary"
+      note="Who the Owner is and what the agent knows about them, with the way to the questionnaire"
+      layout="block"
+    >
+      <UiProfileSummary
+        name="Alice Petrova"
+        login="alice"
+        :stack="['TypeScript', 'Node.js', 'PostgreSQL']"
+        experience="senior"
+        :edit-to="{ hash: '#account' }"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-mcp-tokens"
+      label="MCP Tokens"
+      note="Create a token, read its secret once, revoke it. Listed, empty and loading"
+      layout="stack"
+    >
+      <UiMcpTokens
+        v-model:name="tokenName"
+        v-model:revoking="tokenRevoking"
+        :tokens="sampleTokens"
+        :endpoint="sampleMcpUrl"
+      />
+      <UiMcpTokens :tokens="noTokens" />
+      <UiMcpTokens loading />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-sign-in-methods"
+      label="Sign-in methods"
+      note="The last method cannot be removed. GitHub can be unlinked only once an email is set"
+      layout="grid"
+    >
+      <div class="state">
+        <p class="s-label">Email only</p>
+        <UiSignInMethods
+          specimen
+          :methods="{ email: 'learner@example.org', github: null }"
+          :actions="specimenEmailActions"
+        />
+      </div>
+      <div class="state">
+        <p class="s-label">GitHub only</p>
+        <UiSignInMethods
+          specimen
+          :methods="{ email: null, github: 'alice' }"
+          :actions="specimenEmailActions"
+        />
+      </div>
+      <div class="state">
+        <p class="s-label">Both</p>
+        <UiSignInMethods
+          specimen
+          :methods="{ email: 'learner@example.org', github: 'alice' }"
+          :actions="specimenEmailActions"
+        />
+      </div>
+      <div ref="methodsEditing" class="state">
+        <p class="s-label">Changing the email</p>
+        <UiSignInMethods
+          specimen
+          :methods="{ email: 'learner@example.org', github: 'alice' }"
+          :actions="specimenEmailActions"
+        />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-email-challenge"
+      label="Email challenge"
+      note="The email step, the code step with its resend timer, and a change of address in Settings"
+      layout="grid"
+    >
+      <div class="state">
+        <p class="s-label">Email</p>
+        <UiEmailChallenge :actions="specimenEmailActions" />
+      </div>
+      <div class="state">
+        <p class="s-label">Code</p>
+        <UiEmailChallenge
+          :actions="specimenEmailActions"
+          :initial="{ id: 'sample', email: 'learner@example.org' }"
+        />
+      </div>
+      <div class="state">
+        <p class="s-label">Change</p>
+        <UiEmailChallenge :actions="specimenEmailActions" change />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-sign-in-panel"
+      label="Sign-in panel"
+      note="A code that was sent, a link that has expired, and the panel when email sign-in is unavailable"
+      layout="grid"
+    >
+      <div class="state">
+        <p class="s-label">Code sent</p>
+        <div>
+          <UiSignInPanel
+            :actions="specimenEmailActions"
+            :initial="{ id: 'sample', email: 'learner@example.org' }"
+            github-href="#account"
+          />
+        </div>
+      </div>
+      <div class="state">
+        <p class="s-label">Expired link</p>
+        <div>
+          <UiSignInPanel
+            :actions="specimenEmailActions"
+            link-state="error"
+            :message="$t('signin.expired')"
+            github-href="#account"
+          />
+        </div>
+      </div>
+      <div class="state">
+        <p class="s-label">GitHub only</p>
+        <div><UiSignInPanel github-href="#account" /></div>
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-github-sign-in"
+      label="GitHub sign-in"
+      note="Starts the GitHub flow and keeps the interface language across the round trip"
+    >
+      <UiGitHubSignIn href="#account" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-consent-panel"
+      label="Consent panel"
+      note="What an app asks for before it may act for the learner. An app may not state its name"
+      layout="grid"
+    >
+      <div class="state">
+        <p class="s-label">Named app</p>
+        <UiConsentPanel name="ChatGPT" host="chatgpt.com" />
+      </div>
+      <div class="state">
+        <p class="s-label">Unnamed app</p>
+        <UiConsentPanel :name="null" host="agent.example.org" />
+      </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-connected-apps"
+      label="Connected apps"
+      note="Apps the learner has allowed, and the list once the last one is disconnected"
+      layout="stack"
+    >
+      <div class="state">
+        <p class="s-label">Connected</p>
+        <UiConnectedApps :connections="connections" @disconnect="disconnect" />
+        <p v-if="disconnected">
+          <UiButton size="sm" variant="ghost" icon="plus" @click="disconnect()">Reset</UiButton>
+        </p>
+      </div>
+      <div class="state">
+        <p class="s-label">None</p>
+        <UiConnectedApps :connections="[]" />
+      </div>
+    </ShowcaseSpecimen>
+  </ShowcaseSection>
+</template>
+<style scoped>
+.main {
+  container: s-main / inline-size;
+}
+.state {
+  display: grid;
+  gap: var(--s-3);
+  align-content: start;
+  min-width: 0;
+}
+</style>
