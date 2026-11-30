@@ -44,14 +44,7 @@ const next = computed(() => {
     started: lesson.started,
   };
 });
-const selected = ref<string>();
-watch(
-  () => topics.value.find((row) => row.id === route.query.topic)?.id ?? topics.value[0]?.id,
-  (id) => {
-    selected.value = id;
-  },
-  { immediate: true },
-);
+const selected = useTrackTopicSelection(topics);
 const { data: details, error: topicError, refresh: retryTopic } = await useTopicDetails(selected);
 const me = useMe();
 const origin = usePublicOrigin();

@@ -28,6 +28,7 @@ export async function localGitHub(stableIds = false) {
       "email-link",
       "soft-lock",
       "soft-lock-other",
+      "topic-query",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

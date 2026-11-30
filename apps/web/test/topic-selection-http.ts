@@ -1,0 +1,188 @@
+import { existsSync } from "node:fs";
+import { createRequire } from "node:module";
+import { forUser, type Database } from "@startodel/db";
+import { expect, test } from "vite-plus/test";
+
+type Request = (
+  path: string,
+  cookie?: string,
+  method?: string,
+  body?: unknown,
+) => Promise<Response>;
+
+const web = createRequire(new URL("../package.json", import.meta.url));
+
+function chromePath() {
+  return [process.env.CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium"].find(
+    (path) => path && existsSync(path),
+  );
+}
+
+function buttons(html: string, title: string) {
+  return (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).filter((button) =>
+    button.includes(title),
+  );
+}
+
+export function topicSelectionHttpTests(
+  env: () => { db: Database; origin: string },
+  request: Request,
+  signIn: (name: string) => Promise<string>,
+) {
+  test("a Track opens ?topic= and falls back to the first Topic for an unknown id", async () => {
+    const cookie = await signIn("topic-query");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    await data.updateProfile({ onboardedAt: new Date() });
+    const track = await data.createTrack("Signals");
+    const alpha = await data.upsertTopic({ slug: "signals/alpha", title: "Alpha relay" });
+    const beta = await data.upsertTopic({ slug: "signals/beta", title: "Beta relay" });
+    await data.attachTopicToTrack(track.id, alpha.id, 0);
+    await data.attachTopicToTrack(track.id, beta.id, 1);
+    async function html(path: string) {
+      const response = await request(path, cookie);
+      expect(response.status, path).toBe(200);
+      return response.text();
+    }
+    for (const prefix of ["", "/ru"]) {
+      const named = await html(
+        prefix + "/tracks/" + track.slug + "?topic=" + beta.id + "&extra=kept",
+      );
+      expect(
+        buttons(named, "Beta relay").every((button) => button.includes('aria-pressed="true"')),
+      ).toBe(true);
+      expect(
+        buttons(named, "Alpha relay").every((button) => button.includes('aria-pressed="false"')),
+      ).toBe(true);
+      const unknown = await html(prefix + "/tracks/" + track.slug + "?topic=missing");
+      expect(
+        buttons(unknown, "Alpha relay").every((button) => button.includes('aria-pressed="true"')),
+      ).toBe(true);
+      expect(
+        buttons(unknown, "Beta relay").every((button) => button.includes('aria-pressed="false"')),
+      ).toBe(true);
+    }
+  });
+
+  test.runIf(!!chromePath())(
+    "the Track board and list keep the picked Topic in ?topic= after reload",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const data = forUser(env().db, user.id);
+      await data.updateProfile({ onboardedAt: new Date() });
+      const track = await data.createTrack("Selection");
+      const alpha = await data.upsertTopic({ slug: "selection/alpha", title: "Alpha relay" });
+      const beta = await data.upsertTopic({ slug: "selection/beta", title: "Beta relay" });
+      await data.attachTopicToTrack(track.id, alpha.id, 0);
+      await data.attachTopicToTrack(track.id, beta.id, 1);
+      const { chromium } = await import(web.resolve("playwright"));
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      const errors: string[] = [];
+      try {
+        const { origin } = env();
+        const page = await browser.newPage({ viewport: { width: 420, height: 360 } });
+        page.on("pageerror", (error: Error) => errors.push(error.message));
+        let graphs = 0;
+        page.on("request", (req: { url: () => string }) => {
+          if (new URL(req.url()).pathname.endsWith("/graph")) graphs += 1;
+        });
+        const separator = cookie.indexOf("=");
+        await page.context().addCookies([
+          {
+            url: origin,
+            name: cookie.slice(0, separator),
+            value: cookie.slice(separator + 1),
+          },
+        ]);
+        const path = "/ru/tracks/" + track.slug;
+        await page.goto(origin + "/ru/dashboard");
+        const hydrated = "window.useNuxtApp?.().isHydrating === false";
+        await page.goto(origin + path + "?extra=kept");
+        await page.waitForFunction(hydrated);
+        await page.locator(".s-board--list").waitFor();
+        const loadedGraphs = graphs;
+        const started = await page.evaluate(() => performance.timeOrigin);
+        const historyBefore = await page.evaluate(() => history.length);
+        const betaButton = page
+          .locator(".s-board--list")
+          .getByRole("button", { name: "Beta relay" });
+        await page.waitForLoadState("networkidle");
+        expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
+          await page.evaluate(() => window.innerHeight),
+        );
+        await page.evaluate(() => window.scrollTo(0, 120));
+        // A DOM click does not scroll the way the test runner's pointer does.
+        await betaButton.evaluate((button: HTMLButtonElement) => button.click());
+        await page.waitForURL((url: URL) => url.searchParams.get("topic") === beta.id);
+        const address = new URL(page.url());
+        expect(address.pathname).toBe(path);
+        expect(address.searchParams.get("extra")).toBe("kept");
+        expect(address.searchParams.getAll("topic")).toEqual([beta.id]);
+        expect(await page.evaluate(() => history.length)).toBe(historyBefore);
+        expect(await page.evaluate(() => performance.timeOrigin)).toBe(started);
+        expect(graphs).toBe(loadedGraphs);
+        await page.evaluate(
+          () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve())),
+        );
+        expect(await page.evaluate(() => window.scrollY)).toBe(120);
+        await expectPressed(page, "Beta relay", true);
+
+        await page.reload();
+        await page.waitForFunction(hydrated);
+        expect(new URL(page.url()).searchParams.get("topic")).toBe(beta!.id);
+        await expectPressed(page, "Beta relay", true);
+        await expectPressed(page, "Alpha relay", false);
+
+        await page.goBack();
+        await page.waitForURL((url: URL) => url.pathname === "/ru/dashboard");
+        await page.goForward();
+        await page.waitForURL((url: URL) => url.searchParams.get("topic") === beta.id);
+        await page.waitForFunction(hydrated);
+        await expectPressed(page, "Beta relay", true);
+
+        await page.setViewportSize({ width: 1440, height: 900 });
+        await page.locator(".s-board--board").waitFor();
+        const wideGraphs = graphs;
+        const wideStart = await page.evaluate(() => performance.timeOrigin);
+        await page.locator(".s-board--board").getByRole("button", { name: "Alpha relay" }).click();
+        await page.waitForURL((url: URL) => url.searchParams.get("topic") === alpha.id);
+        expect(new URL(page.url()).searchParams.get("extra")).toBe("kept");
+        expect(new URL(page.url()).pathname).toBe(path);
+        expect(graphs).toBe(wideGraphs);
+        expect(await page.evaluate(() => performance.timeOrigin)).toBe(wideStart);
+        await expectPressed(page, "Alpha relay", true);
+
+        await page.goto(origin + path + "?topic=missing&extra=kept");
+        await page.waitForFunction(hydrated);
+        expect(new URL(page.url()).searchParams.get("topic")).toBe("missing");
+        await expectPressed(page, "Alpha relay", true);
+        expect(errors).toEqual([]);
+      } finally {
+        await browser.close();
+      }
+    },
+    60_000,
+  );
+}
+
+async function expectPressed(
+  page: {
+    locator: (selector: string) => {
+      getByRole: (
+        role: "button",
+        options: { name: string },
+      ) => {
+        count: () => Promise<number>;
+        nth: (index: number) => { getAttribute: (name: string) => Promise<string | null> };
+      };
+    };
+  },
+  title: string,
+  pressed: boolean,
+) {
+  const buttons = page.locator(".s-board").getByRole("button", { name: title });
+  expect(await buttons.count()).toBeGreaterThan(0);
+  for (let i = 0; i < (await buttons.count()); i += 1)
+    expect(await buttons.nth(i).getAttribute("aria-pressed")).toBe(String(pressed));
+}
