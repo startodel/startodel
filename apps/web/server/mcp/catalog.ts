@@ -207,13 +207,25 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id, with its url and any Markdown or size warnings. ${lessonWriting}`,
-    lessonParent.safeExtend(lesson.shape),
-    async ({ topic, id, slug, ...input }) => {
+    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id and its position, with its url and any Markdown or size warnings. ${lessonWriting}`,
+    lessonParent.safeExtend({
+      ...lesson.shape,
+      afterLessonId: id.nullable().optional(),
+    }),
+    async ({ topic, id, slug, afterLessonId, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
       if (!parent) return;
-      const row = await data.createLesson({ ...input, topicId: parent.id });
+      const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId });
       if (row) return writtenLesson(row);
+    },
+  );
+  register(
+    "move_lesson",
+    "Move one Lesson within its Topic. Identify it by lessonId or id. Pass afterLessonId to place it immediately after that Lesson in the same Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. Returns the Lesson with its url and zero-based position.",
+    lessonLookup.safeExtend({ afterLessonId: id.optional() }),
+    async ({ lessonId, id: lesson, afterLessonId }) => {
+      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId);
+      if (row) return lessonLink(row);
     },
   );
   register(
@@ -236,7 +248,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_lessons",
-    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with read timestamps.",
+    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with a zero-based position and read timestamps.",
     lessonParent,
     async (ref) => {
       const parent = await parentTopic(ref);

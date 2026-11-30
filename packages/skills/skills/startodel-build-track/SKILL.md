@@ -21,7 +21,7 @@ Start with `get_profile` and `list_topics` to personalize the plan and find reus
 
 # Write a Lesson with Blocks
 
-Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are.
+Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are. When splitting a Lesson, pass `afterLessonId` to `create_lesson`, or call `move_lesson`, so each Lesson keeps its id and progress.
 
 For a new Track, start Lesson writing after its full roadmap and Track Sources are visible. Use the scoped `get_guide` authoring list to pick one or two empty Topics per pass. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, the Block Tools, `mark_lesson_read` and `record_quiz_result`, either `id` or `lessonId` identifies the Lesson itself.
 
@@ -88,6 +88,14 @@ Read the Lesson with `get_lesson` and use the Block `id`.
 - `move_lesson_block` reorders one Block. Pass `afterBlockId`, or omit it to move the Block to the start. The `id` and content stay the same, so Quiz Attempts still apply.
 
 These Tools validate a Block with the same schema as `update_lesson`. Every other Block keeps its order and content. A missing Lesson, a Lesson owned by someone else, and a missing `blockId` all return the same not-found error.
+
+## Order Lessons in a Topic
+
+`list_lessons` returns each Lesson in teaching order with its zero-based `position`.
+
+`create_lesson` appends when `afterLessonId` is omitted or `null`. `null` does not mean the first position. Pass `afterLessonId` of a Lesson in the same Topic to insert the new Lesson immediately after it. A missing id writes nothing.
+
+`move_lesson` reorders one Lesson inside its Topic. Pass `afterLessonId`, or omit it to move the Lesson to the start, as `move_lesson_block` does with `afterBlockId`. Do not pass `null`. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. To place a new Lesson first, append it and call `move_lesson` with `afterLessonId` omitted. Split a Lesson by creating the new part and moving it, instead of deleting and recreating the original.
 
 # Rules for external agents
 

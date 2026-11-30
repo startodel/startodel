@@ -28,6 +28,24 @@ type LessonInput = {
   position?: number;
   blocks?: unknown;
 };
+
+async function orderedLessonIds(tx: Transaction, userId: string, topicId: string) {
+  return tx
+    .select({ id: lessons.id })
+    .from(lessons)
+    .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
+    .orderBy(lessons.position, lessons.id)
+    .for("update");
+}
+
+async function writeLessonPositions(tx: Transaction, userId: string, ids: readonly string[]) {
+  for (const [position, lessonId] of ids.entries()) {
+    await tx
+      .update(lessons)
+      .set({ position, updatedAt: new Date() })
+      .where(and(ownedId(lessons, userId, lessonId), sql`${lessons.position} <> ${position}`));
+  }
+}
 function lessonFields({ title, summary, position, blocks }: Partial<LessonInput>) {
   return {
     title,
@@ -261,9 +279,35 @@ export function lessonsForUser(db: Connection, userId: string) {
     });
   }
   return {
-    async createLesson(input: LessonInput & { topicId: string }) {
-      const { title, position, topicId } = input;
+    async createLesson(input: LessonInput & { topicId: string; afterLessonId?: string | null }) {
+      const { title, position, topicId, afterLessonId } = input;
       const fields = lessonFields(input);
+      if (afterLessonId) {
+        return db.transaction(async (tx) => {
+          const [topic] = await tx
+            .select({ id: topics.id })
+            .from(topics)
+            .where(ownedId(topics, userId, topicId))
+            .for("update");
+          if (!topic) return undefined;
+          const rows = await orderedLessonIds(tx, userId, topicId);
+          const after = rows.findIndex((row) => row.id === afterLessonId);
+          if (after < 0) return undefined;
+          const insertAt = after + 1;
+          const [created] = await tx
+            .insert(lessons)
+            .values({ ...fields, title, userId, topicId, position: insertAt })
+            .returning();
+          if (!created) return undefined;
+          const order = [
+            ...rows.slice(0, insertAt).map((row) => row.id),
+            created.id,
+            ...rows.slice(insertAt).map((row) => row.id),
+          ];
+          await writeLessonPositions(tx, userId, order);
+          return { ...created, position: insertAt };
+        });
+      }
       if (position !== undefined) {
         return referencedRow(
           db
@@ -349,6 +393,42 @@ export function lessonsForUser(db: Connection, userId: string) {
         if (after < 0) return undefined;
         next.splice(after + 1, 0, item);
         return next;
+      });
+    },
+    async moveLesson(id: string, afterLessonId?: string) {
+      return db.transaction(async (tx) => {
+        const [preview] = await tx
+          .select({ topicId: lessons.topicId })
+          .from(lessons)
+          .where(ownedId(lessons, userId, id));
+        if (!preview) return undefined;
+        const [topic] = await tx
+          .select({ id: topics.id })
+          .from(topics)
+          .where(ownedId(topics, userId, preview.topicId))
+          .for("update");
+        if (!topic) return undefined;
+        const rows = await tx
+          .select()
+          .from(lessons)
+          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, preview.topicId)))
+          .orderBy(lessons.position, lessons.id)
+          .for("update");
+        const lesson = rows.find((row) => row.id === id);
+        if (!lesson) return undefined;
+        if (afterLessonId === id) return lesson;
+        const ids = rows.map((row) => row.id);
+        const next = ids.filter((lessonId) => lessonId !== id);
+        if (afterLessonId === undefined) next.unshift(id);
+        else {
+          const after = next.indexOf(afterLessonId);
+          if (after < 0) return undefined;
+          next.splice(after + 1, 0, id);
+        }
+        const position = next.indexOf(id);
+        if (next.some((lessonId, index) => lessonId !== ids[index]))
+          await writeLessonPositions(tx, userId, next);
+        return { ...lesson, position };
       });
     },
     async getLesson(id: string) {

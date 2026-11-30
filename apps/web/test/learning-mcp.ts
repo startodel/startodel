@@ -1256,6 +1256,106 @@ export function learningMcpTests(
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
     });
 
+    test("create_lesson inserts after a Lesson and move_lesson reorders without new ids", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      await call("upsert_topics", {
+        topics: [
+          { slug: "order", title: "Order" },
+          { slug: "aside", title: "Aside" },
+        ],
+      });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      };
+      const first = await call("create_lesson", {
+        topic: "order",
+        title: "First",
+        blocks: [quiz],
+      });
+      const third = await call("create_lesson", { topic: "order", title: "Third", blocks: [] });
+      const second = await call("create_lesson", {
+        topic: "order",
+        title: "Second",
+        blocks: [],
+        afterLessonId: first.id,
+      });
+      expect(second.position).toBe(1);
+      expect(await call("list_lessons", { topic: "order" })).toMatchObject([
+        { id: first.id, position: 0, readAt: null },
+        { id: second.id, position: 1 },
+        { id: third.id, position: 2 },
+      ]);
+      const fourth = await call("create_lesson", {
+        topic: "order",
+        title: "Fourth",
+        blocks: [],
+        afterLessonId: null,
+      });
+      expect(fourth.position).toBe(3);
+      const read = await call("mark_lesson_read", { lessonId: first.id });
+      await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [0] });
+      const orderBefore = (await call("list_lessons", { topic: "order" })).map(
+        (lesson: { id: string }) => lesson.id,
+      );
+      expect(
+        await call(
+          "create_lesson",
+          { topic: "order", title: "Nope", blocks: [], afterLessonId: randomUUID() },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      const aside = await call("create_lesson", { topic: "aside", title: "Aside", blocks: [] });
+      expect(
+        await call(
+          "create_lesson",
+          { topic: "order", title: "Nope", blocks: [], afterLessonId: aside.id },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(
+        (await call("list_lessons", { topic: "order" })).map((lesson: { id: string }) => lesson.id),
+      ).toEqual([...orderBefore]);
+      expect(
+        await call("move_lesson", { lessonId: second.id, afterLessonId: third.id }),
+      ).toMatchObject({
+        id: second.id,
+        position: 2,
+      });
+      expect(await call("move_lesson", { id: second.id, afterLessonId: first.id })).toMatchObject({
+        id: second.id,
+        position: 1,
+      });
+      expect(await call("move_lesson", { lessonId: fourth.id })).toMatchObject({
+        id: fourth.id,
+        position: 0,
+      });
+      expect(
+        await call("move_lesson", { lessonId: fourth.id, afterLessonId: fourth.id }),
+      ).toMatchObject({ id: fourth.id, position: 0 });
+      expect(await call("list_lessons", { topic: "order" })).toMatchObject([
+        { id: fourth.id, position: 0, readAt: null },
+        { id: first.id, position: 1, readAt: read.readAt },
+        { id: second.id, position: 2 },
+        { id: third.id, position: 3 },
+      ]);
+      expect((await call("get_lesson", { id: first.id })).blocks).toEqual([quiz]);
+      expect(
+        await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [1] }),
+      ).toMatchObject({ lessonId: first.id, blockId: "q" });
+      const kept = (await call("list_lessons", { topic: "order" })).map(
+        (lesson: { id: string }) => lesson.id,
+      );
+      expect(await other.call("move_lesson", { lessonId: first.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        (await call("list_lessons", { topic: "order" })).map((lesson: { id: string }) => lesson.id),
+      ).toEqual(kept);
+    });
+
     test("a Topic Lesson-count warning does not block publishing", async () => {
       const { call, user } = await connect();
       const db = environment().db;
@@ -1488,6 +1588,7 @@ export function learningMcpTests(
           ["insert_lesson_block", { lessonId, block: { type: "theory", markdown: "X" } }],
           ["delete_lesson_block", { lessonId, blockId: "quiz" }],
           ["move_lesson_block", { lessonId, blockId: "quiz", afterBlockId: "quiz" }],
+          ["move_lesson", { lessonId, afterLessonId: lessonId }],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
           ["set_mastery", { topic, level: 1 }],
@@ -1608,6 +1709,8 @@ export function learningMcpTests(
         ],
         ["delete_lesson_block", { blockId: "x" }],
         ["move_lesson_block", { lessonId: id, id, blockId: "x" }],
+        ["move_lesson", { lessonId: id, afterLessonId: null }],
+        ["move_lesson", { id, lessonId: id }],
         ["mark_lesson_read", {}],
         ["list_lessons", { id, topic: "sql" }],
         ["create_lesson", { id: "sql", title: "X", blocks: [] }],

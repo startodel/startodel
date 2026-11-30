@@ -105,6 +105,16 @@ test("personalization sets depth and pace while preserving the requested technol
   }
 });
 
+test("splitting a Lesson uses afterLessonId or move_lesson and keeps ids", () => {
+  const lesson = workflow("lessons-and-blocks");
+  expect(lesson).toMatch(/`afterLessonId`/);
+  expect(lesson).toMatch(/`null` does not mean the first position/);
+  expect(lesson).toMatch(/`move_lesson`/);
+  expect(lesson).toMatch(/omit it to move the Lesson to the start/);
+  expect(lesson).toMatch(/zero-based `position`/);
+  expect(lesson).toMatch(/keeps its id and progress|id and progress stay/i);
+});
+
 test("check_track warns when a Topic has fewer or more than 2–4 Lessons", () => {
   for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
     const body = workflow(id);
