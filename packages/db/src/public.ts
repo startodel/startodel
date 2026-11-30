@@ -9,12 +9,23 @@ import {
   type PublicTopic,
   type PublicTrack,
 } from "@startodel/core";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
-import { profiles, users, tracks, trackTopics, topics, topicEdges, lessons } from "./schema.ts";
+import {
+  profiles,
+  users,
+  tracks,
+  trackTopics,
+  trackTranslations,
+  topics,
+  topicEdges,
+  topicTranslations,
+  lessons,
+  lessonTranslations,
+} from "./schema.ts";
 
 const author = { login: users.handle, name: users.name, avatarUrl: users.avatarUrl };
 const visible = eq(tracks.public, true);
@@ -106,6 +117,71 @@ export function forkLessons(tx: Transaction, login: string, slug: string, topic:
   return trackLessons(tx, { blocks: lessons.blocks })
     .where(and(publicTrack(tx, login, slug), eq(topics.slug, topic)))
     .orderBy(lessons.position, lessons.id);
+}
+
+/** Fork-only. Copies Available Languages, revisions and Translations without publishing them. */
+export async function forkTranslations(tx: Transaction, trackId: string) {
+  const [track] = await tx
+    .select({
+      availableLanguages: tracks.availableLanguages,
+      revision: tracks.revision,
+    })
+    .from(tracks)
+    .where(eq(tracks.id, trackId));
+  if (!track) return undefined;
+  const trackRows = await tx
+    .select({
+      language: trackTranslations.language,
+      title: trackTranslations.title,
+      description: trackTranslations.description,
+      sourceRevision: trackTranslations.sourceRevision,
+    })
+    .from(trackTranslations)
+    .where(eq(trackTranslations.trackId, trackId));
+  const topicRows = await tx
+    .select({
+      id: topics.id,
+      slug: topics.slug,
+      language: topics.language,
+      revision: topics.revision,
+    })
+    .from(trackTopics)
+    .innerJoin(topics, eq(topics.id, trackTopics.topicId))
+    .where(eq(trackTopics.trackId, trackId));
+  const topicIds = topicRows.map((topic) => topic.id);
+  const topicTranslationRows = topicIds.length
+    ? await tx
+        .select({
+          topicId: topicTranslations.topicId,
+          language: topicTranslations.language,
+          title: topicTranslations.title,
+          summary: topicTranslations.summary,
+          sourceRevision: topicTranslations.sourceRevision,
+        })
+        .from(topicTranslations)
+        .where(inArray(topicTranslations.topicId, topicIds))
+    : [];
+  const lessonRows = topicIds.length
+    ? await tx
+        .select({ id: lessons.id, language: lessons.language, revision: lessons.revision })
+        .from(lessons)
+        .where(inArray(lessons.topicId, topicIds))
+    : [];
+  const lessonIds = lessonRows.map((lesson) => lesson.id);
+  const lessonTranslationRows = lessonIds.length
+    ? await tx
+        .select({
+          lessonId: lessonTranslations.lessonId,
+          language: lessonTranslations.language,
+          title: lessonTranslations.title,
+          summary: lessonTranslations.summary,
+          blocks: lessonTranslations.blocks,
+          sourceRevision: lessonTranslations.sourceRevision,
+        })
+        .from(lessonTranslations)
+        .where(inArray(lessonTranslations.lessonId, lessonIds))
+    : [];
+  return { track, trackRows, topicRows, topicTranslationRows, lessonRows, lessonTranslationRows };
 }
 
 export function publicReader(db: Connection) {

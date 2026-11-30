@@ -1,8 +1,17 @@
-import { LEGAL_TERMS_VERSION, TrackLanguage, TrackSlug, TrackSources } from "@startodel/core";
-import { and, eq } from "drizzle-orm";
+import {
+  contentLanguageFromTitle,
+  LEGAL_TERMS_VERSION,
+  resolveAvailableLanguages,
+  TrackLanguage,
+  TrackSlug,
+  TrackSources,
+  TranslationLanguage,
+} from "@startodel/core";
+import { and, eq, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
-import { profiles, tracks, users } from "./schema.ts";
+import { profiles, trackTranslations, tracks, users } from "./schema.ts";
+import { saveTrackTranslation } from "./translations.ts";
 import { reservedTrackSlug, trackSlugFromTitle } from "./track-slug.ts";
 
 type TrackInput = {
@@ -11,6 +20,13 @@ type TrackInput = {
   slug?: string;
   description?: string | null;
   sources?: TrackSources;
+  availableLanguages?: readonly string[];
+  revision?: number;
+  translation?: {
+    language: string;
+    title?: string | null;
+    description?: string | null;
+  };
 };
 type ForkSource = { id: string; login: string; slug: string };
 
@@ -31,7 +47,7 @@ export function trackWrites(db: Connection, userId: string) {
       .select({ preference: profiles.preferredLanguage })
       .from(profiles)
       .where(eq(profiles.userId, userId));
-    return profile?.preference ?? (/(?=\p{Letter})\p{Script=Cyrillic}/u.test(title) ? "ru" : "en");
+    return profile?.preference ?? contentLanguageFromTitle(title);
   }
   const ownTrack = (id: string) => and(eq(tracks.userId, userId), eq(tracks.id, id));
   return {
@@ -39,6 +55,9 @@ export function trackWrites(db: Connection, userId: string) {
       const values = typeof input === "string" ? { title: input } : input;
       const parsed = fields(values);
       const language = parsed.language ?? (await defaultLanguage(values.title));
+      const availableLanguages = resolveAvailableLanguages(language, values.availableLanguages, [
+        language,
+      ]);
       const base = parsed.slug ?? trackSlugFromTitle(values.title);
       for (let n = reservedTrackSlug(base) ? 2 : 1; ; n++) {
         const suffix = n === 1 ? "" : "-" + n;
@@ -48,6 +67,8 @@ export function trackWrites(db: Connection, userId: string) {
           .values({
             ...parsed,
             language,
+            availableLanguages,
+            revision: values.revision ?? 1,
             title: values.title,
             slug,
             userId,
@@ -61,17 +82,75 @@ export function trackWrites(db: Connection, userId: string) {
       }
     },
     async updateTrack(key: CatalogKey, input: string | Partial<TrackInput>) {
-      const patch = fields(typeof input === "string" ? { title: input } : input);
+      const values = typeof input === "string" ? { title: input } : input;
+      const patch = fields(values);
       if (patch.slug && reservedTrackSlug(patch.slug)) throw new RangeError("Reserved Track Slug");
-      const [track] = await db
-        .update(tracks)
-        .set({
-          ...patch,
-          updatedAt: new Date(),
-        })
-        .where(ownedCatalogRow(tracks, userId, key))
-        .returning();
-      return track;
+      return db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(tracks)
+          .where(ownedCatalogRow(tracks, userId, key))
+          .for("update");
+        if (!current) return undefined;
+        const language = patch.language ?? current.language;
+        const nextTranslation = TranslationLanguage.safeParse(language);
+        if (language !== current.language && nextTranslation.success) {
+          const [clash] = await tx
+            .select({ language: trackTranslations.language })
+            .from(trackTranslations)
+            .where(
+              and(
+                eq(trackTranslations.userId, userId),
+                eq(trackTranslations.trackId, current.id),
+                eq(trackTranslations.language, nextTranslation.data),
+              ),
+            );
+          const removesClash =
+            values.translation?.language === language &&
+            values.translation.title === null &&
+            (values.translation.description === null ||
+              values.translation.description === undefined);
+          if (clash && !removesClash) {
+            throw new RangeError(
+              `Remove the Track Translation in ${language} before making it the Primary Language`,
+            );
+          }
+        }
+        const availableLanguages = resolveAvailableLanguages(
+          language,
+          values.availableLanguages,
+          current.availableLanguages,
+        );
+        const textChanged = patch.title !== undefined || patch.description !== undefined;
+        const [track] = await tx
+          .update(tracks)
+          .set({
+            ...patch,
+            language,
+            availableLanguages,
+            readingLanguage:
+              current.readingLanguage && availableLanguages.includes(current.readingLanguage)
+                ? current.readingLanguage
+                : null,
+            revision: textChanged ? sql`${tracks.revision} + 1` : undefined,
+            updatedAt: new Date(),
+          })
+          .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
+          .returning();
+        if (!track) return undefined;
+        if (values.translation) {
+          await saveTrackTranslation(
+            tx,
+            userId,
+            track.id,
+            track.language,
+            values.translation.language,
+            track.revision,
+            values.translation,
+          );
+        }
+        return track;
+      });
     },
     async termsAcceptance() {
       const [row] = await db

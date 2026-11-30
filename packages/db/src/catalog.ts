@@ -1,11 +1,15 @@
 import { trackTopicOrder } from "./track-order.ts";
 import { forkCount, forkedFrom } from "./public.ts";
 import {
+  assertTranslationLanguage,
   COMPLETE_LEVEL,
+  contentLanguageFromTitle,
   cycleRejectionMessage,
   introducedCycles,
   isTopicComplete,
   TopicSlug,
+  TrackLanguage,
+  TranslationLanguage,
   type MasteryLevel,
 } from "@startodel/core";
 import {
@@ -34,12 +38,15 @@ import {
   referencedRow,
   type Transaction,
 } from "./owned.ts";
+import { saveTopicTranslation, presentTopics } from "./translations.ts";
 import {
   lessonProgress,
+  profiles,
   reviewItems,
   lessons,
   topicEdges,
   topicMastery,
+  topicTranslations,
   topics,
   tracks,
   trackTopics,
@@ -191,7 +198,8 @@ async function topicsBySlug(tx: Transaction, userId: string, slugs: string[]) {
   return new Map(rows.map((row) => [row.slug, row]));
 }
 
-type TopicInput = { slug: string; title: string; summary?: string | null };
+type TopicInput = { slug: string; title: string; summary?: string | null; language?: string };
+type TopicWriteOptions = { language?: string; trackLanguage?: string };
 
 export function catalogForUser(db: Connection, userId: string) {
   const owned = eq(topics.userId, userId);
@@ -226,15 +234,80 @@ export function catalogForUser(db: Connection, userId: string) {
     const cycles = introducedCycles(existing, proposed);
     if (cycles.length) throw new RangeError(cycleRejectionMessage(cycles));
   }
-  function upsertTopics(inputs: TopicInput[]) {
+  async function preferredLanguage() {
+    const [profile] = await db
+      .select({ preference: profiles.preferredLanguage })
+      .from(profiles)
+      .where(eq(profiles.userId, userId));
+    return profile?.preference ?? null;
+  }
+  function resolveTopicLanguage(
+    title: string,
+    explicit: string | undefined,
+    preference: string | null,
+    trackLanguage?: string,
+  ) {
+    if (explicit) return TrackLanguage.parse(explicit);
+    if (trackLanguage) return TrackLanguage.parse(trackLanguage);
+    return preference ?? contentLanguageFromTitle(title);
+  }
+  async function upsertTopics(inputs: TopicInput[], options: TopicWriteOptions = {}) {
     // Validate even when called directly, and acquire conflicting rows in a stable order.
+    const preference = await preferredLanguage();
+    const explicit = new Map<string, string>();
     const values = inputs
-      .map(({ slug, title, summary }) => ({ slug: TopicSlug.parse(slug), title, summary, userId }))
+      .map(({ slug, title, summary, language }) => {
+        const parsed = TopicSlug.parse(slug);
+        if (language !== undefined) explicit.set(parsed, TrackLanguage.parse(language));
+        return {
+          slug: parsed,
+          title,
+          summary,
+          userId,
+          language: resolveTopicLanguage(
+            title,
+            language ?? options.language,
+            preference,
+            options.trackLanguage,
+          ),
+          revision: 1,
+        };
+      })
       .sort((a, b) => a.slug.localeCompare(b.slug));
+    const explicitSlugs = [...explicit.keys()];
+    if (explicitSlugs.length) {
+      const existing = await db
+        .select({ id: topics.id, slug: topics.slug, language: topics.language })
+        .from(topics)
+        .where(and(owned, inArray(topics.slug, explicitSlugs)));
+      for (const row of existing) {
+        const next = explicit.get(row.slug);
+        if (!next || next === row.language || !TranslationLanguage.safeParse(next).success)
+          continue;
+        const [clash] = await db
+          .select({ language: topicTranslations.language })
+          .from(topicTranslations)
+          .where(
+            and(
+              eq(topicTranslations.userId, userId),
+              eq(topicTranslations.topicId, row.id),
+              eq(topicTranslations.language, TranslationLanguage.parse(next)),
+            ),
+          );
+        if (clash) {
+          throw new RangeError(
+            `Remove the Topic Translation in ${next} before changing the original language`,
+          );
+        }
+      }
+    }
     const preserveSummary = inArray(
       topics.slug,
       values.filter((t) => t.summary === undefined).map((t) => t.slug),
     );
+    const languageUpdate = explicitSlugs.length
+      ? sql`case when ${inArray(topics.slug, explicitSlugs)} then excluded.language else ${topics.language} end`
+      : sql`${topics.language}`;
     return db
       .insert(topics)
       .values(values)
@@ -244,6 +317,13 @@ export function catalogForUser(db: Connection, userId: string) {
         set: {
           title: sql`excluded.title`,
           summary: sql`case when ${preserveSummary} then ${topics.summary} else excluded.summary end`,
+          language: languageUpdate,
+          revision: sql`case
+            when ${topics.title} is distinct from excluded.title
+              or (not (${preserveSummary}) and ${topics.summary} is distinct from excluded.summary)
+            then ${topics.revision} + 1
+            else ${topics.revision}
+          end`,
           updatedAt: new Date(),
         },
       })
@@ -251,23 +331,28 @@ export function catalogForUser(db: Connection, userId: string) {
   }
   return {
     upsertTopics,
-    async reuseOrCreateTopic(input: TopicInput) {
-      await db
+    async reuseOrCreateTopic(input: TopicInput & { revision?: number }) {
+      const preference = await preferredLanguage();
+      const language = resolveTopicLanguage(input.title, input.language, preference);
+      const inserted = await db
         .insert(topics)
         .values({
           userId,
           slug: TopicSlug.parse(input.slug),
           title: input.title,
           summary: input.summary,
+          language,
+          revision: input.revision ?? 1,
         })
-        .onConflictDoNothing({ target: [topics.userId, topics.slug] });
+        .onConflictDoNothing({ target: [topics.userId, topics.slug] })
+        .returning({ id: topics.id });
       const [row] = await db
         .select({ id: topics.id })
         .from(topics)
         .where(and(owned, eq(topics.slug, input.slug)))
         .for("update");
       if (!row) throw new Error("Topic unavailable");
-      return row;
+      return { id: row.id, created: inserted.length > 0 };
     },
     async upsertTopic(input: TopicInput) {
       const [row] = await upsertTopics([input]);
@@ -398,13 +483,45 @@ export function catalogForUser(db: Connection, userId: string) {
         }));
       });
     },
-    async updateTopic(key: CatalogKey, patch: { title?: string; summary?: string | null }) {
-      const [topic] = await db
-        .update(topics)
-        .set({ title: patch.title, summary: patch.summary, updatedAt: new Date() })
-        .where(ownedCatalogRow(topics, userId, key))
-        .returning();
-      return topic;
+    async updateTopic(
+      key: CatalogKey,
+      patch: { title?: string | null; summary?: string | null; language?: string },
+    ) {
+      return db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(topics)
+          .where(ownedCatalogRow(topics, userId, key))
+          .for("update");
+        if (!current) return undefined;
+        if (patch.language && patch.language !== current.language) {
+          assertTranslationLanguage(current.language, patch.language);
+          await saveTopicTranslation(
+            tx,
+            userId,
+            current.id,
+            patch.language,
+            current.revision,
+            patch,
+          );
+          return (await presentTopics(tx, userId, [current], patch.language))[0];
+        }
+        const title =
+          patch.title === undefined || patch.title === null ? current.title : patch.title;
+        const summary = patch.summary === undefined ? current.summary : patch.summary;
+        const changed = title !== current.title || summary !== current.summary;
+        const [topic] = await tx
+          .update(topics)
+          .set({
+            title,
+            summary,
+            revision: changed ? current.revision + 1 : current.revision,
+            updatedAt: new Date(),
+          })
+          .where(ownedId(topics, userId, current.id))
+          .returning();
+        return topic;
+      });
     },
     async deleteTopic(key: CatalogKey) {
       const [deleted] = await db

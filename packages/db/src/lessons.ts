@@ -1,5 +1,7 @@
 import { rankedTrackTopics } from "./track-order.ts";
 import {
+  assertOriginalLanguage,
+  assertTranslationLanguage,
   Block,
   BlockInput,
   LessonBlocks,
@@ -7,13 +9,19 @@ import {
   MAX_LESSON_BLOCK_OPS,
   lessonMastery,
   prepareLessonBlocks,
+  TrackLanguage,
+  validateBlockTranslation,
+  validateLessonTranslation,
+  type LessonTranslationBlocks,
 } from "@startodel/core";
+import { presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import {
   lessons,
   lessonProgress,
+  lessonTranslations,
   quizAttempts,
   topicEdges,
   topicMastery,
@@ -28,6 +36,8 @@ type LessonInput = {
   summary?: string | null;
   position?: number;
   blocks?: unknown;
+  language?: string;
+  revision?: number;
 };
 
 async function orderedLessonIds(tx: Transaction, userId: string, topicId: string) {
@@ -317,6 +327,7 @@ export function lessonsForUser(db: Connection, userId: string) {
   async function rewriteLesson(
     id: string,
     change: (blocks: LessonBlocks) => LessonBlocks | undefined,
+    language?: string,
   ) {
     return db.transaction(async (tx) => {
       const [row] = await tx
@@ -325,25 +336,37 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(ownedId(lessons, userId, id))
         .for("update");
       if (!row) return undefined;
+      assertOriginalLanguage(row.language, language);
       const blocks = change(row.blocks);
       if (!blocks || blocks === row.blocks) return blocks ? row : undefined;
       return (
         await tx
           .update(lessons)
-          .set({ blocks: LessonBlocks.parse(blocks), updatedAt: new Date() })
+          .set({
+            blocks: LessonBlocks.parse(blocks),
+            revision: sql`${lessons.revision} + 1`,
+            updatedAt: new Date(),
+          })
           .where(ownedId(lessons, userId, id))
           .returning()
       )[0];
     });
   }
+  function lessonLanguage(explicit: string | undefined, topicLanguage: string) {
+    return explicit === undefined ? topicLanguage : TrackLanguage.parse(explicit);
+  }
   return {
     async createLesson(input: LessonInput & { topicId: string; afterLessonId?: string | null }) {
       const { title, position, topicId, afterLessonId } = input;
       const fields = lessonFields(input);
+      const authored = (topicLanguage: string) => ({
+        language: lessonLanguage(input.language, topicLanguage),
+        revision: input.revision ?? 1,
+      });
       if (afterLessonId) {
         return db.transaction(async (tx) => {
           const [topic] = await tx
-            .select({ id: topics.id })
+            .select({ id: topics.id, language: topics.language })
             .from(topics)
             .where(ownedId(topics, userId, topicId))
             .for("update");
@@ -354,7 +377,14 @@ export function lessonsForUser(db: Connection, userId: string) {
           const insertAt = after + 1;
           const [created] = await tx
             .insert(lessons)
-            .values({ ...fields, title, userId, topicId, position: insertAt })
+            .values({
+              ...fields,
+              ...authored(topic.language),
+              title,
+              userId,
+              topicId,
+              position: insertAt,
+            })
             .returning();
           if (!created) return undefined;
           const order = [
@@ -367,16 +397,21 @@ export function lessonsForUser(db: Connection, userId: string) {
         });
       }
       if (position !== undefined) {
+        const [topic] = await db
+          .select({ language: topics.language })
+          .from(topics)
+          .where(ownedId(topics, userId, topicId));
+        if (!topic) return undefined;
         return referencedRow(
           db
             .insert(lessons)
-            .values({ ...fields, title, userId, topicId, position })
+            .values({ ...fields, ...authored(topic.language), title, userId, topicId, position })
             .returning(),
         );
       }
       return db.transaction(async (tx) => {
         const [topic] = await tx
-          .select({ id: topics.id })
+          .select({ id: topics.id, language: topics.language })
           .from(topics)
           .where(ownedId(topics, userId, topicId))
           .for("update");
@@ -388,39 +423,113 @@ export function lessonsForUser(db: Connection, userId: string) {
         return (
           await tx
             .insert(lessons)
-            .values({ ...fields, title, userId, topicId, position: (last?.position ?? -1) + 1 })
+            .values({
+              ...fields,
+              ...authored(topic.language),
+              title,
+              userId,
+              topicId,
+              position: (last?.position ?? -1) + 1,
+            })
             .returning()
         )[0];
       });
     },
-    async updateLesson(id: string, patch: Partial<LessonInput>) {
-      return (
-        await db
-          .update(lessons)
-          .set({ ...lessonFields(patch), updatedAt: new Date() })
+    async updateLesson(id: string, patch: Partial<LessonInput>, language?: string) {
+      return db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(lessons)
           .where(ownedId(lessons, userId, id))
-          .returning()
-      )[0];
+          .for("update");
+        if (!current) return undefined;
+        if (language && language !== current.language) {
+          assertTranslationLanguage(current.language, language);
+          const blocks =
+            patch.blocks === undefined
+              ? undefined
+              : validateLessonTranslation(current.blocks, patch.blocks);
+          await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
+            title: patch.title,
+            summary: patch.summary,
+            blocks,
+          });
+          return (await presentLessons(tx, userId, [current], language))[0];
+        }
+        return (
+          await tx
+            .update(lessons)
+            .set({
+              ...lessonFields(patch),
+              revision: sql`${lessons.revision} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(ownedId(lessons, userId, id))
+            .returning()
+        )[0];
+      });
     },
-    updateLessonBlock(id: string, blockId: string, block: unknown) {
-      return rewriteLesson(id, (blocks) =>
-        applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+    updateLessonBlock(id: string, blockId: string, block: unknown, language?: string) {
+      if (!language) {
+        return rewriteLesson(id, (blocks) =>
+          applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+        );
+      }
+      return db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(lessons)
+          .where(ownedId(lessons, userId, id))
+          .for("update");
+        if (!current) return undefined;
+        if (language === current.language) {
+          const next = applyLessonBlockEdit(current.blocks, { op: "update", blockId, block });
+          if (!next) return undefined;
+          if (next === current.blocks) return current;
+          return (
+            await tx
+              .update(lessons)
+              .set({
+                blocks: LessonBlocks.parse(next),
+                revision: sql`${lessons.revision} + 1`,
+                updatedAt: new Date(),
+              })
+              .where(ownedId(lessons, userId, id))
+              .returning()
+          )[0];
+        }
+        assertTranslationLanguage(current.language, language);
+        const original = current.blocks.find((item) => item.id === blockId);
+        if (!original) throw new RangeError(`Block id "${blockId}" is not in the original Lesson`);
+        const translated = validateBlockTranslation(original, block);
+        await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
+          block: { id: blockId, value: translated },
+        });
+        return (await presentLessons(tx, userId, [current], language))[0];
+      });
+    },
+    insertLessonBlock(id: string, block: unknown, afterBlockId?: string, language?: string) {
+      return rewriteLesson(
+        id,
+        (blocks) => applyLessonBlockEdit(blocks, { op: "insert", block, afterBlockId }),
+        language,
       );
     },
-    insertLessonBlock(id: string, block: unknown, afterBlockId?: string) {
-      return rewriteLesson(id, (blocks) =>
-        applyLessonBlockEdit(blocks, { op: "insert", block, afterBlockId }),
+    deleteLessonBlock(id: string, blockId: string, language?: string) {
+      return rewriteLesson(
+        id,
+        (blocks) => applyLessonBlockEdit(blocks, { op: "delete", blockId }),
+        language,
       );
     },
-    deleteLessonBlock(id: string, blockId: string) {
-      return rewriteLesson(id, (blocks) => applyLessonBlockEdit(blocks, { op: "delete", blockId }));
-    },
-    moveLessonBlock(id: string, blockId: string, afterBlockId?: string) {
-      return rewriteLesson(id, (blocks) =>
-        applyLessonBlockEdit(blocks, { op: "move", blockId, afterBlockId }),
+    moveLessonBlock(id: string, blockId: string, afterBlockId?: string, language?: string) {
+      return rewriteLesson(
+        id,
+        (blocks) => applyLessonBlockEdit(blocks, { op: "move", blockId, afterBlockId }),
+        language,
       );
     },
-    async editLessonBlocks(id: string, ops: readonly LessonBlockEdit[]) {
+    async editLessonBlocks(id: string, ops: readonly LessonBlockEdit[], language?: string) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
       return db.transaction(async (tx) => {
@@ -430,6 +539,42 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id))
           .for("update");
         if (!row) return undefined;
+        if (language && language !== row.language) {
+          const tag = assertTranslationLanguage(row.language, language);
+          const [existing] = await tx
+            .select({ blocks: lessonTranslations.blocks })
+            .from(lessonTranslations)
+            .where(
+              and(
+                eq(lessonTranslations.userId, userId),
+                eq(lessonTranslations.lessonId, row.id),
+                eq(lessonTranslations.language, tag),
+              ),
+            )
+            .for("update");
+          let stored: LessonTranslationBlocks = { ...existing?.blocks };
+          for (const [index, op] of ops.entries()) {
+            if (op.op !== "update") {
+              throw new RangeError(
+                `Op ${index}: Lesson structure can only change in the original language ${row.language}`,
+              );
+            }
+            try {
+              const original = row.blocks.find((item) => item.id === op.blockId);
+              if (!original) {
+                throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
+              }
+              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, op.block) };
+            } catch (error) {
+              const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
+              throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
+            }
+          }
+          await saveLessonTranslation(tx, userId, row.id, language, row.revision, {
+            blocks: stored,
+          });
+          return (await presentLessons(tx, userId, [row], language))[0];
+        }
         let blocks = row.blocks;
         for (const [index, op] of ops.entries()) {
           let next: LessonBlocks | undefined;
@@ -446,13 +591,17 @@ export function lessonsForUser(db: Connection, userId: string) {
         return (
           await tx
             .update(lessons)
-            .set({ blocks: LessonBlocks.parse(blocks), updatedAt: new Date() })
+            .set({
+              blocks: LessonBlocks.parse(blocks),
+              revision: sql`${lessons.revision} + 1`,
+              updatedAt: new Date(),
+            })
             .where(ownedId(lessons, userId, id))
             .returning()
         )[0];
       });
     },
-    async moveLesson(id: string, afterLessonId?: string) {
+    async moveLesson(id: string, afterLessonId?: string, language?: string) {
       return db.transaction(async (tx) => {
         const [preview] = await tx
           .select({ topicId: lessons.topicId })
@@ -473,6 +622,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .for("update");
         const lesson = rows.find((row) => row.id === id);
         if (!lesson) return undefined;
+        assertOriginalLanguage(lesson.language, language);
         if (afterLessonId === id) return lesson;
         const ids = rows.map((row) => row.id);
         const next = ids.filter((lessonId) => lessonId !== id);
@@ -556,6 +706,8 @@ export function lessonsForUser(db: Connection, userId: string) {
           title: lessons.title,
           summary: lessons.summary,
           position: lessons.position,
+          language: lessons.language,
+          revision: lessons.revision,
           readAt: lessonProgress.readAt,
         })
         .from(lessons)

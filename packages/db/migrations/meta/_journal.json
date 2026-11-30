@@ -113,6 +113,13 @@
       "when": 1796050881597,
       "tag": "0015_topic_opens",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1796055634664,
+      "tag": "0016_translations",
+      "breakpoints": true
     }
   ]
 }

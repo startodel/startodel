@@ -9,6 +9,7 @@ import type {
 import type { ReviewSchedule, Verdict } from "./review.ts";
 export * from "./content.ts";
 export * from "./review.ts";
+export * from "./translation.ts";
 
 interface OwnedRecord {
   id: string;
@@ -19,6 +20,8 @@ export interface Profile extends OwnedRecord, ProfileQuestionnaire {
 }
 export interface Topic extends OwnedRecord {
   slug: TopicSlug;
+  language: TrackLanguage;
+  revision: number;
   title: string;
   summary: string | null;
 }
@@ -28,6 +31,9 @@ export interface TopicEdge extends OwnedRecord {
 }
 export interface Track extends OwnedRecord {
   language: TrackLanguage;
+  availableLanguages: string[];
+  revision: number;
+  readingLanguage: string | null;
   slug: string;
   public: boolean;
   forkedFromTrackId: string | null;
@@ -39,6 +45,8 @@ export interface Track extends OwnedRecord {
 }
 export interface Lesson extends OwnedRecord {
   topicId: string;
+  language: TrackLanguage;
+  revision: number;
   title: string;
   summary: string | null;
   position: number;

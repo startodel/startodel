@@ -1848,5 +1848,164 @@ export function learningMcpTests(
         });
       }
     });
+
+    test("lesson translations keep structure, reject broken quizzes, and stay isolated", async () => {
+      const { call, user } = await connect();
+      const other = await connect();
+      const code = {
+        type: "code",
+        id: "sample",
+        title: "Loop",
+        language: "js",
+        code: "for (;;) {}",
+        explanation: "Runs until stopped.",
+      };
+      const quiz = {
+        type: "quiz",
+        id: "check",
+        title: "Check",
+        questions: [
+          {
+            prompt: "Which stops?",
+            options: ["break", "continue"],
+            correctIndex: 0,
+            explanation: "break leaves the loop.",
+          },
+        ],
+      };
+      const track = await call("create_track", { title: "Циклы", language: "ru" });
+      await call("update_track", {
+        id: track.id,
+        availableLanguages: ["ru", "en"],
+        translation: { language: "en", title: "Loops", description: "How loops stop." },
+      });
+      await call("upsert_topics", {
+        language: "ru",
+        topics: [{ slug: "loops", title: "Циклы", summary: "Как остановить цикл." }],
+      });
+      const lesson = await call("create_lesson", {
+        topic: "loops",
+        title: "Остановка",
+        summary: "break и continue",
+        blocks: [code, quiz],
+      });
+      expect(lesson).toMatchObject({ language: "ru", revision: 1, translation: "original" });
+      const translated = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: "sample",
+        language: "en",
+        block: { ...code, title: "Loop", explanation: "Keeps running until stopped." },
+      });
+      expect(translated).toMatchObject({
+        revision: 1,
+        translation: "up_to_date",
+        blocks: [{ ...code, explanation: "Keeps running until stopped." }, quiz],
+      });
+      expect(translated.blocks[0]).not.toHaveProperty("translation");
+      const stored = await environment().db.$client.query(
+        "select blocks from lesson_translations where lesson_id = $1 and user_id = $2",
+        [lesson.id, user.id],
+      );
+      expect(stored.rows[0].blocks.sample).toEqual({
+        type: "code",
+        title: "Loop",
+        explanation: "Keeps running until stopped.",
+      });
+      expect(stored.rows[0].blocks.sample).not.toHaveProperty("code");
+      const read = await call("get_lesson", { id: lesson.id, language: "en" });
+      expect(read.translation).toBe("up_to_date");
+      expect(read.blocks[0]).toMatchObject({ code: "for (;;) {}", language: "js" });
+      expect(read.blocks[1]).toEqual(quiz);
+      const revised = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: "sample",
+        block: { ...code, explanation: "Runs until break." },
+      });
+      expect(revised.revision).toBe(2);
+      expect((await call("get_lesson", { id: lesson.id, language: "en" })).translation).toBe(
+        "stale",
+      );
+      const attempt = await call("record_quiz_result", {
+        lessonId: lesson.id,
+        blockId: "check",
+        answers: [0],
+      });
+      expect(attempt).toMatchObject({ correct: 1, total: 1, blockId: "check" });
+      expect(
+        await call(
+          "update_lesson_block",
+          {
+            lessonId: lesson.id,
+            blockId: "check",
+            language: "en",
+            block: {
+              ...quiz,
+              questions: [
+                {
+                  ...quiz.questions[0],
+                  options: ["break", "continue", "return"],
+                },
+              ],
+            },
+          },
+          true,
+        ),
+      ).toMatchObject({ error: expect.stringMatching(/must keep 2 options/) });
+      expect(
+        await call(
+          "update_lesson_block",
+          {
+            lessonId: lesson.id,
+            blockId: "missing",
+            language: "en",
+            block: code,
+          },
+          true,
+        ),
+      ).toMatchObject({ error: expect.stringMatching(/not in the original Lesson/) });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(revised.blocks);
+      for (const [name, args] of [
+        [
+          "insert_lesson_block",
+          { lessonId: lesson.id, language: "en", block: { type: "theory", markdown: "Hi" } },
+        ],
+        ["delete_lesson_block", { lessonId: lesson.id, language: "en", blockId: "sample" }],
+        ["move_lesson_block", { lessonId: lesson.id, language: "en", blockId: "sample" }],
+        ["move_lesson", { lessonId: lesson.id, language: "en" }],
+        [
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            language: "en",
+            ops: [{ op: "delete", blockId: "sample" }],
+          },
+        ],
+      ] as const) {
+        expect(await call(name, args, true)).toMatchObject({
+          error: expect.stringMatching(/original language/),
+        });
+      }
+      expect((await call("get_lesson", { id: lesson.id })).revision).toBe(2);
+      expect(
+        await other.call(
+          "update_lesson_block",
+          {
+            lessonId: lesson.id,
+            blockId: "sample",
+            language: "en",
+            block: code,
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(
+        (
+          await environment().db.$client.query(
+            "select count(*) from lesson_translations where lesson_id = $1 and user_id = $2",
+            [lesson.id, other.user.id],
+          )
+        ).rows[0].count,
+      ).toBe("0");
+    });
   });
 }

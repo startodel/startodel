@@ -8,6 +8,7 @@ import {
   TOPIC_LESSON_COUNT,
   TopicLookup,
   TopicSlug,
+  TrackLanguage,
   lessonSizeWarnings,
 } from "@startodel/core";
 import { z } from "zod";
@@ -30,14 +31,21 @@ import {
 } from "./register";
 
 export function registerCatalog(register: Register, data: UserData, origin: string) {
-  const topicInput = z.strictObject({ slug: TopicSlug, title, summary });
+  const topicInput = z.strictObject({
+    slug: TopicSlug,
+    title,
+    summary,
+    language: TrackLanguage.optional(),
+  });
   const edge = z
     .strictObject({ from: TopicSlug, to: TopicSlug })
     .refine((e) => e.from !== e.to, "Expected distinct endpoints");
   register(
     "upsert_topics",
-    "Create or revise up to 100 Topics, once per slug. Returns an object mapping each slug to its Topic ID. Omit summary to keep it, or supply null or an empty string to clear it.",
+    "Create or revise up to 100 Topics, once per slug. Returns an object mapping each slug to its Topic ID. Omit summary to keep it, or supply null or an empty string to clear it. language sets the original language of a new Topic: the Topic's language, then the batch language, then the Primary Language of track when you pass one, then the preferred UI language, then the title. An existing Topic keeps its language unless that Topic sets language.",
     z.strictObject({
+      language: TrackLanguage.optional(),
+      track: trackRef.optional(),
       topics: z
         .array(topicInput)
         .min(1)
@@ -47,44 +55,69 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
           "Expected unique slugs",
         ),
     }),
-    async ({ topics }) =>
-      Object.fromEntries((await data.upsertTopics(topics)).map((t) => [t.slug, t.id])),
+    async ({ topics, language, track }) => {
+      let trackLanguage: string | undefined;
+      if (track) {
+        const row = await resolveTrack(track, (key) => data.getTrack(key));
+        if (!row) return;
+        trackLanguage = row.language;
+      }
+      return Object.fromEntries(
+        (await data.upsertTopics(topics, { language, trackLanguage })).map((t) => [t.slug, t.id]),
+      );
+    },
   );
   register(
     "list_topics",
-    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount and Mastery levels (0 if unassessed).",
+    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount and Mastery levels (0 if unassessed). Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
     z.strictObject({
       prefix: z
         .string()
         .max(120)
         .regex(/^[a-z0-9/-]*$/)
         .optional(),
+      language: TrackLanguage.optional(),
     }),
-    async ({ prefix }) =>
-      (await data.listTopicsWithMastery(prefix)).map((topic) => ({
-        ...topic,
-        url: entityUrl(origin, "topics", topic.id),
-      })),
+    async ({ prefix, language }) =>
+      (await data.presentTopics(await data.listTopicsWithMastery(prefix), language)).map(
+        (topic) => ({
+          ...topic,
+          url: entityUrl(origin, "topics", topic.id),
+        }),
+      ),
   );
   register(
     "get_topic",
-    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Lesson summaries, prerequisites and dependents.",
-    TopicLookup,
+    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Lesson summaries, prerequisites and dependents. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
+    TopicLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const details = await data.getTopicDetails(catalogKey(ref));
-      if (details)
-        return {
-          ...details,
-          lessons: details.lessons.map(lessonLink),
-          topic: { ...details.topic, url: entityUrl(origin, "topics", details.topic.id) },
-        };
+      if (!details) return;
+      const [topic] = await data.presentTopics([details.topic], ref.language);
+      const lessons = await data.presentLessonSummaries(details.lessons, ref.language);
+      return {
+        ...details,
+        lessons: lessons.map(lessonLink),
+        prerequisites: await data.presentTopics(details.prerequisites, ref.language),
+        dependents: await data.presentTopics(details.dependents, ref.language),
+        topic: topic && { ...topic, url: entityUrl(origin, "topics", topic.id) },
+      };
     },
   );
   register(
     "update_topic",
-    "Revise the title or summary of an existing Topic across its Tracks. Identify it by exactly one id or slug. Omit summary to preserve it or pass null to clear it.",
-    TopicLookup.safeExtend({ title: title.optional(), summary }),
-    ({ id, slug, ...patch }) => data.updateTopic(catalogKey({ id, slug }), patch),
+    "Revise the title or summary of an existing Topic across its Tracks. Identify it by exactly one id or slug. Omit summary to preserve it or pass null to clear it. Pass language to write a Translation instead of the original. The original language, or no language, writes the original and increments its revision when the text changes.",
+    TopicLookup.safeExtend({
+      title: title.optional(),
+      summary,
+      language: TrackLanguage.optional(),
+    }),
+    async ({ id, slug, ...patch }) => {
+      const topic = await data.updateTopic(catalogKey({ id, slug }), patch);
+      if (!topic) return;
+      if ("translation" in topic && topic.translation) return topic;
+      return data.presentTopic(topic, patch.language);
+    },
   );
   register(
     "delete_topic",
@@ -130,19 +163,25 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges and suggested Topics whose prerequisites all reached level 2.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges and suggested Topics whose prerequisites all reached level 2. Pass language to read Track and Topic text in that language, with a translation status on each.",
     z
-      .strictObject({ trackId: id.optional(), track: trackRef.optional() })
+      .strictObject({
+        trackId: id.optional(),
+        track: trackRef.optional(),
+        language: TrackLanguage.optional(),
+      })
       .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
-    async ({ trackId, track }) => {
+    async ({ trackId, track, language }) => {
       const graph = track
         ? await resolveTrack(track, (key) => data.getTrackGraph(key))
         : await data.getTrackGraph(trackId!);
       if (!graph) return;
-      const topics = new Map(graph.topics.map((t) => [t.id, t]));
+      const [viewed] = await data.presentTracks([graph.track], language);
+      const topics = await data.presentTopics(graph.topics, language);
+      const byId = new Map(topics.map((topic) => [topic.id, topic]));
       const edges = graph.edges.map((edge) => {
-        const from = topics.get(edge.fromTopicId)!;
-        const to = topics.get(edge.toTopicId)!;
+        const from = byId.get(edge.fromTopicId)!;
+        const to = byId.get(edge.toTopicId)!;
         return {
           ...edge,
           fromSlug: from.slug,
@@ -153,8 +192,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       });
       return {
         ...graph,
-        track: { ...graph.track, url: new URL(privateTrackPath(graph.track.slug), origin).href },
-        topics: graph.topics.map((t) => ({ ...t, url: entityUrl(origin, "topics", t.id) })),
+        track: viewed && {
+          ...viewed,
+          url: new URL(privateTrackPath(viewed.slug), origin).href,
+        },
+        topics: topics.map((t) => ({ ...t, url: entityUrl(origin, "topics", t.id) })),
+        suggestedNextTopics: await data.presentTopics(graph.suggestedNextTopics, language),
         edges,
       };
     },
@@ -181,12 +224,22 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   function lessonLink<T extends { id: string }>(row: T) {
     return { ...row, url: entityUrl(origin, "lessons", row.id) };
   }
-  function writtenLesson(row: NonNullable<Awaited<ReturnType<UserData["getLesson"]>>>) {
+  function writtenLesson(
+    row: NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & { translation?: string },
+  ) {
     const warnings = [...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)];
-    return { ...lessonLink(row), ...(warnings.length > 0 && { warnings }) };
+    return {
+      ...lessonLink(row),
+      translation: row.translation ?? "original",
+      ...(warnings.length > 0 && { warnings }),
+    };
   }
   const lessonParent = z
-    .strictObject({ topic: topicRef.optional(), ...TopicLookup.shape })
+    .strictObject({
+      topic: topicRef.optional(),
+      ...TopicLookup.shape,
+      language: TrackLanguage.optional(),
+    })
     .refine(
       (ref) => [ref.topic, ref.id, ref.slug].filter(Boolean).length === 1,
       "Supply exactly one topic, id or slug",
@@ -207,7 +260,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id and its position, with its url and any Markdown or size warnings. ${lessonWriting}`,
+    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. language sets the Lesson's original language; omit it to use the Topic's language. Returns the full Lesson, including each Block id and its position, with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonParent.safeExtend({
       ...lesson.shape,
       afterLessonId: id.nullable().optional(),
@@ -221,38 +274,42 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "move_lesson",
-    "Move one Lesson within its Topic. Identify it by lessonId or id. Pass afterLessonId to place it immediately after that Lesson in the same Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. Returns the Lesson with its url and zero-based position.",
-    lessonLookup.safeExtend({ afterLessonId: id.optional() }),
-    async ({ lessonId, id: lesson, afterLessonId }) => {
-      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId);
+    "Move one Lesson within its Topic. Identify it by lessonId or id. Pass afterLessonId to place it immediately after that Lesson in the same Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. language, when set, must be the Lesson's original language. Returns the Lesson with its url and zero-based position.",
+    lessonLookup.safeExtend({ afterLessonId: id.optional(), language: TrackLanguage.optional() }),
+    async ({ lessonId, id: lesson, afterLessonId, language }) => {
+      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language);
       if (row) return lessonLink(row);
     },
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
-    lessonLookup.safeExtend(lesson.partial().shape),
-    async ({ lessonId, id, ...patch }) => {
-      const row = await data.updateLesson(lessonId ?? id!, patch);
+    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Pass language to write a Translation; the original language, or no language, writes the original and increments its revision. A Translation keeps the original Block ids and structure. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
+    lessonLookup.safeExtend({ ...lesson.partial().shape, language: TrackLanguage.optional() }),
+    async ({ lessonId, id, language, ...patch }) => {
+      const row = await data.updateLesson(lessonId ?? id!, patch, language);
       if (row) return writtenLesson(row);
     },
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id. Returns ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix.",
-    lessonLookup,
-    async ({ lessonId, id }) => {
+    "Read one full Lesson by lessonId or id. Returns ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing.",
+    lessonLookup.safeExtend({ language: TrackLanguage.optional() }),
+    async ({ lessonId, id, language }) => {
       const row = await data.getLesson(lessonId ?? id!);
-      if (row) return lessonLink(row);
+      if (!row) return;
+      return lessonLink(await data.presentLesson(row, language));
     },
   );
   register(
     "list_lessons",
-    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with a zero-based position and read timestamps.",
+    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with a zero-based position and read timestamps. Pass language to read translated titles and summaries, with a translation status on each Lesson.",
     lessonParent,
     async (ref) => {
       const parent = await parentTopic(ref);
-      if (parent) return (await data.listLessonSummaries(parent.id)).map(lessonLink);
+      if (!parent) return;
+      return (
+        await data.presentLessonSummaries(await data.listLessonSummaries(parent.id), ref.language)
+      ).map(lessonLink);
     },
   );
   registerLessonBlocks(register, data, writtenLesson);
