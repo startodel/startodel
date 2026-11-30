@@ -78,6 +78,18 @@ These Tools validate a Block with the same schema as `update_lesson`. Every othe
 
 Prefer `edit_lesson_blocks` when more than one Block in a Lesson changes. Pass `lessonId` and `ops`, at most 50. Each op has `op` of `update`, `insert`, `delete` or `move` and the same fields as the matching single-Block Tool. An `update` cannot change the Block id: omit `id`, or send the same `blockId`. A different id is rejected, and the error names both ids and the zero-based op index. Omit `afterBlockId` to insert or move at the start. Ops run in order. The call checks every op before it writes. If one fails, the Lesson is unchanged and the error names the zero-based index, such as `Op 1`. The result is the Lesson with Block ids and the same warnings as `update_lesson`. One Block still uses the single-Block Tools. Replacing every Block still uses `update_lesson`.
 
+## Translations
+
+The app never translates. State the Track’s Primary Language. Suggest the other Translation Language (`ru` or `en`, or both when the Primary Language is neither). Decide with the learner, then set `availableLanguages` with `update_track`.
+
+Pass `language` to write a Translation. Omit it, or pass the Original Language, to write the original and increment its revision. Write the Track title and description with the `translation` object on `update_track`. Write a Topic title and summary with `update_topic` and `language`. Write a Lesson title, summary and Block text with `update_lesson`, `update_lesson_block` or `edit_lesson_blocks` and `language`.
+
+Translate every learner-facing text field. Keep code, identifiers and technical terms as in the original, including inside Markdown, and leave the code `language` unchanged. Key each translated Block by its original Block id and keep its type. A Comparison Block translates `before` and `after` only when its `language` is `text`. Keep a diagram’s type and the same nodes and edges. Keep Quiz option order: the same number of questions, the same number and order of options, and the same `correctIndex`. Keep Exercise `starterCode`. A Block with no translated text shows the original.
+
+`insert_lesson_block`, `delete_lesson_block`, `move_lesson_block`, `move_lesson`, and `insert`, `delete` and `move` ops reject a `language` other than the original. Change structure only on the original.
+
+After you edit an original, call `get_translation_status`, refresh the Translation, then call `check_track` on a Track that includes the Topic. Fix every missing Translation and Stale Translation warning or justify it. `get_translation_status` lists Block ids with no translated text in `untranslatedBlockIds`. Those gaps are not warnings from `check_track`. A write to a Translation records the current revision for the whole Translation, so reread every translated field, not only the part you change.
+
 ## Order Lessons in a Topic
 
 `list_lessons` returns each Lesson in teaching order. The default is a summary: `id`, `title`, `topicSlug`, zero-based `position`, `blockCount`, `charCount`, `updatedAt`, `readAt`, `language`, `revision` and `translation`. It does not include Blocks. Pass `includeBlocks: true` when you need the bodies. Read one full Lesson with `get_lesson`. Pass `language` to read a Translation in either mode. `charCount` then uses that Translation's text where it exists.
