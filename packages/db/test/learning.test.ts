@@ -102,9 +102,60 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       { id: second.id, slug: second.slug, title: second.title, topicOrdinal: 2 },
     ]);
     expect(await bob.getLessonDetails(lesson.id)).toBeUndefined();
+    expect(await bob.openTopic(timers.id)).toBeUndefined();
     await alice.setTrackVisibility(first.id, true, true);
     const preview = await publicReader(db).lesson(handle, first.slug, lesson.id);
     expect(preview).toMatchObject({ topicTitle: "Timers", topicOrdinal: 2, lessonOrdinal: 2 });
+  });
+
+  test("a Lesson reports Track graphs for readiness and remembers one open per Topic", async () => {
+    const track = await alice.createTrack("Locks");
+    const clocks = await alice.upsertTopic({ slug: "clocks", title: "Clocks" });
+    const timers = await alice.upsertTopic({ slug: "timers", title: "Timers" });
+    await alice.attachTopics(track.id, ["clocks", "timers"]);
+    await alice.addEdge(clocks.id, timers.id);
+    const clockLesson = (await alice.createLesson({ topicId: clocks.id, title: "Tick" }))!;
+    const lesson = (await alice.createLesson({
+      topicId: timers.id,
+      title: "Delay",
+      blocks: [{ type: "theory", markdown: "Timer delay is not a promise." }],
+    }))!;
+    const draft = (await alice.createLesson({
+      topicId: (await alice.upsertTopic({ slug: "draft", title: "Draft" })).id,
+      title: "Notes",
+    }))!;
+    const blocked = await alice.getLessonDetails(lesson.id);
+    expect(blocked?.opened).toBe(false);
+    expect(blocked?.graphs).toEqual([
+      {
+        trackId: track.id,
+        topics: [
+          {
+            id: clocks.id,
+            title: "Clocks",
+            level: 0,
+            hasUnreadLessons: true,
+            lessonId: clockLesson.id,
+          },
+          {
+            id: timers.id,
+            title: "Timers",
+            level: 0,
+            hasUnreadLessons: true,
+            lessonId: lesson.id,
+          },
+        ],
+        edges: [{ from: clocks.id, to: timers.id }],
+      },
+    ]);
+    expect((await alice.getLessonDetails(draft.id))?.graphs).toEqual([]);
+    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ mastery: 1 });
+    expect((await alice.getLessonDetails(lesson.id))?.opened).toBe(false);
+    expect(await bob.openTopic(timers.id)).toBeUndefined();
+    expect((await alice.openTopic(timers.id))?.topicId).toBe(timers.id);
+    expect((await alice.getLessonDetails(lesson.id))?.opened).toBe(true);
+    expect((await alice.openTopic(timers.id))?.topicId).toBe(timers.id);
+    expect(await bob.getLessonDetails(clockLesson.id)).toBeUndefined();
   });
 
   test("Track Slugs transliterate titles and allocate collision suffixes within each Owner", async () => {

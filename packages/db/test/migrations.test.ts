@@ -28,6 +28,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "review_results",
       "topic_edges",
       "topic_mastery",
+      "topic_opens",
       "topics",
       "track_topics",
       "tracks",

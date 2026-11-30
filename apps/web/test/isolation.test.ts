@@ -13,6 +13,7 @@ import { oauthHttpTests } from "./oauth-http";
 import { emailHttpTests, type CapturedMail } from "./email-http";
 import { localGitHub } from "./github";
 import { publicHttpTests } from "./public-http";
+import { lessonLockHttpTests } from "./lesson-lock-http";
 import { practiceHttpTests } from "./practice-http";
 import { learningMcpTests } from "./learning-mcp";
 import { serverIcons } from "../shared/server-icons";
@@ -45,6 +46,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
   publicHttpTests(() => ({ db, origin }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn);
+  lessonLockHttpTests(() => ({ db, origin }), request, signIn);
 
   async function signIn(login: string, language?: string) {
     const start = await request("/auth/github");

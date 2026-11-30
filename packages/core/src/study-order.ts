@@ -1,7 +1,7 @@
 /** Topics in an order where every prerequisite comes first. Ties keep the given order. */
 export function studyOrder<T extends { id: string }>(
-  topics: T[],
-  edges: { from: string; to: string }[],
+  topics: readonly T[],
+  edges: readonly { from: string; to: string }[],
 ) {
   const ids = new Set(topics.map((t) => t.id));
   const waiting = new Map(topics.map((t) => [t.id, 0]));

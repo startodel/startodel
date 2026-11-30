@@ -60,6 +60,27 @@ function reveal() {
 const done = (id: string) =>
   id === quiz.id ? allCorrect.value : id === exercise.id ? !!solution.value : undefined;
 const read = ref(props.state === "answered");
+const dismissed = ref(false);
+const lock = computed(() =>
+  props.state === "blocked" && !dismissed.value
+    ? {
+        topics: [
+          {
+            id: "t09",
+            title: "Memory leaks and heap snapshots",
+            to: { path: screenPath("track"), query: { topic: "t09" } },
+          },
+          {
+            id: "t07",
+            title: "Worker threads",
+            to: { path: screenPath("track"), query: { topic: "t07" } },
+          },
+        ],
+        continueTo: { path: screenPath("track"), query: { topic: "t09" } },
+        continueTitle: "Memory leaks and heap snapshots",
+      }
+    : undefined,
+);
 </script>
 <template>
   <ShowcaseSite v-if="state === 'public'">
@@ -97,6 +118,8 @@ const read = ref(props.state === "answered");
       :topic-title="lesson.topic.title"
       :blocks="blocks"
       :done="done"
+      :lock="lock"
+      @open="dismissed = true"
     >
       <template #meta>
         <UiMastery :level="allCorrect ? 2 : lesson.topic.level" show="full" />

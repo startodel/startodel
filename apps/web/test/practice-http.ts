@@ -92,6 +92,7 @@ export function practiceHttpTests(
     const prerequisite = await data.upsertTopic({ slug: "queues", title: "Queues" });
     await data.attachTopicToTrack(track.id, prerequisite.id, 1);
     await data.addEdge(prerequisite.id, topic.id);
+    await data.setMastery(prerequisite.id, 2);
     const lesson = (await data.createLesson({
       topicId: topic.id,
       title: "Redelivery",

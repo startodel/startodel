@@ -1,4 +1,4 @@
-import { COMPLETE_LEVEL, isTopicComplete } from "@startodel/core";
+import { COMPLETE_LEVEL, isTopicBlocked, isTopicComplete } from "@startodel/core";
 import { Graph, layout } from "@dagrejs/dagre";
 export { COMPLETE_LEVEL };
 
@@ -22,7 +22,7 @@ export type TopicState = "complete" | "ready" | "blocked";
 export function topicStates(topics: BoardTopic[], edges: BoardEdge[]) {
   const level = new Map(topics.map((t) => [t.id, t.level]));
   const blocked = new Set(
-    edges.filter((e) => (level.get(e.from) ?? 0) < COMPLETE_LEVEL).map((e) => e.to),
+    topics.filter((t) => isTopicBlocked(t.id, (id) => level.get(id), edges)).map((t) => t.id),
   );
   return new Map<string, TopicState>(
     topics.map((t) => [

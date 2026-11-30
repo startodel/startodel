@@ -18,7 +18,16 @@ const props = defineProps<{
   done?: (blockId: string) => boolean | undefined;
   /** The Lesson is the whole page of the site layout and keeps the page width and padding. */
   page?: boolean;
+  /** Prerequisites still below Mastery 2. While set, the Blocks stay behind the notice. */
+  lock?: {
+    topics: { id: string; title: string; to: LinkTarget }[];
+    continueTo: LinkTarget;
+    continueTitle: string;
+    opening?: boolean;
+    failed?: boolean;
+  };
 }>();
+defineEmits<{ open: [] }>();
 const { t } = useI18n();
 const anchor = (blockId: string) => "lesson-block-" + blockId;
 const outline = computed(() =>
@@ -42,7 +51,26 @@ const outline = computed(() =>
     >
       <slot name="meta" />
     </UiLessonHeader>
-    <UiLessonLayout v-if="blocks.length || $slots.end">
+    <UiNotice v-if="lock" tone="warning" icon="lock" :title="$t('lesson.lockTitle')">
+      <div class="s-stack" style="--s-gap: var(--s-3)">
+        <p>{{ $t("lesson.lockLead") }}</p>
+        <ul class="s-stack" style="--s-gap: var(--s-1)">
+          <li v-for="topic in lock.topics" :key="topic.id">
+            <NuxtLinkLocale class="s-link" :to="topic.to">{{ topic.title }}</NuxtLinkLocale>
+          </li>
+        </ul>
+        <p v-if="lock.failed">{{ $t("lesson.lockError") }}</p>
+      </div>
+      <template #actions>
+        <UiButton variant="primary" :to="lock.continueTo">{{
+          $t("lesson.lockContinue", { title: lock.continueTitle })
+        }}</UiButton>
+        <UiButton variant="secondary" :loading="lock.opening" @click="$emit('open')">{{
+          $t("lesson.lockOpen")
+        }}</UiButton>
+      </template>
+    </UiNotice>
+    <UiLessonLayout v-else-if="blocks.length || $slots.end">
       <UiEmptyState v-if="!blocks.length" :title="$t('lesson.empty')" icon="lesson" />
       <UiLessonBlock
         v-for="(b, i) in blocks"

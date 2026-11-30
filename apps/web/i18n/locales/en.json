@@ -292,7 +292,12 @@
     "minutes": "{n} min",
     "unread": "Not read",
     "videoLazy": "YouTube · loads when you press play",
-    "videoOff": "This video link cannot be embedded"
+    "videoOff": "This video link cannot be embedded",
+    "lockTitle": "Other topics come first",
+    "lockLead": "This topic stays locked until the topics before it are done.",
+    "lockContinue": "Start with {title}",
+    "lockOpen": "Open anyway",
+    "lockError": "Could not remember that choice. Try again."
   },
   "review": {
     "load": "Could not load your reviews.",
