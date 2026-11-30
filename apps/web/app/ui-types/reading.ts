@@ -1,0 +1,14 @@
+import type { LinkTarget } from "./nav";
+
+/** A missing or stale Translation, with a link to the original when the Track can show it. */
+export interface TranslationNotice {
+  status: "missing" | "stale";
+  originalTo?: LinkTarget;
+}
+
+/** The Reading Language switcher. One option is the Track's current choice. */
+export interface ReadingChoice {
+  language: string;
+  languages: readonly string[];
+  save: (language: string) => Promise<void> | void;
+}

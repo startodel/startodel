@@ -20,16 +20,19 @@ const selected = useTrackTopicSelection(topics, "t04");
 const details = computed(() => sampleTopicDetails(selected.value));
 const language = ref<TrackLanguage>("en");
 const published = ref(false);
+const multilingual = computed(() => props.state === "languages");
 const track = computed(() => ({
-  title: sampleTrack.title,
-  description: sampleTrack.goal,
+  title: multilingual.value ? "Устройство Node.js" : sampleTrack.title,
+  description: multilingual.value ? "Как устроен цикл событий." : sampleTrack.goal,
   slug: "node-runtime-internals",
   language: language.value,
+  availableLanguages: multilingual.value ? ["en", "ru"] : ["en"],
   public: published.value,
   forkCount: 3,
   forkedFrom: { login: "mkarpov", slug: "node-internals", to: screenPath("public-track") },
   sources: sampleTrack.sources,
 }));
+const readingLanguage = ref("ru");
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("public-track"));
 const open = ref(props.state === "publish");
 const agree = ref(false);
@@ -61,6 +64,7 @@ const lessonTo = () => screenPath("lesson");
       :details="sampleTopicDetails('t04')"
       :lesson-to="lessonTo"
       :topic-to="() => ({ path: screenPath('track'), query: { state: 'topic' } })"
+      :translation="{ status: 'missing' }"
     />
     <UiTrackOverview
       v-else
@@ -75,6 +79,29 @@ const lessonTo = () => screenPath("lesson");
         (tag) => {
           language = tag;
         }
+      "
+      :reading="
+        multilingual
+          ? {
+              language: readingLanguage,
+              languages: ['en', 'ru'],
+              save: (tag) => {
+                readingLanguage = tag;
+              },
+            }
+          : undefined
+      "
+      :lang="multilingual ? 'ru' : undefined"
+      :translation="
+        multilingual
+          ? {
+              status: 'stale',
+              originalTo: {
+                path: screenPath('track'),
+                query: { state: 'languages', language: 'en' },
+              },
+            }
+          : undefined
       "
       :lesson-to="lessonTo"
       :topic-to="(id) => ({ path: screenPath('track'), query: { topic: id } })"

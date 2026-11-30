@@ -1,8 +1,18 @@
+import type { TranslationStatus } from "@startodel/core";
+
 /** A Topic as its page shows it: the Mastery, the Lessons and the Topics on its signal path. */
 export interface TopicDetails {
-  topic: { id: string; title: string; slug: string; summary?: string | null };
+  topic: {
+    id: string;
+    title: string;
+    slug: string;
+    summary?: string | null;
+    language?: string;
+    translation?: TranslationStatus;
+    lang?: string;
+  };
   mastery: { level: number };
-  lessons: { id: string; title: string; readAt: string | null }[];
-  prerequisites: { id: string; title: string }[];
-  dependents: { id: string; title: string }[];
+  lessons: { id: string; title: string; readAt: string | null; lang?: string }[];
+  prerequisites: { id: string; title: string; lang?: string }[];
+  dependents: { id: string; title: string; lang?: string }[];
 }

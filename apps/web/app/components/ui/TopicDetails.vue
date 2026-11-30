@@ -2,14 +2,16 @@
 import { privateTrackPath } from "../../../shared/locale";
 import type { BoardTopic, TopicState } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
+import type { TranslationNotice } from "../../ui-types/reading";
 const props = defineProps<{
   details: {
-    topic: { title: string; slug: string; summary?: string | null };
+    topic: { title: string; slug: string; summary?: string | null; lang?: string };
     mastery: { level: number };
-    lessons: { id: string; title: string; readAt: string | null }[];
-    prerequisites: { id: string; title: string }[];
-    dependents: { id: string; title: string }[];
+    lessons: { id: string; title: string; readAt: string | null; lang?: string }[];
+    prerequisites: { id: string; title: string; lang?: string }[];
+    dependents: { id: string; title: string; lang?: string }[];
   };
+  translation?: TranslationNotice;
   track?: string;
   board?: BoardTopic[];
   selected?: BoardTopic;
@@ -24,6 +26,7 @@ const lessons = computed(() =>
   props.details.lessons.map((l) => ({
     id: l.id,
     title: l.title,
+    lang: l.lang,
     read: !!l.readAt,
     to: props.lessonTo?.(l.id) ?? { path: "/lessons/" + l.id, query: { track: props.track } },
   })),
@@ -40,11 +43,13 @@ function topicLink(id: string): LinkTarget {
 <template>
   <div class="s-split" style="--s-aside: 22rem">
     <section class="s-stack" style="--s-gap: var(--s-5)" aria-live="polite">
+      <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
         :title="details.topic.title"
         :level="details.mastery.level"
         :tag="selected?.tag"
         :state="state"
+        :lang="details.topic.lang"
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
         <p v-if="details.topic.summary">{{ details.topic.summary }}</p>
@@ -73,7 +78,7 @@ function topicLink(id: string): LinkTarget {
                 <span v-if="parts.has(topic.id)" class="s-label">{{
                   parts.get(topic.id)?.tag
                 }}</span>
-                <span>{{ topic.title }}</span>
+                <span :lang="topic.lang">{{ topic.title }}</span>
                 <UiMastery
                   v-if="parts.has(topic.id)"
                   :level="parts.get(topic.id)!.level"

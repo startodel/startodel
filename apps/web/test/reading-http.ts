@@ -1,0 +1,329 @@
+import { forUser, type Database } from "@startodel/db";
+import { expect, test } from "vite-plus/test";
+import en from "../i18n/locales/en.json";
+import ru from "../i18n/locales/ru.json";
+
+type Request = (
+  path: string,
+  cookie?: string,
+  method?: string,
+  body?: unknown,
+) => Promise<Response>;
+
+const theory = (id: string, markdown: string) => ({ type: "theory", id, markdown }) as const;
+const quiz = {
+  type: "quiz" as const,
+  id: "check",
+  questions: [
+    {
+      prompt: "Which stops?",
+      options: ["break", "continue"],
+      correctIndex: 0,
+      explanation: "break leaves the loop.",
+    },
+  ],
+};
+const exercise = {
+  type: "exercise" as const,
+  id: "try",
+  prompt: "Stop the loop.",
+  starterCode: "for (;;) {}",
+  language: "js",
+  solution: "break",
+  hints: ["Leave the loop."],
+};
+
+export function readingHttpTests(
+  env: () => { db: Database; origin: string },
+  request: Request,
+  signIn: (name: string, language?: string) => Promise<string>,
+) {
+  test("the reader keeps a Reading Language per Track and shows translation banners", async () => {
+    const cookie = await signIn("reading-lang");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    const other = await signIn("reading-lang-other");
+    await data.updateProfile({ onboardedAt: new Date(), preferredLanguage: "en" });
+    const track = await data.createTrack({
+      title: "Loops",
+      language: "en",
+      description: "How loops stop.",
+      availableLanguages: ["en", "ru"],
+    });
+    await data.updateTrack(track.id, {
+      translation: { language: "ru", title: "Циклы", description: "Как остановить цикл." },
+    });
+    const topic = await data.upsertTopic({
+      slug: "loops-" + track.id.slice(0, 8),
+      title: "Loops",
+      summary: "Stopping a loop.",
+      language: "en",
+    });
+    await data.updateTopic(topic.id, {
+      language: "ru",
+      title: "Циклы",
+      summary: "Как остановить цикл.",
+    });
+    await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [
+        theory("one", "The original paragraph."),
+        theory("two", "Still the original."),
+        quiz,
+        exercise,
+      ],
+    }))!;
+    await data.updateLesson(
+      lesson.id,
+      {
+        title: "Остановка",
+        blocks: [{ id: "one", type: "theory", markdown: "Переведённый абзац." }],
+      },
+      "ru",
+    );
+    const staleLesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Drift",
+      blocks: [theory("body", "The original drifted.")],
+    }))!;
+    await data.updateLesson(
+      staleLesson.id,
+      {
+        title: "Смещение",
+        blocks: [{ id: "body", type: "theory", markdown: "Переведённый сдвиг." }],
+      },
+      "ru",
+    );
+    await data.updateLesson(staleLesson.id, { summary: "The original moved on." });
+    const missing = (await data.createLesson({
+      topicId: topic.id,
+      title: "Gap",
+      blocks: [theory("gap", "Nobody translated this.")],
+    }))!;
+    const single = await data.createTrack({ title: "Only English", language: "en" });
+    await data.attachTopics(single.id, [topic.slug]);
+
+    const headers = (locale: "ru" | "en", trackRef?: string) => ({
+      cookie,
+      accept: "application/json",
+      "content-type": "application/json",
+      "x-startodel-locale": locale,
+      ...(trackRef ? { "x-startodel-track": trackRef } : {}),
+    });
+    async function api(
+      path: string,
+      locale: "ru" | "en" = "ru",
+      trackRef?: string,
+      method = "GET",
+      body?: unknown,
+    ) {
+      const response = await fetch(env().origin + path, {
+        method,
+        headers: headers(locale, trackRef),
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+      expect(response.status, path).toBeLessThan(500);
+      return response;
+    }
+
+    const englishDefault = await (await api("/api/tracks/" + track.slug + "/graph", "en")).json();
+    expect(englishDefault.readingLanguage).toBe("en");
+    expect(englishDefault.track.title).toBe("Loops");
+    const graph = await (await api("/api/tracks/" + track.slug + "/graph")).json();
+    expect(graph.readingLanguage).toBe("ru");
+    expect(graph.track).toMatchObject({
+      title: "Циклы",
+      description: "Как остановить цикл.",
+      language: "en",
+      translation: "up_to_date",
+      lang: "ru",
+    });
+    expect(graph.topics[0]).toMatchObject({
+      title: "Циклы",
+      translation: "up_to_date",
+      lang: "ru",
+    });
+    const defaultPage = await fetch(env().origin + "/ru/tracks/" + track.slug, {
+      headers: { cookie, accept: "text/html" },
+    });
+    expect(defaultPage.status).toBe(200);
+    expect(await defaultPage.text()).toContain("Циклы");
+
+    const viewed = await (await api("/api/lessons/" + lesson.id, "ru", track.slug)).json();
+    expect(viewed.readingLanguage).toBe("ru");
+    expect(viewed.lesson).toMatchObject({
+      title: "Остановка",
+      translation: "up_to_date",
+      lang: "ru",
+      language: "en",
+    });
+    expect(viewed.lesson.blocks[0].markdown).toBe("Переведённый абзац.");
+    expect(viewed.lesson.blocks[1].markdown).toBe("Still the original.");
+    expect(viewed.lesson.blocks[2].questions[0].prompt).toBe("Which stops?");
+    expect(viewed.lesson.blockLanguages).toMatchObject({
+      one: "ru",
+      two: "en",
+      check: "en",
+      try: "en",
+    });
+    expect(viewed.lesson.blocks[3]).not.toHaveProperty("solution");
+    expect(viewed.topic.title).toBe("Циклы");
+
+    const stale = await (await api("/api/lessons/" + staleLesson.id, "ru", track.slug)).json();
+    expect(stale.lesson).toMatchObject({
+      title: "Смещение",
+      translation: "stale",
+      lang: "ru",
+    });
+    expect(stale.lesson.blocks[0].markdown).toBe("Переведённый сдвиг.");
+
+    const gap = await (await api("/api/lessons/" + missing.id, "ru", track.slug)).json();
+    expect(gap.lesson).toMatchObject({
+      title: "Gap",
+      translation: "missing",
+      lang: "en",
+    });
+    expect(gap.lesson.blocks[0].markdown).toBe("Nobody translated this.");
+
+    const read = await data.markLessonRead(lesson.id);
+    const attempt = await data.recordQuizAttempt(lesson.id, "check", [0], "ui");
+    await data.setMastery(topic.id, 2, "showed the trace");
+    const before = await env().db.$client.query(
+      `select revision, reading_language,
+         (select count(*) from quiz_attempts where user_id = $1 and lesson_id = $2) as attempts,
+         (select count(*) from lesson_progress where user_id = $1 and lesson_id = $2) as progress,
+         (select level from topic_mastery where user_id = $1 and topic_id = $3) as mastery
+       from tracks where id = $4`,
+      [user.id, lesson.id, topic.id, track.id],
+    );
+
+    expect(
+      (
+        await api("/api/tracks/" + track.id + "/reading-language", "ru", undefined, "PATCH", {
+          language: "nope",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await api("/api/tracks/" + track.id + "/reading-language", "ru", undefined, "PATCH", {
+          language: "pt-br",
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await fetch(env().origin + "/api/tracks/" + track.id + "/reading-language", {
+          method: "PATCH",
+          headers: { ...headers("en"), cookie: other },
+          body: JSON.stringify({ language: "ru" }),
+        })
+      ).status,
+    ).toBe(404);
+
+    const saved = await api(
+      "/api/tracks/" + track.slug + "/reading-language",
+      "ru",
+      undefined,
+      "PATCH",
+      { language: "en" },
+    );
+    expect(saved.status).toBe(200);
+    const remembered = await (await api("/api/tracks/" + track.slug + "/graph", "ru")).json();
+    expect(remembered.readingLanguage).toBe("en");
+    expect(remembered.track.title).toBe("Loops");
+    const after = await env().db.$client.query(
+      `select revision, reading_language,
+         (select count(*) from quiz_attempts where user_id = $1 and lesson_id = $2) as attempts,
+         (select count(*) from lesson_progress where user_id = $1 and lesson_id = $2) as progress,
+         (select level from topic_mastery where user_id = $1 and topic_id = $3) as mastery
+       from tracks where id = $4`,
+      [user.id, lesson.id, topic.id, track.id],
+    );
+    expect(after.rows[0]).toEqual({ ...before.rows[0], reading_language: "en" });
+    expect(read?.readAt).toBeInstanceOf(Date);
+    expect(attempt?.correct).toBe(1);
+
+    await api("/api/tracks/" + track.id + "/reading-language", "en", undefined, "PATCH", {
+      language: "ru",
+    });
+    await data.recordReviewResult(topic.id, "weak");
+    const practice = await (
+      await api("/api/reviews/" + topic.id + "/practice", "en", track.slug)
+    ).json();
+    expect(practice.readingLanguage).toBe("ru");
+    expect(practice.questions.map((question: { prompt: string }) => question.prompt)).toContain(
+      "Which stops?",
+    );
+    expect(practice.title).toBe("Циклы");
+
+    const scored = await api(
+      "/api/lessons/" + lesson.id + "/quiz/check",
+      "ru",
+      track.slug,
+      "POST",
+      { answers: [0] },
+    );
+    expect(scored.status).toBe(200);
+    const judgment = await scored.json();
+    expect(judgment.perQuestion).toEqual([true]);
+    expect(judgment.feedback[0].explanation).toBe("break leaves the loop.");
+    const solution = await (
+      await api("/api/lessons/" + lesson.id + "/exercise/try/solution", "ru", track.slug)
+    ).json();
+    expect(solution.solution).toBe("break");
+
+    async function page(path: string) {
+      const response = await fetch(env().origin + path, {
+        headers: { cookie, accept: "text/html" },
+        redirect: "manual",
+      });
+      expect(response.status, path).toBe(200);
+      return (await response.text()).split('<script type="application/json"')[0]!;
+    }
+
+    const russianTrack = await page("/ru/tracks/" + track.slug);
+    expect(russianTrack).toContain("Циклы");
+    expect(russianTrack).toContain(ru.reading.label);
+    expect(russianTrack).toContain("English");
+    expect(russianTrack).toContain("Русский");
+    expect(russianTrack).toContain('lang="ru"');
+
+    const missingPage = await page("/ru/lessons/" + missing.id + "?track=" + track.slug);
+    expect(missingPage).toContain(ru.reading.missingTitle);
+    expect(missingPage).toContain(ru.reading.missing);
+    expect(missingPage).toContain("Nobody translated this.");
+    expect(missingPage).toContain('lang="en"');
+    expect(missingPage).not.toContain(ru.reading.staleTitle);
+
+    const stalePage = await page("/ru/lessons/" + staleLesson.id + "?track=" + track.slug);
+    expect(stalePage).toContain("Переведённый сдвиг.");
+    expect(stalePage).toContain(ru.reading.staleTitle);
+    expect(stalePage).toContain(ru.reading.original);
+    expect(stalePage).toContain("language=en");
+
+    const mixedPage = await page("/ru/lessons/" + lesson.id + "?track=" + track.slug);
+    expect(mixedPage).toContain("Переведённый абзац.");
+    expect(mixedPage).toContain("Still the original.");
+    expect(mixedPage).toContain('lang="ru"');
+    expect(mixedPage).toContain('lang="en"');
+    expect(mixedPage).toContain(ru.lesson.read);
+    expect(mixedPage).not.toContain(ru.reading.missingTitle);
+
+    const singlePage = await page("/ru/tracks/" + single.slug);
+    expect(singlePage).not.toContain(ru.reading.label);
+    expect(singlePage).toContain("Only English");
+
+    const switching = await fetch(env().origin + "/tracks/" + track.slug + "?language=en", {
+      headers: { cookie, accept: "text/html" },
+      redirect: "manual",
+    });
+    expect([200, 302]).toContain(switching.status);
+    const followed = await page("/tracks/" + track.slug);
+    expect(followed).toContain("Loops");
+    expect(followed).toContain(en.reading.label);
+    expect(followed).not.toContain("Циклы");
+  });
+}

@@ -57,6 +57,44 @@ export function translationStatus(
   return sourceRevision < revision ? "stale" : "up_to_date";
 }
 
+/**
+ * The Owner's remembered choice, otherwise the UI language when the Track offers it,
+ * otherwise the Primary Language.
+ */
+export function resolveReadingLanguage(
+  track: {
+    language: string;
+    availableLanguages: readonly string[];
+    readingLanguage?: string | null;
+  },
+  uiLocale: string,
+): string {
+  if (track.readingLanguage && track.availableLanguages.includes(track.readingLanguage))
+    return track.readingLanguage;
+  if (track.availableLanguages.includes(uiLocale)) return uiLocale;
+  return track.language;
+}
+
+/** The language of the text actually shown. A stale Translation is still the Translation. */
+export function shownLanguage(
+  originalLanguage: string,
+  readingLanguage: string,
+  status: TranslationStatus,
+): string {
+  return status === "up_to_date" || status === "stale" ? readingLanguage : originalLanguage;
+}
+
+/** A Block with no translated text keeps the original language inside an otherwise translated Lesson. */
+export function blockShownLanguage(
+  originalLanguage: string,
+  readingLanguage: string,
+  status: TranslationStatus,
+  translated: boolean,
+): string {
+  if (status !== "up_to_date" && status !== "stale") return originalLanguage;
+  return translated ? readingLanguage : originalLanguage;
+}
+
 export function assertRequestedLanguage(language: string, originalLanguages: readonly string[]) {
   if (TranslationLanguage.safeParse(language).success) return;
   if (originalLanguages.length > 0 && originalLanguages.every((original) => original === language))

@@ -7,6 +7,7 @@ defineProps<{
   lessons: {
     id: string;
     title: string;
+    lang?: string;
     to?: LinkTarget;
     /** Left out on public pages, where there is no Lesson Progress. */
     read?: boolean;
@@ -27,7 +28,7 @@ const countArgs = useCountArgs();
         :class="{ 'is-read': l.read }"
       >
         <span class="s-lessons__tag">{{ indexTag("lesson", i + 1) }}</span>
-        <span class="s-lessons__title">{{ l.title }}</span>
+        <span class="s-lessons__title" :lang="l.lang">{{ l.title }}</span>
         <span class="s-lessons__facts">
           <span v-if="l.blocks">{{ $t("count.blocks", countArgs(l.blocks)) }}</span>
           <span v-if="l.minutes">{{ $t("lesson.minutes", { n: l.minutes }) }}</span>

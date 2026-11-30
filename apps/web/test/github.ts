@@ -29,6 +29,8 @@ export async function localGitHub(stableIds = false) {
       "soft-lock",
       "soft-lock-other",
       "topic-query",
+      "reading-lang",
+      "reading-lang-other",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

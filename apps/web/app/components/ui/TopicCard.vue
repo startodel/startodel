@@ -17,6 +17,8 @@ defineProps<{
   /** Designators of the Topics that must be complete first. */
   after?: string[];
   to?: LinkTarget;
+  /** Language of the title and summary. */
+  lang?: string;
 }>();
 const { topicWord } = useStateWords();
 </script>
@@ -36,7 +38,7 @@ const { topicWord } = useStateWords();
         $t("board.after", { topics: after.join(", ") })
       }}</span>
     </p>
-    <h3 class="s-topic__title">{{ title }}</h3>
+    <h3 class="s-topic__title" :lang="lang">{{ title }}</h3>
     <p v-if="slug" class="s-topic__slug">{{ slug }}</p>
     <div class="s-topic__foot">
       <UiMastery :level="level" show="full" />
@@ -45,7 +47,7 @@ const { topicWord } = useStateWords();
       >
       <span v-if="due" class="s-topic__fact"><UiIcon name="review" :size="12" />{{ due }}</span>
     </div>
-    <div v-if="$slots.default" class="s-topic__body"><slot /></div>
+    <div v-if="$slots.default" class="s-topic__body" :lang="lang"><slot /></div>
   </component>
 </template>
 <style scoped>

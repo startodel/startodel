@@ -240,6 +240,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackCanvas: "UiTrackBoard",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
+    UiTranslationBanner: "UiLessonReader",
+    UiReadingLanguage: "UiTrackOverview",
     // The root every showcase page renders inside, and the toasts it mounts once.
     UiRoot: "ShowcaseRoot",
     UiToaster: "UiRoot",

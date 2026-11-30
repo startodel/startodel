@@ -13,6 +13,15 @@
     "save": "Save language",
     "saveError": "Could not save the Track language"
   },
+  "reading": {
+    "label": "Reading language",
+    "missingTitle": "No translation yet",
+    "missing": "Showing the original.",
+    "staleTitle": "Translation is stale",
+    "stale": "The original was updated.",
+    "original": "Read the original",
+    "saveError": "Could not save the reading language"
+  },
   "nav": {
     "language": "Language",
     "dashboard": "Dashboard",

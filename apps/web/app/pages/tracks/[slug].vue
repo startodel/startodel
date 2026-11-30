@@ -3,10 +3,15 @@ import { LEGAL_TERMS_VERSION, type TrackLanguage } from "@startodel/core";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
-const url = `/api/tracks/${encodeURIComponent(String(route.params.slug))}` as const;
-const { data, error, refresh } = await useFetch(`${url}/graph`);
+await rememberReadingLanguageFromQuery();
+const request = useRequestFetch();
+const url = `/api/tracks/${encodeURIComponent(String(route.params.slug))}/graph` as const;
+const { data, error, refresh } = await useFetch(url, {
+  headers: readingHeaders(locale.value),
+  key: "track-graph:" + String(route.params.slug) + ":" + locale.value,
+});
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
@@ -45,7 +50,15 @@ const next = computed(() => {
   };
 });
 const selected = useTrackTopicSelection(topics);
-const { data: details, error: topicError, refresh: retryTopic } = await useTopicDetails(selected);
+const {
+  data: details,
+  error: topicError,
+  refresh: retryTopic,
+} = await useTopicDetails(
+  selected,
+  computed(() => data.value?.track.slug),
+  computed(() => data.value?.readingLanguage),
+);
 const me = useMe();
 const origin = usePublicOrigin();
 const localePath = useLocalePath();
@@ -81,9 +94,56 @@ function editVisibility() {
   open.value = true;
 }
 async function saveLanguage(language: TrackLanguage) {
-  await $fetch(`/api/tracks/${data.value!.track.id}`, { method: "PATCH", body: { language } });
+  await request(`/api/tracks/${data.value!.track.id}`, { method: "PATCH", body: { language } });
   await Promise.all([refresh(), refreshDashboard()]);
 }
+const reading = computed(() => {
+  const track = data.value?.track;
+  if (!track || track.availableLanguages.length < 2) return;
+  return {
+    language: data.value!.readingLanguage,
+    languages: track.availableLanguages,
+    save: chooseReading,
+  };
+});
+async function chooseReading(language: string) {
+  await request(`/api/tracks/${data.value!.track.id}/reading-language`, {
+    method: "PATCH",
+    body: { language },
+  });
+  await Promise.all([refresh(), retryTopic()]);
+}
+const trackNotice = computed(() => {
+  const track = data.value?.track;
+  if (!track) return;
+  const query: Record<string, string> = { language: track.language };
+  if (selected.value) query.topic = selected.value;
+  return translationNotice(
+    track.translation,
+    originalReadingLink(
+      track.translation,
+      track.language,
+      data.value?.readingLanguage,
+      track.availableLanguages,
+      { path: "/tracks/" + track.slug, query },
+    ),
+  );
+});
+const topicNotice = computed(() => {
+  const topic = details.value?.topic;
+  const track = data.value?.track;
+  if (!topic || !track) return;
+  return translationNotice(
+    topic.translation,
+    originalReadingLink(
+      topic.translation,
+      topic.language,
+      data.value?.readingLanguage,
+      track.availableLanguages,
+      { path: "/tracks/" + track.slug, query: { topic: topic.id, language: topic.language } },
+    ),
+  );
+});
 async function save() {
   if (!data.value || !canSave.value || saving.value) return;
   saving.value = true;
@@ -119,6 +179,10 @@ async function save() {
     :next="next"
     :public-link="{ to: publicPath, url: publicUrl }"
     :save-language="saveLanguage"
+    :reading="reading"
+    :lang="data?.track.lang"
+    :translation="trackNotice"
+    :topic-translation="topicNotice"
     @retry="refresh()"
     @retry-topic="retryTopic()"
     @visibility="editVisibility"

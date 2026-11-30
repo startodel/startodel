@@ -12,6 +12,8 @@ const props = defineProps<{
   kind?: string;
   icon?: IconName;
   anchor?: string;
+  /** Language of this Block's text. A fallback Block keeps the original language. */
+  lang?: string;
 }>();
 const { t } = useI18n();
 const designator = computed(() => indexTag("block", props.index));
@@ -29,7 +31,7 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
       <span class="s-block__ref">{{ designator }}</span>
       <span class="s-block__kind"><UiIcon v-if="glyph" :name="glyph" :size="12" />{{ word }}</span>
     </p>
-    <div class="s-block__body">
+    <div class="s-block__body" :lang="lang">
       <UiCallout v-if="block?.type === 'callout'" :kind="block.variant" :show-kind="false">
         <slot />
       </UiCallout>

@@ -12,6 +12,8 @@ import {
 const indexTag = useIndexTag();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
+const translated = computed(() => props.state === "stale");
+const untranslated = computed(() => props.state === "untranslated");
 const blocks: PublicBlock[] = lesson.blocks;
 const quiz = lesson.blocks.find((b) => b.type === "quiz") as Extract<SampleBlock, { type: "quiz" }>;
 const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
@@ -111,7 +113,7 @@ const lock = computed(() =>
   <ShowcaseApp v-else current-track="node">
     <UiLessonReader
       :lesson-id="lesson.id"
-      :title="lesson.title"
+      :title="translated ? 'Цикл событий' : lesson.title"
       :crumbs="trail.crumbs"
       :tag="trail.tag"
       :topic-tag="trail.topicTag"
@@ -119,6 +121,17 @@ const lock = computed(() =>
       :blocks="blocks"
       :done="done"
       :lock="lock"
+      :lang="translated ? 'ru' : untranslated ? 'en' : undefined"
+      :translation="
+        translated
+          ? {
+              status: 'stale',
+              originalTo: { path: screenPath('lesson'), query: { state: 'reading' } },
+            }
+          : untranslated
+            ? { status: 'missing' }
+            : undefined
+      "
       @open="dismissed = true"
     >
       <template #meta>

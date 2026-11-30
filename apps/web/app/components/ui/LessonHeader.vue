@@ -6,6 +6,8 @@ defineProps<{
   topicTag?: string;
   minutes: number;
   blockCount: number;
+  /** Language of the Lesson title. */
+  lang?: string;
 }>();
 const countArgs = useCountArgs();
 </script>
@@ -18,6 +20,7 @@ const countArgs = useCountArgs();
     "
     :title="title"
     voice="content"
+    :lang="lang"
   >
     <template #meta>
       <UiBadge icon="clock">{{ $t("lesson.minutes", { n: $n(minutes) }) }}</UiBadge>

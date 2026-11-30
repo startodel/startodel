@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
 import type { PracticeResult } from "../../ui-types/review";
+import type { TranslationNotice } from "../../ui-types/reading";
 /** The Practice Quiz of one Topic: the way back, the heading, the result and the questions.
  * The Quiz itself goes in the default slot, so the caller decides what it may show.
  */
@@ -23,6 +24,10 @@ withDefaults(
     /** The Quiz changed after it loaded and has to load again. */
     stale?: boolean;
     backTo?: LinkTarget;
+    /** Language of the Topic title. */
+    lang?: string;
+    /** The Quiz fell back to the original or a Translation is stale. */
+    translation?: TranslationNotice;
   }>(),
   { backTo: "/reviews" },
 );
@@ -35,7 +40,11 @@ const formatInterval = useReviewInterval();
     <div>
       <UiButton :to="backTo" variant="ghost" icon="arrow-left">{{ $t("nav.reviews") }}</UiButton>
     </div>
-    <UiPageHeader :title="title ?? $t('review.practice')" :kicker="$t('review.practice')">
+    <UiPageHeader
+      :title="title ?? $t('review.practice')"
+      :kicker="$t('review.practice')"
+      :lang="title ? lang : undefined"
+    >
       <template v-if="questionCount !== undefined" #meta>
         <UiBadge icon="quiz">{{ $t("count.questions", countArgs(questionCount)) }}</UiBadge>
         <UiBadge v-if="item" icon="box">{{
@@ -44,6 +53,7 @@ const formatInterval = useReviewInterval();
         <UiMastery v-if="item" :level="item.level" show="full" />
       </template>
     </UiPageHeader>
+    <UiTranslationBanner v-if="translation" v-bind="translation" />
     <UiNotice v-if="loadFailed" tone="danger" :title="$t('common.error')"
       ><template #actions
         ><UiButton @click="$emit('reload')">{{ $t("common.retry") }}</UiButton></template

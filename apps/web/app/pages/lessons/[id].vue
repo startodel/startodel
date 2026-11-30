@@ -7,10 +7,16 @@ import { lessonLock } from "../../utils/lesson-lock";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const route = useRoute();
-const url = `/api/lessons/${String(route.params.id)}` as const;
+await rememberReadingLanguageFromQuery();
+const lessonId = String(route.params.id);
+const trackRef = typeof route.query.track === "string" ? route.query.track : undefined;
+const headers = readingHeaders(locale.value, trackRef);
+const url = `/api/lessons/${lessonId}` as const;
 const { data, error, refresh } = await useFetch(url, {
+  headers,
+  key: "lesson:" + lessonId + ":" + (trackRef ?? "") + ":" + locale.value,
   transform: ({ lesson, ...details }) => ({
     ...details,
     lesson: { ...lesson, blocks: lesson.blocks.map(publicBlock) },
@@ -50,6 +56,24 @@ const lessonLink = (id: string) => ({
   path: "/lessons/" + id,
   query: { track: track.value?.slug },
 });
+const notice = computed(() => {
+  const lesson = data.value?.lesson;
+  const member = track.value;
+  if (!lesson?.translation) return;
+  return translationNotice(
+    lesson.translation,
+    originalReadingLink(
+      lesson.translation,
+      lesson.language,
+      data.value?.readingLanguage,
+      member?.availableLanguages,
+      {
+        path: "/lessons/" + lesson.id,
+        query: { track: member?.slug, language: lesson.language ?? "" },
+      },
+    ),
+  );
+});
 const dismissed = ref(false);
 const opening = ref(false);
 const openError = ref(false);
@@ -73,7 +97,11 @@ const lock = computed(() => {
     query: { topic: id },
   });
   return {
-    topics: unmet.map((topic) => ({ ...topic, to: topicTo(topic.id) })),
+    topics: unmet.map((topic) => ({
+      ...topic,
+      to: topicTo(topic.id),
+      lang: graph.topics.find((item) => item.id === topic.id)?.lang,
+    })),
     continueTo: source?.lessonId
       ? { path: "/lessons/" + source.lessonId, query: { track: member.slug } }
       : topicTo(first.id),
@@ -135,6 +163,7 @@ async function submit(id: string) {
     const scored = await $fetch(`${url}/quiz/${encodeURIComponent(id)}`, {
       method: "POST",
       body: { answers: answers[id] },
+      headers,
     });
     results.set(id, scored);
     details.mastery = Math.max(details.mastery, scored.mastery);
@@ -154,7 +183,9 @@ async function reveal(id: string) {
   pending.add(id);
   failed.delete(id);
   try {
-    const { solution } = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`);
+    const { solution } = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
+      headers,
+    });
     solutions.set(id, solution);
   } catch {
     failed.add(id);
@@ -187,6 +218,9 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
     :blocks="data.lesson.blocks"
     :done="done"
     :lock="lock"
+    :lang="data.lesson.lang"
+    :block-lang="data.lesson.blockLanguages"
+    :translation="notice"
     @open="openAnyway"
   >
     <template #meta><UiMastery :level="data.mastery" show="full" /></template>
