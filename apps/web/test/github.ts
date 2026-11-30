@@ -26,6 +26,8 @@ export async function localGitHub(stableIds = false) {
       "hero",
       "hero-schedule",
       "email-link",
+      "soft-lock",
+      "soft-lock-other",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

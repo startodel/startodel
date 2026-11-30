@@ -262,6 +262,16 @@ export const quizAttempts = pgTable(
   ],
 );
 
+/** The learner chose to open a blocked Topic. One row per Topic is enough for every Lesson. */
+export const topicOpens = pgTable(
+  "topic_opens",
+  {
+    ...ownedColumns(),
+    topicId: uuid("topic_id").notNull(),
+  },
+  (t) => [parentKey(t.userId, t.topicId, topics), unique().on(t.userId, t.topicId)],
+);
+
 export const topicMastery = pgTable(
   "topic_mastery",
   {

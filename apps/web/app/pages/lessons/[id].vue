@@ -3,6 +3,7 @@ import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock } from "@startodel/core";
 import type { QuizResult } from "../../components/ui/Quiz.vue";
 import type { LinkTarget } from "../../ui-types/nav";
+import { lessonLock } from "../../utils/lesson-lock";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
@@ -49,6 +50,52 @@ const lessonLink = (id: string) => ({
   path: "/lessons/" + id,
   query: { track: track.value?.slug },
 });
+const dismissed = ref(false);
+const opening = ref(false);
+const openError = ref(false);
+const lock = computed(() => {
+  const details = data.value;
+  const member = track.value;
+  if (!details || !member) return;
+  const graph = details.graphs.find((item) => item.trackId === member.id);
+  if (!graph) return;
+  const unmet = lessonLock(
+    details.topic.id,
+    graph.topics.map((topic) => ({ ...topic, tag: "" })),
+    graph.edges,
+    dismissed.value || details.opened,
+  );
+  const first = unmet?.[0];
+  if (!first) return;
+  const source = graph.topics.find((topic) => topic.id === first.id);
+  const topicTo = (id: string) => ({
+    path: privateTrackPath(member.slug),
+    query: { topic: id },
+  });
+  return {
+    topics: unmet.map((topic) => ({ ...topic, to: topicTo(topic.id) })),
+    continueTo: source?.lessonId
+      ? { path: "/lessons/" + source.lessonId, query: { track: member.slug } }
+      : topicTo(first.id),
+    continueTitle: first.title,
+    opening: opening.value,
+    failed: openError.value,
+  };
+});
+async function openAnyway() {
+  const id = data.value?.topic.id;
+  if (!id || opening.value) return;
+  opening.value = true;
+  openError.value = false;
+  try {
+    await $fetch(`/api/topics/${id}/open`, { method: "POST" });
+    dismissed.value = true;
+  } catch {
+    openError.value = true;
+  } finally {
+    opening.value = false;
+  }
+}
 const marking = ref(false);
 const readError = ref(false);
 const localePath = useLocalePath();
@@ -139,6 +186,8 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
     :topic-title="data.topic.title"
     :blocks="data.lesson.blocks"
     :done="done"
+    :lock="lock"
+    @open="openAnyway"
   >
     <template #meta><UiMastery :level="data.mastery" show="full" /></template>
     <template #quiz="{ block: b }">

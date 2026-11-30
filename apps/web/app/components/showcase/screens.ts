@@ -140,6 +140,7 @@ export const screens: ScreenInfo[] = [
     states: [
       { id: "reading", label: "Reading" },
       { id: "answered", label: "Quiz judged" },
+      { id: "blocked", label: "Soft lock" },
       { id: "public", label: "Public Lesson" },
     ],
   },
