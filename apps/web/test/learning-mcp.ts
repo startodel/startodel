@@ -128,6 +128,7 @@ export function learningMcpTests(
       const lesson = await call("create_lesson", {
         topic: "loops",
         title: "Turns",
+        includeBlocks: true,
         blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
       });
       const introId = lesson.blocks[0].id as string;
@@ -227,7 +228,9 @@ export function learningMcpTests(
           { lessonId: lesson.id, blockId: introId, block: { ...fixed, id: "other" } },
           true,
         ),
-      ).toEqual({ error: "Block id must match blockId" });
+      ).toEqual({
+        error: `Block id "other" does not match blockId "${introId}". Block ids are immutable on update.`,
+      });
       expect(
         await call("delete_lesson_block", { lessonId: lesson.id, blockId: "missing" }, true),
       ).toEqual({ error: "Not found" });
@@ -749,9 +752,12 @@ export function learningMcpTests(
         blocks: [exercise],
       });
       expect(saved).toMatchObject({
-        blocks: [exercise],
+        blockIds: ["element"],
+        blockCount: 1,
         warnings: [expect.stringContaining("element")],
       });
+      expect(saved).not.toHaveProperty("blocks");
+      expect((await call("get_lesson", { id: saved.id })).blocks).toEqual([exercise]);
       const blocks = [{ type: "theory", id: "syntax", markdown: "Use `print(`x`)`." }];
       expect(await call("update_lesson", { id: saved.id, blocks })).toMatchObject({
         blocks,
@@ -1357,6 +1363,167 @@ export function learningMcpTests(
       ).toEqual(kept);
     });
 
+    test("delete_lesson removes one Lesson and move_lesson can place it in another Topic", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      await call("upsert_topics", {
+        topics: [
+          { slug: "source", title: "Source", language: "en" },
+          { slug: "target", title: "Target", language: "en" },
+          { slug: "russian", title: "Тема", language: "ru" },
+        ],
+      });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      };
+      const first = await call("create_lesson", {
+        topic: "source",
+        title: "First",
+        summary: "Keep",
+        blocks: [quiz, { type: "theory", id: "note", markdown: "Hello" }],
+      });
+      expect(first).toMatchObject({
+        title: "First",
+        topicSlug: "source",
+        position: 0,
+        blockCount: 2,
+        charCount: "Next?".length + "A".length + "B".length + "Hello".length,
+        blockIds: ["q", "note"],
+        language: "en",
+        revision: 1,
+        translation: "original",
+      });
+      expect(first.updatedAt).toEqual(expect.any(String));
+      expect(first).not.toHaveProperty("blocks");
+      expect(JSON.stringify(first).length).toBeLessThan(800);
+      const second = await call("create_lesson", {
+        topic: "source",
+        title: "Second",
+        blocks: [{ type: "theory", markdown: "Tail" }],
+      });
+      const anchor = await call("create_lesson", {
+        topic: "target",
+        title: "Anchor",
+        blocks: [],
+      });
+      const full = await call("create_lesson", {
+        topic: "target",
+        title: "Full",
+        includeBlocks: true,
+        blocks: [{ type: "theory", id: "body", markdown: "Shown" }],
+      });
+      expect(full.blocks).toEqual([{ type: "theory", id: "body", markdown: "Shown" }]);
+      expect(full.blockIds).toEqual(["body"]);
+      await call("update_lesson", {
+        lessonId: first.id,
+        language: "ru",
+        title: "Первый",
+        blocks: [
+          { ...quiz, title: "Проверка" },
+          { type: "theory", id: "note", markdown: "Привет" },
+        ],
+      });
+      const listed = await call("list_lessons", { topic: "source", language: "ru" });
+      expect(listed[0]).toMatchObject({
+        id: first.id,
+        title: "Первый",
+        topicSlug: "source",
+        position: 0,
+        blockCount: 2,
+        charCount: "Проверка".length + "Next?".length + "A".length + "B".length + "Привет".length,
+        translation: "up_to_date",
+        language: "en",
+        readAt: null,
+      });
+      expect(listed[0]).not.toHaveProperty("blocks");
+      expect(listed[1]).toMatchObject({ id: second.id, title: "Second", translation: "missing" });
+      const withBlocks = await call("list_lessons", {
+        topic: "source",
+        language: "ru",
+        includeBlocks: true,
+      });
+      expect(withBlocks[0].blocks[1]).toMatchObject({ id: "note", markdown: "Привет" });
+      expect(withBlocks[0].blocks[0]).toMatchObject({
+        id: "q",
+        questions: [expect.objectContaining({ correctIndex: 0 })],
+      });
+      const read = await call("mark_lesson_read", { lessonId: first.id });
+      await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [0] });
+      expect(
+        await call(
+          "move_lesson",
+          { lessonId: first.id, topicSlug: "target", afterLessonId: second.id },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(await call("list_lessons", { topic: "source" })).toMatchObject([
+        { id: first.id, position: 0 },
+        { id: second.id, position: 1 },
+      ]);
+      expect(await call("move_lesson", { lessonId: first.id, topicSlug: "russian" }, true)).toEqual(
+        {
+          error: "Lesson original language en does not match Topic original language ru",
+        },
+      );
+      expect((await call("get_lesson", { id: first.id })).topicId).toBe(
+        (await call("get_topic", { slug: "source" })).topic.id,
+      );
+      const moved = await call("move_lesson", {
+        lessonId: first.id,
+        topicSlug: "target",
+        afterLessonId: anchor.id,
+      });
+      expect(moved).toMatchObject({
+        id: first.id,
+        topicSlug: "target",
+        position: 1,
+        revision: 1,
+        translation: "original",
+      });
+      expect(moved.blocks).toEqual([quiz, { type: "theory", id: "note", markdown: "Hello" }]);
+      expect((await call("get_lesson", { id: first.id, language: "ru" })).translation).toBe(
+        "up_to_date",
+      );
+      expect(await call("list_lessons", { topic: "source" })).toMatchObject([
+        { id: second.id, position: 0, readAt: null },
+      ]);
+      expect(await call("list_lessons", { topic: "target" })).toMatchObject([
+        { id: anchor.id, position: 0, readAt: null },
+        { id: first.id, position: 1, readAt: read.readAt },
+        { id: full.id, position: 2, readAt: null },
+      ]);
+      expect(
+        await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [1] }),
+      ).toMatchObject({ lessonId: first.id, blockId: "q" });
+      expect(await other.call("delete_lesson", { lessonId: second.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        await other.call("move_lesson", { lessonId: first.id, topicSlug: "source" }, true),
+      ).toEqual({ error: "Not found" });
+      const deleted = await call("delete_lesson", { id: second.id });
+      expect(deleted).toMatchObject({
+        id: second.id,
+        title: "Second",
+        topicSlug: "source",
+        position: 0,
+        blockCount: 1,
+        charCount: 4,
+      });
+      expect(deleted).not.toHaveProperty("blocks");
+      expect(await call("get_lesson", { id: second.id }, true)).toEqual({ error: "Not found" });
+      expect(await call("list_lessons", { topic: "source" })).toEqual([]);
+      expect(await call("get_lesson", { id: first.id, language: "ru" })).toMatchObject({
+        title: "Первый",
+        translation: "up_to_date",
+      });
+      expect(
+        await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [0] }),
+      ).toMatchObject({ lessonId: first.id });
+    });
+
     test("edit_lesson_blocks applies every op or leaves the Lesson unchanged", async () => {
       const { call, client } = await connect();
       const other = await connect();
@@ -1370,6 +1537,7 @@ export function learningMcpTests(
       const lesson = await call("create_lesson", {
         topic: "batch",
         title: "Turns",
+        includeBlocks: true,
         blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
       });
       const introId = lesson.blocks[0].id as string;
@@ -1437,6 +1605,20 @@ export function learningMcpTests(
           true,
         ),
       ).toEqual({ error: "Not found" });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [{ op: "update", blockId: "q", block: { ...quiz, id: "renamed" } }],
+          },
+          true,
+        ),
+      ).toEqual({
+        error:
+          'Op 0: Block id "renamed" does not match blockId "q". Block ids are immutable on update.',
+      });
       expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
       const invalid = CallToolResultSchema.parse(
         await client.callTool({
@@ -1518,10 +1700,15 @@ export function learningMcpTests(
         title: "Too many",
         blocks: bulky,
       });
-      expect(created.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+      expect(created).not.toHaveProperty("blocks");
+      expect(created.blockCount).toBe(MAX_LESSON_BLOCKS + 1);
+      expect(created.blockIds).toHaveLength(MAX_LESSON_BLOCKS + 1);
       expect(created.warnings).toEqual([
         expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`),
       ]);
+      expect((await call("get_lesson", { id: created.id })).blocks).toHaveLength(
+        MAX_LESSON_BLOCKS + 1,
+      );
       const verbose = [
         { type: "theory", id: "long", markdown: "y".repeat(MAX_LESSON_TEXT_LENGTH + 1) },
       ];
@@ -1690,7 +1877,10 @@ export function learningMcpTests(
           ["insert_lesson_block", { lessonId, block: { type: "theory", markdown: "X" } }],
           ["delete_lesson_block", { lessonId, blockId: "quiz" }],
           ["move_lesson_block", { lessonId, blockId: "quiz", afterBlockId: "quiz" }],
+          ["delete_lesson", { lessonId }],
           ["move_lesson", { lessonId, afterLessonId: lessonId }],
+          ["move_lesson", { lessonId, topicId: topic }],
+          ["move_lesson", { lessonId, topicSlug: slug }],
           ["edit_lesson_blocks", { lessonId, ops: [{ op: "delete", blockId: "quiz" }] }],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
@@ -1814,6 +2004,9 @@ export function learningMcpTests(
         ["move_lesson_block", { lessonId: id, id, blockId: "x" }],
         ["move_lesson", { lessonId: id, afterLessonId: null }],
         ["move_lesson", { id, lessonId: id }],
+        ["move_lesson", { lessonId: id, topicId: id, topicSlug: "sql" }],
+        ["delete_lesson", {}],
+        ["delete_lesson", { id, lessonId: id }],
         ["edit_lesson_blocks", { lessonId: id, ops: [] }],
         [
           "edit_lesson_blocks",
@@ -1902,6 +2095,42 @@ export function learningMcpTests(
         blocks: [{ ...code, explanation: "Keeps running until stopped." }, quiz],
       });
       expect(translated.blocks[0]).not.toHaveProperty("translation");
+      expect(
+        await call(
+          "update_lesson_block",
+          {
+            lessonId: lesson.id,
+            blockId: "sample",
+            language: "en",
+            block: { ...code, id: "renamed" },
+          },
+          true,
+        ),
+      ).toEqual({
+        error:
+          'Block id "renamed" does not match blockId "sample". Block ids are immutable on update.',
+      });
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            language: "en",
+            ops: [
+              {
+                op: "update",
+                blockId: "sample",
+                block: { ...code, explanation: "Still running." },
+              },
+              { op: "update", blockId: "check", block: { ...quiz, id: "other" } },
+            ],
+          },
+          true,
+        ),
+      ).toEqual({
+        error:
+          'Op 1: Block id "other" does not match blockId "check". Block ids are immutable on update.',
+      });
       const stored = await environment().db.$client.query(
         "select blocks from lesson_translations where lesson_id = $1 and user_id = $2",
         [lesson.id, user.id],

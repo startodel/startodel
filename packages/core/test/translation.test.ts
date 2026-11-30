@@ -116,6 +116,9 @@ test("a Quiz translation with a different option count or an unknown Block id is
   expect(() => validateLessonTranslation(blocks, [{ ...code, id: "missing" }])).toThrow(
     /Block id "missing" is not in the original Lesson/,
   );
+  expect(() => validateBlockTranslation(code, { ...code, id: "other" })).toThrow(
+    'Block id "other" does not match blockId "sample". Block ids are immutable on update.',
+  );
   expect(() => validateBlockTranslation(code, { ...code, code: "while (true) {}" })).toThrow(
     /cannot change code/,
   );

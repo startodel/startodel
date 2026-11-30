@@ -688,7 +688,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           block: { type: "theory", markdown: "Again", id: "other" },
         },
       ]),
-    ).rejects.toThrow(/Op 1: Block id must match blockId/);
+    ).rejects.toThrow(/Op 1: Block id "other" does not match blockId /);
     expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: edited.blocks });
     expect(await bob.editLessonBlocks(lesson.id, [{ op: "delete", blockId: "q" }])).toBeUndefined();
     expect(await alice.markLessonRead(lesson.id)).toMatchObject({ id: read!.id });
@@ -956,5 +956,159 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await alice.grillCandidates({ limit: 2 }))?.[0].topicId).toBe(b.id);
     expect(await bob.grillCandidates({ limit: 10 })).toEqual([]);
     expect(await bob.grillCandidates({ trackId: track.id, limit: 10 })).toBeUndefined();
+  });
+
+  test("deleteLesson removes one Lesson and moveLesson keeps its id in another Topic", async () => {
+    const quiz = (id: string) => ({
+      type: "quiz" as const,
+      id,
+      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+    });
+    const source = await alice.upsertTopic({ slug: "source", title: "Source", language: "en" });
+    const target = await alice.upsertTopic({ slug: "target", title: "Target", language: "en" });
+    const russian = await alice.upsertTopic({ slug: "russian", title: "Тема", language: "ru" });
+    const passed = (await alice.createLesson({
+      topicId: source.id,
+      title: "Passed",
+      blocks: [quiz("pass")],
+    }))!;
+    const moving = (await alice.createLesson({
+      topicId: source.id,
+      title: "Moving",
+      blocks: [{ type: "theory", id: "note", markdown: "Keep this text." }],
+    }))!;
+    const missed = (await alice.createLesson({
+      topicId: source.id,
+      title: "Missed",
+      blocks: [quiz("miss")],
+    }))!;
+    await alice.markLessonRead(passed.id);
+    await alice.markLessonRead(moving.id);
+    await alice.markLessonRead(missed.id);
+    await alice.recordQuizAttempt(passed.id, "pass", [0], "mcp");
+    expect(await alice.getMastery(source.id)).toMatchObject({ level: 1 });
+    await alice.updateLesson(moving.id, { title: "Перенос" }, "ru");
+    const revision = (await alice.getLesson(moving.id))!.revision;
+    expect((await alice.presentLesson((await alice.getLesson(moving.id))!, "ru")).translation).toBe(
+      "up_to_date",
+    );
+    const anchor = (await alice.createLesson({
+      topicId: target.id,
+      title: "Anchor",
+      blocks: [],
+    }))!;
+    expect(await alice.moveLesson(moving.id, passed.id, undefined, target.id)).toBeUndefined();
+    expect((await alice.getLesson(moving.id))?.topicId).toBe(source.id);
+    const native = (await alice.createLesson({
+      topicId: russian.id,
+      title: "Родной",
+      blocks: [],
+    }))!;
+    await expect(alice.moveLesson(native.id, undefined, undefined, target.id)).rejects.toThrow(
+      "Lesson original language ru does not match Topic original language en",
+    );
+    expect((await alice.getLesson(native.id))?.topicId).toBe(russian.id);
+    const borrowed = (await alice.createLesson({
+      topicId: russian.id,
+      title: "Borrowed",
+      language: "en",
+      blocks: [],
+    }))!;
+    expect(await alice.moveLesson(borrowed.id, anchor.id, undefined, target.id)).toMatchObject({
+      id: borrowed.id,
+      topicId: target.id,
+      position: 1,
+      revision: 1,
+    });
+    const moved = (await alice.moveLesson(moving.id, undefined, undefined, target.id))!;
+    expect(moved).toMatchObject({ id: moving.id, topicId: target.id, position: 0, revision });
+    expect(moved.blocks).toEqual([{ type: "theory", id: "note", markdown: "Keep this text." }]);
+    expect((await alice.presentLesson(moved, "ru")).translation).toBe("up_to_date");
+    expect(await alice.listLessonSummaries(source.id)).toMatchObject([
+      { id: passed.id, position: 0 },
+      { id: missed.id, position: 1 },
+    ]);
+    expect(await alice.listLessonSummaries(target.id)).toMatchObject([
+      { id: moving.id, position: 0 },
+      { id: anchor.id, position: 1 },
+      { id: borrowed.id, position: 2 },
+    ]);
+    expect(await bob.moveLesson(moving.id, undefined, undefined, target.id)).toBeUndefined();
+    expect(await bob.deleteLesson(passed.id)).toBeUndefined();
+    const removed = await alice.deleteLesson(missed.id);
+    expect(removed).toMatchObject({ id: missed.id, topicSlug: "source", title: "Missed" });
+    expect(await alice.getMastery(source.id)).toMatchObject({ level: 2 });
+    expect(await alice.listLessonSummaries(source.id)).toMatchObject([
+      { id: passed.id, position: 0 },
+    ]);
+    const counts = async (lessonId: string) =>
+      Promise.all(
+        ["lesson_translations", "lesson_progress", "quiz_attempts"].map(async (table) =>
+          Number(
+            (
+              await db.$client.query(`select count(*) from ${table} where lesson_id = $1`, [
+                lessonId,
+              ])
+            ).rows[0].count,
+          ),
+        ),
+      );
+    expect(await counts(missed.id)).toEqual([0, 0, 0]);
+    expect(await counts(moving.id)).toEqual([1, 1, 0]);
+    expect(await counts(passed.id)).toEqual([0, 1, 1]);
+    await alice.deleteLesson(passed.id);
+    expect(await alice.getMastery(source.id)).toMatchObject({ level: 2 });
+    expect(await alice.listLessonSummaries(source.id)).toEqual([]);
+    const grill = (await alice.startGrill({ title: "Recall" }))!;
+    await alice.addGrillQuestion(grill.id, { prompt: "What moved?", topicId: target.id });
+    await alice.openTopic(target.id);
+    await alice.deleteLesson(anchor.id);
+    expect(await alice.getGrill(grill.id)).toMatchObject({
+      questions: [{ topicId: target.id }],
+    });
+    expect((await alice.getLessonDetails(moving.id))?.opened).toBe(true);
+  });
+
+  test("a Lesson moved into a blocked Topic stays behind that Topic's soft-lock", async () => {
+    const track = await alice.createTrack("Readiness");
+    const clocks = await alice.upsertTopic({ slug: "clocks", title: "Clocks" });
+    const timers = await alice.upsertTopic({ slug: "timers", title: "Timers" });
+    const queues = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    await alice.attachTopics(track.id, ["queues", "timers"]);
+    await alice.addEdge(clocks.id, timers.id);
+    const lesson = (await alice.createLesson({
+      topicId: queues.id,
+      title: "Fill",
+      blocks: [{ type: "theory", markdown: "A queue holds work." }],
+    }))!;
+    const revision = lesson.revision;
+    await alice.openTopic(timers.id);
+    expect((await alice.getTrackGraph(track.id))?.nextLesson).toEqual({
+      id: lesson.id,
+      started: false,
+    });
+    const moved = (await alice.moveLesson(lesson.id, undefined, undefined, timers.id))!;
+    expect(moved).toMatchObject({ id: lesson.id, topicId: timers.id, position: 0, revision });
+    expect((await alice.getTrackGraph(track.id))?.nextLesson).toBeNull();
+    expect((await alice.getLessonDetails(lesson.id))?.opened).toBe(true);
+    expect((await alice.getLessonDetails(lesson.id))?.topic.id).toBe(timers.id);
+    const opens = () =>
+      db.$client.query("select topic_id from topic_opens where user_id = $1", [owners[0]]);
+    expect((await opens()).rows).toEqual([{ topic_id: timers.id }]);
+    const returned = (await alice.moveLesson(lesson.id, undefined, undefined, queues.id))!;
+    expect(returned.topicId).toBe(queues.id);
+    expect(returned.revision).toBe(revision);
+    expect((await alice.getTrackGraph(track.id))?.nextLesson).toEqual({
+      id: lesson.id,
+      started: false,
+    });
+    expect((await alice.getLessonDetails(lesson.id))?.opened).toBe(false);
+    expect((await opens()).rows).toEqual([{ topic_id: timers.id }]);
+    await alice.setMastery(clocks.id, 2);
+    await alice.moveLesson(lesson.id, undefined, undefined, timers.id);
+    expect((await alice.getTrackGraph(track.id))?.nextLesson).toEqual({
+      id: lesson.id,
+      started: false,
+    });
   });
 });

@@ -2,6 +2,7 @@ import { rankedTrackTopics } from "./track-order.ts";
 import {
   assertOriginalLanguage,
   assertTranslationLanguage,
+  immutableBlockIdError,
   Block,
   BlockInput,
   LessonBlocks,
@@ -271,17 +272,32 @@ type LessonBlockEdit =
   | { op: "delete"; blockId: string }
   | { op: "move"; blockId: string; afterBlockId?: string };
 
+function placeLessonId(
+  ids: readonly string[],
+  lessonId: string,
+  afterLessonId: string | undefined,
+) {
+  const without = ids.filter((item) => item !== lessonId);
+  if (afterLessonId === undefined) return [lessonId, ...without];
+  if (afterLessonId === lessonId) return ids.includes(lessonId) ? [...ids] : undefined;
+  const after = without.indexOf(afterLessonId);
+  if (after < 0) return undefined;
+  const next = [...without];
+  next.splice(after + 1, 0, lessonId);
+  return next;
+}
+
 function applyLessonBlockEdit(
   blocks: LessonBlocks,
   edit: LessonBlockEdit,
 ): LessonBlocks | undefined {
   switch (edit.op) {
     case "update": {
-      const index = blocks.findIndex((item) => item.id === edit.blockId);
-      if (index < 0) return undefined;
       const input = BlockInput.parse(edit.block);
       if (input.id !== undefined && input.id !== edit.blockId)
-        throw new RangeError("Block id must match blockId");
+        throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
+      const index = blocks.findIndex((item) => item.id === edit.blockId);
+      if (index < 0) return undefined;
       const next = blocks.slice();
       next[index] = Block.parse({ ...input, id: edit.blockId });
       return next;
@@ -601,7 +617,88 @@ export function lessonsForUser(db: Connection, userId: string) {
         )[0];
       });
     },
-    async moveLesson(id: string, afterLessonId?: string, language?: string) {
+    async moveLesson(
+      id: string,
+      afterLessonId?: string,
+      language?: string,
+      targetTopicId?: string,
+    ) {
+      return db.transaction(async (tx) => {
+        const [preview] = await tx
+          .select({ topicId: lessons.topicId })
+          .from(lessons)
+          .where(ownedId(lessons, userId, id));
+        if (!preview) return undefined;
+        const destinationId = targetTopicId ?? preview.topicId;
+        const topicIds = [...new Set([preview.topicId, destinationId])].sort();
+        const lockedTopics = new Map<string, { id: string; language: string }>();
+        for (const topicId of topicIds) {
+          const [topic] = await tx
+            .select({ id: topics.id, language: topics.language })
+            .from(topics)
+            .where(ownedId(topics, userId, topicId))
+            .for("update");
+          if (!topic) return undefined;
+          lockedTopics.set(topicId, topic);
+        }
+        const sourceRows = await tx
+          .select()
+          .from(lessons)
+          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, preview.topicId)))
+          .orderBy(lessons.position, lessons.id)
+          .for("update");
+        const lesson = sourceRows.find((row) => row.id === id);
+        if (!lesson) return undefined;
+        assertOriginalLanguage(lesson.language, language);
+        const sourceIds = sourceRows.map((row) => row.id);
+        if (destinationId === lesson.topicId) {
+          const next = placeLessonId(sourceIds, id, afterLessonId);
+          if (!next) return undefined;
+          const position = next.indexOf(id);
+          if (next.some((lessonId, index) => lessonId !== sourceIds[index]))
+            await writeLessonPositions(tx, userId, next);
+          return { ...lesson, position };
+        }
+        const destination = lockedTopics.get(destinationId);
+        if (!destination) return undefined;
+        if (destination.language !== lesson.language) {
+          throw new RangeError(
+            `Lesson original language ${lesson.language} does not match Topic original language ${destination.language}`,
+          );
+        }
+        const targetRows = await tx
+          .select({ id: lessons.id })
+          .from(lessons)
+          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, destinationId)))
+          .orderBy(lessons.position, lessons.id)
+          .for("update");
+        const placed = placeLessonId(
+          targetRows.map((row) => row.id),
+          id,
+          afterLessonId,
+        );
+        if (!placed) return undefined;
+        const position = placed.indexOf(id);
+        await tx
+          .update(lessons)
+          .set({ topicId: destinationId, position, updatedAt: new Date() })
+          .where(ownedId(lessons, userId, id));
+        await writeLessonPositions(
+          tx,
+          userId,
+          sourceIds.filter((lessonId) => lessonId !== id),
+        );
+        await writeLessonPositions(tx, userId, placed);
+        await raiseMastery(tx, userId, lesson.topicId);
+        await raiseMastery(tx, userId, destinationId);
+        const [stored] = await tx
+          .select()
+          .from(lessons)
+          .where(ownedId(lessons, userId, id));
+        return stored;
+      });
+    },
+    async deleteLesson(id: string) {
       return db.transaction(async (tx) => {
         const [preview] = await tx
           .select({ topicId: lessons.topicId })
@@ -609,33 +706,26 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id));
         if (!preview) return undefined;
         const [topic] = await tx
-          .select({ id: topics.id })
+          .select({ id: topics.id, slug: topics.slug })
           .from(topics)
           .where(ownedId(topics, userId, preview.topicId))
           .for("update");
         if (!topic) return undefined;
-        const rows = await tx
+        const [lesson] = await tx
           .select()
           .from(lessons)
-          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, preview.topicId)))
-          .orderBy(lessons.position, lessons.id)
+          .where(ownedId(lessons, userId, id))
           .for("update");
-        const lesson = rows.find((row) => row.id === id);
-        if (!lesson) return undefined;
-        assertOriginalLanguage(lesson.language, language);
-        if (afterLessonId === id) return lesson;
-        const ids = rows.map((row) => row.id);
-        const next = ids.filter((lessonId) => lessonId !== id);
-        if (afterLessonId === undefined) next.unshift(id);
-        else {
-          const after = next.indexOf(afterLessonId);
-          if (after < 0) return undefined;
-          next.splice(after + 1, 0, id);
-        }
-        const position = next.indexOf(id);
-        if (next.some((lessonId, index) => lessonId !== ids[index]))
-          await writeLessonPositions(tx, userId, next);
-        return { ...lesson, position };
+        if (!lesson || lesson.topicId !== topic.id) return undefined;
+        await tx.delete(lessons).where(ownedId(lessons, userId, id));
+        const remaining = await orderedLessonIds(tx, userId, topic.id);
+        await writeLessonPositions(
+          tx,
+          userId,
+          remaining.map((row) => row.id),
+        );
+        await raiseMastery(tx, userId, topic.id);
+        return { ...lesson, topicSlug: topic.slug };
       });
     },
     async getLesson(id: string) {
@@ -698,6 +788,20 @@ export function lessonsForUser(db: Connection, userId: string) {
         previous: siblings[index - 1],
         next: siblings[index + 1],
       };
+    },
+    listLessonRows(topicId: string) {
+      return db
+        .select({
+          lesson: lessons,
+          readAt: lessonProgress.readAt,
+        })
+        .from(lessons)
+        .leftJoin(
+          lessonProgress,
+          and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
+        )
+        .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
+        .orderBy(lessons.position, lessons.id);
     },
     listLessonSummaries(topicId: string) {
       return db

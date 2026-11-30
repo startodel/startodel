@@ -10,6 +10,7 @@ import {
   TopicSlug,
   TrackLanguage,
   lessonSizeWarnings,
+  lessonTextLength,
 } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
@@ -234,6 +235,38 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       ...(warnings.length > 0 && { warnings }),
     };
   }
+  type LessonCard = NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & {
+    translation?: string;
+    readAt?: Date | null;
+  };
+  function lessonCard(
+    row: LessonCard,
+    topicSlug: string,
+    options: { includeBlocks?: boolean; blockIds?: boolean; warn?: boolean },
+  ) {
+    const warnings = options.warn
+      ? [...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)]
+      : [];
+    const summary = {
+      id: row.id,
+      title: row.title,
+      summary: row.summary,
+      topicSlug,
+      position: row.position,
+      blockCount: row.blocks.length,
+      charCount: lessonTextLength(row.blocks),
+      updatedAt: row.updatedAt,
+      language: row.language,
+      revision: row.revision,
+      translation: row.translation ?? "original",
+      ...("readAt" in row ? { readAt: row.readAt } : {}),
+      url: entityUrl(origin, "lessons", row.id),
+      ...(warnings.length > 0 && { warnings }),
+      ...(options.blockIds ? { blockIds: row.blocks.map((block) => block.id) } : {}),
+    };
+    if (!options.includeBlocks) return summary;
+    return { ...lessonLink(row), ...summary, blocks: row.blocks };
+  }
   const lessonParent = z
     .strictObject({
       topic: topicRef.optional(),
@@ -260,25 +293,55 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. language sets the Lesson's original language; omit it to use the Topic's language. Returns the full Lesson, including each Block id and its position, with its url and any Markdown or size warnings. ${lessonWriting}`,
+    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. language sets the Lesson's original language; omit it to use the Topic's language. Returns a summary by default: id, title, topicSlug, position, blockCount, charCount, updatedAt, blockIds, language, revision and translation, with its url and any Markdown or size warnings. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson. ${lessonWriting}`,
     lessonParent.safeExtend({
       ...lesson.shape,
       afterLessonId: id.nullable().optional(),
+      includeBlocks: z.boolean().optional(),
     }),
-    async ({ topic, id, slug, afterLessonId, ...input }) => {
+    async ({ topic, id, slug, afterLessonId, includeBlocks, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
       if (!parent) return;
       const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId });
-      if (row) return writtenLesson(row);
+      if (row) return lessonCard(row, parent.slug, { includeBlocks, blockIds: true, warn: true });
     },
   );
   register(
     "move_lesson",
-    "Move one Lesson within its Topic. Identify it by lessonId or id. Pass afterLessonId to place it immediately after that Lesson in the same Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. language, when set, must be the Lesson's original language. Returns the Lesson with its url and zero-based position.",
-    lessonLookup.safeExtend({ afterLessonId: id.optional(), language: TrackLanguage.optional() }),
-    async ({ lessonId, id: lesson, afterLessonId, language }) => {
-      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language);
-      if (row) return lessonLink(row);
+    "Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Returns the Lesson with its url, topicSlug and zero-based position.",
+    lessonLookup
+      .safeExtend({
+        afterLessonId: id.optional(),
+        language: TrackLanguage.optional(),
+        topicId: id.optional(),
+        topicSlug: TopicSlug.optional(),
+      })
+      .refine((ref) => !(ref.topicId && ref.topicSlug), "Supply at most one topicId or topicSlug"),
+    async ({ lessonId, id: lesson, afterLessonId, language, topicId, topicSlug }) => {
+      const target = topicId
+        ? await data.getTopic(topicId)
+        : topicSlug
+          ? await data.getTopicBySlug(topicSlug)
+          : undefined;
+      if ((topicId || topicSlug) && !target) return;
+      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language, target?.id);
+      if (!row) return;
+      const topic = target ?? (await data.getTopic(row.topicId));
+      return {
+        ...lessonLink(await data.presentLesson(row, language)),
+        ...(topic ? { topicSlug: topic.slug } : {}),
+      };
+    },
+  );
+  register(
+    "delete_lesson",
+    "Permanently delete one Lesson by lessonId or id. Removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, updatedAt, language and revision.",
+    lessonLookup,
+    async ({ lessonId, id: lesson }) => {
+      const row = await data.deleteLesson(lessonId ?? lesson!);
+      if (!row) return;
+      const { topicSlug, ...lessonRow } = row;
+      return lessonCard(lessonRow, topicSlug, {});
     },
   );
   register(
@@ -302,14 +365,24 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_lessons",
-    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with a zero-based position and read timestamps. Pass language to read translated titles and summaries, with a translation status on each Lesson.",
-    lessonParent,
+    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries by default: id, title, topicSlug, position, blockCount, charCount, updatedAt, readAt, language, revision and translation. charCount is the learner-facing text length. Pass language to read translated titles, summaries and that text, with a translation status on each Lesson. Pass includeBlocks true for full Blocks. get_lesson reads one full Lesson.",
+    lessonParent
+      .safeExtend({ includeBlocks: z.boolean().optional() })
+      .refine(
+        (ref) => [ref.topic, ref.id, ref.slug].filter(Boolean).length === 1,
+        "Supply exactly one topic, id or slug",
+      ),
     async (ref) => {
       const parent = await parentTopic(ref);
       if (!parent) return;
-      return (
-        await data.presentLessonSummaries(await data.listLessonSummaries(parent.id), ref.language)
-      ).map(lessonLink);
+      const rows = await data.listLessonRows(parent.id);
+      const presented = await data.presentLessons(
+        rows.map(({ lesson, readAt }) => ({ ...lesson, readAt })),
+        ref.language,
+      );
+      return presented.map((row) =>
+        lessonCard(row, parent.slug, { includeBlocks: ref.includeBlocks }),
+      );
     },
   );
   registerLessonBlocks(register, data, writtenLesson);
