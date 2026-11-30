@@ -1,0 +1,23 @@
+# 25. Content checks before publishing a Track
+
+## Status
+
+Accepted. Extends [ADR 0023](0023-track-graph-checks.md).
+
+## Context
+
+`check_track` reported Track Graph structure only. A Track could still be published with a Topic that has no Lessons, a Lesson that has no Blocks, or a Quiz whose `correctIndex` or options would not teach the question. Filling one Track also put a whole Topic into a single Lesson, and several Quiz answers landed on the same option. The Lesson schema already rejects some of those Quiz shapes on write. Rows saved earlier, and duplicate options, which the schema allows, still need a read-time check. Publishing has to use that same check. A Track that is already public stays public.
+
+## Decision
+
+`checkTrack` in `@startodel/core` runs `checkTrackGraph` and then checks the Track's Lessons and description. `check_track` returns one `issues` list. Each issue has `code`, `severity`, `slugs`, a short English `message`, and `topicId` and `lessonId` when a Topic or Lesson is the subject. `ok` is false when any issue is an error. Warnings leave `ok` true.
+
+Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range `correctIndex`, fewer than two options, or duplicate options. Content warnings are correct answers skewed to one `correctIndex` inside a Lesson and across the Track, a Lesson with Blocks and no Quiz, a Lesson over the recommended size, and an empty or very short Track description. Skew starts at four in-range answers when one index holds at least three quarters of them. Size limits and the description minimum are named constants in `@startodel/core`: 12 Blocks, 6,000 characters of learner-facing text, 3 Code Blocks, and 40 characters of description.
+
+The same constants describe authoring. One Lesson teaches one concept and takes about 5–10 minutes. A Lesson has 2–4 Quiz questions. A Topic has 2–4 Lessons. `create_lesson` and `update_lesson` append non-blocking size warnings when a saved Lesson exceeds the Block count, text length or Code Block count. The Lesson is still stored. The check reads the stored Blocks array, including a Block id assigned by [ADR 0024](0024-lesson-block-edits.md). A Quiz issue names that id.
+
+Making a Track public runs `checkTrack` on the stored graph, Lessons and description. The HTTP handler and `set_track_visibility` refuse the change when `ok` is false and return the error messages. Warnings do not block. A Track that is already public is left public, including when `set_track_visibility` is called again with `public: true`. The check does not judge whether a prerequisite or a sentence is the right one.
+
+## Consequences
+
+Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Issue messages are English, as with other Tool errors. The interface shows those messages under a translated heading.

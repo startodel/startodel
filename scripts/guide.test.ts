@@ -105,16 +105,20 @@ test("personalization sets depth and pace while preserving the requested technol
   }
 });
 
-test("building or editing a Track calls check_track and treats it as structure only", () => {
+test("building or editing a Track calls check_track before publishing", () => {
   for (const id of ["build-track-technology", "build-track-from-repo"]) {
     const body = workflow(id);
     expect(body).toMatch(/`check_track`/);
     expect(body).toMatch(/cannot judge meaning, only structure/);
     expect(body).toMatch(/fix every warning or justify/i);
+    expect(body).toMatch(/before publishing/i);
+    expect(body).toMatch(/blocked while any issue is an error/i);
+    expect(body).toMatch(/Topic with no Lessons/);
   }
   expect(workflow("build-track-technology")).toMatch(
     /after you build or edit the Track, call `check_track`/i,
   );
+  expect(workflow("rules")).toMatch(/before making a Track public, call `check_track`/i);
 });
 
 test("Track design and Lesson writing require checked primary sources before authoring", () => {
@@ -165,20 +169,22 @@ test("Lesson authors show the example before the prediction and explain one idea
   expect(lesson).toMatch(/60–100 words.*(?:one or two|1–2) short paragraphs/i);
 });
 
-test("the Topic sets Lesson depth and Block count while each Theory Block carries one idea", () => {
+test("a Lesson teaches one concept inside the recommended size", () => {
   for (const id of ["lessons-and-blocks", "rules"]) {
     const body = workflow(id);
-    expect(body).toMatch(/depth and (?:number of Blocks|Block count) the Topic needs/i);
-    expect(body).toMatch(
-      /no (?:writing )?target for (?:overall )?Lesson length or (?:total )?Block count/i,
-    );
-    expect(body).not.toMatch(
-      /keep (?:each |the |a )?Lessons? (?:short|brief)|aim for \d+(?:–\d+)? (?:Blocks|minutes)/i,
-    );
+    expect(body).toMatch(/one concept per Lesson/i);
+    expect(body).toMatch(/5–10 minutes/);
+    expect(body).toMatch(/2–4 Quiz questions/);
+    expect(body).toMatch(/2–4 Lessons/);
+    expect(body).toMatch(/12 Blocks, 6000 characters of text and 3 Code Blocks/);
     expect(body).toMatch(/one idea per `theory` Block/i);
     expect(body).toMatch(/avoid one-line (?:`theory` )?stubs/i);
   }
-  expect(workflow("lessons-and-blocks")).toMatch(/schema accepts up to 200 ordered Blocks/i);
+  expect(workflow("lessons-and-blocks")).toMatch(/schema still accepts up to 200 Blocks/i);
+  expect(workflow("lessons-and-blocks")).toMatch(/size warning does not block the save/i);
+  expect(workflow("build-track-technology")).toMatch(
+    /12 Blocks, 6000 characters of text, or 3 Code Blocks/,
+  );
 });
 
 test("the Good vs Bad opening models a prediction the learner can actually make", () => {

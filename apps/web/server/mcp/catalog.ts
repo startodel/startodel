@@ -1,4 +1,15 @@
-import { checkTrackGraph, LessonBlockInputs, TopicLookup, TopicSlug } from "@startodel/core";
+import {
+  LESSON_QUIZ_QUESTION_COUNT,
+  LESSON_TARGET_MINUTES,
+  LessonBlockInputs,
+  MAX_LESSON_BLOCKS,
+  MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_TEXT_LENGTH,
+  TOPIC_LESSON_COUNT,
+  TopicLookup,
+  TopicSlug,
+  lessonSizeWarnings,
+} from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
 import { registerLessonBlocks } from "./lesson-blocks";
@@ -151,7 +162,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    "Read a Track by track (slug or UUID) or trackId (UUID) and check its Track Graph. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), the affected slugs and a short English message. Errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. It cannot judge meaning, only structure. After building or editing a Track, call it and fix every warning or justify it.",
+    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -160,19 +171,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       })
       .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
     async ({ trackId, track, proposedEdges }) => {
-      const graph = track
-        ? await resolveTrack(track, (key) => data.getTrackGraph(key))
-        : await data.getTrackGraph(trackId!);
-      if (!graph) return;
-      const slugOf = new Map(graph.topics.map((topic) => [topic.id, topic.slug]));
-      const report = checkTrackGraph({
-        topics: graph.topics.map((topic) => topic.slug),
-        edges: graph.edges.map((edge) => ({
-          from: slugOf.get(edge.fromTopicId)!,
-          to: slugOf.get(edge.toTopicId)!,
-        })),
-        proposedEdges,
-      });
+      const report = track
+        ? await resolveTrack(track, (key) => data.checkTrack(key, proposedEdges))
+        : await data.checkTrack(trackId!, proposedEdges);
+      if (!report) return;
       return { ok: report.ok, issues: report.issues };
     },
   );
@@ -180,7 +182,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     return { ...row, url: entityUrl(origin, "lessons", row.id) };
   }
   function writtenLesson(row: NonNullable<Awaited<ReturnType<UserData["getLesson"]>>>) {
-    const warnings = lessonWarnings(row);
+    const warnings = [...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)];
     return { ...lessonLink(row), ...(warnings.length > 0 && { warnings }) };
   }
   const lessonParent = z
@@ -195,7 +197,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   }
   const lesson = z.strictObject({ title, summary, blocks: LessonBlockInputs });
   const lessonWriting = [
-    "The schema accepts up to 200 ordered Blocks with unique IDs. Choose the depth and number of Blocks the Topic needs. Set no writing target for Lesson length or Block count.",
+    `The schema accepts up to 200 ordered Blocks with unique IDs. Teach one concept per Lesson, about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes, with ${LESSON_QUIZ_QUESTION_COUNT.min}–${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions. A Topic holds ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons. Recommended maximums are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text and ${MAX_LESSON_CODE_BLOCKS} Code Blocks. Exceeding a maximum returns a soft warning and still saves the Lesson.`,
     "Use get_profile and what you already know to set depth, pace and prerequisite review. Teach the requested foundations with examples from the learner’s project or domain. Leave out another framework’s code, terminology and side-by-side comparisons unless the learner explicitly asks to compare in this conversation.",
     "Open with 5–10 lines of code or a concrete scenario before asking for a prediction in a quiz. Put an unscored reflection in a theory Block. Save the answer and its step-by-step explanation for a later theory Block.",
     "Teach one idea per theory Block, typically 60–100 words in one or two short paragraphs. Avoid one-line stubs. Include a substantive Callout. Reserve Callouts for a tip, gotcha, production caveat or takeaway. Name the non-obvious condition and, where relevant, how to detect or address it. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.",
@@ -205,7 +207,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id, with its url and any Markdown warnings. ${lessonWriting}`,
+    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id, with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonParent.safeExtend(lesson.shape),
     async ({ topic, id, slug, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
@@ -216,7 +218,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown warnings. ${lessonWriting}`,
+    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonLookup.safeExtend(lesson.partial().shape),
     async ({ lessonId, id, ...patch }) => {
       const row = await data.updateLesson(lessonId ?? id!, patch);

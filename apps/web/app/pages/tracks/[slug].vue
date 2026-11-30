@@ -64,14 +64,27 @@ const open = ref(route.query.visibility === "edit");
 const agree = ref(false);
 const saving = ref(false);
 const saveError = ref(false);
+const publishIssues = ref<string[]>([]);
 const accepted = computed(
   () =>
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
 );
 const canSave = computed(() => !!(data.value?.track.public || accepted.value || agree.value));
+function issueList(error: unknown) {
+  if (!error || typeof error !== "object" || !("data" in error)) return [];
+  const body = (error as { data?: unknown }).data;
+  if (!body || typeof body !== "object") return [];
+  const nested = "data" in body ? (body as { data?: { issues?: unknown } }).data : undefined;
+  const issues =
+    nested?.issues ?? ("issues" in body ? (body as { issues?: unknown }).issues : undefined);
+  return Array.isArray(issues)
+    ? issues.filter((issue): issue is string => typeof issue === "string")
+    : [];
+}
 function editVisibility() {
   agree.value = false;
   saveError.value = false;
+  publishIssues.value = [];
   open.value = true;
 }
 async function saveLanguage(language: TrackLanguage) {
@@ -82,6 +95,7 @@ async function save() {
   if (!data.value || !canSave.value || saving.value) return;
   saving.value = true;
   saveError.value = false;
+  publishIssues.value = [];
   try {
     await $fetch(`/api/tracks/${data.value.track.id}/visibility`, {
       method: "PATCH",
@@ -92,7 +106,8 @@ async function save() {
     });
     await Promise.all([refresh(), refreshDashboard()]);
     open.value = false;
-  } catch {
+  } catch (error) {
+    publishIssues.value = issueList(error);
     saveError.value = true;
   } finally {
     saving.value = false;
@@ -123,6 +138,7 @@ async function save() {
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
+      :issues="publishIssues"
       @save="save"
     />
   </UiTrackOverview>
