@@ -1,6 +1,13 @@
 import { trackTopicOrder } from "./track-order.ts";
 import { forkCount, forkedFrom } from "./public.ts";
-import { COMPLETE_LEVEL, isTopicComplete, TopicSlug, type MasteryLevel } from "@startodel/core";
+import {
+  COMPLETE_LEVEL,
+  cycleRejectionMessage,
+  introducedCycles,
+  isTopicComplete,
+  TopicSlug,
+  type MasteryLevel,
+} from "@startodel/core";
 import {
   and,
   count,
@@ -18,7 +25,7 @@ import {
   or,
   sql,
 } from "drizzle-orm";
-import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import {
   ownedCatalogRow,
@@ -37,6 +44,9 @@ import {
   tracks,
   trackTopics,
 } from "./schema.ts";
+
+const edgeSource = alias(topics, "edge_source");
+const edgeDest = alias(topics, "edge_dest");
 
 function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) {
   return db
@@ -203,6 +213,19 @@ export function catalogForUser(db: Connection, userId: string) {
       .limit(1);
     return match?.id;
   }
+  async function rejectIntroducedCycle(tx: Transaction, proposed: { from: string; to: string }[]) {
+    const existing = await tx
+      .select({ from: edgeSource.slug, to: edgeDest.slug })
+      .from(topicEdges)
+      .innerJoin(
+        edgeSource,
+        and(eq(edgeSource.userId, userId), eq(edgeSource.id, topicEdges.fromTopicId)),
+      )
+      .innerJoin(edgeDest, and(eq(edgeDest.userId, userId), eq(edgeDest.id, topicEdges.toTopicId)))
+      .where(eq(topicEdges.userId, userId));
+    const cycles = introducedCycles(existing, proposed);
+    if (cycles.length) throw new RangeError(cycleRejectionMessage(cycles));
+  }
   function upsertTopics(inputs: TopicInput[]) {
     // Validate even when called directly, and acquire conflicting rows in a stable order.
     const values = inputs
@@ -319,6 +342,7 @@ export function catalogForUser(db: Connection, userId: string) {
         const matches = await topicsBySlug(tx, userId, slugs);
         const missing = slugs.filter((slug) => !matches.has(slug));
         if (missing.length) throw new RangeError("Missing Topic slugs: " + missing.join(", "));
+        await rejectIntroducedCycle(tx, edges);
         const values = edges.map(({ from, to }) => ({
           userId,
           fromTopicId: matches.get(from)!.id,
@@ -400,6 +424,14 @@ export function catalogForUser(db: Connection, userId: string) {
           const fromTopicId = await resolveTopic(tx, from);
           const toTopicId = await resolveTopic(tx, to);
           if (!fromTopicId || !toTopicId || fromTopicId === toTopicId) return [];
+          const endpoints = await tx
+            .select({ id: topics.id, slug: topics.slug })
+            .from(topics)
+            .where(and(eq(topics.userId, userId), inArray(topics.id, [fromTopicId, toTopicId])));
+          const slug = new Map(endpoints.map((row) => [row.id, row.slug]));
+          await rejectIntroducedCycle(tx, [
+            { from: slug.get(fromTopicId)!, to: slug.get(toTopicId)! },
+          ]);
           return tx
             .insert(topicEdges)
             .values({ userId, fromTopicId, toTopicId })

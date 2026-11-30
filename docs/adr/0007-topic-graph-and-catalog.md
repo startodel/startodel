@@ -14,4 +14,4 @@ Identify a Topic by its Owner and Topic Slug. A Track has positioned memberships
 
 ## Consequences
 
-Reusing a Topic brings its Lessons and Mastery into another Track. Detaching it removes only the membership. The database rejects self-loops and duplicate edges. The external agent chooses prerequisites and handles cycles.
+Reusing a Topic brings its Lessons and Mastery into another Track. Detaching it removes only the membership. The database rejects self-loops and duplicate edges. The external agent chooses prerequisites. [ADR 0023](0023-track-graph-checks.md) rejects a new cycle and checks Track Graph structure without judging meaning.

@@ -836,6 +836,148 @@ export function learningMcpTests(
       expect(await call("delete_topic", { id: ids.before })).toEqual({ id: ids.before });
     });
 
+    test("check_track reports structure and add_edges rejects a cycle without writing it", async () => {
+      const { call, client } = await connect();
+      const description = (await client.listTools()).tools.find(
+        (tool) => tool.name === "check_track",
+      )?.description;
+      expect(description).toMatch(/cannot judge meaning, only structure/);
+      const track = await call("create_track", { title: "Event loop", slug: "event-loop-track" });
+      await call("upsert_topics", {
+        topics: [
+          { slug: "event-loop", title: "Event loop" },
+          { slug: "microtasks", title: "Microtasks" },
+          { slug: "promises", title: "Promises" },
+          { slug: "streams", title: "Streams" },
+        ],
+      });
+      await call("attach_topics_to_track", {
+        trackId: track.id,
+        slugs: ["event-loop", "microtasks", "promises", "streams"],
+      });
+      expect(await call("check_track", { track: "event-loop-track" })).toEqual({
+        ok: true,
+        issues: ["microtasks", "promises", "streams"].map((slug) => ({
+          code: "missing_prerequisite",
+          severity: "warning",
+          slugs: [slug],
+          message: `${slug} has no prerequisite inside the Track.`,
+        })),
+      });
+      expect(
+        await call("check_track", {
+          trackId: track.id,
+          proposedEdges: [
+            { from: "event-loop", to: "microtasks" },
+            { from: "microtasks", to: "promises" },
+            { from: "promises", to: "timers" },
+          ],
+        }),
+      ).toEqual({
+        ok: false,
+        issues: [
+          {
+            code: "unknown_slug",
+            severity: "error",
+            slugs: ["timers"],
+            message: "Proposed TopicEdge references unknown slug timers.",
+          },
+          {
+            code: "missing_prerequisite",
+            severity: "warning",
+            slugs: ["streams"],
+            message: "streams has no prerequisite inside the Track.",
+          },
+        ],
+      });
+      expect(
+        await call("check_track", {
+          track: track.slug,
+          proposedEdges: [
+            { from: "promises", to: "streams" },
+            { from: "streams", to: "promises" },
+          ],
+        }),
+      ).toEqual({
+        ok: false,
+        issues: [
+          {
+            code: "cycle",
+            severity: "error",
+            slugs: ["promises", "streams", "promises"],
+            message: "Cycle: promises → streams → promises.",
+          },
+          {
+            code: "backwards_edge",
+            severity: "warning",
+            slugs: ["streams", "promises"],
+            message: "Prerequisite streams comes after promises in Track order.",
+          },
+          {
+            code: "missing_prerequisite",
+            severity: "warning",
+            slugs: ["microtasks"],
+            message: "microtasks has no prerequisite inside the Track.",
+          },
+          {
+            code: "unreachable",
+            severity: "warning",
+            slugs: ["promises"],
+            message: "promises is unreachable from the Track's roots.",
+          },
+          {
+            code: "unreachable",
+            severity: "warning",
+            slugs: ["streams"],
+            message: "streams is unreachable from the Track's roots.",
+          },
+        ],
+      });
+      expect((await call("get_track_graph", { track: track.slug })).edges).toEqual([]);
+      await call("add_edges", {
+        edges: [
+          { from: "event-loop", to: "microtasks" },
+          { from: "microtasks", to: "promises" },
+        ],
+      });
+      expect(
+        await call(
+          "add_edges",
+          {
+            edges: [
+              { from: "event-loop", to: "streams" },
+              { from: "promises", to: "event-loop" },
+            ],
+          },
+          true,
+        ),
+      ).toEqual({
+        error: "TopicEdges form a cycle: event-loop → microtasks → promises → event-loop.",
+      });
+      expect((await call("get_track_graph", { track: track.slug })).edges).toHaveLength(2);
+      await call("add_edges", { edges: [{ from: "streams", to: "promises" }] });
+      expect(await call("check_track", { trackId: track.id })).toEqual({
+        ok: true,
+        issues: [
+          {
+            code: "backwards_edge",
+            severity: "warning",
+            slugs: ["streams", "promises"],
+            message: "Prerequisite streams comes after promises in Track order.",
+          },
+          {
+            code: "missing_prerequisite",
+            severity: "warning",
+            slugs: ["streams"],
+            message: "streams has no prerequisite inside the Track.",
+          },
+        ],
+      });
+      expect(await call("check_track", { track: track.id })).toEqual(
+        await call("check_track", { trackId: track.id }),
+      );
+    });
+
     test("foreign and absent references give identical errors and every Tool preserves the other Owner's rows", async () => {
       const a = await connect();
       const b = await connect();
@@ -972,6 +1114,9 @@ export function learningMcpTests(
           ["get_track_graph", { trackId }],
           ["get_track_graph", { track: trackId }],
           ["get_track_graph", { track: foreign ? track.slug : "absent" }],
+          ["check_track", { trackId }],
+          ["check_track", { track: trackId }],
+          ["check_track", { track: foreign ? track.slug : "absent" }],
           ["create_lesson", { topic, title: "X", blocks: [] }],
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
@@ -1001,6 +1146,29 @@ export function learningMcpTests(
       }
       expect((await a.call("get_grill", { sessionId: mineGrill.id })).questions).toEqual([]);
       expect((await a.call("get_track_graph", { trackId: mine.id })).topics).toEqual([]);
+      expect(await a.call("check_track", { trackId: mine.id })).toEqual({ ok: true, issues: [] });
+      expect(
+        await a.call("check_track", {
+          track: mine.slug,
+          proposedEdges: [{ from: "shared", to: "private" }],
+        }),
+      ).toEqual({
+        ok: false,
+        issues: [
+          {
+            code: "unknown_slug",
+            severity: "error",
+            slugs: ["private"],
+            message: "Proposed TopicEdge references unknown slug private.",
+          },
+          {
+            code: "unknown_slug",
+            severity: "error",
+            slugs: ["shared"],
+            message: "Proposed TopicEdge references unknown slug shared.",
+          },
+        ],
+      });
       expect((await a.call("get_topic", { slug: "shared" })).dependents).toEqual([]);
       const sameSlug = await a.call("create_track", { title: track.title });
       expect(sameSlug.slug).toBe(track.slug);
@@ -1039,6 +1207,9 @@ export function learningMcpTests(
         ["update_profile", { yearsOfExperience: 61 }],
         ["get_track_graph", {}],
         ["get_track_graph", { trackId: id, track: "ambiguous" }],
+        ["check_track", {}],
+        ["check_track", { trackId: id, track: "ambiguous" }],
+        ["check_track", { track: "runtime", proposedEdges: Array(201).fill(edge) }],
         ["get_track", {}],
         ["get_track", { id, slug: "ambiguous" }],
         ["get_topic", {}],

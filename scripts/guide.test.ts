@@ -105,6 +105,18 @@ test("personalization sets depth and pace while preserving the requested technol
   }
 });
 
+test("building or editing a Track calls check_track and treats it as structure only", () => {
+  for (const id of ["build-track-technology", "build-track-from-repo"]) {
+    const body = workflow(id);
+    expect(body).toMatch(/`check_track`/);
+    expect(body).toMatch(/cannot judge meaning, only structure/);
+    expect(body).toMatch(/fix every warning or justify/i);
+  }
+  expect(workflow("build-track-technology")).toMatch(
+    /after you build or edit the Track, call `check_track`/i,
+  );
+});
+
 test("Track design and Lesson writing require checked primary sources before authoring", () => {
   for (const id of ["build-track-technology", "lessons-and-blocks"]) {
     const body = workflow(id);
