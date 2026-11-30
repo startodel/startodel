@@ -933,6 +933,21 @@ export function lessonsForUser(db: Connection, userId: string) {
         next: siblings[index + 1],
       };
     },
+    listLessonContent(topicIds: readonly string[]) {
+      if (topicIds.length === 0) return Promise.resolve([]);
+      return db
+        .select({
+          id: lessons.id,
+          topicId: lessons.topicId,
+          title: lessons.title,
+          summary: lessons.summary,
+          position: lessons.position,
+          blocks: lessons.blocks,
+        })
+        .from(lessons)
+        .where(and(eq(lessons.userId, userId), inArray(lessons.topicId, [...topicIds])))
+        .orderBy(lessons.position, lessons.id);
+    },
     listLessonRows(topicId: string) {
       return db
         .select({
