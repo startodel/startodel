@@ -108,6 +108,131 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id })).blocks).toEqual(blocks);
     });
 
+    test("an Owner changes one Block while the others, read time and Quiz id stay put", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      await call("upsert_topics", { topics: [{ slug: "loops", title: "Loops" }] });
+      const code = { id: "sample", type: "code", language: "js", code: "1" };
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+      };
+      const lesson = await call("create_lesson", {
+        topic: "loops",
+        title: "Turns",
+        blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+      });
+      const introId = lesson.blocks[0].id as string;
+      expect(introId).toMatch(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/);
+      expect(lesson.blocks[1]).toEqual(code);
+      expect(lesson.blocks[2]).toEqual(quiz);
+      const read = await call("mark_lesson_read", { lessonId: lesson.id });
+      await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
+      const fixed = { type: "theory", markdown: "Hello, fixed." };
+      const updated = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: introId,
+        block: fixed,
+      });
+      expect(updated.blocks[0]).toEqual({ ...fixed, id: introId });
+      expect(updated.blocks[1]).toEqual(code);
+      expect(updated.blocks[2]).toEqual(quiz);
+      const inserted = await call("insert_lesson_block", {
+        lessonId: lesson.id,
+        afterBlockId: "sample",
+        block: { type: "callout", id: "note", variant: "tip", markdown: "One pass." },
+      });
+      expect(inserted.blocks.map((block: { id: string }) => block.id)).toEqual([
+        introId,
+        "sample",
+        "note",
+        "q",
+      ]);
+      expect(inserted.blocks[1]).toEqual(code);
+      expect(inserted.blocks[3]).toEqual(quiz);
+      const atStart = await call("insert_lesson_block", {
+        id: lesson.id,
+        block: { type: "theory", markdown: "First." },
+      });
+      const startId = atStart.blocks[0].id as string;
+      expect(atStart.blocks.slice(1).map((block: { id: string }) => block.id)).toEqual([
+        introId,
+        "sample",
+        "note",
+        "q",
+      ]);
+      const moved = await call("move_lesson_block", { lessonId: lesson.id, blockId: "q" });
+      expect(moved.blocks.map((block: { id: string }) => block.id)).toEqual([
+        "q",
+        startId,
+        introId,
+        "sample",
+        "note",
+      ]);
+      expect(moved.blocks[0]).toEqual(quiz);
+      const shifted = await call("move_lesson_block", {
+        lessonId: lesson.id,
+        blockId: introId,
+        afterBlockId: "note",
+      });
+      expect(shifted.blocks.map((block: { id: string }) => block.id)).toEqual([
+        "q",
+        startId,
+        "sample",
+        "note",
+        introId,
+      ]);
+      expect(
+        await call("move_lesson_block", {
+          lessonId: lesson.id,
+          blockId: "q",
+          afterBlockId: "q",
+        }),
+      ).toMatchObject({ blocks: shifted.blocks });
+      const deleted = await call("delete_lesson_block", { lessonId: lesson.id, blockId: "note" });
+      expect(deleted.blocks.map((block: { id: string }) => block.id)).toEqual([
+        "q",
+        startId,
+        "sample",
+        introId,
+      ]);
+      expect(deleted.blocks[2]).toEqual(code);
+      expect(deleted.blocks[3]).toEqual({ ...fixed, id: introId });
+      expect(await call("mark_lesson_read", { lessonId: lesson.id })).toMatchObject({
+        id: read.id,
+      });
+      expect(
+        await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [0] }),
+      ).toMatchObject({ blockId: "q", total: 1 });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(deleted.blocks);
+      for (const [tool, args] of [
+        ["update_lesson_block", { lessonId: lesson.id, blockId: introId, block: fixed }],
+        ["insert_lesson_block", { lessonId: lesson.id, block: { type: "theory", markdown: "No" } }],
+        ["delete_lesson_block", { lessonId: lesson.id, blockId: introId }],
+        ["move_lesson_block", { lessonId: lesson.id, blockId: "q" }],
+      ] as const)
+        expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(deleted.blocks);
+      expect(
+        await call(
+          "update_lesson_block",
+          { lessonId: lesson.id, blockId: introId, block: { ...fixed, id: "other" } },
+          true,
+        ),
+      ).toEqual({ error: "Block id must match blockId" });
+      expect(
+        await call("delete_lesson_block", { lessonId: lesson.id, blockId: "missing" }, true),
+      ).toEqual({ error: "Not found" });
+      const replaced = await call("update_lesson", {
+        lessonId: lesson.id,
+        blocks: [{ type: "theory", markdown: "Fresh" }, quiz],
+      });
+      expect(replaced.blocks[1]).toEqual(quiz);
+      expect(replaced.blocks[0].id).not.toBe(introId);
+      expect(replaced.blocks[0].id).toMatch(/^[0-9a-f-]{36}$/);
+    });
+
     test("records an answer for each question in a ten-question Quiz", async () => {
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "tasks", title: "Tasks" }] });
@@ -1121,6 +1246,13 @@ export function learningMcpTests(
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
           ["update_lesson", { lessonId, title: "X" }],
+          [
+            "update_lesson_block",
+            { lessonId, blockId: "quiz", block: { type: "theory", markdown: "X" } },
+          ],
+          ["insert_lesson_block", { lessonId, block: { type: "theory", markdown: "X" } }],
+          ["delete_lesson_block", { lessonId, blockId: "quiz" }],
+          ["move_lesson_block", { lessonId, blockId: "quiz", afterBlockId: "quiz" }],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
           ["set_mastery", { topic, level: 1 }],
@@ -1220,6 +1352,17 @@ export function learningMcpTests(
         ["update_topic", { title: "X" }],
         ["get_lesson", {}],
         ["update_lesson", { id, lessonId: randomUUID(), title: "X" }],
+        ["update_lesson_block", { lessonId: id, blockId: "x", block: { type: "theory" } }],
+        [
+          "update_lesson_block",
+          { lessonId: id, blockId: "x", block: { type: "theory", markdown: "X", userId: id } },
+        ],
+        [
+          "insert_lesson_block",
+          { lessonId: id, block: { type: "theory", id: "a/b", markdown: "X" } },
+        ],
+        ["delete_lesson_block", { blockId: "x" }],
+        ["move_lesson_block", { lessonId: id, id, blockId: "x" }],
         ["mark_lesson_read", {}],
         ["list_lessons", { id, topic: "sql" }],
         ["create_lesson", { id: "sql", title: "X", blocks: [] }],

@@ -29,3 +29,4 @@
 - [ADR 0021 — Comparison and Diagram Blocks](adr/0021-comparison-and-diagram-blocks.md) — bounded comparisons and accessible Mermaid drawings in both Lesson readers.
 - [ADR 0022 — Stream overlay layout](adr/0022-stream-overlay-layout.md) — a public capture page with no site chrome.
 - [ADR 0023 — Structural checks for a Track Graph](adr/0023-track-graph-checks.md) — read-only Track Graph issues and rejection of a new cycle.
+- [ADR 0024 — Block-level Lesson edits](adr/0024-lesson-block-edits.md) — stable Block ids and Tools that change one Block.

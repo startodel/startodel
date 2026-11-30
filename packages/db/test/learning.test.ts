@@ -356,6 +356,114 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("Block edits keep the other Blocks, read time and Quiz Attempts, and stay inside the Owner", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops" });
+    const quiz = {
+      type: "quiz" as const,
+      id: "q",
+      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+    };
+    const code = { type: "code" as const, id: "sample", language: "js", code: "1" };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Turns",
+      blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+    }))!;
+    const introId = lesson.blocks[0]!.id;
+    expect(introId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(lesson.blocks[1]).toEqual(code);
+    const read = await alice.markLessonRead(lesson.id);
+    expect(await alice.recordQuizAttempt(lesson.id, "q", [1], "ui")).toMatchObject({
+      mastery: 2,
+      blockId: "q",
+    });
+    const revised = {
+      type: "theory" as const,
+      markdown: "Hello, fixed.",
+    };
+    const updated = (await alice.updateLessonBlock(lesson.id, introId, revised))!;
+    expect(updated.blocks.map(({ id, type }) => [id, type])).toEqual([
+      [introId, "theory"],
+      ["sample", "code"],
+      ["q", "quiz"],
+    ]);
+    expect(updated.blocks[0]).toMatchObject(revised);
+    expect(updated.blocks[1]).toEqual(code);
+    expect(updated.blocks[2]).toEqual(quiz);
+    const inserted = (await alice.insertLessonBlock(
+      lesson.id,
+      { type: "callout", variant: "tip", markdown: "One pass." },
+      "sample",
+    ))!;
+    expect(inserted.blocks.map((block) => block.id)).toEqual([
+      introId,
+      "sample",
+      inserted.blocks[2]!.id,
+      "q",
+    ]);
+    expect(inserted.blocks[1]).toEqual(code);
+    expect(inserted.blocks[3]).toEqual(quiz);
+    const moved = (await alice.moveLessonBlock(lesson.id, "q"))!;
+    expect(moved.blocks.map((block) => block.id)).toEqual([
+      "q",
+      introId,
+      "sample",
+      inserted.blocks[2]!.id,
+    ]);
+    expect(moved.blocks[0]).toEqual(quiz);
+    const after = (await alice.moveLessonBlock(lesson.id, introId, "sample"))!;
+    expect(after.blocks.map((block) => block.id)).toEqual([
+      "q",
+      "sample",
+      introId,
+      inserted.blocks[2]!.id,
+    ]);
+    expect(await alice.moveLessonBlock(lesson.id, "q", "q")).toMatchObject({
+      blocks: after.blocks,
+    });
+    const deleted = (await alice.deleteLessonBlock(lesson.id, inserted.blocks[2]!.id))!;
+    expect(deleted.blocks).toEqual([quiz, code, { ...revised, id: introId }]);
+    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ id: read!.id, mastery: 2 });
+    const stored = await db.$client.query<{ block_id: string }>(
+      "select block_id from quiz_attempts where lesson_id = $1",
+      [lesson.id],
+    );
+    expect(stored.rows).toEqual([{ block_id: "q" }]);
+    expect(await alice.updateLessonBlock(lesson.id, "missing", revised)).toBeUndefined();
+    expect(await alice.insertLessonBlock(lesson.id, revised, "missing")).toBeUndefined();
+    expect(await alice.deleteLessonBlock(lesson.id, "missing")).toBeUndefined();
+    expect(await alice.moveLessonBlock(lesson.id, "missing")).toBeUndefined();
+    for (const foreign of [
+      bob.updateLessonBlock(lesson.id, introId, revised),
+      bob.insertLessonBlock(lesson.id, revised),
+      bob.deleteLessonBlock(lesson.id, introId),
+      bob.moveLessonBlock(lesson.id, "q", introId),
+    ])
+      expect(await foreign).toBeUndefined();
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: deleted.blocks });
+    await expect(
+      alice.updateLessonBlock(lesson.id, introId, { ...revised, id: "other" }),
+    ).rejects.toThrow(/blockId/);
+    await expect(alice.insertLessonBlock(lesson.id, code)).rejects.toThrow(/unique/i);
+    const replaced = (await alice.updateLesson(lesson.id, {
+      blocks: [{ type: "theory", markdown: "Fresh" }, quiz],
+    }))!;
+    expect(replaced.blocks[1]).toEqual(quiz);
+    expect(replaced.blocks[0]!.id).not.toBe(introId);
+    expect(await alice.deleteLessonBlock(lesson.id, "q")).toMatchObject({
+      blocks: [replaced.blocks[0]],
+    });
+    expect(
+      (
+        await db.$client.query("select block_id from quiz_attempts where lesson_id = $1", [
+          lesson.id,
+        ])
+      ).rows,
+    ).toEqual([{ block_id: "q" }]);
+    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ id: read!.id, mastery: 2 });
+    expect(await alice.getMastery(topic.id)).toMatchObject({ level: 2 });
+  });
+
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     const questions = Array.from({ length: 8 }, (_, i) => ({
