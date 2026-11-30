@@ -1,7 +1,8 @@
+import { lessonAlternateLanguages, lessonSearchLanguages } from "@startodel/core";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { alternateUrls } from "../../shared/locale";
+import { sitemapLanguageEntries } from "../../shared/public-language";
 import { publicData } from "../lib/public-reader";
-
 import { escapeXml } from "../lib/xml";
 
 export default defineHandler(async (event) => {
@@ -12,23 +13,60 @@ export default defineHandler(async (event) => {
     ["/terms", undefined],
     ["/overlay", undefined],
   ]);
-  const content = new Map<string, string | undefined>();
+  const content: {
+    path: string;
+    lastmod?: string;
+    languages: string[];
+    alternates: string[];
+    primary: string;
+  }[] = [];
   for (const row of await publicData().sitemap()) {
     const profile = "/u/" + encodeURIComponent(row.login);
     if (row.profileEnabled && !translated.has(profile)) translated.set(profile, undefined);
-    if (!row.slug || !row.updatedAt) continue;
-    const track = profile + "/" + encodeURIComponent(row.slug);
-    const date = row.updatedAt.toISOString();
-    if (row.profileEnabled && (translated.get(profile) ?? "") < date) translated.set(profile, date);
-    content.set(track, date);
-    if (row.lessonId)
-      content.set(
-        track + "/lessons/" + encodeURIComponent(row.lessonId),
-        row.lessonUpdatedAt?.toISOString(),
-      );
+    let profileUpdated: string | undefined;
+    for (const track of row.tracks) {
+      const date = track.updatedAt.toISOString();
+      if (row.profileEnabled && (profileUpdated ?? "") < date) profileUpdated = date;
+      const trackPath = profile + "/" + encodeURIComponent(track.slug);
+      content.push({
+        path: trackPath,
+        lastmod: date,
+        languages: track.visibleLanguages,
+        alternates: track.visibleLanguages,
+        primary: track.language,
+      });
+      for (const lesson of track.lessons) {
+        const lessonPath = trackPath + "/lessons/" + encodeURIComponent(lesson.id);
+        content.push({
+          path: lessonPath,
+          lastmod: lesson.updatedAt.toISOString(),
+          languages: lessonSearchLanguages(
+            lesson.originalLanguage,
+            lesson.translationLanguages,
+            track.visibleLanguages,
+          ),
+          alternates: lessonAlternateLanguages(
+            lesson.originalLanguage,
+            lesson.translationLanguages,
+            track.visibleLanguages,
+          ),
+          primary: track.language,
+        });
+      }
+    }
+    if (row.profileEnabled && profileUpdated && (translated.get(profile) ?? "") < profileUpdated)
+      translated.set(profile, profileUpdated);
   }
   function entry(loc: string, lastmod?: string, links = "") {
     return `<url><loc>${escapeXml(loc)}</loc>${lastmod ? "<lastmod>" + lastmod + "</lastmod>" : ""}${links}</url>`;
+  }
+  function linksFor(alternates: { hreflang: string; path: string }[]) {
+    return alternates
+      .map(
+        (alternate) =>
+          `<xhtml:link rel="alternate" hreflang="${alternate.hreflang}" href="${escapeXml(origin + alternate.path)}"/>`,
+      )
+      .join("");
   }
   const urls = Array.from(translated, ([path, lastmod]) => {
     const alternates = alternateUrls(origin, path);
@@ -40,7 +78,16 @@ export default defineHandler(async (event) => {
       .join("");
     return [alternates.en, alternates.ru].map((url) => entry(url, lastmod, links)).join("");
   });
-  for (const [path, lastmod] of content) urls.push(entry(origin + path, lastmod));
+  for (const item of content) {
+    for (const localized of sitemapLanguageEntries(
+      item.path,
+      item.languages,
+      item.alternates,
+      item.primary,
+    )) {
+      urls.push(entry(origin + localized.path, item.lastmod, linksFor(localized.alternates)));
+    }
+  }
   return new Response(
     '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">' +
       urls.join("") +

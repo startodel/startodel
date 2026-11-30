@@ -50,11 +50,12 @@ export const screens: ScreenInfo[] = [
     title: "Public Track",
     group: "Public",
     route: "/u/:login/:slug",
-    note: "A Public Track with its board, Forked From, the Fork action and the list of Public Forks.",
+    note: "A Public Track with its board, Forked From, the Fork action, Visible Languages and the list of Public Forks.",
     states: [
       { id: "visitor", label: "Guest" },
       { id: "learner", label: "Signed-in learner" },
       { id: "owner", label: "Owner" },
+      { id: "stale", label: "Translation out of date" },
     ],
   },
   {

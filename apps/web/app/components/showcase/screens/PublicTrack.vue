@@ -1,6 +1,10 @@
 <script setup lang="ts">
 import { sampleEdges, sampleForks, samplePublicTrack, sampleSyllabus, screenPath } from "../sample";
 import { publicTrackTopics } from "../../../utils/public-track";
+const languages = [
+  { code: "en", to: screenPath("public-track"), locale: "en" as const },
+  { code: "ru", to: screenPath("public-track"), locale: "ru" as const },
+];
 const indexTag = useIndexTag();
 const props = defineProps<{ state?: string }>();
 const track = samplePublicTrack;
@@ -63,6 +67,13 @@ function fork() {
       :visibility-to="{ path: screenPath('track'), query: { state: 'publish' } }"
       :sign-in-to="screenPath('landing')"
       :forks-to="{ path: screenPath('public-track'), hash: '#forks' }"
+      :languages="languages"
+      reading-language="en"
+      :translation="
+        state === 'stale'
+          ? { status: 'stale', originalTo: screenPath('public-track'), locale: 'en' }
+          : undefined
+      "
       @fork="fork"
     />
   </ShowcaseSite>

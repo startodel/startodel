@@ -1,8 +1,10 @@
 <script setup lang="ts">
 definePageMeta({ layout: "site" });
-const { t } = useI18n();
+const { locale, t } = useI18n();
 const login = encodeURIComponent(String(useRoute().params.login));
-const { data, error } = await useFetch(`/api/public/${login}`);
+const { data, error } = await useFetch(`/api/public/${login}`, {
+  query: { locale: locale.value },
+});
 const profile = data.value;
 if (!profile)
   throw createError({

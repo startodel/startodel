@@ -9,7 +9,9 @@ defineProps<TranslationNotice>();
   >
     {{ status === "stale" ? $t("reading.stale") : $t("reading.missing") }}
     <template v-if="status === 'stale' && originalTo" #actions>
-      <UiButton size="sm" variant="ghost" :to="originalTo">{{ $t("reading.original") }}</UiButton>
+      <UiButton size="sm" variant="ghost" :to="originalTo" :locale="locale">{{
+        $t("reading.original")
+      }}</UiButton>
     </template>
   </UiNotice>
 </template>

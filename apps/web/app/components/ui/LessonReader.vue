@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { PublicBlock } from "@startodel/core";
+import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
 /** A Lesson laid out for reading: the trail, the heading, every Block and the contents list.
@@ -19,6 +20,10 @@ const props = defineProps<{
   done?: (blockId: string) => boolean | undefined;
   /** The Lesson is the whole page of the site layout and keeps the page width and padding. */
   page?: boolean;
+  /** Visible Languages of the Public Track, each linking to this Lesson. */
+  languages?: PublicLanguageLink[];
+  /** The Reading Language of this page, marked in the public switcher. */
+  readingLanguage?: string;
   /** Prerequisites still below Mastery 2. While set, the Blocks stay behind the notice. */
   lock?: {
     topics: { id: string; title: string; to: LinkTarget; lang?: string }[];
@@ -59,6 +64,12 @@ const outline = computed(() =>
     >
       <slot name="meta" />
     </UiLessonHeader>
+    <UiLanguageSwitcher
+      v-if="languages && languages.length > 1"
+      variant="inline"
+      :languages="languages"
+      :current="readingLanguage"
+    />
     <UiTranslationBanner v-if="translation" v-bind="translation" />
     <UiNotice v-if="lock" tone="warning" icon="lock" :title="$t('lesson.lockTitle')">
       <div class="s-stack" style="--s-gap: var(--s-3)">

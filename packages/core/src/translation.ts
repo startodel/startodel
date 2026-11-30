@@ -95,6 +95,53 @@ export function blockShownLanguage(
   return translated ? readingLanguage : originalLanguage;
 }
 
+const uiLocale = new Set(["en", "ru"]);
+
+/**
+ * The language a public URL asks to read.
+ * `/ru` asks for Russian. The unprefixed URL asks for English, or for the Primary Language
+ * when that language is not a UI locale.
+ */
+export function publicReadingLanguage(urlLocale: "en" | "ru", primaryLanguage: string): string {
+  if (urlLocale === "ru") return "ru";
+  if (!uiLocale.has(primaryLanguage)) return primaryLanguage;
+  return "en";
+}
+
+function unique(languages: readonly string[]) {
+  const result: string[] = [];
+  for (const language of languages) if (!result.includes(language)) result.push(language);
+  return result;
+}
+
+/**
+ * Visible Languages in which a Lesson is original or has a Translation, including a stale one.
+ * These are the hreflang targets. Order follows Visible Languages.
+ */
+export function lessonAlternateLanguages(
+  originalLanguage: string,
+  translationLanguages: readonly string[],
+  visible: readonly string[],
+): string[] {
+  const available = new Set([originalLanguage, ...translationLanguages]);
+  return unique(visible).filter((language) => available.has(language));
+}
+
+/**
+ * Languages whose Lesson URL is canonical and listed in the sitemap.
+ * The original language stays even when it is not visible, so the only copy of the text
+ * remains discoverable. Order follows the alternates, then the original language.
+ */
+export function lessonSearchLanguages(
+  originalLanguage: string,
+  translationLanguages: readonly string[],
+  visible: readonly string[],
+): string[] {
+  const languages = lessonAlternateLanguages(originalLanguage, translationLanguages, visible);
+  if (!languages.includes(originalLanguage)) languages.push(originalLanguage);
+  return languages;
+}
+
 export function assertRequestedLanguage(language: string, originalLanguages: readonly string[]) {
   if (TranslationLanguage.safeParse(language).success) return;
   if (originalLanguages.length > 0 && originalLanguages.every((original) => original === language))

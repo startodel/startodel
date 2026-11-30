@@ -1,5 +1,6 @@
 import type { ProfileLink } from "./public-profile.ts";
 import type { Block, TrackLanguage, TrackSources } from "./content.ts";
+import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
 
 type Quiz = Extract<Block, { type: "quiz" }>;
 export type PublicBlock =
@@ -61,6 +62,75 @@ export function publicBlock(block: PublicBlock): PublicBlock {
   }
 }
 
+function withTitle<T extends { title?: string }>(block: T, title: string | null | undefined): T {
+  return title == null ? block : { ...block, title };
+}
+
+/** Translated learner-facing text on an already public Block. Answer keys stay omitted. */
+export function overlayPublicBlocks(
+  blocks: PublicBlock[],
+  translated: LessonTranslationBlocks | null | undefined,
+): PublicBlock[] {
+  if (!translated) return blocks;
+  return blocks.map((block) => {
+    const overlay = translated[block.id];
+    if (!overlay || overlay.type !== block.type) return block;
+    return publicBlock(overlayPublicBlock(block, overlay));
+  });
+}
+
+function overlayPublicBlock(block: PublicBlock, translated: TranslatedBlock): PublicBlock {
+  const titled = withTitle(block, translated.title);
+  switch (titled.type) {
+    case "theory":
+      return translated.markdown == null ? titled : { ...titled, markdown: translated.markdown };
+    case "code":
+      return translated.explanation == null
+        ? titled
+        : { ...titled, explanation: translated.explanation };
+    case "comparison":
+      return {
+        ...(translated.explanation == null
+          ? titled
+          : { ...titled, explanation: translated.explanation }),
+        ...(titled.language === "text" && translated.before != null
+          ? { before: translated.before }
+          : {}),
+        ...(titled.language === "text" && translated.after != null
+          ? { after: translated.after }
+          : {}),
+      };
+    case "diagram":
+      return {
+        ...titled,
+        ...(translated.caption != null ? { caption: translated.caption } : {}),
+        ...(translated.source != null ? { source: translated.source } : {}),
+      };
+    case "callout":
+      return translated.markdown == null ? titled : { ...titled, markdown: translated.markdown };
+    case "link":
+    case "video":
+      return translated.note == null ? titled : { ...titled, note: translated.note };
+    case "quiz": {
+      const questions = translated.questions;
+      if (!questions || questions.length !== titled.questions.length) return titled;
+      return {
+        ...titled,
+        questions: titled.questions.map((question, index) => ({
+          prompt: questions[index]?.prompt ?? question.prompt,
+          options: questions[index]?.options ?? question.options,
+        })),
+      };
+    }
+    case "exercise":
+      return {
+        ...titled,
+        ...(translated.prompt != null ? { prompt: translated.prompt } : {}),
+        ...(translated.hints != null ? { hints: translated.hints } : {}),
+      };
+  }
+}
+
 export interface PublicAuthor {
   login: string;
   name: string | null;
@@ -72,6 +142,8 @@ export interface PublicTrackSummary {
   description: string | null;
   slug: string;
   forkCount: number;
+  /** Visible Languages. Public lists and filters use this, not only the Primary Language. */
+  visibleLanguages: string[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -81,7 +153,7 @@ export interface PublicProfile extends PublicAuthor {
   links: ProfileLink[];
   tracks: (PublicTrackSummary & { topicCount: number; pinOrder: number | null })[];
   heatmap?: { through: string; days: { date: string; count: number }[]; total: number };
-  learningProgress?: { title: string; slug: string; counts: number[] }[];
+  learningProgress?: { title: string; slug: string; language: string; counts: number[] }[];
 }
 export interface ForkedFrom {
   login: string;
@@ -93,12 +165,20 @@ export interface PublicLessonSummary {
   title: string;
   summary: string | null;
   position: number;
+  /** The Lesson's original language. */
+  originalLanguage: string;
+  /** Status of the page's Reading Language for this Lesson. */
+  translation: TranslationStatus;
+  /** Languages, other than the original, that have a Translation row. A stale row is included. */
+  translationLanguages: string[];
 }
 export interface PublicTopic {
   slug: string;
   title: string;
   summary: string | null;
   position: number;
+  originalLanguage: string;
+  translation: TranslationStatus;
   lessons: PublicLessonSummary[];
 }
 export interface PublicTrack extends PublicTrackSummary {
@@ -107,12 +187,17 @@ export interface PublicTrack extends PublicTrackSummary {
   forkedFrom: ForkedFrom | null;
   topics: PublicTopic[];
   edges: { from: string; to: string }[];
+  availableLanguages: string[];
+  readingLanguage: string;
+  shownLanguage: string;
+  translation: TranslationStatus;
   forks: {
     profileEnabled: boolean;
     login: string;
     slug: string;
     title: string;
     language: TrackLanguage;
+    visibleLanguages: string[];
     createdAt: Date;
   }[];
 }
@@ -123,6 +208,12 @@ export interface PublicLesson extends PublicLessonSummary {
   topicOrdinal: number;
   lessonOrdinal: number;
   trackTitle: string;
+  /** Primary Language of the Track this Lesson was opened from. */
   language: TrackLanguage;
+  readingLanguage: string;
+  shownLanguage: string;
+  /** Language of the Track title shown on this page. */
+  trackShownLanguage: string;
+  visibleLanguages: string[];
   blocks: PublicBlock[];
 }
