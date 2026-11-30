@@ -20,6 +20,13 @@ export const MAX_LESSON_TEXT_LENGTH = 6_000;
 export const MAX_LESSON_CODE_BLOCKS = 3;
 
 /**
+ * Ops in one edit_lesson_blocks call. Enough to rewrite a Lesson of the
+ * recommended size and reorder its Blocks, and small enough to validate
+ * before a single write.
+ */
+export const MAX_LESSON_BLOCK_OPS = 50;
+
+/**
  * A Track description shorter than this, after trimming, is a warning.
  * One or two sentences on the learning outcome exceed it.
  */

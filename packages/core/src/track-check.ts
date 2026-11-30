@@ -7,6 +7,7 @@ import {
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
+  TOPIC_LESSON_COUNT,
 } from "./lesson-limits.ts";
 import {
   checkTrackGraph,
@@ -18,6 +19,7 @@ import {
 export type TrackCheckIssueCode =
   | TrackGraphIssueCode
   | "topic_without_lessons"
+  | "topic_lesson_count"
   | "lesson_without_blocks"
   | "quiz_correct_index"
   | "quiz_too_few_options"
@@ -69,6 +71,7 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "backwards_edge",
   "missing_prerequisite",
   "unreachable",
+  "topic_lesson_count",
   "lesson_without_quiz",
   "answer_skew_lesson",
   "answer_skew_track",
@@ -268,6 +271,22 @@ function contentIssues(input: {
         ),
       );
       continue;
+    }
+    const count = topic.lessons.length;
+    if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
+      const noun = count === 1 ? "Lesson" : "Lessons";
+      issues.push(
+        draft(
+          {
+            code: "topic_lesson_count",
+            severity: "warning",
+            slugs: [topic.slug],
+            topicId: topic.topicId,
+            message: `Topic ${topic.slug} has ${count} ${noun}. The recommended range is ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max}.`,
+          },
+          topicIndex + 1,
+        ),
+      );
     }
     for (const [lessonIndex, lesson] of topic.lessons.entries()) {
       const blocks = blocksOf(lesson);

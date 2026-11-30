@@ -515,6 +515,193 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.getMastery(topic.id)).toMatchObject({ level: 2 });
   });
 
+  test("Lessons can be inserted between others and reordered without changing ids or progress", async () => {
+    const topic = await alice.upsertTopic({ slug: "order", title: "Order" });
+    const other = await alice.upsertTopic({ slug: "other", title: "Other" });
+    const quiz = {
+      id: "q",
+      type: "quiz" as const,
+      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+    };
+    const first = (await alice.createLesson({
+      topicId: topic.id,
+      title: "First",
+      blocks: [quiz],
+    }))!;
+    const third = (await alice.createLesson({ topicId: topic.id, title: "Third", blocks: [] }))!;
+    const second = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Second",
+      blocks: [],
+      afterLessonId: first.id,
+    }))!;
+    expect(second.id).not.toBe(first.id);
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: first.id, position: 0, title: "First" },
+      { id: second.id, position: 1, title: "Second" },
+      { id: third.id, position: 2, title: "Third" },
+    ]);
+    const appended = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Fourth",
+      blocks: [],
+      afterLessonId: null,
+    }))!;
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: first.id, position: 0 },
+      { id: second.id, position: 1 },
+      { id: third.id, position: 2 },
+      { id: appended.id, position: 3 },
+    ]);
+    const before = await alice.listLessonSummaries(topic.id);
+    expect(
+      await alice.createLesson({
+        topicId: topic.id,
+        title: "Missing",
+        blocks: [],
+        afterLessonId: randomUUID(),
+      }),
+    ).toBeUndefined();
+    const elsewhere = (await alice.createLesson({
+      topicId: other.id,
+      title: "Elsewhere",
+      blocks: [],
+    }))!;
+    expect(
+      await alice.createLesson({
+        topicId: topic.id,
+        title: "Cross",
+        blocks: [],
+        afterLessonId: elsewhere.id,
+      }),
+    ).toBeUndefined();
+    expect(await bob.moveLesson(first.id, second.id)).toBeUndefined();
+    expect(await alice.listLessonSummaries(topic.id)).toEqual(before);
+
+    const read = await alice.markLessonRead(first.id);
+    expect(await alice.recordQuizAttempt(first.id, "q", [0], "ui")).toMatchObject({
+      lessonId: first.id,
+      blockId: "q",
+    });
+    const movedDown = (await alice.moveLesson(second.id, third.id))!;
+    expect(movedDown.id).toBe(second.id);
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: first.id, position: 0 },
+      { id: third.id, position: 1 },
+      { id: second.id, position: 2 },
+      { id: appended.id, position: 3 },
+    ]);
+    const movedUp = (await alice.moveLesson(second.id, first.id))!;
+    expect(movedUp.id).toBe(second.id);
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: first.id, position: 0 },
+      { id: second.id, position: 1 },
+      { id: third.id, position: 2 },
+      { id: appended.id, position: 3 },
+    ]);
+    expect(await alice.moveLesson(appended.id)).toMatchObject({ id: appended.id, position: 0 });
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: appended.id, position: 0 },
+      { id: first.id, position: 1 },
+      { id: second.id, position: 2 },
+      { id: third.id, position: 3 },
+    ]);
+    expect(await alice.moveLesson(appended.id, appended.id)).toMatchObject({
+      id: appended.id,
+      position: 0,
+    });
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: appended.id, position: 0 },
+      { id: first.id, position: 1 },
+      { id: second.id, position: 2 },
+      { id: third.id, position: 3 },
+    ]);
+    expect(await alice.moveLesson(first.id, randomUUID())).toBeUndefined();
+    expect(await alice.moveLesson(first.id, elsewhere.id)).toBeUndefined();
+    expect(await bob.moveLesson(first.id)).toBeUndefined();
+    expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
+      { id: appended.id, position: 0 },
+      { id: first.id, position: 1 },
+      { id: second.id, position: 2 },
+      { id: third.id, position: 3 },
+    ]);
+    expect(await alice.markLessonRead(first.id)).toMatchObject({ id: read!.id });
+    expect(
+      (
+        await db.$client.query(
+          "select lesson_id, block_id from quiz_attempts where lesson_id = $1",
+          [first.id],
+        )
+      ).rows,
+    ).toEqual([{ lesson_id: first.id, block_id: "q" }]);
+    expect((await alice.getLesson(first.id))?.blocks).toEqual([quiz]);
+  });
+
+  test("editLessonBlocks applies every op or writes nothing", async () => {
+    const topic = await alice.upsertTopic({ slug: "batch", title: "Batch" });
+    const quiz = {
+      id: "q",
+      type: "quiz" as const,
+      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+    };
+    const code = { type: "code" as const, id: "sample", language: "js", code: "1" };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Turns",
+      blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+    }))!;
+    const introId = lesson.blocks[0]!.id;
+    const read = await alice.markLessonRead(lesson.id);
+    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+        { op: "delete", blockId: "missing" },
+        { op: "insert", block: { type: "theory", markdown: "Nope" } },
+      ]),
+    ).rejects.toThrow(/Op 1: Not found/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: lesson.blocks });
+    const edited = (await alice.editLessonBlocks(lesson.id, [
+      { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+      {
+        op: "insert",
+        block: { type: "callout", id: "note", variant: "tip", markdown: "One pass." },
+        afterBlockId: "sample",
+      },
+      { op: "insert", block: { type: "theory", id: "fresh", markdown: "New" } },
+      { op: "update", blockId: "fresh", block: { type: "theory", markdown: "New, fixed." } },
+      { op: "move", blockId: "q" },
+      { op: "delete", blockId: "note" },
+    ]))!;
+    expect(edited.id).toBe(lesson.id);
+    expect(edited.blocks.map((block) => block.id)).toEqual(["q", "fresh", introId, "sample"]);
+    expect(edited.blocks[0]).toEqual(quiz);
+    expect(edited.blocks[1]).toMatchObject({ markdown: "New, fixed." });
+    expect(edited.blocks[2]).toMatchObject({ id: introId, markdown: "Changed" });
+    expect(edited.blocks[3]).toEqual(code);
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        { op: "move", blockId: "q", afterBlockId: "sample" },
+        {
+          op: "update",
+          blockId: introId,
+          block: { type: "theory", markdown: "Again", id: "other" },
+        },
+      ]),
+    ).rejects.toThrow(/Op 1: Block id must match blockId/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: edited.blocks });
+    expect(await bob.editLessonBlocks(lesson.id, [{ op: "delete", blockId: "q" }])).toBeUndefined();
+    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ id: read!.id });
+    expect(
+      (
+        await db.$client.query(
+          "select lesson_id, block_id from quiz_attempts where lesson_id = $1",
+          [lesson.id],
+        )
+      ).rows,
+    ).toEqual([{ lesson_id: lesson.id, block_id: "q" }]);
+  });
+
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     const questions = Array.from({ length: 8 }, (_, i) => ({

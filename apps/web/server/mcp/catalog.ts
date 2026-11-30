@@ -162,7 +162,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -207,18 +207,30 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id, with its url and any Markdown or size warnings. ${lessonWriting}`,
-    lessonParent.safeExtend(lesson.shape),
-    async ({ topic, id, slug, ...input }) => {
+    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id and its position, with its url and any Markdown or size warnings. ${lessonWriting}`,
+    lessonParent.safeExtend({
+      ...lesson.shape,
+      afterLessonId: id.nullable().optional(),
+    }),
+    async ({ topic, id, slug, afterLessonId, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
       if (!parent) return;
-      const row = await data.createLesson({ ...input, topicId: parent.id });
+      const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId });
       if (row) return writtenLesson(row);
     },
   );
   register(
+    "move_lesson",
+    "Move one Lesson within its Topic. Identify it by lessonId or id. Pass afterLessonId to place it immediately after that Lesson in the same Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself leaves the order unchanged. The Lesson id, Blocks, Lesson Progress and Quiz Attempts stay. Returns the Lesson with its url and zero-based position.",
+    lessonLookup.safeExtend({ afterLessonId: id.optional() }),
+    async ({ lessonId, id: lesson, afterLessonId }) => {
+      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId);
+      if (row) return lessonLink(row);
+    },
+  );
+  register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
+    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonLookup.safeExtend(lesson.partial().shape),
     async ({ lessonId, id, ...patch }) => {
       const row = await data.updateLesson(lessonId ?? id!, patch);
@@ -236,7 +248,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_lessons",
-    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with read timestamps.",
+    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries with a zero-based position and read timestamps.",
     lessonParent,
     async (ref) => {
       const parent = await parentTopic(ref);

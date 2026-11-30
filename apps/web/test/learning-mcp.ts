@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   LEGAL_TERMS_VERSION,
+  MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_TEXT_LENGTH,
@@ -976,6 +977,8 @@ export function learningMcpTests(
         (tool) => tool.name === "check_track",
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
+      expect(description).toMatch(/topic_lesson_count/);
+      expect(description).toMatch(/does not also warn about the Lesson count/);
       const track = await call("create_track", { title: "Event loop", slug: "event-loop-track" });
       const ids = await call("upsert_topics", {
         topics: [
@@ -1218,6 +1221,14 @@ export function learningMcpTests(
       ).toEqual([saved.id]);
       expect(byCode("answer_skew_track")).toHaveLength(1);
       expect(byCode("short_track_description")[0].message).toMatch(/very short/);
+      expect(byCode("topic_lesson_count").map((issue: { slugs: string[] }) => issue.slugs)).toEqual(
+        [["draft"], ["flow"]],
+      );
+      expect(
+        byCode("topic_lesson_count").every(
+          (issue: { severity: string }) => issue.severity === "warning",
+        ),
+      ).toBe(true);
       const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
       expect(blocked.error).toContain("cannot be published");
       expect(blocked.error).toContain("Topic gap has no Lessons.");
@@ -1225,6 +1236,8 @@ export function learningMcpTests(
       expect(blocked.error).toContain("fewer than 2 options");
       expect(blocked.error).toContain("duplicate options");
       expect(blocked.error).not.toContain("very short");
+      expect(blocked.error).not.toContain("recommended range");
+      expect(blocked.error).not.toContain("topic_lesson_count");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
 
       await forUser(db, user.id).setTrackVisibility(track.id, true, true);
@@ -1242,6 +1255,254 @@ export function learningMcpTests(
         (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
       ).toContain("cannot be published");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+    });
+
+    test("create_lesson inserts after a Lesson and move_lesson reorders without new ids", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      await call("upsert_topics", {
+        topics: [
+          { slug: "order", title: "Order" },
+          { slug: "aside", title: "Aside" },
+        ],
+      });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      };
+      const first = await call("create_lesson", {
+        topic: "order",
+        title: "First",
+        blocks: [quiz],
+      });
+      const third = await call("create_lesson", { topic: "order", title: "Third", blocks: [] });
+      const second = await call("create_lesson", {
+        topic: "order",
+        title: "Second",
+        blocks: [],
+        afterLessonId: first.id,
+      });
+      expect(second.position).toBe(1);
+      expect(await call("list_lessons", { topic: "order" })).toMatchObject([
+        { id: first.id, position: 0, readAt: null },
+        { id: second.id, position: 1 },
+        { id: third.id, position: 2 },
+      ]);
+      const fourth = await call("create_lesson", {
+        topic: "order",
+        title: "Fourth",
+        blocks: [],
+        afterLessonId: null,
+      });
+      expect(fourth.position).toBe(3);
+      const read = await call("mark_lesson_read", { lessonId: first.id });
+      await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [0] });
+      const orderBefore = (await call("list_lessons", { topic: "order" })).map(
+        (lesson: { id: string }) => lesson.id,
+      );
+      expect(
+        await call(
+          "create_lesson",
+          { topic: "order", title: "Nope", blocks: [], afterLessonId: randomUUID() },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      const aside = await call("create_lesson", { topic: "aside", title: "Aside", blocks: [] });
+      expect(
+        await call(
+          "create_lesson",
+          { topic: "order", title: "Nope", blocks: [], afterLessonId: aside.id },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(
+        (await call("list_lessons", { topic: "order" })).map((lesson: { id: string }) => lesson.id),
+      ).toEqual([...orderBefore]);
+      expect(
+        await call("move_lesson", { lessonId: second.id, afterLessonId: third.id }),
+      ).toMatchObject({
+        id: second.id,
+        position: 2,
+      });
+      expect(await call("move_lesson", { id: second.id, afterLessonId: first.id })).toMatchObject({
+        id: second.id,
+        position: 1,
+      });
+      expect(await call("move_lesson", { lessonId: fourth.id })).toMatchObject({
+        id: fourth.id,
+        position: 0,
+      });
+      expect(
+        await call("move_lesson", { lessonId: fourth.id, afterLessonId: fourth.id }),
+      ).toMatchObject({ id: fourth.id, position: 0 });
+      expect(await call("list_lessons", { topic: "order" })).toMatchObject([
+        { id: fourth.id, position: 0, readAt: null },
+        { id: first.id, position: 1, readAt: read.readAt },
+        { id: second.id, position: 2 },
+        { id: third.id, position: 3 },
+      ]);
+      expect((await call("get_lesson", { id: first.id })).blocks).toEqual([quiz]);
+      expect(
+        await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [1] }),
+      ).toMatchObject({ lessonId: first.id, blockId: "q" });
+      const kept = (await call("list_lessons", { topic: "order" })).map(
+        (lesson: { id: string }) => lesson.id,
+      );
+      expect(await other.call("move_lesson", { lessonId: first.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        (await call("list_lessons", { topic: "order" })).map((lesson: { id: string }) => lesson.id),
+      ).toEqual(kept);
+    });
+
+    test("edit_lesson_blocks applies every op or leaves the Lesson unchanged", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      await call("upsert_topics", { topics: [{ slug: "batch", title: "Batch" }] });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+      };
+      const code = { id: "sample", type: "code", language: "js", code: "1" };
+      const lesson = await call("create_lesson", {
+        topic: "batch",
+        title: "Turns",
+        blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+      });
+      const introId = lesson.blocks[0].id as string;
+      const read = await call("mark_lesson_read", { lessonId: lesson.id });
+      await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [
+              { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+              { op: "delete", blockId: "missing" },
+              { op: "insert", block: { type: "theory", markdown: "Nope" } },
+            ],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Op 1: Not found" });
+      expect(await call("get_lesson", { id: lesson.id })).toMatchObject({ blocks: lesson.blocks });
+      const edited = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        ops: [
+          { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+          {
+            op: "insert",
+            block: { type: "callout", id: "note", variant: "tip", markdown: "One pass." },
+            afterBlockId: "sample",
+          },
+          { op: "move", blockId: "q" },
+          { op: "delete", blockId: "note" },
+        ],
+      });
+      expect(edited.blocks.map((block: { id: string }) => block.id)).toEqual([
+        "q",
+        introId,
+        "sample",
+      ]);
+      expect(edited.blocks[0]).toEqual(quiz);
+      expect(edited.blocks[1]).toEqual({ id: introId, type: "theory", markdown: "Changed" });
+      expect(edited.blocks[2]).toEqual(code);
+      expect(edited).not.toHaveProperty("warnings");
+      const bulky = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        ops: Array.from({ length: MAX_LESSON_BLOCKS - 2 }, (_, index) => ({
+          op: "insert",
+          block: { type: "theory", id: "b" + index, markdown: "One short idea." },
+        })),
+      });
+      expect(bulky.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+      expect(bulky.warnings).toEqual([expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`)]);
+      expect(await call("mark_lesson_read", { lessonId: lesson.id })).toMatchObject({
+        id: read.id,
+      });
+      expect(
+        await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [0] }),
+      ).toMatchObject({ lessonId: lesson.id, blockId: "q" });
+      expect(
+        await other.call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [{ op: "delete", blockId: "q" }],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      const invalid = CallToolResultSchema.parse(
+        await client.callTool({
+          name: "edit_lesson_blocks",
+          arguments: {
+            lessonId: lesson.id,
+            ops: [
+              { op: "delete", blockId: "q" },
+              { op: "update", blockId: "q", block: { type: "theory" } },
+            ],
+          },
+        }),
+      );
+      expect(invalid.isError).toBe(true);
+      expect(invalid.content[0]).toMatchObject({
+        type: "text",
+        text: expect.stringMatching(/Invalid arguments[\s\S]*ops\[1\]/),
+      });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+    });
+
+    test("a Topic Lesson-count warning does not block publishing", async () => {
+      const { call, user } = await connect();
+      const db = environment().db;
+      await db.$client.query(
+        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
+        [LEGAL_TERMS_VERSION, user.id],
+      );
+      const track = await call("create_track", {
+        title: "Pace",
+        description: "Learn how one timer runs after the current task.",
+      });
+      const ids = await call("upsert_topics", {
+        topics: [{ slug: "timers", title: "Timers" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["timers"] });
+      await call("create_lesson", {
+        topic: "timers",
+        title: "Delay",
+        blocks: [
+          { type: "theory", markdown: "A timer runs after the current task." },
+          {
+            type: "quiz",
+            id: "q",
+            questions: [
+              { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
+              { prompt: "Where?", options: ["Queue", "Stack"], correctIndex: 0 },
+            ],
+          },
+        ],
+      });
+      const report = await call("check_track", { trackId: track.id });
+      expect(report.ok).toBe(true);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          code: "topic_lesson_count",
+          severity: "warning",
+          slugs: ["timers"],
+          topicId: ids.timers,
+          message: expect.stringMatching(/1 Lesson/),
+        }),
+      ]);
+      expect(report.issues[0].message).toMatch(/2–4/);
+      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
+        { public: true },
+      );
     });
 
     test("create_lesson and update_lesson warn when a Lesson exceeds the recommended size", async () => {
@@ -1429,6 +1690,8 @@ export function learningMcpTests(
           ["insert_lesson_block", { lessonId, block: { type: "theory", markdown: "X" } }],
           ["delete_lesson_block", { lessonId, blockId: "quiz" }],
           ["move_lesson_block", { lessonId, blockId: "quiz", afterBlockId: "quiz" }],
+          ["move_lesson", { lessonId, afterLessonId: lessonId }],
+          ["edit_lesson_blocks", { lessonId, ops: [{ op: "delete", blockId: "quiz" }] }],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
           ["set_mastery", { topic, level: 1 }],
@@ -1549,6 +1812,29 @@ export function learningMcpTests(
         ],
         ["delete_lesson_block", { blockId: "x" }],
         ["move_lesson_block", { lessonId: id, id, blockId: "x" }],
+        ["move_lesson", { lessonId: id, afterLessonId: null }],
+        ["move_lesson", { id, lessonId: id }],
+        ["edit_lesson_blocks", { lessonId: id, ops: [] }],
+        [
+          "edit_lesson_blocks",
+          {
+            lessonId: id,
+            ops: Array.from({ length: MAX_LESSON_BLOCK_OPS + 1 }, () => ({
+              op: "delete",
+              blockId: "x",
+            })),
+          },
+        ],
+        [
+          "edit_lesson_blocks",
+          {
+            lessonId: id,
+            ops: [
+              { op: "delete", blockId: "x" },
+              { op: "update", blockId: "x", block: { type: "theory" } },
+            ],
+          },
+        ],
         ["mark_lesson_read", {}],
         ["list_lessons", { id, topic: "sql" }],
         ["create_lesson", { id: "sql", title: "X", blocks: [] }],
