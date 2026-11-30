@@ -303,4 +303,50 @@ describe.skipIf(!url)("translations", () => {
       .where(inArray(lessonTranslations.lessonId, [lesson.id]));
     expect(rows).toEqual([{ userId: owners[0] }]);
   });
+
+  test("the Reading Language is remembered per Track and leaves the learning record alone", async () => {
+    const track = await alice.createTrack({
+      title: "Loops",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "en" });
+    await alice.attachTopics(track.id, ["loops"]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [quiz],
+    }))!;
+    const attempt = await alice.recordQuizAttempt(lesson.id, "check", [0], "ui");
+    const read = await alice.markLessonRead(lesson.id);
+    await alice.setMastery(topic.id, 2, "showed the trace");
+    const before = await alice.getTrack(track.id);
+    expect(before?.revision).toBe(1);
+    expect(before?.readingLanguage).toBeNull();
+
+    const remembered = await alice.setReadingLanguage(track.id, "ru");
+    expect(remembered).toMatchObject({ id: track.id, readingLanguage: "ru", revision: 1 });
+    expect(await alice.setReadingLanguage({ slug: track.slug }, "en")).toMatchObject({
+      readingLanguage: "en",
+      revision: 1,
+    });
+    await expect(alice.setReadingLanguage(track.id, "pt-br")).rejects.toThrow(/Available Language/);
+    await expect(alice.setReadingLanguage(track.id, "nope")).rejects.toThrow(/Available Language/);
+    expect(await bob.setReadingLanguage(track.id, "ru")).toBeUndefined();
+    expect(await alice.getTrack(track.id)).toMatchObject({ readingLanguage: "en", revision: 1 });
+
+    expect(attempt?.correct).toBe(1);
+    expect(read?.readAt).toBeInstanceOf(Date);
+    expect(await alice.getMastery(topic.id)).toMatchObject({ level: 2 });
+    expect((await alice.getLessonDetails(lesson.id))?.readAt).toEqual(read?.readAt);
+    const counts = await db.$client.query(
+      `select
+         (select count(*) from quiz_attempts where user_id = $1 and lesson_id = $2) as attempts,
+         (select count(*) from lesson_progress where user_id = $1 and lesson_id = $2) as progress`,
+      [owners[0], lesson.id],
+    );
+    expect(counts.rows[0]).toEqual({ attempts: "1", progress: "1" });
+    expect((await alice.trackForTopic(topic.id))?.id).toBe(track.id);
+    expect((await bob.trackForTopic(topic.id))?.id).toBeUndefined();
+  });
 });

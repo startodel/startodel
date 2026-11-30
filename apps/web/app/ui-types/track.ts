@@ -1,4 +1,4 @@
-import type { TrackLanguage, TrackSources } from "@startodel/core";
+import type { TrackLanguage, TrackSources, TranslationStatus } from "@startodel/core";
 import type { LinkTarget } from "./nav";
 
 /** A Track as its Owner sees it at the top of the Track page. */
@@ -7,6 +7,9 @@ export interface TrackSummary {
   description?: string | null;
   slug: string;
   language: TrackLanguage;
+  /** Languages the Owner can read this Track in. One language hides the switcher. */
+  availableLanguages?: readonly string[];
+  translation?: TranslationStatus;
   public: boolean;
   forkCount: number;
   /** The Track this one was forked from. It links to the source while the source is public. */

@@ -1,7 +1,15 @@
 import { defineHandler } from "nuxt/server";
 import { userData } from "../../lib/database";
+import { presentTopicPage, requestTrackRef, requestUiLocale } from "../../lib/reading";
 import { found, rowId } from "../../utils/input";
-export default defineHandler(async (event) => {
-  const data = await userData(event);
-  return found(await data.getTopicDetails(rowId(event)));
-});
+
+export default defineHandler(async (event) =>
+  found(
+    await presentTopicPage(
+      await userData(event),
+      rowId(event),
+      requestTrackRef(event),
+      requestUiLocale(event),
+    ),
+  ),
+);

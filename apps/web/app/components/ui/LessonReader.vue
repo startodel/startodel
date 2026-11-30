@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { PublicBlock } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
+import type { TranslationNotice } from "../../ui-types/reading";
 /** A Lesson laid out for reading: the trail, the heading, every Block and the contents list.
  * A Quiz or an Exercise goes through the `quiz` or `exercise` slot, so the caller decides what
  * it may show. Without the slot it is read-only.
@@ -20,12 +21,18 @@ const props = defineProps<{
   page?: boolean;
   /** Prerequisites still below Mastery 2. While set, the Blocks stay behind the notice. */
   lock?: {
-    topics: { id: string; title: string; to: LinkTarget }[];
+    topics: { id: string; title: string; to: LinkTarget; lang?: string }[];
     continueTo: LinkTarget;
     continueTitle: string;
     opening?: boolean;
     failed?: boolean;
   };
+  /** Language of the Lesson title. */
+  lang?: string;
+  /** Language of each Block, keyed by Block id. */
+  blockLang?: Record<string, string>;
+  /** Shown when the Lesson falls back to the original or the Translation is stale. */
+  translation?: TranslationNotice;
 }>();
 defineEmits<{ open: [] }>();
 const { t } = useI18n();
@@ -48,15 +55,19 @@ const outline = computed(() =>
       :topic-title="topicTitle"
       :minutes="lessonMinutes(blocks)"
       :block-count="blocks.length"
+      :lang="lang"
     >
       <slot name="meta" />
     </UiLessonHeader>
+    <UiTranslationBanner v-if="translation" v-bind="translation" />
     <UiNotice v-if="lock" tone="warning" icon="lock" :title="$t('lesson.lockTitle')">
       <div class="s-stack" style="--s-gap: var(--s-3)">
         <p>{{ $t("lesson.lockLead") }}</p>
         <ul class="s-stack" style="--s-gap: var(--s-1)">
           <li v-for="topic in lock.topics" :key="topic.id">
-            <NuxtLinkLocale class="s-link" :to="topic.to">{{ topic.title }}</NuxtLinkLocale>
+            <NuxtLinkLocale class="s-link" :to="topic.to" :lang="topic.lang">{{
+              topic.title
+            }}</NuxtLinkLocale>
           </li>
         </ul>
         <p v-if="lock.failed">{{ $t("lesson.lockError") }}</p>
@@ -78,6 +89,7 @@ const outline = computed(() =>
         :index="i + 1"
         :block="b"
         :anchor="anchor(b.id)"
+        :lang="blockLang?.[b.id]"
       >
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" />
         <template v-else-if="b.type === 'code'">

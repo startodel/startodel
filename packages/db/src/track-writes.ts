@@ -152,6 +152,31 @@ export function trackWrites(db: Connection, userId: string) {
         return track;
       });
     },
+    async setReadingLanguage(key: CatalogKey, language: string) {
+      let tag: string;
+      try {
+        tag = TrackLanguage.parse(language);
+      } catch {
+        throw new RangeError("Reading Language must be an Available Language");
+      }
+      return db.transaction(async (tx) => {
+        const [current] = await tx
+          .select()
+          .from(tracks)
+          .where(ownedCatalogRow(tracks, userId, key))
+          .for("update");
+        if (!current) return undefined;
+        if (!current.availableLanguages.includes(tag)) {
+          throw new RangeError("Reading Language must be an Available Language");
+        }
+        const [track] = await tx
+          .update(tracks)
+          .set({ readingLanguage: tag, updatedAt: new Date() })
+          .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
+          .returning();
+        return track;
+      });
+    },
     async termsAcceptance() {
       const [row] = await db
         .select({ version: users.acceptedTermsVersion, at: users.acceptedTermsAt })

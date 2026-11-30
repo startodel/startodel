@@ -1,9 +1,15 @@
 <script setup lang="ts">
 definePageMeta({ layout: "app" });
-const { t } = useI18n();
-const id = String(useRoute().params.topicId);
+const { t, locale } = useI18n();
+const route = useRoute();
+await rememberReadingLanguageFromQuery();
+const id = String(route.params.topicId);
+const trackRef = typeof route.query.track === "string" ? route.query.track : undefined;
 const url = `/api/reviews/${id}/practice` as const;
-const { data, error, refresh } = await useFetch(url);
+const { data, error, refresh } = await useFetch(url, {
+  headers: readingHeaders(locale.value, trackRef),
+  key: "practice:" + id + ":" + (trackRef ?? "") + ":" + locale.value,
+});
 const { data: schedule, refresh: refreshSchedule } = await useFetch("/api/reviews");
 const { boxes } = useReviewSchedule(() => schedule.value);
 const item = computed(() =>
@@ -32,6 +38,7 @@ async function send(quiz: NonNullable<typeof data.value>) {
   return $fetch(url, {
     method: "POST",
     body: { revision: quiz.revision, answers: [...blocks.values()] },
+    headers: readingHeaders(locale.value, trackRef),
   });
 }
 const result = ref<Awaited<ReturnType<typeof send>>>();
@@ -69,6 +76,23 @@ async function reload() {
 }
 
 const quiz = computed(() => practiceQuizProps(data.value?.questions ?? [], result.value?.results));
+const notice = computed(() => {
+  const quiz = data.value;
+  if (!quiz?.translation || !quiz.track) return translationNotice(quiz?.translation);
+  return translationNotice(
+    quiz.translation,
+    originalReadingLink(
+      quiz.translation,
+      quiz.language,
+      quiz.readingLanguage,
+      quiz.track.availableLanguages,
+      {
+        path: "/reviews/" + id + "/practice",
+        query: { track: quiz.track.slug, language: quiz.language },
+      },
+    ),
+  );
+});
 </script>
 <template>
   <UiPractice
@@ -77,6 +101,8 @@ const quiz = computed(() => practiceQuizProps(data.value?.questions ?? [], resul
     :item="item"
     :loading="!data"
     :load-failed="!!error"
+    :lang="data?.lang"
+    :translation="notice"
     :outcome="result"
     :boxes="schedule ? boxes : undefined"
     :failure="message"

@@ -3,8 +3,11 @@ import {
   applyLessonTranslation,
   assertOriginalLanguage,
   assertTranslationLanguage,
+  blockShownLanguage,
   contentLanguageFromTitle,
   resolveAvailableLanguages,
+  resolveReadingLanguage,
+  shownLanguage,
   translationReport,
   translationStatus,
   untranslatedBlockIds,
@@ -36,6 +39,22 @@ const quiz = {
   ],
 };
 const blocks = [code, quiz] satisfies LessonBlocks;
+
+test("the Reading Language is the remembered choice, then the UI language, then the Primary Language", () => {
+  const track = { language: "en", availableLanguages: ["en", "ru"], readingLanguage: null };
+  expect(resolveReadingLanguage(track, "ru")).toBe("ru");
+  expect(resolveReadingLanguage(track, "en")).toBe("en");
+  expect(resolveReadingLanguage({ ...track, readingLanguage: "en" }, "ru")).toBe("en");
+  expect(resolveReadingLanguage({ ...track, availableLanguages: ["en"] }, "ru")).toBe("en");
+  expect(resolveReadingLanguage({ ...track, readingLanguage: "pt-br" }, "ru")).toBe("ru");
+  expect(shownLanguage("en", "ru", "missing")).toBe("en");
+  expect(shownLanguage("en", "ru", "stale")).toBe("ru");
+  expect(shownLanguage("en", "ru", "up_to_date")).toBe("ru");
+  expect(shownLanguage("en", "en", "original")).toBe("en");
+  expect(blockShownLanguage("en", "ru", "up_to_date", false)).toBe("en");
+  expect(blockShownLanguage("en", "ru", "up_to_date", true)).toBe("ru");
+  expect(blockShownLanguage("en", "ru", "missing", false)).toBe("en");
+});
 
 test("the title rule matches ADR 0016 and staleness follows the recorded revision", () => {
   expect(contentLanguageFromTitle("SQL")).toBe("en");

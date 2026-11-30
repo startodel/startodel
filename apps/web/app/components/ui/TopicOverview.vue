@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
+import type { TranslationNotice } from "../../ui-types/reading";
 import type { TopicDetails } from "../../ui-types/topic";
 /** A Topic on its own page, outside a Track board. */
 defineProps<{
@@ -8,6 +9,7 @@ defineProps<{
   loadFailed?: boolean;
   lessonTo?: (lessonId: string) => LinkTarget;
   topicTo?: (topicId: string) => LinkTarget;
+  translation?: TranslationNotice;
 }>();
 defineEmits<{ retry: [] }>();
 </script>
@@ -16,6 +18,7 @@ defineEmits<{ retry: [] }>();
     <UiPageHeader
       :kicker="$t('progress.topic')"
       :title="details?.topic.title ?? $t('topic.lessons')"
+      :lang="details?.topic.lang"
     />
     <UiNotice v-if="loadFailed" tone="danger" :title="$t('topic.load')">
       <template #actions
@@ -27,6 +30,7 @@ defineEmits<{ retry: [] }>();
       :details="details"
       :lesson-to="lessonTo"
       :topic-to="topicTo"
+      :translation="translation"
     />
     <UiSkeletonList v-else />
   </div>

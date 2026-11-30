@@ -3,6 +3,7 @@ import type { TrackLanguage } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
 import type { LinkTarget } from "../../ui-types/nav";
+import type { ReadingChoice, TranslationNotice } from "../../ui-types/reading";
 import type { TopicDetails } from "../../ui-types/topic";
 import type { TrackSummary } from "../../ui-types/track";
 /** The Track screen of its Owner: the heading with the Track's facts and actions, the Track
@@ -24,6 +25,14 @@ const props = defineProps<{
   saveLanguage: (language: TrackLanguage) => Promise<void> | void;
   lessonTo?: (lessonId: string) => LinkTarget;
   topicTo?: (topicId: string) => LinkTarget;
+  /** Available Languages and the remembered Reading Language. Hidden for one language. */
+  reading?: ReadingChoice;
+  /** Language of the Track title and description. */
+  lang?: string;
+  /** The Track text fell back or its Translation is stale. */
+  translation?: TranslationNotice;
+  /** The selected Topic fell back or its Translation is stale. */
+  topicTranslation?: TranslationNotice;
 }>();
 const emit = defineEmits<{ retry: []; retryTopic: []; visibility: [] }>();
 const selected = defineModel<string>("selected");
@@ -65,8 +74,10 @@ function selectAction(id: string) {
         clamp-description
         :title="track.title"
         :description="track.description ?? undefined"
+        :lang="lang"
       >
         <template #meta>
+          <UiReadingLanguage v-if="reading" v-bind="reading" />
           <UiTrackLanguageEditor :language="track.language" :save="saveLanguage" />
           <UiBadge tone="copper" pad>{{
             $t("track.mastered", { done: $n(completed), total: $n(topics.length) })
@@ -94,6 +105,7 @@ function selectAction(id: string) {
           </UiMenu>
         </template>
       </UiPageHeader>
+      <UiTranslationBanner v-if="translation" v-bind="translation" />
       <div v-if="track.public && publicLink" class="s-cluster">
         <NuxtLinkLocale :to="publicLink.to" class="s-link">{{ publicLink.url }}</NuxtLinkLocale>
         <span role="status">{{
@@ -130,6 +142,7 @@ function selectAction(id: string) {
           :state="states.get(selected)"
           :lesson-to="lessonTo"
           :topic-to="topicTo"
+          :translation="topicTranslation"
           ><template #sources><UiTrackSources :sources="track.sources" /></template
         ></UiTopicDetails>
         <UiSkeletonList v-else />

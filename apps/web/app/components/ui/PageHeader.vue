@@ -8,6 +8,8 @@ withDefaults(
     voice?: "system" | "content";
     description?: string;
     clampDescription?: boolean;
+    /** Language of the title and description, when it differs from the interface. */
+    lang?: string;
   }>(),
   { voice: "system" },
 );
@@ -16,13 +18,16 @@ withDefaults(
   <header class="s-page-header">
     <div class="s-page-header__main">
       <p v-if="kicker" class="s-page-header__kicker">{{ kicker }}</p>
-      <h1 class="s-page-header__title" :class="'s-page-header__title--' + voice">{{ title }}</h1>
+      <h1 class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
+        {{ title }}
+      </h1>
       <UiClampedDescription
         v-if="clampDescription && description && !$slots.default"
         class="s-page-header__description"
+        :lang="lang"
         :text="description"
       />
-      <p v-else-if="description || $slots.default" class="s-page-header__description">
+      <p v-else-if="description || $slots.default" class="s-page-header__description" :lang="lang">
         <slot>{{ description }}</slot>
       </p>
       <div v-if="$slots.meta" class="s-page-header__meta"><slot name="meta" /></div>

@@ -436,6 +436,11 @@ export function translationsForUser(db: Connection, userId: string) {
     presentLessonSummaries<T extends LessonSummary>(rows: T[], language?: string) {
       return presentLessonSummaries(db, userId, rows, language);
     },
+    async lessonTranslationBlocks(lessonId: string, language: string) {
+      if (!TranslationLanguage.safeParse(language).success) return null;
+      const [row] = await lessonTranslationRows(db, userId, [lessonId], language);
+      return row?.blocks ?? null;
+    },
     copyTrackTranslations: (trackId: string, rows: TrackTranslationCopy[]) =>
       copyTrackTranslations(db, userId, trackId, rows),
     copyTopicTranslations: (topicId: string, rows: TopicTranslationCopy[]) =>
