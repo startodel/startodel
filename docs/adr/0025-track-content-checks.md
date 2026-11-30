@@ -33,3 +33,15 @@ Call `check_track` after building or editing a Track, and again before publishin
 ## Amendment — Topic Lesson count
 
 `TOPIC_LESSON_COUNT` in `@startodel/core` is the recommended range, 2–4 Lessons per Topic. `check_track` adds a warning `topic_lesson_count` when a Topic has at least one Lesson and that count is outside the range. The message names the Topic slug, the count and the range, and the issue carries `topicId`. A Topic with no Lessons keeps the error `topic_without_lessons` and does not also receive this warning. The warning leaves `ok` true. `set_track_visibility` and the HTTP publish handler still block only on errors, so this warning does not block publishing.
+
+## Amendment — Quiz quality warnings
+
+`check_track` adds non-blocking warnings for Quiz answers a learner can guess without reading the Lesson. `ok` stays true when these are the only issues. Publishing still blocks only on errors.
+
+`quiz_correct_longer` warns when the correct option, after trimming, is strictly longer than 1.3 times the average trimmed distractor and at least 8 characters longer than that average. The message names the Lesson, Block, question number and both lengths.
+
+`answer_skew_track` still warns when at least 4 in-range answers put at least three quarters on one `correctIndex`. It also warns when at least 10 in-range answers put more than 40% on one index and that share beats an even split of the widest question in the count. A two-option Quiz is even at one half, so a fair split does not warn. `answer_skew_lesson` stays at three quarters of at least 4 answers.
+
+`quiz_duplicate_question` warns when a question prompt matches, or nearly matches, a prompt in another Lesson. Text is compared after Unicode normalization, lowercasing, and replacing punctuation with spaces. An exact match warns at any non-empty length. A near match warns when both prompts have at least 24 characters and their character-bigram Dice coefficient is at least 0.9. The message names both Lessons, Blocks and question numbers. Repeating a prompt inside one Lesson does not warn.
+
+Duplicate options inside one question stay the error `quiz_duplicate_options`. That error already names the Lesson, Block and question, and it still blocks publishing. The thresholds are named constants in `@startodel/core`.

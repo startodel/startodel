@@ -30,5 +30,5 @@
 - [ADR 0022 — Stream overlay layout](adr/0022-stream-overlay-layout.md) — a public capture page with no site chrome.
 - [ADR 0023 — Structural checks for a Track Graph](adr/0023-track-graph-checks.md) — read-only Track Graph issues and rejection of a new cycle.
 - [ADR 0024 — Block-level Lesson edits](adr/0024-lesson-block-edits.md) — stable Block ids, single-Block Tools, Lesson order, deletion, cross-Topic moves, compact Lesson summaries, a dry run for Block edits, and a path patch.
-- [ADR 0025 — Content checks before publishing a Track](adr/0025-track-content-checks.md) — Lesson, Topic size and description issues in `check_track`, separate prose and code limits, and the publishing gate.
+- [ADR 0025 — Content checks before publishing a Track](adr/0025-track-content-checks.md) — Lesson, Topic size, description and Quiz quality issues in `check_track`, separate prose and code limits, and the publishing gate.
 - [ADR 0026 — Multilingual Tracks](adr/0026-multilingual-tracks.md) — Primary and Available Languages, Translations of Tracks, Topics and Lessons, staleness, and per-language public URLs.

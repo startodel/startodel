@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
+  ANSWER_SKEW_TRACK_MILD_MIN_QUESTIONS,
   checkTrack,
   checkTrackGraph,
   lessonSizeWarnings,
@@ -9,6 +10,8 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
+  QUIZ_CORRECT_LENGTH_MIN_EXTRA,
+  QUIZ_NEAR_DUPLICATE_MIN_LENGTH,
   TOPIC_LESSON_COUNT,
   trackPublishBlockedMessage,
 } from "@startodel/core";
@@ -27,8 +30,10 @@ function quiz(questions: Record<string, unknown>[], id = "check") {
   return { type: "quiz", id, questions };
 }
 
+let questionNumber = 0;
 function question(correctIndex: number, options = ["first", "second", "third"]) {
-  return { prompt: "Which line runs first?", options, correctIndex };
+  questionNumber += 1;
+  return { prompt: `Run order ${questionNumber}`, options, correctIndex };
 }
 
 function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
@@ -98,11 +103,14 @@ test("a Topic with no Lessons is an error, in Track order", () => {
 });
 
 test("a Topic outside the recommended Lesson count warns, and zero Lessons stays an error only", () => {
-  const ready = [theory(), quiz([question(0), question(1)])];
   function counted(count: number) {
     return report(
       Array.from({ length: count }, (_, index) =>
-        lesson(ready, `lesson-${index}`, `Part ${index}`),
+        lesson(
+          [theory(), quiz([question(index % 3), question((index + 1) % 3)])],
+          `lesson-${index}`,
+          `Part ${index}`,
+        ),
       ),
     );
   }
@@ -124,6 +132,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     expect(blocked).not.toContain("event-loop");
     expect(blocked).not.toContain("recommended range");
   }
+  const ready = [theory(), quiz([question(0), question(1)])];
   const empty = checkTrack({
     topics: ["streams", "event-loop"],
     edges: [{ from: "streams", to: "event-loop" }],
@@ -580,4 +589,201 @@ test("saved Lesson size warnings name the same thresholds and stay silent at the
   expect(lessonSizeWarnings([{ type: "comparison", id: "diff", before: "a", after: "b" }])).toEqual(
     [],
   );
+});
+
+function asked(prompt: string, correctIndex: number, options: string[]) {
+  return { prompt, options, correctIndex };
+}
+
+test("a correct option much longer than its distractors is a warning", () => {
+  expect(QUIZ_CORRECT_LENGTH_MIN_EXTRA).toBe(8);
+  const distractors = ["x".repeat(40), "y".repeat(40)];
+  const exact = report([
+    lesson([
+      quiz([asked("How long is the right answer?", 0, ["z".repeat(52), ...distractors])]),
+      quiz(
+        [asked("Which length is still fair?", 0, ["z".repeat(27), "a".repeat(20), "b".repeat(20)])],
+        "border",
+      ),
+    ]),
+    lesson(
+      [quiz([asked("Which answer states the rule?", 0, ["z".repeat(53), ...distractors])], "long")],
+      "lesson-2",
+      "The longer answer",
+    ),
+  ]);
+  expect(exact.ok).toBe(true);
+  expect(exact.issues).toEqual([
+    {
+      code: "quiz_correct_longer",
+      severity: "warning",
+      slugs: ["event-loop"],
+      topicId: topic.topicId,
+      lessonId: "lesson-2",
+      message:
+        'Quiz question 1 in Lesson "The longer answer" (lesson-2), Block long, has a correct option of 53 characters, longer than 1.3x the average distractor of 40 characters.',
+    },
+  ]);
+});
+
+test("track answer skew warns above 40% once enough questions exist, and a fair two-option split does not", () => {
+  expect(ANSWER_SKEW_TRACK_MILD_MIN_QUESTIONS).toBe(10);
+  const choices = ["one", "two", "six", "ten"];
+  let spreadNumber = 0;
+  const spread = (indexes: number[]) => {
+    spreadNumber += 1;
+    const id = `lesson-s${spreadNumber}`;
+    return lesson(
+      [
+        quiz(
+          indexes.map((correctIndex, index) =>
+            asked(`Prompt ${id} ${index} ${correctIndex}`, correctIndex, choices),
+          ),
+        ),
+      ],
+      id,
+      `Spread ${spreadNumber}`,
+    );
+  };
+  const mild = report([spread([0, 1, 2]), spread([0, 1, 2]), spread([0, 1, 3]), spread([0, 0, 2])]);
+  expect(mild.ok).toBe(true);
+  expect(mild.issues).toEqual([
+    {
+      code: "answer_skew_track",
+      severity: "warning",
+      slugs: ["event-loop"],
+      message: "The Track has 5 of 12 correct answers at correctIndex 0.",
+    },
+  ]);
+
+  const under = report([
+    lesson(
+      [
+        quiz([
+          asked("A", 0, choices),
+          asked("B", 0, choices),
+          asked("C", 1, choices),
+          asked("D", 2, choices),
+          asked("E", 3, choices),
+        ]),
+      ],
+      "lesson-a",
+      "First half",
+    ),
+    lesson(
+      [
+        quiz([
+          asked("F", 0, choices),
+          asked("G", 0, choices),
+          asked("H", 1, choices),
+          asked("I", 2, choices),
+          asked("J", 3, choices),
+        ]),
+      ],
+      "lesson-b",
+      "Second half",
+    ),
+  ]);
+  expect(under.issues.map((issue) => issue.code)).toEqual([]);
+
+  const pair = ["yes", "no"];
+  const binary = (indexes: number[], id: string) =>
+    lesson(
+      [
+        quiz(
+          indexes.map((correctIndex, index) => asked(`Binary ${id} ${index}`, correctIndex, pair)),
+        ),
+      ],
+      id,
+      id,
+    );
+  expect(
+    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 0, 1, 1], "right")]).issues,
+  ).toEqual([
+    expect.objectContaining({
+      code: "answer_skew_track",
+      severity: "warning",
+      message: "The Track has 6 of 10 correct answers at correctIndex 0.",
+    }),
+  ]);
+  expect(
+    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 1, 1, 1], "right")]).issues.map(
+      (issue) => issue.code,
+    ),
+  ).toEqual([]);
+});
+
+test("duplicate and near-duplicate questions across Lessons are warnings and stay inside one Lesson", () => {
+  expect(QUIZ_NEAR_DUPLICATE_MIN_LENGTH).toBe(24);
+  const repeated = "Which callback runs before the paint?";
+  const close = "a queue delivers one job to the waiting worker before the client times out";
+  const result = checkTrack({
+    topics: ["event-loop", "microtasks"],
+    edges: [{ from: "event-loop", to: "microtasks" }],
+    description: "Trace how the browser runs a timer after the current task.",
+    topicsContent: [
+      {
+        ...topic,
+        lessons: [
+          lesson([
+            quiz([
+              asked(repeated, 0, ["timer", "sync"]),
+              asked(repeated, 1, ["timer", "sync"]),
+              asked("Why?", 0, ["timer", "sync"]),
+            ]),
+          ]),
+          lesson(
+            [
+              quiz(
+                [
+                  asked("which   callback runs before the paint!", 1, ["timer", "sync"]),
+                  asked("Why not?", 0, ["timer", "sync"]),
+                ],
+                "again",
+              ),
+            ],
+            "lesson-2",
+            "The next turn",
+          ),
+        ],
+      },
+      {
+        slug: "microtasks",
+        topicId: "topic-2",
+        lessons: [
+          lesson([quiz([asked(close, 0, ["paint", "frame"])], "near")], "lesson-3", "Before paint"),
+          lesson(
+            [quiz([asked(close.replace("client", "caller"), 1, ["paint", "frame"])], "closer")],
+            "lesson-4",
+            "Before frame",
+          ),
+        ],
+      },
+    ],
+  });
+  expect(result.ok).toBe(true);
+  expect(result.issues.map((issue) => issue.code)).toEqual([
+    "quiz_duplicate_question",
+    "quiz_duplicate_question",
+  ]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_duplicate_question")).toEqual([
+    {
+      code: "quiz_duplicate_question",
+      severity: "warning",
+      slugs: ["event-loop"],
+      topicId: topic.topicId,
+      lessonId: "lesson-2",
+      message:
+        'Quiz question 1 in Lesson "The next turn" (lesson-2), Block again, Topic event-loop repeats Quiz question 1 in Lesson "When a timer runs" (lesson-1), Block check, Topic event-loop.',
+    },
+    {
+      code: "quiz_duplicate_question",
+      severity: "warning",
+      slugs: ["microtasks"],
+      topicId: "topic-2",
+      lessonId: "lesson-4",
+      message:
+        'Quiz question 1 in Lesson "Before frame" (lesson-4), Block closer, Topic microtasks nearly repeats Quiz question 1 in Lesson "Before paint" (lesson-3), Block near, Topic microtasks.',
+    },
+  ]);
 });
