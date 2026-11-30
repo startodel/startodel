@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Narrows the cycle consequence of [ADR 0007](0007-topic-graph-and-catalog.md).
+Accepted. Narrows the cycle consequence of [ADR 0007](0007-topic-graph-and-catalog.md). Content checks and the publishing gate are [ADR 0025](0025-track-content-checks.md).
 
 ## Context
 
@@ -18,4 +18,4 @@ Errors are a directed cycle, with its path, and a proposed TopicEdge whose slug 
 
 ## Consequences
 
-Call `check_track` after building or editing a Track, then fix every warning or justify it. A Fork that would copy a cycle into the recipient's Topic Catalog fails with the same error. A cycle stored before this rule remains until a later write would extend it. The Tools still do not decide whether a prerequisite is the right concept.
+Call `check_track` after building or editing a Track, then fix every warning or justify it. [ADR 0025](0025-track-content-checks.md) adds Lesson and description issues to the same list and blocks publishing while any issue is an error. A Fork that would copy a cycle into the recipient's Topic Catalog fails with the same error. A cycle stored before this rule remains until a later write would extend it. The Tools still do not decide whether a prerequisite is the right concept.

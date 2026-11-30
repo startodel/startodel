@@ -1,0 +1,461 @@
+import {
+  ANSWER_SKEW_MIN_QUESTIONS,
+  ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
+  ANSWER_SKEW_MIN_SHARE_NUMERATOR,
+  lessonSizeMetrics,
+  MAX_LESSON_BLOCKS,
+  MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_TEXT_LENGTH,
+  MIN_TRACK_DESCRIPTION_LENGTH,
+} from "./lesson-limits.ts";
+import {
+  checkTrackGraph,
+  type TrackGraphEdge,
+  type TrackGraphIssueCode,
+  type TrackGraphSeverity,
+} from "./track-graph.ts";
+
+export type TrackCheckIssueCode =
+  | TrackGraphIssueCode
+  | "topic_without_lessons"
+  | "lesson_without_blocks"
+  | "quiz_correct_index"
+  | "quiz_too_few_options"
+  | "quiz_duplicate_options"
+  | "lesson_without_quiz"
+  | "answer_skew_lesson"
+  | "answer_skew_track"
+  | "lesson_too_many_blocks"
+  | "lesson_text_too_long"
+  | "lesson_too_many_code_blocks"
+  | "short_track_description";
+
+export interface TrackCheckIssue {
+  code: TrackCheckIssueCode;
+  severity: TrackGraphSeverity;
+  /** Affected Topic Slugs. A cycle lists the path. A Track-level issue uses an empty list. */
+  slugs: string[];
+  topicId?: string;
+  lessonId?: string;
+  message: string;
+}
+
+export interface TrackCheckReport {
+  /** False when any issue has severity error. Warnings still leave this true. */
+  ok: boolean;
+  issues: TrackCheckIssue[];
+}
+
+export interface TrackCheckLesson {
+  id: string;
+  title: string;
+  blocks: unknown;
+}
+
+export interface TrackCheckTopic {
+  slug: string;
+  topicId: string;
+  lessons: readonly TrackCheckLesson[];
+}
+
+const CODE_ORDER: TrackCheckIssueCode[] = [
+  "unknown_slug",
+  "cycle",
+  "topic_without_lessons",
+  "lesson_without_blocks",
+  "quiz_correct_index",
+  "quiz_too_few_options",
+  "quiz_duplicate_options",
+  "backwards_edge",
+  "missing_prerequisite",
+  "unreachable",
+  "lesson_without_quiz",
+  "answer_skew_lesson",
+  "answer_skew_track",
+  "lesson_too_many_blocks",
+  "lesson_text_too_long",
+  "lesson_too_many_code_blocks",
+  "short_track_description",
+];
+
+interface Draft extends TrackCheckIssue {
+  topicIndex: number;
+  lessonIndex: number;
+  questionIndex: number;
+}
+
+function asRecord(value: unknown): Record<string, unknown> | undefined {
+  if (value && typeof value === "object" && !Array.isArray(value))
+    return value as Record<string, unknown>;
+}
+
+function lessonLabel(lesson: TrackCheckLesson) {
+  const title = lesson.title.trim();
+  return title ? `Lesson "${title}" (${lesson.id})` : `Lesson ${lesson.id}`;
+}
+
+function blocksOf(lesson: TrackCheckLesson): unknown[] | undefined {
+  return Array.isArray(lesson.blocks) ? lesson.blocks : undefined;
+}
+
+function optionList(question: Record<string, unknown> | undefined) {
+  return Array.isArray(question?.options) ? question.options : undefined;
+}
+
+/** In-range correctIndex values. Invalid questions stay out of the skew count. */
+function correctIndexes(blocks: unknown[] | undefined) {
+  const indexes: number[] = [];
+  if (!blocks) return indexes;
+  for (const block of blocks) {
+    const record = asRecord(block);
+    if (record?.type !== "quiz" || !Array.isArray(record.questions)) continue;
+    for (const question of record.questions) {
+      const row = asRecord(question);
+      const options = optionList(row);
+      const index = row?.correctIndex;
+      if (!options || typeof index !== "number" || !Number.isInteger(index)) continue;
+      if (index < 0 || index >= options.length) continue;
+      indexes.push(index);
+    }
+  }
+  return indexes;
+}
+
+function skewed(indexes: readonly number[]) {
+  if (indexes.length < ANSWER_SKEW_MIN_QUESTIONS) return;
+  const counts = new Map<number, number>();
+  for (const index of indexes) counts.set(index, (counts.get(index) ?? 0) + 1);
+  let bestIndex = Number.POSITIVE_INFINITY;
+  let best = 0;
+  for (const [index, count] of counts) {
+    if (count > best || (count === best && index < bestIndex)) {
+      best = count;
+      bestIndex = index;
+    }
+  }
+  if (best * ANSWER_SKEW_MIN_SHARE_DENOMINATOR < indexes.length * ANSWER_SKEW_MIN_SHARE_NUMERATOR)
+    return;
+  return { index: bestIndex, count: best, total: indexes.length };
+}
+
+function hasQuiz(blocks: unknown[] | undefined) {
+  return !!blocks?.some((block) => asRecord(block)?.type === "quiz");
+}
+
+function draft(issue: TrackCheckIssue, topicIndex = 0, lessonIndex = 0, questionIndex = 0): Draft {
+  return { ...issue, topicIndex, lessonIndex, questionIndex };
+}
+
+function quizIssues(
+  block: Record<string, unknown>,
+  topic: TrackCheckTopic,
+  lesson: TrackCheckLesson,
+  topicIndex: number,
+  lessonIndex: number,
+) {
+  const blockId = typeof block.id === "string" && block.id ? block.id : "quiz";
+  const whereLesson = `${lessonLabel(lesson)}, Block ${blockId},`;
+  const questions = Array.isArray(block.questions) ? block.questions : undefined;
+  const issues: Draft[] = [];
+  if (!questions || questions.length === 0) {
+    issues.push(
+      draft(
+        {
+          code: "quiz_too_few_options",
+          severity: "error",
+          slugs: [topic.slug],
+          topicId: topic.topicId,
+          lessonId: lesson.id,
+          message: `Quiz Block ${blockId} in ${lessonLabel(lesson)} has no questions.`,
+        },
+        topicIndex,
+        lessonIndex,
+      ),
+    );
+    return issues;
+  }
+  for (const [index, question] of questions.entries()) {
+    const row = asRecord(question);
+    const options = optionList(row);
+    const where = `Quiz question ${index + 1} in ${whereLesson}`;
+    const base = {
+      severity: "error" as const,
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      lessonId: lesson.id,
+    };
+    if (!options || options.length < 2) {
+      issues.push(
+        draft(
+          {
+            ...base,
+            code: "quiz_too_few_options",
+            message: `${where} has fewer than 2 options.`,
+          },
+          topicIndex,
+          lessonIndex,
+          index,
+        ),
+      );
+    }
+    if (options) {
+      const seen = new Set<string>();
+      const duplicate = options.some((option) => {
+        const text = typeof option === "string" ? option.trim() : "";
+        if (seen.has(text)) return true;
+        seen.add(text);
+        return false;
+      });
+      if (duplicate) {
+        issues.push(
+          draft(
+            {
+              ...base,
+              code: "quiz_duplicate_options",
+              message: `${where} has duplicate options.`,
+            },
+            topicIndex,
+            lessonIndex,
+            index,
+          ),
+        );
+      }
+    }
+    const correct = row?.correctIndex;
+    const inRange =
+      !!options &&
+      typeof correct === "number" &&
+      Number.isInteger(correct) &&
+      correct >= 0 &&
+      correct < options.length;
+    if (!inRange) {
+      issues.push(
+        draft(
+          {
+            ...base,
+            code: "quiz_correct_index",
+            message: `${where} has a correctIndex that is missing or out of range.`,
+          },
+          topicIndex,
+          lessonIndex,
+          index,
+        ),
+      );
+    }
+  }
+  return issues;
+}
+
+function contentIssues(input: {
+  description?: string | null;
+  topicsContent?: readonly TrackCheckTopic[];
+}): Draft[] {
+  const issues: Draft[] = [];
+  const trackIndexes: number[] = [];
+  const trackSlugs: string[] = [];
+  for (const [topicIndex, topic] of (input.topicsContent ?? []).entries()) {
+    if (topic.lessons.length === 0) {
+      issues.push(
+        draft(
+          {
+            code: "topic_without_lessons",
+            severity: "error",
+            slugs: [topic.slug],
+            topicId: topic.topicId,
+            message: `Topic ${topic.slug} has no Lessons.`,
+          },
+          topicIndex + 1,
+        ),
+      );
+      continue;
+    }
+    for (const [lessonIndex, lesson] of topic.lessons.entries()) {
+      const blocks = blocksOf(lesson);
+      const place = {
+        slugs: [topic.slug],
+        topicId: topic.topicId,
+        lessonId: lesson.id,
+      };
+      if (!blocks || blocks.length === 0) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_without_blocks",
+              severity: "error",
+              message: `${lessonLabel(lesson)} in ${topic.slug} has no Blocks.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      for (const block of blocks ?? []) {
+        const record = asRecord(block);
+        if (record?.type === "quiz")
+          issues.push(...quizIssues(record, topic, lesson, topicIndex + 1, lessonIndex));
+      }
+      if (blocks && blocks.length > 0 && !hasQuiz(blocks)) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_without_quiz",
+              severity: "warning",
+              message: `${lessonLabel(lesson)} in ${topic.slug} has no Quiz.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      const indexes = correctIndexes(blocks);
+      const lessonSkew = skewed(indexes);
+      if (lessonSkew) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "answer_skew_lesson",
+              severity: "warning",
+              message: `${lessonLabel(lesson)} in ${topic.slug} has ${lessonSkew.count} of ${lessonSkew.total} correct answers at correctIndex ${lessonSkew.index}.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      if (indexes.length) {
+        trackIndexes.push(...indexes);
+        if (!trackSlugs.includes(topic.slug)) trackSlugs.push(topic.slug);
+      }
+      if (!blocks || blocks.length === 0) continue;
+      const metrics = lessonSizeMetrics(blocks);
+      const named = `${lessonLabel(lesson)} in ${topic.slug}`;
+      if (metrics.blocks > MAX_LESSON_BLOCKS) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_too_many_blocks",
+              severity: "warning",
+              message: `${named} has ${metrics.blocks} Blocks. The recommended maximum is ${MAX_LESSON_BLOCKS}.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      if (metrics.textLength > MAX_LESSON_TEXT_LENGTH) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_text_too_long",
+              severity: "warning",
+              message: `${named} has ${metrics.textLength} characters of text. The recommended maximum is ${MAX_LESSON_TEXT_LENGTH}.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      if (metrics.codeBlocks > MAX_LESSON_CODE_BLOCKS) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_too_many_code_blocks",
+              severity: "warning",
+              message: `${named} has ${metrics.codeBlocks} Code Blocks. The recommended maximum is ${MAX_LESSON_CODE_BLOCKS}.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+    }
+  }
+  const trackSkew = skewed(trackIndexes);
+  if (trackSkew) {
+    issues.push(
+      draft({
+        code: "answer_skew_track",
+        severity: "warning",
+        slugs: trackSlugs,
+        message: `The Track has ${trackSkew.count} of ${trackSkew.total} correct answers at correctIndex ${trackSkew.index}.`,
+      }),
+    );
+  }
+  if (input.description !== undefined) {
+    const text = input.description?.trim() ?? "";
+    if (!text) {
+      issues.push(
+        draft({
+          code: "short_track_description",
+          severity: "warning",
+          slugs: [],
+          message: "Track description is empty.",
+        }),
+      );
+    } else if (text.length < MIN_TRACK_DESCRIPTION_LENGTH) {
+      issues.push(
+        draft({
+          code: "short_track_description",
+          severity: "warning",
+          slugs: [],
+          message: `Track description is very short (${text.length} characters). Write at least ${MIN_TRACK_DESCRIPTION_LENGTH}.`,
+        }),
+      );
+    }
+  }
+  return issues;
+}
+
+function present(issue: Draft): TrackCheckIssue {
+  const { topicIndex: _topic, lessonIndex: _lesson, questionIndex: _question, ...rest } = issue;
+  if (!rest.topicId) delete rest.topicId;
+  if (!rest.lessonId) delete rest.lessonId;
+  return rest;
+}
+
+export function checkTrack(input: {
+  /** Topic Slugs in Track order. */
+  topics: readonly string[];
+  /** TopicEdges already inside the Track, prerequisite to dependent. */
+  edges: readonly TrackGraphEdge[];
+  /** TopicEdges to treat as added. They are not written. */
+  proposedEdges?: readonly TrackGraphEdge[];
+  /** Pass null or "" when the Track has no description. Omit to skip this warning. */
+  description?: string | null;
+  /** Member Topics and their Lessons. Omit to check the Track Graph only. */
+  topicsContent?: readonly TrackCheckTopic[];
+}): TrackCheckReport {
+  const graph = checkTrackGraph(input);
+  const issues = [...graph.issues.map((issue) => draft(issue)), ...contentIssues(input)];
+  const severityRank = { error: 0, warning: 1 };
+  issues.sort((left, right) => {
+    const bySeverity = severityRank[left.severity] - severityRank[right.severity];
+    if (bySeverity) return bySeverity;
+    const byCode = CODE_ORDER.indexOf(left.code) - CODE_ORDER.indexOf(right.code);
+    if (byCode) return byCode;
+    const byTopic = left.topicIndex - right.topicIndex;
+    if (byTopic) return byTopic;
+    const byLesson = left.lessonIndex - right.lessonIndex;
+    if (byLesson) return byLesson;
+    const byQuestion = left.questionIndex - right.questionIndex;
+    if (byQuestion) return byQuestion;
+    const bySlugs = left.slugs.join("\0").localeCompare(right.slugs.join("\0"));
+    if (bySlugs) return bySlugs;
+    return left.message.localeCompare(right.message);
+  });
+  const reported = issues.map(present);
+  return { ok: reported.every((issue) => issue.severity !== "error"), issues: reported };
+}
+
+export function trackPublishBlockedMessage(issues: readonly TrackCheckIssue[]) {
+  const lines = issues
+    .filter((issue) => issue.severity === "error")
+    .map((issue) => `- ${issue.message}`);
+  return `This Track cannot be published until these errors are fixed:\n${lines.join("\n")}`;
+}

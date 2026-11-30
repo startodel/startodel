@@ -11,6 +11,7 @@ import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
 import { ProfilePatch } from "@startodel/core";
 import { catalogForUser } from "./catalog.ts";
+import { trackChecks } from "./track-check.ts";
 import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
 import { and, eq, getTableColumns } from "drizzle-orm";
@@ -31,12 +32,14 @@ export function forUser(db: Connection, userId: string) {
   }
 
   const catalog = catalogForUser(db, userId);
+  const checks = trackChecks(db, userId, (ref) => catalog.getTrackGraph(ref));
   const lessons = lessonsForUser(db, userId);
   const mastery = masteryForUser(db, userId);
   return {
     ...signInMethods(db, userId),
     forkTrack: (login: string, slug: string) => forkTrack(db, userId, login, slug),
     ...catalog,
+    ...checks,
     ...publicProfileSettings(db, userId),
     ...trackWrites(db, userId),
     async getTopicDetails(key: CatalogKey) {
