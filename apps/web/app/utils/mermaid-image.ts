@@ -1,20 +1,104 @@
 import frameDocument from "./mermaid-frame.html?raw";
 
+/**
+ * Colours read from the diagram frame. Mermaid paints from these, so the drawing follows the
+ * active theme without a second palette.
+ */
+export interface DiagramPalette {
+  background: string;
+  text: string;
+  border: string;
+  fontFamily: string;
+}
+
+/**
+ * Theme variables for Mermaid 12.3.0's `base` theme. Flowchart, sequence and state diagrams use
+ * `look: "neo"`, which strokes a node with a gradient and a grey drop-shadow unless told otherwise.
+ * `useGradient: false` keeps the border on `nodeBorder`, the copper token. `dropShadow: "none"` is
+ * a CSS filter those stylesheets accept; Mermaid keeps a string theme variable when it matches
+ * `/^[\d "#%(),.;A-Za-z]+$/`.
+ */
+export function diagramThemeVariables(palette: DiagramPalette) {
+  return {
+    background: palette.background,
+    primaryColor: palette.background,
+    primaryTextColor: palette.text,
+    primaryBorderColor: palette.border,
+    lineColor: palette.border,
+    edgeLabelBackground: palette.background,
+    textColor: palette.text,
+    fontFamily: palette.fontFamily,
+    useGradient: false,
+    dropShadow: "none",
+  };
+}
+
+const ABSOLUTE_LENGTH = /^[0-9]*\.?[0-9]+(?:px)?$/i;
+
+function quotedAttribute(attrs: string, name: string) {
+  const match = new RegExp(String.raw`\b${name}\s*=\s*(?:"([^"]*)"|'([^']*)')`, "i").exec(attrs);
+  return match?.[1] ?? match?.[2];
+}
+
+function absoluteLength(value: string | undefined) {
+  return value !== undefined && ABSOLUTE_LENGTH.test(value) && Number.parseFloat(value) > 0;
+}
+
+function setAttribute(attrs: string, name: string, value: string) {
+  const pattern = new RegExp(String.raw`\b${name}\s*=\s*(?:"[^"]*"|'[^']*')`, "i");
+  if (pattern.test(attrs)) return attrs.replace(pattern, `${name}="${value}"`);
+  return `${attrs} ${name}="${value}"`;
+}
+
+/** Drop one declaration, such as Mermaid's `max-width`, and the style attribute when it is empty. */
+function withoutStyleDeclaration(attrs: string, property: string) {
+  return attrs.replace(/\sstyle\s*=\s*("([^"]*)"|'([^']*)')/i, (_full, _quoted, double, single) => {
+    const style = (double ?? single ?? "") as string;
+    const kept = style
+      .split(";")
+      .map((part) => part.trim())
+      .filter((part) => part && !part.toLowerCase().startsWith(`${property.toLowerCase()}:`));
+    return kept.length ? ` style="${kept.join("; ")}"` : "";
+  });
+}
+
+/**
+ * Give the root SVG a pixel width and height so an `<img>` can use its natural size.
+ * With `useMaxWidth`, Mermaid 12 writes `width="100%"` and parks the measured size in
+ * `style="max-width: …px"`. A percentage width has no intrinsic size, so the image stretches
+ * to the block. The viewBox width and height are that measured size.
+ */
+export function normalizeDiagramSvg(svg: string) {
+  return svg.replace(/<svg\b([^>]*)>/i, (full, attrs: string) => {
+    const box =
+      quotedAttribute(attrs, "viewBox")
+        ?.trim()
+        .split(/[\s,]+/) ?? [];
+    if (box.length !== 4) return full;
+    const width = Number(box[2]);
+    const height = Number(box[3]);
+    if (!(width > 0) || !(height > 0)) return full;
+    let next = attrs;
+    if (!absoluteLength(quotedAttribute(next, "width")))
+      next = setAttribute(next, "width", box[2]!);
+    if (!absoluteLength(quotedAttribute(next, "height")))
+      next = setAttribute(next, "height", box[3]!);
+    next = withoutStyleDeclaration(next, "max-width");
+    return `<svg${next}>`;
+  });
+}
+
 /** Keep Mermaid's temporary measurement DOM and any authored styles out of the reader. */
 export async function mermaidImage(source: string, palette: HTMLElement, signal: AbortSignal) {
   const { default: bundle } = await import("mermaid/dist/mermaid.min.js?url");
   signal.throwIfAborted();
   const style = getComputedStyle(palette);
-  const colors = {
+  const colors = diagramThemeVariables({
     background: style.backgroundColor,
-    primaryColor: style.backgroundColor,
-    primaryTextColor: style.color,
-    primaryBorderColor: style.borderTopColor,
-    lineColor: style.borderTopColor,
-    edgeLabelBackground: style.backgroundColor,
-    textColor: style.color,
+    text: style.color,
+    border: style.borderTopColor,
     fontFamily: style.fontFamily,
-  };
+  });
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("aria-hidden", "true");
@@ -35,7 +119,7 @@ export async function mermaidImage(source: string, palette: HTMLElement, signal:
       frame.onload = () => frame.contentWindow?.postMessage({ source, colors }, "*", [port2]);
       document.body.append(frame);
     });
-    return URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+    return URL.createObjectURL(new Blob([normalizeDiagramSvg(svg)], { type: "image/svg+xml" }));
   } finally {
     frame.remove();
     port1.close();

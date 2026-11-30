@@ -154,13 +154,14 @@ const id = useId();
   margin-inline: auto;
   overflow: visible;
 }
-/* The larger view fills the dialog. */
+/* The larger view fills the dialog for an inline drawing. A Mermaid image keeps the size set
+   on the image: stretching it makes a narrow chart's text enormous. */
 .s-root .s-diagram__stage--expanded {
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
   background-color: var(--s-bg);
 }
-.s-root .s-diagram__stage--expanded > :is(svg, img) {
+.s-root .s-diagram__stage--expanded > svg {
   width: 100%;
   min-width: max(36rem, var(--_min, 0px));
 }

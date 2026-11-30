@@ -65,9 +65,13 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
   background-color: var(--s-surface);
   border-color: var(--s-copper);
 }
+/* Natural size, centered. Only a diagram wider or taller than the block scales down. */
 .s-mermaid__image {
   display: block;
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   height: auto;
+  max-height: 40rem;
+  margin-inline: auto;
 }
 </style>
