@@ -205,7 +205,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of text, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -219,6 +219,24 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         : await data.checkTrack(trackId!, proposedEdges);
       if (!report) return;
       return { ok: report.ok, issues: report.issues };
+    },
+  );
+  register(
+    "get_translation_status",
+    "Read translation coverage for one Track by track (slug or UUID) or trackId (UUID). Pass language to limit each status to that Available Language; any other language is rejected. Returns primaryLanguage, availableLanguages and visibleLanguages. A language is visible when it is the Primary Language, or it is an Available Language whose Track title and description and every member Topic title are translated or originally in that language. Also returns the Track text, each member Topic and each Lesson with a status per Available Language: original, up_to_date, stale or missing. Each Lesson status includes untranslatedBlockIds, the Block ids with no translated text. The original language lists none. Call it to see which languages are visible and which text is missing or stale. Read-only.",
+    z
+      .strictObject({
+        trackId: id.optional(),
+        track: trackRef.optional(),
+        language: TrackLanguage.optional(),
+      })
+      .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
+    async ({ trackId, track, language }) => {
+      const report = track
+        ? await resolveTrack(track, (key) => data.getTranslationStatus(key, language))
+        : await data.getTranslationStatus(trackId!, language);
+      if (!report) return;
+      return report;
     },
   );
   function lessonLink<T extends { id: string }>(row: T) {

@@ -9,6 +9,7 @@ import {
   MIN_TRACK_DESCRIPTION_LENGTH,
   TOPIC_LESSON_COUNT,
 } from "./lesson-limits.ts";
+import { translationStatus } from "./translation.ts";
 import {
   checkTrackGraph,
   type TrackGraphEdge,
@@ -30,7 +31,9 @@ export type TrackCheckIssueCode =
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_too_many_code_blocks"
-  | "short_track_description";
+  | "short_track_description"
+  | "translation_missing"
+  | "translation_stale";
 
 export interface TrackCheckIssue {
   code: TrackCheckIssueCode;
@@ -39,6 +42,8 @@ export interface TrackCheckIssue {
   slugs: string[];
   topicId?: string;
   lessonId?: string;
+  /** Available Language this Translation warning is about. */
+  language?: string;
   message: string;
 }
 
@@ -48,16 +53,35 @@ export interface TrackCheckReport {
   issues: TrackCheckIssue[];
 }
 
+export interface TrackCheckTranslationRef {
+  language: string;
+  sourceRevision: number;
+}
+
 export interface TrackCheckLesson {
   id: string;
   title: string;
   blocks: unknown;
+  language?: string;
+  revision?: number;
+  translations?: readonly TrackCheckTranslationRef[];
 }
 
 export interface TrackCheckTopic {
   slug: string;
   topicId: string;
+  language?: string;
+  revision?: number;
+  translations?: readonly TrackCheckTranslationRef[];
   lessons: readonly TrackCheckLesson[];
+}
+
+export interface TrackCheckTranslations {
+  /** Primary Language, which is the original language of the Track text. */
+  primaryLanguage: string;
+  availableLanguages: readonly string[];
+  revision: number;
+  translations: readonly TrackCheckTranslationRef[];
 }
 
 const CODE_ORDER: TrackCheckIssueCode[] = [
@@ -79,12 +103,15 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "lesson_text_too_long",
   "lesson_too_many_code_blocks",
   "short_track_description",
+  "translation_missing",
+  "translation_stale",
 ];
 
 interface Draft extends TrackCheckIssue {
   topicIndex: number;
   lessonIndex: number;
   questionIndex: number;
+  languageIndex: number;
 }
 
 function asRecord(value: unknown): Record<string, unknown> | undefined {
@@ -145,8 +172,98 @@ function hasQuiz(blocks: unknown[] | undefined) {
   return !!blocks?.some((block) => asRecord(block)?.type === "quiz");
 }
 
-function draft(issue: TrackCheckIssue, topicIndex = 0, lessonIndex = 0, questionIndex = 0): Draft {
-  return { ...issue, topicIndex, lessonIndex, questionIndex };
+function draft(
+  issue: TrackCheckIssue,
+  topicIndex = 0,
+  lessonIndex = 0,
+  questionIndex = 0,
+  languageIndex = 0,
+): Draft {
+  return { ...issue, topicIndex, lessonIndex, questionIndex, languageIndex };
+}
+
+function availableLanguageList(languages: readonly string[]) {
+  const unique: string[] = [];
+  for (const language of languages) if (!unique.includes(language)) unique.push(language);
+  return unique;
+}
+
+function translationIssues(input: {
+  translations?: TrackCheckTranslations;
+  topicsContent?: readonly TrackCheckTopic[];
+}): Draft[] {
+  const coverage = input.translations;
+  if (!coverage) return [];
+  const languages = availableLanguageList(coverage.availableLanguages);
+  const issues: Draft[] = [];
+  const scan = (
+    entity: {
+      language?: string;
+      revision?: number;
+      translations?: readonly TrackCheckTranslationRef[];
+    },
+    label: string,
+    place: { slugs: string[]; topicId?: string; lessonId?: string },
+    topicIndex: number,
+    lessonIndex: number,
+  ) => {
+    if (entity.language === undefined || entity.revision == null) return;
+    const originalLanguage = entity.language;
+    const revision = entity.revision;
+    for (const [languageIndex, language] of languages.entries()) {
+      const row = entity.translations?.find((item) => item.language === language);
+      const status = translationStatus(originalLanguage, language, row?.sourceRevision, revision);
+      if (status !== "missing" && status !== "stale") continue;
+      issues.push(
+        draft(
+          {
+            code: status === "missing" ? "translation_missing" : "translation_stale",
+            severity: "warning",
+            language,
+            ...place,
+            message:
+              status === "missing"
+                ? `${label} has no Translation in ${language}.`
+                : `${label} Translation in ${language} is stale.`,
+          },
+          topicIndex,
+          lessonIndex,
+          0,
+          languageIndex,
+        ),
+      );
+    }
+  };
+  scan(
+    {
+      language: coverage.primaryLanguage,
+      revision: coverage.revision,
+      translations: coverage.translations,
+    },
+    "Track text",
+    { slugs: [] },
+    0,
+    0,
+  );
+  for (const [topicIndex, topic] of (input.topicsContent ?? []).entries()) {
+    scan(
+      topic,
+      `Topic ${topic.slug}`,
+      { slugs: [topic.slug], topicId: topic.topicId },
+      topicIndex + 1,
+      0,
+    );
+    for (const [lessonIndex, lesson] of topic.lessons.entries()) {
+      scan(
+        lesson,
+        `${lessonLabel(lesson)} in ${topic.slug}`,
+        { slugs: [topic.slug], topicId: topic.topicId, lessonId: lesson.id },
+        topicIndex + 1,
+        lessonIndex + 1,
+      );
+    }
+  }
+  return issues;
 }
 
 function quizIssues(
@@ -432,9 +549,16 @@ function contentIssues(input: {
 }
 
 function present(issue: Draft): TrackCheckIssue {
-  const { topicIndex: _topic, lessonIndex: _lesson, questionIndex: _question, ...rest } = issue;
+  const {
+    topicIndex: _topic,
+    lessonIndex: _lesson,
+    questionIndex: _question,
+    languageIndex: _language,
+    ...rest
+  } = issue;
   if (!rest.topicId) delete rest.topicId;
   if (!rest.lessonId) delete rest.lessonId;
+  if (!rest.language) delete rest.language;
   return rest;
 }
 
@@ -449,9 +573,15 @@ export function checkTrack(input: {
   description?: string | null;
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
+  /** Omit to skip Translation warnings. */
+  translations?: TrackCheckTranslations;
 }): TrackCheckReport {
   const graph = checkTrackGraph(input);
-  const issues = [...graph.issues.map((issue) => draft(issue)), ...contentIssues(input)];
+  const issues = [
+    ...graph.issues.map((issue) => draft(issue)),
+    ...contentIssues(input),
+    ...translationIssues(input),
+  ];
   const severityRank = { error: 0, warning: 1 };
   issues.sort((left, right) => {
     const bySeverity = severityRank[left.severity] - severityRank[right.severity];
@@ -464,6 +594,8 @@ export function checkTrack(input: {
     if (byLesson) return byLesson;
     const byQuestion = left.questionIndex - right.questionIndex;
     if (byQuestion) return byQuestion;
+    const byLanguage = left.languageIndex - right.languageIndex;
+    if (byLanguage) return byLanguage;
     const bySlugs = left.slugs.join("\0").localeCompare(right.slugs.join("\0"));
     if (bySlugs) return bySlugs;
     return left.message.localeCompare(right.message);

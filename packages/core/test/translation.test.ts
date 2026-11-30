@@ -5,9 +5,12 @@ import {
   assertTranslationLanguage,
   contentLanguageFromTitle,
   resolveAvailableLanguages,
+  translationReport,
   translationStatus,
+  untranslatedBlockIds,
   validateBlockTranslation,
   validateLessonTranslation,
+  visibleLanguages,
   type LessonBlocks,
 } from "@startodel/core";
 
@@ -185,4 +188,139 @@ test("prose comparisons and diagram labels translate, while code and the diagram
   expect(() =>
     validateBlockTranslation(link, { ...link, url: "https://example.com/other" }),
   ).toThrow(/cannot change url/);
+});
+
+test("a language is visible once the Track text and every Topic title are translated", () => {
+  const topics = [
+    { language: "ru", translations: [] },
+    { language: "en", translations: [] },
+  ];
+  expect(
+    visibleLanguages({
+      primaryLanguage: "ru",
+      availableLanguages: ["ru", "en", "ru"],
+      trackTranslations: [],
+      topics,
+    }),
+  ).toEqual(["ru"]);
+  expect(
+    visibleLanguages({
+      primaryLanguage: "ru",
+      availableLanguages: ["ru", "en"],
+      trackTranslations: [{ language: "en", title: "Loops", description: null }],
+      topics: [
+        { language: "ru", translations: [{ language: "en", title: "Loops" }] },
+        { language: "en", translations: [] },
+      ],
+    }),
+  ).toEqual(["ru"]);
+  expect(
+    visibleLanguages({
+      primaryLanguage: "ru",
+      availableLanguages: ["ru", "en"],
+      trackTranslations: [{ language: "en", title: "Loops", description: "How a loop stops." }],
+      topics: [
+        { language: "ru", translations: [{ language: "en", title: null }] },
+        { language: "en", translations: [] },
+      ],
+    }),
+  ).toEqual(["ru"]);
+  expect(
+    visibleLanguages({
+      primaryLanguage: "ru",
+      availableLanguages: ["en", "ru"],
+      trackTranslations: [{ language: "en", title: "Loops", description: "How a loop stops." }],
+      topics: [
+        { language: "ru", translations: [{ language: "en", title: "Loops" }] },
+        { language: "en", translations: [] },
+      ],
+    }),
+  ).toEqual(["en", "ru"]);
+});
+
+test("a missing Translation lists every Block, and a partial one lists the rest", () => {
+  expect(untranslatedBlockIds(blocks, undefined, "original")).toEqual([]);
+  expect(untranslatedBlockIds(blocks, undefined, "missing")).toEqual(["sample", "check"]);
+  expect(
+    untranslatedBlockIds(
+      blocks,
+      { sample: { type: "code", explanation: "Keeps running." }, gone: { type: "code" } },
+      "up_to_date",
+    ),
+  ).toEqual(["check"]);
+  expect(
+    untranslatedBlockIds(blocks, { sample: { type: "theory", markdown: "Wrong type." } }, "stale"),
+  ).toEqual(["sample", "check"]);
+  expect(untranslatedBlockIds([{ type: "theory" }, ...blocks], undefined, "missing")).toEqual([
+    "sample",
+    "check",
+  ]);
+});
+
+test("translation status follows Available Languages and can be limited to one", () => {
+  const topic = {
+    id: "topic-1",
+    slug: "loops",
+    language: "ru",
+    revision: 2,
+    translations: [{ language: "en", sourceRevision: 1, title: "Loops" }],
+    lessons: [
+      {
+        id: "lesson-1",
+        language: "ru",
+        revision: 1,
+        blocks,
+        translations: [] as { language: string; sourceRevision: number; blocks: never }[],
+      },
+    ],
+  };
+  const input = {
+    primaryLanguage: "ru",
+    availableLanguages: ["ru", "en"],
+    revision: 1,
+    trackTranslations: [
+      { language: "en", sourceRevision: 1, title: "Loops", description: "How a loop stops." },
+    ],
+    topics: [topic],
+  };
+  expect(translationReport(input)).toMatchObject({
+    visibleLanguages: ["ru", "en"],
+    availableLanguages: ["ru", "en"],
+    track: {
+      languages: [
+        { language: "ru", status: "original" },
+        { language: "en", status: "up_to_date" },
+      ],
+    },
+    topics: [
+      {
+        id: "topic-1",
+        languages: [
+          { language: "ru", status: "original" },
+          { language: "en", status: "stale" },
+        ],
+      },
+    ],
+    lessons: [
+      {
+        id: "lesson-1",
+        topicId: "topic-1",
+        languages: [
+          { language: "ru", status: "original", untranslatedBlockIds: [] },
+          { language: "en", status: "missing", untranslatedBlockIds: ["sample", "check"] },
+        ],
+      },
+    ],
+  });
+  expect(translationReport(input)).not.toHaveProperty("language");
+  expect(translationReport({ ...input, requestedLanguage: "en" }).topics[0]?.languages).toEqual([
+    { language: "en", status: "stale" },
+  ]);
+  expect(translationReport({ ...input, requestedLanguage: "en" }).visibleLanguages).toEqual([
+    "ru",
+    "en",
+  ]);
+  expect(() => translationReport({ ...input, requestedLanguage: "de" })).toThrow(
+    /Available Language/,
+  );
 });

@@ -412,6 +412,137 @@ test("content errors keep graph errors and do not block on warnings", () => {
   );
 });
 
+test("missing and stale Translations warn without blocking, including a reused Topic", () => {
+  const translations = {
+    primaryLanguage: "ru",
+    availableLanguages: ["ru", "en"],
+    revision: 2,
+    translations: [{ language: "en", sourceRevision: 2 }],
+  };
+  const result = checkTrack({
+    topics: ["loops", "queues"],
+    edges: [],
+    description: "Trace how a loop stops and how a queue delivers the next job.",
+    translations,
+    topicsContent: [
+      {
+        slug: "loops",
+        topicId: "topic-loops",
+        language: "ru",
+        revision: 1,
+        translations: [{ language: "en", sourceRevision: 1 }],
+        lessons: [
+          {
+            ...lesson([theory(), quiz([question(0), question(1)])]),
+            language: "ru",
+            revision: 3,
+            translations: [{ language: "en", sourceRevision: 2 }],
+          },
+          {
+            ...lesson(
+              [theory("next"), quiz([question(1), question(0)], "next")],
+              "lesson-2",
+              "Next",
+            ),
+            language: "ru",
+            revision: 1,
+            translations: [],
+          },
+        ],
+      },
+      {
+        slug: "queues",
+        topicId: "topic-queues",
+        language: "en",
+        revision: 1,
+        translations: [],
+        lessons: [
+          {
+            ...lesson([theory("job")], "lesson-3", "Delivery"),
+            language: "en",
+            revision: 1,
+            translations: [],
+          },
+        ],
+      },
+    ],
+  });
+  expect(result.ok).toBe(true);
+  expect(result.issues.filter((issue) => issue.code.startsWith("translation_"))).toEqual([
+    {
+      code: "translation_missing",
+      severity: "warning",
+      slugs: ["loops"],
+      topicId: "topic-loops",
+      lessonId: "lesson-2",
+      language: "en",
+      message: 'Lesson "Next" (lesson-2) in loops has no Translation in en.',
+    },
+    {
+      code: "translation_missing",
+      severity: "warning",
+      slugs: ["queues"],
+      topicId: "topic-queues",
+      language: "ru",
+      message: "Topic queues has no Translation in ru.",
+    },
+    {
+      code: "translation_missing",
+      severity: "warning",
+      slugs: ["queues"],
+      topicId: "topic-queues",
+      lessonId: "lesson-3",
+      language: "ru",
+      message: 'Lesson "Delivery" (lesson-3) in queues has no Translation in ru.',
+    },
+    {
+      code: "translation_stale",
+      severity: "warning",
+      slugs: ["loops"],
+      topicId: "topic-loops",
+      lessonId: lessonId,
+      language: "en",
+      message: 'Lesson "When a timer runs" (lesson-1) in loops Translation in en is stale.',
+    },
+  ]);
+  expect(result.issues.some((issue) => issue.language === "ru" && issue.slugs[0] === "loops")).toBe(
+    false,
+  );
+  const blocked = checkTrack({
+    topics: ["loops"],
+    edges: [],
+    topicsContent: [{ slug: "loops", topicId: "topic-loops", lessons: [] }],
+    translations,
+  });
+  expect(blocked.ok).toBe(false);
+  expect(trackPublishBlockedMessage(blocked.issues)).toBe(
+    "This Track cannot be published until these errors are fixed:\n- Topic loops has no Lessons.",
+  );
+  expect(trackPublishBlockedMessage(blocked.issues)).not.toMatch(/Translation/);
+  expect(
+    checkTrack({
+      topics: ["loops"],
+      edges: [],
+      description: "Trace how a loop stops and how a queue delivers the next job.",
+      translations: {
+        primaryLanguage: "ru",
+        availableLanguages: ["ru"],
+        revision: 1,
+        translations: [],
+      },
+      topicsContent: [
+        {
+          slug: "loops",
+          topicId: "topic-loops",
+          language: "ru",
+          revision: 1,
+          lessons: inRangeLessons().map((item) => ({ ...item, language: "ru", revision: 1 })),
+        },
+      ],
+    }).issues,
+  ).toEqual([]);
+});
+
 test("saved Lesson size warnings name the same thresholds and stay silent at the maximum", () => {
   const code = { type: "code", id: "sample", language: "js", code: "const n = 1" };
   expect(lessonSizeWarnings([code, theory()])).toEqual([]);
