@@ -6,6 +6,7 @@ import {
   lessonSizeWarnings,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
   TOPIC_LESSON_COUNT,
@@ -359,7 +360,28 @@ test("a Lesson at each size maximum does not warn about size", () => {
   const codes = report([lesson(blocks)]).issues.map((issue) => issue.code);
   expect(codes).not.toContain("lesson_too_many_blocks");
   expect(codes).not.toContain("lesson_text_too_long");
+  expect(codes).not.toContain("lesson_code_too_long");
   expect(codes).not.toContain("lesson_too_many_code_blocks");
+});
+
+test("Code Block source warns apart from learner-facing text", () => {
+  const blocks = [
+    theory("note", "Short."),
+    {
+      type: "code",
+      id: "sample",
+      language: "js",
+      code: `// comment\n${"x".repeat(MAX_LESSON_CODE_LENGTH)}`,
+      explanation: "The comment is part of the example.",
+    },
+  ];
+  const result = report([lesson(blocks)]);
+  expect(result.ok).toBe(true);
+  expect(result.issues.map((issue) => issue.code)).toContain("lesson_code_too_long");
+  expect(result.issues.map((issue) => issue.code)).not.toContain("lesson_text_too_long");
+  expect(result.issues.find((issue) => issue.code === "lesson_code_too_long")?.message).toContain(
+    "characters of code",
+  );
 });
 
 test("empty and very short Track descriptions warn, and a long enough one does not", () => {

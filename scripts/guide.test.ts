@@ -113,6 +113,10 @@ test("several Block edits prefer edit_lesson_blocks and stay atomic", () => {
   expect(lesson).toMatch(/zero-based index/);
   expect(lesson).toMatch(/`Op 1`/);
   expect(lesson).toMatch(/same warnings as `update_lesson`/);
+  expect(lesson).toMatch(/`patch`/);
+  expect(lesson).toMatch(/questions\[1\]\.options\[2\]/);
+  expect(lesson).toMatch(/textChars/);
+  expect(lesson).toMatch(/codeChars/);
 });
 
 test("splitting a Lesson uses afterLessonId or move_lesson and keeps ids", () => {
@@ -207,14 +211,16 @@ test("a Lesson teaches one concept inside the recommended size", () => {
     expect(body).toMatch(/5–10 minutes/);
     expect(body).toMatch(/2–4 Quiz questions/);
     expect(body).toMatch(/2–4 Lessons/);
-    expect(body).toMatch(/12 Blocks, 6000 characters of text and 3 Code Blocks/);
+    expect(body).toMatch(
+      /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,
+    );
     expect(body).toMatch(/one idea per `theory` Block/i);
     expect(body).toMatch(/avoid one-line (?:`theory` )?stubs/i);
   }
   expect(workflow("lessons-and-blocks")).toMatch(/schema still accepts up to 200 Blocks/i);
   expect(workflow("lessons-and-blocks")).toMatch(/size warning does not block the save/i);
   expect(workflow("build-track-technology")).toMatch(
-    /12 Blocks, 6000 characters of text, or 3 Code Blocks/,
+    /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code, or 3 Code Blocks/,
   );
 });
 

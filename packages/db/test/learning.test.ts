@@ -2,7 +2,10 @@ import { randomInt, randomUUID } from "node:crypto";
 import {
   LEGAL_TERMS_VERSION,
   MAX_LESSON_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  lessonCharChange,
+  lessonCharCounts,
   type LessonBlocks,
   type ProfileQuestionnaire,
 } from "@startodel/core";
@@ -735,10 +738,31 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(preview.revision).toBe(before.revision);
     expect(preview.updatedAt).toEqual(before.updatedAt);
     expect(preview.blocks.map((block) => block.id)).toEqual(["c1", "try"]);
+    const nextSolution = "let score = 20";
+    const inserted = { type: "code" as const, id: "c1", language: "js", code: "const a = 1" };
     expect(preview.results).toEqual([
-      { index: 0, op: "update", blockId: "try" },
-      { index: 1, op: "insert", blockId: "c1" },
+      {
+        index: 0,
+        op: "update",
+        blockId: "try",
+        ...lessonCharChange(
+          lessonCharCounts([exercise]),
+          lessonCharCounts([{ ...exercise, solution: nextSolution }]),
+        ),
+      },
+      {
+        index: 1,
+        op: "insert",
+        blockId: "c1",
+        ...lessonCharChange(undefined, lessonCharCounts([inserted])),
+      },
     ]);
+    expect(preview.textCharsBefore).toBe(lessonCharCounts([exercise]).textChars);
+    expect(preview.codeCharsBefore).toBe(0);
+    expect(lessonCharCounts(preview.blocks)).toEqual({
+      textChars: lessonCharCounts([{ ...exercise, solution: nextSolution }]).textChars,
+      codeChars: inserted.code.length,
+    });
     expect(await alice.getLesson(lesson.id)).toEqual(before);
     await alice.updateLessonBlock(
       lesson.id,
@@ -805,6 +829,121 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       revision: before.revision,
       blocks: before.blocks,
     });
+    const commented = `// keep\n${"x".repeat(MAX_LESSON_CODE_LENGTH)}`;
+    await expect(
+      alice.insertLessonBlock(
+        lesson.id,
+        { type: "code", language: "js", code: commented },
+        undefined,
+        undefined,
+        { failOnWarning: true },
+      ),
+    ).rejects.toThrow(/characters of code/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({
+      revision: before.revision,
+      blocks: before.blocks,
+    });
+  });
+
+  test("patch changes one path and a dry run reports that Block's char delta", async () => {
+    const topic = await alice.upsertTopic({ slug: "patch", title: "Patch", language: "en" });
+    const quiz = {
+      type: "quiz" as const,
+      id: "q",
+      questions: [
+        { prompt: "Now?", options: ["Yes", "No"], correctIndex: 0 },
+        { prompt: "Later?", options: ["Queue", "Stack", "Heap"], correctIndex: 0 },
+      ],
+    };
+    const code = {
+      type: "code" as const,
+      id: "sample",
+      language: "js",
+      code: "const n = 1",
+      explanation: "One binding.",
+    };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "One field",
+      blocks: [code, quiz],
+    }))!;
+    const before = (await alice.getLesson(lesson.id))!;
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        { op: "patch", blockId: "q", set: { "questions[1].options[9]": "Later" } },
+      ]),
+    ).rejects.toThrow(/Op 0: Patch path "questions\[1\]\.options\[9\]" does not exist/);
+    expect(await alice.getLesson(lesson.id)).toEqual(before);
+    expect(
+      await bob.editLessonBlocks(lesson.id, [
+        { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+      ]),
+    ).toBeUndefined();
+    const preview = (await alice.editLessonBlocks(
+      lesson.id,
+      [
+        { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+        { op: "patch", blockId: "sample", set: { code: "// note\nconst n = 1" } },
+        { op: "move", blockId: "q" },
+      ],
+      undefined,
+      { dryRun: true },
+    ))!;
+    expect(preview.revision).toBe(before.revision);
+    expect(preview.results?.[0]).toMatchObject({
+      index: 0,
+      op: "patch",
+      blockId: "q",
+      textCharsDelta: "Later".length - "Heap".length,
+      codeCharsDelta: 0,
+    });
+    expect(preview.results?.[1]).toMatchObject({
+      index: 1,
+      op: "patch",
+      blockId: "sample",
+      textCharsDelta: 0,
+      codeCharsDelta: "// note\n".length,
+    });
+    expect(preview.results?.[2]).toMatchObject({
+      index: 2,
+      op: "move",
+      blockId: "q",
+      textCharsDelta: 0,
+      codeCharsDelta: 0,
+    });
+    expect(lessonCharCounts(preview.blocks).codeChars).toBe("// note\nconst n = 1".length);
+    expect(await alice.getLesson(lesson.id)).toEqual(before);
+    const edited = (await alice.editLessonBlocks(lesson.id, [
+      { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+    ]))!;
+    expect(edited.results).toEqual([{ index: 0, op: "patch", blockId: "q" }]);
+    expect(edited.blocks[1]).toMatchObject({
+      questions: [
+        quiz.questions[0],
+        { ...quiz.questions[1], options: ["Queue", "Stack", "Later"] },
+      ],
+    });
+    expect(edited.blocks[0]).toEqual(code);
+    const translated = (await alice.editLessonBlocks(
+      lesson.id,
+      [{ op: "patch", blockId: "q", set: { "questions[1].prompt": "Позже?" } }],
+      "ru",
+    ))!;
+    expect(translated.blocks[1]).toMatchObject({
+      questions: [
+        quiz.questions[0],
+        { prompt: "Позже?", options: ["Queue", "Stack", "Later"], correctIndex: 0 },
+      ],
+    });
+    expect(translated.blocks[0]).toEqual(code);
+    await expect(
+      alice.editLessonBlocks(
+        lesson.id,
+        [{ op: "patch", blockId: "sample", set: { code: "const n = 2" } }],
+        "ru",
+      ),
+    ).rejects.toThrow(/cannot change code/);
+    expect((await alice.getLesson(lesson.id))?.blocks[0]).toEqual(code);
   });
 
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {

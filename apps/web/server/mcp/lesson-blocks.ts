@@ -1,8 +1,10 @@
 import {
   BlockInput,
+  BlockPatchSet,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   TrackLanguage,
 } from "@startodel/core";
@@ -31,7 +33,8 @@ type PublishLesson = (
   },
 ) => Promise<Record<string, unknown> | undefined>;
 
-const preview = `Pass dryRun true to apply the edit and roll it back. The preview reports charCount, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. Pass failOnWarning true to reject a real write that would exceed ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters or ${MAX_LESSON_CODE_BLOCKS} Code Blocks.`;
+const limits = `${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code or ${MAX_LESSON_CODE_BLOCKS} Code Blocks`;
+const preview = `Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts Code Block source, including comments. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
 
 export function registerLessonBlocks(
   register: Register,
@@ -109,10 +112,11 @@ export function registerLessonBlocks(
     }),
     z.strictObject({ op: z.literal("delete"), blockId }),
     z.strictObject({ op: z.literal("move"), blockId, afterBlockId: blockId.optional() }),
+    z.strictObject({ op: z.literal("patch"), blockId, set: BlockPatchSet }),
   ]);
   register(
     "edit_lesson_blocks",
-    `Apply up to ${MAX_LESSON_BLOCK_OPS} Block edits to one Lesson in order, in one transaction. Identify the Lesson by lessonId or id. Each op is update, insert, delete or move and uses the same fields as update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block. update passes blockId and block. Block ids are immutable on update: omit id on the block, or send the same blockId. A payload id that differs from blockId is rejected. insert passes block and an optional afterBlockId. delete passes blockId. move passes blockId and an optional afterBlockId. Omit afterBlockId to insert or move at the start. Every op is checked before anything is written. If one fails, the Lesson is unchanged and the error names the zero-based index, for example Op 1, and an id mismatch names both ids. language writes Translations of learner-facing text for update ops. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Key each translated Block by its original Block id. The app never translates. insert, delete and move reject a language other than the Lesson's original language. Change structure only on the original. Returns a summary with ordered blockIds, per-op results, its url, and the same Markdown or size warnings as update_lesson. It does not include Block content. Pass includeBlocks true for the full Blocks. Each result has the zero-based index, op and blockId. An insert reports the id that was assigned. ${preview} Prefer this when several Blocks change. Prefer the single-Block Tools for one Block.`,
+    `Apply up to ${MAX_LESSON_BLOCK_OPS} Block edits to one Lesson in order, in one transaction. Identify the Lesson by lessonId or id. Each op is update, insert, delete, move or patch. update, insert, delete and move use the same fields as update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block. update passes blockId and block. Block ids are immutable on update: omit id on the block, or send the same blockId. A payload id that differs from blockId is rejected. insert passes block and an optional afterBlockId. delete passes blockId. move passes blockId and an optional afterBlockId. Omit afterBlockId to insert or move at the start. patch passes blockId and set. set maps each path to a JSON value. Paths run in key order on a copy of the current Block, then the Block is validated with the same schema and limits as update. A path is a dotted name with bracket indexes, such as markdown or questions[1].options[2]. id and type cannot change. An array index must already exist. Use update to add or remove questions or options. The result reports that blockId. Every op is checked before anything is written. If one fails, the Lesson is unchanged and the error names the zero-based index, for example Op 1, and an id mismatch names both ids. language writes Translations of learner-facing text for update and patch ops. A patch changes the presented text, including a Translation already stored. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Key each translated Block by its original Block id. The app never translates. insert, delete and move reject a language other than the Lesson's original language. Change structure only on the original. Returns a summary with ordered blockIds, per-op results, charCount, textChars, codeChars, its url, and the same Markdown or size warnings as update_lesson. It does not include Block content. Pass includeBlocks true for the full Blocks. Each result has the zero-based index, op and blockId. An insert reports the id that was assigned. A patch reports the same blockId. A dry run adds, on each result, that Block's textChars and codeChars before, after and delta, plus the Lesson textChars and codeChars before and after. A move or an unchanged Block has a delta of 0. An insert counts from 0. A delete counts down to 0. ${preview} Prefer this when several Blocks change, or when one field of a Block changes. Prefer the single-Block Tools to replace, insert, delete or move one whole Block.`,
     lessonLookup.safeExtend({
       ops: z.array(lessonBlockOp).min(1).max(MAX_LESSON_BLOCK_OPS),
       language,

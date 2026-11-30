@@ -1,19 +1,25 @@
 import { rankedTrackTopics } from "./track-order.ts";
 import {
+  applyBlockPatch,
+  applyLessonTranslation,
   assertOriginalLanguage,
   assertTranslationLanguage,
+  blockCharChange,
   immutableBlockIdError,
   Block,
   BlockInput,
   LessonBlocks,
   AnswerSource,
   MAX_LESSON_BLOCK_OPS,
+  lessonCharCounts,
   lessonMastery,
   lessonSizeWarnings,
   prepareLessonBlocks,
   TrackLanguage,
   validateBlockTranslation,
   validateLessonTranslation,
+  type BlockPatchSet,
+  type LessonCharChange,
   type LessonTranslationBlocks,
 } from "@startodel/core";
 import { presentLessons, saveLessonTranslation } from "./translations.ts";
@@ -271,11 +277,33 @@ type LessonBlockEdit =
   | { op: "update"; blockId: string; block: unknown }
   | { op: "insert"; block: unknown; afterBlockId?: string }
   | { op: "delete"; blockId: string }
-  | { op: "move"; blockId: string; afterBlockId?: string };
+  | { op: "move"; blockId: string; afterBlockId?: string }
+  | { op: "patch"; blockId: string; set: BlockPatchSet };
 
 type LessonWriteOptions = { dryRun?: boolean; failOnWarning?: boolean };
 
-type LessonEditResult = { index: number; op: LessonBlockEdit["op"]; blockId: string };
+type LessonEditResult = {
+  index: number;
+  op: LessonBlockEdit["op"];
+  blockId: string;
+} & Partial<LessonCharChange>;
+
+function editResult(
+  index: number,
+  op: LessonBlockEdit["op"],
+  blockId: string,
+  before: unknown,
+  after: unknown,
+  dryRun: boolean | undefined,
+): LessonEditResult {
+  return { index, op, blockId, ...(dryRun ? blockCharChange(before, after) : {}) };
+}
+
+function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
+  if (!dryRun) return {};
+  const counts = lessonCharCounts(blocks);
+  return { textCharsBefore: counts.textChars, codeCharsBefore: counts.codeChars };
+}
 
 // The preview is built inside the write transaction, then the transaction rolls back.
 class LessonPreview extends Error {
@@ -369,6 +397,23 @@ function applyLessonBlockEdit(
       const after = next.findIndex((entry) => entry.id === edit.afterBlockId);
       if (after < 0) return undefined;
       next.splice(after + 1, 0, item);
+      return next;
+    }
+    case "patch": {
+      const index = blocks.findIndex((item) => item.id === edit.blockId);
+      if (index < 0) return undefined;
+      const current = blocks[index];
+      const patched = applyBlockPatch(current, edit.set);
+      const input = Block.parse(patched);
+      if (input.id !== edit.blockId)
+        throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
+      if (!current || input.type !== current.type) {
+        throw new RangeError(
+          `Block ${edit.blockId} is a ${current?.type} Block, not ${input.type}`,
+        );
+      }
+      const next = blocks.slice();
+      next[index] = input;
       return next;
     }
   }
@@ -650,9 +695,11 @@ export function lessonsForUser(db: Connection, userId: string) {
             )
             .for("update");
           let stored: LessonTranslationBlocks = { ...existing?.blocks };
+          let presentedBlocks = applyLessonTranslation(row.blocks, stored);
+          const counts = previewCounts(presentedBlocks, options?.dryRun);
           const results: LessonEditResult[] = [];
           for (const [index, op] of ops.entries()) {
-            if (op.op !== "update") {
+            if (op.op !== "update" && op.op !== "patch") {
               throw new RangeError(
                 `Op ${index}: Lesson structure can only change in the original language ${row.language}`,
               );
@@ -662,8 +709,12 @@ export function lessonsForUser(db: Connection, userId: string) {
               if (!original) {
                 throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
               }
-              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, op.block) };
-              results.push({ index, op: "update", blockId: op.blockId });
+              const before = presentedBlocks.find((item) => item.id === op.blockId);
+              const input = op.op === "patch" ? applyBlockPatch(before, op.set) : op.block;
+              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, input) };
+              presentedBlocks = applyLessonTranslation(row.blocks, stored);
+              const after = presentedBlocks.find((item) => item.id === op.blockId);
+              results.push(editResult(index, op.op, op.blockId, before, after, options?.dryRun));
             } catch (error) {
               const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
               throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
@@ -674,8 +725,9 @@ export function lessonsForUser(db: Connection, userId: string) {
           });
           const presented = (await presentLessons(tx, userId, [row], language))[0];
           if (!presented) return undefined;
-          return settleLesson({ ...presented, results }, options);
+          return settleLesson({ ...presented, results, ...counts }, options);
         }
+        const counts = previewCounts(row.blocks, options?.dryRun);
         let blocks = row.blocks;
         const results: LessonEditResult[] = [];
         for (const [index, op] of ops.entries()) {
@@ -683,14 +735,19 @@ export function lessonsForUser(db: Connection, userId: string) {
           try {
             next = applyLessonBlockEdit(blocks, op);
             if (!next) throw new RangeError("Not found");
-            results.push({ index, op: op.op, blockId: editedBlockId(op, blocks, next) });
+            const blockId = editedBlockId(op, blocks, next);
+            const before =
+              op.op === "insert" ? undefined : blocks.find((item) => item.id === blockId);
+            const after = op.op === "delete" ? undefined : next.find((item) => item.id === blockId);
+            results.push(editResult(index, op.op, blockId, before, after, options?.dryRun));
           } catch (error) {
             const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
             throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
           }
           blocks = next;
         }
-        if (blocks === row.blocks) return settleLesson({ ...row, results }, options, row);
+        if (blocks === row.blocks)
+          return settleLesson({ ...row, results, ...counts }, options, row);
         const [stored] = await tx
           .update(lessons)
           .set({
@@ -701,7 +758,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id))
           .returning();
         if (!stored) return undefined;
-        return settleLesson({ ...stored, results }, options, row);
+        return settleLesson({ ...stored, results, ...counts }, options, row);
       });
     },
     async moveLesson(
