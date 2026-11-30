@@ -698,6 +698,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "get_topic",
         "get_track",
         "get_track_graph",
+        "get_translation_status",
         "insert_lesson_block",
         "judge_grill_answer",
         "list_due_reviews",

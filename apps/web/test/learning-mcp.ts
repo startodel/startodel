@@ -985,6 +985,9 @@ export function learningMcpTests(
       expect(description).toMatch(/cannot judge meaning, only structure/);
       expect(description).toMatch(/topic_lesson_count/);
       expect(description).toMatch(/does not also warn about the Lesson count/);
+      expect(description).toMatch(/translation_missing/);
+      expect(description).toMatch(/translation_stale/);
+      expect(description).toMatch(/do not block publishing/);
       const track = await call("create_track", { title: "Event loop", slug: "event-loop-track" });
       const ids = await call("upsert_topics", {
         topics: [
@@ -1866,6 +1869,9 @@ export function learningMcpTests(
           ["check_track", { trackId }],
           ["check_track", { track: trackId }],
           ["check_track", { track: foreign ? track.slug : "absent" }],
+          ["get_translation_status", { trackId }],
+          ["get_translation_status", { track: trackId }],
+          ["get_translation_status", { track: foreign ? track.slug : "absent" }],
           ["create_lesson", { topic, title: "X", blocks: [] }],
           ["list_lessons", { topic }],
           ["get_lesson", { lessonId }],
@@ -1981,6 +1987,8 @@ export function learningMcpTests(
         ["check_track", {}],
         ["check_track", { trackId: id, track: "ambiguous" }],
         ["check_track", { track: "runtime", proposedEdges: Array(201).fill(edge) }],
+        ["get_translation_status", {}],
+        ["get_translation_status", { trackId: id, track: "ambiguous" }],
         ["get_track", {}],
         ["get_track", { id, slug: "ambiguous" }],
         ["get_topic", {}],
@@ -2235,6 +2243,254 @@ export function learningMcpTests(
           )
         ).rows[0].count,
       ).toBe("0");
+    });
+
+    test("translation status, visible languages and check_track warnings", async () => {
+      const { call, client, user } = await connect();
+      const other = await connect();
+      const db = environment().db;
+      await db.$client.query(
+        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
+        [LEGAL_TERMS_VERSION, user.id],
+      );
+      const tool = (await client.listTools()).tools.find(
+        (item) => item.name === "get_translation_status",
+      );
+      expect(tool?.description).toMatch(/visibleLanguages/);
+      expect(tool?.description).toMatch(/untranslatedBlockIds/);
+      expect(tool?.description).toMatch(/Read-only/);
+      const track = await call("create_track", {
+        title: "Циклы",
+        slug: "loops-track",
+        language: "ru",
+        description:
+          "Как цикл останавливается и что происходит с очередью задач после текущего шага.",
+      });
+      await call("update_track", { id: track.id, availableLanguages: ["ru", "en"] });
+      const ids = await call("upsert_topics", {
+        language: "ru",
+        topics: [{ slug: "loops", title: "Циклы" }],
+      });
+      const catalog = await call("upsert_topics", {
+        topics: [{ slug: "queues", title: "Queues", language: "en" }],
+      });
+      await call("attach_topics_to_track", {
+        trackId: track.id,
+        slugs: ["loops", "queues"],
+      });
+      const theory = {
+        type: "theory",
+        id: "idea",
+        markdown: "A loop stops when the condition fails.",
+      };
+      const stopping = await call("create_lesson", {
+        topic: "loops",
+        title: "Остановка",
+        blocks: [
+          theory,
+          {
+            type: "quiz",
+            id: "check",
+            questions: [
+              { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
+              { prompt: "Where?", options: ["Queue", "Stack"], correctIndex: 0 },
+            ],
+          },
+        ],
+      });
+      const next = await call("create_lesson", {
+        topic: "loops",
+        title: "Следующий",
+        blocks: [
+          { type: "theory", id: "next", markdown: "The next turn runs the queued callback." },
+          {
+            type: "quiz",
+            id: "next-check",
+            questions: [
+              { prompt: "Next?", options: ["Task", "Timer"], correctIndex: 0 },
+              { prompt: "After?", options: ["Now", "Later"], correctIndex: 1 },
+            ],
+          },
+        ],
+      });
+      const delivery = await call("create_lesson", {
+        topic: "queues",
+        title: "Delivery",
+        language: "en",
+        blocks: [
+          { type: "theory", id: "job", markdown: "A queue delivers one job." },
+          {
+            type: "quiz",
+            id: "job-check",
+            questions: [
+              { prompt: "Who?", options: ["Worker", "Client"], correctIndex: 0 },
+              { prompt: "When?", options: ["Empty", "Ready"], correctIndex: 1 },
+            ],
+          },
+        ],
+      });
+      const missing = (
+        language: string,
+        message: string,
+        place: { topicId?: string; lessonId?: string; slugs: string[] },
+      ) => ({
+        code: "translation_missing",
+        severity: "warning",
+        language,
+        message,
+        ...place,
+      });
+      const report = await call("check_track", { track: "loops-track" });
+      expect(report.ok).toBe(true);
+      expect(
+        report.issues.filter((issue: { code: string }) => issue.code.startsWith("translation_")),
+      ).toEqual([
+        missing("en", "Track text has no Translation in en.", { slugs: [] }),
+        missing("en", "Topic loops has no Translation in en.", {
+          slugs: ["loops"],
+          topicId: ids.loops,
+        }),
+        missing("en", `Lesson "Остановка" (${stopping.id}) in loops has no Translation in en.`, {
+          slugs: ["loops"],
+          topicId: ids.loops,
+          lessonId: stopping.id,
+        }),
+        missing("en", `Lesson "Следующий" (${next.id}) in loops has no Translation in en.`, {
+          slugs: ["loops"],
+          topicId: ids.loops,
+          lessonId: next.id,
+        }),
+        missing("ru", "Topic queues has no Translation in ru.", {
+          slugs: ["queues"],
+          topicId: catalog.queues,
+        }),
+        missing("ru", `Lesson "Delivery" (${delivery.id}) in queues has no Translation in ru.`, {
+          slugs: ["queues"],
+          topicId: catalog.queues,
+          lessonId: delivery.id,
+        }),
+      ]);
+      const status = await call("get_translation_status", { trackId: track.id });
+      expect(status).toMatchObject({
+        id: track.id,
+        slug: "loops-track",
+        primaryLanguage: "ru",
+        availableLanguages: ["ru", "en"],
+        visibleLanguages: ["ru"],
+      });
+      expect(status).not.toHaveProperty("language");
+      expect(await call("get_translation_status", { track: track.slug })).toEqual(status);
+      expect(await call("get_translation_status", { track: track.id })).toEqual(status);
+      const stoppingStatus = status.lessons.find((row: { id: string }) => row.id === stopping.id);
+      expect(stoppingStatus.languages).toEqual([
+        { language: "ru", status: "original", untranslatedBlockIds: [] },
+        { language: "en", status: "missing", untranslatedBlockIds: ["idea", "check"] },
+      ]);
+      const english = await call("get_translation_status", { track: track.id, language: "en" });
+      expect(english.language).toBe("en");
+      expect(english.visibleLanguages).toEqual(["ru"]);
+      expect(english.track.languages).toEqual([{ language: "en", status: "missing" }]);
+      expect(
+        await call("get_translation_status", { trackId: track.id, language: "de" }, true),
+      ).toEqual({ error: "Language is not an Available Language of this Track" });
+      await call("update_track", {
+        id: track.id,
+        translation: {
+          language: "en",
+          title: "Loops",
+          description: "How a loop stops and how a queue runs the next job.",
+        },
+      });
+      await call("update_topic", { id: ids.loops, language: "en", title: "Loops" });
+      const covered = await call("get_translation_status", { track: "loops-track" });
+      expect(covered.visibleLanguages).toEqual(["ru", "en"]);
+      expect(
+        covered.lessons.find((row: { id: string }) => row.id === next.id).languages,
+      ).toContainEqual({
+        language: "en",
+        status: "missing",
+        untranslatedBlockIds: ["next", "next-check"],
+      });
+      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
+        { public: true },
+      );
+      await call("set_track_visibility", { trackId: track.id, public: false });
+      await call("update_lesson", { id: stopping.id, language: "en", title: "Stopping" });
+      const titled = await call("get_translation_status", {
+        trackId: track.id,
+        language: "en",
+      });
+      expect(
+        titled.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
+      ).toEqual([
+        { language: "en", status: "up_to_date", untranslatedBlockIds: ["idea", "check"] },
+      ]);
+      await call("update_lesson_block", {
+        lessonId: stopping.id,
+        blockId: "idea",
+        language: "en",
+        block: { ...theory, title: "Stop", markdown: "A loop stops when the condition fails." },
+      });
+      const partial = await call("get_translation_status", { trackId: track.id, language: "en" });
+      expect(
+        partial.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
+      ).toEqual([{ language: "en", status: "up_to_date", untranslatedBlockIds: ["check"] }]);
+      await call("update_lesson", { id: stopping.id, title: "Остановка цикла" });
+      const stale = await call("check_track", { trackId: track.id });
+      expect(stale.ok).toBe(true);
+      expect(
+        stale.issues.filter((issue: { code: string }) => issue.code === "translation_stale"),
+      ).toEqual([
+        {
+          code: "translation_stale",
+          severity: "warning",
+          slugs: ["loops"],
+          topicId: ids.loops,
+          lessonId: stopping.id,
+          language: "en",
+          message: `Lesson "Остановка цикла" (${stopping.id}) in loops Translation in en is stale.`,
+        },
+      ]);
+      expect(
+        stale.issues.some(
+          (issue: { code: string; lessonId?: string }) =>
+            issue.code === "translation_missing" && issue.lessonId === stopping.id,
+        ),
+      ).toBe(false);
+      const refreshed = await call("get_translation_status", {
+        trackId: track.id,
+        language: "en",
+      });
+      expect(
+        refreshed.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
+      ).toEqual([{ language: "en", status: "stale", untranslatedBlockIds: ["check"] }]);
+      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
+        { public: true },
+      );
+      await call("set_track_visibility", { trackId: track.id, public: false });
+      await call("upsert_topics", {
+        topics: [{ slug: "gap", title: "Пробел", language: "ru" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["gap"] });
+      const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
+      expect(blocked.error).toContain("cannot be published");
+      expect(blocked.error).toContain("Topic gap has no Lessons.");
+      expect(blocked.error).not.toContain("Translation");
+      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+      expect(await other.call("get_translation_status", { trackId: track.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await other.call("get_translation_status", { track: track.slug }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        (
+          await db.$client.query(
+            "select count(*)::int as count from track_translations where user_id = $1",
+            [other.user.id],
+          )
+        ).rows[0].count,
+      ).toBe(0);
     });
   });
 }

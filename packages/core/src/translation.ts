@@ -405,3 +405,231 @@ export function applyLessonTranslation(
     return parsed.success ? parsed.data : block;
   });
 }
+
+export interface TrackTextTranslation {
+  language: string;
+  sourceRevision: number;
+  title: string | null;
+  description: string | null;
+}
+
+export interface TopicTextTranslation {
+  language: string;
+  sourceRevision: number;
+  title: string | null;
+}
+
+export interface LessonTextTranslation {
+  language: string;
+  sourceRevision: number;
+  blocks: LessonTranslationBlocks;
+}
+
+const translatedTextKeys = [
+  "title",
+  "markdown",
+  "explanation",
+  "before",
+  "after",
+  "caption",
+  "source",
+  "note",
+  "prompt",
+  "solution",
+  "hints",
+  "questions",
+] as const;
+
+function hasTranslatedText(blockType: string, translated: TranslatedBlock | undefined) {
+  if (!translated || translated.type !== blockType) return false;
+  for (const key of translatedTextKeys) {
+    const value = translated[key];
+    if (typeof value === "string" && value.length > 0) return true;
+    if (Array.isArray(value) && value.length > 0) return true;
+  }
+  return false;
+}
+
+function blockIdentity(block: unknown) {
+  if (!block || typeof block !== "object") return;
+  const id = "id" in block && typeof block.id === "string" ? block.id : "";
+  const type = "type" in block && typeof block.type === "string" ? block.type : "";
+  if (!id) return;
+  return { id, type };
+}
+
+/** Block ids whose Translation has no text. The original language has none. A missing Translation lists every Block. */
+export function untranslatedBlockIds(
+  blocks: readonly unknown[],
+  translated: LessonTranslationBlocks | null | undefined,
+  status: TranslationStatus,
+): string[] {
+  const ids: string[] = [];
+  for (const block of blocks) {
+    const identity = blockIdentity(block);
+    if (identity) ids.push(identity.id);
+  }
+  if (status === "original") return [];
+  if (status === "missing" || !translated) return ids;
+  return ids.filter((id) => {
+    const block = blocks.find((item) => blockIdentity(item)?.id === id);
+    const identity = blockIdentity(block);
+    return !identity || !hasTranslatedText(identity.type, translated[id]);
+  });
+}
+
+export interface VisibleLanguageInput {
+  primaryLanguage: string;
+  availableLanguages: readonly string[];
+  trackTranslations: readonly Pick<TrackTextTranslation, "language" | "title" | "description">[];
+  topics: readonly {
+    language: string;
+    translations: readonly Pick<TopicTextTranslation, "language" | "title">[];
+  }[];
+}
+
+function covered(value: string | null | undefined) {
+  return value != null;
+}
+
+function languageCovered(language: string, input: VisibleLanguageInput) {
+  const track = input.trackTranslations.find((row) => row.language === language);
+  if (!track || !covered(track.title) || !covered(track.description)) return false;
+  return input.topics.every(
+    (topic) =>
+      topic.language === language ||
+      topic.translations.some((row) => row.language === language && covered(row.title)),
+  );
+}
+
+/**
+ * A language is visible when it is available and the Track title and description
+ * and every member Topic title are translated or original. The Primary Language
+ * is always visible. A stale Translation still counts. Order follows Available Languages.
+ */
+export function visibleLanguages(input: VisibleLanguageInput): string[] {
+  const visible: string[] = [];
+  for (const language of input.availableLanguages) {
+    if (visible.includes(language)) continue;
+    if (language === input.primaryLanguage || languageCovered(language, input))
+      visible.push(language);
+  }
+  return visible;
+}
+
+export interface LanguageTranslationStatus {
+  language: string;
+  status: TranslationStatus;
+}
+
+export interface LessonLanguageStatus extends LanguageTranslationStatus {
+  untranslatedBlockIds: string[];
+}
+
+export interface TranslationReport {
+  primaryLanguage: string;
+  availableLanguages: string[];
+  visibleLanguages: string[];
+  language?: string;
+  track: { languages: LanguageTranslationStatus[] };
+  topics: { id: string; slug: string; languages: LanguageTranslationStatus[] }[];
+  lessons: { id: string; topicId: string; languages: LessonLanguageStatus[] }[];
+}
+
+export interface TranslationReportTopic {
+  id: string;
+  slug: string;
+  language: string;
+  revision: number;
+  translations: readonly TopicTextTranslation[];
+  lessons: readonly {
+    id: string;
+    title?: string;
+    language: string;
+    revision: number;
+    blocks: readonly unknown[];
+    translations: readonly LessonTextTranslation[];
+  }[];
+}
+
+export interface TranslationReportInput {
+  primaryLanguage: string;
+  availableLanguages: readonly string[];
+  requestedLanguage?: string;
+  revision: number;
+  trackTranslations: readonly TrackTextTranslation[];
+  topics: readonly TranslationReportTopic[];
+}
+
+function listedLanguages(languages: readonly string[], requested: string | undefined) {
+  const available: string[] = [];
+  for (const language of languages) {
+    if (!available.includes(language)) available.push(language);
+  }
+  if (requested !== undefined && !available.includes(requested)) {
+    throw new RangeError("Language is not an Available Language of this Track");
+  }
+  return { available, reported: requested !== undefined ? [requested] : available };
+}
+
+function statusFor(
+  originalLanguage: string,
+  revision: number,
+  rows: readonly { language: string; sourceRevision: number }[],
+  language: string,
+): TranslationStatus {
+  return translationStatus(
+    originalLanguage,
+    language,
+    rows.find((row) => row.language === language)?.sourceRevision,
+    revision,
+  );
+}
+
+export function translationReport(input: TranslationReportInput): TranslationReport {
+  const { available, reported } = listedLanguages(
+    input.availableLanguages,
+    input.requestedLanguage,
+  );
+  const trackStatuses = reported.map((language) => ({
+    language,
+    status: statusFor(input.primaryLanguage, input.revision, input.trackTranslations, language),
+  }));
+  const topics = input.topics.map((topic) => ({
+    id: topic.id,
+    slug: topic.slug,
+    languages: reported.map((language) => ({
+      language,
+      status: statusFor(topic.language, topic.revision, topic.translations, language),
+    })),
+  }));
+  const lessons = input.topics.flatMap((topic) =>
+    topic.lessons.map((lesson) => ({
+      id: lesson.id,
+      topicId: topic.id,
+      languages: reported.map((language) => {
+        const row = lesson.translations.find((item) => item.language === language);
+        const status = translationStatus(
+          lesson.language,
+          language,
+          row?.sourceRevision,
+          lesson.revision,
+        );
+        return {
+          language,
+          status,
+          untranslatedBlockIds: untranslatedBlockIds(lesson.blocks, row?.blocks, status),
+        };
+      }),
+    })),
+  );
+  return {
+    primaryLanguage: input.primaryLanguage,
+    availableLanguages: available,
+    visibleLanguages: visibleLanguages(input),
+    ...(input.requestedLanguage !== undefined ? { language: input.requestedLanguage } : {}),
+    track: { languages: trackStatuses },
+    topics,
+    lessons,
+  };
+}
