@@ -259,6 +259,43 @@ test("Lesson prose defines terms, labels sources and sounds like a colleague at 
   expect(workflow("rules")).toMatch(/every Lesson.*jargon.*first use/i);
 });
 
+test("agents agree on Available Languages, write Translations, and refresh them after an original edit", () => {
+  for (const id of [
+    "build-track-technology",
+    "build-track-from-repo",
+    "lessons-and-blocks",
+    "rules",
+  ]) {
+    const body = workflow(id);
+    expect(body).toMatch(/Primary Language/);
+    expect(body).toMatch(/other Translation Language/);
+    expect(body).toMatch(/Decide with the learner/);
+    expect(body).toMatch(/`availableLanguages`/);
+    expect(body).toMatch(/`update_track`/);
+    expect(body).toMatch(/`translation`/);
+    expect(body).toMatch(/`update_topic`/);
+    expect(body).toMatch(/`update_lesson`/);
+    expect(body).toMatch(/`edit_lesson_blocks`/);
+    expect(body).toMatch(/The app never translates/);
+    expect(body).toMatch(/code, identifiers and technical terms/);
+    expect(body).toMatch(/original Block id/);
+    expect(body).toMatch(/Quiz option order/);
+    expect(body).toMatch(/Change structure only on the original/);
+    expect(body).toMatch(/`get_translation_status`/);
+    expect(body).toMatch(/`check_track`/);
+    expect(body).toMatch(/Stale Translation/);
+    expect(body).toMatch(/missing Translation/);
+    expect(body).toMatch(/records the current revision for the whole Translation/);
+    expect(body).not.toMatch(/\btranslation_missing\b|\btranslation_stale\b/);
+  }
+  expect(workflow("platform")).toMatch(/The app never translates/);
+  expect(workflow("platform")).toMatch(/only after you and the learner agree/);
+  const lesson = workflow("lessons-and-blocks");
+  expect(lesson).toMatch(/`untranslatedBlockIds`/);
+  expect(lesson).toMatch(/only when its `language` is `text`/);
+  expect(lesson).toMatch(/Those gaps are not warnings from `check_track`/);
+});
+
 test("free-text assessment uses the learner's level, quoted evidence and the Mastery rubric", () => {
   for (const id of ["grill-session", "review-loop"]) {
     const body = workflow(id);

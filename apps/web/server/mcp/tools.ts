@@ -88,13 +88,13 @@ export function createToolServer(data: UserData, origin: string) {
   });
   register(
     "create_track",
-    "Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). Describe the learning outcome and scope in one or two sentences. Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track.",
+    "Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. Describe the learning outcome and scope in one or two sentences. Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track.",
     track,
     async (input) => trackLinks(await data.createTrack(input)),
   );
   register(
     "update_track",
-    "Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. Keep the description to one or two sentences on the learning outcome and scope. Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. Returns the updated Track.",
+    "Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. Keep the description to one or two sentences on the learning outcome and scope. Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.",
     track
       .partial()
       .extend({
