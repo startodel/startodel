@@ -129,6 +129,18 @@ test("splitting a Lesson uses afterLessonId or move_lesson and keeps ids", () =>
   expect(lesson).toMatch(/keeps its id and progress|id and progress stay/i);
 });
 
+test("get_track_content reads a Track and check_track warns on quiz quality", () => {
+  const lesson = workflow("lessons-and-blocks");
+  expect(lesson).toMatch(/`get_track_content`/);
+  expect(lesson).toMatch(/topicSlugs/);
+  expect(lesson).toMatch(/blockTypes/);
+  expect(lesson).toMatch(/nextCursor/);
+  expect(workflow("build-track-technology")).toMatch(/1\.3 times the average distractor/);
+  expect(workflow("build-track-technology")).toMatch(/`get_track_content`/);
+  expect(workflow("build-track-from-repo")).toMatch(/duplicate or near-duplicate Quiz question/);
+  expect(workflow("build-track-from-repo")).toMatch(/`get_track_content`/);
+});
+
 test("check_track warns when a Topic has fewer or more than 2–4 Lessons", () => {
   for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
     const body = workflow(id);

@@ -2257,6 +2257,9 @@ export function learningMcpTests(
           ["get_track_graph", { trackId }],
           ["get_track_graph", { track: trackId }],
           ["get_track_graph", { track: foreign ? track.slug : "absent" }],
+          ["get_track_content", { trackId }],
+          ["get_track_content", { track: trackId }],
+          ["get_track_content", { track: foreign ? track.slug : "absent" }],
           ["check_track", { trackId }],
           ["check_track", { track: trackId }],
           ["check_track", { track: foreign ? track.slug : "absent" }],
@@ -2382,6 +2385,13 @@ export function learningMcpTests(
         ["update_profile", { yearsOfExperience: 61 }],
         ["get_track_graph", {}],
         ["get_track_graph", { trackId: id, track: "ambiguous" }],
+        ["get_track_content", {}],
+        ["get_track_content", { trackId: id, track: "ambiguous" }],
+        ["get_track_content", { trackId: id, limit: 0 }],
+        ["get_track_content", { trackId: id, topicSlugs: [] }],
+        ["get_track_content", { trackId: id, blockTypes: ["quiz", "quiz"] }],
+        ["get_track_content", { trackId: id, cursor: "next" }],
+        ["get_track_content", { trackId: id, blockTypes: ["not-a-block"] }],
         ["check_track", {}],
         ["check_track", { trackId: id, track: "ambiguous" }],
         ["check_track", { track: "runtime", proposedEdges: Array(201).fill(edge) }],
@@ -2889,6 +2899,182 @@ export function learningMcpTests(
           )
         ).rows[0].count,
       ).toBe(0);
+    });
+
+    test("get_track_content returns Topics in teaching order and pages by Topic", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      const description = (await client.listTools()).tools.find(
+        (tool) => tool.name === "get_track_content",
+      )?.description;
+      expect(description).toMatch(/topicSlugs/);
+      expect(description).toMatch(/blockTypes/);
+      expect(description).toMatch(/nextCursor/);
+      expect(description).toMatch(/list_lessons/);
+      const track = await call("create_track", { title: "Timers", slug: "timer-track" });
+      const ids = await call("upsert_topics", {
+        topics: [
+          { slug: "alpha", title: "Alpha" },
+          { slug: "beta", title: "Beta" },
+          { slug: "gamma", title: "Gamma" },
+        ],
+      });
+      await call("attach_topics_to_track", {
+        trackId: track.id,
+        slugs: ["gamma", "alpha", "beta"],
+      });
+      const theory = { type: "theory", id: "idea", markdown: "A timer waits for the next turn." };
+      const quiz = {
+        type: "quiz",
+        id: "check",
+        questions: [{ prompt: "Which runs first?", options: ["timer", "sync"], correctIndex: 1 }],
+      };
+      const first = await call("create_lesson", {
+        topic: "alpha",
+        title: "Order",
+        summary: "Timer versus the current task.",
+        blocks: [theory, quiz],
+      });
+      const second = await call("create_lesson", {
+        topic: "alpha",
+        title: "Follow-up",
+        blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
+      });
+      await call("create_lesson", {
+        topic: "beta",
+        title: "Notes",
+        blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
+      });
+      const gammaQuiz = { ...quiz, id: "gamma-check" };
+      const gammaLesson = await call("create_lesson", {
+        topic: "gamma",
+        title: "Prediction",
+        blocks: [gammaQuiz],
+      });
+      const full = await call("get_track_content", { track: "timer-track" });
+      expect(full).toEqual({
+        id: track.id,
+        slug: "timer-track",
+        title: "Timers",
+        topics: [
+          {
+            id: ids.gamma,
+            slug: "gamma",
+            title: "Gamma",
+            position: 0,
+            lessons: [
+              {
+                id: gammaLesson.id,
+                title: "Prediction",
+                position: 0,
+                blocks: [gammaQuiz],
+              },
+            ],
+          },
+          {
+            id: ids.alpha,
+            slug: "alpha",
+            title: "Alpha",
+            position: 1,
+            lessons: [
+              {
+                id: first.id,
+                title: "Order",
+                position: 0,
+                summary: "Timer versus the current task.",
+                blocks: [theory, quiz],
+              },
+              {
+                id: second.id,
+                title: "Follow-up",
+                position: 1,
+                blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
+              },
+            ],
+          },
+          {
+            id: ids.beta,
+            slug: "beta",
+            title: "Beta",
+            position: 2,
+            lessons: [
+              {
+                id: expect.any(String),
+                title: "Notes",
+                position: 0,
+                blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
+              },
+            ],
+          },
+        ],
+      });
+      expect(JSON.stringify(full)).not.toMatch(/userId|readAt|charCount|"url"/);
+      expect(full.topics[0].lessons[0].blocks[0].questions[0].correctIndex).toBe(1);
+      expect(await call("get_track_content", { trackId: track.id })).toEqual(full);
+      const quizzes = await call("get_track_content", {
+        track: track.id,
+        blockTypes: ["quiz"],
+      });
+      expect(quizzes.topics.map((topic: { slug: string }) => topic.slug)).toEqual([
+        "gamma",
+        "alpha",
+      ]);
+      expect(quizzes.topics[1].lessons).toEqual([
+        {
+          id: first.id,
+          title: "Order",
+          position: 0,
+          summary: "Timer versus the current task.",
+          blocks: [quiz],
+        },
+      ]);
+      const filtered = await call("get_track_content", {
+        trackId: track.id,
+        topicSlugs: ["beta", "gamma"],
+      });
+      expect(filtered.topics.map((topic: { slug: string }) => topic.slug)).toEqual([
+        "gamma",
+        "beta",
+      ]);
+      expect(filtered).not.toHaveProperty("nextCursor");
+      const page = await call("get_track_content", { track: track.slug, limit: 1 });
+      expect(page.topics.map((topic: { slug: string }) => topic.slug)).toEqual(["gamma"]);
+      expect(page.nextCursor).toBe(ids.alpha);
+      const middle = await call("get_track_content", {
+        trackId: track.id,
+        cursor: page.nextCursor,
+        limit: 1,
+      });
+      expect(middle.topics.map((topic: { slug: string }) => topic.slug)).toEqual(["alpha"]);
+      expect(middle.nextCursor).toBe(ids.beta);
+      const last = await call("get_track_content", {
+        track: track.slug,
+        cursor: middle.nextCursor,
+        limit: 1,
+      });
+      expect(last.topics.map((topic: { slug: string }) => topic.slug)).toEqual(["beta"]);
+      expect(last).not.toHaveProperty("nextCursor");
+      const quizPage = await call("get_track_content", {
+        trackId: track.id,
+        blockTypes: ["quiz"],
+        cursor: ids.beta,
+        limit: 1,
+      });
+      expect(quizPage.topics).toEqual([]);
+      expect(quizPage).not.toHaveProperty("nextCursor");
+      expect(
+        await call("get_track_content", { trackId: track.id, topicSlugs: ["missing"] }, true),
+      ).toEqual({ error: "Unknown Topic slugs: missing" });
+      expect(
+        await call("get_track_content", { trackId: track.id, cursor: randomUUID() }, true),
+      ).toEqual({ error: "Unknown cursor." });
+      expect(await other.call("get_track_content", { trackId: track.id }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await other.call("get_track_content", { track: track.slug }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await call("get_track_content", { track: "timer-track" })).toEqual(full);
     });
   });
 }

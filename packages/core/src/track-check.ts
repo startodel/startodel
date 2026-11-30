@@ -29,6 +29,8 @@ export type TrackCheckIssueCode =
   | "lesson_without_quiz"
   | "answer_skew_lesson"
   | "answer_skew_track"
+  | "quiz_correct_longer"
+  | "quiz_duplicate_question"
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_code_too_long"
@@ -86,6 +88,27 @@ export interface TrackCheckTranslations {
   translations: readonly TrackCheckTranslationRef[];
 }
 
+/**
+ * A correct option is a length tell when it is strictly longer than 13/10 of the
+ * mean distractor and at least this many characters longer than that mean.
+ */
+export const QUIZ_CORRECT_LENGTH_NUMERATOR = 13;
+export const QUIZ_CORRECT_LENGTH_DENOMINATOR = 10;
+export const QUIZ_CORRECT_LENGTH_MIN_EXTRA = 8;
+
+/**
+ * Across a Track, one correctIndex is mildly skewed when it holds more than
+ * two fifths of at least this many in-range answers, and that share also beats
+ * an even split of the widest question. Two options are even at one half, so a
+ * fair split stays quiet. The three-quarter rule still applies from four answers.
+ */
+export const ANSWER_SKEW_TRACK_MILD_MIN_QUESTIONS = 10;
+export const ANSWER_SKEW_TRACK_MILD_SHARE_NUMERATOR = 2;
+export const ANSWER_SKEW_TRACK_MILD_SHARE_DENOMINATOR = 5;
+
+/** Near-duplicate prompts, after normalization, need at least this many characters. */
+export const QUIZ_NEAR_DUPLICATE_MIN_LENGTH = 24;
+
 const CODE_ORDER: TrackCheckIssueCode[] = [
   "unknown_slug",
   "cycle",
@@ -101,6 +124,8 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "lesson_without_quiz",
   "answer_skew_lesson",
   "answer_skew_track",
+  "quiz_correct_longer",
+  "quiz_duplicate_question",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -136,9 +161,10 @@ function optionList(question: Record<string, unknown> | undefined) {
 }
 
 /** In-range correctIndex values. Invalid questions stay out of the skew count. */
-function correctIndexes(blocks: unknown[] | undefined) {
+function answerKey(blocks: unknown[] | undefined) {
   const indexes: number[] = [];
-  if (!blocks) return indexes;
+  let maxOptions = 0;
+  if (!blocks) return { indexes, maxOptions };
   for (const block of blocks) {
     const record = asRecord(block);
     if (record?.type !== "quiz" || !Array.isArray(record.questions)) continue;
@@ -149,26 +175,87 @@ function correctIndexes(blocks: unknown[] | undefined) {
       if (!options || typeof index !== "number" || !Number.isInteger(index)) continue;
       if (index < 0 || index >= options.length) continue;
       indexes.push(index);
+      if (options.length > maxOptions) maxOptions = options.length;
     }
   }
-  return indexes;
+  return { indexes, maxOptions };
+}
+
+function leading(indexes: readonly number[]) {
+  const counts = new Map<number, number>();
+  for (const index of indexes) counts.set(index, (counts.get(index) ?? 0) + 1);
+  let index = Number.POSITIVE_INFINITY;
+  let count = 0;
+  for (const [candidate, total] of counts) {
+    if (total > count || (total === count && candidate < index)) {
+      count = total;
+      index = candidate;
+    }
+  }
+  return { index, count, total: indexes.length };
 }
 
 function skewed(indexes: readonly number[]) {
   if (indexes.length < ANSWER_SKEW_MIN_QUESTIONS) return;
-  const counts = new Map<number, number>();
-  for (const index of indexes) counts.set(index, (counts.get(index) ?? 0) + 1);
-  let bestIndex = Number.POSITIVE_INFINITY;
-  let best = 0;
-  for (const [index, count] of counts) {
-    if (count > best || (count === best && index < bestIndex)) {
-      best = count;
-      bestIndex = index;
+  const lead = leading(indexes);
+  if (lead.count * ANSWER_SKEW_MIN_SHARE_DENOMINATOR < lead.total * ANSWER_SKEW_MIN_SHARE_NUMERATOR)
+    return;
+  return lead;
+}
+
+function trackSkewed(indexes: readonly number[], maxOptions: number) {
+  const severe = skewed(indexes);
+  if (severe) return severe;
+  if (indexes.length < ANSWER_SKEW_TRACK_MILD_MIN_QUESTIONS) return;
+  const lead = leading(indexes);
+  const aboveForty =
+    lead.count * ANSWER_SKEW_TRACK_MILD_SHARE_DENOMINATOR >
+    lead.total * ANSWER_SKEW_TRACK_MILD_SHARE_NUMERATOR;
+  const aboveEven = maxOptions < 2 || lead.count * maxOptions > lead.total;
+  if (!aboveForty || !aboveEven) return;
+  return lead;
+}
+
+function quizBlockId(block: Record<string, unknown>) {
+  return typeof block.id === "string" && block.id ? block.id : "quiz";
+}
+
+function normalizeQuestion(text: string) {
+  return text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/ +/g, " ")
+    .trim();
+}
+
+/** Exact normalized match, or a long prompt whose character bigrams overlap by at least 0.9. */
+function nearDuplicate(left: string, right: string) {
+  if (left === right) return true;
+  if (
+    left.length < QUIZ_NEAR_DUPLICATE_MIN_LENGTH ||
+    right.length < QUIZ_NEAR_DUPLICATE_MIN_LENGTH ||
+    left.length < 2 ||
+    right.length < 2
+  )
+    return false;
+  const counts = new Map<string, number>();
+  for (let index = 0; index < left.length - 1; index++) {
+    const gram = left.slice(index, index + 2);
+    counts.set(gram, (counts.get(gram) ?? 0) + 1);
+  }
+  let overlap = 0;
+  const used = new Map<string, number>();
+  for (let index = 0; index < right.length - 1; index++) {
+    const gram = right.slice(index, index + 2);
+    const seen = used.get(gram) ?? 0;
+    if (seen < (counts.get(gram) ?? 0)) {
+      overlap += 1;
+      used.set(gram, seen + 1);
     }
   }
-  if (best * ANSWER_SKEW_MIN_SHARE_DENOMINATOR < indexes.length * ANSWER_SKEW_MIN_SHARE_NUMERATOR)
-    return;
-  return { index: bestIndex, count: best, total: indexes.length };
+  const bigrams = left.length - 1 + (right.length - 1);
+  return overlap * 2 * 10 >= bigrams * 9;
 }
 
 function hasQuiz(blocks: unknown[] | undefined) {
@@ -276,7 +363,7 @@ function quizIssues(
   topicIndex: number,
   lessonIndex: number,
 ) {
-  const blockId = typeof block.id === "string" && block.id ? block.id : "quiz";
+  const blockId = quizBlockId(block);
   const whereLesson = `${lessonLabel(lesson)}, Block ${blockId},`;
   const questions = Array.isArray(block.questions) ? block.questions : undefined;
   const issues: Draft[] = [];
@@ -364,7 +451,93 @@ function quizIssues(
           index,
         ),
       );
+    } else if (options && typeof correct === "number") {
+      const lengths = options.map((option) =>
+        typeof option === "string" ? option.trim().length : 0,
+      );
+      const correctLength = lengths[correct] ?? 0;
+      let distractorSum = 0;
+      for (const [optionIndex, length] of lengths.entries()) {
+        if (optionIndex !== correct) distractorSum += length;
+      }
+      const distractors = lengths.length - 1;
+      const longer =
+        distractors > 0 &&
+        correctLength * QUIZ_CORRECT_LENGTH_DENOMINATOR * distractors >
+          distractorSum * QUIZ_CORRECT_LENGTH_NUMERATOR &&
+        correctLength * distractors >= distractorSum + QUIZ_CORRECT_LENGTH_MIN_EXTRA * distractors;
+      if (longer) {
+        const average = Math.round(distractorSum / distractors);
+        issues.push(
+          draft(
+            {
+              code: "quiz_correct_longer",
+              severity: "warning",
+              slugs: [topic.slug],
+              topicId: topic.topicId,
+              lessonId: lesson.id,
+              message: `${where} has a correct option of ${correctLength} characters, longer than 1.3x the average distractor of ${average} characters.`,
+            },
+            topicIndex,
+            lessonIndex,
+            index,
+          ),
+        );
+      }
     }
+  }
+  return issues;
+}
+
+interface SeenQuestion {
+  topic: TrackCheckTopic;
+  lesson: TrackCheckLesson;
+  topicIndex: number;
+  lessonIndex: number;
+  blockId: string;
+  questionIndex: number;
+  normalized: string;
+}
+
+function questionPlace(
+  topic: TrackCheckTopic,
+  lesson: TrackCheckLesson,
+  blockId: string,
+  questionIndex: number,
+) {
+  return `Quiz question ${questionIndex + 1} in ${lessonLabel(lesson)}, Block ${blockId}, Topic ${topic.slug}`;
+}
+
+function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
+  const issues: Draft[] = [];
+  for (const [index, question] of seen.entries()) {
+    const earlier = seen
+      .slice(0, index)
+      .find(
+        (item) =>
+          item.lesson.id !== question.lesson.id &&
+          nearDuplicate(item.normalized, question.normalized),
+      );
+    if (!earlier) continue;
+    const verb = earlier.normalized === question.normalized ? "repeats" : "nearly repeats";
+    issues.push(
+      draft(
+        {
+          code: "quiz_duplicate_question",
+          severity: "warning",
+          slugs:
+            question.topic.slug === earlier.topic.slug
+              ? [question.topic.slug]
+              : [question.topic.slug, earlier.topic.slug],
+          topicId: question.topic.topicId,
+          lessonId: question.lesson.id,
+          message: `${questionPlace(question.topic, question.lesson, question.blockId, question.questionIndex)} ${verb} ${questionPlace(earlier.topic, earlier.lesson, earlier.blockId, earlier.questionIndex)}.`,
+        },
+        question.topicIndex,
+        question.lessonIndex,
+        question.questionIndex,
+      ),
+    );
   }
   return issues;
 }
@@ -376,6 +549,8 @@ function contentIssues(input: {
   const issues: Draft[] = [];
   const trackIndexes: number[] = [];
   const trackSlugs: string[] = [];
+  let trackMaxOptions = 0;
+  const seenQuestions: SeenQuestion[] = [];
   for (const [topicIndex, topic] of (input.topicsContent ?? []).entries()) {
     if (topic.lessons.length === 0) {
       issues.push(
@@ -431,8 +606,24 @@ function contentIssues(input: {
       }
       for (const block of blocks ?? []) {
         const record = asRecord(block);
-        if (record?.type === "quiz")
-          issues.push(...quizIssues(record, topic, lesson, topicIndex + 1, lessonIndex));
+        if (record?.type !== "quiz") continue;
+        issues.push(...quizIssues(record, topic, lesson, topicIndex + 1, lessonIndex));
+        const blockId = quizBlockId(record);
+        const questions = Array.isArray(record.questions) ? record.questions : [];
+        for (const [questionIndex, question] of questions.entries()) {
+          const row = asRecord(question);
+          const normalized = normalizeQuestion(typeof row?.prompt === "string" ? row.prompt : "");
+          if (!normalized) continue;
+          seenQuestions.push({
+            topic,
+            lesson,
+            topicIndex: topicIndex + 1,
+            lessonIndex,
+            blockId,
+            questionIndex,
+            normalized,
+          });
+        }
       }
       if (blocks && blocks.length > 0 && !hasQuiz(blocks)) {
         issues.push(
@@ -448,8 +639,8 @@ function contentIssues(input: {
           ),
         );
       }
-      const indexes = correctIndexes(blocks);
-      const lessonSkew = skewed(indexes);
+      const answers = answerKey(blocks);
+      const lessonSkew = skewed(answers.indexes);
       if (lessonSkew) {
         issues.push(
           draft(
@@ -464,8 +655,9 @@ function contentIssues(input: {
           ),
         );
       }
-      if (indexes.length) {
-        trackIndexes.push(...indexes);
+      if (answers.indexes.length) {
+        trackIndexes.push(...answers.indexes);
+        if (answers.maxOptions > trackMaxOptions) trackMaxOptions = answers.maxOptions;
         if (!trackSlugs.includes(topic.slug)) trackSlugs.push(topic.slug);
       }
       if (!blocks || blocks.length === 0) continue;
@@ -529,7 +721,8 @@ function contentIssues(input: {
       }
     }
   }
-  const trackSkew = skewed(trackIndexes);
+  issues.push(...duplicateQuestionIssues(seenQuestions));
+  const trackSkew = trackSkewed(trackIndexes, trackMaxOptions);
   if (trackSkew) {
     issues.push(
       draft({

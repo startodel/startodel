@@ -23,6 +23,7 @@ import {
   entityUrl,
   id,
   lessonLookup,
+  limit,
   resolveTopic,
   resolveTrack,
   trackRef,
@@ -208,7 +209,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson or across the Track, a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts Code Block source, including comments. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz issues name the Lesson, Block and question. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor by at least 8 characters (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts Code Block source, including comments. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -450,6 +451,104 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       return presented.map((row) =>
         lessonCard(row, parent.slug, { includeBlocks: ref.includeBlocks }),
       );
+    },
+  );
+  const blockType = z.enum([
+    "theory",
+    "code",
+    "comparison",
+    "diagram",
+    "callout",
+    "link",
+    "video",
+    "quiz",
+    "exercise",
+  ]);
+  register(
+    "get_track_content",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, title, position, summary when one is set, and Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    z
+      .strictObject({
+        trackId: id.optional(),
+        track: trackRef.optional(),
+        topicSlugs: z
+          .array(TopicSlug)
+          .min(1)
+          .max(100)
+          .refine((slugs) => new Set(slugs).size === slugs.length, "Expected unique slugs")
+          .optional(),
+        blockTypes: z
+          .array(blockType)
+          .min(1)
+          .max(9)
+          .refine((types) => new Set(types).size === types.length, "Expected unique block types")
+          .optional(),
+        cursor: id.optional(),
+        limit: limit.optional(),
+      })
+      .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
+    async ({ trackId, track, topicSlugs, blockTypes, cursor, limit: pageSize }) => {
+      const graph = track
+        ? await resolveTrack(track, (key) => data.getTrackGraph(key))
+        : await data.getTrackGraph(trackId!);
+      if (!graph) return;
+      if (topicSlugs) {
+        const known = new Set(graph.topics.map((topic) => topic.slug));
+        const missing = topicSlugs.filter((slug) => !known.has(slug));
+        if (missing.length) throw new RangeError("Unknown Topic slugs: " + missing.join(", "));
+      }
+      const selected = topicSlugs
+        ? graph.topics.filter((topic) => topicSlugs.includes(topic.slug))
+        : graph.topics;
+      let start = 0;
+      if (cursor) {
+        start = selected.findIndex((topic) => topic.id === cursor);
+        if (start < 0) throw new RangeError("Unknown cursor.");
+      }
+      const end =
+        pageSize === undefined ? selected.length : Math.min(selected.length, start + pageSize);
+      const page = selected.slice(start, end);
+      const rows = await data.listLessonContent(page.map((topic) => topic.id));
+      const byTopic = new Map<string, typeof rows>();
+      for (const row of rows) {
+        const list = byTopic.get(row.topicId) ?? [];
+        list.push(row);
+        byTopic.set(row.topicId, list);
+      }
+      const types = blockTypes ? new Set<string>(blockTypes) : undefined;
+      const topics = page.flatMap((topic) => {
+        const lessons = (byTopic.get(topic.id) ?? []).flatMap((row) => {
+          const blocks = types ? row.blocks.filter((block) => types.has(block.type)) : row.blocks;
+          if (types && blocks.length === 0) return [];
+          return [
+            {
+              id: row.id,
+              title: row.title,
+              position: row.position,
+              ...(row.summary ? { summary: row.summary } : {}),
+              blocks,
+            },
+          ];
+        });
+        if (types && lessons.length === 0) return [];
+        return [
+          {
+            id: topic.id,
+            slug: topic.slug,
+            title: topic.title,
+            position: topic.position,
+            lessons,
+          },
+        ];
+      });
+      const next = selected[end];
+      return {
+        id: graph.track.id,
+        slug: graph.track.slug,
+        title: graph.track.title,
+        topics,
+        ...(next ? { nextCursor: next.id } : {}),
+      };
     },
   );
   registerLessonBlocks(register, data, writtenLesson, publishLesson);
