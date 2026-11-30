@@ -9,7 +9,6 @@ import {
 } from "../sample";
 const props = defineProps<{ state?: string }>();
 const indexTag = useIndexTag();
-const route = useRoute();
 const topics = sampleBoardTopics(indexTag).map(({ id, tag, title, level, lessons, read }) => ({
   id,
   tag,
@@ -17,14 +16,7 @@ const topics = sampleBoardTopics(indexTag).map(({ id, tag, title, level, lessons
   level,
   hasUnreadLessons: read < lessons,
 }));
-const selected = ref<string>();
-watch(
-  () => topics.find((topic) => topic.id === route.query.topic)?.id ?? "t04",
-  (id) => {
-    selected.value = id;
-  },
-  { immediate: true },
-);
+const selected = useTrackTopicSelection(topics, "t04");
 const details = computed(() => sampleTopicDetails(selected.value));
 const language = ref<TrackLanguage>("en");
 const published = ref(false);
