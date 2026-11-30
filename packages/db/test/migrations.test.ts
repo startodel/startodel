@@ -183,6 +183,56 @@ test.skipIf(!url)(
 );
 
 test.skipIf(!url)(
+  "the Block id migration fills only missing ids and keeps a second run stable",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query(
+        "create temporary table lessons (id uuid primary key, blocks jsonb not null)",
+      );
+      const lessonId = "11111111-1111-4111-8111-111111111111";
+      const kept = { type: "quiz", id: "q", questions: [{ prompt: "Pick" }] };
+      const collision = (
+        await client.query<{ id: string }>("select 'b' || substr(md5($1 || ':0'), 1, 16) as id", [
+          lessonId,
+        ])
+      ).rows[0]!.id;
+      await client.query(
+        "insert into lessons(id, blocks) values ($1, $2::jsonb), ($3, $4::jsonb)",
+        [
+          lessonId,
+          JSON.stringify([
+            { type: "theory", markdown: "Hi" },
+            { ...kept, id: collision },
+          ]),
+          "22222222-2222-4222-8222-222222222222",
+          JSON.stringify([kept, { type: "theory", id: "intro", markdown: "Stay" }]),
+        ],
+      );
+      const sql = await readFile(
+        new URL("../migrations/0014_lesson_block_ids.sql", import.meta.url),
+        "utf8",
+      );
+      await client.query(sql);
+      const once = await client.query("select id, blocks from lessons order by id");
+      await client.query(sql);
+      const twice = await client.query("select id, blocks from lessons order by id");
+      expect(twice.rows).toEqual(once.rows);
+      const [filled, untouched] = once.rows;
+      expect(untouched.blocks).toEqual([kept, { type: "theory", id: "intro", markdown: "Stay" }]);
+      expect(filled.blocks[0]).toEqual({ type: "theory", id: collision + "-2", markdown: "Hi" });
+      expect(filled.blocks[1]).toEqual({ ...kept, id: collision });
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);
+
+test.skipIf(!url)(
   "the review score migration recognizes only complete legacy score notes",
   async () => {
     const db = createDatabase(url!);

@@ -21,9 +21,9 @@ Start with `get_profile` and `list_topics` to personalize the plan and find reus
 
 # Write a Lesson with Blocks
 
-Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below.
+Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are.
 
-For a new Track, start Lesson writing after its full roadmap and Track Sources are visible. Use the scoped `get_guide` authoring list to pick one or two empty Topics per pass. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, `mark_lesson_read` and `record_quiz_result`, either `id` or `lessonId` identifies the Lesson itself.
+For a new Track, start Lesson writing after its full roadmap and Track Sources are visible. Use the scoped `get_guide` authoring list to pick one or two empty Topics per pass. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, the Block Tools, `mark_lesson_read` and `record_quiz_result`, either `id` or `lessonId` identifies the Lesson itself.
 
 1. **Choose a question.** Pick a question from the learner’s project or domain that they can test in the Track’s technology and their preferred language. Choose the depth and number of Blocks the Topic needs. Set no writing target for overall Lesson length or Block count. Before writing the Lesson, use your own web and repository tools to verify the behavior against a current primary source. Record its version or date and the passage, test or implementation that supports the answer.
 2. **Show first, explain second.** Open with a minimal runnable or traceable example. Use about 5–10 lines in a `code` Block or a concrete scenario. Show the example before asking for a prediction in a `quiz`. For an unscored reflection, put a short prompt in the `theory` Block that sets up the question. Keep the answer out of the framing, code comments and optional code `explanation`.
@@ -32,7 +32,7 @@ For a new Track, start Lesson writing after its full roadmap and Track Sources a
 5. **Make the caveat tangible.** Include a substantive Callout Block (`production`, `gotcha` or `tip`). Reserve it for a tip, gotcha, production caveat or takeaway. Name the non-obvious condition and, where relevant, how to detect or address it. Cut filler Callouts. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.
 6. **Make citations clickable.** Cite the verified primary source in a Link Block or Video Block with its version or date and what to inspect. For an inline citation, label the Markdown link with the publisher and page title. Move background reading to Track Sources. Remove unlinked parenthetical titles.
 7. **Test understanding.** Use a Quiz to apply the idea or diagnose a failure, or a transfer Exercise that changes a constraint and asks for a prediction, fix or trace. Give feedback that explains the decisive condition. For coding Exercises, prefer explicit `starterCode` and `language`. With a separate starter, prompt fences stay visible as examples. Omit `starterCode` to lift the first fenced example into the editor. Omit `language` to infer it from the fence or starter.
-8. **Check the saved Lesson.** When replacing Blocks, retain the content and stable IDs the learner still needs. Both writes return the saved Lesson’s `url`. If `warnings` is present, inspect the named field for tags in prose or broken backticks. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the order as well as the mechanism, example, substantive Callout, dated or versioned primary citation, and Quiz or Exercise.
+8. **Check the saved Lesson.** When replacing Blocks, retain the content and stable IDs the learner still needs. Both writes return the saved Lesson’s `url`. If `warnings` is present, inspect the named field for tags in prose or broken backticks. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the order as well as the mechanism, example, substantive Callout, dated or versioned primary citation, and Quiz or Exercise. To correct one Block, call `update_lesson_block` with its `id` instead of sending the whole Lesson again.
 
 ## Good vs Bad Lesson opening
 
@@ -62,7 +62,7 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 
 ## Block checklist
 
-1. Give each Block a `type` and a unique, stable `id` of 1–64 letters, digits, underscores or hyphens. The schema accepts up to 200 ordered Blocks per Lesson.
+1. Give each Block a `type`. You may omit `id`; the write assigns one. Send an existing `id` back to keep it. An `id` is 1–64 letters, digits, underscores or hyphens and is unique in the Lesson. The schema accepts up to 200 ordered Blocks per Lesson. `get_lesson` returns every Block `id`.
 2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory, Callout and Exercise Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the code explanation, then the first line of code.
 3. Give each Link and Video a title naming the resource. A Quiz can take an optional `title` of up to 120 characters, but its sidebar entry always shows the question count and ignores that `title`.
 
@@ -77,6 +77,17 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | `video`      | `title` and a YouTube video `url`, optionally `note`                                                                                                           |
 | `quiz`       | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Each question may include an `explanation`. |
 | `exercise`   | `prompt` and `solution`, optionally `hints`, `starterCode` and `language`                                                                                      |
+
+## Edit one Block
+
+Read the Lesson with `get_lesson` and use the Block `id`.
+
+- `update_lesson_block` replaces that Block and keeps its `id`. Quiz Attempts for that id still apply. Omit `id` on the replacement, or send the same `blockId`. Lesson Progress, the read time for the whole Lesson, stays.
+- `insert_lesson_block` adds one Block. Pass `afterBlockId` to place it after that Block, or omit `afterBlockId` to insert it at the start. Omit `id` to assign one. A supplied `id` must be unique in the Lesson.
+- `delete_lesson_block` removes one Block. Lesson Progress stays. Quiz Attempts for that `blockId` remain stored. A deleted Quiz no longer counts toward Mastery, and Mastery is not lowered.
+- `move_lesson_block` reorders one Block. Pass `afterBlockId`, or omit it to move the Block to the start. The `id` and content stay the same, so Quiz Attempts still apply.
+
+These Tools validate a Block with the same schema as `update_lesson`. Every other Block keeps its order and content. A missing Lesson, a Lesson owned by someone else, and a missing `blockId` all return the same not-found error.
 
 # Rules for external agents
 

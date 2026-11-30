@@ -1,7 +1,9 @@
 import { expect, test } from "vite-plus/test";
 import {
   Block,
+  BlockInput,
   LessonBlocks,
+  prepareLessonBlocks,
   publicBlock,
   TopicSlug,
   TrackLookup,
@@ -87,10 +89,33 @@ test("bounds the ordered Lesson Blocks and requires unique stable ids", () => {
   const block = { type: "theory", id: "A_1-b", markdown: "Text" };
   expect(LessonBlocks.safeParse([block, block]).success).toBe(false);
   expect(LessonBlocks.safeParse([{ ...block, id: "x/y" }]).success).toBe(false);
+  expect(LessonBlocks.safeParse([{ type: "theory", markdown: "Text" }]).success).toBe(false);
   expect(
     LessonBlocks.safeParse(Array.from({ length: 201 }, (_, i) => ({ ...block, id: String(i) })))
       .success,
   ).toBe(false);
+});
+
+test("a write keeps supplied Block ids and assigns ids that were omitted", () => {
+  const kept = { type: "code" as const, id: "sample", language: "js", code: "1" };
+  const prepared = prepareLessonBlocks([
+    { type: "theory", markdown: "Hello" },
+    kept,
+    { type: "callout", variant: "tip", markdown: "Watch this" },
+  ]);
+  expect(prepared[1]).toEqual(kept);
+  expect(prepared.map((block) => block.id)).toEqual([
+    expect.stringMatching(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+    "sample",
+    expect.stringMatching(/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/),
+  ]);
+  expect(new Set(prepared.map((block) => block.id)).size).toBe(3);
+  expect(BlockInput.safeParse({ type: "theory", markdown: "Hello" }).success).toBe(true);
+  expect(Block.safeParse({ type: "theory", markdown: "Hello" }).success).toBe(false);
+  expect(() => prepareLessonBlocks([kept, { ...kept }])).toThrow(/unique/i);
+  expect(() =>
+    prepareLessonBlocks(Array.from({ length: 201 }, () => ({ type: "theory", markdown: "X" }))),
+  ).toThrow();
 });
 
 test("Track and Topic lookups require exactly one valid ID or slug", () => {

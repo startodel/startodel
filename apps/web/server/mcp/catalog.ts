@@ -1,6 +1,7 @@
-import { checkTrackGraph, LessonBlocks, TopicLookup, TopicSlug } from "@startodel/core";
+import { checkTrackGraph, LessonBlockInputs, TopicLookup, TopicSlug } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
+import { registerLessonBlocks } from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
 import {
   catalogKey,
@@ -192,7 +193,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     if (topic) return resolveTopic(data, topic);
     return data.getTopic(catalogKey({ id, slug }));
   }
-  const lesson = z.strictObject({ title, summary, blocks: LessonBlocks });
+  const lesson = z.strictObject({ title, summary, blocks: LessonBlockInputs });
   const lessonWriting = [
     "The schema accepts up to 200 ordered Blocks with unique IDs. Choose the depth and number of Blocks the Topic needs. Set no writing target for Lesson length or Block count.",
     "Use get_profile and what you already know to set depth, pace and prerequisite review. Teach the requested foundations with examples from the learner’s project or domain. Leave out another framework’s code, terminology and side-by-side comparisons unless the learner explicitly asks to compare in this conversation.",
@@ -204,7 +205,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns the full Lesson with its url and any Markdown warnings. ${lessonWriting}`,
+    `Append a Lesson to a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit a Block id to assign one; an id you send is kept. Returns the full Lesson, including each Block id, with its url and any Markdown warnings. ${lessonWriting}`,
     lessonParent.safeExtend(lesson.shape),
     async ({ topic, id, slug, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
@@ -215,7 +216,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Preserve IDs across edits. Returns the full updated Lesson with its url and any Markdown warnings. ${lessonWriting}`,
+    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown warnings. ${lessonWriting}`,
     lessonLookup.safeExtend(lesson.partial().shape),
     async ({ lessonId, id, ...patch }) => {
       const row = await data.updateLesson(lessonId ?? id!, patch);
@@ -224,7 +225,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id with ordered Blocks before teaching or editing it.",
+    "Read one full Lesson by lessonId or id. Returns ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix.",
     lessonLookup,
     async ({ lessonId, id }) => {
       const row = await data.getLesson(lessonId ?? id!);
@@ -240,4 +241,5 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (parent) return (await data.listLessonSummaries(parent.id)).map(lessonLink);
     },
   );
+  registerLessonBlocks(register, data, writtenLesson);
 }

@@ -1,5 +1,12 @@
 import { rankedTrackTopics } from "./track-order.ts";
-import { type Block, AnswerSource, lessonMastery, LessonBlocks } from "@startodel/core";
+import {
+  Block,
+  BlockInput,
+  LessonBlocks,
+  AnswerSource,
+  lessonMastery,
+  prepareLessonBlocks,
+} from "@startodel/core";
 import { and, desc, eq, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
@@ -9,14 +16,14 @@ type LessonInput = {
   title: string;
   summary?: string | null;
   position?: number;
-  blocks?: LessonBlocks;
+  blocks?: unknown;
 };
 function lessonFields({ title, summary, position, blocks }: Partial<LessonInput>) {
   return {
     title,
     summary,
     position,
-    blocks: blocks === undefined ? undefined : LessonBlocks.parse(blocks),
+    blocks: blocks === undefined ? undefined : prepareLessonBlocks(blocks),
   };
 }
 // Serialize evidence for every Lesson of the Topic, including its first Mastery update.
@@ -130,6 +137,29 @@ export async function recordQuizAttempt(
 }
 
 export function lessonsForUser(db: Connection, userId: string) {
+  // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
+  async function rewriteLesson(
+    id: string,
+    change: (blocks: LessonBlocks) => LessonBlocks | undefined,
+  ) {
+    return db.transaction(async (tx) => {
+      const [row] = await tx
+        .select()
+        .from(lessons)
+        .where(ownedId(lessons, userId, id))
+        .for("update");
+      if (!row) return undefined;
+      const blocks = change(row.blocks);
+      if (!blocks || blocks === row.blocks) return blocks ? row : undefined;
+      return (
+        await tx
+          .update(lessons)
+          .set({ blocks: LessonBlocks.parse(blocks), updatedAt: new Date() })
+          .where(ownedId(lessons, userId, id))
+          .returning()
+      )[0];
+    });
+  }
   return {
     async createLesson(input: LessonInput & { topicId: string }) {
       const { title, position, topicId } = input;
@@ -169,6 +199,57 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id))
           .returning()
       )[0];
+    },
+    updateLessonBlock(id: string, blockId: string, block: unknown) {
+      return rewriteLesson(id, (blocks) => {
+        const index = blocks.findIndex((item) => item.id === blockId);
+        if (index < 0) return undefined;
+        const input = BlockInput.parse(block);
+        if (input.id !== undefined && input.id !== blockId)
+          throw new RangeError("Block id must match blockId");
+        const next = blocks.slice();
+        next[index] = Block.parse({ ...input, id: blockId });
+        return next;
+      });
+    },
+    insertLessonBlock(id: string, block: unknown, afterBlockId?: string) {
+      return rewriteLesson(id, (blocks) => {
+        if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
+        const [prepared] = prepareLessonBlocks([block]);
+        if (!prepared) throw new RangeError("Expected a Block");
+        if (blocks.some((item) => item.id === prepared.id))
+          throw new RangeError("Block ids must be unique within a Lesson");
+        if (afterBlockId === undefined) return [prepared, ...blocks];
+        const index = blocks.findIndex((item) => item.id === afterBlockId);
+        if (index < 0) return undefined;
+        const next = blocks.slice();
+        next.splice(index + 1, 0, prepared);
+        return next;
+      });
+    },
+    deleteLessonBlock(id: string, blockId: string) {
+      return rewriteLesson(id, (blocks) => {
+        if (!blocks.some((item) => item.id === blockId)) return undefined;
+        return blocks.filter((item) => item.id !== blockId);
+      });
+    },
+    moveLessonBlock(id: string, blockId: string, afterBlockId?: string) {
+      return rewriteLesson(id, (blocks) => {
+        const from = blocks.findIndex((item) => item.id === blockId);
+        if (from < 0) return undefined;
+        if (afterBlockId === blockId) return blocks;
+        const next = blocks.slice();
+        const [item] = next.splice(from, 1);
+        if (!item) return undefined;
+        if (afterBlockId === undefined) {
+          next.unshift(item);
+          return next;
+        }
+        const after = next.findIndex((entry) => entry.id === afterBlockId);
+        if (after < 0) return undefined;
+        next.splice(after + 1, 0, item);
+        return next;
+      });
     },
     async getLesson(id: string) {
       return (
