@@ -10,7 +10,7 @@ Accepted. Extends [ADR 0008](0008-lesson-blocks.md) and [ADR 0013](0013-mastery-
 
 ## Decision
 
-Every Block has a stable id, unique in its Lesson, and reads return it. `get_lesson`, `create_lesson`, `update_lesson` and the Block Tools return the stored Blocks. The public Lesson projection and a Practice Quiz question also carry that id.
+Every Block has a stable id, unique in its Lesson, and reads return it. `get_lesson`, `update_lesson` and the Block Tools return the stored Blocks. `create_lesson` returns those ids in its summary, and the Blocks when `includeBlocks` is true. The public Lesson projection and a Practice Quiz question also carry that id.
 
 `create_lesson` and `update_lesson` keep an id the writer sends. When the writer omits `id`, the server assigns a UUID. A migration assigns a deterministic id only where the stored id is missing or not 1–64 letters, digits, underscores or hyphens. That id is `b` plus 16 hex characters of `md5(lesson id || ':' || zero-based index)`, then `-2`, `-3` and so on when the Lesson already uses the first choice. A well-formed id is left unchanged.
 
@@ -40,3 +40,23 @@ To put a new Lesson first, append it and call `move_lesson` with `afterLessonId`
 ## Amendment — Several Block edits in one call
 
 `edit_lesson_blocks` takes a Lesson id and up to `MAX_LESSON_BLOCK_OPS` (50) ops. Each op is `update`, `insert`, `delete` or `move` and uses the same fields as the single-Block Tool of that name. The server applies every op to the Blocks produced by the earlier ops, then writes the result once in a transaction. Validation finishes before that write. If an op is invalid, nothing is written and the error names that op's zero-based index. The Tool returns the Lesson with Block ids and the same non-blocking Markdown and size warnings as `update_lesson`. One Block still uses the single-Block Tools. Replacing the whole Lesson still uses `update_lesson`.
+
+## Amendment — Block ids are immutable on update
+
+`update_lesson_block` and an `update` op store `blockId`. That id does not change. Omit `id` on the payload, or send the same `blockId`. A different id is rejected before anything is written. The error names the payload id and `blockId`. In `edit_lesson_blocks` it also names the zero-based op index, as other op errors do. The same rule applies when the write stores a Translation.
+
+## Amendment — Delete a Lesson and move it to another Topic
+
+`delete_lesson` removes one Lesson by `lessonId` or `id`. The composite foreign keys cascade that delete to the Lesson's Translations, Lesson Progress and Quiz Attempts. Other Lessons stay. Their positions are rewritten as a contiguous sequence from 0. Mastery is not lowered. When the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. A Topic soft-lock open stays on the Topic. The Tool returns the deleted Lesson summary.
+
+`move_lesson` accepts an optional `topicId` or `topicSlug`, and at most one of them, for another Topic owned by the same Owner. Omit both to reorder inside the current Topic. `afterLessonId` refers to a Lesson in the destination Topic. Omit it to place the Lesson first. A missing Topic, a foreign Topic and a missing `afterLessonId` are not found, and nothing is written. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id.
+
+A move does not increment the Lesson revision, inside a Topic or across Topics. [ADR 0026](0026-multilingual-tracks.md) increments a revision when the original text or Blocks change, and a move changes neither, so Translations stay current.
+
+The destination Topic's original language must equal the Lesson's original language. A mismatch is rejected and nothing is written. A Lesson may already use a language other than its current Topic's when `create_lesson` set one. The check compares the Lesson with the destination, not the two Topics with each other.
+
+The Lesson follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for. It is not copied or cleared. Moving a Lesson into a blocked Topic does not make that Lesson the study next step. Moving it back into a ready Topic does. Mastery can rise on either Topic when the move completes its evidence, and it is not lowered.
+
+## Amendment — Compact Lesson summaries
+
+`create_lesson` and `list_lessons` return a summary by default: `id`, `title`, `topicSlug`, `position`, `blockCount`, `charCount` and `updatedAt`, plus `language`, `revision` and `translation`. `create_lesson` also returns `blockIds`. `list_lessons` also returns `readAt`. Pass `includeBlocks: true` for the stored Blocks. `get_lesson` remains the full read. `charCount` is the learner-facing text length from [ADR 0025](0025-track-content-checks.md), counted on the text of the requested language when a Translation supplies it. Markdown and size warnings stay on `create_lesson` in both modes. `update_lesson` and the Block Tools still return the full Lesson.

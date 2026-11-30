@@ -83,6 +83,11 @@ export function assertOriginalLanguage(originalLanguage: string, language: strin
   );
 }
 
+/** Update ops keep blockId. The payload id is optional and cannot rename the Block. */
+export function immutableBlockIdError(payloadId: string, blockId: string) {
+  return `Block id "${payloadId}" does not match blockId "${blockId}". Block ids are immutable on update.`;
+}
+
 /**
  * Available Languages always include the Primary Language.
  * Any other entry must be a Translation Language.
@@ -254,7 +259,10 @@ function translatedFields(original: LessonBlock, input: Record<string, unknown>)
     throw new RangeError(`Block ${original.id} is a ${original.type} Block, not ${received}`);
   }
   if ("id" in input && input.id !== undefined && input.id !== original.id) {
-    throw new RangeError("Block id does not match the original Block");
+    if (typeof input.id !== "string") {
+      throw new RangeError(`Block id must be a string matching blockId "${original.id}"`);
+    }
+    throw new RangeError(immutableBlockIdError(input.id, original.id));
   }
   for (const key of structural) {
     if (key in input && !same(input[key], original[key as keyof LessonBlock])) {
