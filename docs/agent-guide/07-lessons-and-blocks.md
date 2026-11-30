@@ -6,7 +6,7 @@ order: 7
 
 # Write a Lesson with Blocks
 
-Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are. When splitting a Lesson, pass `afterLessonId` to `create_lesson`, or call `move_lesson`, so each Lesson keeps its id and progress.
+Use `get_profile` to calibrate the Lesson. Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` or `update_lesson` once the content meets the criteria below. For a small fix, prefer `update_lesson_block`, `insert_lesson_block`, `delete_lesson_block` or `move_lesson_block` so the other Blocks stay as they are. For several Block changes in one Lesson, prefer `edit_lesson_blocks` so they apply together or not at all. When splitting a Lesson, pass `afterLessonId` to `create_lesson`, or call `move_lesson`, so each Lesson keeps its id and progress.
 
 For a new Track, start Lesson writing after its full roadmap and Track Sources are visible. Use the scoped `get_guide` authoring list to pick one or two empty Topics per pass. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, the Block Tools, `mark_lesson_read` and `record_quiz_result`, either `id` or `lessonId` identifies the Lesson itself.
 
@@ -17,7 +17,7 @@ For a new Track, start Lesson writing after its full roadmap and Track Sources a
 5. **Make the caveat tangible.** Include a substantive Callout Block (`production`, `gotcha` or `tip`). Reserve it for a tip, gotcha, production caveat or takeaway. Name the non-obvious condition and, where relevant, how to detect or address it. Cut filler Callouts. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.
 6. **Make citations clickable.** Cite the verified primary source in a Link Block or Video Block with its version or date and what to inspect. For an inline citation, label the Markdown link with the publisher and page title. Move background reading to Track Sources. Remove unlinked parenthetical titles.
 7. **Test understanding.** Use a Quiz to apply the idea or diagnose a failure, or a transfer Exercise that changes a constraint and asks for a prediction, fix or trace. Give feedback that explains the decisive condition. For coding Exercises, prefer explicit `starterCode` and `language`. With a separate starter, prompt fences stay visible as examples. Omit `starterCode` to lift the first fenced example into the editor. Omit `language` to infer it from the fence or starter.
-8. **Check the saved Lesson.** When replacing Blocks, retain the content and stable IDs the learner still needs. Both writes return the saved Lesson’s `url`. If `warnings` is present, inspect the named field for tags in prose, broken backticks, or a Lesson over the recommended Block count, text length or Code Block count. A size warning does not block the save. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the order as well as the mechanism, example, substantive Callout, dated or versioned primary citation, and Quiz or Exercise. To correct one Block, call `update_lesson_block` with its `id` instead of sending the whole Lesson again.
+8. **Check the saved Lesson.** When replacing Blocks, retain the content and stable IDs the learner still needs. Both writes return the saved Lesson’s `url`. If `warnings` is present, inspect the named field for tags in prose, broken backticks, or a Lesson over the recommended Block count, text length or Code Block count. A size warning does not block the save. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the order as well as the mechanism, example, substantive Callout, dated or versioned primary citation, and Quiz or Exercise. To correct one Block, call `update_lesson_block` with its `id` instead of sending the whole Lesson again. To change several Blocks, call `edit_lesson_blocks` once.
 
 ## Good vs Bad Lesson opening
 
@@ -73,6 +73,10 @@ Read the Lesson with `get_lesson` and use the Block `id`.
 - `move_lesson_block` reorders one Block. Pass `afterBlockId`, or omit it to move the Block to the start. The `id` and content stay the same, so Quiz Attempts still apply.
 
 These Tools validate a Block with the same schema as `update_lesson`. Every other Block keeps its order and content. A missing Lesson, a Lesson owned by someone else, and a missing `blockId` all return the same not-found error.
+
+## Edit several Blocks
+
+Prefer `edit_lesson_blocks` when more than one Block in a Lesson changes. Pass `lessonId` and `ops`, at most 50. Each op has `op` of `update`, `insert`, `delete` or `move` and the same fields as the matching single-Block Tool. Omit `afterBlockId` to insert or move at the start. Ops run in order. The call checks every op before it writes. If one fails, the Lesson is unchanged and the error names the zero-based index, such as `Op 1`. The result is the Lesson with Block ids and the same warnings as `update_lesson`. One Block still uses the single-Block Tools. Replacing every Block still uses `update_lesson`.
 
 ## Order Lessons in a Topic
 

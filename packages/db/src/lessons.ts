@@ -4,6 +4,7 @@ import {
   BlockInput,
   LessonBlocks,
   AnswerSource,
+  MAX_LESSON_BLOCK_OPS,
   lessonMastery,
   prepareLessonBlocks,
 } from "@startodel/core";
@@ -254,6 +255,63 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
   });
 }
 
+type LessonBlockEdit =
+  | { op: "update"; blockId: string; block: unknown }
+  | { op: "insert"; block: unknown; afterBlockId?: string }
+  | { op: "delete"; blockId: string }
+  | { op: "move"; blockId: string; afterBlockId?: string };
+
+function applyLessonBlockEdit(
+  blocks: LessonBlocks,
+  edit: LessonBlockEdit,
+): LessonBlocks | undefined {
+  switch (edit.op) {
+    case "update": {
+      const index = blocks.findIndex((item) => item.id === edit.blockId);
+      if (index < 0) return undefined;
+      const input = BlockInput.parse(edit.block);
+      if (input.id !== undefined && input.id !== edit.blockId)
+        throw new RangeError("Block id must match blockId");
+      const next = blocks.slice();
+      next[index] = Block.parse({ ...input, id: edit.blockId });
+      return next;
+    }
+    case "insert": {
+      if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
+      const [prepared] = prepareLessonBlocks([edit.block]);
+      if (!prepared) throw new RangeError("Expected a Block");
+      if (blocks.some((item) => item.id === prepared.id))
+        throw new RangeError("Block ids must be unique within a Lesson");
+      if (edit.afterBlockId === undefined) return [prepared, ...blocks];
+      const index = blocks.findIndex((item) => item.id === edit.afterBlockId);
+      if (index < 0) return undefined;
+      const next = blocks.slice();
+      next.splice(index + 1, 0, prepared);
+      return next;
+    }
+    case "delete": {
+      if (!blocks.some((item) => item.id === edit.blockId)) return undefined;
+      return blocks.filter((item) => item.id !== edit.blockId);
+    }
+    case "move": {
+      const from = blocks.findIndex((item) => item.id === edit.blockId);
+      if (from < 0) return undefined;
+      if (edit.afterBlockId === edit.blockId) return blocks;
+      const next = blocks.slice();
+      const [item] = next.splice(from, 1);
+      if (!item) return undefined;
+      if (edit.afterBlockId === undefined) {
+        next.unshift(item);
+        return next;
+      }
+      const after = next.findIndex((entry) => entry.id === edit.afterBlockId);
+      if (after < 0) return undefined;
+      next.splice(after + 1, 0, item);
+      return next;
+    }
+  }
+}
+
 export function lessonsForUser(db: Connection, userId: string) {
   // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
   async function rewriteLesson(
@@ -345,54 +403,53 @@ export function lessonsForUser(db: Connection, userId: string) {
       )[0];
     },
     updateLessonBlock(id: string, blockId: string, block: unknown) {
-      return rewriteLesson(id, (blocks) => {
-        const index = blocks.findIndex((item) => item.id === blockId);
-        if (index < 0) return undefined;
-        const input = BlockInput.parse(block);
-        if (input.id !== undefined && input.id !== blockId)
-          throw new RangeError("Block id must match blockId");
-        const next = blocks.slice();
-        next[index] = Block.parse({ ...input, id: blockId });
-        return next;
-      });
+      return rewriteLesson(id, (blocks) =>
+        applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+      );
     },
     insertLessonBlock(id: string, block: unknown, afterBlockId?: string) {
-      return rewriteLesson(id, (blocks) => {
-        if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
-        const [prepared] = prepareLessonBlocks([block]);
-        if (!prepared) throw new RangeError("Expected a Block");
-        if (blocks.some((item) => item.id === prepared.id))
-          throw new RangeError("Block ids must be unique within a Lesson");
-        if (afterBlockId === undefined) return [prepared, ...blocks];
-        const index = blocks.findIndex((item) => item.id === afterBlockId);
-        if (index < 0) return undefined;
-        const next = blocks.slice();
-        next.splice(index + 1, 0, prepared);
-        return next;
-      });
+      return rewriteLesson(id, (blocks) =>
+        applyLessonBlockEdit(blocks, { op: "insert", block, afterBlockId }),
+      );
     },
     deleteLessonBlock(id: string, blockId: string) {
-      return rewriteLesson(id, (blocks) => {
-        if (!blocks.some((item) => item.id === blockId)) return undefined;
-        return blocks.filter((item) => item.id !== blockId);
-      });
+      return rewriteLesson(id, (blocks) => applyLessonBlockEdit(blocks, { op: "delete", blockId }));
     },
     moveLessonBlock(id: string, blockId: string, afterBlockId?: string) {
-      return rewriteLesson(id, (blocks) => {
-        const from = blocks.findIndex((item) => item.id === blockId);
-        if (from < 0) return undefined;
-        if (afterBlockId === blockId) return blocks;
-        const next = blocks.slice();
-        const [item] = next.splice(from, 1);
-        if (!item) return undefined;
-        if (afterBlockId === undefined) {
-          next.unshift(item);
-          return next;
+      return rewriteLesson(id, (blocks) =>
+        applyLessonBlockEdit(blocks, { op: "move", blockId, afterBlockId }),
+      );
+    },
+    async editLessonBlocks(id: string, ops: readonly LessonBlockEdit[]) {
+      if (ops.length > MAX_LESSON_BLOCK_OPS)
+        throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
+      return db.transaction(async (tx) => {
+        const [row] = await tx
+          .select()
+          .from(lessons)
+          .where(ownedId(lessons, userId, id))
+          .for("update");
+        if (!row) return undefined;
+        let blocks = row.blocks;
+        for (const [index, op] of ops.entries()) {
+          let next: LessonBlocks | undefined;
+          try {
+            next = applyLessonBlockEdit(blocks, op);
+          } catch (error) {
+            const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
+            throw new RangeError(`Op ${index}: ${detail}`);
+          }
+          if (!next) throw new RangeError(`Op ${index}: Not found`);
+          blocks = next;
         }
-        const after = next.findIndex((entry) => entry.id === afterBlockId);
-        if (after < 0) return undefined;
-        next.splice(after + 1, 0, item);
-        return next;
+        if (blocks === row.blocks) return row;
+        return (
+          await tx
+            .update(lessons)
+            .set({ blocks: LessonBlocks.parse(blocks), updatedAt: new Date() })
+            .where(ownedId(lessons, userId, id))
+            .returning()
+        )[0];
       });
     },
     async moveLesson(id: string, afterLessonId?: string) {

@@ -6,6 +6,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
   LEGAL_TERMS_VERSION,
+  MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_TEXT_LENGTH,
@@ -1356,6 +1357,107 @@ export function learningMcpTests(
       ).toEqual(kept);
     });
 
+    test("edit_lesson_blocks applies every op or leaves the Lesson unchanged", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      await call("upsert_topics", { topics: [{ slug: "batch", title: "Batch" }] });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+      };
+      const code = { id: "sample", type: "code", language: "js", code: "1" };
+      const lesson = await call("create_lesson", {
+        topic: "batch",
+        title: "Turns",
+        blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+      });
+      const introId = lesson.blocks[0].id as string;
+      const read = await call("mark_lesson_read", { lessonId: lesson.id });
+      await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [
+              { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+              { op: "delete", blockId: "missing" },
+              { op: "insert", block: { type: "theory", markdown: "Nope" } },
+            ],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Op 1: Not found" });
+      expect(await call("get_lesson", { id: lesson.id })).toMatchObject({ blocks: lesson.blocks });
+      const edited = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        ops: [
+          { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+          {
+            op: "insert",
+            block: { type: "callout", id: "note", variant: "tip", markdown: "One pass." },
+            afterBlockId: "sample",
+          },
+          { op: "move", blockId: "q" },
+          { op: "delete", blockId: "note" },
+        ],
+      });
+      expect(edited.blocks.map((block: { id: string }) => block.id)).toEqual([
+        "q",
+        introId,
+        "sample",
+      ]);
+      expect(edited.blocks[0]).toEqual(quiz);
+      expect(edited.blocks[1]).toEqual({ id: introId, type: "theory", markdown: "Changed" });
+      expect(edited.blocks[2]).toEqual(code);
+      expect(edited).not.toHaveProperty("warnings");
+      const bulky = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        ops: Array.from({ length: MAX_LESSON_BLOCKS - 2 }, (_, index) => ({
+          op: "insert",
+          block: { type: "theory", id: "b" + index, markdown: "One short idea." },
+        })),
+      });
+      expect(bulky.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+      expect(bulky.warnings).toEqual([expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`)]);
+      expect(await call("mark_lesson_read", { lessonId: lesson.id })).toMatchObject({
+        id: read.id,
+      });
+      expect(
+        await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [0] }),
+      ).toMatchObject({ lessonId: lesson.id, blockId: "q" });
+      expect(
+        await other.call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [{ op: "delete", blockId: "q" }],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      const invalid = CallToolResultSchema.parse(
+        await client.callTool({
+          name: "edit_lesson_blocks",
+          arguments: {
+            lessonId: lesson.id,
+            ops: [
+              { op: "delete", blockId: "q" },
+              { op: "update", blockId: "q", block: { type: "theory" } },
+            ],
+          },
+        }),
+      );
+      expect(invalid.isError).toBe(true);
+      expect(invalid.content[0]).toMatchObject({
+        type: "text",
+        text: expect.stringMatching(/Invalid arguments[\s\S]*ops\[1\]/),
+      });
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+    });
+
     test("a Topic Lesson-count warning does not block publishing", async () => {
       const { call, user } = await connect();
       const db = environment().db;
@@ -1589,6 +1691,7 @@ export function learningMcpTests(
           ["delete_lesson_block", { lessonId, blockId: "quiz" }],
           ["move_lesson_block", { lessonId, blockId: "quiz", afterBlockId: "quiz" }],
           ["move_lesson", { lessonId, afterLessonId: lessonId }],
+          ["edit_lesson_blocks", { lessonId, ops: [{ op: "delete", blockId: "quiz" }] }],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
           ["set_mastery", { topic, level: 1 }],
@@ -1711,6 +1814,27 @@ export function learningMcpTests(
         ["move_lesson_block", { lessonId: id, id, blockId: "x" }],
         ["move_lesson", { lessonId: id, afterLessonId: null }],
         ["move_lesson", { id, lessonId: id }],
+        ["edit_lesson_blocks", { lessonId: id, ops: [] }],
+        [
+          "edit_lesson_blocks",
+          {
+            lessonId: id,
+            ops: Array.from({ length: MAX_LESSON_BLOCK_OPS + 1 }, () => ({
+              op: "delete",
+              blockId: "x",
+            })),
+          },
+        ],
+        [
+          "edit_lesson_blocks",
+          {
+            lessonId: id,
+            ops: [
+              { op: "delete", blockId: "x" },
+              { op: "update", blockId: "x", block: { type: "theory" } },
+            ],
+          },
+        ],
         ["mark_lesson_read", {}],
         ["list_lessons", { id, topic: "sql" }],
         ["create_lesson", { id: "sql", title: "X", blocks: [] }],

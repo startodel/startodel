@@ -105,6 +105,16 @@ test("personalization sets depth and pace while preserving the requested technol
   }
 });
 
+test("several Block edits prefer edit_lesson_blocks and stay atomic", () => {
+  const lesson = workflow("lessons-and-blocks");
+  expect(lesson).toMatch(/prefer `edit_lesson_blocks`/);
+  expect(lesson).toMatch(/apply together or not at all/);
+  expect(lesson).toMatch(/at most 50/);
+  expect(lesson).toMatch(/zero-based index/);
+  expect(lesson).toMatch(/`Op 1`/);
+  expect(lesson).toMatch(/same warnings as `update_lesson`/);
+});
+
 test("splitting a Lesson uses afterLessonId or move_lesson and keeps ids", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(/`afterLessonId`/);
@@ -119,10 +129,11 @@ test("check_track warns when a Topic has fewer or more than 2–4 Lessons", () =
   for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
     const body = workflow(id);
     expect(body).toMatch(/fewer or more/);
-    expect(body).toMatch(/`topic_lesson_count`/);
     expect(body).toMatch(/no Lessons/);
+    expect(body).not.toMatch(/topic_lesson_count/);
   }
-  expect(workflow("build-track-technology")).toMatch(/does not also produce `topic_lesson_count`/);
+  expect(workflow("build-track-technology")).toMatch(/does not also warn about that count/);
+  expect(workflow("rules")).toMatch(/that warning does not block publishing/);
 });
 
 test("building or editing a Track calls check_track before publishing", () => {

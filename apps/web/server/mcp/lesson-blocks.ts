@@ -1,4 +1,4 @@
-import { BlockInput } from "@startodel/core";
+import { BlockInput, MAX_LESSON_BLOCK_OPS } from "@startodel/core";
 import { z } from "zod";
 import { lessonLookup, type Register, type UserData } from "./register";
 
@@ -41,6 +41,27 @@ export function registerLessonBlocks(
     lessonLookup.safeExtend({ blockId }),
     async (args) => {
       const row = await data.deleteLessonBlock(lessonIdOf(args), args.blockId);
+      if (row) return written(row);
+    },
+  );
+  const lessonBlockOp = z.discriminatedUnion("op", [
+    z.strictObject({ op: z.literal("update"), blockId, block: BlockInput }),
+    z.strictObject({
+      op: z.literal("insert"),
+      block: BlockInput,
+      afterBlockId: blockId.optional(),
+    }),
+    z.strictObject({ op: z.literal("delete"), blockId }),
+    z.strictObject({ op: z.literal("move"), blockId, afterBlockId: blockId.optional() }),
+  ]);
+  register(
+    "edit_lesson_blocks",
+    `Apply up to ${MAX_LESSON_BLOCK_OPS} Block edits to one Lesson in order, in one transaction. Identify the Lesson by lessonId or id. Each op is update, insert, delete or move and uses the same fields as update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block. update passes blockId and block. insert passes block and an optional afterBlockId. delete passes blockId. move passes blockId and an optional afterBlockId. Omit afterBlockId to insert or move at the start. Every op is checked before anything is written. If one fails, the Lesson is unchanged and the error names the zero-based index, for example Op 1. Returns the full Lesson with Block ids, its url, and the same Markdown or size warnings as update_lesson. Prefer this when several Blocks change. Prefer the single-Block Tools for one Block.`,
+    lessonLookup.safeExtend({
+      ops: z.array(lessonBlockOp).min(1).max(MAX_LESSON_BLOCK_OPS),
+    }),
+    async (args) => {
+      const row = await data.editLessonBlocks(lessonIdOf(args), args.ops);
       if (row) return written(row);
     },
   );

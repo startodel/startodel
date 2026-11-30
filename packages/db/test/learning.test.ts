@@ -637,6 +637,71 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await alice.getLesson(first.id))?.blocks).toEqual([quiz]);
   });
 
+  test("editLessonBlocks applies every op or writes nothing", async () => {
+    const topic = await alice.upsertTopic({ slug: "batch", title: "Batch" });
+    const quiz = {
+      id: "q",
+      type: "quiz" as const,
+      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+    };
+    const code = { type: "code" as const, id: "sample", language: "js", code: "1" };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Turns",
+      blocks: [{ type: "theory", markdown: "Hello" }, code, quiz],
+    }))!;
+    const introId = lesson.blocks[0]!.id;
+    const read = await alice.markLessonRead(lesson.id);
+    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+        { op: "delete", blockId: "missing" },
+        { op: "insert", block: { type: "theory", markdown: "Nope" } },
+      ]),
+    ).rejects.toThrow(/Op 1: Not found/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: lesson.blocks });
+    const edited = (await alice.editLessonBlocks(lesson.id, [
+      { op: "update", blockId: introId, block: { type: "theory", markdown: "Changed" } },
+      {
+        op: "insert",
+        block: { type: "callout", id: "note", variant: "tip", markdown: "One pass." },
+        afterBlockId: "sample",
+      },
+      { op: "insert", block: { type: "theory", id: "fresh", markdown: "New" } },
+      { op: "update", blockId: "fresh", block: { type: "theory", markdown: "New, fixed." } },
+      { op: "move", blockId: "q" },
+      { op: "delete", blockId: "note" },
+    ]))!;
+    expect(edited.id).toBe(lesson.id);
+    expect(edited.blocks.map((block) => block.id)).toEqual(["q", "fresh", introId, "sample"]);
+    expect(edited.blocks[0]).toEqual(quiz);
+    expect(edited.blocks[1]).toMatchObject({ markdown: "New, fixed." });
+    expect(edited.blocks[2]).toMatchObject({ id: introId, markdown: "Changed" });
+    expect(edited.blocks[3]).toEqual(code);
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        { op: "move", blockId: "q", afterBlockId: "sample" },
+        {
+          op: "update",
+          blockId: introId,
+          block: { type: "theory", markdown: "Again", id: "other" },
+        },
+      ]),
+    ).rejects.toThrow(/Op 1: Block id must match blockId/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: edited.blocks });
+    expect(await bob.editLessonBlocks(lesson.id, [{ op: "delete", blockId: "q" }])).toBeUndefined();
+    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ id: read!.id });
+    expect(
+      (
+        await db.$client.query(
+          "select lesson_id, block_id from quiz_attempts where lesson_id = $1",
+          [lesson.id],
+        )
+      ).rows,
+    ).toEqual([{ lesson_id: lesson.id, block_id: "q" }]);
+  });
+
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     const questions = Array.from({ length: 8 }, (_, i) => ({

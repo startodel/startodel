@@ -230,7 +230,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
+    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonLookup.safeExtend(lesson.partial().shape),
     async ({ lessonId, id, ...patch }) => {
       const row = await data.updateLesson(lessonId ?? id!, patch);
