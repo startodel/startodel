@@ -10,6 +10,7 @@ import {
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_TEXT_LENGTH,
+  lessonTextLength,
 } from "@startodel/core";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
@@ -1480,12 +1481,26 @@ export function learningMcpTests(
       });
       expect(moved).toMatchObject({
         id: first.id,
+        title: "First",
         topicSlug: "target",
         position: 1,
+        blockCount: 2,
+        charCount: "Next?".length + "A".length + "B".length + "Hello".length,
         revision: 1,
         translation: "original",
       });
-      expect(moved.blocks).toEqual([quiz, { type: "theory", id: "note", markdown: "Hello" }]);
+      expect(moved.url).toContain(`/lessons/${first.id}`);
+      expect(moved).not.toHaveProperty("blocks");
+      expect(JSON.stringify(moved)).not.toContain("correctIndex");
+      expect(JSON.stringify(moved)).not.toContain("Hello");
+      const shown = await call("move_lesson", {
+        lessonId: first.id,
+        topicSlug: "target",
+        afterLessonId: anchor.id,
+        includeBlocks: true,
+      });
+      expect(shown.blocks).toEqual([quiz, { type: "theory", id: "note", markdown: "Hello" }]);
+      expect(shown.blockCount).toBe(2);
       expect((await call("get_lesson", { id: first.id, language: "ru" })).translation).toBe(
         "up_to_date",
       );
@@ -1574,15 +1589,34 @@ export function learningMcpTests(
           { op: "delete", blockId: "note" },
         ],
       });
-      expect(edited.blocks.map((block: { id: string }) => block.id)).toEqual([
+      expect(edited).not.toHaveProperty("blocks");
+      expect(edited.blockIds).toEqual(["q", introId, "sample"]);
+      expect(edited.blockCount).toBe(3);
+      expect(edited.results).toEqual([
+        { index: 0, op: "update", blockId: introId },
+        { index: 1, op: "insert", blockId: "note" },
+        { index: 2, op: "move", blockId: "q" },
+        { index: 3, op: "delete", blockId: "note" },
+      ]);
+      expect(JSON.stringify(edited)).not.toContain("Changed");
+      expect(JSON.stringify(edited)).not.toContain("correctIndex");
+      expect(edited).not.toHaveProperty("warnings");
+      const stored = await call("get_lesson", { id: lesson.id });
+      expect(stored.blocks.map((block: { id: string }) => block.id)).toEqual([
         "q",
         introId,
         "sample",
       ]);
-      expect(edited.blocks[0]).toEqual(quiz);
-      expect(edited.blocks[1]).toEqual({ id: introId, type: "theory", markdown: "Changed" });
-      expect(edited.blocks[2]).toEqual(code);
-      expect(edited).not.toHaveProperty("warnings");
+      expect(stored.blocks[0]).toEqual(quiz);
+      expect(stored.blocks[1]).toEqual({ id: introId, type: "theory", markdown: "Changed" });
+      expect(stored.blocks[2]).toEqual(code);
+      const revealed = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        includeBlocks: true,
+        ops: [{ op: "move", blockId: "q", afterBlockId: "q" }],
+      });
+      expect(revealed.blocks).toEqual(stored.blocks);
+      expect(revealed.blockIds).toEqual(["q", introId, "sample"]);
       const bulky = await call("edit_lesson_blocks", {
         lessonId: lesson.id,
         ops: Array.from({ length: MAX_LESSON_BLOCKS - 2 }, (_, index) => ({
@@ -1590,8 +1624,12 @@ export function learningMcpTests(
           block: { type: "theory", id: "b" + index, markdown: "One short idea." },
         })),
       });
-      expect(bulky.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+      expect(bulky).not.toHaveProperty("blocks");
+      expect(bulky.blockCount).toBe(MAX_LESSON_BLOCKS + 1);
+      expect(bulky.blockIds).toHaveLength(MAX_LESSON_BLOCKS + 1);
       expect(bulky.warnings).toEqual([expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`)]);
+      const afterBulky = await call("get_lesson", { id: lesson.id });
+      expect(afterBulky.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
       expect(await call("mark_lesson_read", { lessonId: lesson.id })).toMatchObject({
         id: read.id,
       });
@@ -1608,7 +1646,7 @@ export function learningMcpTests(
           true,
         ),
       ).toEqual({ error: "Not found" });
-      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
       expect(
         await call(
           "edit_lesson_blocks",
@@ -1622,7 +1660,7 @@ export function learningMcpTests(
         error:
           'Op 0: Block id "renamed" does not match blockId "q". Block ids are immutable on update.',
       });
-      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
       const invalid = CallToolResultSchema.parse(
         await client.callTool({
           name: "edit_lesson_blocks",
@@ -1640,7 +1678,242 @@ export function learningMcpTests(
         type: "text",
         text: expect.stringMatching(/Invalid arguments[\s\S]*ops\[1\]/),
       });
-      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(bulky.blocks);
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
+    });
+
+    test("dryRun previews Lesson limits and failOnWarning rejects the write", async () => {
+      const { call, user } = await connect();
+      const db = environment().db;
+      await call("upsert_topics", {
+        topics: [{ slug: "limits", title: "Limits", language: "en" }],
+      });
+      const exercise = {
+        id: "try",
+        type: "exercise",
+        prompt: "Change the score.",
+        starterCode: "let score = 1",
+        solution: "let score = 2",
+      };
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      };
+      const lesson = await call("create_lesson", {
+        topic: "limits",
+        title: "Size",
+        blocks: [exercise, quiz],
+      });
+      const before = await call("get_lesson", { id: lesson.id });
+      const nextSolution = "let score = 20";
+      const code = { id: "c1", type: "code", language: "js", code: "const a = 1" };
+      const prospective = [code, { ...exercise, solution: nextSolution }, quiz];
+      const preview = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        dryRun: true,
+        ops: [
+          { op: "update", blockId: "try", block: { ...exercise, solution: nextSolution } },
+          { op: "insert", block: code },
+        ],
+      });
+      expect(preview).toMatchObject({
+        dryRun: true,
+        id: lesson.id,
+        title: "Size",
+        topicSlug: "limits",
+        position: 0,
+        blockCount: 3,
+        charCount: lessonTextLength(prospective),
+        codeBlockCount: 1,
+        blockIds: ["c1", "try", "q"],
+        revision: before.revision,
+        results: [
+          { index: 0, op: "update", blockId: "try" },
+          { index: 1, op: "insert", blockId: "c1" },
+        ],
+      });
+      expect(preview).not.toHaveProperty("blocks");
+      expect(preview).not.toHaveProperty("warnings");
+      const compact = JSON.stringify(preview);
+      expect(compact).not.toContain("let score");
+      expect(compact).not.toContain("starterCode");
+      expect(compact).not.toContain("correctIndex");
+      const shown = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        dryRun: true,
+        includeBlocks: true,
+        ops: [
+          { op: "update", blockId: "try", block: { ...exercise, solution: nextSolution } },
+          { op: "insert", block: code },
+        ],
+      });
+      expect(shown.blocks).toEqual(prospective);
+      expect(shown.dryRun).toBe(true);
+      expect(await call("get_lesson", { id: lesson.id })).toEqual(before);
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            dryRun: true,
+            ops: [
+              { op: "update", blockId: "try", block: { ...exercise, solution: nextSolution } },
+              { op: "delete", blockId: "missing" },
+            ],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Op 1: Not found" });
+      expect(await call("get_lesson", { id: lesson.id })).toEqual(before);
+
+      await call("update_lesson", {
+        lessonId: lesson.id,
+        language: "ru",
+        title: "Размер",
+        blocks: [{ ...exercise, prompt: "Измените счёт." }, quiz],
+      });
+      expect((await call("get_lesson", { id: lesson.id, language: "ru" })).translation).toBe(
+        "up_to_date",
+      );
+      const translated = await db.$client.query(
+        "select blocks, source_revision, updated_at from lesson_translations where lesson_id = $1 and user_id = $2",
+        [lesson.id, user.id],
+      );
+      const stamped = await call("get_lesson", { id: lesson.id });
+      await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        dryRun: true,
+        ops: [{ op: "update", blockId: "try", block: { ...exercise, prompt: "Changed prompt." } }],
+      });
+      expect(await call("get_lesson", { id: lesson.id })).toMatchObject({
+        revision: stamped.revision,
+        updatedAt: stamped.updatedAt,
+        blocks: stamped.blocks,
+      });
+      expect((await call("get_lesson", { id: lesson.id, language: "ru" })).translation).toBe(
+        "up_to_date",
+      );
+      const previewPrompt = "ПРЕВЬЮ-ТЕКСТ-КОТОРОГО-НЕТ";
+      const translatedPreview = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: "try",
+        language: "ru",
+        dryRun: true,
+        block: { ...exercise, prompt: previewPrompt },
+      });
+      expect(translatedPreview).toMatchObject({
+        dryRun: true,
+        translation: "up_to_date",
+        charCount: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
+        codeBlockCount: 0,
+      });
+      expect(translatedPreview).not.toHaveProperty("blocks");
+      expect(JSON.stringify(translatedPreview)).not.toContain(previewPrompt);
+      expect(
+        (
+          await db.$client.query(
+            "select blocks, source_revision, updated_at from lesson_translations where lesson_id = $1 and user_id = $2",
+            [lesson.id, user.id],
+          )
+        ).rows,
+      ).toEqual(translated.rows);
+      expect((await call("get_lesson", { id: lesson.id, language: "ru" })).blocks[0].prompt).toBe(
+        "Измените счёт.",
+      );
+
+      const rejected = await call(
+        "edit_lesson_blocks",
+        {
+          lessonId: lesson.id,
+          failOnWarning: true,
+          ops: Array.from({ length: MAX_LESSON_BLOCKS }, (_, index) => ({
+            op: "insert",
+            block: { type: "theory", id: "t" + index, markdown: "Idea." },
+          })),
+        },
+        true,
+      );
+      expect(rejected.error).toContain(`${MAX_LESSON_BLOCKS + 2} Blocks`);
+      expect(await call("get_lesson", { id: lesson.id })).toMatchObject({
+        revision: stamped.revision,
+        updatedAt: stamped.updatedAt,
+        blocks: stamped.blocks,
+      });
+      const codes = Array.from({ length: MAX_LESSON_CODE_BLOCKS + 1 }, (_, index) => ({
+        op: "insert",
+        block: { type: "code", id: "k" + index, language: "js", code: "const n = 1" },
+      }));
+      const sized = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        dryRun: true,
+        failOnWarning: true,
+        ops: codes,
+      });
+      expect(sized.codeBlockCount).toBe(MAX_LESSON_CODE_BLOCKS + 1);
+      expect(sized.warnings).toEqual([
+        expect.stringContaining(`${MAX_LESSON_CODE_BLOCKS + 1} Code Blocks`),
+      ]);
+      expect(sized).not.toHaveProperty("blocks");
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          { lessonId: lesson.id, failOnWarning: true, ops: codes },
+          true,
+        ),
+      ).toEqual({ error: expect.stringContaining(`${MAX_LESSON_CODE_BLOCKS + 1} Code Blocks`) });
+      const huge = "y".repeat(MAX_LESSON_TEXT_LENGTH + 1);
+      const textPreview = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: "try",
+        dryRun: true,
+        block: { ...exercise, prompt: huge },
+      });
+      expect(textPreview.charCount).toBeGreaterThan(MAX_LESSON_TEXT_LENGTH);
+      expect(textPreview.warnings).toEqual([expect.stringContaining("characters")]);
+      expect(textPreview).not.toHaveProperty("blocks");
+      expect(JSON.stringify(textPreview).length).toBeLessThan(2000);
+      expect(
+        await call(
+          "update_lesson_block",
+          {
+            lessonId: lesson.id,
+            blockId: "try",
+            failOnWarning: true,
+            block: { ...exercise, prompt: huge },
+          },
+          true,
+        ),
+      ).toEqual({ error: expect.stringContaining("characters") });
+      const inserted = await call("insert_lesson_block", {
+        lessonId: lesson.id,
+        dryRun: true,
+        block: { type: "callout", variant: "tip", markdown: "Keep it short." },
+      });
+      expect(inserted.dryRun).toBe(true);
+      expect(inserted).not.toHaveProperty("blocks");
+      expect(inserted.blockIds).toHaveLength(3);
+      expect(inserted.blockIds[0]).toMatch(/^[0-9a-f-]{36}$/);
+      expect(
+        await call("move_lesson_block", { lessonId: lesson.id, blockId: "q", dryRun: true }),
+      ).toMatchObject({
+        dryRun: true,
+        blockIds: ["q", "try"],
+        blockCount: 2,
+      });
+      expect(await call("get_lesson", { id: lesson.id })).toMatchObject({
+        revision: stamped.revision,
+        updatedAt: stamped.updatedAt,
+        blocks: stamped.blocks,
+      });
+      const tagged = await call("update_lesson_block", {
+        lessonId: lesson.id,
+        blockId: "try",
+        failOnWarning: true,
+        block: { ...exercise, prompt: "Use <App> here." },
+      });
+      expect(tagged.blocks[0].prompt).toBe("Use <App> here.");
+      expect(tagged.warnings).toEqual([expect.stringContaining("tag")]);
+      expect(tagged.revision).toBe(stamped.revision + 1);
     });
 
     test("a Topic Lesson-count warning does not block publishing", async () => {

@@ -9,6 +9,7 @@ import {
   TopicLookup,
   TopicSlug,
   TrackLanguage,
+  lessonSizeMetrics,
   lessonSizeWarnings,
   lessonTextLength,
 } from "@startodel/core";
@@ -285,6 +286,31 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     if (!options.includeBlocks) return summary;
     return { ...lessonLink(row), ...summary, blocks: row.blocks };
   }
+  async function publishLesson(
+    row: LessonCard & { results?: { index: number; op: string; blockId: string }[] },
+    options: {
+      includeBlocks?: boolean;
+      blockIds?: boolean;
+      dryRun?: boolean;
+      results?: boolean;
+    },
+  ) {
+    const { results, ...lesson } = row;
+    const topic = await data.getTopic(lesson.topicId);
+    if (!topic) return writtenLesson(lesson);
+    const card = lessonCard(lesson, topic.slug, {
+      includeBlocks: options.includeBlocks,
+      blockIds: options.blockIds,
+      warn: true,
+    });
+    return {
+      ...card,
+      ...(options.results ? { results: results ?? [] } : {}),
+      ...(options.dryRun
+        ? { dryRun: true, codeBlockCount: lessonSizeMetrics(lesson.blocks).codeBlocks }
+        : {}),
+    };
+  }
   const lessonParent = z
     .strictObject({
       topic: topicRef.optional(),
@@ -326,16 +352,25 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "move_lesson",
-    "Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns the Lesson with its url, topicSlug and zero-based position.",
+    "Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns a summary: id, title, topicSlug, position, url, blockCount and charCount, plus updatedAt, language, revision and translation. It does not include Block content. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson.",
     lessonLookup
       .safeExtend({
         afterLessonId: id.optional(),
+        includeBlocks: z.boolean().optional(),
         language: TrackLanguage.optional(),
         topicId: id.optional(),
         topicSlug: TopicSlug.optional(),
       })
       .refine((ref) => !(ref.topicId && ref.topicSlug), "Supply at most one topicId or topicSlug"),
-    async ({ lessonId, id: lesson, afterLessonId, language, topicId, topicSlug }) => {
+    async ({
+      lessonId,
+      id: lesson,
+      afterLessonId,
+      includeBlocks,
+      language,
+      topicId,
+      topicSlug,
+    }) => {
       const target = topicId
         ? await data.getTopic(topicId)
         : topicSlug
@@ -344,11 +379,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if ((topicId || topicSlug) && !target) return;
       const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language, target?.id);
       if (!row) return;
+      const presented = await data.presentLesson(row, language);
       const topic = target ?? (await data.getTopic(row.topicId));
-      return {
-        ...lessonLink(await data.presentLesson(row, language)),
-        ...(topic ? { topicSlug: topic.slug } : {}),
-      };
+      if (!topic) return lessonLink(presented);
+      return lessonCard(presented, topic.slug, { includeBlocks });
     },
   );
   register(
@@ -403,5 +437,5 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       );
     },
   );
-  registerLessonBlocks(register, data, writtenLesson);
+  registerLessonBlocks(register, data, writtenLesson, publishLesson);
 }
