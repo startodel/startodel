@@ -1,5 +1,12 @@
 import type { TrackLanguage } from "@startodel/core";
 import { alternateUrls, localizedPath, openGraphLocale } from "../../shared/locale";
+
+export interface PublicContentHead {
+  shownLanguage: TrackLanguage;
+  canonicalPath: string;
+  alternates?: { hreflang: string; path: string }[];
+}
+
 export function usePublicOrigin() {
   return useState("public-origin", () => {
     const callback = import.meta.server ? useRuntimeConfig().oauth.github.redirectURL : "";
@@ -12,20 +19,25 @@ export function usePublicHead(
   path: string,
   type: "website" | "article" | "profile" = "website",
   structuredData?: (pageUrl: (path: string) => string) => Record<string, unknown>,
-  contentLanguage?: TrackLanguage,
+  content?: PublicContentHead,
 ) {
   const origin = usePublicOrigin().value;
   const { locale, t } = useI18n();
-  const alternates = contentLanguage ? [] : Object.entries(alternateUrls(origin, path));
-  const pageUrl = (path: string) =>
-    origin + (contentLanguage ? path : localizedPath(path, locale.value));
-  const url = pageUrl(path);
+  const alternates = content
+    ? (content.alternates ?? []).map(
+        (alternate) => [alternate.hreflang, origin + alternate.path] as const,
+      )
+    : Object.entries(alternateUrls(origin, path));
+  const pageUrl = (target: string) =>
+    origin + (content ? target : localizedPath(target, locale.value));
+  const url = content ? origin + content.canonicalPath : pageUrl(path);
   const image =
     origin + "/og" + (path.startsWith("/u/") ? path : "/site") + ".png?lang=" + locale.value;
   const schema = structuredData?.(pageUrl);
+  const shown = content?.shownLanguage;
   useHead({
     title,
-    htmlAttrs: contentLanguage ? { lang: contentLanguage } : undefined,
+    htmlAttrs: shown ? { lang: shown } : undefined,
     script: schema
       ? [
           {
@@ -34,7 +46,7 @@ export function usePublicHead(
             innerHTML: JSON.stringify({
               "@context": "https://schema.org",
               url,
-              inLanguage: contentLanguage,
+              inLanguage: shown,
               ...schema,
             }).replaceAll("<", "\\u003c"),
           },
@@ -55,7 +67,7 @@ export function usePublicHead(
     ogTitle: title,
     ogDescription: description,
     ogUrl: url,
-    ogLocale: openGraphLocale(contentLanguage ?? locale.value),
+    ogLocale: openGraphLocale(shown ?? locale.value),
     ogType: type,
     ogSiteName: () => t("brand"),
     ogImage: image,

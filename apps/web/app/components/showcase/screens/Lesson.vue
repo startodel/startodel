@@ -95,6 +95,12 @@ const lock = computed(() =>
       :topic-tag="trail.topicTag"
       :topic-title="lesson.topic.title"
       :blocks="blocks"
+      :languages="[
+        { code: 'en', to: screenPath('lesson') + '?state=public', locale: 'en' },
+        { code: 'ru', to: screenPath('lesson') + '?state=public', locale: 'ru' },
+      ]"
+      reading-language="ru"
+      :translation="{ status: 'missing' }"
     >
       <template #meta>
         <NuxtLinkLocale class="s-link" :to="screenPath('public-profile')">{{

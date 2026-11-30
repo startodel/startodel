@@ -23,6 +23,8 @@ export interface PublicFork {
   slug: string;
   title: string;
   language: TrackLanguage;
+  /** Visible Languages. The list filter matches these when the Fork came from the public API. */
+  visibleLanguages?: readonly string[];
   /** When the Fork was created, in words. */
   updated: string;
   to: LinkTarget;

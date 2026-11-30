@@ -6,6 +6,7 @@ export const specimenTracks = samplePublicTracks.map((track, i) => ({
   forkCount: track.forks,
   pinOrder: i === 0 ? 1 : null,
   updatedAt: "2026-10-22",
+  visibleLanguages: [track.language],
   id: "00000000-0000-4000-8000-00000000000" + i,
 }));
 export const specimenSettings = {
@@ -30,6 +31,11 @@ export const specimenProfile = {
   avatarUrl: null,
   heatmap: { through: "2026-11-01", days, total: days.reduce((sum, d) => sum + d.count, 0) },
   learningProgress: [
-    { title: specimenTracks[0]!.title, slug: specimenTracks[0]!.slug, counts: [2, 4, 3, 2, 1] },
+    {
+      title: specimenTracks[0]!.title,
+      slug: specimenTracks[0]!.slug,
+      language: specimenTracks[0]!.language,
+      counts: [2, 4, 3, 2, 1],
+    },
   ],
 };

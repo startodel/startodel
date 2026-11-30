@@ -12,6 +12,16 @@ const forkTotal = computed(() =>
 );
 const { language, options, filtered } = useTrackLanguageFilter(() => props.data.tracks);
 const hostName = (url: string) => new URL(url).hostname;
+function cardLocale(track: { language?: string; visibleLanguages?: readonly string[] }) {
+  if (!track.language) return undefined;
+  const chosen =
+    track.visibleLanguages?.length &&
+    language.value !== "*" &&
+    track.visibleLanguages.includes(language.value)
+      ? language.value
+      : track.language;
+  return chosen === "ru" ? "ru" : "en";
+}
 </script>
 <template>
   <div class="s-page profile">
@@ -60,6 +70,7 @@ const hostName = (url: string) => new URL(url).hostname;
           :pinned="track.pinOrder !== null"
           :forks="track.forkCount"
           :updated="$t('ui.updated', { date: displayDate(track.updatedAt) })"
+          :locale="cardLocale(track)"
         />
       </div>
       <UiEmptyState v-else icon="globe" :title="$t('public.noTracks')" compact />
@@ -68,7 +79,7 @@ const hostName = (url: string) => new URL(url).hostname;
       <UiSectionHeading :title="$t('publicProfile.progress')" />
       <article v-for="track in data.learningProgress" :key="track.slug" class="profile__progress">
         <h3>
-          <NuxtLinkLocale class="s-link" :to="trackPath(track.slug)">{{
+          <NuxtLinkLocale class="s-link" :to="trackPath(track.slug)" :locale="cardLocale(track)">{{
             track.title
           }}</NuxtLinkLocale>
         </h3>

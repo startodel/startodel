@@ -10,6 +10,8 @@ const props = withDefaults(
     /** Accessible name for an icon-only button. */
     label?: string;
     to?: LinkTarget;
+    /** Interface locale of the link. Public original links use it to leave the current prefix. */
+    locale?: "en" | "ru";
     href?: string;
     target?: "_self" | "_blank";
     type?: "button" | "submit" | "reset";
@@ -33,6 +35,7 @@ const classes = computed(() => [
     v-if="(to || href) && !inactive"
     :class="classes"
     :to="to ?? href"
+    :locale="locale"
     :external="!!href"
     :target="href ? (target ?? '_blank') : undefined"
     :rel="href ? 'noopener noreferrer' : undefined"

@@ -1,5 +1,7 @@
 import {
+  overlayPublicBlocks,
   publicBlock,
+  shownLanguage,
   studyOrder,
   TrackSources,
   type ForkedFrom,
@@ -14,6 +16,7 @@ import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
+import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
 import {
   profiles,
   users,
@@ -186,7 +189,7 @@ export async function forkTranslations(tx: Transaction, trackId: string) {
 
 export function publicReader(db: Connection) {
   return {
-    async profile(login: string): Promise<PublicProfile | undefined> {
+    async profile(login: string, urlLocale?: "en" | "ru"): Promise<PublicProfile | undefined> {
       return db.transaction(
         async (tx) => {
           const [user] = await tx
@@ -207,6 +210,7 @@ export function publicReader(db: Connection) {
           const { id, showHeatmap, includePrivate, showProgress, ...identity } = user;
           const list = await tx
             .select({
+              id: tracks.id,
               ...trackSummary,
               pinOrder: tracks.pinOrder,
               topicCount: sql<number>`(select count(*)::int from track_topics where track_id = tracks.id)`,
@@ -214,9 +218,22 @@ export function publicReader(db: Connection) {
             .from(tracks)
             .where(and(visible, eq(tracks.userId, id)))
             .orderBy(tracks.pinOrder, tracks.title, tracks.slug);
+          const readings = await readPublicTracks(
+            tx,
+            list.map((track) => track.id),
+            { kind: "list", urlLocale },
+          );
           return {
             ...identity,
-            tracks: list,
+            tracks: list.map(({ id: trackId, ...track }) => {
+              const reading = readings.get(trackId);
+              return {
+                ...track,
+                title: reading?.title ?? track.title,
+                description: reading?.description ?? track.description,
+                visibleLanguages: reading?.visibleLanguages ?? [track.language],
+              };
+            }),
             ...(showHeatmap && { heatmap: await activityHeatmap(tx, id, includePrivate) }),
             ...(showProgress && { learningProgress: await learningProgress(tx, id) }),
           };
@@ -224,10 +241,15 @@ export function publicReader(db: Connection) {
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    async track(login: string, slug: string): Promise<PublicTrack | undefined> {
+    async track(
+      login: string,
+      slug: string,
+      urlLocale?: "en" | "ru",
+    ): Promise<PublicTrack | undefined> {
       const where = publicTrack(db, login, slug);
       const [track] = await db
         .select({
+          id: tracks.id,
           ...trackSummary,
           sources: tracks.sources,
           author: { ...author, profileEnabled: profiles.publicProfileEnabled },
@@ -252,18 +274,40 @@ export function publicReader(db: Connection) {
         .leftJoin(lessons, eq(lessons.topicId, topics.id))
         .where(where)
         .orderBy(trackTopics.position, topics.slug, lessons.position, lessons.id);
+      const readings = await readPublicTracks(db, [track.id], { kind: "track", urlLocale });
+      const reading = readings.get(track.id);
+      const topicText = new Map(reading?.topics.map((topic) => [topic.slug, topic]));
       const members = new Map<string, PublicTopic>();
       for (const { lesson, ...topic } of rows) {
         let member = members.get(topic.slug);
         if (!member) {
-          member = { ...topic, lessons: [] };
+          const text = topicText.get(topic.slug);
+          member = {
+            ...topic,
+            title: text?.title ?? topic.title,
+            summary: text?.summary ?? topic.summary,
+            originalLanguage: text?.originalLanguage ?? track.language,
+            translation: text?.translation ?? "original",
+            lessons: [],
+          };
           members.set(topic.slug, member);
         }
-        if (lesson) member.lessons.push(lesson);
+        if (lesson) {
+          const text = topicText.get(topic.slug)?.lessons.find((item) => item.id === lesson.id);
+          member.lessons.push({
+            ...lesson,
+            title: text?.title ?? lesson.title,
+            summary: text?.summary ?? lesson.summary,
+            originalLanguage: text?.originalLanguage ?? track.language,
+            translation: text?.translation ?? "original",
+            translationLanguages: text?.translationLanguages ?? [],
+          });
+        }
       }
       const edges = await publicEdges(db, where);
-      const forks = await db
+      const forkRows = await db
         .select({
+          id: fork.id,
           login: users.handle,
           profileEnabled: profiles.publicProfileEnabled,
           slug: fork.slug,
@@ -277,18 +321,44 @@ export function publicReader(db: Connection) {
         .innerJoin(profiles, eq(profiles.userId, users.id))
         .where(where)
         .orderBy(fork.createdAt, fork.id);
+      const forkReadings = await readPublicTracks(
+        db,
+        forkRows.map((row) => row.id),
+        { kind: "list", urlLocale },
+      );
+      const { id: _trackId, ...published } = track;
       return {
-        ...track,
+        ...published,
+        title: reading?.title ?? track.title,
+        description: reading?.description ?? track.description,
+        visibleLanguages: reading?.visibleLanguages ?? [track.language],
+        availableLanguages: reading?.availableLanguages ?? [track.language],
+        readingLanguage: reading?.readingLanguage ?? track.language,
+        shownLanguage: reading?.shownLanguage ?? track.language,
+        translation: reading?.translation ?? "original",
         sources: TrackSources.parse(track.sources),
         topics: [...members.values()],
         edges,
-        forks,
+        forks: forkRows.map(({ id, ...row }) => {
+          const forkReading = forkReadings.get(id);
+          return {
+            ...row,
+            title: forkReading?.title ?? row.title,
+            visibleLanguages: forkReading?.visibleLanguages ?? [row.language],
+          };
+        }),
       };
     },
-    async lesson(login: string, slug: string, id: string): Promise<PublicLesson | undefined> {
+    async lesson(
+      login: string,
+      slug: string,
+      id: string,
+      urlLocale?: "en" | "ru",
+    ): Promise<PublicLesson | undefined> {
       const where = publicTrack(db, login, slug);
       const [lesson] = await trackLessons(db, {
         blocks: previewBlocks,
+        trackId: tracks.id,
         profileEnabled: sql<boolean>`(select public_profile_enabled from profiles where user_id = tracks.user_id)`,
         topicTitle: topics.title,
         lessonOrdinal: sql<number>`(select count(*)::int from lessons as sibling
@@ -296,6 +366,16 @@ export function publicReader(db: Connection) {
           and (sibling.position, sibling.id) <= (${lessons.position}, ${lessons.id}))`,
       }).where(and(where, eq(lessons.id, id)));
       if (!lesson) return;
+      const readings = await readPublicTracks(db, [lesson.trackId], { kind: "track", urlLocale });
+      const reading = readings.get(lesson.trackId);
+      const topic = reading?.topics.find((item) => item.slug === lesson.topic);
+      const text = topic?.lessons.find((item) => item.id === lesson.id);
+      const translation = text?.translation ?? "original";
+      let blocks = lesson.blocks.map(publicBlock);
+      if (reading && translation !== "original" && translation !== "missing") {
+        const content = await lessonTranslationContent(db, lesson.id, reading.readingLanguage);
+        if (content) blocks = overlayPublicBlocks(blocks, content.blocks);
+      }
       // The Public Track numbers its syllabus in prerequisite order, retaining membership order on ties.
       const [members, edges] = await Promise.all([
         db
@@ -308,25 +388,89 @@ export function publicReader(db: Connection) {
         publicEdges(db, where),
       ]);
       const index = studyOrder(members, edges).findIndex((member) => member.id === lesson.topic);
-      if (index >= 0)
-        return { ...lesson, topicOrdinal: index + 1, blocks: lesson.blocks.map(publicBlock) };
+      if (index < 0) return;
+      const { trackId: _trackId, ...published } = lesson;
+      const originalLanguage = text?.originalLanguage ?? lesson.language;
+      const readingLanguage = reading?.readingLanguage ?? lesson.language;
+      return {
+        ...published,
+        title: text?.title ?? lesson.title,
+        summary: text?.summary ?? lesson.summary,
+        originalLanguage,
+        translation,
+        translationLanguages: text?.translationLanguages ?? [],
+        topicTitle: topic?.title ?? lesson.topicTitle,
+        trackTitle: reading?.title ?? lesson.trackTitle,
+        readingLanguage,
+        shownLanguage: shownLanguage(originalLanguage, readingLanguage, translation),
+        trackShownLanguage: reading?.shownLanguage ?? lesson.language,
+        visibleLanguages: reading?.visibleLanguages ?? [lesson.language],
+        topicOrdinal: index + 1,
+        blocks,
+      };
     },
-    sitemap() {
-      return db
+    async sitemap() {
+      const rows = await db
         .select({
           login: users.handle,
           profileEnabled: profiles.publicProfileEnabled,
+          trackId: tracks.id,
           slug: tracks.slug,
           updatedAt: tracks.updatedAt,
-          lessonId: lessons.id,
-          lessonUpdatedAt: lessons.updatedAt,
         })
         .from(users)
         .innerJoin(profiles, eq(profiles.userId, users.id))
         .leftJoin(tracks, and(eq(tracks.userId, users.id), visible))
-        .leftJoin(trackTopics, eq(trackTopics.trackId, tracks.id))
-        .leftJoin(lessons, eq(lessons.topicId, trackTopics.topicId))
-        .orderBy(users.handle, tracks.slug, lessons.id);
+        .orderBy(users.handle, tracks.slug);
+      const readings = await readPublicTracks(
+        db,
+        rows.flatMap((row) => (row.trackId ? [row.trackId] : [])),
+        { kind: "track" },
+      );
+      const byLogin = new Map<
+        string,
+        {
+          login: string;
+          profileEnabled: boolean;
+          tracks: {
+            slug: string;
+            updatedAt: Date;
+            language: string;
+            visibleLanguages: string[];
+            lessons: {
+              id: string;
+              updatedAt: Date;
+              originalLanguage: string;
+              translationLanguages: string[];
+            }[];
+          }[];
+        }
+      >();
+      for (const row of rows) {
+        let entry = byLogin.get(row.login);
+        if (!entry) {
+          entry = { login: row.login, profileEnabled: row.profileEnabled, tracks: [] };
+          byLogin.set(row.login, entry);
+        }
+        if (!row.trackId || !row.slug || !row.updatedAt) continue;
+        const reading = readings.get(row.trackId);
+        const language = reading?.primaryLanguage ?? "en";
+        entry.tracks.push({
+          slug: row.slug,
+          updatedAt: row.updatedAt,
+          language,
+          visibleLanguages: reading?.visibleLanguages ?? [language],
+          lessons: (reading?.topics ?? []).flatMap((topic) =>
+            topic.lessons.map((lesson) => ({
+              id: lesson.id,
+              updatedAt: lesson.updatedAt,
+              originalLanguage: lesson.originalLanguage,
+              translationLanguages: lesson.translationLanguages,
+            })),
+          ),
+        });
+      }
+      return [...byLogin.values()];
     },
   };
 }

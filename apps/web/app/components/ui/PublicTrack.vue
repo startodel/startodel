@@ -4,6 +4,8 @@ import type { PublicAuthor, TrackSources } from "@startodel/core";
 import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { PublicFork } from "../../ui-types/track";
+import type { TranslationNotice } from "../../ui-types/reading";
+import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { publicTrackTopics } from "../../utils/public-track";
 
 /** A Public Track as anyone reads it: the heading with the Fork action, the board, the
@@ -37,8 +39,14 @@ const props = withDefaults(
     signInTo?: LinkTarget;
     /** The list of Public Forks on this page. */
     forksTo: LinkTarget;
+    /** Visible Languages, each linking to this Track in that language. */
+    languages?: PublicLanguageLink[];
+    /** The Reading Language of this page, marked in the switcher. */
+    readingLanguage?: string;
+    /** Shown when the Track or a Topic falls back, or when a Translation is stale. */
+    translation?: TranslationNotice;
   }>(),
-  { signInTo: "/" },
+  { signInTo: "/", languages: () => [] },
 );
 defineEmits<{ fork: [] }>();
 const countArgs = useCountArgs();
@@ -57,6 +65,14 @@ watch(language, () => {
 const visibleForks = computed(() =>
   filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
 );
+function forkLocale(fork: PublicFork) {
+  if (!fork.visibleLanguages?.length) return undefined;
+  const chosen =
+    language.value !== "*" && fork.visibleLanguages.includes(language.value)
+      ? language.value
+      : fork.language;
+  return chosen === "ru" ? "ru" : "en";
+}
 </script>
 <template>
   <article class="s-page public">
@@ -71,6 +87,13 @@ const visibleForks = computed(() =>
       </p>
       <h1 class="s-title">{{ title }}</h1>
       <p v-if="description.lead" class="public__lead">{{ description.lead }}</p>
+      <UiLanguageSwitcher
+        v-if="languages.length > 1"
+        variant="inline"
+        :languages="languages"
+        :current="readingLanguage"
+      />
+      <UiTranslationBanner v-if="translation" v-bind="translation" />
       <div class="s-cluster public__stats">
         <UiForkedFrom
           v-if="forkedFrom"
@@ -196,6 +219,7 @@ const visibleForks = computed(() =>
           :key="f.login + '/' + f.slug"
           :title="f.title"
           :to="f.to"
+          :locale="forkLocale(f)"
           :owner="{ login: f.login, name: f.name, to: f.profileTo }"
           :updated="f.updated"
         />

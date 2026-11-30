@@ -38,9 +38,14 @@ export async function activityHeatmap(db: Connection, userId: string, includePri
 }
 
 export async function learningProgress(db: Connection, userId: string) {
-  const { rows } = await db.execute<{ slug: string; title: string; counts: number[] }>(sql`
+  const { rows } = await db.execute<{
+    slug: string;
+    title: string;
+    language: string;
+    counts: number[];
+  }>(sql`
     with ${observations(userId)}, studied as (
-      select t.id, t.slug, t.title, tt.topic_id, coalesce(m.level, 0) as level,
+      select t.id, t.slug, t.title, t.language, tt.topic_id, coalesce(m.level, 0) as level,
         m.level > 0 or tt.topic_id in (select topic_id from public_events)
           or t.id in (select track_id from public_events) as started
       from tracks t
@@ -48,10 +53,10 @@ export async function learningProgress(db: Connection, userId: string) {
       left join topic_mastery m on m.user_id = t.user_id and m.topic_id = tt.topic_id
       where t.user_id = ${userId} and t.public
     )
-    select slug, title, array[
+    select slug, title, language, array[
       count(topic_id) filter(where level=0), count(topic_id) filter(where level=1), count(topic_id) filter(where level=2),
       count(topic_id) filter(where level=3), count(topic_id) filter(where level=4)
     ]::int[] as counts
-    from studied group by id, slug, title having bool_or(started) order by title, slug`);
+    from studied group by id, slug, title, language having bool_or(started) order by title, slug`);
   return rows;
 }

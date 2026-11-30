@@ -20,7 +20,9 @@ test("HTTP handlers and MCP Tools access the database only through its public en
       if (
         isPublic &&
         !["nuxt/server", "@startodel/core"].includes(fileName) &&
-        !/^(?:\.\.\/)+(?:lib\/(?:public-reader|xml)|utils\/input|shared\/locale)$/.test(fileName) &&
+        !/^(?:\.\.\/)+(?:lib\/(?:public-reader|xml)|utils\/(?:input|public-locale)|shared\/(?:locale|public-language))$/.test(
+          fileName,
+        ) &&
         !(og && /^(?:\.\.\/)+(?:lib\/og-image|i18n\/locales\/(?:en|ru)\.json)$/.test(fileName))
       ) {
         violations.push(route + " imports " + fileName);

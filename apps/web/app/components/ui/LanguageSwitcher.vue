@@ -4,10 +4,14 @@ import { languageCookie } from "../../../shared/locale";
  * Switches the interface language. Each option links to the current page in that language, and
  * choosing one stores the preference in the language cookie.
  */
-withDefaults(
+const props = withDefaults(
   defineProps<{
     /** menu fits a top bar or a footer. inline shows every language and fits settings. */
     variant?: "menu" | "inline";
+    /** Visible Languages of a public page. When set, these replace the interface languages. */
+    languages?: { code: string; to: string; locale: "en" | "ru" }[];
+    /** The language this page is reading, when `languages` is set. */
+    current?: string;
   }>(),
   { variant: "menu" },
 );
@@ -17,41 +21,57 @@ const preference = useCookie(languageCookie, { sameSite: "lax", maxAge: 31536000
 // A language is named in itself, so the names are not messages.
 const names: Record<string, string> = { ru: "Русский", en: "English" };
 const options = computed(() =>
-  locales.value.map(({ code }) => ({
-    code,
-    name: names[code] ?? code,
-    to: switchLocalePath(code),
-  })),
+  props.languages
+    ? props.languages.map((language) => ({
+        code: language.code,
+        name: names[language.code] ?? language.code,
+        to: language.to,
+        locale: language.locale,
+      }))
+    : locales.value.map(({ code }) => ({
+        code,
+        name: names[code] ?? code,
+        to: switchLocalePath(code),
+        locale: code,
+      })),
 );
+const active = computed(() => props.current ?? locale.value);
+function remember(code: string) {
+  if (code === "en" || code === "ru") preference.value = code;
+}
 </script>
 <template>
-  <nav v-if="variant === 'inline'" class="s-lang" :aria-label="$t('nav.language')">
+  <nav
+    v-if="variant === 'inline' && options.length > 1"
+    class="s-lang"
+    :aria-label="$t('nav.language')"
+  >
     <NuxtLinkLocale
       v-for="o in options"
       :key="o.code"
       :to="o.to"
-      :locale="o.code"
+      :locale="o.locale"
       class="s-lang__option"
       :lang="o.code"
       :hreflang="o.code"
-      :aria-current="o.code === locale ? 'true' : undefined"
-      @click="preference = o.code"
+      :aria-current="o.code === active ? 'true' : undefined"
+      @click="remember(o.code)"
       >{{ o.name }}</NuxtLinkLocale
     >
   </nav>
   <UiMenu
-    v-else
+    v-else-if="options.length > 1"
     :label="$t('nav.language')"
     :items="
       options.map((o) => ({
         id: o.code,
         label: o.name,
         to: o.to,
-        locale: o.code,
-        hint: o.code === locale ? $t('nav.current') : o.code,
+        locale: o.locale,
+        hint: o.code === active ? $t('nav.current') : o.code,
       }))
     "
-    @select="preference = $event"
+    @select="remember"
   >
     <button type="button" class="s-lang__trigger" :aria-label="$t('nav.language') + ': ' + locale">
       <UiIcon name="globe" :size="14" /><span>{{ locale }}</span>

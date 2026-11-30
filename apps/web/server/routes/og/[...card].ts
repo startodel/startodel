@@ -9,7 +9,8 @@ export default defineHandler(async (event) => {
   if (event.req.method !== "GET" && event.req.method !== "HEAD")
     return new Response(null, { status: 405, headers: { allow: "GET, HEAD" } });
   const { pathname, searchParams } = getRequestURL(event);
-  const copy = searchParams.get("lang") === "ru" ? ru : en;
+  const urlLocale = searchParams.get("lang") === "ru" ? "ru" : "en";
+  const copy = urlLocale === "ru" ? ru : en;
   if (pathname === "/og/site.png") return ogImage(copy.login.heading, copy.login.audience);
 
   const match = /^\/og\/u\/([^/]+?)(?:\/([^/]+?)(?:\/lessons\/([^/]+))?)?\.png$/.exec(pathname);
@@ -24,13 +25,13 @@ export default defineHandler(async (event) => {
     );
   }
   if (!id) {
-    const track = found(await publicData().track(login!, slug));
+    const track = found(await publicData().track(login!, slug, urlLocale));
     return ogImage(
       track.title,
       copy.track.topics + " · " + track.topics.length,
       "@" + track.author.login,
     );
   }
-  const lesson = found(await publicData().lesson(login!, slug, parseRowId(id)));
+  const lesson = found(await publicData().lesson(login!, slug, parseRowId(id), urlLocale));
   return ogImage(lesson.title, "@" + login, lesson.trackTitle);
 });

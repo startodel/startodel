@@ -12,6 +12,8 @@ defineProps<{
   lessons?: number;
   forks?: number;
   updated?: string;
+  /** Interface locale of the link. A Russian Public Track stays on `/ru` from an English list. */
+  locale?: "en" | "ru";
 }>();
 const countArgs = useCountArgs();
 </script>
@@ -25,7 +27,9 @@ const countArgs = useCountArgs();
       <span v-else>@{{ owner.login }}</span>
     </p>
     <h3 class="s-trackcard__title">
-      <NuxtLinkLocale :to="to" class="s-trackcard__link">{{ title }}</NuxtLinkLocale>
+      <NuxtLinkLocale :to="to" :locale="locale" class="s-trackcard__link">{{
+        title
+      }}</NuxtLinkLocale>
     </h3>
     <p v-if="description" class="s-trackcard__text">{{ description }}</p>
     <p
