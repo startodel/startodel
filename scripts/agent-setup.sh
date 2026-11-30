@@ -2,6 +2,7 @@
 # Idempotent development setup: Node.js 26.13.1, pnpm, and PostgreSQL 19.
 # Full run installs packages, creates the databases, and applies migrations.
 # --services only starts PostgreSQL. Use that on later boots.
+# Without passwordless sudo, and when not root, print manual setup steps and exit 0.
 set -euo pipefail
 
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -11,6 +12,15 @@ if [[ "${1:-}" == "--services" ]]; then
 elif [[ -n "${1:-}" ]]; then
   echo "Usage: scripts/agent-setup.sh [--services]" >&2
   exit 2
+fi
+
+# Probe passwordless sudo before apt or any later sudo use.
+# Root, and a successful probe, keep the install path.
+if [[ "$(id -u)" -ne 0 ]] && ! sudo -n true >/dev/null 2>&1; then
+  cat <<'EOF'
+On a machine without sudo, do not run scripts/agent-setup.sh. Use Node.js 26.13.1 from .nvmrc and pnpm via Corepack. Point DATABASE_URL and DATABASE_URL_TEST at any local PostgreSQL 18 or newer (uuidv7() is required; production runs PostgreSQL 19). Run pnpm db:migrate. Playwright screenshots need Chromium's system libraries: run "pnpm exec playwright install --with-deps chromium", or ask the machine owner to install them.
+EOF
+  exit 0
 fi
 
 export DEBIAN_FRONTEND=noninteractive

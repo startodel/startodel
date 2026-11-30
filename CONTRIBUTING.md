@@ -24,6 +24,8 @@ Write a literal at sign as `{'@'}`, for example `name{'@'}example.com`. While st
 
 `bash scripts/agent-setup.sh` prepares an Ubuntu machine. It installs Node.js 26.13.1 from nodejs.org. That tarball does not include Corepack, so the script installs Corepack 0.36.0, the same version as the Docker image, and activates the pnpm version in `package.json`. It installs PostgreSQL 19 from the PGDG apt repository. It starts the cluster with `pg_ctlcluster`, which still works when `policy-rc.d` refuses service starts. It creates the `startodel` and `startodel_test` databases, writes `DATABASE_URL` and `DATABASE_URL_TEST` to `/etc/profile.d/startodel.sh`, installs dependencies, and applies migrations. Run `bash scripts/agent-setup.sh --services` on a later boot to start PostgreSQL only. `.cursor/environment.json` uses the full script for install and `--services` for start. Login shells load that file. The script also sources it from `~/.bashrc` so a version manager does not leave an older Node first on `PATH`.
 
+On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Point `DATABASE_URL` and `DATABASE_URL_TEST` at any local PostgreSQL 18 or newer (`uuidv7()` is required; production runs PostgreSQL 19). Run `pnpm db:migrate`. Playwright screenshots need Chromium's system libraries: run `pnpm exec playwright install --with-deps chromium`, or ask the machine owner to install them.
+
 `pnpm db:migrate` runs `packages/db/migrate.mjs`. On failure it prints the database error message, code and detail. It does not print the connection string.
 
 ## Browser screenshots
