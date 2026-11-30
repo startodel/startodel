@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The public URL rule in the Track content language amendment is superseded by [ADR 0026](0026-multilingual-tracks.md).
 
 ## Context
 
@@ -20,7 +20,7 @@ Translate UI chrome, including prompts supplied by the app, with the terminology
 
 A Track records its authored content language as a lowercase language tag. Existing Tracks use `ru` if the title contains a Cyrillic letter, otherwise `en`. On creation, an explicit tag wins, followed by the Owner’s preferred UI language (`en` or `ru`), then the same title rule. Forks copy the source tag. Changing the UI language or renaming a Track preserves its content language.
 
-Public Tracks and their Lessons render in both UI route trees. Their canonical URLs and sitemap entries use the unprefixed path, with no language alternates. HTML, Open Graph and structured data describe the Track’s language.
+Public Tracks and their Lessons render in both UI route trees. Their canonical URLs and sitemap entries use the unprefixed path, with no language alternates. [ADR 0026](0026-multilingual-tracks.md) replaces this rule with per-language URLs, hreflang alternates for Visible Languages, and a canonical on the URL of the Track's language. HTML, Open Graph and structured data describe the Track’s language.
 
 ## Consequences
 

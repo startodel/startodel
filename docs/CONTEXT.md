@@ -51,6 +51,14 @@
 | Public Profile           | A User’s optional page showing their public handle, identity, Public Tracks and selected learning activity.                                                                                                                                 |
 | Terms Acceptance         | The version of the Publishing rules and Terms of Use a User accepted and the time of acceptance.                                                                                                                                            |
 | Public Fork              | A Fork its Owner has published. It appears in its source Track’s public list of Forks.                                                                                                                                                      |
+| Primary Language         | The Track's original content language. Its own title and description are written in it, and it is always one of its Available Languages.                                                                                                    |
+| Available Languages      | The languages the Owner offers a Track in: the Primary Language plus any Translation Languages they chose.                                                                                                                                  |
+| Translation Language     | A language a Track can add as an Available Language. Currently `ru` and `en`, the same as the UI locales.                                                                                                                                   |
+| Original Language        | The language a Topic's or Lesson's text was written in. A Lesson normally takes the Primary Language of the Track it was written for.                                                                                                       |
+| Translation              | The learner-facing text of one Track, Topic or Lesson in a language other than its original. Code and structure stay in the original; translated Blocks keep the original Block IDs.                                                        |
+| Stale Translation        | A Translation made from an earlier revision of its original. It is still shown, with a notice that the original changed.                                                                                                                    |
+| Visible Language         | An Available Language whose Track text and every Topic title are translated or original. Only Visible Languages are offered to public readers and search engines.                                                                           |
+| Reading Language         | The language a reader sees a Track's content in. Missing Translations fall back to the original.                                                                                                                                            |
 
 On the dashboard, when a different Topic is ready to study alongside due Reviews, the Next Step names the study Topic and offers a secondary action to review the due Topics first.
 
@@ -80,6 +88,11 @@ Each Quiz Attempt has its own row. A Grill Question retains its answer and judgm
 | Mastery                  | уровень освоения                                                              |
 | Mastery 0–4              | Пока не знаю · Читал · Применяю · Могу объяснить · Знаю внутреннее устройство |
 | Fork                     | форк                                                                          |
+| Translation              | перевод                                                                       |
+| Stale Translation        | перевод устарел                                                               |
+| Primary Language         | основной язык                                                                 |
+| Available Languages      | доступные языки                                                               |
+| Reading Language         | язык чтения                                                                   |
 | Profile                  | профиль                                                                       |
 | Onboarding Questionnaire | анкета при настройке профиля                                                  |
 | Connection               | подключение                                                                   |

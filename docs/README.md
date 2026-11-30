@@ -31,3 +31,4 @@
 - [ADR 0023 — Structural checks for a Track Graph](adr/0023-track-graph-checks.md) — read-only Track Graph issues and rejection of a new cycle.
 - [ADR 0024 — Block-level Lesson edits](adr/0024-lesson-block-edits.md) — stable Block ids, single-Block Tools, Lesson order, and a transactional batch of Block edits.
 - [ADR 0025 — Content checks before publishing a Track](adr/0025-track-content-checks.md) — Lesson, Topic size and description issues in `check_track`, and the publishing gate.
+- [ADR 0026 — Multilingual Tracks](adr/0026-multilingual-tracks.md) — Primary and Available Languages, Translations of Tracks, Topics and Lessons, staleness, and per-language public URLs.
