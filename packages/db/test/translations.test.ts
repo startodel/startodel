@@ -1,0 +1,306 @@
+import { randomInt, randomUUID } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
+import { lessonTranslations, users } from "@startodel/db/schema";
+
+const url = process.env.DATABASE_URL_TEST;
+const code = {
+  type: "code" as const,
+  id: "sample",
+  title: "Loop",
+  language: "js",
+  code: "for (;;) {}",
+  explanation: "Runs until stopped.",
+};
+const quiz = {
+  type: "quiz" as const,
+  id: "check",
+  questions: [
+    {
+      prompt: "Which stops?",
+      options: ["break", "continue"],
+      correctIndex: 0,
+      explanation: "break leaves the loop.",
+    },
+  ],
+};
+
+describe.skipIf(!url)("translations", () => {
+  let db: ReturnType<typeof createDatabase>;
+  let alice: ReturnType<typeof forUser>;
+  let bob: typeof alice;
+  let owners: string[];
+  let handle: string;
+
+  beforeEach(async () => {
+    db = createDatabase(url!);
+    const identity = {
+      githubId: BigInt(-randomInt(1, 2 ** 46)) * 2n,
+      login: "translate-" + randomUUID(),
+      name: null,
+      avatarUrl: null,
+    };
+    const a = await signInWithGitHub(db, identity);
+    const b = await signInWithGitHub(db, {
+      ...identity,
+      githubId: identity.githubId - 1n,
+      login: "b",
+    });
+    owners = [a.id, b.id];
+    alice = forUser(db, a.id);
+    bob = forUser(db, b.id);
+    handle = (await alice.getPublicHandle())!;
+  });
+  afterEach(async () => {
+    try {
+      await db.delete(users).where(inArray(users.id, owners));
+    } finally {
+      await db.$client.end();
+    }
+  });
+
+  test("new Topics and Lessons take the explicit language, then the Track, preference, or title", async () => {
+    const track = await alice.createTrack({ title: "SQL", language: "pt-br" });
+    expect(track).toMatchObject({
+      language: "pt-br",
+      availableLanguages: ["pt-br"],
+      revision: 1,
+      readingLanguage: null,
+    });
+    const fromTitle = await alice.upsertTopic({ slug: "queues", title: "Очереди" });
+    expect(fromTitle).toMatchObject({ language: "ru", revision: 1 });
+    await alice.updateProfile({ preferredLanguage: "en" });
+    const fromPreference = await alice.upsertTopic({ slug: "locks", title: "Очереди" });
+    expect(fromPreference.language).toBe("en");
+    const fromTrack = await alice.upsertTopics([{ slug: "plans", title: "Plans" }], {
+      trackLanguage: track.language,
+    });
+    expect(fromTrack[0]).toMatchObject({ language: "pt-br" });
+    const lesson = (await alice.createLesson({ topicId: fromTitle.id, title: "Stop" }))!;
+    expect(lesson).toMatchObject({ language: "ru", revision: 1 });
+    const explicit = (await alice.createLesson({
+      topicId: fromTitle.id,
+      title: "Plans",
+      language: "en",
+      position: 1,
+    }))!;
+    expect(explicit.language).toBe("en");
+  });
+
+  test("an original Lesson write makes an earlier Translation stale, and a Block falls back", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Остановка",
+      summary: "Исходное",
+      blocks: [code, quiz],
+    }))!;
+    await alice.updateLessonBlock(
+      lesson.id,
+      "sample",
+      { ...code, explanation: "Keeps running until stopped." },
+      "en",
+    );
+    const current = (await alice.getLesson(lesson.id))!;
+    const viewed = await alice.presentLesson(current, "en");
+    expect(viewed).toMatchObject({
+      translation: "up_to_date",
+      revision: 1,
+      blocks: [{ ...code, explanation: "Keeps running until stopped." }, quiz],
+    });
+    const revised = (await alice.updateLesson(lesson.id, { summary: "Обновлено" }))!;
+    expect(revised.revision).toBe(2);
+    expect((await alice.presentLesson(revised, "en")).translation).toBe("stale");
+    expect((await alice.presentLesson(revised, "en")).blocks[1]).toEqual(quiz);
+    const [stored] = await db
+      .select({ blocks: lessonTranslations.blocks })
+      .from(lessonTranslations)
+      .where(inArray(lessonTranslations.lessonId, [lesson.id]));
+    expect(stored?.blocks.sample).toEqual({
+      type: "code",
+      title: "Loop",
+      explanation: "Keeps running until stopped.",
+    });
+    expect(stored?.blocks.sample).not.toHaveProperty("code");
+  });
+
+  test("a broken Quiz translation or unknown Block id writes nothing", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [quiz],
+    }))!;
+    await expect(
+      alice.updateLessonBlock(
+        lesson.id,
+        "check",
+        { ...quiz, questions: [{ ...quiz.questions[0], options: ["break"] }] },
+        "en",
+      ),
+    ).rejects.toThrow(/must keep 2 options/);
+    await expect(
+      alice.updateLessonBlock(lesson.id, "missing", { ...code, id: "missing" }, "en"),
+    ).rejects.toThrow(/not in the original Lesson/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ revision: 1, blocks: [quiz] });
+    expect(
+      await db
+        .select({ lessonId: lessonTranslations.lessonId })
+        .from(lessonTranslations)
+        .where(inArray(lessonTranslations.lessonId, [lesson.id])),
+    ).toEqual([]);
+  });
+
+  test("structural Lesson tools reject a Translation language and leave the Lesson unchanged", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [code],
+    }))!;
+    const before = await alice.getLesson(lesson.id);
+    await expect(
+      alice.insertLessonBlock(lesson.id, { type: "theory", markdown: "Hi" }, undefined, "en"),
+    ).rejects.toThrow(/original language ru/);
+    await expect(alice.deleteLessonBlock(lesson.id, "sample", "en")).rejects.toThrow(
+      /original language/,
+    );
+    await expect(alice.moveLessonBlock(lesson.id, "sample", undefined, "en")).rejects.toThrow(
+      /original language/,
+    );
+    await expect(alice.moveLesson(lesson.id, undefined, "en")).rejects.toThrow(/original language/);
+    await expect(
+      alice.editLessonBlocks(lesson.id, [{ op: "delete", blockId: "sample" }], "en"),
+    ).rejects.toThrow(/Op 0: Lesson structure can only change in the original language ru/);
+    expect(await alice.getLesson(lesson.id)).toEqual(before);
+  });
+
+  test("Quiz Attempts, Lesson Progress, Mastery and soft-lock opens ignore language", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [quiz],
+    }))!;
+    const attempt = await alice.recordQuizAttempt(lesson.id, "check", [0], "ui");
+    const read = await alice.markLessonRead(lesson.id);
+    await alice.setMastery(topic.id, 2, "showed the trace");
+    const opened = await alice.openTopic(topic.id);
+    await alice.updateLessonBlock(
+      lesson.id,
+      "check",
+      {
+        ...quiz,
+        questions: [
+          { ...quiz.questions[0], prompt: "What stops?", options: ["break", "continue"] },
+        ],
+      },
+      "en",
+    );
+    const again = await alice.recordQuizAttempt(lesson.id, "check", [1], "mcp");
+    expect(attempt).toMatchObject({ blockId: "check", answers: [0], correct: 1, total: 1 });
+    expect(again).toMatchObject({ blockId: "check", answers: [1], correct: 0, total: 1 });
+    const details = await alice.getLessonDetails(lesson.id);
+    expect(details?.readAt).toEqual(read?.readAt);
+    expect(await alice.getMastery(topic.id)).toMatchObject({
+      level: 2,
+      evidence: "showed the trace",
+    });
+    expect(opened).toMatchObject({ topicId: topic.id });
+    const counts = await db.$client.query(
+      `select
+         (select count(*) from quiz_attempts where user_id = $1 and lesson_id = $2) as attempts,
+         (select count(*) from lesson_progress where user_id = $1 and lesson_id = $2) as progress,
+         (select count(*) from topic_opens where user_id = $1 and topic_id = $3) as opens`,
+      [owners[0], lesson.id, topic.id],
+    );
+    expect(counts.rows[0]).toEqual({ attempts: "2", progress: "1", opens: "1" });
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: [quiz] });
+  });
+
+  test("a Fork copies Translations and a reused Topic keeps the recipient's text", async () => {
+    const track = await alice.createTrack({ title: "Циклы", language: "ru" });
+    await alice.updateTrack(track.id, {
+      availableLanguages: ["ru", "en"],
+      translation: { language: "en", title: "Loops", description: "How a loop stops." },
+    });
+    const topic = await alice.upsertTopic({
+      slug: "loops",
+      title: "Циклы",
+      summary: "Как остановить",
+      language: "ru",
+    });
+    await alice.updateTopic(topic.id, {
+      language: "en",
+      title: "Loops",
+      summary: "How to stop",
+    });
+    await alice.attachTopicToTrack(track.id, topic.id, 0);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Остановка",
+      blocks: [code],
+    }))!;
+    await alice.updateLessonBlock(lesson.id, "sample", { ...code, title: "Loop" }, "en");
+    await alice.updateLesson(lesson.id, { title: "Снова" });
+    await alice.setTrackVisibility(track.id, true, true);
+
+    const copy = (await bob.forkTrack(handle, track.slug))!;
+    expect(copy).toMatchObject({
+      language: "ru",
+      availableLanguages: ["ru", "en"],
+      revision: 1,
+    });
+    const copiedTrack = (await bob.getTrack(copy.id))!;
+    expect(await bob.presentTrack(copiedTrack, "en")).toMatchObject({
+      title: "Loops",
+      description: "How a loop stops.",
+      translation: "up_to_date",
+    });
+    const copiedTopic = (await bob.getTopicBySlug("loops"))!;
+    expect(copiedTopic).toMatchObject({ language: "ru", title: "Циклы", revision: 1 });
+    expect(await bob.presentTopic(copiedTopic, "en")).toMatchObject({
+      title: "Loops",
+      summary: "How to stop",
+      translation: "up_to_date",
+    });
+    const [copiedLesson] = (await bob.listLessonsForTopic(copiedTopic.id))!;
+    expect(copiedLesson).toMatchObject({ language: "ru", title: "Снова", revision: 2 });
+    expect(await bob.presentLesson(copiedLesson!, "en")).toMatchObject({
+      translation: "stale",
+      blocks: [{ ...code, title: "Loop" }],
+    });
+
+    await bob.updateTopic(copiedTopic.id, { title: "Мои циклы" });
+    await alice.updateTrack(track.id, { description: "Ещё" });
+    const second = (await bob.forkTrack(handle, track.slug))!;
+    expect(await bob.getTopicBySlug("loops")).toMatchObject({
+      id: copiedTopic.id,
+      title: "Мои циклы",
+    });
+    expect((await bob.listLessonsForTopic(copiedTopic.id))!).toHaveLength(1);
+    const secondTrack = (await bob.getTrack(second.id))!;
+    expect(await bob.presentTrack(secondTrack, "en")).toMatchObject({
+      title: "Loops",
+      translation: "stale",
+    });
+  });
+
+  test("translation rows stay inside the Owner who wrote them", async () => {
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Stop",
+      blocks: [code],
+    }))!;
+    await alice.updateLessonBlock(lesson.id, "sample", { ...code, title: "Loop" }, "en");
+    expect(await bob.getLesson(lesson.id)).toBeUndefined();
+    expect(await bob.updateLessonBlock(lesson.id, "sample", code, "en")).toBeUndefined();
+    const rows = await db
+      .select({ userId: lessonTranslations.userId })
+      .from(lessonTranslations)
+      .where(inArray(lessonTranslations.lessonId, [lesson.id]));
+    expect(rows).toEqual([{ userId: owners[0] }]);
+  });
+});

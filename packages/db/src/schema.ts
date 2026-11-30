@@ -3,11 +3,13 @@ import type {
   AnswerSource,
   ProfileLink,
   LessonBlocks,
+  LessonTranslationBlocks,
   MasteryLevel,
   ProfileQuestionnaire,
   PreferredLanguage,
   TrackLanguage,
   TrackSources,
+  TranslationLanguage,
   Verdict,
 } from "@startodel/core";
 import {
@@ -21,6 +23,7 @@ import {
   boolean,
   index,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   unique,
@@ -163,6 +166,9 @@ export const tracks = pgTable(
     title: text("title").notNull(),
     description: text("description"),
     language: text("language").$type<TrackLanguage>().notNull(),
+    availableLanguages: text("available_languages").array().notNull(),
+    revision: integer("revision").notNull().default(1),
+    readingLanguage: text("reading_language"),
     sources: jsonb("sources").$type<TrackSources>().default({}).notNull(),
   },
   (t) => [
@@ -177,6 +183,15 @@ export const tracks = pgTable(
       "tracks_pin_check",
       sql`${t.pinOrder} is null or (${t.public} and ${t.pinOrder} between 1 and 6)`,
     ),
+    check("tracks_revision_check", sql`${t.revision} >= 1`),
+    check(
+      "tracks_available_languages_check",
+      sql`${t.language} = any(${t.availableLanguages}) and ${t.availableLanguages} <@ array[${t.language}, 'ru', 'en']::text[]`,
+    ),
+    check(
+      "tracks_reading_language_check",
+      sql`${t.readingLanguage} is null or ${t.readingLanguage} = any(${t.availableLanguages})`,
+    ),
     index("tracks_fork_source_idx").on(t.forkedFromTrackId),
   ],
 );
@@ -188,8 +203,14 @@ export const topics = pgTable(
     slug: text("slug").notNull(),
     title: text("title").notNull(),
     summary: text("summary"),
+    language: text("language").$type<TrackLanguage>().notNull(),
+    revision: integer("revision").notNull().default(1),
   },
-  (t) => [unique().on(t.userId, t.id), unique().on(t.userId, t.slug)],
+  (t) => [
+    unique().on(t.userId, t.id),
+    unique().on(t.userId, t.slug),
+    check("topics_revision_check", sql`${t.revision} >= 1`),
+  ],
 );
 
 export const topicEdges = pgTable(
@@ -231,8 +252,78 @@ export const lessons = pgTable(
     summary: text("summary"),
     position: integer("position").notNull(),
     blocks: jsonb("blocks").$type<LessonBlocks>().default([]).notNull(),
+    language: text("language").$type<TrackLanguage>().notNull(),
+    revision: integer("revision").notNull().default(1),
   },
-  (t) => [unique().on(t.userId, t.id), parentKey(t.userId, t.topicId, topics)],
+  (t) => [
+    unique().on(t.userId, t.id),
+    parentKey(t.userId, t.topicId, topics),
+    check("lessons_revision_check", sql`${t.revision} >= 1`),
+  ],
+);
+
+const translationLanguage = () => text("language").$type<TranslationLanguage>().notNull();
+const sourceRevision = () => integer("source_revision").notNull();
+
+export const trackTranslations = pgTable(
+  "track_translations",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    language: translationLanguage(),
+    title: text("title"),
+    description: text("description"),
+    sourceRevision: sourceRevision(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.trackId, t.language] }),
+    parentKey(t.userId, t.trackId, tracks),
+    check("track_translations_language_check", sql`${t.language} in ('ru','en')`),
+    check("track_translations_source_revision_check", sql`${t.sourceRevision} >= 1`),
+  ],
+);
+
+export const topicTranslations = pgTable(
+  "topic_translations",
+  {
+    userId: owner(),
+    topicId: uuid("topic_id").notNull(),
+    language: translationLanguage(),
+    title: text("title"),
+    summary: text("summary"),
+    sourceRevision: sourceRevision(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.topicId, t.language] }),
+    parentKey(t.userId, t.topicId, topics),
+    check("topic_translations_language_check", sql`${t.language} in ('ru','en')`),
+    check("topic_translations_source_revision_check", sql`${t.sourceRevision} >= 1`),
+  ],
+);
+
+export const lessonTranslations = pgTable(
+  "lesson_translations",
+  {
+    userId: owner(),
+    lessonId: uuid("lesson_id").notNull(),
+    language: translationLanguage(),
+    title: text("title"),
+    summary: text("summary"),
+    blocks: jsonb("blocks").$type<LessonTranslationBlocks>().default({}).notNull(),
+    sourceRevision: sourceRevision(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.lessonId, t.language] }),
+    parentKey(t.userId, t.lessonId, lessons),
+    check("lesson_translations_language_check", sql`${t.language} in ('ru','en')`),
+    check("lesson_translations_source_revision_check", sql`${t.sourceRevision} >= 1`),
+  ],
 );
 
 export const lessonProgress = pgTable(

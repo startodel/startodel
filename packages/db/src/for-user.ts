@@ -11,6 +11,7 @@ import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
 import { ProfilePatch } from "@startodel/core";
 import { catalogForUser } from "./catalog.ts";
+import { translationsForUser } from "./translations.ts";
 import { trackChecks } from "./track-check.ts";
 import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
@@ -39,6 +40,7 @@ export function forUser(db: Connection, userId: string) {
     ...signInMethods(db, userId),
     forkTrack: (login: string, slug: string) => forkTrack(db, userId, login, slug),
     ...catalog,
+    ...translationsForUser(db, userId),
     ...checks,
     ...publicProfileSettings(db, userId),
     ...trackWrites(db, userId),

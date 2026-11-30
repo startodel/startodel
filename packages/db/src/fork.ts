@@ -1,7 +1,7 @@
 import type { Connection } from "./index.ts";
 import type { tracks } from "./schema.ts";
 import { forUser } from "./for-user.ts";
-import { forkLessons, lockForkSource, publicReader } from "./public.ts";
+import { forkLessons, forkTranslations, lockForkSource, publicReader } from "./public.ts";
 
 // Retry a fresh snapshot if concurrent Forks allocated the same slug or reused the same Topic.
 export async function forkTrack(
@@ -18,14 +18,57 @@ export async function forkTrack(
           if (!source) return undefined;
           if (source.isOwner) throw new RangeError("You already own this Track.");
           const track = await publicReader(tx).track(login, slug);
-          if (!track) return undefined;
+          const bundle = await forkTranslations(tx, source.id);
+          if (!track || !bundle) return undefined;
           const own = forUser(tx, userId);
-          const copy = await own.createTrack(track, { id: source.id, login, slug });
+          const copy = await own.createTrack(
+            {
+              title: track.title,
+              description: track.description,
+              language: track.language,
+              sources: track.sources,
+              slug: track.slug,
+              availableLanguages: bundle.track.availableLanguages,
+              revision: bundle.track.revision,
+            },
+            { id: source.id, login, slug },
+          );
+          await own.copyTrackTranslations(copy.id, bundle.trackRows);
+          const topicsBySlug = new Map(bundle.topicRows.map((topic) => [topic.slug, topic]));
+          const lessonsById = new Map(bundle.lessonRows.map((lesson) => [lesson.id, lesson]));
           for (const topic of track.topics) {
-            const { id } = await own.reuseOrCreateTopic(topic);
+            const sourceTopic = topicsBySlug.get(topic.slug);
+            const { id, created } = await own.reuseOrCreateTopic({
+              slug: topic.slug,
+              title: topic.title,
+              summary: topic.summary,
+              language: sourceTopic?.language,
+              revision: sourceTopic?.revision,
+            });
+            if (created && sourceTopic) {
+              await own.copyTopicTranslations(
+                id,
+                bundle.topicTranslationRows.filter((row) => row.topicId === sourceTopic.id),
+              );
+            }
             if (topic.lessons.length && !(await own.listLessonSummaries(id)).length) {
-              for (const lesson of await forkLessons(tx, login, slug, topic.slug))
-                await own.createLesson({ ...lesson, topicId: id });
+              for (const lesson of await forkLessons(tx, login, slug, topic.slug)) {
+                const sourceLesson = lessonsById.get(lesson.id);
+                const createdLesson = await own.createLesson({
+                  title: lesson.title,
+                  summary: lesson.summary,
+                  blocks: lesson.blocks,
+                  position: lesson.position,
+                  topicId: id,
+                  language: sourceLesson?.language,
+                  revision: sourceLesson?.revision,
+                });
+                if (!createdLesson) continue;
+                await own.copyLessonTranslations(
+                  createdLesson.id,
+                  bundle.lessonTranslationRows.filter((row) => row.lessonId === lesson.id),
+                );
+              }
             }
             await own.attachTopicToTrack(copy.id, id, topic.position);
           }

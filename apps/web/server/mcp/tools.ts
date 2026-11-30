@@ -1,5 +1,12 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import { ProfilePatch, TrackLanguage, TrackLookup, TrackSlug, TrackSources } from "@startodel/core";
+import {
+  ProfilePatch,
+  TrackLanguage,
+  TrackLookup,
+  TrackSlug,
+  TrackSources,
+  TranslationLanguage,
+} from "@startodel/core";
 import { publishingErrors } from "../utils/publish-track";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
@@ -37,10 +44,13 @@ export function createToolServer(data: UserData, origin: string) {
     ({ markOnboarded, ...patch }) =>
       data.updateProfile({ ...patch, ...(markOnboarded ? { onboardedAt: new Date() } : {}) }),
   );
-  type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>>;
+  type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>> & {
+    translation?: string;
+  };
   function trackLinks(track: Track, login?: string) {
     return {
       ...track,
+      translation: track.translation ?? "original",
       url: new URL(privateTrackPath(track.slug), origin).href,
       ...(track.public &&
         login && {
@@ -60,11 +70,13 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "get_track",
-    "Read one of your Tracks by exactly one UUID id or Track slug. Returns its content language, canonical url and, when published at your handle, publicUrl.",
-    TrackLookup,
+    "Read one of your Tracks by exactly one UUID id or Track slug. Returns its content language, canonical url and, when published at your handle, publicUrl. Pass language to read a Translation in ru or en. The result includes translation: original, up_to_date, stale or missing, and falls back to the original text.",
+    TrackLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const track = await data.getTrack(catalogKey(ref));
-      if (track) return trackLinks(track, track.public ? await data.getPublicHandle() : undefined);
+      if (!track) return;
+      const viewed = await data.presentTrack(track, ref.language);
+      return trackLinks(viewed, track.public ? await data.getPublicHandle() : undefined);
     },
   );
   const track = z.strictObject({
@@ -82,17 +94,31 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "update_track",
-    "Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the content language. Keep the description to one or two sentences on the learning outcome and scope. Put versioned references in sources. Supplied sources replace previous sources. Returns the updated Track.",
+    "Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. Keep the description to one or two sentences on the learning outcome and scope. Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. Returns the updated Track.",
     track
       .partial()
-      .extend({ id: id.optional() })
+      .extend({
+        id: id.optional(),
+        availableLanguages: z.array(TrackLanguage).min(1).max(8).optional(),
+        translation: z
+          .strictObject({
+            language: TranslationLanguage,
+            title: title.nullable().optional(),
+            description: summary,
+          })
+          .optional(),
+      })
       .refine((ref) => !!(ref.id || ref.slug), "Supply a Track id or slug"),
     async ({ id, slug, ...patch }) => {
       const track = await data.updateTrack(catalogKey({ id, slug }), {
         ...patch,
         slug: id ? slug : undefined,
       });
-      if (track) return trackLinks(track, track.public ? await data.getPublicHandle() : undefined);
+      if (!track) return;
+      const viewed = patch.translation
+        ? await data.presentTrack(track, patch.translation.language)
+        : track;
+      return trackLinks(viewed, track.public ? await data.getPublicHandle() : undefined);
     },
   );
   register(

@@ -745,7 +745,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(own).toMatchObject({ title: "Databases", language: "pt-br", userId: profileA.userId });
       expect(await call("get_track", { id: own.id })).toEqual(own);
       expect(await call("list_tracks")).toEqual([
-        ...before.map((t: { slug: string }) => ({ ...t, url: publicOrigin + "/tracks/" + t.slug })),
+        ...before.map((t: { slug: string }) => ({
+          ...t,
+          url: publicOrigin + "/tracks/" + t.slug,
+          translation: "original",
+        })),
         own,
       ]);
       const renamed = await call("update_track", {
@@ -762,6 +766,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(renamed).toEqual({
         ...(await (await request("/api/tracks/" + own.id, a)).json()),
         url: publicOrigin + "/tracks/db-foundations",
+        translation: "original",
       });
       expect(await call("update_track", { id: own.id, slug: "database-design" })).toMatchObject({
         slug: "database-design",

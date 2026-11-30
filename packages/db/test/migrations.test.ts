@@ -16,6 +16,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "grill_questions",
       "grill_sessions",
       "lesson_progress",
+      "lesson_translations",
       "lessons",
       "mcp_tokens",
       "oauth_clients",
@@ -29,8 +30,10 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "topic_edges",
       "topic_mastery",
       "topic_opens",
+      "topic_translations",
       "topics",
       "track_topics",
+      "track_translations",
       "tracks",
       "users",
     ]);
@@ -270,6 +273,129 @@ test.skipIf(!url)(
         [12, 12],
         ...reasons.slice(2).map(() => [null, null]),
       ]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);
+
+test.skipIf(!url)(
+  "the translation migration keeps existing content as the original at revision 1",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create schema translation_upgrade");
+      await client.query("set local search_path to translation_upgrade");
+      const apply = async (file: string) => {
+        const sql = await readFile(new URL(`../migrations/${file}.sql`, import.meta.url), "utf8");
+        await client.query(sql.replaceAll('"public".', '"translation_upgrade".'));
+      };
+      for (let n = 0; n <= 15; n++) {
+        const names = [
+          "0000_initial",
+          "0001_mcp_tokens",
+          "0002_learning_core",
+          "0003_public_tracks",
+          "0004_publishing_terms",
+          "0005_review_practice_score",
+          "0006_profile_preferred_language",
+          "0007_uuidv7_defaults",
+          "0008_track_language",
+          "0009_public_profiles",
+          "0010_progress_review_results",
+          "0011_email_sign_in",
+          "0012_mcp_oauth",
+          "0013_connected_agent_identity",
+          "0014_lesson_block_ids",
+          "0015_topic_opens",
+        ];
+        await apply(names[n]!);
+      }
+      await client.query(
+        `insert into users(github_id, login, handle) values (1, 'learner', 'learner')`,
+      );
+      await client.query(
+        `insert into tracks(user_id, title, slug, language, created_at)
+         select users.id, sample.title, sample.slug, sample.language, sample.created_at
+         from users
+         cross join (values
+           ('Привет', 'privet', 'ru', '2020-01-01'::timestamptz),
+           ('SQL', 'sql', 'en', '2024-01-01'::timestamptz)
+         ) as sample(title, slug, language, created_at)`,
+      );
+      await client.query(
+        `insert into topics(user_id, slug, title)
+         select id, slug, title from users
+         cross join (values
+           ('shared', 'Shared'),
+           ('only-en', 'Only English'),
+           ('orphan', 'Queues'),
+           ('cyrillic', 'Очереди'),
+           ('marked', 'SQL · Ї')
+         ) as sample(slug, title)`,
+      );
+      await client.query(
+        `insert into track_topics(user_id, track_id, topic_id, position)
+         select t.user_id, tr.id, t.id, 0
+         from topics t
+         join tracks tr on tr.user_id = t.user_id
+         where (t.slug = 'shared')
+            or (t.slug = 'only-en' and tr.slug = 'sql')`,
+      );
+      await client.query(
+        `insert into lessons(user_id, topic_id, title, position)
+         select user_id, id, title, 0 from topics where slug in ('shared', 'orphan')`,
+      );
+      await apply("0016_translations");
+      const tracks = await client.query(
+        `select slug, language, available_languages, revision, reading_language
+         from tracks order by slug`,
+      );
+      expect(tracks.rows).toEqual([
+        {
+          slug: "privet",
+          language: "ru",
+          available_languages: ["ru"],
+          revision: 1,
+          reading_language: null,
+        },
+        {
+          slug: "sql",
+          language: "en",
+          available_languages: ["en"],
+          revision: 1,
+          reading_language: null,
+        },
+      ]);
+      const topics = await client.query(
+        `select slug, language, revision from topics order by slug`,
+      );
+      expect(topics.rows).toEqual([
+        { slug: "cyrillic", language: "ru", revision: 1 },
+        { slug: "marked", language: "ru", revision: 1 },
+        { slug: "only-en", language: "en", revision: 1 },
+        { slug: "orphan", language: "en", revision: 1 },
+        { slug: "shared", language: "ru", revision: 1 },
+      ]);
+      const lessons = await client.query(
+        `select t.slug, l.language, l.revision
+         from lessons l join topics t on t.id = l.topic_id order by t.slug`,
+      );
+      expect(lessons.rows).toEqual([
+        { slug: "orphan", language: "en", revision: 1 },
+        { slug: "shared", language: "ru", revision: 1 },
+      ]);
+      const translations = await client.query(
+        `select
+           (select count(*) from track_translations) as tracks,
+           (select count(*) from topic_translations) as topics,
+           (select count(*) from lesson_translations) as lessons`,
+      );
+      expect(translations.rows).toEqual([{ tracks: "0", topics: "0", lessons: "0" }]);
     } finally {
       await client.query("rollback");
       client.release();
