@@ -675,6 +675,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "add_edges",
         "add_grill_questions",
         "attach_topics_to_track",
+        "check_track",
         "create_lesson",
         "create_track",
         "delete_topic",

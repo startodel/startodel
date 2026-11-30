@@ -12,7 +12,7 @@ export function studyOrder<T extends { id: string }>(
   const rest = [...topics];
   while (rest.length) {
     const at = rest.findIndex((t) => waiting.get(t.id) === 0);
-    // A cycle cannot be stored, but never loop forever on bad input.
+    // A new cycle is rejected. Never loop forever if a stored graph still has one.
     const [next] = rest.splice(Math.max(at, 0), 1);
     done.push(next!);
     for (const e of edges) {

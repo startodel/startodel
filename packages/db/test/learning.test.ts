@@ -249,6 +249,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ).rejects.toMatchObject({ code: "23503" });
   });
 
+  test("addEdges rejects a cycle and writes none of that batch", async () => {
+    await alice.upsertTopic({ slug: "event-loop", title: "Event loop" });
+    await alice.upsertTopic({ slug: "microtasks", title: "Microtasks" });
+    await alice.upsertTopic({ slug: "promises", title: "Promises" });
+    await alice.upsertTopic({ slug: "streams", title: "Streams" });
+    await alice.addEdges([
+      { from: "event-loop", to: "microtasks" },
+      { from: "microtasks", to: "promises" },
+    ]);
+    const cycle = "TopicEdges form a cycle: event-loop → microtasks → promises → event-loop.";
+    await expect(
+      alice.addEdges([
+        { from: "event-loop", to: "streams" },
+        { from: "promises", to: "event-loop" },
+      ]),
+    ).rejects.toThrow(cycle);
+    await expect(alice.addEdge("promises", "event-loop")).rejects.toThrow(cycle);
+    expect(await alice.listEdges()).toHaveLength(2);
+  });
+
   test("questionnaire and Track updates preserve earlier fields and validate sources", async () => {
     const patch = {
       stack: ["Rust"],

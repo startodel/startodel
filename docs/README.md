@@ -28,3 +28,4 @@
 - [ADR 0020 — Shared screen components](adr/0020-shared-screen-components.md) — one set of components for a product page and its mock screen.
 - [ADR 0021 — Comparison and Diagram Blocks](adr/0021-comparison-and-diagram-blocks.md) — bounded comparisons and accessible Mermaid drawings in both Lesson readers.
 - [ADR 0022 — Stream overlay layout](adr/0022-stream-overlay-layout.md) — a public capture page with no site chrome.
+- [ADR 0023 — Structural checks for a Track Graph](adr/0023-track-graph-checks.md) — read-only Track Graph issues and rejection of a new cycle.

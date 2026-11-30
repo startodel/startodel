@@ -60,4 +60,5 @@ export interface ReviewItem extends OwnedRecord, ReviewSchedule {
 export * from "./legal.ts";
 export * from "./public.ts";
 export * from "./study-order.ts";
+export * from "./track-graph.ts";
 export * from "./public-profile.ts";

@@ -1,4 +1,4 @@
-import { LessonBlocks, TopicLookup, TopicSlug } from "@startodel/core";
+import { checkTrackGraph, LessonBlocks, TopicLookup, TopicSlug } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
 import { privateTrackPath } from "../../shared/locale";
@@ -82,7 +82,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "add_edges",
-    "Add up to 200 prerequisite-to-dependent pairs by slug. Existing edges are retained. Returns the number of supplied pairs after the whole batch succeeds.",
+    "Add up to 200 prerequisite-to-dependent pairs by slug. Existing edges are retained. A batch that would introduce a cycle is rejected and nothing from that batch is written. Returns the number of supplied pairs after the whole batch succeeds.",
     z.strictObject({ edges: z.array(edge).min(1).max(200) }),
     ({ edges }) => data.addEdges(edges),
   );
@@ -145,6 +145,34 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         topics: graph.topics.map((t) => ({ ...t, url: entityUrl(origin, "topics", t.id) })),
         edges,
       };
+    },
+  );
+  const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
+  register(
+    "check_track",
+    "Read a Track by track (slug or UUID) or trackId (UUID) and check its Track Graph. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), the affected slugs and a short English message. Errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. It cannot judge meaning, only structure. After building or editing a Track, call it and fix every warning or justify it.",
+    z
+      .strictObject({
+        trackId: id.optional(),
+        track: trackRef.optional(),
+        proposedEdges: z.array(proposedEdge).max(200).optional(),
+      })
+      .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
+    async ({ trackId, track, proposedEdges }) => {
+      const graph = track
+        ? await resolveTrack(track, (key) => data.getTrackGraph(key))
+        : await data.getTrackGraph(trackId!);
+      if (!graph) return;
+      const slugOf = new Map(graph.topics.map((topic) => [topic.id, topic.slug]));
+      const report = checkTrackGraph({
+        topics: graph.topics.map((topic) => topic.slug),
+        edges: graph.edges.map((edge) => ({
+          from: slugOf.get(edge.fromTopicId)!,
+          to: slugOf.get(edge.toTopicId)!,
+        })),
+        proposedEdges,
+      });
+      return { ok: report.ok, issues: report.issues };
     },
   );
   function lessonLink<T extends { id: string }>(row: T) {
