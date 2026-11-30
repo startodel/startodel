@@ -36,6 +36,9 @@ Interface for roadmap features is built ahead of them and shown at `/design/plan
 Run from the workspace root:
 
 - `bash scripts/agent-setup.sh` installs Node.js 26.13.1, pnpm, and PostgreSQL 19, creates the local databases, exports `DATABASE_URL` and `DATABASE_URL_TEST`, and applies migrations. `.cursor/environment.json` runs it for a cloud development machine. `bash scripts/agent-setup.sh --services` only starts PostgreSQL on a later boot. The variables live in `/etc/profile.d/startodel.sh`.
+
+On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Point `DATABASE_URL` and `DATABASE_URL_TEST` at any local PostgreSQL 18 or newer (`uuidv7()` is required; production runs PostgreSQL 19). Run `pnpm db:migrate`. Playwright screenshots need Chromium's system libraries: run `pnpm exec playwright install --with-deps chromium`, or ask the machine owner to install them.
+
 - `pnpm install` installs the workspace dependencies.
 - `pnpm db:generate` generates a migration after a schema change.
 - `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
