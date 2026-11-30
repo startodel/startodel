@@ -9,7 +9,10 @@ import {
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  lessonCharChange,
+  lessonCharCounts,
   lessonTextLength,
 } from "@startodel/core";
 import type { Database } from "@startodel/db";
@@ -328,7 +331,9 @@ export function learningMcpTests(
         expect(description, name).toMatch(/5–10 minutes/i);
         expect(description, name).toMatch(/2–4 Quiz questions/i);
         expect(description, name).toMatch(/2–4 Lessons/i);
-        expect(description, name).toMatch(/12 Blocks, 6000 characters of text and 3 Code Blocks/i);
+        expect(description, name).toMatch(
+          /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/i,
+        );
         expect(description, name).toMatch(/soft warning and still saves/i);
         expect(description, name).toMatch(/avoid one-line stubs/i);
         expect(description, name).toMatch(
@@ -1394,6 +1399,8 @@ export function learningMcpTests(
         position: 0,
         blockCount: 2,
         charCount: "Next?".length + "A".length + "B".length + "Hello".length,
+        textChars: "Next?".length + "A".length + "B".length + "Hello".length,
+        codeChars: 0,
         blockIds: ["q", "note"],
         language: "en",
         revision: 1,
@@ -1437,6 +1444,8 @@ export function learningMcpTests(
         position: 0,
         blockCount: 2,
         charCount: "Проверка".length + "Next?".length + "A".length + "B".length + "Привет".length,
+        textChars: "Проверка".length + "Next?".length + "A".length + "B".length + "Привет".length,
+        codeChars: 0,
         translation: "up_to_date",
         language: "en",
         readAt: null,
@@ -1486,6 +1495,8 @@ export function learningMcpTests(
         position: 1,
         blockCount: 2,
         charCount: "Next?".length + "A".length + "B".length + "Hello".length,
+        textChars: "Next?".length + "A".length + "B".length + "Hello".length,
+        codeChars: 0,
         revision: 1,
         translation: "original",
       });
@@ -1679,6 +1690,56 @@ export function learningMcpTests(
         text: expect.stringMatching(/Invalid arguments[\s\S]*ops\[1\]/),
       });
       expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
+      const patched = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        dryRun: true,
+        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1]": "Beta" } }],
+      });
+      expect(patched.results).toEqual([
+        expect.objectContaining({
+          index: 0,
+          op: "patch",
+          blockId: "q",
+          textCharsBefore: "A".length + "B".length + "Next?".length,
+          textCharsAfter: "A".length + "Beta".length + "Next?".length,
+          textCharsDelta: "Beta".length - "B".length,
+          codeCharsDelta: 0,
+        }),
+      ]);
+      expect(patched.textCharsAfter - patched.textCharsBefore).toBe("Beta".length - "B".length);
+      expect(patched.codeCharsAfter).toBe(patched.codeCharsBefore);
+      expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
+      const saved = await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1]": "Beta" } }],
+      });
+      expect(saved.results).toEqual([{ index: 0, op: "patch", blockId: "q" }]);
+      expect(saved).not.toHaveProperty("textCharsBefore");
+      const question = (await call("get_lesson", { id: lesson.id })).blocks.find(
+        (block: { id: string }) => block.id === "q",
+      );
+      expect(question.questions[0]).toMatchObject({
+        options: ["A", "Beta"],
+        correctIndex: 1,
+        prompt: "Next?",
+      });
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          {
+            lessonId: lesson.id,
+            ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[9]": "Nope" } }],
+          },
+          true,
+        ),
+      ).toEqual({
+        error: 'Op 0: Patch path "questions[0].options[9]" does not exist',
+      });
+      expect(
+        (await call("get_lesson", { id: lesson.id })).blocks.find(
+          (block: { id: string }) => block.id === "q",
+        ).questions[0].options,
+      ).toEqual(["A", "Beta"]);
     });
 
     test("dryRun previews Lesson limits and failOnWarning rejects the write", async () => {
@@ -1708,6 +1769,7 @@ export function learningMcpTests(
       const nextSolution = "let score = 20";
       const code = { id: "c1", type: "code", language: "js", code: "const a = 1" };
       const prospective = [code, { ...exercise, solution: nextSolution }, quiz];
+      const counts = lessonCharCounts(prospective);
       const preview = await call("edit_lesson_blocks", {
         lessonId: lesson.id,
         dryRun: true,
@@ -1723,15 +1785,36 @@ export function learningMcpTests(
         topicSlug: "limits",
         position: 0,
         blockCount: 3,
-        charCount: lessonTextLength(prospective),
+        charCount: counts.textChars,
+        textChars: counts.textChars,
+        codeChars: counts.codeChars,
+        textCharsBefore: lessonCharCounts([exercise, quiz]).textChars,
+        textCharsAfter: counts.textChars,
+        codeCharsBefore: 0,
+        codeCharsAfter: counts.codeChars,
         codeBlockCount: 1,
         blockIds: ["c1", "try", "q"],
         revision: before.revision,
         results: [
-          { index: 0, op: "update", blockId: "try" },
-          { index: 1, op: "insert", blockId: "c1" },
+          {
+            index: 0,
+            op: "update",
+            blockId: "try",
+            ...lessonCharChange(
+              lessonCharCounts([exercise]),
+              lessonCharCounts([{ ...exercise, solution: nextSolution }]),
+            ),
+          },
+          {
+            index: 1,
+            op: "insert",
+            blockId: "c1",
+            ...lessonCharChange(undefined, lessonCharCounts([code])),
+          },
         ],
       });
+      expect(preview.codeChars).toBe(code.code.length);
+      expect(preview.charCount).toBe(preview.textChars);
       expect(preview).not.toHaveProperty("blocks");
       expect(preview).not.toHaveProperty("warnings");
       const compact = JSON.stringify(preview);
@@ -1805,6 +1888,8 @@ export function learningMcpTests(
         dryRun: true,
         translation: "up_to_date",
         charCount: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
+        textChars: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
+        codeChars: 0,
         codeBlockCount: 0,
       });
       expect(translatedPreview).not.toHaveProperty("blocks");
@@ -1869,7 +1954,9 @@ export function learningMcpTests(
         block: { ...exercise, prompt: huge },
       });
       expect(textPreview.charCount).toBeGreaterThan(MAX_LESSON_TEXT_LENGTH);
-      expect(textPreview.warnings).toEqual([expect.stringContaining("characters")]);
+      expect(textPreview.textChars).toBe(textPreview.charCount);
+      expect(textPreview.codeChars).toBe(0);
+      expect(textPreview.warnings).toEqual([expect.stringContaining("characters of text")]);
       expect(textPreview).not.toHaveProperty("blocks");
       expect(JSON.stringify(textPreview).length).toBeLessThan(2000);
       expect(
@@ -1883,7 +1970,38 @@ export function learningMcpTests(
           },
           true,
         ),
-      ).toEqual({ error: expect.stringContaining("characters") });
+      ).toEqual({ error: expect.stringContaining("characters of text") });
+      const commented = `// keep this comment\n${"x".repeat(MAX_LESSON_CODE_LENGTH)}`;
+      const codePreview = await call("insert_lesson_block", {
+        lessonId: lesson.id,
+        dryRun: true,
+        block: { type: "code", language: "js", code: commented, explanation: "Why it waits." },
+      });
+      expect(codePreview.codeChars).toBe(commented.length);
+      expect(codePreview.textChars).toBeLessThanOrEqual(MAX_LESSON_TEXT_LENGTH);
+      expect(codePreview.warnings).toEqual([expect.stringContaining("characters of code")]);
+      expect(codePreview).not.toHaveProperty("blocks");
+      expect(JSON.stringify(codePreview)).not.toContain(commented);
+      expect(
+        await call(
+          "insert_lesson_block",
+          {
+            lessonId: lesson.id,
+            failOnWarning: true,
+            block: { type: "code", language: "js", code: commented },
+          },
+          true,
+        ),
+      ).toEqual({ error: expect.stringContaining("characters of code") });
+      const fitted = await call("insert_lesson_block", {
+        lessonId: lesson.id,
+        dryRun: true,
+        block: { type: "code", language: "js", code: "x".repeat(MAX_LESSON_CODE_LENGTH) },
+      });
+      expect(fitted.codeChars).toBe(MAX_LESSON_CODE_LENGTH);
+      expect(fitted.warnings ?? []).not.toEqual(
+        expect.arrayContaining([expect.stringContaining("characters of code")]),
+      );
       const inserted = await call("insert_lesson_block", {
         lessonId: lesson.id,
         dryRun: true,
@@ -2161,6 +2279,13 @@ export function learningMcpTests(
           ["move_lesson", { lessonId, topicId: topic }],
           ["move_lesson", { lessonId, topicSlug: slug }],
           ["edit_lesson_blocks", { lessonId, ops: [{ op: "delete", blockId: "quiz" }] }],
+          [
+            "edit_lesson_blocks",
+            {
+              lessonId,
+              ops: [{ op: "patch", blockId: "quiz", set: { "questions[0].prompt": "X" } }],
+            },
+          ],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
           ["set_mastery", { topic, level: 1 }],

@@ -5,6 +5,7 @@ import {
   lessonSizeMetrics,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
   TOPIC_LESSON_COUNT,
@@ -30,6 +31,7 @@ export type TrackCheckIssueCode =
   | "answer_skew_track"
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
+  | "lesson_code_too_long"
   | "lesson_too_many_code_blocks"
   | "short_track_description"
   | "translation_missing"
@@ -101,6 +103,7 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "answer_skew_track",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
+  "lesson_code_too_long",
   "lesson_too_many_code_blocks",
   "short_track_description",
   "translation_missing",
@@ -482,14 +485,28 @@ function contentIssues(input: {
           ),
         );
       }
-      if (metrics.textLength > MAX_LESSON_TEXT_LENGTH) {
+      if (metrics.textChars > MAX_LESSON_TEXT_LENGTH) {
         issues.push(
           draft(
             {
               ...place,
               code: "lesson_text_too_long",
               severity: "warning",
-              message: `${named} has ${metrics.textLength} characters of text. The recommended maximum is ${MAX_LESSON_TEXT_LENGTH}.`,
+              message: `${named} has ${metrics.textChars} characters of text. The recommended maximum is ${MAX_LESSON_TEXT_LENGTH}.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
+      }
+      if (metrics.codeChars > MAX_LESSON_CODE_LENGTH) {
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_code_too_long",
+              severity: "warning",
+              message: `${named} has ${metrics.codeChars} characters of code. The recommended maximum is ${MAX_LESSON_CODE_LENGTH}.`,
             },
             topicIndex + 1,
             lessonIndex,
