@@ -105,6 +105,16 @@ test("personalization sets depth and pace while preserving the requested technol
   }
 });
 
+test("check_track warns when a Topic has fewer or more than 2–4 Lessons", () => {
+  for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
+    const body = workflow(id);
+    expect(body).toMatch(/fewer or more/);
+    expect(body).toMatch(/`topic_lesson_count`/);
+    expect(body).toMatch(/no Lessons/);
+  }
+  expect(workflow("build-track-technology")).toMatch(/does not also produce `topic_lesson_count`/);
+});
+
 test("building or editing a Track calls check_track before publishing", () => {
   for (const id of ["build-track-technology", "build-track-from-repo"]) {
     const body = workflow(id);

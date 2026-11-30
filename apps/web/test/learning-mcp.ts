@@ -976,6 +976,8 @@ export function learningMcpTests(
         (tool) => tool.name === "check_track",
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
+      expect(description).toMatch(/topic_lesson_count/);
+      expect(description).toMatch(/does not also warn about the Lesson count/);
       const track = await call("create_track", { title: "Event loop", slug: "event-loop-track" });
       const ids = await call("upsert_topics", {
         topics: [
@@ -1218,6 +1220,14 @@ export function learningMcpTests(
       ).toEqual([saved.id]);
       expect(byCode("answer_skew_track")).toHaveLength(1);
       expect(byCode("short_track_description")[0].message).toMatch(/very short/);
+      expect(byCode("topic_lesson_count").map((issue: { slugs: string[] }) => issue.slugs)).toEqual(
+        [["draft"], ["flow"]],
+      );
+      expect(
+        byCode("topic_lesson_count").every(
+          (issue: { severity: string }) => issue.severity === "warning",
+        ),
+      ).toBe(true);
       const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
       expect(blocked.error).toContain("cannot be published");
       expect(blocked.error).toContain("Topic gap has no Lessons.");
@@ -1225,6 +1235,8 @@ export function learningMcpTests(
       expect(blocked.error).toContain("fewer than 2 options");
       expect(blocked.error).toContain("duplicate options");
       expect(blocked.error).not.toContain("very short");
+      expect(blocked.error).not.toContain("recommended range");
+      expect(blocked.error).not.toContain("topic_lesson_count");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
 
       await forUser(db, user.id).setTrackVisibility(track.id, true, true);
@@ -1242,6 +1254,53 @@ export function learningMcpTests(
         (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
       ).toContain("cannot be published");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+    });
+
+    test("a Topic Lesson-count warning does not block publishing", async () => {
+      const { call, user } = await connect();
+      const db = environment().db;
+      await db.$client.query(
+        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
+        [LEGAL_TERMS_VERSION, user.id],
+      );
+      const track = await call("create_track", {
+        title: "Pace",
+        description: "Learn how one timer runs after the current task.",
+      });
+      const ids = await call("upsert_topics", {
+        topics: [{ slug: "timers", title: "Timers" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["timers"] });
+      await call("create_lesson", {
+        topic: "timers",
+        title: "Delay",
+        blocks: [
+          { type: "theory", markdown: "A timer runs after the current task." },
+          {
+            type: "quiz",
+            id: "q",
+            questions: [
+              { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
+              { prompt: "Where?", options: ["Queue", "Stack"], correctIndex: 0 },
+            ],
+          },
+        ],
+      });
+      const report = await call("check_track", { trackId: track.id });
+      expect(report.ok).toBe(true);
+      expect(report.issues).toEqual([
+        expect.objectContaining({
+          code: "topic_lesson_count",
+          severity: "warning",
+          slugs: ["timers"],
+          topicId: ids.timers,
+          message: expect.stringMatching(/1 Lesson/),
+        }),
+      ]);
+      expect(report.issues[0].message).toMatch(/2–4/);
+      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
+        { public: true },
+      );
     });
 
     test("create_lesson and update_lesson warn when a Lesson exceeds the recommended size", async () => {

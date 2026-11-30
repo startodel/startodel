@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0023](0023-track-graph-checks.md).
+Accepted. Extends [ADR 0023](0023-track-graph-checks.md). The Topic Lesson-count warning is an amendment below.
 
 ## Context
 
@@ -21,3 +21,7 @@ Making a Track public runs `checkTrack` on the stored graph, Lessons and descrip
 ## Consequences
 
 Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Issue messages are English, as with other Tool errors. The interface shows those messages under a translated heading.
+
+## Amendment — Topic Lesson count
+
+`TOPIC_LESSON_COUNT` in `@startodel/core` is the recommended range, 2–4 Lessons per Topic. `check_track` adds a warning `topic_lesson_count` when a Topic has at least one Lesson and that count is outside the range. The message names the Topic slug, the count and the range, and the issue carries `topicId`. A Topic with no Lessons keeps the error `topic_without_lessons` and does not also receive this warning. The warning leaves `ok` true. `set_track_visibility` and the HTTP publish handler still block only on errors, so this warning does not block publishing.

@@ -8,6 +8,7 @@ import {
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
+  TOPIC_LESSON_COUNT,
   trackPublishBlockedMessage,
 } from "@startodel/core";
 
@@ -31,6 +32,19 @@ function question(correctIndex: number, options = ["first", "second", "third"]) 
 
 function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
   return { id, title, blocks };
+}
+
+function lessonCountMessage(slug: string, count: number) {
+  const noun = count === 1 ? "Lesson" : "Lessons";
+  return `Topic ${slug} has ${count} ${noun}. The recommended range is ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max}.`;
+}
+
+/** Two Lessons inside the recommended range, with Quizzes that are not skewed. */
+function inRangeLessons() {
+  return [
+    lesson([theory(), quiz([question(0), question(1)])]),
+    lesson([theory("next"), quiz([question(1), question(0)], "next")], "lesson-2", "The next turn"),
+  ];
 }
 
 function report(lessons: ReturnType<typeof lesson>[], extra: Record<string, unknown> = {}) {
@@ -80,6 +94,57 @@ test("a Topic with no Lessons is an error, in Track order", () => {
       message: "Topic event-loop has no Lessons.",
     },
   ]);
+});
+
+test("a Topic outside the recommended Lesson count warns, and zero Lessons stays an error only", () => {
+  const ready = [theory(), quiz([question(0), question(1)])];
+  function counted(count: number) {
+    return report(
+      Array.from({ length: count }, (_, index) =>
+        lesson(ready, `lesson-${index}`, `Part ${index}`),
+      ),
+    );
+  }
+  for (const count of [TOPIC_LESSON_COUNT.min, 3, TOPIC_LESSON_COUNT.max])
+    expect(counted(count).issues, String(count)).toEqual([]);
+  for (const count of [1, TOPIC_LESSON_COUNT.max + 1]) {
+    const result = counted(count);
+    expect(result.ok, String(count)).toBe(true);
+    expect(result.issues, String(count)).toEqual([
+      {
+        code: "topic_lesson_count",
+        severity: "warning",
+        slugs: ["event-loop"],
+        topicId: topic.topicId,
+        message: lessonCountMessage("event-loop", count),
+      },
+    ]);
+    const blocked = trackPublishBlockedMessage(result.issues);
+    expect(blocked).not.toContain("event-loop");
+    expect(blocked).not.toContain("recommended range");
+  }
+  const empty = checkTrack({
+    topics: ["streams", "event-loop"],
+    edges: [{ from: "streams", to: "event-loop" }],
+    topicsContent: [
+      { slug: "streams", topicId: "t-streams", lessons: [] },
+      { ...topic, lessons: [lesson(ready)] },
+    ],
+  });
+  expect(empty.ok).toBe(false);
+  expect(empty.issues.map((issue) => issue.code)).toEqual([
+    "topic_without_lessons",
+    "topic_lesson_count",
+  ]);
+  expect(empty.issues[0]).toMatchObject({ slugs: ["streams"] });
+  expect(empty.issues[1]).toMatchObject({
+    code: "topic_lesson_count",
+    slugs: ["event-loop"],
+    message: lessonCountMessage("event-loop", 1),
+  });
+  expect(trackPublishBlockedMessage(empty.issues)).toBe(
+    "This Track cannot be published until these errors are fixed:\n- Topic streams has no Lessons.",
+  );
 });
 
 test("a Lesson with no Blocks is an error and does not also warn about a missing Quiz", () => {
@@ -150,7 +215,7 @@ test("Quiz questions report a bad correctIndex, too few options and duplicates",
 });
 
 test("a valid Lesson with a Quiz and a long enough description has no issues", () => {
-  expect(report([lesson([theory(), quiz([question(0), question(1)])])]).issues).toEqual([]);
+  expect(report(inRangeLessons()).issues).toEqual([]);
 });
 
 test("correct answers skewed inside a Lesson and across the Track are warnings", () => {
@@ -158,10 +223,11 @@ test("correct answers skewed inside a Lesson and across the Track are warnings",
   const lessonReport = report([lesson([theory(), skewed])]);
   expect(lessonReport.ok).toBe(true);
   expect(lessonReport.issues.map((issue) => issue.code)).toEqual([
+    "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
   ]);
-  expect(lessonReport.issues[0]).toMatchObject({
+  expect(lessonReport.issues.find((issue) => issue.code === "answer_skew_lesson")).toMatchObject({
     severity: "warning",
     slugs: ["event-loop"],
     lessonId,
@@ -201,9 +267,10 @@ test("three of four answers warn and three of five do not", () => {
     ),
   ).toContain("answer_skew_lesson");
   expect(
-    report([lesson([quiz([question(0), question(0), question(0), question(1), question(2)])])])
-      .issues,
-  ).toEqual([]);
+    report([
+      lesson([quiz([question(0), question(0), question(0), question(1), question(2)])]),
+    ]).issues.map((issue) => issue.code),
+  ).toEqual(["topic_lesson_count"]);
 });
 
 test("an out-of-range correctIndex is excluded from the skew count", () => {
@@ -220,6 +287,7 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
   ]);
   expect(result.issues.map((issue) => issue.code)).toEqual([
     "quiz_correct_index",
+    "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
   ]);
@@ -230,6 +298,13 @@ test("a Lesson with Blocks and no Quiz is a warning", () => {
   expect(result).toEqual({
     ok: true,
     issues: [
+      {
+        code: "topic_lesson_count",
+        severity: "warning",
+        slugs: ["event-loop"],
+        topicId: topic.topicId,
+        message: lessonCountMessage("event-loop", 1),
+      },
       {
         code: "lesson_without_quiz",
         severity: "warning",
@@ -252,6 +327,7 @@ test("an oversized Lesson warns for Blocks, text and Code Blocks without failing
   const result = report([lesson(blocks)]);
   expect(result.ok).toBe(true);
   expect(result.issues.map((issue) => issue.code)).toEqual([
+    "topic_lesson_count",
     "lesson_without_quiz",
     "lesson_too_many_blocks",
     "lesson_text_too_long",
@@ -287,7 +363,7 @@ test("a Lesson at each size maximum does not warn about size", () => {
 });
 
 test("empty and very short Track descriptions warn, and a long enough one does not", () => {
-  const lessons = [lesson([theory(), quiz([question(0), question(1)])])];
+  const lessons = inRangeLessons();
   for (const description of [null, "", "   "]) {
     expect(report(lessons, { description }).issues).toEqual([
       {
@@ -323,9 +399,14 @@ test("content errors keep graph errors and do not block on warnings", () => {
     "topic_without_lessons",
     "backwards_edge",
     "missing_prerequisite",
+    "topic_lesson_count",
     "lesson_without_quiz",
     "short_track_description",
   ]);
+  expect(result.issues.find((issue) => issue.code === "topic_lesson_count")).toMatchObject({
+    slugs: ["microtasks"],
+    message: lessonCountMessage("microtasks", 1),
+  });
   expect(trackPublishBlockedMessage(result.issues)).toBe(
     "This Track cannot be published until these errors are fixed:\n- Topic event-loop has no Lessons.",
   );
