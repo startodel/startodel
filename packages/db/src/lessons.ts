@@ -9,6 +9,7 @@ import {
   AnswerSource,
   MAX_LESSON_BLOCK_OPS,
   lessonMastery,
+  lessonSizeWarnings,
   prepareLessonBlocks,
   TrackLanguage,
   validateBlockTranslation,
@@ -272,6 +273,41 @@ type LessonBlockEdit =
   | { op: "delete"; blockId: string }
   | { op: "move"; blockId: string; afterBlockId?: string };
 
+type LessonWriteOptions = { dryRun?: boolean; failOnWarning?: boolean };
+
+type LessonEditResult = { index: number; op: LessonBlockEdit["op"]; blockId: string };
+
+// The preview is built inside the write transaction, then the transaction rolls back.
+class LessonPreview extends Error {
+  constructor(readonly preview: unknown) {
+    super("Lesson preview");
+  }
+}
+
+function editedBlockId(op: LessonBlockEdit, before: LessonBlocks, after: LessonBlocks) {
+  if (op.op !== "insert") return op.blockId;
+  const known = new Set(before.map((block) => block.id));
+  const added = after.find((block) => !known.has(block.id));
+  if (!added) throw new RangeError("Insert did not add a Block");
+  return added.id;
+}
+
+function settleLesson<T extends { blocks: unknown; revision: number; updatedAt: Date }>(
+  row: T,
+  options: LessonWriteOptions | undefined,
+  original?: { revision: number; updatedAt: Date },
+): T {
+  if (!options?.dryRun && !options?.failOnWarning) return row;
+  if (options.dryRun) {
+    throw new LessonPreview(
+      original ? { ...row, revision: original.revision, updatedAt: original.updatedAt } : row,
+    );
+  }
+  const warnings = lessonSizeWarnings(row.blocks);
+  if (warnings.length > 0) throw new RangeError(warnings.join(" "));
+  return row;
+}
+
 function placeLessonId(
   ids: readonly string[],
   lessonId: string,
@@ -339,13 +375,21 @@ function applyLessonBlockEdit(
 }
 
 export function lessonsForUser(db: Connection, userId: string) {
+  // A dry run uses the same write, then rolls the transaction back.
+  function inTransaction<T>(run: (tx: Transaction) => Promise<T>): Promise<T> {
+    return db.transaction(run).catch((error: unknown) => {
+      if (error instanceof LessonPreview) return error.preview as T;
+      throw error;
+    });
+  }
   // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
   async function rewriteLesson(
     id: string,
     change: (blocks: LessonBlocks) => LessonBlocks | undefined,
     language?: string,
+    options?: LessonWriteOptions,
   ) {
-    return db.transaction(async (tx) => {
+    return inTransaction(async (tx) => {
       const [row] = await tx
         .select()
         .from(lessons)
@@ -354,18 +398,19 @@ export function lessonsForUser(db: Connection, userId: string) {
       if (!row) return undefined;
       assertOriginalLanguage(row.language, language);
       const blocks = change(row.blocks);
-      if (!blocks || blocks === row.blocks) return blocks ? row : undefined;
-      return (
-        await tx
-          .update(lessons)
-          .set({
-            blocks: LessonBlocks.parse(blocks),
-            revision: sql`${lessons.revision} + 1`,
-            updatedAt: new Date(),
-          })
-          .where(ownedId(lessons, userId, id))
-          .returning()
-      )[0];
+      if (!blocks) return undefined;
+      if (blocks === row.blocks) return settleLesson(row, options, row);
+      const [stored] = await tx
+        .update(lessons)
+        .set({
+          blocks: LessonBlocks.parse(blocks),
+          revision: sql`${lessons.revision} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(ownedId(lessons, userId, id))
+        .returning();
+      if (!stored) return undefined;
+      return settleLesson(stored, options, row);
     });
   }
   function lessonLanguage(explicit: string | undefined, topicLanguage: string) {
@@ -485,13 +530,22 @@ export function lessonsForUser(db: Connection, userId: string) {
         )[0];
       });
     },
-    updateLessonBlock(id: string, blockId: string, block: unknown, language?: string) {
+    updateLessonBlock(
+      id: string,
+      blockId: string,
+      block: unknown,
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
       if (!language) {
-        return rewriteLesson(id, (blocks) =>
-          applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+        return rewriteLesson(
+          id,
+          (blocks) => applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+          undefined,
+          options,
         );
       }
-      return db.transaction(async (tx) => {
+      return inTransaction(async (tx) => {
         const [current] = await tx
           .select()
           .from(lessons)
@@ -501,18 +555,18 @@ export function lessonsForUser(db: Connection, userId: string) {
         if (language === current.language) {
           const next = applyLessonBlockEdit(current.blocks, { op: "update", blockId, block });
           if (!next) return undefined;
-          if (next === current.blocks) return current;
-          return (
-            await tx
-              .update(lessons)
-              .set({
-                blocks: LessonBlocks.parse(next),
-                revision: sql`${lessons.revision} + 1`,
-                updatedAt: new Date(),
-              })
-              .where(ownedId(lessons, userId, id))
-              .returning()
-          )[0];
+          if (next === current.blocks) return settleLesson(current, options, current);
+          const [stored] = await tx
+            .update(lessons)
+            .set({
+              blocks: LessonBlocks.parse(next),
+              revision: sql`${lessons.revision} + 1`,
+              updatedAt: new Date(),
+            })
+            .where(ownedId(lessons, userId, id))
+            .returning();
+          if (!stored) return undefined;
+          return settleLesson(stored, options, current);
         }
         assertTranslationLanguage(current.language, language);
         const original = current.blocks.find((item) => item.id === blockId);
@@ -521,34 +575,61 @@ export function lessonsForUser(db: Connection, userId: string) {
         await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
           block: { id: blockId, value: translated },
         });
-        return (await presentLessons(tx, userId, [current], language))[0];
+        const presented = (await presentLessons(tx, userId, [current], language))[0];
+        if (!presented) return undefined;
+        return settleLesson(presented, options);
       });
     },
-    insertLessonBlock(id: string, block: unknown, afterBlockId?: string, language?: string) {
+    insertLessonBlock(
+      id: string,
+      block: unknown,
+      afterBlockId?: string,
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
       return rewriteLesson(
         id,
         (blocks) => applyLessonBlockEdit(blocks, { op: "insert", block, afterBlockId }),
         language,
+        options,
       );
     },
-    deleteLessonBlock(id: string, blockId: string, language?: string) {
+    deleteLessonBlock(
+      id: string,
+      blockId: string,
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
       return rewriteLesson(
         id,
         (blocks) => applyLessonBlockEdit(blocks, { op: "delete", blockId }),
         language,
+        options,
       );
     },
-    moveLessonBlock(id: string, blockId: string, afterBlockId?: string, language?: string) {
+    moveLessonBlock(
+      id: string,
+      blockId: string,
+      afterBlockId?: string,
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
       return rewriteLesson(
         id,
         (blocks) => applyLessonBlockEdit(blocks, { op: "move", blockId, afterBlockId }),
         language,
+        options,
       );
     },
-    async editLessonBlocks(id: string, ops: readonly LessonBlockEdit[], language?: string) {
+    async editLessonBlocks(
+      id: string,
+      ops: readonly LessonBlockEdit[],
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
-      return db.transaction(async (tx) => {
+      return inTransaction(async (tx) => {
         const [row] = await tx
           .select()
           .from(lessons)
@@ -569,6 +650,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             )
             .for("update");
           let stored: LessonTranslationBlocks = { ...existing?.blocks };
+          const results: LessonEditResult[] = [];
           for (const [index, op] of ops.entries()) {
             if (op.op !== "update") {
               throw new RangeError(
@@ -581,6 +663,7 @@ export function lessonsForUser(db: Connection, userId: string) {
                 throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
               }
               stored = { ...stored, [op.blockId]: validateBlockTranslation(original, op.block) };
+              results.push({ index, op: "update", blockId: op.blockId });
             } catch (error) {
               const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
               throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
@@ -589,32 +672,36 @@ export function lessonsForUser(db: Connection, userId: string) {
           await saveLessonTranslation(tx, userId, row.id, language, row.revision, {
             blocks: stored,
           });
-          return (await presentLessons(tx, userId, [row], language))[0];
+          const presented = (await presentLessons(tx, userId, [row], language))[0];
+          if (!presented) return undefined;
+          return settleLesson({ ...presented, results }, options);
         }
         let blocks = row.blocks;
+        const results: LessonEditResult[] = [];
         for (const [index, op] of ops.entries()) {
           let next: LessonBlocks | undefined;
           try {
             next = applyLessonBlockEdit(blocks, op);
+            if (!next) throw new RangeError("Not found");
+            results.push({ index, op: op.op, blockId: editedBlockId(op, blocks, next) });
           } catch (error) {
             const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
-            throw new RangeError(`Op ${index}: ${detail}`);
+            throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
           }
-          if (!next) throw new RangeError(`Op ${index}: Not found`);
           blocks = next;
         }
-        if (blocks === row.blocks) return row;
-        return (
-          await tx
-            .update(lessons)
-            .set({
-              blocks: LessonBlocks.parse(blocks),
-              revision: sql`${lessons.revision} + 1`,
-              updatedAt: new Date(),
-            })
-            .where(ownedId(lessons, userId, id))
-            .returning()
-        )[0];
+        if (blocks === row.blocks) return settleLesson({ ...row, results }, options, row);
+        const [stored] = await tx
+          .update(lessons)
+          .set({
+            blocks: LessonBlocks.parse(blocks),
+            revision: sql`${lessons.revision} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(ownedId(lessons, userId, id))
+          .returning();
+        if (!stored) return undefined;
+        return settleLesson({ ...stored, results }, options, row);
       });
     },
     async moveLesson(

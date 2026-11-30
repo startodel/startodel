@@ -1,5 +1,11 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { LEGAL_TERMS_VERSION, type LessonBlocks, type ProfileQuestionnaire } from "@startodel/core";
+import {
+  LEGAL_TERMS_VERSION,
+  MAX_LESSON_BLOCKS,
+  MAX_LESSON_TEXT_LENGTH,
+  type LessonBlocks,
+  type ProfileQuestionnaire,
+} from "@startodel/core";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
@@ -700,6 +706,105 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         )
       ).rows,
     ).toEqual([{ lesson_id: lesson.id, block_id: "q" }]);
+  });
+
+  test("a dry run rolls back Lesson edits and failOnWarning rejects a limit", async () => {
+    const topic = await alice.upsertTopic({ slug: "limits", title: "Limits", language: "en" });
+    const exercise = {
+      type: "exercise" as const,
+      id: "try",
+      prompt: "Change the score.",
+      starterCode: "let score = 1",
+      solution: "let score = 2",
+    };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Size",
+      blocks: [exercise],
+    }))!;
+    const before = (await alice.getLesson(lesson.id))!;
+    const preview = (await alice.editLessonBlocks(
+      lesson.id,
+      [
+        { op: "update", blockId: "try", block: { ...exercise, solution: "let score = 20" } },
+        { op: "insert", block: { type: "code", id: "c1", language: "js", code: "const a = 1" } },
+      ],
+      undefined,
+      { dryRun: true },
+    ))!;
+    expect(preview.revision).toBe(before.revision);
+    expect(preview.updatedAt).toEqual(before.updatedAt);
+    expect(preview.blocks.map((block) => block.id)).toEqual(["c1", "try"]);
+    expect(preview.results).toEqual([
+      { index: 0, op: "update", blockId: "try" },
+      { index: 1, op: "insert", blockId: "c1" },
+    ]);
+    expect(await alice.getLesson(lesson.id)).toEqual(before);
+    await alice.updateLessonBlock(
+      lesson.id,
+      "try",
+      { ...exercise, prompt: "Измените счёт." },
+      "ru",
+    );
+    expect((await alice.presentLesson((await alice.getLesson(lesson.id))!, "ru")).translation).toBe(
+      "up_to_date",
+    );
+    const stored = await db.$client.query(
+      "select blocks, source_revision, updated_at from lesson_translations where lesson_id = $1",
+      [lesson.id],
+    );
+    const original = (await alice.editLessonBlocks(
+      lesson.id,
+      [{ op: "update", blockId: "try", block: { ...exercise, prompt: "Changed prompt." } }],
+      undefined,
+      { dryRun: true },
+    ))!;
+    expect(original.revision).toBe(before.revision);
+    expect(original.updatedAt).toEqual(before.updatedAt);
+    expect((await alice.presentLesson((await alice.getLesson(lesson.id))!, "ru")).translation).toBe(
+      "up_to_date",
+    );
+    const translated = (await alice.updateLessonBlock(
+      lesson.id,
+      "try",
+      { ...exercise, prompt: "ПРЕВЬЮ" },
+      "ru",
+      { dryRun: true },
+    ))!;
+    expect(translated.blocks[0]).toMatchObject({ prompt: "ПРЕВЬЮ", starterCode: "let score = 1" });
+    expect(
+      (
+        await db.$client.query(
+          "select blocks, source_revision, updated_at from lesson_translations where lesson_id = $1",
+          [lesson.id],
+        )
+      ).rows,
+    ).toEqual(stored.rows);
+    expect((await alice.getLesson(lesson.id))?.blocks).toEqual(before.blocks);
+    const both = (await alice.editLessonBlocks(
+      lesson.id,
+      Array.from({ length: MAX_LESSON_BLOCKS }, (_, index) => ({
+        op: "insert" as const,
+        block: { type: "theory", id: "t" + index, markdown: "Idea." },
+      })),
+      undefined,
+      { dryRun: true, failOnWarning: true },
+    ))!;
+    expect(both.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+    expect(both.revision).toBe(before.revision);
+    await expect(
+      alice.insertLessonBlock(
+        lesson.id,
+        { type: "theory", markdown: "y".repeat(MAX_LESSON_TEXT_LENGTH + 1) },
+        undefined,
+        undefined,
+        { failOnWarning: true },
+      ),
+    ).rejects.toThrow(/characters/);
+    expect(await alice.getLesson(lesson.id)).toMatchObject({
+      revision: before.revision,
+      blocks: before.blocks,
+    });
   });
 
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
