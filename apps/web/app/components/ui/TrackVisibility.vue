@@ -9,6 +9,8 @@ const props = defineProps<{
   accepted?: string | false | null;
   saving?: boolean;
   failed?: boolean;
+  /** Error messages that blocked publishing. */
+  issues?: string[];
 }>();
 defineEmits<{ save: [] }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -44,7 +46,15 @@ const ready = computed(() => !!(props.published || props.accepted || agree.value
         </i18n-t>
       </UiCheckbox>
     </template>
-    <UiNotice v-if="failed" tone="danger" :title="$t('visibility.error')" />
+    <UiNotice
+      v-if="failed"
+      tone="danger"
+      :title="issues?.length ? $t('visibility.blocked') : $t('visibility.error')"
+    >
+      <ul v-if="issues?.length" class="s-visibility__issues">
+        <li v-for="(issue, index) in issues" :key="index">{{ issue }}</li>
+      </ul>
+    </UiNotice>
     <template #footer>
       <UiButton @click="open = false">{{ $t("common.cancel") }}</UiButton>
       <UiButton
@@ -73,5 +83,9 @@ const ready = computed(() => !!(props.published || props.accepted || agree.value
 .s-visibility__facts svg {
   margin-top: var(--s-1);
   color: var(--s-ink-3);
+}
+.s-visibility__issues {
+  margin: 0;
+  padding-left: 1.1rem;
 }
 </style>

@@ -173,7 +173,11 @@ export function publicHttpTests(
         },
       ],
     }))!;
-    const sourceLesson = (await owner.createLesson({ topicId: kept.id, title: "Source lesson" }))!;
+    const sourceLesson = (await owner.createLesson({
+      topicId: kept.id,
+      title: "Source lesson",
+      blocks: [{ type: "theory", id: "source", markdown: "The source explains one mechanism." }],
+    }))!;
     const privateLesson = (await owner.createLesson({
       topicId: unrelated.id,
       title: "Hidden-lesson-sentinel",
@@ -511,6 +515,40 @@ export function publicHttpTests(
       }
     }
   });
+  test("publishing a Track with content errors lists them and leaves an already public Track public", async () => {
+    const { db } = env();
+    const cookie = await signIn("bob");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const owner = forUser(db, user.id);
+    onTestFinished(async () => {
+      await db.$client.query("delete from users where id = $1", [user.id]);
+    });
+    const track = await owner.createTrack({
+      title: "Unchecked",
+      description: "Trace one mechanism far enough to use it on a real task.",
+    });
+    const topic = await owner.upsertTopic({ slug: "gap", title: "Gap" });
+    await owner.attachTopics(track.id, [topic.slug]);
+    const blocked = await request("/api/tracks/" + track.id + "/visibility", cookie, "PATCH", {
+      public: true,
+      acceptTerms: true,
+    });
+    expect(blocked.status).toBe(409);
+    const body = await blocked.json();
+    const issues = body.data?.issues ?? body.issues;
+    expect(issues, JSON.stringify(body)).toEqual([
+      expect.stringContaining("Topic gap has no Lessons."),
+    ]);
+    expect(String(body.message ?? body.statusMessage)).toContain("Topic gap has no Lessons.");
+    expect(await owner.getTrack(track.id)).toMatchObject({ public: false });
+    await owner.setTrackVisibility(track.id, true, true);
+    const again = await request("/api/tracks/" + track.id + "/visibility", cookie, "PATCH", {
+      public: true,
+    });
+    expect(again.status).toBe(200);
+    expect(await again.json()).toMatchObject({ public: true });
+  });
+
   test("publishing checks Session ownership and records current Terms Acceptance", async () => {
     const { a, b, owner, api, visibility, fork } = await curriculum();
     expect((await fork("")).status).toBe(401);

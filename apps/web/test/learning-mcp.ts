@@ -4,6 +4,12 @@ import { randomInt, randomUUID } from "node:crypto";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import {
+  LEGAL_TERMS_VERSION,
+  MAX_LESSON_BLOCKS,
+  MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_TEXT_LENGTH,
+} from "@startodel/core";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { afterEach, describe, expect, test } from "vite-plus/test";
@@ -313,9 +319,12 @@ export function learningMcpTests(
         expect(description, name).toMatch(
           /schema accepts up to 200 ordered Blocks with unique IDs/i,
         );
-        expect(description, name).toMatch(
-          /Topic needs.*no writing target for Lesson length or Block count/i,
-        );
+        expect(description, name).toMatch(/one concept per Lesson/i);
+        expect(description, name).toMatch(/5–10 minutes/i);
+        expect(description, name).toMatch(/2–4 Quiz questions/i);
+        expect(description, name).toMatch(/2–4 Lessons/i);
+        expect(description, name).toMatch(/12 Blocks, 6000 characters of text and 3 Code Blocks/i);
+        expect(description, name).toMatch(/soft warning and still saves/i);
         expect(description, name).toMatch(/avoid one-line stubs/i);
         expect(description, name).toMatch(
           /leave out another framework’s code, terminology.*side-by-side comparisons unless the learner explicitly asks/i,
@@ -968,7 +977,7 @@ export function learningMcpTests(
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
       const track = await call("create_track", { title: "Event loop", slug: "event-loop-track" });
-      await call("upsert_topics", {
+      const ids = await call("upsert_topics", {
         topics: [
           { slug: "event-loop", title: "Event loop" },
           { slug: "microtasks", title: "Microtasks" },
@@ -976,19 +985,42 @@ export function learningMcpTests(
           { slug: "streams", title: "Streams" },
         ],
       });
+      const slugs = ["event-loop", "microtasks", "promises", "streams"];
+      const noLessons = slugs.map((slug) => ({
+        code: "topic_without_lessons",
+        severity: "error",
+        slugs: [slug],
+        topicId: ids[slug],
+        message: `Topic ${slug} has no Lessons.`,
+      }));
+      const emptyDescription = {
+        code: "short_track_description",
+        severity: "warning",
+        slugs: [],
+        message: "Track description is empty.",
+      };
+      const withContent = (
+        graphErrors: Record<string, unknown>[],
+        graphWarnings: Record<string, unknown>[],
+      ) => ({
+        ok: false,
+        issues: [...graphErrors, ...noLessons, ...graphWarnings, emptyDescription],
+      });
       await call("attach_topics_to_track", {
         trackId: track.id,
-        slugs: ["event-loop", "microtasks", "promises", "streams"],
+        slugs,
       });
-      expect(await call("check_track", { track: "event-loop-track" })).toEqual({
-        ok: true,
-        issues: ["microtasks", "promises", "streams"].map((slug) => ({
-          code: "missing_prerequisite",
-          severity: "warning",
-          slugs: [slug],
-          message: `${slug} has no prerequisite inside the Track.`,
-        })),
-      });
+      expect(await call("check_track", { track: "event-loop-track" })).toEqual(
+        withContent(
+          [],
+          ["microtasks", "promises", "streams"].map((slug) => ({
+            code: "missing_prerequisite",
+            severity: "warning",
+            slugs: [slug],
+            message: `${slug} has no prerequisite inside the Track.`,
+          })),
+        ),
+      );
       expect(
         await call("check_track", {
           trackId: track.id,
@@ -998,23 +1030,26 @@ export function learningMcpTests(
             { from: "promises", to: "timers" },
           ],
         }),
-      ).toEqual({
-        ok: false,
-        issues: [
-          {
-            code: "unknown_slug",
-            severity: "error",
-            slugs: ["timers"],
-            message: "Proposed TopicEdge references unknown slug timers.",
-          },
-          {
-            code: "missing_prerequisite",
-            severity: "warning",
-            slugs: ["streams"],
-            message: "streams has no prerequisite inside the Track.",
-          },
-        ],
-      });
+      ).toEqual(
+        withContent(
+          [
+            {
+              code: "unknown_slug",
+              severity: "error",
+              slugs: ["timers"],
+              message: "Proposed TopicEdge references unknown slug timers.",
+            },
+          ],
+          [
+            {
+              code: "missing_prerequisite",
+              severity: "warning",
+              slugs: ["streams"],
+              message: "streams has no prerequisite inside the Track.",
+            },
+          ],
+        ),
+      );
       expect(
         await call("check_track", {
           track: track.slug,
@@ -1023,41 +1058,44 @@ export function learningMcpTests(
             { from: "streams", to: "promises" },
           ],
         }),
-      ).toEqual({
-        ok: false,
-        issues: [
-          {
-            code: "cycle",
-            severity: "error",
-            slugs: ["promises", "streams", "promises"],
-            message: "Cycle: promises → streams → promises.",
-          },
-          {
-            code: "backwards_edge",
-            severity: "warning",
-            slugs: ["streams", "promises"],
-            message: "Prerequisite streams comes after promises in Track order.",
-          },
-          {
-            code: "missing_prerequisite",
-            severity: "warning",
-            slugs: ["microtasks"],
-            message: "microtasks has no prerequisite inside the Track.",
-          },
-          {
-            code: "unreachable",
-            severity: "warning",
-            slugs: ["promises"],
-            message: "promises is unreachable from the Track's roots.",
-          },
-          {
-            code: "unreachable",
-            severity: "warning",
-            slugs: ["streams"],
-            message: "streams is unreachable from the Track's roots.",
-          },
-        ],
-      });
+      ).toEqual(
+        withContent(
+          [
+            {
+              code: "cycle",
+              severity: "error",
+              slugs: ["promises", "streams", "promises"],
+              message: "Cycle: promises → streams → promises.",
+            },
+          ],
+          [
+            {
+              code: "backwards_edge",
+              severity: "warning",
+              slugs: ["streams", "promises"],
+              message: "Prerequisite streams comes after promises in Track order.",
+            },
+            {
+              code: "missing_prerequisite",
+              severity: "warning",
+              slugs: ["microtasks"],
+              message: "microtasks has no prerequisite inside the Track.",
+            },
+            {
+              code: "unreachable",
+              severity: "warning",
+              slugs: ["promises"],
+              message: "promises is unreachable from the Track's roots.",
+            },
+            {
+              code: "unreachable",
+              severity: "warning",
+              slugs: ["streams"],
+              message: "streams is unreachable from the Track's roots.",
+            },
+          ],
+        ),
+      );
       expect((await call("get_track_graph", { track: track.slug })).edges).toEqual([]);
       await call("add_edges", {
         edges: [
@@ -1081,26 +1119,164 @@ export function learningMcpTests(
       });
       expect((await call("get_track_graph", { track: track.slug })).edges).toHaveLength(2);
       await call("add_edges", { edges: [{ from: "streams", to: "promises" }] });
-      expect(await call("check_track", { trackId: track.id })).toEqual({
-        ok: true,
-        issues: [
-          {
-            code: "backwards_edge",
-            severity: "warning",
-            slugs: ["streams", "promises"],
-            message: "Prerequisite streams comes after promises in Track order.",
-          },
-          {
-            code: "missing_prerequisite",
-            severity: "warning",
-            slugs: ["streams"],
-            message: "streams has no prerequisite inside the Track.",
-          },
-        ],
-      });
+      expect(await call("check_track", { trackId: track.id })).toEqual(
+        withContent(
+          [],
+          [
+            {
+              code: "backwards_edge",
+              severity: "warning",
+              slugs: ["streams", "promises"],
+              message: "Prerequisite streams comes after promises in Track order.",
+            },
+            {
+              code: "missing_prerequisite",
+              severity: "warning",
+              slugs: ["streams"],
+              message: "streams has no prerequisite inside the Track.",
+            },
+          ],
+        ),
+      );
       expect(await call("check_track", { track: track.id })).toEqual(
         await call("check_track", { trackId: track.id }),
       );
+    });
+
+    test("check_track reports content issues and publishing is blocked until errors are fixed", async () => {
+      const { call, user } = await connect();
+      const db = environment().db;
+      await db.$client.query(
+        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
+        [LEGAL_TERMS_VERSION, user.id],
+      );
+      const track = await call("create_track", {
+        title: "Streams",
+        slug: "stream-checks",
+        description: "Short",
+      });
+      const ids = await call("upsert_topics", {
+        topics: [
+          { slug: "gap", title: "Gap" },
+          { slug: "draft", title: "Draft" },
+          { slug: "flow", title: "Flow" },
+        ],
+      });
+      await call("attach_topics_to_track", {
+        trackId: track.id,
+        slugs: ["gap", "draft", "flow"],
+      });
+      const empty = await call("create_lesson", { topic: "draft", title: "Empty", blocks: [] });
+      const saved = await call("create_lesson", {
+        topic: "flow",
+        title: "Backpressure",
+        blocks: [
+          {
+            type: "quiz",
+            id: "pick",
+            questions: [0, 1, 1, 1, 1].map((correctIndex, index) => ({
+              prompt: "Which side " + index,
+              options: index === 0 ? ["same", " same"] : ["left", "right"],
+              correctIndex,
+            })),
+          },
+        ],
+      });
+      await db.$client.query("update lessons set blocks = $1::jsonb where id = $2", [
+        JSON.stringify([
+          {
+            type: "quiz",
+            id: "broken",
+            questions: [{ prompt: "Pick", options: ["only"], correctIndex: 5 }],
+          },
+        ]),
+        empty.id,
+      ]);
+      const report = await call("check_track", { trackId: track.id });
+      expect(report.ok).toBe(false);
+      const byCode = (code: string) =>
+        report.issues.filter((issue: { code: string }) => issue.code === code);
+      expect(byCode("topic_without_lessons")).toEqual([
+        expect.objectContaining({
+          severity: "error",
+          slugs: ["gap"],
+          topicId: ids.gap,
+          message: "Topic gap has no Lessons.",
+        }),
+      ]);
+      expect(byCode("quiz_correct_index")).toEqual([
+        expect.objectContaining({ lessonId: empty.id, topicId: ids.draft, severity: "error" }),
+      ]);
+      expect(byCode("quiz_too_few_options")).toEqual([
+        expect.objectContaining({ lessonId: empty.id, severity: "error" }),
+      ]);
+      expect(byCode("quiz_duplicate_options")).toEqual([
+        expect.objectContaining({ lessonId: saved.id, topicId: ids.flow, severity: "error" }),
+      ]);
+      expect(
+        byCode("answer_skew_lesson").map((issue: { lessonId: string }) => issue.lessonId),
+      ).toEqual([saved.id]);
+      expect(byCode("answer_skew_track")).toHaveLength(1);
+      expect(byCode("short_track_description")[0].message).toMatch(/very short/);
+      const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
+      expect(blocked.error).toContain("cannot be published");
+      expect(blocked.error).toContain("Topic gap has no Lessons.");
+      expect(blocked.error).toContain("correctIndex");
+      expect(blocked.error).toContain("fewer than 2 options");
+      expect(blocked.error).toContain("duplicate options");
+      expect(blocked.error).not.toContain("very short");
+      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+
+      await forUser(db, user.id).setTrackVisibility(track.id, true, true);
+      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
+        {
+          public: true,
+        },
+      );
+      expect(
+        await call("set_track_visibility", { trackId: track.id, public: false }),
+      ).toMatchObject({
+        public: false,
+      });
+      expect(
+        (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
+      ).toContain("cannot be published");
+      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+    });
+
+    test("create_lesson and update_lesson warn when a Lesson exceeds the recommended size", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "pace", title: "Pace" }] });
+      const bulky = Array.from({ length: MAX_LESSON_BLOCKS + 1 }, (_, index) => ({
+        type: "theory",
+        id: "b" + index,
+        markdown: "One short idea.",
+      }));
+      const created = await call("create_lesson", {
+        topic: "pace",
+        title: "Too many",
+        blocks: bulky,
+      });
+      expect(created.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
+      expect(created.warnings).toEqual([
+        expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`),
+      ]);
+      const verbose = [
+        { type: "theory", id: "long", markdown: "y".repeat(MAX_LESSON_TEXT_LENGTH + 1) },
+      ];
+      expect((await call("update_lesson", { id: created.id, blocks: verbose })).warnings).toEqual([
+        expect.stringContaining(`${MAX_LESSON_TEXT_LENGTH + 1} characters`),
+      ]);
+      const codes = Array.from({ length: MAX_LESSON_CODE_BLOCKS + 1 }, (_, index) => ({
+        type: "code",
+        id: "c" + index,
+        language: "js",
+        code: "const n = 1",
+      }));
+      expect((await call("update_lesson", { id: created.id, blocks: codes })).warnings).toEqual([
+        expect.stringContaining(`${MAX_LESSON_CODE_BLOCKS + 1} Code Blocks`),
+      ]);
+      expect(await call("get_lesson", { id: created.id })).not.toHaveProperty("warnings");
     });
 
     test("foreign and absent references give identical errors and every Tool preserves the other Owner's rows", async () => {
@@ -1278,7 +1454,16 @@ export function learningMcpTests(
       }
       expect((await a.call("get_grill", { sessionId: mineGrill.id })).questions).toEqual([]);
       expect((await a.call("get_track_graph", { trackId: mine.id })).topics).toEqual([]);
-      expect(await a.call("check_track", { trackId: mine.id })).toEqual({ ok: true, issues: [] });
+      const emptyDescription = {
+        code: "short_track_description",
+        severity: "warning",
+        slugs: [],
+        message: "Track description is empty.",
+      };
+      expect(await a.call("check_track", { trackId: mine.id })).toEqual({
+        ok: true,
+        issues: [emptyDescription],
+      });
       expect(
         await a.call("check_track", {
           track: mine.slug,
@@ -1299,6 +1484,7 @@ export function learningMcpTests(
             slugs: ["shared"],
             message: "Proposed TopicEdge references unknown slug shared.",
           },
+          emptyDescription,
         ],
       });
       expect((await a.call("get_topic", { slug: "shared" })).dependents).toEqual([]);
