@@ -23,7 +23,7 @@ const {
   refresh: refreshMethods,
   error: methodsError,
 } = await useFetch("/api/sign-in");
-const { data: emailStatus } = await useFetch("/api/auth/email/status");
+const { data: available } = await useFetch("/api/auth/methods");
 const emailActions = useEmailActions(true);
 const signInError = useSignInError();
 const route = useRoute();
@@ -34,10 +34,10 @@ const methodMessage = ref(
       ? t("login.error")
       : "",
 );
-async function unlinkGitHub() {
+async function unlink(provider: "github" | "google") {
   methodMessage.value = "";
   try {
-    await $fetch("/api/sign-in/github", { method: "DELETE" });
+    await $fetch(`/api/sign-in/${provider}`, { method: "DELETE" });
     await refreshMethods();
     await session.fetch();
     me.value = await fetchMe();
@@ -95,9 +95,10 @@ const logout = useLogout();
       <UiSignInMethods
         v-if="methods"
         :methods="methods"
-        :actions="emailStatus?.available ? emailActions : undefined"
+        :providers="available"
+        :actions="available?.email ? emailActions : undefined"
         @changed="refreshMethods()"
-        @unlink="unlinkGitHub"
+        @unlink="unlink"
       />
       <UiNotice
         v-if="methodsError || methodMessage"

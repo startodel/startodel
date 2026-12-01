@@ -11,6 +11,8 @@ export function createDatabase(url: string) {
 export type Database = ReturnType<typeof createDatabase>;
 export {
   signInWithGitHub,
+  signInWithGoogle,
+  type GoogleIdentity,
   SignInConflict,
   normalizeEmail,
   type GitHubIdentity,

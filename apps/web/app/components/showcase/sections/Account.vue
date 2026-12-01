@@ -30,8 +30,8 @@ function disconnect(id?: string) {
 <template>
   <ShowcaseSection id="account" title="Account and sign-in" :index="14" :screens="accountScreens">
     <template #lead
-      >A learner signs in with a code sent by email or with GitHub. One method always stays, so the
-      account cannot be locked out.</template
+      >A learner signs in with Google, GitHub or a code sent by email. One method always stays, so
+      the account cannot be locked out.</template
     >
     <ShowcaseSpecimen
       id="specimen-settings-group"
@@ -105,14 +105,14 @@ function disconnect(id?: string) {
     <ShowcaseSpecimen
       id="specimen-sign-in-methods"
       label="Sign-in methods"
-      note="The last method cannot be removed. GitHub can be unlinked only once an email is set"
+      note="A provider can be disconnected when another available method remains"
       layout="grid"
     >
       <div class="state">
         <p class="s-label">Email only</p>
         <UiSignInMethods
           specimen
-          :methods="{ email: 'learner@example.org', github: null }"
+          :methods="{ email: 'learner@example.org', github: null, google: null }"
           :actions="specimenEmailActions"
         />
       </div>
@@ -120,15 +120,19 @@ function disconnect(id?: string) {
         <p class="s-label">GitHub only</p>
         <UiSignInMethods
           specimen
-          :methods="{ email: null, github: 'alice' }"
+          :methods="{ email: null, github: 'alice', google: null }"
           :actions="specimenEmailActions"
         />
       </div>
       <div class="state">
-        <p class="s-label">Both</p>
+        <p class="s-label">All methods connected</p>
         <UiSignInMethods
           specimen
-          :methods="{ email: 'learner@example.org', github: 'alice' }"
+          :methods="{
+            email: 'learner@example.org',
+            github: 'alice',
+            google: 'learner@example.org',
+          }"
           :actions="specimenEmailActions"
         />
       </div>
@@ -136,7 +140,7 @@ function disconnect(id?: string) {
         <p class="s-label">Changing the email</p>
         <UiSignInMethods
           specimen
-          :methods="{ email: 'learner@example.org', github: 'alice' }"
+          :methods="{ email: 'learner@example.org', github: 'alice', google: null }"
           :actions="specimenEmailActions"
         />
       </div>
@@ -175,7 +179,7 @@ function disconnect(id?: string) {
           <UiSignInPanel
             :actions="specimenEmailActions"
             :initial="{ id: 'sample', email: 'learner@example.org' }"
-            github-href="#account"
+            specimen
           />
         </div>
       </div>
@@ -186,21 +190,21 @@ function disconnect(id?: string) {
             :actions="specimenEmailActions"
             link-state="error"
             :message="$t('signin.expired')"
-            github-href="#account"
+            specimen
           />
         </div>
       </div>
       <div class="state">
-        <p class="s-label">GitHub only</p>
-        <div><UiSignInPanel github-href="#account" /></div>
+        <p class="s-label">Email unavailable</p>
+        <div><UiSignInPanel specimen /></div>
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
-      id="specimen-github-sign-in"
-      label="GitHub sign-in"
-      note="Starts the GitHub flow and keeps the interface language across the round trip"
+      id="specimen-provider-sign-in"
+      label="Provider sign-in"
+      note="Starts the provider flow and keeps the interface language across the round trip"
     >
-      <UiGitHubSignIn href="#account" />
+      <UiProviderSignIn specimen />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-consent-panel"

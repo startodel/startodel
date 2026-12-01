@@ -130,6 +130,21 @@ export function oauthHttpTests(
       await errorRedirect({ resource: publicOrigin }, "invalid_target");
       const anon = await start("");
       expect(anon.headers.get("location")).toBe("/signin");
+      const pendingGoogle = await start("");
+      const google = await get("/auth/google", { headers: { cookie: credential(pendingGoogle) } });
+      const googleState = new URL(google.headers.get("location")!).searchParams.get("state")!;
+      const googleConsent = await get(
+        "/auth/google?" + new URLSearchParams({ code: "consent", state: googleState }),
+        {
+          headers: {
+            cookie: [
+              credential(pendingGoogle),
+              ...google.headers.getSetCookie().map((c) => c.split(";")[0]),
+            ].join("; "),
+          },
+        },
+      );
+      expect(googleConsent.headers.get("location")).toMatch(/^\/consent\?request=/);
       // Continue the original request through the real GitHub state and Session replacement.
       const github = await get("/auth/github", { headers: { cookie: credential(anon) } });
       const state = new URL(github.headers.get("location")!).searchParams.get("state")!;

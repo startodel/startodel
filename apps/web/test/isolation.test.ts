@@ -11,6 +11,7 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { oauthHttpTests } from "./oauth-http";
 import { emailHttpTests, type CapturedMail } from "./email-http";
+import { localGoogle } from "./google";
 import { localGitHub } from "./github";
 import { publicHttpTests } from "./public-http";
 import { lessonLockHttpTests } from "./lesson-lock-http";
@@ -26,6 +27,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   const publicOrigin = "https://startodel.example";
   let app: ChildProcess;
   let origin: string;
+  let google: Awaited<ReturnType<typeof localGoogle>>;
   let github: Awaited<ReturnType<typeof localGitHub>>;
   let db: ReturnType<typeof createDatabase>;
 
@@ -90,6 +92,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           tokenURL: github.origin + "/token",
           apiURL: github.origin,
         }),
+        ...google.env,
+        NUXT_OAUTH_GOOGLE_REDIRECT_URL: publicOrigin + "/auth/google",
         NUXT_OAUTH_GITHUB_REDIRECT_URL: publicOrigin + "/auth/github",
         NUXT_APP_SECRET: sessionSecret,
       },
@@ -118,17 +122,20 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
   beforeAll(async () => {
     github = await localGitHub();
+    google = await localGoogle(github.email);
     db = createDatabase(url!);
     await startApp(false);
   }, 120_000);
   afterAll(async () => {
     if (app?.connected) app.disconnect();
+    google?.close();
     github?.close();
     if (db) {
       try {
-        await db.$client.query("delete from users where github_id = any($1::bigint[])", [
-          github.users.map((user) => user.id),
-        ]);
+        await db.$client.query(
+          "delete from users where id in (select user_id from provider_identities where (provider='github' and subject=any($1)) or (provider='google' and subject=any($2)))",
+          [github.users.map((user) => String(user.id)), google.subjects],
+        );
       } finally {
         await db.$client.end();
       }

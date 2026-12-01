@@ -72,7 +72,7 @@ const { push: notify } = useToast();
       <template #sign-in>
         <UiSignInMethods
           specimen
-          :methods="{ email: 'learner@example.org', github: null }"
+          :methods="{ email: 'learner@example.org', github: null, google: null }"
           :actions="specimenEmailActions"
         />
       </template>

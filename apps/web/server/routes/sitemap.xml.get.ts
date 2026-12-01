@@ -1,3 +1,4 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { lessonAlternateLanguages, lessonSearchLanguages } from "@startodel/core";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { alternateUrls } from "../../shared/locale";
@@ -6,11 +7,12 @@ import { publicData } from "../lib/public-reader";
 import { escapeXml } from "../lib/xml";
 
 export default defineHandler(async (event) => {
-  const origin = new URL(useRuntimeConfig().oauth.github.redirectURL || event.req.url).origin;
+  const origin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || event.req.url).origin;
   const translated = new Map<string, string | undefined>([
     ["/", undefined],
     ["/rules", undefined],
     ["/terms", undefined],
+    ["/privacy", undefined],
     ["/overlay", undefined],
   ]);
   const content: {

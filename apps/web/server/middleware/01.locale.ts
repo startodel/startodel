@@ -20,7 +20,10 @@ export default defineHandler((event) => {
       301,
     );
   const lang = url.searchParams.get("lang");
-  if ((path === "/terms" || path === "/rules") && (lang === "ru" || lang === "en")) {
+  if (
+    (path === "/terms" || path === "/rules" || path === "/privacy") &&
+    (lang === "ru" || lang === "en")
+  ) {
     url.searchParams.delete("lang");
     return sendRedirect(event, localizedPath(path, lang) + url.search, 301);
   }

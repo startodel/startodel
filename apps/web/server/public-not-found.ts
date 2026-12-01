@@ -24,7 +24,7 @@ export default defineNitroErrorHandler(async (error, event) => {
 </head>
 <body>
 <main><h1>${common.notFound}</h1><a href="${localizedPath("/", lang)}">${brand}</a></main>
-<footer><a href="${localizedPath("/terms", lang)}">${legal.terms}</a> · <a href="${localizedPath("/rules", lang)}">${legal.rules}</a></footer>
+<footer><a href="${localizedPath("/terms", lang)}">${legal.terms}</a> · <a href="${localizedPath("/privacy", lang)}">${legal.privacy}</a> · <a href="${localizedPath("/rules", lang)}">${legal.rules}</a></footer>
 </body></html>`;
   await sendWebResponse(
     event,
