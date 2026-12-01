@@ -156,13 +156,13 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 - Shared components — `UiPublicProfile`
 - Migration — Profile markup → `UiPublicProfile` and `UiTrackCard`.
 
-### `/u/[login]/[slug]`
+### `/t/[slug]`
 
 - Step 11 · `site` layout · `public-track` screen
 - Shared components — `UiPublicTrack`
 - Migration — `ForkedFrom` → `UiForkedFrom`. The outline uses `UiTrackMap`, with `UiForkButton` and `UiLessonList`.
 
-### `/u/[login]/[slug]/lessons/[lessonId]`
+### `/t/[slug]/lessons/[lessonId]`
 
 - Step 11 · `site` layout · `lesson` screen
 - Shared components — `UiLessonReader`

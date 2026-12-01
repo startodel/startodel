@@ -45,7 +45,7 @@
 | Next Step                | The current learning action shared by the dashboard and the external agent. In priority order, complete onboarding, build a first Track, continue a GrillSession, review due Topics, study an eligible Topic or plan when nothing is ready. |
 | Activity                 | A dated observation of a Lesson read, Quiz Attempt, Grill answer or judgment, review result or Mastery assessment. Progress shows the latest 30 observations.                                                                               |
 | Public Track             | A Track its Owner has published for anyone to read, including the Lessons of every member Topic.                                                                                                                                            |
-| Track Slug               | A lowercase, hyphen-separated URL name unique among one Owner’s Tracks. Renaming the Track preserves it.                                                                                                                                    |
+| Track Slug               | A lowercase, hyphen-separated URL name unique among one Owner’s Tracks. It is also globally unique among Public Tracks. Changing the title preserves it.                                                                                    |
 | Fork                     | A one-time copy of a Public Track into another Owner’s Topic Catalog, private on creation.                                                                                                                                                  |
 | Forked From              | The source attribution captured when a Fork is created, linked while the source is public.                                                                                                                                                  |
 | Public Profile           | A User’s optional page showing their public handle, identity, Public Tracks and selected learning activity.                                                                                                                                 |
@@ -62,7 +62,7 @@
 
 On the dashboard, when a different Topic is ready to study alongside due Reviews, the Next Step names the study Topic and offers a secondary action to review the due Topics first.
 
-A public handle identifies a User in Public Profile and Public Track URLs. The Owner can edit it in Settings. Their GitHub login follows their GitHub account independently.
+A public handle identifies a User in Public Profile URLs and author aliases for Public Tracks. The Owner can edit it in Settings. Their GitHub login follows their GitHub account independently.
 
 ## Mastery
 

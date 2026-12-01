@@ -75,6 +75,8 @@ A language is a **Visible Language** of a Track when it is in Available Language
 
 ### Public URLs (amended 2026-12-01)
 
+[ADR 0029](0029-public-track-urls.md) supersedes this section for Public Track and Lesson URLs.
+
 The unprefixed Public Track URL `/u/<handle>/<slug>` always selects the Primary Language. A Translation adds its language prefix to the same slug. For a `pt-br` or Russian original, the English Translation is at `/en/u/<handle>/<slug>`. For an English original, Russian stays at `/ru/u/<handle>/<slug>`. Public Lessons follow the Track's routing. This preserves original bookmarks when the Owner adds or removes a language and resolves the English URL collision in [#128](https://github.com/startodel/startodel/pull/128) and [#146](https://github.com/startodel/startodel/pull/146).
 
 - Existing `/ru` links to Russian originals still render and point their canonical at the unprefixed URL. Redundant `/en` links to English originals and requests for an unavailable English Translation redirect to the unprefixed URL. Public reads apply Translations only for Available Languages.
