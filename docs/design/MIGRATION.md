@@ -60,6 +60,12 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 - Shared components — `UiLegalDocument`
 - Migration — `LegalDocument` → `UiDocument`
 
+### `/privacy`
+
+- Step 1 · `site` layout · `legal` screen
+- Shared components — `UiLegalDocument`
+- Migration — `LegalDocument` → `UiDocument`
+
 ### `/rules`
 
 - Step 1 · `site` layout · `legal` screen
@@ -172,13 +178,13 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 
 - Step 12 · `focus` layout · `signin` screen
 - Shared components — `UiSignInPanel`
-- Migration — The page and specimen share `UiSignInPanel` for the email and GitHub-only states. Settings uses `UiSignInMethods`.
+- Migration — The page and specimen share `UiSignInPanel` for the email and provider-only states. Settings uses `UiSignInMethods`.
 
 ### `/signin/link`
 
 - Step 12 · `focus` layout · `signin` screen
 - Shared components — `UiSignInPanel`
-- Migration — The page and specimen share `UiSignInPanel` for the email and GitHub-only states. Settings uses `UiSignInMethods`.
+- Migration — The page and specimen share `UiSignInPanel` for the email and provider-only states. Settings uses `UiSignInMethods`.
 
 ### Migration notes
 
@@ -234,8 +240,8 @@ Onboarding is two focus pages with a `UiFocusHeader` each. `UiQuestionnaire` ask
 
 `UiConsentPanel` asks one question with two answers, states what the app can do and where the browser returns, and warns that the name is the app's own claim.
 
-`UiSignInPanel` owns every state of Sign-in: the email form with GitHub below it, the code step, its failures, the page a sign-in link opens, and GitHub alone when email delivery is not configured. `UiEmailChallenge` takes the code through `UiCodeInput` and submits it on the sixth digit. A wrong code is an error on the field. A rate limit or a dead Email Challenge is a notice with the next action. The `signin` screen has one state for each.
+`UiSignInPanel` owns every state of Sign-in: the email form with the configured providers below it, the code step, its failures, the page a sign-in link opens, and provider buttons when email delivery is unavailable. `UiEmailChallenge` takes the code through `UiCodeInput` and submits it on the sixth digit. A wrong code is an error on the field. A rate limit or a dead Email Challenge is a notice with the next action. The `signin` screen has one state for each.
 
-Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow at 390px and 1440px. After `pnpm build`, run with `--signin` to exercise code and link sign-in in the browser, capture both rendered emails, and check the GitHub-only page on a production server without SMTP. Set `SCREENSHOT_DIR` for the output directory.
+Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow at 390px and 1440px. After `pnpm build`, run with `--signin` to exercise code and link sign-in in the browser, capture both rendered emails, and check the provider-only page on a production server without SMTP. Set `SCREENSHOT_DIR` for the output directory.
 
 The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connected apps list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.

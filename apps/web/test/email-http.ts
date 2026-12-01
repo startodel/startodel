@@ -53,9 +53,10 @@ export function emailHttpTests(
   };
   const clear = async (emails: string[]) => {
     await env().db.$client.query("delete from email_challenges where email=any($1)", [emails]);
-    await env().db.$client.query("delete from users where email=any($1) and github_id is null", [
-      emails,
-    ]);
+    await env().db.$client.query(
+      "delete from users where email=any($1) and not exists (select 1 from provider_identities where user_id=users.id)",
+      [emails],
+    );
   };
 
   async function withProductionServer(
@@ -70,6 +71,8 @@ export function emailHttpTests(
         DATABASE_URL: process.env.DATABASE_URL_TEST,
         NUXT_APP_SECRET: env().sessionSecret,
         SMTP_HOST: "",
+        NUXT_OAUTH_GITHUB_CLIENT_ID: "test-github",
+        NUXT_OAUTH_GITHUB_CLIENT_SECRET: "test-secret",
         MAIL_TRANSPORT: "",
         ...overrides,
       },
@@ -152,6 +155,29 @@ export function emailHttpTests(
     }
   });
 
+  test("a Google-only installation advertises its sign-in method and public origin", async () => {
+    await withProductionServer(
+      {
+        NUXT_OAUTH_GITHUB_CLIENT_ID: "",
+        NUXT_OAUTH_GITHUB_CLIENT_SECRET: "",
+        NUXT_OAUTH_GITHUB_REDIRECT_URL: "",
+        NUXT_OAUTH_GOOGLE_CLIENT_ID: "only-google",
+        NUXT_OAUTH_GOOGLE_CLIENT_SECRET: "test-secret",
+        NUXT_OAUTH_GOOGLE_REDIRECT_URL: "https://startodel.example/auth/google",
+      },
+      async (origin) => {
+        const status = await (await fetch(origin + "/api/auth/methods")).json();
+        expect(status).toEqual({ email: false, github: false, google: true });
+        const html = await (await fetch(origin + "/ru/signin")).text();
+        expect(html).toContain(ru.signin.continueGoogle);
+        expect(html).toContain('href="/ru/privacy"');
+        expect(html).not.toContain('href="/auth/github"');
+        expect(
+          (await (await fetch(origin + "/.well-known/oauth-authorization-server")).json()).issuer,
+        ).toBe("https://startodel.example");
+      },
+    );
+  });
   test("the built server sends localized multipart content and either proof opens the same Session", async () => {
     const email = newAddress();
     try {
@@ -173,7 +199,11 @@ export function emailHttpTests(
       expect(linked.status).toBe(200);
       expect((await (await request("/api/me", session(linked))).json()).user.id).toBe(me.user.id);
       expect((await verify(second.id, second.code)).status).toBe(400);
-      expect(await (await request("/api/sign-in", a)).json()).toEqual({ email, github: null });
+      expect(await (await request("/api/sign-in", a)).json()).toEqual({
+        email,
+        github: null,
+        google: null,
+      });
       expect(await (await request("/api/tracks", a)).json()).toEqual([]);
       const existing = await issue(email);
       const other = newAddress();
@@ -249,6 +279,7 @@ export function emailHttpTests(
       expect(await (await request("/api/sign-in", a)).json()).toEqual({
         email: other,
         github: null,
+        google: null,
       });
       const start = await fetch(env().origin + "/auth/github", {
         method: "POST",
@@ -269,9 +300,84 @@ export function emailHttpTests(
       expect(await (await request("/api/sign-in", session(callback))).json()).toEqual({
         email: other,
         github: "email-link",
+        google: null,
       });
     } finally {
       await clear([email, other, unverified]);
+    }
+  });
+
+  test("Google signs in by subject, links verified email, and connects or disconnects from Settings", async () => {
+    const { origin, publicOrigin, githubEmail } = env();
+    const email = githubEmail("google-email");
+    async function google(code: string, owner = "", link = false) {
+      const start = await fetch(origin + "/auth/google", {
+        method: link ? "POST" : "GET",
+        redirect: "manual",
+        headers: { cookie: owner, origin: publicOrigin },
+      });
+      const query = new URL(start.headers.get("location")!).searchParams;
+      expect(query.get("scope")).toBe("openid email profile");
+      expect(query.get("redirect_uri")).toBe(publicOrigin + "/auth/google");
+      const cookies = start.headers.getSetCookie().map((c) => c.split(";")[0]);
+      if (owner && !link) cookies.push(owner);
+      return request(
+        "/auth/google?" + new URLSearchParams({ code, state: query.get("state")! }),
+        [...cookies, "startodel_language=ru"].join("; "),
+      );
+    }
+    const me = async (cookie: string) => (await (await request("/api/me", cookie)).json()).user;
+    const methods = async (cookie: string) => (await request("/api/sign-in", cookie)).json();
+    const created = await google("learner");
+    expect(created.headers.get("location")).toBe("/ru/dashboard");
+    expect(await me(session(created))).toMatchObject({
+      name: "Sam Rivera",
+      avatarUrl: "https://example.test/sam.png",
+    });
+    const challenge = await result(email);
+    const owner = session(await verify(challenge.id, challenge.code));
+    try {
+      const linked = session(await google("existing"));
+      expect((await me(linked)).id).toBe((await me(owner)).id);
+      expect(await methods(owner)).toEqual({ email, google: email, github: null });
+      expect((await google("conflict")).headers.get("location")).toBe("/ru/signin?error=conflict");
+
+      const githubOnly = await githubSignIn("alice");
+      const manualLink = await google("settings", githubOnly, true);
+      expect(manualLink.headers.get("location")).toBe("/ru/settings");
+      expect((await me(session(manualLink))).id).toBe((await me(githubOnly)).id);
+      expect(await methods(githubOnly)).toEqual({
+        email: null,
+        github: "alice",
+        google: "Sam Rivera",
+      });
+      expect((await request("/api/sign-in/google", githubOnly, "DELETE")).status).toBe(200);
+
+      const separate = session(await google("unverified"));
+      expect((await me(separate)).id).not.toBe((await me(owner)).id);
+      expect(await methods(separate)).toEqual({ email: null, google: "Sam Rivera", github: null });
+      expect((await request("/api/sign-in/google", separate, "DELETE")).status).toBe(409);
+      expect((await google("unverified", owner, true)).headers.get("location")).toBe(
+        "/ru/settings?error=conflict",
+      );
+
+      expect((await request("/api/sign-in/google", owner, "DELETE")).status).toBe(200);
+      expect((await methods(owner)).google).toBeNull();
+      expect((await request("/api/sign-in/google", owner, "DELETE")).status).toBe(200);
+      const relink = await google("existing", owner, true);
+      expect(relink.headers.get("location")).toBe("/ru/settings");
+      expect((await methods(session(relink))).google).toBe(email);
+      expect((await request("/auth/google", owner, "POST")).status).toBe(403);
+      expect(
+        (await request("/auth/google?code=existing&state=invalid", owner)).headers.get("location"),
+      ).toBe("/?error=oauth");
+      expect(
+        (await request("/auth/google?error=access_denied", "startodel_language=ru")).headers.get(
+          "location",
+        ),
+      ).toBe("/ru?error=oauth");
+    } finally {
+      await clear([email]);
     }
   });
 

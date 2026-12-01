@@ -1,8 +1,9 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { localizedPath } from "../../shared/locale";
 
 export default defineHandler((event) => {
-  const origin = new URL(useRuntimeConfig().oauth.github.redirectURL || event.req.url).origin;
+  const origin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || event.req.url).origin;
   const privatePaths = [
     "/api/",
     "/dashboard",
@@ -19,7 +20,7 @@ export default defineHandler((event) => {
     [
       "User-agent: *",
       ...(["en", "ru"] as const).flatMap((locale) => [
-        ...["/u/", "/terms", "/rules", "/overlay"].map(
+        ...["/u/", "/terms", "/privacy", "/rules", "/overlay"].map(
           (path) => "Allow: " + localizedPath(path, locale),
         ),
         ...privatePaths.map((path) => "Disallow: " + localizedPath(path, locale)),

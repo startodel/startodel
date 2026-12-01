@@ -33,3 +33,4 @@
 - [ADR 0025 — Content checks before publishing a Track](adr/0025-track-content-checks.md) — Lesson, Topic size, description and Quiz quality issues in `check_track`, separate prose and code limits, and the publishing gate.
 - [ADR 0026 — Multilingual Tracks](adr/0026-multilingual-tracks.md) — Primary and Available Languages, Translations of Tracks, Topics and Lessons, staleness, and per-language public URLs.
 - [ADR 0027 — Quiz question code](adr/0027-quiz-question-code.md) — structured snippets in Quiz questions and Practice Quizzes.
+- [ADR 0028 — Provider identities](adr/0028-provider-identities.md) — Google and GitHub sign-in, verified email and linking in Settings.

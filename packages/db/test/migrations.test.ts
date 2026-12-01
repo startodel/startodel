@@ -24,6 +24,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "oauth_refresh_tokens",
       "oauth_requests",
       "profiles",
+      "provider_identities",
       "quiz_attempts",
       "review_items",
       "review_results",
@@ -175,6 +176,23 @@ test.skipIf(!url)(
         "insert into mcp_tokens(user_id, name, token_prefix, token_hash) select id, 'New', 'prefix', 'new-digest' from users where github_id=1 returning uuid_extract_version(id) as version",
       );
       expect(inserted.rows).toEqual([{ version: 7 }]);
+      const identities = await client.query(
+        "select id as user_id, 'github' as provider, github_id::text as subject, login as label from users order by id",
+      );
+      await client.query(
+        "insert into users(email,login,handle) values ('email@example.test','email','email')",
+      );
+      await apply("0017_provider_identities");
+      expect(
+        (
+          await client.query(
+            "select user_id,provider,subject,label from provider_identities order by user_id",
+          )
+        ).rows,
+      ).toEqual(identities.rows);
+      expect(
+        (await client.query("select user_id from tracks where title='Existing' limit 1")).rows,
+      ).toEqual([{ user_id: before.account.id }]);
     } finally {
       try {
         await client.query("rollback");

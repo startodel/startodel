@@ -7,6 +7,7 @@ import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
 import { checkProgress } from "./progress-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
 import { icons } from "../app/ui-types/icons.ts";
+import { localGoogle } from "./google.ts";
 import { localGitHub } from "./github.ts";
 import { createDatabase, forUser } from "@startodel/db";
 import { freePort, startScreenshotServer } from "./screenshot-server.mjs";
@@ -18,9 +19,16 @@ import { randomBytes } from "node:crypto";
 import assert from "node:assert/strict";
 
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
-const directory = resolve(repo, process.env.SCREENSHOT_DIR || ".screenshots");
 const flags = new Set(process.argv.slice(2));
-const flows = ["--signin", "--onboarding", "--oauth", "--progress", "--lesson-blocks", "--overlay"];
+const flows = [
+  "--google-signin",
+  "--signin",
+  "--onboarding",
+  "--oauth",
+  "--progress",
+  "--lesson-blocks",
+  "--overlay",
+];
 const selected = flows.filter((flow) => flags.has(flow));
 assert(selected.length <= 1, "Choose one screenshot flow: " + flows.join(", "));
 for (const flag of flags)
@@ -29,6 +37,11 @@ for (const flag of flags)
     "Unknown screenshot option: " + flag,
   );
 const [flow] = selected;
+const directory = resolve(
+  repo,
+  process.env.SCREENSHOT_DIR ||
+    (flow === "--google-signin" ? ".screenshots/google-signin" : ".screenshots"),
+);
 const cascade = flags.has("--cascade");
 const deterministic = flags.has("--deterministic") || process.env.SCREENSHOT_SEED !== undefined;
 const signinOnly = flow === "--signin";
@@ -43,7 +56,7 @@ const port = await freePort();
 const origin = "http://127.0.0.1:" + port;
 const publicOrigin = deterministic ? "https://startodel.example" : origin;
 const mail = new Map();
-let github, browser, server;
+let google, github, browser, server;
 function startServer(capture) {
   return startScreenshotServer({
     cwd: repo,
@@ -60,6 +73,8 @@ function startServer(capture) {
       NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
       DATABASE_URL: dbUrl,
       NUXT_APP_SECRET: randomBytes(32).toString("hex"),
+      ...google.env,
+      NUXT_OAUTH_GOOGLE_REDIRECT_URL: publicOrigin + "/auth/google",
       NUXT_OAUTH_GITHUB_REDIRECT_URL: publicOrigin + "/auth/github",
       NUXT_OAUTH_GITHUB: JSON.stringify({
         clientId: "test-client",
@@ -78,11 +93,12 @@ async function exercise() {
     deviceScaleFactor: 1,
   });
   const request = context.request;
-  async function signIn(login) {
-    const start = await request.get(origin + "/auth/github", { maxRedirects: 0 });
+  async function signIn(login, provider = "github") {
+    const path = origin + "/auth/" + provider;
+    const start = await request.get(path, { maxRedirects: 0 });
     const state = new URL(start.headers().location).searchParams.get("state");
     const callback = await request.get(
-      origin + "/auth/github?code=" + login + "&state=" + encodeURIComponent(state),
+      path + "?code=" + login + "&state=" + encodeURIComponent(state),
       { maxRedirects: 0 },
     );
     assert.equal(callback.status(), 302);
@@ -138,6 +154,30 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  if (flow === "--google-signin") {
+    await signIn("consent", "google");
+    assert.equal((await (await request.get(origin + "/api/me")).json()).user.id, me.user.id);
+    await owner.updateProfile({ onboardedAt: new Date() });
+    async function capture(path, theme, width, name) {
+      await context.addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
+      await page.setViewportSize({ width, height: 900 });
+      await visit(path);
+      await page.evaluate(() => document.fonts.ready);
+      assert.equal(new URL(page.url()).pathname, path);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await page.screenshot({ path: directory + "/" + name + ".png", animations: "disabled" });
+    }
+    await capture("/settings", "light", 1440, "settings-light-1440");
+    await page.getByRole("button", { name: "Unlink Google" }).waitFor();
+    await context.clearCookies();
+    await capture("/signin", "light", 1440, "signin-light-1440");
+    await page.getByRole("link", { name: "Continue with Google" }).waitFor();
+    await capture("/signin", "dark", 390, "signin-dark-390");
+    await capture("/privacy", "light", 1440, "privacy-light-1440");
+    await page.getByRole("heading", { name: "Privacy Policy" }).waitFor();
+    assert.deepEqual(errors, []);
+    return;
+  }
   async function captureOverlay() {
     const previous = page.viewportSize();
     const kept = await context.cookies();
@@ -1626,6 +1666,7 @@ try {
     assert(locked, "Another deterministic screenshot run is using this test database");
   }
   github = await localGitHub(deterministic);
+  google = await localGoogle(github.email, deterministic);
   server = startServer(true);
   await server.ready();
   startedFlow = true;
@@ -1642,11 +1683,13 @@ try {
   try {
     await browser?.close();
     await server?.stop();
+    google?.close();
     github?.close();
     if (startedFlow) {
-      await db.$client.query("delete from users where github_id=any($1::bigint[])", [
-        github.users.map((u) => u.id),
-      ]);
+      await db.$client.query(
+        "delete from users where id in (select user_id from provider_identities where (provider='github' and subject=any($1)) or (provider='google' and subject=any($2)))",
+        [github.users.map((user) => String(user.id)), google.subjects],
+      );
     }
   } catch (error) {
     console.error("Screenshot cleanup failed:", cleanupText(error));

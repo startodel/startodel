@@ -19,7 +19,6 @@ import {
   integer,
   jsonb,
   smallint,
-  bigint,
   boolean,
   index,
   pgTable,
@@ -48,17 +47,13 @@ export const users = pgTable(
     ...rowColumns(),
     acceptedTermsVersion: text("accepted_terms_version"),
     acceptedTermsAt: timestamp("accepted_terms_at", { withTimezone: true }),
-    githubId: bigint("github_id", { mode: "bigint" }).unique(),
     email: text("email").unique(),
     handle: text("handle").notNull().unique(),
     login: text("login").notNull(),
     name: text("name"),
     avatarUrl: text("avatar_url"),
   },
-  (t) => [
-    check("users_sign_in_method", sql`${t.githubId} is not null or ${t.email} is not null`),
-    check("users_normalized_email", sql`${t.email} = lower(trim(${t.email}))`),
-  ],
+  (t) => [check("users_normalized_email", sql`${t.email} = lower(trim(${t.email}))`)],
 );
 
 const owner = () =>
@@ -66,6 +61,17 @@ const owner = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" });
 const time = (name: string) => timestamp(name, { withTimezone: true });
+export const providerIdentities = pgTable(
+  "provider_identities",
+  {
+    userId: owner(),
+    provider: text("provider").$type<"github" | "google">().notNull(),
+    subject: text("subject").notNull(),
+    label: text("label").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] }), unique().on(t.userId, t.provider)],
+);
+
 export const emailChallenges = pgTable(
   "email_challenges",
   {

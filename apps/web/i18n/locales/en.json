@@ -46,7 +46,8 @@
   "legal": {
     "terms": "Terms",
     "rules": "Publishing rules",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "privacy": "Privacy Policy"
   },
   "common": {
     "retry": "Retry",
@@ -155,7 +156,7 @@
     "open": "Open source",
     "openText": "Use the hosted platform or run it yourself under the MIT licence.",
     "start": "Start your first Track",
-    "error": "Could not sign in with GitHub. Please try signing in again.",
+    "error": "Could not sign in. Please try again.",
     "note": "Free and open source. Bring your own agent.",
     "steps": "Four steps, one loop.",
     "live": "{live} of {total} live",
@@ -1116,7 +1117,7 @@
     "none": "Not connected",
     "link": "Link GitHub",
     "unlink": "Unlink GitHub",
-    "lastMethod": "Add an email address before disconnecting GitHub.",
+    "lastMethod": "Connect another sign-in method before disconnecting this one.",
     "wrong": "Incorrect code. Attempts left: {remaining}.",
     "expired": "This code or link has expired or was already used. Request a new code.",
     "locked": "Too many incorrect codes. Request a new code.",
@@ -1127,7 +1128,11 @@
     "invalid": "Check the email address or code and try again.",
     "retry": "Something went wrong. Please try again.",
     "verifying": "Checking your link",
-    "newCode": "Request a new code"
+    "newCode": "Request a new code",
+    "google": "Google",
+    "continueGoogle": "Continue with Google",
+    "linkGoogle": "Link Google",
+    "unlinkGoogle": "Unlink Google"
   },
   "mail": {
     "subject": "Your Startodel sign-in code: {code}",

@@ -22,7 +22,7 @@ const initial = computed(() => {
     ><template #actions><UiLanguageSwitcher /></template>
     <UiSignInPanel
       :actions="state === 'unavailable' ? undefined : specimenEmailActions"
-      github-href="#github"
+      specimen
       :initial="initial"
       :link-state="state === 'expired' ? 'error' : state === 'verifying' ? 'pending' : undefined"
       :message="state === 'expired' ? $t('signin.expired') : undefined"

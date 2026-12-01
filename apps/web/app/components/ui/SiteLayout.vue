@@ -38,6 +38,7 @@ defineEmits<{ signIn: [] }>();
     <UiFooter
       :links="[
         { label: $t('legal.terms'), to: terms },
+        { label: $t('legal.privacy'), to: '/privacy' },
         { label: $t('legal.rules'), to: rules },
         { label: $t('login.source'), href: 'https://github.com/startodel/startodel' },
       ]"

@@ -1,5 +1,5 @@
 import { randomInt } from "node:crypto";
-import { eq } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { expect, test } from "vite-plus/test";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { profiles, users } from "@startodel/db/schema";
@@ -15,11 +15,13 @@ test.skipIf(!url)(
       name: null,
       avatarUrl: null,
     };
+    let userId;
     try {
       const [first, second] = await Promise.all([
         signInWithGitHub(db, identity),
         signInWithGitHub(db, identity),
       ]);
+      userId = first.id;
       expect(first.id).toMatch(
         /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
       );
@@ -47,7 +49,7 @@ test.skipIf(!url)(
       });
       expect(await db.select().from(profiles).where(owned)).toMatchObject([{ goals: ["SQL"] }]);
     } finally {
-      await db.delete(users).where(eq(users.githubId, identity.githubId));
+      if (userId) await db.delete(users).where(eq(users.id, userId));
       await db.$client.end();
     }
   },
@@ -57,9 +59,11 @@ test.skipIf(!url)("forUser scopes every Profile and Track operation to its Owner
   const db = createDatabase(url!);
   const githubId = BigInt(-randomInt(1, 2 ** 46)) * 2n;
   const identity = { githubId, login: "a", name: null, avatarUrl: null };
+  const ids: string[] = [];
   try {
     const a = await signInWithGitHub(db, identity);
     const b = await signInWithGitHub(db, { ...identity, githubId: githubId - 1n, login: "b" });
+    ids.push(a.id, b.id);
     const alice = forUser(db, a.id);
     const bob = forUser(db, b.id);
     expect(await alice.updateProfile(["A goals"])).toMatchObject({ userId: a.id });
@@ -84,8 +88,7 @@ test.skipIf(!url)("forUser scopes every Profile and Track operation to its Owner
     expect(await alice.deleteTrack(own.id)).toMatchObject({ id: own.id });
     expect(await alice.listTracks()).toEqual([]);
   } finally {
-    await db.delete(users).where(eq(users.githubId, githubId));
-    await db.delete(users).where(eq(users.githubId, githubId - 1n));
+    await db.delete(users).where(inArray(users.id, ids));
     await db.$client.end();
   }
 });

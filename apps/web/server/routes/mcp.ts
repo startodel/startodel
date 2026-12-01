@@ -1,3 +1,4 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { mcpData } from "../lib/database";
@@ -5,7 +6,7 @@ import { createToolServer } from "../mcp/tools";
 
 export default defineHandler(async (event) => {
   const { req } = event;
-  const publicOrigin = new URL(useRuntimeConfig().oauth.github.redirectURL || req.url).origin;
+  const publicOrigin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || req.url).origin;
   const token = /^Bearer +([^\s]+)$/i.exec(req.headers.get("authorization") ?? "")?.[1];
   const authenticated = token && (await mcpData(token, publicOrigin));
   if (!authenticated)

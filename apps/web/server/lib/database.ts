@@ -4,14 +4,18 @@ import {
   resolveOAuthAccess,
   resolveMcpToken,
   signInWithGitHub,
+  signInWithGoogle,
+  type GoogleIdentity,
   type GitHubIdentity,
 } from "@startodel/db";
 import { createError, getRequestURL, type RequestEvent } from "nuxt/server";
 import { verifyAccess } from "./oauth-jwt";
 import { requireUser } from "../utils/require-user";
 
-export function signIn(identity: GitHubIdentity, linkOwner?: string) {
-  return signInWithGitHub(database(), identity, linkOwner);
+export function signIn(identity: GitHubIdentity | GoogleIdentity, linkOwner?: string) {
+  return "sub" in identity
+    ? signInWithGoogle(database(), identity, linkOwner)
+    : signInWithGitHub(database(), identity, linkOwner);
 }
 
 export async function userData(event: RequestEvent) {

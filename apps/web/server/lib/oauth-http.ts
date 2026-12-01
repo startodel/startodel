@@ -1,3 +1,4 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, getCookie, useRuntimeConfig, type RequestEvent } from "nuxt/server";
 import { z } from "zod";
 import { authenticateOAuthClient } from "@startodel/db";
@@ -6,14 +7,14 @@ import { OAuthError, parameters } from "./oauth-policy";
 import { languageCookie, localizedPath } from "../../shared/locale";
 
 export function publicOrigin(event: RequestEvent) {
-  const callback = useRuntimeConfig().oauth.github.redirectURL;
+  const callback = publicOAuthCallback(useRuntimeConfig().oauth);
   const url = new URL(callback || event.req.url);
   if (
     !callback &&
     process.env.NODE_ENV === "production" &&
     !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname)
   )
-    throw new Error("Configure the public GitHub callback URL");
+    throw new Error("Configure a public OAuth callback URL");
   return url.origin;
 }
 export function localized(event: RequestEvent, path: string) {
