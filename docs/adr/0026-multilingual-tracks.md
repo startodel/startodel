@@ -65,7 +65,7 @@ Lesson Progress, Mastery, Quiz Attempts, ReviewItems and soft-lock opens stay ke
 The **Reading Language** is the language a Track's content is shown in.
 
 - Signed-in Owner on a private Track: the remembered choice for that Track, otherwise the UI language if it is in Available Languages, otherwise the Primary Language. A language switcher on the Track lists Available Languages and remembers the choice per Track. A private Lesson page uses the Reading Language of the Track it was opened from, otherwise the same default.
-- Public pages: the language of the URL, as below. The switcher links to the other language's URL.
+- Public pages use the language of the URL, as below. Public reads apply stored Translations only for the Track's Available Languages. Before the Owner adds a language and after the Owner removes it, its URL shows each entity's original text. The switcher links to the other language's URL.
 
 When the Lesson, Topic or Track text has no Translation in the Reading Language, the reader shows the original with a "not translated yet" banner. When the Translation is stale, the reader shows it with an "original updated" banner that links to the original. HTML `lang`, Open Graph and structured data describe the language actually shown.
 
@@ -107,7 +107,7 @@ The agent guide says: suggest other languages when building a Track, translate w
 
 ### Forks
 
-A Fork copies the Track's Available Languages and Track Translation, and the Topic and Lesson Translations of every Topic and Lesson it copies, with their recorded revisions and the originals' revisions. A Topic reused by slug in the recipient's catalog keeps the recipient's text and Translations, as in ADR 0015.
+A Fork copies the Track's Available Languages and Track Translation, and the Topic and Lesson Translations of every Topic and Lesson it copies, with their recorded revisions and the originals' revisions. Each new Topic takes its title and summary from the source Topic in its Original Language, including when the public page shows a Translation into the Track's Primary Language. A Topic reused by slug in the recipient's catalog keeps the recipient's text and Translations, as in ADR 0015.
 
 ### Data model sketch
 

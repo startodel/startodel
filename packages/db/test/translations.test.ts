@@ -219,6 +219,28 @@ describe.skipIf(!url)("translations", () => {
     expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: [quiz] });
   });
 
+  test("a Fork preserves Topic text whose Original Language differs from the Primary Language", async () => {
+    const track = await alice.createTrack({ title: "Runtime", language: "en" });
+    const topic = await alice.upsertTopic({
+      slug: "loops",
+      title: "Циклы",
+      summary: "Как остановить цикл.",
+      language: "ru",
+    });
+    await alice.updateTopic(topic.id, { language: "en", title: "Loops", summary: "How to stop." });
+    await alice.attachTopicToTrack(track.id, topic.id, 0);
+    await alice.setTrackVisibility(track.id, true, true);
+
+    await bob.forkTrack(handle, track.slug);
+    const copy = (await bob.getTopicBySlug(topic.slug))!;
+    expect(copy).toMatchObject({ language: "ru", title: "Циклы", summary: "Как остановить цикл." });
+    expect(await bob.presentTopic(copy, "en")).toMatchObject({
+      title: "Loops",
+      summary: "How to stop.",
+      translation: "up_to_date",
+    });
+  });
+
   test("a Fork copies Translations and a reused Topic keeps the recipient's text", async () => {
     const track = await alice.createTrack({ title: "Циклы", language: "ru" });
     await alice.updateTrack(track.id, {

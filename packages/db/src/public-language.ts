@@ -153,7 +153,7 @@ export async function readPublicTracks(
 
   for (const track of trackRows) {
     const trackTranslationsForTrack = trackTranslationRows.filter(
-      (row) => row.trackId === track.id,
+      (row) => row.trackId === track.id && track.availableLanguages.includes(row.language),
     );
     const topicsForTrack = topicRows.filter((topic) => topic.trackId === track.id);
     const reading = readingLanguage(track.language, request);
@@ -166,7 +166,9 @@ export async function readPublicTracks(
     const trackTranslation = trackTranslationsForTrack.find((row) => row.language === reading);
     const useTrackText = trackStatus === "up_to_date" || trackStatus === "stale";
     const presentedTopics = topicsForTrack.map((topic) => {
-      const translations = topicTranslationRows.filter((row) => row.topicId === topic.id);
+      const translations = topicTranslationRows.filter(
+        (row) => row.topicId === topic.id && track.availableLanguages.includes(row.language),
+      );
       const status = translationStatus(
         topic.language,
         reading,
@@ -178,7 +180,9 @@ export async function readPublicTracks(
       const topicLessons = lessonRows
         .filter((lesson) => lesson.topicId === topic.id)
         .map((lesson) => {
-          const rows = lessonTranslationRows.filter((row) => row.lessonId === lesson.id);
+          const rows = lessonTranslationRows.filter(
+            (row) => row.lessonId === lesson.id && track.availableLanguages.includes(row.language),
+          );
           const lessonStatus = translationStatus(
             lesson.language,
             reading,

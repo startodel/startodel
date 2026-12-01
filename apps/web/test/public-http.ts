@@ -1093,7 +1093,6 @@ export function publicHttpTests(
       description: "How the course is built.",
     });
     await owner.updateTrack(bilingual.id, {
-      availableLanguages: ["en", "ru"],
       translation: {
         language: "ru",
         title: "Публичная программа",
@@ -1157,6 +1156,20 @@ export function publicHttpTests(
     function alternate(html: string, lang: string) {
       return html.match(new RegExp('<link[^>]*hreflang="' + lang + '"[^>]*>'))?.[0] ?? "";
     }
+    async function expectUnofferedRussian() {
+      const trackHtml = await (await requestPage(ruTrack)).text();
+      expect(trackHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
+      expect(trackHtml).toContain("Visible topic");
+      expect(trackHtml).toContain("Original lesson revised");
+      expect(trackHtml).not.toMatch(/Публичная программа|Видимая тема|Переведённый урок/);
+      const lessonHtml = await (await requestPage("/ru" + stalePath)).text();
+      expect(lessonHtml).toContain("The original explanation.");
+      expect(lessonHtml).not.toMatch(/Переведённый урок|Переведённое объяснение/);
+      expect(lessonHtml).toMatch(/<html[^>]* lang="en"/);
+    }
+
+    await expectUnofferedRussian();
+    await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     const enPage = await requestPage(trackPath);
     const ruPage = await requestPage(ruTrack);
     expectPublicHtml(enPage);
@@ -1236,5 +1249,8 @@ export function publicHttpTests(
       .match(/<url>[\s\S]*?<\/url>/g)!
       .find((entry) => entry.includes("<loc>" + origin + onlyRu + "</loc>"))!;
     expect(onlyEntry).not.toContain("hreflang");
+
+    await owner.updateTrack(bilingual.id, { availableLanguages: ["en"] });
+    await expectUnofferedRussian();
   });
 }

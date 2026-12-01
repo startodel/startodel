@@ -37,15 +37,9 @@ export async function forkTrack(
           const topicsBySlug = new Map(bundle.topicRows.map((topic) => [topic.slug, topic]));
           const lessonsById = new Map(bundle.lessonRows.map((lesson) => [lesson.id, lesson]));
           for (const topic of track.topics) {
-            const sourceTopic = topicsBySlug.get(topic.slug);
-            const { id, created } = await own.reuseOrCreateTopic({
-              slug: topic.slug,
-              title: topic.title,
-              summary: topic.summary,
-              language: sourceTopic?.language,
-              revision: sourceTopic?.revision,
-            });
-            if (created && sourceTopic) {
+            const sourceTopic = topicsBySlug.get(topic.slug)!;
+            const { id, created } = await own.reuseOrCreateTopic(sourceTopic);
+            if (created) {
               await own.copyTopicTranslations(
                 id,
                 bundle.topicTranslationRows.filter((row) => row.topicId === sourceTopic.id),

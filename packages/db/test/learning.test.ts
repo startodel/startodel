@@ -9,7 +9,7 @@ import {
   type LessonBlocks,
   type ProfileQuestionnaire,
 } from "@startodel/core";
-import { inArray } from "drizzle-orm";
+import { inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { users } from "@startodel/db/schema";
@@ -327,6 +327,60 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ).rejects.toThrow(cycle);
     await expect(alice.addEdge("promises", "event-loop")).rejects.toThrow(cycle);
     expect(await alice.listEdges()).toHaveLength(2);
+  });
+
+  test("concurrent addEdge and addEdges cannot commit opposite TopicEdges", async () => {
+    const a = await alice.upsertTopic({ slug: "a", title: "A" });
+    const b = await alice.upsertTopic({ slug: "b", title: "B" });
+    const result = await db.transaction(async (batchTx) => {
+      const {
+        rows: [connection],
+      } = await batchTx.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      const { batch } = await db.transaction(async (singleTx) => {
+        await forUser(singleTx, owners[0]!).addEdge(a.id, b.id);
+        let finished = false;
+        const batch = Promise.allSettled([
+          forUser(batchTx, owners[0]!).addEdges([{ from: "b", to: "a" }]),
+        ]).finally(() => {
+          finished = true;
+        });
+
+        // Hold the first edge uncommitted until the other connection finishes or waits for it.
+        await vi.waitFor(async () => {
+          const {
+            rows: [state],
+          } = await singleTx.execute<{ waiting: boolean }>(
+            sql`select pg_backend_pid() = any(pg_blocking_pids(${connection!.pid})) as waiting`,
+          );
+          expect(finished || state?.waiting).toBe(true);
+        });
+        return { batch };
+      });
+      return batch;
+    });
+    expect(await alice.listEdges()).toMatchObject([{ fromTopicId: a.id, toTopicId: b.id }]);
+    expect(result[0]).toMatchObject({
+      status: "rejected",
+      reason: new RangeError("TopicEdges form a cycle: a → b → a."),
+    });
+  });
+
+  test("a repeatable-read edge writer must retry if another write committed after its snapshot", async () => {
+    const a = await alice.upsertTopic({ slug: "a", title: "A" });
+    const b = await alice.upsertTopic({ slug: "b", title: "B" });
+    await expect(
+      db.transaction(
+        async (tx) => {
+          const catalog = forUser(tx, owners[0]!);
+          expect(await catalog.listEdges()).toEqual([]);
+          await alice.addEdge(a.id, b.id);
+          await catalog.addEdges([{ from: "b", to: "a" }]);
+        },
+        { isolationLevel: "repeatable read" },
+      ),
+    ).rejects.toMatchObject({ cause: { code: "40001" } });
+    await expect(alice.addEdges([{ from: "b", to: "a" }])).rejects.toThrow("a → b → a");
+    expect(await alice.listEdges()).toMatchObject([{ fromTopicId: a.id, toTopicId: b.id }]);
   });
 
   test("questionnaire and Track updates preserve earlier fields and validate sources", async () => {
