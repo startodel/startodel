@@ -113,7 +113,11 @@ export function trackChecks(db: Connection, userId: string) {
   }
 
   return {
-    async checkTrack(ref: CatalogKey, proposedEdges?: readonly TrackGraphEdge[]) {
+    async checkTrack(
+      ref: CatalogKey,
+      proposedEdges?: readonly TrackGraphEdge[],
+      checkStarterTodo?: boolean,
+    ) {
       const loaded = await load(ref);
       if (!loaded) return;
       const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
@@ -125,6 +129,7 @@ export function trackChecks(db: Connection, userId: string) {
           return from && to ? [{ from, to }] : [];
         }),
         proposedEdges,
+        checkStarterTodo,
         description: loaded.graph.track.description,
         topicsContent: loaded.topics.map((topic) => ({
           slug: topic.slug,

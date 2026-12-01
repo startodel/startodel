@@ -1,3 +1,5 @@
+import * as languages from "linguist-languages";
+import MarkdownIt from "markdown-it";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
@@ -31,6 +33,10 @@ export type TrackCheckIssueCode =
   | "answer_skew_track"
   | "quiz_correct_longer"
   | "quiz_duplicate_question"
+  | "exercise_empty_prompt"
+  | "exercise_solution_without_code"
+  | "exercise_starter_equals_solution"
+  | "exercise_starter_without_todo"
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_code_too_long"
@@ -135,6 +141,10 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "answer_skew_track",
   "quiz_correct_longer",
   "quiz_duplicate_question",
+  "exercise_empty_prompt",
+  "exercise_solution_without_code",
+  "exercise_starter_equals_solution",
+  "exercise_starter_without_todo",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -569,9 +579,68 @@ function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
   return issues;
 }
 
+const MIN_EXERCISE_PROMPT_LENGTH = 10;
+// A fence may use the language name, a Linguist alias, or a common file suffix.
+let programmingLanguages: Set<string> | undefined;
+function isProgrammingLanguage(language: string) {
+  if (!programmingLanguages) {
+    programmingLanguages = new Set(["sql", "jsx", "cjs", "mjs"]);
+    for (const entry of Object.values<languages.Language>(languages)) {
+      if (entry.type !== "programming") continue;
+      programmingLanguages.add(entry.name.toLowerCase());
+      for (const alias of entry.aliases ?? []) programmingLanguages.add(alias.toLowerCase());
+      if (entry.extensions?.[0])
+        programmingLanguages.add(entry.extensions[0].slice(1).toLowerCase());
+    }
+  }
+  return programmingLanguages.has(language);
+}
+let markdown: InstanceType<typeof MarkdownIt> | undefined;
+
+function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
+  const issues: Pick<TrackCheckIssue, "code" | "patchPath" | "message">[] = [];
+  const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
+  if (prompt.length < MIN_EXERCISE_PROMPT_LENGTH)
+    issues.push({
+      code: "exercise_empty_prompt",
+      patchPath: "prompt",
+      message: `Write an Exercise prompt of at least ${MIN_EXERCISE_PROMPT_LENGTH} characters.`,
+    });
+  const solution = typeof block.solution === "string" ? block.solution.trim() : "";
+  const fences = /`{3}|~{3}/.test(solution)
+    ? (markdown ??= new MarkdownIt())
+        .parse(solution, {})
+        .filter((token) => token.type === "fence")
+        .map((token) => token.content.trim())
+        .filter(Boolean)
+    : [];
+  const language = typeof block.language === "string" ? block.language.trim().toLowerCase() : "";
+  if (language && !fences.length && isProgrammingLanguage(language))
+    issues.push({
+      code: "exercise_solution_without_code",
+      patchPath: "solution",
+      message: `Include fenced ${language} code in the Exercise solution.`,
+    });
+  const starter = typeof block.starterCode === "string" ? block.starterCode.trim() : undefined;
+  if (starter && (starter === solution || starter === fences.join("\n")))
+    issues.push({
+      code: "exercise_starter_equals_solution",
+      patchPath: "starterCode",
+      message: "The Exercise starter already contains the solution.",
+    });
+  if (checkStarterTodo && starter !== undefined && !/\b(?:todo\b|notimplemented)/i.test(starter))
+    issues.push({
+      code: "exercise_starter_without_todo",
+      patchPath: "starterCode",
+      message: "Mark the unfinished Exercise starter with TODO or NotImplemented.",
+    });
+  return issues;
+}
+
 function contentIssues(input: {
   description?: string | null;
   topicsContent?: readonly TrackCheckTopic[];
+  checkStarterTodo?: boolean;
 }): Draft[] {
   const issues: Draft[] = [];
   const trackIndexes: number[] = [];
@@ -633,6 +702,22 @@ function contentIssues(input: {
       }
       for (const block of blocks ?? []) {
         const record = asRecord(block);
+        if (record?.type === "exercise") {
+          for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
+            issues.push(
+              draft(
+                {
+                  ...place,
+                  blockId: typeof record.id === "string" ? record.id : undefined,
+                  severity: "warning",
+                  ...warning,
+                },
+                topicIndex + 1,
+                lessonIndex,
+              ),
+            );
+          }
+        }
         if (record?.type !== "quiz") continue;
         issues.push(...quizIssues(record, topic, lesson, topicIndex + 1, lessonIndex));
         const blockId = quizBlockId(record);
@@ -805,6 +890,7 @@ export function checkTrack(input: {
   description?: string | null;
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
+  checkStarterTodo?: boolean;
   /** Omit to skip Translation warnings. */
   translations?: TrackCheckTranslations;
 }): TrackCheckReport {
