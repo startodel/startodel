@@ -254,6 +254,11 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
         to: lessonLink(lesson.id),
       }
     : undefined;
+const feedback = useLessonFeedback(
+  "fork",
+  () => (track.value?.isFork ? track.value.id : undefined),
+  lessonId,
+);
 </script>
 <template>
   <UiNotice v-if="error" tone="danger" :title="$t('common.error')">
@@ -262,6 +267,7 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
   <UiSkeletonList v-else-if="!data" />
   <UiLessonReader
     v-else-if="trail"
+    :feedback="feedback"
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
     :crumbs="trail.crumbs"

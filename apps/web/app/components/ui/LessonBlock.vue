@@ -27,10 +27,13 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
 </script>
 <template>
   <section :id="anchor" class="s-block" :aria-label="`${designator}, ${word}`">
-    <p class="s-block__margin" aria-hidden="true">
-      <span class="s-block__ref">{{ designator }}</span>
-      <span class="s-block__kind"><UiIcon v-if="glyph" :name="glyph" :size="12" />{{ word }}</span>
-    </p>
+    <div class="s-block__margin">
+      <span aria-hidden="true" class="s-block__ref">{{ designator }}</span>
+      <span aria-hidden="true" class="s-block__kind"
+        ><UiIcon v-if="glyph" :name="glyph" :size="12" />{{ word }}</span
+      >
+      <slot name="feedback" />
+    </div>
     <div class="s-block__body" :lang="lang">
       <UiCallout v-if="block?.type === 'callout'" :kind="block.variant" :show-kind="false">
         <slot />

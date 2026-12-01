@@ -5,7 +5,7 @@ defineProps<{ items: NavItem[]; current?: string }>();
 <template>
   <nav class="s-tabbar" :aria-label="$t('nav.main')">
     <NuxtLinkLocale
-      v-for="item in items.slice(0, 5)"
+      v-for="item in items"
       :key="item.id"
       :to="item.to"
       class="s-tabbar__item"

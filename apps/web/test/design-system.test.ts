@@ -218,6 +218,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
   // components page lists the component with a link to that screen instead.
   const screens: Record<string, string> = {
     UiDashboardOverview: "dashboard",
+    UiFeedbackInbox: "flags",
     UiLanding: "landing",
     UiLegalDocument: "legal",
     UiLessonReader: "lesson",
@@ -369,6 +370,7 @@ test.each([
   ["onboarding/connect", "focus"],
   ["index", "site"],
   ["dashboard", "app"],
+  ["flags", "app"],
   ["progress", "app"],
   ["reviews/index", "app"],
   ["reviews/[topicId]/practice", "app"],

@@ -29,6 +29,7 @@ export function useSampleNav() {
     { id: "reviews", label: t("nav.reviews"), icon: "review", to: screenPath("reviews"), count: 4 },
     { id: "grills", label: t("nav.grills"), icon: "grill", to: grillSessionsPath },
     { id: "progress", label: t("nav.progress"), icon: "progress", to: screenPath("progress") },
+    { id: "flags", label: t("comments.nav"), icon: "comment", to: screenPath("flags"), count: 1 },
     { id: "settings", label: t("nav.settings"), icon: "settings", to: screenPath("settings") },
   ]);
 }

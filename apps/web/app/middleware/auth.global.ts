@@ -52,7 +52,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
     if (/^\/login\/?$/.test(path)) return redirectEntry("/");
     return navigateTo(target("/"), { external: true, redirectCode: 302 });
   }
-  if (path === "/consent") return;
+  if (path === "/consent" || path === "/flags") return;
   const account = await fetchMe();
   me.value = account;
   const ref = to.params.slug;

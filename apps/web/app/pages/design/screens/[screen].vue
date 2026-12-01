@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { screens } from "../../../components/showcase/screens";
+import { useShowcaseScreens } from "../../../components/showcase/screens";
 import {
   ShowcaseScreensSignin,
   ShowcaseScreensConsent,
   ShowcaseScreensConnect,
   ShowcaseScreensDashboard,
+  ShowcaseScreensFlags,
   ShowcaseScreensGrill,
   ShowcaseScreensLanding,
   ShowcaseScreensLegal,
@@ -18,6 +19,7 @@ import {
   ShowcaseScreensSettings,
   ShowcaseScreensTrack,
 } from "#components";
+const screens = useShowcaseScreens();
 definePageMeta({ middleware: "design" });
 const views = {
   signin: ShowcaseScreensSignin,
@@ -32,13 +34,14 @@ const views = {
   dashboard: ShowcaseScreensDashboard,
   track: ShowcaseScreensTrack,
   lesson: ShowcaseScreensLesson,
+  flags: ShowcaseScreensFlags,
   grill: ShowcaseScreensGrill,
   reviews: ShowcaseScreensReviews,
   progress: ShowcaseScreensProgress,
   settings: ShowcaseScreensSettings,
 } as const;
 const route = useRoute();
-const screen = computed(() => screens.find((s) => s.id === route.params.screen));
+const screen = computed(() => screens.value.find((s) => s.id === route.params.screen));
 if (!screen.value) throw createError({ statusCode: 404, statusMessage: "No such screen" });
 const state = computed({
   get: () => {
