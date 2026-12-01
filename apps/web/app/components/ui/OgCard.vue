@@ -4,7 +4,7 @@ const indexTag = useIndexTag();
 withDefaults(defineProps<{ title?: string; kicker?: string; footer?: string }>(), {
   title: "Learn it down to the internals.",
   kicker: "Open source · Bring your own agent",
-  footer: "startodel.ru",
+  footer: "startodel.com",
 });
 const W = 132;
 const H = 60;

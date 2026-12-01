@@ -212,6 +212,7 @@ function forkLink(fork: PublicFork) {
           </span>
           <UiIcon v-if="profileTo" name="arrow-right" :size="16" />
         </component>
+        <UiAuthorNotice :login="author.login" :public-url="publicUrl" />
       </section>
       <section id="forks" class="s-stack">
         <UiTrackFilterHeading

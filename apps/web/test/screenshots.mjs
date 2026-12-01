@@ -1335,7 +1335,12 @@ async function exercise() {
     await page.getByRole("link", { name: track.title }).click();
     await page.locator(".s-map .s-trace").first().waitFor();
     await page.getByRole("link", { name: "Start track" }).waitFor();
-    await shot("pr11-public-track");
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator(".s-author-notice").getByRole("link", { name: "Report" }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await shot("pr11-public-track-" + width);
+    }
     await page
       .locator(".s-map")
       .getByRole("button", { name: /Tasks and timers/ })

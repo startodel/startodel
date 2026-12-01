@@ -12,6 +12,7 @@ import {
 const indexTag = useIndexTag();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
+const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
 const blocks: PublicBlock[] = lesson.blocks;
@@ -106,6 +107,7 @@ const lock = computed(() =>
         <NuxtLinkLocale class="s-link" :to="screenPath('public-profile')">{{
           "@" + sampleUser.login
         }}</NuxtLinkLocale>
+        <UiAuthorNotice :login="sampleUser.login" :public-url="publicUrl" />
       </template>
       <template #end
         ><div>

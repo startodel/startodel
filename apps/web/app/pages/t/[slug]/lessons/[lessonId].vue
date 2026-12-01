@@ -67,6 +67,7 @@ usePublicHead(
   }),
   seo,
 );
+const publicUrl = usePublicOrigin().value + seo.canonicalPath;
 const trackPath = trackSeo?.canonicalPath ?? path;
 const trail = lessonTrail(
   indexTag,
@@ -95,6 +96,7 @@ const trail = lessonTrail(
         "@" + data.login
       }}</NuxtLinkLocale>
       <span v-else>@{{ data.login }}</span>
+      <UiAuthorNotice :login="data.login" :public-url="publicUrl" />
     </template>
     <template v-if="data.blocks.length" #end
       ><div>

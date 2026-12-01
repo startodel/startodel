@@ -38,7 +38,7 @@ const prompt =
       </p>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-copy-field" label="Copy field" layout="stack">
-      <UiCopyField label="MCP server URL" value="https://startodel.ru/mcp" />
+      <UiCopyField label="MCP server URL" value="https://startodel.com/mcp" />
       <UiCopyField
         label="MCP Token"
         :value="token"

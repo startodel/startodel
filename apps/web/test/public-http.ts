@@ -1430,6 +1430,28 @@ export function publicHttpTests(
     expectPublicHtml(ruPage);
     const enHtml = await enPage.text();
     const ruHtml = await ruPage.text();
+    for (const [prefix, messages, trackHtml] of [
+      ["", en, enHtml],
+      ["/ru", ru, ruHtml],
+    ] as const) {
+      const lessonHtml = await (await requestPage(prefix + stalePath)).text();
+      for (const [html, path] of [
+        [trackHtml, trackPath],
+        [lessonHtml, stalePath],
+      ] as const) {
+        const url = origin + prefix + path;
+        expect(html).toContain(messages.public.authorNotice.replace("{author}", "@publisher"));
+        const notice =
+          html.match(/<aside\b[^>]*class="s-author-notice"[^>]*>([\s\S]*?)<\/aside>/)?.[1] ?? "";
+        expect(notice).toContain('href="' + prefix + '/rules"');
+        const href = notice.match(/href="(mailto:abuse@startodel\.com\?[^"]+)"/)?.[1] ?? "";
+        expect(href).toContain(encodeURIComponent(url));
+        const parameters = new URL(href.replaceAll("&amp;", "&")).searchParams;
+        expect(parameters.get("subject")).toBe(messages.public.reportSubject.replace("{url}", url));
+        expect(parameters.get("body")).toBe(messages.public.reportBody.replace("{url}", url));
+        expect(notice).toContain(messages.public.report);
+      }
+    }
     expect(enHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
     expect(ruHtml).toMatch(/<h1\b[^>]*>Публичная программа<\/h1>/);
     expect(ruHtml).toContain("Видимая тема");

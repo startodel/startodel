@@ -47,7 +47,9 @@
     "terms": "Terms of Use",
     "rules": "Publishing rules",
     "version": "Version {version}",
-    "privacy": "Privacy Policy"
+    "privacy": "Privacy Policy",
+    "operator": "Individual Entrepreneur N. N. Kosarev",
+    "contact": "Contact"
   },
   "common": {
     "retry": "Retry",
@@ -92,7 +94,7 @@
     "fixFields": "Fix {n} field to continue | Fix {n} fields to continue",
     "sections": "Sections",
     "updated": "Updated {date}",
-    "licence": "Open source under the MIT licence.",
+    "licence": "Startodel source code is MIT licensed. Tracks belong to their authors.",
     "linkUnavailable": "Link unavailable",
     "today": "Today",
     "todayShort": "Today",
@@ -253,7 +255,7 @@
     },
     "open": {
       "title": "Open source",
-      "intro": "Startodel uses the MIT licence. You can host it yourself with one Docker image and PostgreSQL. The interface is available in Russian and English.",
+      "intro": "The Startodel source code is MIT licensed. You can host it yourself with one Docker image and PostgreSQL. The interface is available in Russian and English.",
       "github": "GitHub repository",
       "roadmap": "Roadmap",
       "design": "Design system"
@@ -367,7 +369,11 @@
     "forkHint": "You get a private copy of this track where your progress is saved.",
     "workspace": "Open in your workspace",
     "visibility": "Change visibility",
-    "startTrack": "Start track"
+    "startTrack": "Start track",
+    "authorNotice": "Published by the author {author}. Startodel does not review the content.",
+    "report": "Report",
+    "reportSubject": "Content report: {url}",
+    "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:"
   },
   "topic": {
     "lessons": "Topic Lessons",
