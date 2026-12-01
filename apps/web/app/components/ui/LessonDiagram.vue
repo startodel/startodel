@@ -21,8 +21,8 @@ const expanded = ref(false);
 const id = useId();
 </script>
 <template>
-  <figure class="s-diagram" :aria-labelledby="id + '-title'">
-    <div class="s-diagram__plate">
+  <div class="s-diagram">
+    <figure class="s-diagram__plate" :aria-labelledby="id + '-title'">
       <div class="s-diagram__bar">
         <strong :id="id + '-title'" class="s-diagram__title">{{ title }}</strong>
         <button
@@ -66,8 +66,8 @@ const id = useId();
           :language="sourceLanguage"
         />
       </template>
-    </div>
-    <figcaption :id="id + '-text'" class="s-diagram__caption">{{ description }}</figcaption>
+      <figcaption :id="id + '-text'" class="s-diagram__caption">{{ description }}</figcaption>
+    </figure>
     <UiCollapsible
       v-if="source && state === 'ready'"
       :title="$t('lessonDiagram.source')"
@@ -86,7 +86,7 @@ const id = useId();
         <slot />
       </div>
     </UiModal>
-  </figure>
+  </div>
 </template>
 <style>
 .s-root .s-diagram {
@@ -102,12 +102,15 @@ const id = useId();
   background: var(--s-bg);
   overflow: hidden;
 }
+.s-root .s-diagram__bar,
+.s-root .s-diagram__caption {
+  padding-inline: var(--s-3) var(--s-2);
+}
 .s-root .s-diagram__bar {
   display: flex;
   align-items: center;
   gap: var(--s-3);
   min-height: 2.25rem;
-  padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--s-line);
   background: var(--s-surface);
 }
@@ -208,6 +211,8 @@ const id = useId();
   border-radius: 0;
 }
 .s-root .s-diagram__caption {
+  padding-block: var(--s-3);
+  border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
   line-height: 1.5;
   color: var(--s-ink-2);

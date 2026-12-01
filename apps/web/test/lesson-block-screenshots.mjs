@@ -8,6 +8,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
   const longLine =
     'await queue.publish("invoice.created", { customerId: invoice.customerId, invoiceId: invoice.id, total: invoice.total });';
   const source = "flowchart LR\n  Invoice --> Queue --> Worker";
+  const cardCaption = "figure.s-diagram__plate > figcaption:last-child";
   const blocks = [
     {
       id: "publish",
@@ -63,6 +64,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         const drawing = diagram.locator("img");
         await drawing.waitFor();
         await drawing.evaluate((img) => img.decode());
+        assert.deepEqual(await diagram.locator(cardCaption).allTextContents(), [blocks[2].caption]);
         assert.ok(await drawing.evaluate((img) => img.naturalWidth > 0 && img.naturalHeight > 0));
         const svg = await drawing.evaluate(async (img) => (await fetch(img.src)).text());
         for (const node of ["Invoice", "Queue", "Worker"]) assert.ok(svg.includes(node), node);
@@ -149,6 +151,6 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
   await failed.getByText("Queue --> [", { exact: false }).waitFor();
-  assert.equal(await failed.locator(":scope > figcaption").textContent(), blocks[2].caption);
+  assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [blocks[2].caption]);
   assert.equal(await failed.locator(".s-diagram__expand").count(), 0);
 }
