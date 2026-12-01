@@ -130,6 +130,20 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         const enlarged = page.getByRole("dialog").locator("img");
         await enlarged.evaluate((img) => img.decode());
         assert.equal(await enlarged.getAttribute("src"), sourceUrl);
+        const canvasStyle = (img) => {
+          const style = getComputedStyle(img.parentElement);
+          return { background: style.background, ink: style.color };
+        };
+        assert.deepEqual(
+          await drawing.evaluate(canvasStyle),
+          await enlarged.evaluate(canvasStyle),
+          "the inline and expanded Diagram canvases share a background, grid and ink",
+        );
+        assert.equal(
+          await drawing.evaluate((img) => getComputedStyle(img.parentElement).backgroundColor),
+          await diagram.evaluate((el) => getComputedStyle(el.closest(".s-root")).backgroundColor),
+          "the drawing uses the theme canvas color",
+        );
         // This short, horizontal Mermaid chart keeps its natural size unless the stage is narrower.
         const fitsStage = await enlarged.evaluate((img) => {
           const stage = img.parentElement;
@@ -141,6 +155,8 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
           );
         });
         assert.ok(fitsStage, "diagram fits the dialog at its natural size");
+        if (reader === "public" && locale === "en" && width === 1440)
+          await shot("lesson-diagram-light-1440-expand", { fullPage: false });
         await page.keyboard.press("Escape");
         await diagramExpand.and(page.locator(":focus")).waitFor();
         const diff = page.locator("#lesson-block-publish .s-diff");

@@ -118,6 +118,7 @@ const id = useId();
 .s-root .s-diagram__stage {
   padding: var(--s-5);
   overflow-x: auto;
+  background-color: var(--s-bg);
   color: var(--s-ink);
   scrollbar-width: thin;
   scrollbar-color: var(--s-line-strong) transparent;
@@ -136,7 +137,6 @@ const id = useId();
 .s-root .s-diagram__stage--expanded {
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
-  background-color: var(--s-bg);
 }
 .s-root .s-diagram__stage--expanded > svg {
   width: 100%;
