@@ -648,6 +648,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
     const movedDown = (await alice.moveLesson(second.id, third.id))!;
     expect(movedDown.id).toBe(second.id);
+    expect(movedDown.updatedAt).toEqual((await alice.getLesson(second.id))?.updatedAt);
     expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
       { id: first.id, position: 0 },
       { id: third.id, position: 1 },
