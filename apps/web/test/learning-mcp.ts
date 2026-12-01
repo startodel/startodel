@@ -3233,7 +3233,13 @@ export function learningMcpTests(
       });
       const theory = { type: "theory", id: "idea", markdown: "A timer waits for the next turn." };
       const code = { type: "code", id: "sample", language: "js", code: "setTimeout(fn)" };
-      const exercise = { type: "exercise", id: "try", prompt: "Run it.", solution: "fn()" };
+      const exercise = {
+        type: "exercise",
+        kind: "predict",
+        id: "try",
+        prompt: "Run it.",
+        solution: "fn()",
+      };
       const quiz = {
         type: "quiz",
         id: "check",

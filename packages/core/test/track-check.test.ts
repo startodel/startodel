@@ -920,6 +920,31 @@ test("duplicate warnings keep the earliest eligible question and the inclusive b
   expect(duplicates[1]?.message).toContain("(item-0)");
 });
 
+test("only write Exercises need an unfinished starter and a fenced programming solution", () => {
+  const block = {
+    type: "exercise",
+    id: "output",
+    prompt: "Predict the output.",
+    language: "js",
+    starterCode: "work()",
+    solution: "work()",
+  };
+  const warnings = (fields: object) =>
+    report([lesson([{ ...block, ...fields }])], { checkStarterTodo: true })
+      .issues.map((issue) => issue.code)
+      .filter((code) => code.startsWith("exercise_"));
+  for (const kind of ["predict", "explain"]) {
+    expect(warnings({ kind })).toEqual([]);
+    expect(warnings({ kind, prompt: "?" })).toEqual(["exercise_empty_prompt"]);
+  }
+  for (const fields of [{ kind: "write" }, {}])
+    expect(warnings(fields)).toEqual([
+      "exercise_solution_without_code",
+      "exercise_starter_equals_solution",
+      "exercise_starter_without_todo",
+    ]);
+});
+
 test("Exercise warnings locate short prompts, copied solutions and missing fences", () => {
   const blocks = [
     {

@@ -178,6 +178,11 @@ function lessonBlock<T extends z.ZodType>(idSchema: T) {
     }),
     z.strictObject({
       type: z.literal("exercise"),
+      kind: z.enum(["write", "predict", "explain"]).optional().meta({
+        default: "write",
+        description:
+          "Use write to implement code, predict to predict output, or explain to reason about behavior. Defaults to write.",
+      }),
       id: idSchema,
       title: shortTitle,
       prompt: markdown,

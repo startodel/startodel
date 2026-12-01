@@ -229,7 +229,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   link: ["url"],
   video: ["url"],
   quiz: [],
-  exercise: ["starterCode", "language"],
+  exercise: ["kind", "starterCode", "language"],
 };
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
@@ -372,7 +372,11 @@ function translatedFields(original: LessonBlock, input: Record<string, unknown>)
     throw new RangeError(immutableBlockIdError(input.id, original.id));
   }
   for (const key of structural) {
-    if (key in input && !same(input[key], original[key as keyof LessonBlock])) {
+    const expected =
+      key === "kind" && original.type === "exercise"
+        ? (original.kind ?? "write")
+        : original[key as keyof LessonBlock];
+    if (key in input && !same(input[key], expected)) {
       throw new RangeError(`Translation cannot change ${key} on Block ${original.id}`);
     }
   }

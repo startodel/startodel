@@ -39,6 +39,7 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         type,
         id,
         title,
+        kind: block.kind,
         prompt: block.prompt,
         hints: block.hints,
         starterCode: block.starterCode,
