@@ -61,10 +61,14 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
     "id": "timers",
     "questions": [
       {
-        "prompt": "Suppose you set the timer for 10 milliseconds, then spend 80 milliseconds parsing a file in the same task just before the last log. Which message appears first?",
+        "prompt": "What will this print?",
+        "code": {
+          "language": "js",
+          "source": "let phase = \"sync\";\nsetTimeout(() => { phase = \"timer\"; }, 10);\nconst start = performance.now();\nwhile (performance.now() - start < 80) {\n  // Simulate synchronous parsing.\n}\nconsole.log(phase);"
+        },
         "options": ["timer", "sync"],
         "correctIndex": 1,
-        "explanation": "The 10 milliseconds pass while the browser is still parsing. It finishes the file and prints `sync` in the current task. Only then can it run `report`."
+        "explanation": "The 10 milliseconds pass during the loop. The current task prints `sync` before the timer callback gets a turn to change the value."
       }
     ]
   },

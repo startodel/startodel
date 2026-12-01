@@ -119,6 +119,91 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id })).blocks).toEqual(blocks);
     });
 
+    test("Quiz snippets round-trip and invalid Quiz text fails at every Lesson write", async () => {
+      const { client, call } = await connect();
+      const { tools } = await client.listTools();
+      const create = tools.find((tool) => tool.name === "create_lesson")!;
+      const schema = JSON.stringify(create.inputSchema);
+      expect(schema).toContain('"required":["language","source"]');
+      expect(schema).toContain("What will this print?");
+      const topic = "snippets";
+      const track = await call("create_track", { title: "Snippets", language: "en" });
+      await call("upsert_topics", { topics: [{ slug: topic, title: "Outputs" }] });
+      const ref = { trackId: track.id };
+      await call("attach_topics_to_track", { ...ref, slugs: [topic] });
+      const code = { language: "js", source: "console.log(42)" };
+      const prompt = "What will this print?";
+      const q = { prompt, options: ["42", "0"], correctIndex: 0, code };
+      const quiz = { id: "output", type: "quiz", questions: [q] };
+      const lesson = await call("create_lesson", { topic, title: "Trace", blocks: [quiz] });
+      const lessonId = lesson.id;
+      const blockId = quiz.id;
+      const replace = { path: "questions[0].code.source", find: "42", with: "100" };
+      const ops = [{ op: "patch", blockId, replace }];
+      const preview = await call("edit_lesson_blocks", { lessonId, ops, dryRun: true });
+      expect(preview).toMatchObject({
+        codeCharsBefore: 15,
+        codeCharsAfter: 16,
+        results: [{ codeCharsDelta: 1, textCharsDelta: 0 }],
+      });
+      expect((await call("get_track_content", ref)).topics[0].lessons[0]).toMatchObject({
+        blocks: [quiz],
+        codeChars: 15,
+        codeBlockCount: 0,
+      });
+      const markdown = await call("get_track_content", {
+        ...ref,
+        format: "markdown",
+        exclude: ["solutions"],
+      });
+      expect(markdown.topics[0].lessons[0].markdown).toContain(
+        "   ```js\n   console.log(42)\n   ```",
+      );
+      const search = { ...ref, query: "console" };
+      expect(
+        (await call("search_track_content", { ...search, fields: ["code"] })).matches,
+      ).toMatchObject([{ lessonId, blockId, patchPath: "questions[0].code.source" }]);
+      expect((await call("search_track_content", { ...search, fields: ["text"] })).matches).toEqual(
+        [],
+      );
+      const path = "questions[0].options[1]";
+      const bad = { ...quiz, questions: [{ ...q, options: ["42", "0\n1"] }] };
+      async function reject(tool: string, args: object, context = lessonId) {
+        const { error } = await call(tool, { ...args }, true);
+        for (const text of [
+          `lessonId ${context}`,
+          `blockId ${blockId}`,
+          `patchPath ${path}`,
+          "questions[0].code",
+        ])
+          expect(error).toContain(text);
+      }
+      await reject("create_lesson", { topic, title: "Invalid", blocks: [bad] }, "(new)");
+      await reject("insert_lesson_block", { lessonId, block: bad });
+      for (const language of ["en", "ru"]) {
+        const args = { lessonId, language };
+        await reject("update_lesson", { ...args, blocks: [bad] });
+        await reject("update_lesson_block", { ...args, blockId, block: bad });
+        for (const op of [
+          { op: "update", blockId, block: bad },
+          { op: "patch", blockId, set: { [path]: "```js" } },
+          { op: "patch", blockId, replace: { path, find: "0", with: "0\n1" } },
+          ...(language === "en" ? [{ op: "insert", block: bad }] : []),
+        ])
+          await reject("edit_lesson_blocks", { ...args, ops: [op] });
+      }
+      expect((await call("get_lesson", { lessonId })).revision).toBe(lesson.revision);
+      const oversized = [
+        { op: "patch", blockId, set: { "questions[0].code.source": "x".repeat(6001) } },
+      ];
+      const { error } = await call(
+        "edit_lesson_blocks",
+        { lessonId, ops: oversized, failOnWarning: true },
+        true,
+      );
+      expect(error).toContain("6001 characters of code");
+    });
+
     test("an Owner changes one Block while the others, read time and Quiz id stay put", async () => {
       const { call } = await connect();
       const other = await connect();
