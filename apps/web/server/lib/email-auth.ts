@@ -1,3 +1,4 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, createError, getRequestIP, readBody, type RequestEvent } from "nuxt/server";
 import { allowAuthRequest, issueEmailChallenge, verifyEmailChallenge } from "@startodel/db";
 import { z } from "zod";
@@ -42,7 +43,7 @@ export function requestEmail(change: boolean) {
     if (!challenge) fail(429, "limited");
     try {
       // Use the configured public origin for every deliverable email.
-      const callback = useRuntimeConfig().oauth.github.redirectURL;
+      const callback = publicOAuthCallback(useRuntimeConfig().oauth);
       if (!callback && mailTransportMode() === "smtp") throw new Error("Missing public origin");
       const link =
         challenge.token &&

@@ -1,5 +1,6 @@
 declare module "#auth-utils" {
   interface SecureSessionData {
+    googleLinkState?: string;
     githubLinkState?: string;
     oauthPending?: { id: string; expires: number } | null;
   }

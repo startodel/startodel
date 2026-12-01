@@ -23,6 +23,7 @@ test("HTTP handlers and MCP Tools access the database only through its public en
         !/^(?:\.\.\/)+(?:lib\/(?:public-reader|xml)|utils\/(?:input|public-locale)|shared\/(?:locale|public-language))$/.test(
           fileName,
         ) &&
+        !(route === "routes/sitemap.xml.get.ts" && fileName === "../../shared/oauth-callback") &&
         !(og && /^(?:\.\.\/)+(?:lib\/og-image|i18n\/locales\/(?:en|ru)\.json)$/.test(fileName))
       ) {
         violations.push(route + " imports " + fileName);

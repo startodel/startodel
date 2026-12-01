@@ -1,8 +1,9 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { localizedPath } from "../../shared/locale";
 
 export default defineHandler((event) => {
-  const origin = new URL(useRuntimeConfig().oauth.github.redirectURL || event.req.url).origin;
+  const origin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || event.req.url).origin;
   const privatePaths = [
     "/api/",
     "/dashboard",

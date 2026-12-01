@@ -625,7 +625,10 @@ export function publicHttpTests(
     const token = await owner.mcpTokens.create("Hidden-token-sentinel");
     const {
       rows: [account],
-    } = await db.$client.query("select github_id from users where id=$1", [author.id]);
+    } = await db.$client.query(
+      "select subject from provider_identities where provider='github' and user_id=$1",
+      [author.id],
+    );
     await owner.setTrackVisibility(track.id, true, true);
     for (const suffix of [
       "/publisher",
@@ -655,7 +658,7 @@ export function publicHttpTests(
             author.id,
             reader.id,
             token.prefix,
-            account.github_id,
+            account.subject,
             "2001-02-03",
             "2002-03-04",
             "2003-04-05",

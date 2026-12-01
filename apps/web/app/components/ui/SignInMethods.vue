@@ -1,13 +1,44 @@
 <script setup lang="ts">
 import type { EmailActions } from "../../composables/useEmailChallenge";
-defineProps<{
-  methods: { email: string | null; github: string | null };
-  actions?: EmailActions;
-  specimen?: boolean;
-}>();
-const emit = defineEmits<{ changed: []; unlink: [] }>();
+const props = withDefaults(
+  defineProps<{
+    methods: { email: string | null; github: string | null; google: string | null };
+    providers?: { github: boolean; google: boolean };
+    actions?: EmailActions;
+    specimen?: boolean;
+  }>(),
+  { providers: () => ({ github: true, google: true }) },
+);
+const emit = defineEmits<{ changed: []; unlink: [provider: "github" | "google"] }>();
 const editing = ref(false);
 const rememberLanguage = useSignInLanguage();
+const { t } = useI18n();
+const rows = computed(() =>
+  [
+    {
+      key: "github" as const,
+      label: t("signin.github"),
+      link: t("signin.link"),
+      unlink: t("signin.unlink"),
+      alternative: "google" as const,
+    },
+    {
+      key: "google" as const,
+      label: t("signin.google"),
+      link: t("signin.linkGoogle"),
+      unlink: t("signin.unlinkGoogle"),
+      alternative: "github" as const,
+    },
+  ]
+    .filter((row) => props.providers[row.key] || props.methods[row.key])
+    .map((row) => ({
+      ...row,
+      canUnlink: !!(
+        (props.actions && props.methods.email) ||
+        (props.providers[row.alternative] && props.methods[row.alternative])
+      ),
+    })),
+);
 function verified() {
   editing.value = false;
   emit("changed");
@@ -25,28 +56,28 @@ function verified() {
       }}</UiButton>
     </div>
     <UiEmailChallenge v-if="actions && editing" :actions="actions" change @verified="verified" />
-    <div class="s-methods__row">
+    <div v-for="row in rows" :key="row.key" class="s-methods__row">
       <div>
-        <strong>{{ $t("signin.github") }}</strong>
-        <p>{{ methods.github || $t("signin.none") }}</p>
+        <strong>{{ row.label }}</strong>
+        <p>{{ methods[row.key] || $t("signin.none") }}</p>
       </div>
       <UiButton
-        v-if="methods.github"
+        v-if="methods[row.key]"
         size="sm"
-        :disabled="!actions || !methods.email"
-        @click="$emit('unlink')"
-        >{{ $t("signin.unlink") }}</UiButton
+        :disabled="!row.canUnlink"
+        @click="$emit('unlink', row.key)"
+        >{{ row.unlink }}</UiButton
       >
       <form
         v-else
         method="post"
-        action="/auth/github"
+        :action="'/auth/' + row.key"
         @submit="specimen ? $event.preventDefault() : rememberLanguage()"
       >
-        <UiButton size="sm" icon="github" type="submit">{{ $t("signin.link") }}</UiButton>
+        <UiButton size="sm" :icon="row.key" type="submit">{{ row.link }}</UiButton>
       </form>
     </div>
-    <p v-if="actions && methods.github && !methods.email" class="s-muted">
+    <p v-if="rows.some((row) => methods[row.key] && !row.canUnlink)" class="s-muted">
       {{ $t("signin.lastMethod") }}
     </p>
   </div>

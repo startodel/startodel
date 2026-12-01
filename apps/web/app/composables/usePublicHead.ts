@@ -1,3 +1,4 @@
+import { publicOAuthCallback } from "../../shared/oauth-callback";
 import type { TrackLanguage } from "@startodel/core";
 import { alternateUrls, localizedPath, openGraphLocale } from "../../shared/locale";
 
@@ -9,7 +10,7 @@ export interface PublicContentHead {
 
 export function usePublicOrigin() {
   return useState("public-origin", () => {
-    const callback = import.meta.server ? useRuntimeConfig().oauth.github.redirectURL : "";
+    const callback = import.meta.server ? publicOAuthCallback(useRuntimeConfig().oauth) : "";
     return new URL(callback || useRequestURL().href).origin;
   });
 }

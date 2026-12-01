@@ -1,13 +1,14 @@
 <script setup lang="ts">
 import type { EmailActions, EmailFailure } from "../../composables/useEmailChallenge";
 const props = defineProps<{
-  /** Email sign-in is offered when its actions are given. Without them GitHub is the only method. */
+  /** Email sign-in is offered when its actions are given. Providers remain available independently. */
   actions?: EmailActions;
   initial?: { email: string; id?: string; failure?: EmailFailure };
   /** The page a sign-in link opens: the link is being checked, or it did not work. */
   linkState?: "pending" | "error";
   message?: string;
-  githubHref?: string;
+  specimen?: boolean;
+  providers?: { github: boolean; google: boolean };
 }>();
 defineEmits<{ verified: [] }>();
 const { t } = useI18n();
@@ -42,12 +43,12 @@ const title = computed(() =>
       @step="step = $event"
       @verified="$emit('verified')"
     >
-      <div class="s-signin__or">
+      <div v-if="!providers || providers.github || providers.google" class="s-signin__or">
         <span>{{ t("signin.or") }}</span>
       </div>
-      <UiGitHubSignIn :href="githubHref" />
+      <UiProviderSignIn :providers="providers" :specimen="specimen" />
     </UiEmailChallenge>
-    <UiGitHubSignIn v-else :href="githubHref" primary />
+    <UiProviderSignIn v-else :providers="providers" :specimen="specimen" />
     <div v-if="!linkState && step === 'email'" class="s-signin__notes">
       <p v-if="!actions">{{ t("signin.unavailable") }}</p>
       <p>{{ t("signin.newAccount") }}</p>

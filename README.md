@@ -20,7 +20,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 
 ## What's inside
 
-- **Sign-in** with email (a one-time code or link) or GitHub, on one page.
+- **Sign-in** with email (a one-time code or link) or a connected GitHub or Google account, on one page.
 - **Onboarding** in three questions, then a **Connect your agent** step with instructions for ChatGPT, Claude, Grok Bot and other agents.
 - **MCP server** at [`https://startodel.com/mcp`](https://startodel.com/mcp) with Tools for Tracks, Topics, Lessons, progress, reviews and Grills. Agents connect with OAuth, or with a personal MCP Token. Every Tool acts only on its owner's data.
 - **Agent guide and skills.** `get_guide` reads your learning state and suggests the next step. Five ready [agent skills](packages/skills/README.md) cover onboarding, building a Track, building a Track from a repository, Grills and reviews.
@@ -69,7 +69,7 @@ The editor prompts for the token, so it never lands in the file. [Client configu
 
 - [Nuxt 4](https://nuxt.com) and Vue, with [@nuxtjs/i18n](https://i18n.nuxtjs.org) for English and Russian routes
 - PostgreSQL with [Drizzle ORM](https://orm.drizzle.team)
-- Sign-in with [nuxt-auth-utils](https://github.com/atinux/nuxt-auth-utils) (GitHub OAuth and sealed Sessions) and email codes over SMTP
+- Sign-in with [nuxt-auth-utils](https://github.com/atinux/nuxt-auth-utils) (GitHub and Google OAuth and sealed Sessions) and email codes over SMTP
 - [Model Context Protocol](https://modelcontextprotocol.io) over Streamable HTTP, with built-in OAuth (dynamic client registration, PKCE, rotating refresh tokens)
 - [Vite+](https://viteplus.dev) for linting, formatting and tests
 - A Docker image deployed with Dokploy
@@ -87,7 +87,7 @@ pnpm install
 cp .env.example .env
 ```
 
-In `.env`, set `NUXT_APP_SECRET` to a random value of at least 32 characters (for example `openssl rand -base64 32`). For GitHub sign-in, [create a GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) with the callback `http://localhost:3000/auth/github` and fill in `NUXT_OAUTH_GITHUB_CLIENT_ID` and `NUXT_OAUTH_GITHUB_CLIENT_SECRET`. In development, sign-in emails are captured instead of sent.
+In `.env`, set `NUXT_APP_SECRET` to a random value of at least 32 characters (for example `openssl rand -base64 32`). For GitHub sign-in, [create a GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) with the callback `http://localhost:3000/auth/github` and fill in `NUXT_OAUTH_GITHUB_CLIENT_ID` and `NUXT_OAUTH_GITHUB_CLIENT_SECRET`. For Google, register a web client with the exact callback `http://localhost:3000/auth/google` and set `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`. In development, sign-in emails are captured instead of sent.
 
 ```sh
 set -a; . ./.env; set +a
