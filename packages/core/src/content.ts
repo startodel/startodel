@@ -60,6 +60,29 @@ const id = z
   .min(1)
   .max(64)
   .regex(/^[A-Za-z0-9_-]+$/);
+export const FlagKind = z.enum(["unclear", "error", "too-hard", "outdated"]);
+export type FlagKind = z.infer<typeof FlagKind>;
+export const FlagStatus = z.enum(["open", "resolved"]);
+export type FlagStatus = z.infer<typeof FlagStatus>;
+export const FlagInput = z.strictObject({
+  kind: FlagKind,
+  blockId: id.optional(),
+  comment: z.string().trim().max(500).optional(),
+});
+export type FlagInput = z.infer<typeof FlagInput>;
+
+export class FlagAlreadyOpen extends RangeError {
+  constructor() {
+    super("Another flag of this kind is already open.");
+  }
+}
+
+export class FlagRateLimit extends RangeError {
+  constructor() {
+    super("You can submit 20 flags per hour. Try again later.");
+  }
+}
+
 const markdown = z.string().min(1).max(50_000);
 const title = z.string().min(1).max(500);
 const shortTitle = z.string().trim().min(1).max(120).optional();

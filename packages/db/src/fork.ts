@@ -63,6 +63,12 @@ export async function forkTrack(
                     revision: sourceLesson?.revision,
                   });
                   if (!createdLesson) continue;
+                  await own.recordForkLesson(
+                    copy.id,
+                    createdLesson.id,
+                    lesson.id,
+                    createdLesson.blocks.map((block) => block.id),
+                  );
                   await own.copyLessonTranslations(
                     createdLesson.id,
                     bundle.lessonTranslationRows.filter((row) => row.lessonId === lesson.id),

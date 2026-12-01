@@ -2,6 +2,7 @@ import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-a
 import { signInMethods } from "./sign-in.ts";
 import { ownerTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { forkSource } from "./public.ts";
+import { flagsForUser } from "./flags.ts";
 import { forkTrack } from "./fork.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackWrites } from "./track-writes.ts";
@@ -81,6 +82,7 @@ export function forUser(db: Connection, userId: string) {
       };
     },
     ...catalog,
+    ...flagsForUser(db, userId),
     ...translationsForUser(db, userId),
     ...readingForUser(db, userId),
     ...checks,

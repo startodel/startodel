@@ -1,7 +1,8 @@
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "./index.ts";
-import { authRateEvents, emailChallenges, users } from "./schema.ts";
+import { takeRateSlot } from "./rate-limit.ts";
+import { emailChallenges, users } from "./schema.ts";
 import { accountForEmail, lockIdentity, normalizeEmail, sessionFields } from "./sign-in.ts";
 
 function digest(secret: string, context: string, value: string) {
@@ -21,19 +22,7 @@ export function allowAuthRequest(
   action: "request" | "verify" | "register",
 ) {
   const key = digest(secret, action, ip);
-  return db.transaction(async (tx) => {
-    await lockIdentity(tx, key);
-    await tx.delete(authRateEvents).where(lt(authRateEvents.createdAt, quarterHour));
-    if (
-      (await tx.$count(
-        authRateEvents,
-        and(eq(authRateEvents.key, key), gt(authRateEvents.createdAt, quarterHour)),
-      )) >= (action === "verify" ? 60 : 20)
-    )
-      return false;
-    await tx.insert(authRateEvents).values({ key });
-    return true;
-  });
+  return db.transaction((tx) => takeRateSlot(tx, key, action === "verify" ? 60 : 20, 15));
 }
 
 export function issueEmailChallenge(
