@@ -52,15 +52,28 @@ const languageName = computed(() =>
       </div>
       <figure v-if="track" class="hero__board">
         <figcaption class="hero__plate">
-          <NuxtLinkLocale class="s-link" :to="publicTrackPath(track.slug)" :lang="track.language">{{
-            track.title
-          }}</NuxtLinkLocale>
-          <span class="s-cluster">
-            <UiBadge v-if="languageName" variant="outline" :title="$t('trackLanguage.label')">{{
-              languageName
-            }}</UiBadge>
-            {{ $t("count.topics", countArgs(topics.length)) }}
-          </span>
+          <div class="s-stack">
+            <h2 class="s-label">{{ $t("home.readyMade.title") }}</h2>
+            <NuxtLinkLocale
+              class="s-link"
+              :to="publicTrackPath(track.slug)"
+              :lang="track.language"
+              >{{ track.title }}</NuxtLinkLocale
+            >
+            <span class="s-cluster">
+              <UiBadge v-if="languageName" variant="outline" :title="$t('trackLanguage.label')">{{
+                languageName
+              }}</UiBadge>
+              {{ $t("count.topics", countArgs(topics.length)) }}
+            </span>
+          </div>
+          <div class="s-stack">
+            <p>{{ $t("home.readyMade.study") }}</p>
+            <p>{{ $t("home.readyMade.agent") }}</p>
+            <UiButton size="sm" icon-right="arrow-right" :to="publicTrackPath(track.slug)">{{
+              $t("next.openTrack")
+            }}</UiButton>
+          </div>
         </figcaption>
         <UiTrackMap
           v-if="topics.length"
@@ -70,15 +83,10 @@ const languageName = computed(() =>
           :label="$t('home.graph.map', { title: track.title })"
           outline
         />
-        <div class="hero__legend">
-          <p v-if="topics.length">
-            {{ $t("home.graph.prerequisites") }}
-            <span class="hero__pan">{{ $t("home.graph.pan") }}</span>
-          </p>
-          <UiButton size="sm" icon-right="arrow-right" :to="publicTrackPath(track.slug)">{{
-            $t("next.openTrack")
-          }}</UiButton>
-        </div>
+        <p v-if="topics.length" class="hero__legend">
+          {{ $t("home.graph.prerequisites") }}
+          <span class="hero__pan">{{ $t("home.graph.pan") }}</span>
+        </p>
       </figure>
     </div>
   </section>
@@ -131,16 +139,17 @@ const languageName = computed(() =>
   overflow: hidden;
 }
 .hero__plate {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-4);
-  padding: var(--s-3) var(--s-4);
+  display: grid;
+  gap: var(--s-4) var(--s-8);
+  padding: var(--s-4);
   border-bottom: 1px solid var(--s-line);
   background: var(--s-surface);
   font-size: var(--s-text-sm);
   color: var(--s-ink-2);
+}
+.hero__plate .s-stack {
+  --s-gap: var(--s-2);
+  justify-items: start;
 }
 .hero__plate .s-link {
   font-size: var(--s-text-md);
@@ -159,11 +168,6 @@ const languageName = computed(() =>
   color: var(--s-ink-2);
 }
 .hero__legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
   background: var(--s-surface);
   border-top: 1px solid var(--s-line);
@@ -171,6 +175,9 @@ const languageName = computed(() =>
   color: var(--s-ink-2);
 }
 @container s-main (min-width: 48rem) {
+  .hero__plate {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
   .hero__pan {
     display: none;
   }

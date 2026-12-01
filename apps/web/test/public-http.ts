@@ -489,6 +489,7 @@ export function publicHttpTests(
       const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
       for (const heading of headings) expect(rendered).toContain(`>${heading}</h`);
       expect(rendered).toContain(messages.home.cta.title);
+      expect(rendered).toContain(messages.home.faq.soloText);
       expect(rendered.match(/<details\b/g)).toHaveLength(7);
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
@@ -515,12 +516,19 @@ export function publicHttpTests(
       ["/ru", ru],
     ] as const) {
       const html = await hero(prefix || "/");
-      const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+      const plate = html.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] ?? "";
+      for (const text of [
+        copy.home.readyMade.title,
+        copy.home.readyMade.study,
+        copy.home.readyMade.agent,
+      ])
+        expect(plate).toContain(text);
+      const links = [...plate.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
         .filter(([, attrs]) => attrs.includes('href="' + prefix + "/t/" + slug + '"'))
         .map(([, , body]) => body.replace(/<[^>]+>/g, "").trim());
       expect(links).toEqual(["Node.js runtime", copy.next.openTrack]);
       expect(html).toContain(prefix ? "2 темы" : "2 Topics");
-      if (!prefix) expect(html).toContain("Russian");
+      if (!prefix) expect(plate).toContain("Russian");
       expect(html).toContain(topic.title);
       expect(html).toContain(kept.title);
       expect(html).not.toContain("Hidden-topic-sentinel");
