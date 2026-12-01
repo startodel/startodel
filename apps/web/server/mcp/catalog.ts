@@ -15,6 +15,7 @@ import {
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
+  studyOrder,
 } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
@@ -499,9 +500,16 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         const missing = topicSlugs.filter((slug) => !known.has(slug));
         if (missing.length) throw new RangeError("Unknown Topic slugs: " + missing.join(", "));
       }
+      const ordered = studyOrder(
+        graph.topics,
+        graph.edges.map((edge) => ({
+          from: edge.fromTopicId,
+          to: edge.toTopicId,
+        })),
+      );
       const selected = topicSlugs
-        ? graph.topics.filter((topic) => topicSlugs.includes(topic.slug))
-        : graph.topics;
+        ? ordered.filter((topic) => topicSlugs.includes(topic.slug))
+        : ordered;
       let start = 0;
       if (cursor) {
         start = selected.findIndex((topic) => topic.id === cursor);

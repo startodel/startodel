@@ -3120,6 +3120,17 @@ export function learningMcpTests(
         error: "Not found",
       });
       expect(await call("get_track_content", { track: "timer-track" })).toEqual(full);
+      await call("add_edges", { edges: [{ from: "beta", to: "gamma" }] });
+      const selection = { trackId: track.id, topicSlugs: ["gamma", "beta"], limit: 1 };
+      const prerequisite = await call("get_track_content", selection);
+      expect(prerequisite.topics[0].slug).toBe("beta");
+      expect(prerequisite.nextCursor).toBe(ids.gamma);
+      const dependent = await call("get_track_content", {
+        ...selection,
+        cursor: prerequisite.nextCursor,
+      });
+      expect(dependent.topics[0].slug).toBe("gamma");
+      expect(dependent).not.toHaveProperty("nextCursor");
     });
   });
 }
