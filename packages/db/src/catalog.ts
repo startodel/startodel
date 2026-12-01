@@ -34,6 +34,7 @@ import type { Connection } from "./index.ts";
 import {
   ownedCatalogRow,
   type CatalogKey,
+  ownerTrackColumns,
   ownedId,
   referencedRow,
   type Transaction,
@@ -648,7 +649,7 @@ export function catalogForUser(db: Connection, userId: string) {
       return db.transaction(
         async (tx) => {
           const [track] = await tx
-            .select({ ...getTableColumns(tracks), forkCount, forkedFrom })
+            .select({ ...ownerTrackColumns, forkCount, forkedFrom })
             .from(tracks)
             .where(ownedCatalogRow(tracks, userId, ref));
           if (!track) return undefined;

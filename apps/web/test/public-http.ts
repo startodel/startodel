@@ -739,7 +739,7 @@ export function publicHttpTests(
       expect(await signedInApi.json()).toEqual(data);
       const json = JSON.stringify(data);
       expect(json).not.toMatch(
-        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion)"\s*:/,
+        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion|publishedTermsVersion|published_terms_version)"\s*:/,
       );
       const profile = suffix === "/publisher";
       const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
@@ -751,6 +751,8 @@ export function publicHttpTests(
           else expectPublicHtml(response);
           const html = await response.text();
           for (const value of [
+            "publishedTermsVersion",
+            "published_terms_version",
             "Hidden-",
             author.id,
             reader.id,

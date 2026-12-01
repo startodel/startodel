@@ -61,6 +61,26 @@ const owner = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" });
 const time = (name: string) => timestamp(name, { withTimezone: true });
+export const termsAcceptances = pgTable(
+  "terms_acceptances",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    userId: owner(),
+    document: text("document").$type<"terms" | "privacy">().notNull(),
+    version: text("version").notNull(),
+    acceptedAt: time("accepted_at").defaultNow(),
+    source: text("source").$type<"onboarding" | "publish" | "backfill">().notNull(),
+  },
+  (t) => [
+    index("terms_acceptances_user_document_at").on(t.userId, t.document, t.acceptedAt),
+    check("terms_acceptances_document", sql`${t.document} in ('terms', 'privacy')`),
+    check("terms_acceptances_source", sql`${t.source} in ('onboarding', 'publish', 'backfill')`),
+    check("terms_acceptances_time", sql`${t.acceptedAt} is not null or ${t.source} = 'backfill'`),
+  ],
+);
+
 export const providerIdentities = pgTable(
   "provider_identities",
   {
@@ -164,6 +184,7 @@ export const tracks = pgTable(
     ...ownedColumns(),
     slug: text("slug").notNull(),
     pinOrder: smallint("pin_order"),
+    publishedTermsVersion: text("published_terms_version"),
     public: boolean("public").notNull().default(false),
     forkedFromTrackId: uuid("forked_from_track_id").references((): AnyPgColumn => tracks.id, {
       onDelete: "set null",

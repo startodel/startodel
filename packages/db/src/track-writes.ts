@@ -11,7 +11,8 @@ import {
 } from "@startodel/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedCatalogRow, type CatalogKey, type Transaction } from "./owned.ts";
+import { ownerTrackColumns, ownedCatalogRow, type CatalogKey, type Transaction } from "./owned.ts";
+import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackChecks } from "./track-check.ts";
 import {
   lessons,
@@ -99,7 +100,7 @@ export function trackWrites(db: Connection, userId: string) {
             forkedFromSlug: source?.slug,
           })
           .onConflictDoNothing({ target: [tracks.userId, tracks.slug] })
-          .returning();
+          .returning(ownerTrackColumns);
         if (track) return track;
       }
     },
@@ -109,7 +110,7 @@ export function trackWrites(db: Connection, userId: string) {
       if (patch.slug && reservedTrackSlug(patch.slug)) throw new RangeError("Reserved Track Slug");
       return db.transaction(async (tx) => {
         const [current] = await tx
-          .select()
+          .select(ownerTrackColumns)
           .from(tracks)
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
@@ -160,7 +161,7 @@ export function trackWrites(db: Connection, userId: string) {
             updatedAt: new Date(),
           })
           .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
-          .returning();
+          .returning(ownerTrackColumns);
         if (!track) return undefined;
         if (values.translation) {
           await saveTrackTranslation(
@@ -185,7 +186,7 @@ export function trackWrites(db: Connection, userId: string) {
       }
       return db.transaction(async (tx) => {
         const [current] = await tx
-          .select()
+          .select(ownerTrackColumns)
           .from(tracks)
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
@@ -197,7 +198,7 @@ export function trackWrites(db: Connection, userId: string) {
           .update(tracks)
           .set({ readingLanguage: tag, updatedAt: new Date() })
           .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
-          .returning();
+          .returning(ownerTrackColumns);
         return track;
       });
     },
@@ -216,17 +217,22 @@ export function trackWrites(db: Connection, userId: string) {
           .where(ownTrack(id))
           .for("update");
         if (!current) return;
-        const changeVisibility = async () =>
+        const changeVisibility = async (publishedTermsVersion?: string | null) =>
           (
             await tx
               .update(tracks)
-              .set({ public: visible, pinOrder: visible ? undefined : null, updatedAt: new Date() })
+              .set({
+                public: visible,
+                publishedTermsVersion,
+                pinOrder: visible ? undefined : null,
+                updatedAt: new Date(),
+              })
               .where(ownTrack(id))
-              .returning()
+              .returning(ownerTrackColumns)
           )[0];
-        if (!visible) return changeVisibility();
+        if (!visible) return changeVisibility(null);
         const [user] = await tx
-          .select({ version: users.acceptedTermsVersion })
+          .select({ version: users.acceptedTermsVersion, at: users.acceptedTermsAt })
           .from(users)
           .where(eq(users.id, userId))
           .for("no key update");
@@ -262,17 +268,14 @@ export function trackWrites(db: Connection, userId: string) {
               report.issues.filter((issue) => issue.severity === "error"),
             );
         }
-        if (user?.version !== LEGAL_TERMS_VERSION) {
+        if (user?.version !== LEGAL_TERMS_VERSION || !user.at) {
           if (!acceptTerms)
             throw new RangeError(
               "The user must accept the current Publishing rules and Terms of Use in the Startodel app before publishing.",
             );
-          await tx
-            .update(users)
-            .set({ acceptedTermsVersion: LEGAL_TERMS_VERSION, acceptedTermsAt: new Date() })
-            .where(eq(users.id, userId));
+          await recordTermsAcceptance(tx, userId, "publish");
         }
-        return changeVisibility();
+        return changeVisibility(current.public ? undefined : LEGAL_TERMS_VERSION);
       });
     },
   };
