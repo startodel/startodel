@@ -58,9 +58,11 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
   </div>
 </template>
 <style scoped>
-/* Read the resolved colours so the isolated drawing follows the active theme. */
 .s-mermaid {
   min-width: 0;
+}
+/* The isolated renderer samples its palette in the theme that surrounds this diagram. */
+.s-mermaid :deep(iframe) {
   color: var(--s-ink);
   background-color: var(--s-surface);
   border-color: var(--s-copper);

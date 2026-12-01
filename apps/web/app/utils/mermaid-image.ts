@@ -89,16 +89,9 @@ export function normalizeDiagramSvg(svg: string) {
 }
 
 /** Keep Mermaid's temporary measurement DOM and any authored styles out of the reader. */
-export async function mermaidImage(source: string, palette: HTMLElement, signal: AbortSignal) {
+export async function mermaidImage(source: string, host: HTMLElement, signal: AbortSignal) {
   const { default: bundle } = await import("mermaid/dist/mermaid.min.js?url");
   signal.throwIfAborted();
-  const style = getComputedStyle(palette);
-  const colors = diagramThemeVariables({
-    background: style.backgroundColor,
-    text: style.color,
-    border: style.borderTopColor,
-    fontFamily: style.fontFamily,
-  });
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts");
   frame.setAttribute("aria-hidden", "true");
@@ -116,8 +109,17 @@ export async function mermaidImage(source: string, palette: HTMLElement, signal:
       lifetime.addEventListener("abort", () => reject(lifetime.reason), { once: true });
       port1.onmessage = ({ data }) =>
         typeof data === "string" ? resolve(data) : reject(new Error("Diagram rendering failed"));
-      frame.onload = () => frame.contentWindow?.postMessage({ source, colors }, "*", [port2]);
-      document.body.append(frame);
+      frame.onload = () => {
+        const style = getComputedStyle(frame);
+        const colors = diagramThemeVariables({
+          background: style.backgroundColor,
+          text: style.color,
+          border: style.borderTopColor,
+          fontFamily: style.fontFamily,
+        });
+        frame.contentWindow?.postMessage({ source, colors }, "*", [port2]);
+      };
+      host.append(frame);
     });
     return URL.createObjectURL(new Blob([normalizeDiagramSvg(svg)], { type: "image/svg+xml" }));
   } finally {

@@ -107,8 +107,9 @@ const outline = computed(() =>
           <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
           <UiProse v-if="b.explanation" :markdown="b.explanation" size="sm" />
         </template>
-        <UiLessonDiff
+        <UiLessonComparison
           v-else-if="b.type === 'comparison'"
+          :title="b.title"
           :before="b.before"
           :after="b.after"
           :language="b.language"

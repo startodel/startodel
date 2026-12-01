@@ -15,8 +15,12 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       type: "comparison",
       labels: "before-after",
       title: "Publish an invoice",
-      before: longLine,
-      after: 'await queue.publish("invoice.created", invoice.toMessage());',
+      before: `async function publishInvoice(invoice) {
+  ${longLine}
+}`,
+      after: `async function publishInvoice(invoice) {
+  await queue.publish("invoice.created", invoice.toMessage());
+}`,
       language: "js",
       explanation: "Build the message in one place so each publisher sends the same fields.",
     },
@@ -39,6 +43,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       caption:
         "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
     },
+    { id: "worker", type: "code", language: "js", code: "await worker.start();" },
   ];
   const lesson = await owner.createLesson({
     topicId: topic.id,
@@ -59,6 +64,13 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
         await visit(path);
+        await page.evaluate(() => document.fonts.ready);
+        const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
+        for (const id of ["publish", "ack", "delivery"]) {
+          const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
+          assert.equal(body.x, rail.x, id + " starts on the Code Block rail");
+          assert.equal(body.width, rail.width, id + " fits the Code Block rail");
+        }
         const diagram = page.locator(".s-diagram");
         await diagram.scrollIntoViewIfNeeded();
         const drawing = diagram.locator("img");
@@ -71,11 +83,50 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         const toggle = diagram.getByRole("button", {
           name: locale === "ru" ? "Показать исходник" : "Show source",
         });
+        const surfaces = await toggle.evaluate((button) => {
+          const collapsible = button.parentElement;
+          const figure = collapsible.previousElementSibling;
+          const fills = [];
+          for (let el = figure.parentElement; el && !el.matches(".s-block"); el = el.parentElement)
+            fills.push(getComputedStyle(el).backgroundColor);
+          return {
+            fills,
+            gap: collapsible.getBoundingClientRect().top - figure.getBoundingClientRect().bottom,
+            card: getComputedStyle(figure).backgroundColor,
+            caption: getComputedStyle(figure.lastElementChild).backgroundColor,
+            header: getComputedStyle(figure.firstElementChild).backgroundColor,
+          };
+        });
+        assert.ok(
+          surfaces.fills.every((fill) => fill === "rgba(0, 0, 0, 0)"),
+          "only the Diagram card and the source control paint surfaces: " + surfaces.fills,
+        );
+        assert.ok(surfaces.gap > 0, "the source control sits below the card");
+        assert.equal(surfaces.card, surfaces.header, "card shares the header surface");
+        assert.ok(
+          [surfaces.card, "rgba(0, 0, 0, 0)"].includes(surfaces.caption),
+          "caption uses the card surface",
+        );
         await toggle.click();
         assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
         await toggle.click();
+        if (
+          reader === "public" &&
+          ((locale === "en" && width === 1440) || (locale === "ru" && width === 390))
+        ) {
+          await page.mouse.move(0, 0);
+          await diagram.evaluate((el) =>
+            el.scrollIntoView({ block: "center", behavior: "instant" }),
+          );
+          await shot(`lesson-diagram-${locale === "en" ? "light" : "dark"}-${width}`, {
+            fullPage: false,
+          });
+        }
         const sourceUrl = await drawing.getAttribute("src");
-        await diagram.locator(".s-diagram__expand").click();
+        const expandLabel = locale === "ru" ? "Развернуть" : "Expand";
+        const diagramExpand = diagram.getByRole("button", { name: expandLabel });
+        await diagramExpand.focus();
+        await page.keyboard.press("Enter");
         const enlarged = page.getByRole("dialog").locator("img");
         await enlarged.evaluate((img) => img.decode());
         assert.equal(await enlarged.getAttribute("src"), sourceUrl);
@@ -91,7 +142,8 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         });
         assert.ok(fitsStage, "diagram fits the dialog at its natural size");
         await page.keyboard.press("Escape");
-        const diff = page.locator(".s-diff").first();
+        await diagramExpand.and(page.locator(":focus")).waitFor();
+        const diff = page.locator("#lesson-block-publish .s-diff");
         assert.deepEqual(
           await page.locator(".s-diff__word").allTextContents(),
           locale === "ru" ? ["До", "После", "Плохо", "Хорошо"] : ["Before", "After", "Bad", "Good"],
@@ -100,7 +152,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         // The entire long line must be reachable inside the pane, including its final character.
         const checkLine = async () => {
           const reachable = await pre.evaluate((el) => {
-            const text = el.querySelector(".s-diff__text");
+            const text = el.querySelector(".is-removed .s-diff__text");
             const range = document.createRange();
             range.selectNodeContents(text);
             el.scrollLeft = el.scrollWidth;
@@ -114,20 +166,59 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
             reader + " " + locale + " at " + width + ": end of diff line is reachable",
           );
         };
-        const panes = diff.locator(".s-diff__pane");
-        const left = await panes.first().boundingBox();
-        const right = await panes.last().boundingBox();
-        if (width === 1440) assert.ok(right.x >= left.x + left.width - 1, "wide split view");
-        else {
-          assert.ok(right.y >= left.y + left.height - 1, "narrow stacked view");
-          assert.ok(
-            await pre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-            "long code wraps on mobile",
-          );
+        async function checkSplit(comparison) {
+          const panes = await comparison
+            .locator(".s-diff__pane")
+            .evaluateAll((elements) => elements.map((el) => el.getBoundingClientRect().toJSON()));
+          assert.equal(panes.length, 2);
+          const [before, after] = panes;
+          if (width === 1440) assert.ok(after.left >= before.right - 1, "wide split view");
+          else assert.ok(after.top >= before.bottom - 1, "narrow stacked view");
         }
+        await checkSplit(diff);
+        assert.ok(
+          await pre.evaluate((el) => el.scrollWidth > el.clientWidth),
+          "wide code scrolls inside its pane",
+        );
         await checkLine();
         await diff.locator(".s-segmented__option").last().click();
         await checkLine();
+        await diff.locator(".s-segmented__option").first().click();
+        if (reader === "public" && locale === "en" && width === 1440) {
+          await diff.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+          await page.mouse.move(0, 0);
+          await shot("lesson-comparison-light-1440", { fullPage: false });
+        }
+        const expand = diff.getByRole("button", { name: expandLabel });
+        assert.equal(await expand.count(), 1, "Comparison offers Expand");
+        await expand.focus();
+        await page.keyboard.press("Space");
+        const dialog = page.getByRole("dialog", { name: blocks[0].title });
+        await dialog.waitFor();
+        assert.equal(
+          (await dialog.boundingBox()).width,
+          width,
+          "Comparison fills the viewport width",
+        );
+        await checkSplit(dialog);
+        if (reader === "public" && locale === "en" && width === 1440) {
+          await shot("lesson-comparison-expanded-light-1440", { fullPage: false });
+        }
+        const options = dialog.locator(".s-segmented__option");
+        await options.last().click();
+        assert.equal(await dialog.locator(".s-diff__pane").count(), 1);
+        await page.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+          origin: new URL(page.url()).origin,
+        });
+        await dialog.locator(".s-diff__copy").click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), blocks[0].after);
+        await page.keyboard.press("Escape");
+        await expand.and(page.locator(":focus")).waitFor();
+        assert.equal(
+          await diff.locator(".s-diff__pane").count(),
+          1,
+          "the Lesson keeps the selected view",
+        );
         await diff.locator(".s-segmented__option").first().click();
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -142,15 +233,25 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       if (cascade) await checkCascade(page, path);
     }
   }
+  const identifier = "invoice_reference_".repeat(10);
   const invalid = await owner.createLesson({
     topicId: topic.id,
     title: "Incomplete drawing",
-    blocks: [{ ...blocks[2], source: "flowchart LR\n  Queue --> [" }],
+    blocks: [
+      { ...blocks[2], source: "flowchart LR\n  Queue --> [", caption: identifier },
+      { ...blocks[0], explanation: identifier },
+    ],
   });
   await visit(profilePath + "/" + track.slug + "/lessons/" + invalid.id);
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
   await failed.getByText("Queue --> [", { exact: false }).waitFor();
-  assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [blocks[2].caption]);
-  assert.equal(await failed.locator(".s-diagram__expand").count(), 0);
+  assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [identifier]);
+  for (const selector of [cardCaption, ".s-diff .s-prose"]) {
+    assert.ok(
+      await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      "long words stay inside the rail in " + selector,
+    );
+  }
+  assert.equal(await failed.getByRole("button", { name: "Expand" }).count(), 0);
 }

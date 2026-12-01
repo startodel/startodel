@@ -7,7 +7,7 @@ body {
   padding: 0;
   font: inherit;
   letter-spacing: inherit;
-  overflow-wrap: normal;
+  overflow-wrap: inherit;
 }
 :where(.s-root) a {
   color: inherit;
