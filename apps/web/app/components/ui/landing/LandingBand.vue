@@ -39,6 +39,13 @@ defineProps<{ title: string; wide?: boolean }>();
   line-height: 1.55;
   color: var(--s-ink-2);
 }
+.home-band__inner :slotted(.home-list) {
+  display: grid;
+  gap: var(--s-2);
+  padding-inline-start: var(--s-5);
+  color: var(--s-ink-2);
+  list-style: disc;
+}
 .home-band__footer {
   grid-column: 1 / -1;
   margin-top: var(--s-4);

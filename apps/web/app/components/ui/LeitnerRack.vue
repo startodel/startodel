@@ -31,16 +31,18 @@ const countArgs = useCountArgs();
       <span class="s-rack__slot" aria-hidden="true">
         <i :style="{ height: Math.max((count / peak) * 100, count ? 8 : 0) + '%' }" />
       </span>
-      <span class="s-rack__count" aria-hidden="true">{{ count }}</span>
-      <span class="s-rack__interval" aria-hidden="true">{{
-        $t("review.days", { n: $n(intervals[box]!) })
-      }}</span>
-      <span class="s-sr">{{
-        $t("review.boxSummary", {
-          topics: $t("count.topics", countArgs(count)),
-          days: $n(intervals[box]!),
-        })
-      }}</span>
+      <slot name="caption" :box="box" :count="count" :interval="intervals[box]!">
+        <span class="s-rack__count" aria-hidden="true">{{ count }}</span>
+        <span class="s-rack__interval" aria-hidden="true">{{
+          $t("review.days", { n: $n(intervals[box]!) })
+        }}</span>
+        <span class="s-sr">{{
+          $t("review.boxSummary", {
+            topics: $t("count.topics", countArgs(count)),
+            days: $n(intervals[box]!),
+          })
+        }}</span>
+      </slot>
     </li>
   </ol>
 </template>

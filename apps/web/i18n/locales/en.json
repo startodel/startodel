@@ -213,7 +213,7 @@
       "zero": "The starting level for a new Topic.",
       "one": "You’ve read every Lesson in the Topic.",
       "two": "Your latest attempt on every Quiz in the Topic is fully correct.",
-      "three": "You explained to your agent how the mechanism works.",
+      "three": "You explained to your agent in your own words how it works and why.",
       "four": "You traced what happens inside, step by step, with your agent."
     },
     "reviews": {
@@ -221,24 +221,45 @@
       "intro": "A Review brings you back to a Topic after a break. The Leitner system sorts Topics into five boxes. Each box has its own interval before the next Review.",
       "rule": "A strong answer moves the Topic one box ahead, up to the last box. A partial answer leaves it in place. A weak answer returns it to the first box, due tomorrow.",
       "practice": "A Practice Quiz brings together every Quiz question from the Topic.",
-      "example": "Sample schedule. Each box shows its Topic count and time until Review."
+      "example": "Sample schedule. Each box shows its Topic count and time until Review.",
+      "box": "Box {n}",
+      "interval": "in {n} day | in {n} days"
     },
     "agents": {
       "title": "Which agents can connect?",
-      "intro": "Any MCP client will work. This means an app that uses the MCP standard to connect to outside tools. Examples include Claude, ChatGPT, Grok Bot, Codex and Claude Code. Only some ChatGPT plans support custom MCP servers and writing through them.",
-      "skills": "Five ready-made skills give your agent instructions for getting started, building a Track, building one from a repository, running a Grill and scheduling Reviews. Startodel runs no model of its own, so the service is free."
+      "intro": "Any MCP client will work. This means an app that uses the MCP standard to connect to outside tools.",
+      "skills": "Five skills with instructions for your agent",
+      "clients": {
+        "claude": "Claude",
+        "chatgpt": "ChatGPT",
+        "grok": "Grok Bot",
+        "codex": "Codex",
+        "claudeCode": "Claude Code"
+      },
+      "plans": "Only some ChatGPT plans let you connect a custom MCP server.",
+      "onboarding": "Help you complete the questionnaire.",
+      "buildTrack": "Build a Track for your goal.",
+      "fromRepo": "Build a Track from a repository.",
+      "grill": "Run a Grill.",
+      "reviews": "Schedule Reviews.",
+      "free": "Startodel runs no model of its own, so the service is free."
     },
     "public": {
       "title": "Public Tracks",
-      "intro": "Publish a Track and anyone can read its Lessons without signing in. Enable your Public Profile to list your Tracks on your own page, for example /u/alex.",
-      "fork": "A reader can sign in and make a Fork. It’s a separate copy of the Track in their own catalog, private when created. A Track can be translated into Russian or English. Each language has its own URL.",
-      "privacy": "Your questionnaire and individual answers stay private."
+      "intro": "Publish a Track so anyone can read its Lessons without signing in. Enable your Public Profile to list your Tracks on a page like /u/alex.",
+      "fork": "Sign in to make a Fork of someone else’s Track. It’s a copy in your catalog that only you can see at first.",
+      "privacy": "Your questionnaire and individual answers stay private.",
+      "translations": "A Track can be translated into Russian or English. Each language has its own URL."
     },
     "audience": {
       "title": "Who is it for?",
-      "fit": "You’re preparing for an interview, learning a new stack at work or finding your way around someone else’s repository. You want to understand how something works internally.",
       "other": "When is it a poor fit?",
-      "mismatch": "You want a ready-made beginner’s course without an agent, or you need a certificate when you finish."
+      "interview": "You’re preparing for an interview.",
+      "stack": "You’re learning a new stack at work.",
+      "repo": "You’re finding your way around someone else’s repository.",
+      "depth": "You want to understand how something works internally.",
+      "course": "You want a ready-made beginner’s course without an agent.",
+      "certificate": "You need a certificate when you finish."
     },
     "open": {
       "title": "Open source",

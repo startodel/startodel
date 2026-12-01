@@ -17,6 +17,38 @@ export async function checkHomepage({ page, context, visit, origin, directory })
     await visit(path);
     await page.evaluate(() => document.fonts.ready);
     assert.equal(await page.locator(".landing > section").count(), 13);
+    const boxes = page.locator("#reviews").getByRole("listitem");
+    const intervals =
+      lang === "ru"
+        ? ["через 1 день", "через 3 дня", "через 7 дней", "через 16 дней", "через 35 дней"]
+        : ["in 1 day", "in 3 days", "in 7 days", "in 16 days", "in 35 days"];
+    const topics =
+      lang === "ru"
+        ? ["1 тема", "2 темы", "3 темы", "1 тема", "2 темы"]
+        : ["1 Topic", "2 Topics", "3 Topics", "1 Topic", "2 Topics"];
+    assert.equal(await boxes.count(), 5);
+    for (const [index, interval] of intervals.entries()) {
+      const box = boxes.nth(index);
+      const label = (lang === "ru" ? "Коробка " : "Box ") + (index + 1);
+      for (const text of [label, interval, topics[index]]) {
+        assert.ok(
+          await box.getByText(text, { exact: true }).isVisible(),
+          label + " should show " + text,
+        );
+      }
+    }
+    for (const [section, expected] of [
+      ["#agents", [5, 5]],
+      ["#public", [3]],
+      ["#audience", [4, 2]],
+    ]) {
+      const lists = await page.locator(section).getByRole("list").all();
+      assert.deepEqual(
+        await Promise.all(lists.map((list) => list.getByRole("listitem").count())),
+        expected,
+        section + " lists",
+      );
+    }
     const nav = page.locator(".s-site nav");
     for (const id of ["how", "lesson", "faq"]) {
       const link = nav.locator(`[href="${path}#${id}"]`);
