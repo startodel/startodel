@@ -307,8 +307,11 @@ function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
 
 // The preview is built inside the write transaction, then the transaction rolls back.
 class LessonPreview extends Error {
-  constructor(readonly preview: unknown) {
+  readonly preview: unknown;
+
+  constructor(preview: unknown) {
     super("Lesson preview");
+    this.preview = preview;
   }
 }
 

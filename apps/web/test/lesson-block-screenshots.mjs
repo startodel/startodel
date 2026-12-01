@@ -72,11 +72,22 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         await toggle.click();
         assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
         await toggle.click();
-        const inlineSize = await drawing.boundingBox();
+        const sourceUrl = await drawing.getAttribute("src");
         await diagram.locator(".s-diagram__expand").click();
         const enlarged = page.getByRole("dialog").locator("img");
         await enlarged.evaluate((img) => img.decode());
-        assert.ok((await enlarged.boundingBox()).width > inlineSize.width, "enlarged drawing");
+        assert.equal(await enlarged.getAttribute("src"), sourceUrl);
+        // This short, horizontal Mermaid chart keeps its natural size unless the stage is narrower.
+        const fitsStage = await enlarged.evaluate((img) => {
+          const stage = img.parentElement;
+          const style = getComputedStyle(stage);
+          const available =
+            stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          return (
+            Math.abs(img.getBoundingClientRect().width - Math.min(available, img.naturalWidth)) <= 1
+          );
+        });
+        assert.ok(fitsStage, "diagram fits the dialog at its natural size");
         await page.keyboard.press("Escape");
         const diff = page.locator(".s-diff").first();
         assert.deepEqual(
