@@ -10,6 +10,7 @@ import {
 } from "@startodel/core";
 import { z } from "zod";
 import { id, limit, resolveTrack, trackRef, type Register, type UserData } from "./register";
+import { fieldGroups, projectLessonContent } from "./content-projection";
 import { searchBlocks } from "./content-search";
 
 const blockType = z.enum([
@@ -100,8 +101,10 @@ export function registerTrackContent(register: Register, data: UserData) {
   }
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts cover all stored Blocks even when blockTypes filters the returned Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     trackPage.safeExtend({
+      exclude: z.array(z.enum(fieldGroups)).max(fieldGroups.length).optional(),
+      format: z.enum(["json", "markdown"]).optional(),
       topicSlugs: z
         .array(TopicSlug)
         .min(1)
@@ -133,7 +136,7 @@ export function registerTrackContent(register: Register, data: UserData) {
               codeChars: metrics.codeChars,
               blockCount: metrics.blocks,
               codeBlockCount: metrics.codeBlocks,
-              blocks,
+              ...projectLessonContent(row, blocks, args),
             },
           ];
         });

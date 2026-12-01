@@ -3258,6 +3258,25 @@ export function learningMcpTests(
       expect(JSON.stringify(full)).not.toMatch(/userId|readAt|charCount|"url"/);
       expect(full.topics[0].lessons[0].blocks[0].questions[0].correctIndex).toBe(1);
       expect(await call("get_track_content", { trackId: track.id })).toEqual(full);
+      const compact = await call("get_track_content", {
+        track: track.slug,
+        cursor: ids.alpha,
+        limit: 1,
+        blockTypes: ["code", "quiz", "exercise"],
+        exclude: ["solutions"],
+        format: "markdown",
+      });
+      const document = compact.topics[0].lessons[0];
+      expect(compact.nextCursor).toBe(ids.beta);
+      expect(document).toMatchObject({
+        ...orderCounts,
+        revision: first.revision,
+        updatedAt: first.updatedAt,
+      });
+      expect(document).not.toHaveProperty("blocks");
+      expect(document.markdown).toContain("{#check}");
+      expect(document.markdown).toContain("```js\nsetTimeout(fn)\n```");
+      expect(document.markdown).not.toMatch(/fn\(\)|\[x\]|\{#idea\}/);
       const quizzes = await call("get_track_content", {
         track: track.id,
         blockTypes: ["quiz"],
