@@ -15,12 +15,16 @@ const narrowUnified = ref<"split" | "unified">("unified");
     <ShowcaseSpecimen
       id="specimen-diff-split"
       label="Diff · before and after"
-      note="Long code lines scroll inside each pane on the Lesson rail"
+      note="Long code lines scroll inside each pane. Expand to compare at full viewport width"
       layout="stack"
       style="container: s-main / inline-size"
     >
       <UiLessonBlock :index="1" :kind="$t('block.comparison')" icon="diff">
-        <UiLessonDiff v-model:view="refactorView" language="typescript" v-bind="diff.refactor" />
+        <UiLessonComparison
+          v-model:view="refactorView"
+          language="typescript"
+          v-bind="diff.refactor"
+        />
       </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
@@ -29,7 +33,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       note="A cross and a check name the sides"
       layout="stack"
     >
-      <UiLessonDiff
+      <UiLessonComparison
         v-model:view="listenerView"
         mode="bad-good"
         language="typescript"
@@ -44,7 +48,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       style="container: s-main / inline-size"
     >
       <UiLessonBlock :index="4" :kind="$t('block.comparison')" icon="diff">
-        <UiLessonDiff v-model:view="queryView" language="sql" v-bind="diff.query" />
+        <UiLessonComparison v-model:view="queryView" language="sql" v-bind="diff.query" />
       </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
@@ -53,7 +57,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       note="A language of text compares lines in the reading voice"
       layout="stack"
     >
-      <UiLessonDiff v-model:view="proseView" v-bind="diff.prose" />
+      <UiLessonComparison v-model:view="proseView" v-bind="diff.prose" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-diff-narrow"
@@ -62,7 +66,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       layout="row"
     >
       <div style="flex: 1 1 18rem; align-self: flex-start; min-width: 0; max-width: 23rem">
-        <UiLessonDiff
+        <UiLessonComparison
           v-model:view="narrowSplit"
           language="typescript"
           :before="diff.refactor.before"
@@ -70,7 +74,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
         />
       </div>
       <div style="flex: 1 1 18rem; align-self: flex-start; min-width: 0; max-width: 23rem">
-        <UiLessonDiff
+        <UiLessonComparison
           v-model:view="narrowUnified"
           mode="bad-good"
           language="typescript"

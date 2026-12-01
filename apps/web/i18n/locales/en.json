@@ -63,6 +63,7 @@
     "hide": "Hide {label}",
     "optional": "optional",
     "remove": "Remove",
+    "expand": "Expand",
     "close": "Close",
     "dismiss": "Dismiss",
     "loading": "Loading",
@@ -609,7 +610,6 @@
     "copy": "Copy the “{side}” version"
   },
   "lessonDiagram": {
-    "expand": "Expand",
     "loading": "Loading the diagram",
     "failed": "The diagram could not be drawn",
     "failedSource": "Its source is below.",

@@ -7,10 +7,11 @@ import {
   DialogPortal,
   DialogRoot,
   DialogTitle,
+  DialogTrigger,
 } from "reka-ui";
 /**
  * A dialog. It traps focus, closes on Escape and returns focus to the control that opened it.
- * Use it only for a decision the learner must make before going on.
+ * Supply a trigger slot to let the dialog manage its opener.
  */
 withDefaults(
   defineProps<{
@@ -18,7 +19,7 @@ withDefaults(
     /** One sentence under the title. Screen readers announce it when the dialog opens. */
     description?: string;
     /** lg gives room to a wide figure, such as an expanded diagram. */
-    size?: "sm" | "md" | "lg";
+    size?: "sm" | "md" | "lg" | "fullscreen";
     /** Render the panel in the page flow. For documentation only. */
     inline?: boolean;
   }>(),
@@ -46,6 +47,7 @@ const layer = useLayer();
     <footer v-if="$slots.footer" class="s-modal__footer"><slot name="footer" /></footer>
   </div>
   <DialogRoot v-else v-model:open="open">
+    <DialogTrigger v-if="$slots.trigger" as-child><slot name="trigger" /></DialogTrigger>
     <DialogPortal :to="layer">
       <DialogOverlay class="s-modal__scrim" />
       <DialogContent
@@ -105,6 +107,13 @@ const layer = useLayer();
 .s-root .s-modal--lg {
   --_w: 72rem;
 }
+.s-root .s-modal--fullscreen {
+  width: 100%;
+  height: 100dvh;
+  max-height: 100dvh;
+  border: 0;
+  border-radius: 0;
+}
 .s-root .s-modal--inline {
   position: static;
   width: min(var(--_w), 100%);
@@ -128,6 +137,10 @@ const layer = useLayer();
   gap: var(--s-4);
   padding: var(--s-4) var(--s-4) var(--s-4) var(--s-5);
   border-bottom: 1px solid var(--s-line);
+}
+.s-root .s-modal__title,
+.s-root .s-modal__description {
+  overflow-wrap: anywhere;
 }
 .s-root .s-modal__title {
   font-size: var(--s-text-lg);

@@ -240,6 +240,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackCanvas: "UiTrackBoard",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
+    UiLessonDiff: "UiLessonComparison",
+    UiLessonExpand: "UiLessonComparison",
     UiTranslationBanner: "UiLessonReader",
     UiReadingLanguage: "UiTrackOverview",
     // The root every showcase page renders inside, and the toasts it mounts once.
@@ -609,7 +611,7 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
   const reader = sourceOf("components/ui/LessonReader.vue");
   const examples = sourceOf("components/showcase/sections/LessonBlocks.vue");
-  for (const component of ["UiLessonBlock", "UiLessonDiff", "UiMermaidDiagram"]) {
+  for (const component of ["UiLessonBlock", "UiLessonComparison", "UiMermaidDiagram"]) {
     expect(reader).toContain("<" + component);
     expect(examples).toContain("<" + component);
   }

@@ -17,7 +17,6 @@ withDefaults(
   }>(),
   { state: "ready", sourceLanguage: "mermaid" },
 );
-const expanded = ref(false);
 const id = useId();
 </script>
 <template>
@@ -25,14 +24,17 @@ const id = useId();
     <figure class="s-diagram__plate" :aria-labelledby="id + '-title'">
       <div class="s-diagram__bar">
         <strong :id="id + '-title'" class="s-diagram__title">{{ title }}</strong>
-        <button
-          v-if="state === 'ready'"
-          type="button"
-          class="s-diagram__expand"
-          @click="expanded = true"
-        >
-          <UiIcon name="fit" :size="14" />{{ $t("lessonDiagram.expand") }}
-        </button>
+        <UiLessonExpand v-if="state === 'ready'" :title="title" :description="description">
+          <div
+            class="s-diagram__stage s-diagram__stage--expanded s-grid"
+            :style="{ '--_min': minWidth }"
+            role="img"
+            tabindex="0"
+            :aria-label="title"
+          >
+            <slot />
+          </div>
+        </UiLessonExpand>
       </div>
       <div
         v-if="state === 'ready'"
@@ -75,17 +77,6 @@ const id = useId();
     >
       <UiCodeBlock :code="source" :language="sourceLanguage" />
     </UiCollapsible>
-    <UiModal v-model:open="expanded" size="lg" :title="title" :description="description">
-      <div
-        class="s-diagram__stage s-diagram__stage--expanded s-grid"
-        :style="{ '--_min': minWidth }"
-        role="img"
-        tabindex="0"
-        :aria-label="title"
-      >
-        <slot />
-      </div>
-    </UiModal>
   </div>
 </template>
 <style>
@@ -122,24 +113,6 @@ const id = useId();
   font-size: var(--s-text-sm);
   font-weight: 600;
   line-height: 1.3;
-  color: var(--s-ink);
-}
-.s-root .s-diagram__expand {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 1.5rem;
-  padding: 0 var(--s-2);
-  border-radius: var(--s-radius-xs);
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
-}
-.s-root .s-diagram__expand:hover {
-  background: var(--s-sunken);
   color: var(--s-ink);
 }
 .s-root .s-diagram__stage {

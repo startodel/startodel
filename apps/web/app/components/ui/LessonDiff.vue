@@ -6,22 +6,25 @@ import { lineDiff, textLines, type DiffLine } from "../../utils/line-diff";
  * whole, side by side in a wide container. The unified view lists removed lines, then added ones.
  * A language of "text" compares prose line by line in the reading voice.
  */
-const props = withDefaults(
-  defineProps<{
-    before: string;
-    after: string;
-    language?: string;
-    /** bad-good judges the two sides and marks them with a cross and a check. */
-    mode?: "before-after" | "bad-good";
-    beforeTitle?: string;
-    afterTitle?: string;
-    /** Markdown shown under the comparison. */
-    explanation?: string;
-    /** Offer the switch between the split and the unified view. */
-    switcher?: boolean;
-  }>(),
-  { language: "text", mode: "before-after", switcher: true },
-);
+export interface LessonDiffProps {
+  before: string;
+  after: string;
+  language?: string;
+  /** bad-good judges the two sides and marks them with a cross and a check. */
+  mode?: "before-after" | "bad-good";
+  beforeTitle?: string;
+  afterTitle?: string;
+  /** Markdown shown under the comparison. */
+  explanation?: string;
+  /** Offer the switch between the split and the unified view. */
+  switcher?: boolean;
+}
+
+const props = withDefaults(defineProps<LessonDiffProps>(), {
+  language: "text",
+  mode: "before-after",
+  switcher: true,
+});
 const view = defineModel<"split" | "unified">("view", { default: "split" });
 const { t } = useI18n();
 const { state, copy } = useCopy();
@@ -90,7 +93,7 @@ const panes = computed(() => {
 <template>
   <div class="s-diff" :class="['s-diff--' + view, 's-diff--' + mode, { 's-diff--prose': prose }]">
     <div class="s-diff__plate" role="group" :aria-label="t('lessonDiff.label', words)">
-      <div v-if="!prose || switcher" class="s-diff__bar">
+      <div v-if="!prose || switcher || $slots.actions" class="s-diff__bar">
         <span v-if="!prose" class="s-diff__lang">{{ language }}</span>
         <UiSegmented
           v-if="switcher"
@@ -100,6 +103,7 @@ const panes = computed(() => {
           :label="t('lessonDiff.view')"
           :options="views"
         />
+        <slot name="actions" />
       </div>
       <div class="s-diff__panes">
         <section v-for="pane in panes" :key="pane.id" class="s-diff__pane" :aria-label="pane.label">
@@ -176,6 +180,7 @@ const panes = computed(() => {
 }
 .s-diff__bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
   min-height: 2.25rem;
@@ -192,6 +197,7 @@ const panes = computed(() => {
   color: var(--s-ink-3);
 }
 .s-diff__lang {
+  overflow-wrap: anywhere;
   color: var(--s-copper);
 }
 .s-diff .s-diff__switch {

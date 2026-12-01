@@ -310,6 +310,7 @@ console.log("sync done", since());`,
     {
       id: "elapsed",
       type: "comparison",
+      title: "Report the elapsed time",
       language: "js",
       labels: "bad-good",
       before: "report(intervalMs);",
