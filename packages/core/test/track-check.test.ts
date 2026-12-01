@@ -827,3 +827,27 @@ test("duplicate and near-duplicate questions across Lessons are warnings and sta
     },
   ]);
 });
+
+test("duplicate warnings keep the earliest eligible question and the inclusive bigram threshold", () => {
+  // 36 common bigrams out of 40 is exactly 0.9. The next pair shares only 35.
+  const source = "a".repeat(37) + "bbbb";
+  const boundary = "a".repeat(37) + "cccc";
+  const below = "a".repeat(36) + "ddddd";
+  const prompts = [
+    source,
+    below,
+    boundary,
+    boundary,
+    "Why?",
+    "WHY!",
+    "a".repeat(23),
+    "a".repeat(24),
+  ];
+  const result = report(
+    prompts.map((prompt, i) => lesson([quiz([asked(prompt, 0, ["a", "b"])])], "item-" + i)),
+  );
+  const duplicates = result.issues.filter((issue) => issue.code === "quiz_duplicate_question");
+  expect(duplicates.map((issue) => issue.lessonId)).toEqual(["item-2", "item-3", "item-5"]);
+  expect(duplicates[1]?.message).toContain("nearly repeats");
+  expect(duplicates[1]?.message).toContain("(item-0)");
+});
