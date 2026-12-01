@@ -31,6 +31,7 @@ import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import {
   lessons,
+  exerciseAttempts,
   lessonProgress,
   lessonTranslations,
   quizAttempts,
@@ -80,7 +81,7 @@ function lessonFields(
   };
 }
 // Serialize evidence for every Lesson of the Topic, including its first Mastery update.
-async function lockLessonTopic(tx: Transaction, userId: string, lessonId: string) {
+export async function lockLessonTopic(tx: Transaction, userId: string, lessonId: string) {
   const [row] = await tx
     .select({ topicId: topics.id })
     .from(lessons)
@@ -96,6 +97,9 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     .select({
       id: lessons.id,
       readAt: lessonProgress.readAt,
+      exerciseIds: sql<
+        string[]
+      >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise')`,
       quizIds: sql<
         string[]
       >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'quiz')`,
@@ -123,11 +127,43 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     );
   const passed = new Set(latest.filter((a) => a.passed).map((a) => a.lessonId + "/" + a.blockId));
   const quizzes = rows.flatMap((row) => row.quizIds.map((id) => row.id + "/" + id));
+  // Keep the Quiz rule for Topics with Quizzes. In Exercise-only Topics the
+  // latest saved answer to every current Exercise must be assessed as Got it.
+  let required = quizzes;
+  if (!quizzes.length) {
+    required = rows.flatMap((row) => row.exerciseIds.map((id) => row.id + "/" + id));
+    if (required.length) {
+      const attempts = await tx
+        .selectDistinctOn([exerciseAttempts.lessonId, exerciseAttempts.blockId], {
+          lessonId: exerciseAttempts.lessonId,
+          blockId: exerciseAttempts.blockId,
+          assessment: exerciseAttempts.assessment,
+        })
+        .from(exerciseAttempts)
+        .where(
+          and(
+            eq(exerciseAttempts.userId, userId),
+            inArray(
+              exerciseAttempts.lessonId,
+              rows.map((row) => row.id),
+            ),
+          ),
+        )
+        .orderBy(
+          exerciseAttempts.lessonId,
+          exerciseAttempts.blockId,
+          desc(exerciseAttempts.createdAt),
+          desc(exerciseAttempts.id),
+        );
+      for (const attempt of attempts)
+        if (attempt.assessment === "got-it") passed.add(attempt.lessonId + "/" + attempt.blockId);
+    }
+  }
   const level = lessonMastery(
     rows.length,
     rows.filter((r) => r.readAt).length,
-    quizzes.length,
-    quizzes.filter((id) => passed.has(id)).length,
+    required.length,
+    required.filter((id) => passed.has(id)).length,
   );
   if (level > 0) {
     await tx

@@ -5,12 +5,15 @@ import { found, rowId } from "../../../../../utils/input";
 
 export default defineHandler(async (event) => {
   const data = await userData(event);
+  const lessonId = rowId(event);
+  const blockId = getRouterParam(event, "blockId")!;
+  found((await data.latestExerciseAttempts(lessonId, blockId))[0]);
   return {
     solution: found(
       await translatedSolution(
         data,
-        rowId(event),
-        getRouterParam(event, "blockId")!,
+        lessonId,
+        blockId,
         requestTrackRef(event),
         requestUiLocale(event),
       ),

@@ -65,7 +65,7 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 
 ## Known limits
 
-- `UiExerciseEditor` exposes no content, change or reset. The workbench specimen listens for input and clears the stored draft. The feature needs that API on the editor.
+- Lesson Exercises use `UiExerciseWorkbench` for saved attempts. The test runner remains in the planned showcase for phase 2 of #52.
 - `UiTestRunner` takes one `done` state and derives passed or failed from the tests.
 - `UiUpload` does not filter a dropped file by `accept`. The caller checks type and size.
 - `UiAccessGrants` and `UiLearnerTable` drop columns in a narrow container after mount, so a narrow first paint shows the wide table for a moment.

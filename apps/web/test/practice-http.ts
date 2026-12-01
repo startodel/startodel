@@ -44,6 +44,41 @@ export function practiceHttpTests(
     const { user } = await (await request("/api/me", cookie)).json();
     return { cookie, data: forUser(env().db, user.id), id: user.id as string };
   }
+  test("Dashboard continues the most recently studied Fork at its next unread Lesson", async () => {
+    const { cookie, data } = await owner("continue-fork");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const dashboard = async () =>
+      (await (await request("/api/dashboard", cookie)).json()).continueTrack;
+    expect(await dashboard()).toBeNull();
+    const source = await data.createTrack("Source");
+    const attribution = { id: source.id, login: "author", slug: source.slug };
+    const first = await data.createTrack("First Fork", attribution);
+    const second = await data.createTrack("Second Fork", attribution);
+    const topic = await data.upsertTopic({ slug: "events", title: "Events" });
+    await data.attachTopics(first.id, [topic.slug]);
+    const one = (await data.createLesson({ topicId: topic.id, title: "First", position: 0 }))!;
+    const two = (await data.createLesson({ topicId: topic.id, title: "Second", position: 1 }))!;
+    expect(await dashboard()).toMatchObject({ slug: second.slug, total: 0, lessonId: null });
+    const timers = await data.upsertTopic({ slug: "timers", title: "Timers" });
+    await data.attachTopics(second.id, [timers.slug]);
+    const tick = (await data.createLesson({ topicId: timers.id, title: "Delay" }))!;
+    await data.markLessonRead(tick.id);
+    expect(await dashboard()).toMatchObject({ slug: second.slug, done: 1 });
+    await data.markLessonRead(one.id);
+    expect(await dashboard()).toEqual({
+      title: first.title,
+      slug: first.slug,
+      done: 1,
+      total: 2,
+      lessonId: two.id,
+    });
+    const page = await (await request("/dashboard", cookie)).text();
+    expect(page).toContain('href="/lessons/' + two.id + "?track=" + first.slug + '"');
+    await data.markLessonRead(two.id);
+    expect(await dashboard()).toMatchObject({ done: 2, total: 2, lessonId: null });
+    expect(await (await request("/dashboard", cookie)).text()).toContain("All Lessons read");
+  });
+
   test("private Track bookmarks resolve within the Session Owner in both locales", async () => {
     const own = await owner("slug-owner");
     const other = await owner("slug-reader");
@@ -649,6 +684,41 @@ export function practiceHttpTests(
         /"correctIndex"|"explanation"|"solution"|private key|private solution/,
       );
     }
+    const exercise = "/api/lessons/" + lesson.id + "/exercise/exercise";
+    expect((await request(solutionUrl(lesson.id), b.cookie)).status).toBe(404);
+    for (const [cookie, status] of [
+      ["", 401],
+      [a.cookie, 404],
+    ] as const) {
+      expect((await request(exercise + "/attempts", cookie, "POST", answer)).status).toBe(status);
+    }
+    expect(
+      (await request(exercise + "/attempts", b.cookie, "POST", { answer: "x".repeat(10001) }))
+        .status,
+    ).toBe(400);
+    const save = async (text: string) => {
+      const response = await request(exercise + "/attempts", b.cookie, "POST", { answer: text });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    await save("First answer");
+    const latest = await save("My revised answer");
+    const assess = (cookie: string) =>
+      request(exercise + "/attempts/" + latest.id, cookie, "PATCH", { assessment: "got-it" });
+    expect((await assess(a.cookie)).status).toBe(404);
+    expect((await assess(b.cookie)).status).toBe(200);
+    expect(
+      (await (await request("/api/lessons/" + lesson.id, b.cookie)).json()).exerciseAttempts,
+    ).toMatchObject([{ id: latest.id, answer: "My revised answer", assessment: "got-it" }]);
+    await b.data.updateProfile({ onboardedAt: new Date() });
+    const revisit = (await (await request("/lessons/" + lesson.id, b.cookie)).text()).split(
+      '<script type="application/json"',
+    )[0]!;
+    expect(revisit).toContain("My revised answer");
+    expect(revisit).not.toContain("First answer");
+    expect(revisit).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Got it/);
+    expect((await b.data.getMastery(topic.id))?.level ?? 0).toBeLessThan(2);
+    expect((await request("/api/lessons/" + lesson.id, a.cookie)).status).toBe(404);
     expect(await (await request(solutionUrl(lesson.id), b.cookie)).json()).toEqual({
       solution: "private solution",
     });

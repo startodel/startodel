@@ -15,3 +15,5 @@ In the same transaction as marking a Lesson read or recording a Quiz Attempt, se
 ## Consequences
 
 Successful Quiz Attempts can raise Mastery before all Lessons are read. A later wrong answer blocks a new raise based on that Quiz until a fully correct attempt replaces it. Automatic updates never lower Mastery. Only the external agent assesses levels 3 and 4 through `set_mastery`. Track completion reflects these updates wherever the Topic appears.
+
+[ADR 0031](0031-exercise-attempts-and-review-enrollment.md) extends this decision with saved Exercise Attempts, self-assessment and automatic review enrollment.

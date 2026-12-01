@@ -32,6 +32,7 @@ export async function localGitHub(stableIds = false) {
       "reading-lang",
       "reading-lang-other",
       "sdk-owner",
+      "continue-fork",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

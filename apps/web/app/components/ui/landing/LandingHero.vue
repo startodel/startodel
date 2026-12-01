@@ -81,11 +81,11 @@ const languageName = computed(() =>
           :topics="topics"
           :edges="track.edges"
           :label="$t('home.graph.map', { title: track.title })"
+          :scroll-hint="$t('home.graph.pan')"
           outline
         />
         <p v-if="topics.length" class="hero__legend">
           {{ $t("home.graph.prerequisites") }}
-          <span class="hero__pan">{{ $t("home.graph.pan") }}</span>
         </p>
       </figure>
     </div>
@@ -177,9 +177,6 @@ const languageName = computed(() =>
 @container s-main (min-width: 48rem) {
   .hero__plate {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
-  .hero__pan {
-    display: none;
   }
 }
 @container s-main (min-width: 55rem) {

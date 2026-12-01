@@ -103,6 +103,9 @@
     "showAll": "Show all {n}"
   },
   "dashboard": {
+    "continueTrack": "Continue track",
+    "lessonsRead": "Lessons read: {done} of {total}",
+    "allRead": "All Lessons read",
     "load": "Could not load your Tracks.",
     "tracks": "Your Tracks",
     "completed": "Track complete",
@@ -146,8 +149,8 @@
     },
     "readyMade": {
       "title": "Ready-made Track",
-      "study": "Open the Track and read the Lessons without signing in. To take the Quizzes without an agent, sign in and fork the Track.",
-      "agent": "In a Grill, you answer the agent’s questions in your own words. You also need an agent to review your Exercise answers and assess Mastery at levels 3 and 4."
+      "study": "Read the Lessons without signing in. Start the Track to take Quizzes, save Exercise answers and review Topics.",
+      "agent": "An agent can discuss your answers in a Grill and assess Mastery at levels 3 and 4."
     },
     "graph": {
       "map": "Topic prerequisites for {title}",
@@ -186,7 +189,7 @@
     },
     "exercises": {
       "title": "Three kinds of Exercise",
-      "intro": "Write code, predict the output or explain why something works. If you get stuck, open a hint. Compare your answer with the reference solution. In your Track, your agent assesses your work.",
+      "intro": "Write code, predict the output or explain why something works. In your Track, save your answer, compare it with the solution and assess how you did.",
       "prompt": "Rewrite the function so both requests start straight away. Keep the results in the same order.",
       "hint": "Call both functions before the first `await`.",
       "solution": "Pass both promises to `Promise.all`. Results come back in the same order as the promises."
@@ -272,7 +275,7 @@
       "privacy": "Can anyone see my progress?",
       "privacyText": "Your answers and individual Topic levels are private within a Track. Your Public Profile can show an activity calendar and summary progress for Public Tracks.",
       "solo": "Can I study without an agent?",
-      "soloText": "Yes. You can read Lessons on a Public Track. Sign in and fork it to take the Quizzes. Grills, Exercise feedback and Mastery levels 3 and 4 require an agent. You also need one to build your own Track.",
+      "soloText": "Yes. Start a Public Track to read Lessons, take Quizzes, save Exercise answers and review Topics. An agent can give feedback on your answers, run Grills, assess Mastery levels 3 and 4, or build a new Track.",
       "language": "Which languages are available?",
       "languageText": "The interface is available in Russian and English. You can add a Track translation in either language.",
       "disconnect": "How do I disconnect my agent?",
@@ -751,6 +754,15 @@
     "received": "Received"
   },
   "exerciseWorkbench": {
+    "answer": "Your answer",
+    "saveAnswer": "Save answer",
+    "assess": "How did it go?",
+    "gotIt": "Got it",
+    "partly": "Partly",
+    "notYet": "Not yet",
+    "publicHint": "Start this Track to save your answers.",
+    "limit": "Keep your answer within {limit} characters.",
+    "saveError": "Could not save your changes. Try again.",
     "saved": "Saved",
     "savedAt": "Saved at {time}",
     "unsaved": "Unsaved changes",

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../../shared/locale";
-import { publicBlock } from "@startodel/core";
+import { publicBlock, type ExerciseAssessment } from "@startodel/core";
 import type { QuizResult } from "../../components/ui/Quiz.vue";
 import type { LinkTarget } from "../../ui-types/nav";
 import { lessonLock } from "../../utils/lesson-lock";
@@ -15,6 +15,7 @@ const trackRef = typeof route.query.track === "string" ? route.query.track : und
 const headers = readingHeaders(locale.value, trackRef);
 const url = `/api/lessons/${lessonId}` as const;
 const { data, error, refresh } = await useFetch(url, {
+  deep: true,
   headers,
   key: "lesson:" + lessonId + ":" + (trackRef ?? "") + ":" + locale.value,
   transform: ({ lesson, ...details }) => ({
@@ -193,7 +194,59 @@ async function reveal(id: string) {
     pending.delete(id);
   }
 }
-const done = (id: string) => results.get(id)?.perQuestion.every(Boolean) || solutions.has(id);
+const attempts = computed(() => new Map(data.value?.exerciseAttempts.map((a) => [a.blockId, a])));
+const saving = reactive(new Set<string>());
+const saveFailed = reactive(new Set<string>());
+async function saveExercise(id: string, answer: string) {
+  const details = data.value;
+  if (!details || saving.has(id)) return;
+  saving.add(id);
+  saveFailed.delete(id);
+  try {
+    const attempt = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/attempts`, {
+      method: "POST",
+      body: { answer },
+      headers,
+    });
+    details.exerciseAttempts = [
+      ...details.exerciseAttempts.filter((a) => a.blockId !== id),
+      attempt,
+    ];
+    if (details.solutionBlockIds.includes(id)) await reveal(id);
+  } catch {
+    saveFailed.add(id);
+  } finally {
+    saving.delete(id);
+  }
+}
+async function assessExercise(id: string, assessment: ExerciseAssessment) {
+  const details = data.value;
+  const previous = attempts.value.get(id);
+  if (!details || !previous || saving.has(id)) return;
+  saving.add(id);
+  saveFailed.delete(id);
+  try {
+    const result = await $fetch(
+      `${url}/exercise/${encodeURIComponent(id)}/attempts/${previous.id}`,
+      {
+        method: "PATCH",
+        body: { assessment },
+        headers,
+      },
+    );
+    details.exerciseAttempts = details.exerciseAttempts.map((a) =>
+      a.id === previous.id ? result.attempt : a,
+    );
+    details.mastery = Math.max(details.mastery, result.mastery);
+    await refreshDashboard();
+  } catch {
+    saveFailed.add(id);
+  } finally {
+    saving.delete(id);
+  }
+}
+const done = (id: string) =>
+  results.get(id)?.perQuestion.every(Boolean) || attempts.value.get(id)?.assessment === "got-it";
 const neighbour = (lesson: { id: string; title: string } | null | undefined, step: number) =>
   lesson && data.value
     ? {
@@ -240,13 +293,26 @@ const neighbour = (lesson: { id: string; title: string } | null | undefined, ste
       <UiExercise
         :lesson-id="data.lesson.id"
         :block-id="b.id"
+        can-save
+        :kind="b.kind"
+        :attempt="attempts.get(b.id)"
+        :saving="saving.has(b.id)"
+        :has-solution="data.solutionBlockIds.includes(b.id)"
         :prompt="b.prompt"
         :starter-code="b.starterCode"
         :language="b.language"
         :hints="b.hints"
         :solution="solutions.get(b.id)"
         :revealing="pending.has(b.id)"
-        :error="failed.has(b.id) ? $t('lesson.solutionError') : undefined"
+        :error="
+          saveFailed.has(b.id)
+            ? $t('exerciseWorkbench.saveError')
+            : failed.has(b.id)
+              ? $t('lesson.solutionError')
+              : undefined
+        "
+        @save="saveExercise(b.id, $event)"
+        @assess="assessExercise(b.id, $event)"
         @reveal="reveal(b.id)"
       />
     </template>

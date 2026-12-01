@@ -427,12 +427,15 @@ async function exercise() {
     },
   );
   async function checkLesson(prefix, isPublic) {
-    // The original fixture has no fenced starter. Both Lesson routes still offer an empty editor.
+    // The fixture has no starter code. Only the private reader accepts an answer.
     const editor = page.getByRole("textbox", {
       name: prefix ? "Редактор задачи" : "Exercise editor",
     });
-    await editor.waitFor();
-    assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [""]);
+    if (isPublic) assert.equal(await editor.count(), 0);
+    else {
+      await editor.waitFor();
+      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [""]);
+    }
     const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
@@ -736,7 +739,8 @@ async function exercise() {
   let enriched = false;
   let reveals = 0;
   page.on("request", (request) => {
-    if (request.url().includes(lessonApi + "/exercise/")) reveals++;
+    if (request.url().includes(lessonApi + "/exercise/") && request.url().endsWith("/solution"))
+      reveals++;
   });
   await page.route("**" + lessonApi, async (route) => {
     const response = await route.fetch();
@@ -778,7 +782,8 @@ async function exercise() {
   assert.doesNotMatch(rendered, /Preloaded solution|Preloaded explanation/);
   assert.equal(await page.locator(".s-quiz .is-correct, .s-quiz__feedback").count(), 0);
   assert.equal(reveals, 0);
-  await page.getByText("Show solution", { exact: true }).click();
+  await page.locator(".s-exercise .cm-content").fill("My answer");
+  await page.getByRole("button", { name: "Save answer" }).click();
   await page.locator(".s-exercise__solution.is-open").waitFor();
   assert.equal(reveals, 1);
   const quizSnippet = blocks.find((block) => block.id === "timers").questions[0].code;

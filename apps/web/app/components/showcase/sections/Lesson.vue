@@ -35,6 +35,10 @@ const quizResult: QuizResult = {
   perQuestion: quiz.questions.map((q, i) => quizDone.value[i] === q.correct),
   feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
 };
+const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
+function saveAnswer(answer: string) {
+  attempt.value = { answer, assessment: null, createdAt: new Date().toISOString() };
+}
 const solution = ref<string>();
 const lessons = sampleTopicLessons.map((l, i) => ({
   id: l.id,
@@ -165,6 +169,11 @@ const prompt =
         :block-id="exerciseId"
         :prompt="exercisePrompt"
         :hints="exerciseHints"
+        can-save
+        has-solution
+        :attempt="attempt"
+        @save="saveAnswer($event)"
+        @assess="attempt && (attempt.assessment = $event)"
         :solution="solution"
         @reveal="solution = exerciseSolution"
       />

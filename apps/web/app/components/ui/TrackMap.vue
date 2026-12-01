@@ -18,6 +18,8 @@ const props = withDefaults(
     compact?: boolean;
     /** Always scale the whole board to the container width. For decorative boards. */
     fit?: boolean;
+    /** Keep labels legible and describe horizontal scrolling when a preview overflows. */
+    scrollHint?: string;
     /** Draw the graph alone, with no Mastery and no locks. A Public Track has neither. */
     outline?: boolean;
   }>(),
@@ -31,16 +33,48 @@ const board = computed(() =>
     outline: props.outline,
   }),
 );
+const view = useTemplateRef("view");
+const hintId = useId();
+const overflow = ref(false);
+const before = ref(false);
+const after = ref(false);
+function measure() {
+  const el = view.value;
+  if (!el || !props.scrollHint) return;
+  const end = el.scrollWidth - el.clientWidth;
+  overflow.value = end > 1;
+  before.value = el.scrollLeft > 1;
+  after.value = end - el.scrollLeft > 1;
+}
+onMounted(() => {
+  if (!props.scrollHint || !view.value) return;
+  const observer = new ResizeObserver(measure);
+  observer.observe(view.value);
+  onBeforeUnmount(() => observer.disconnect());
+  measure();
+});
+watch(() => board.value.width, measure, { flush: "post" });
 </script>
 <template>
   <div
     class="s-map"
-    :class="{ 's-map--fit': fit }"
-    :role="interactive ? 'group' : 'img'"
-    :aria-label="label"
+    :class="{ 's-map--fit': fit, 's-map--scroll-hint': scrollHint }"
+    :role="scrollHint ? undefined : interactive ? 'group' : 'img'"
+    :aria-label="scrollHint ? undefined : label"
     :style="{ '--_w': board.width, '--_h': board.height }"
   >
-    <div class="s-map__view">
+    <div
+      ref="view"
+      class="s-map__view"
+      :class="{ 'can-scroll-left': before, 'can-scroll-right': after }"
+      :role="scrollHint ? 'region' : undefined"
+      :aria-label="scrollHint ? label : undefined"
+      :aria-describedby="scrollHint && overflow ? hintId : undefined"
+      :tabindex="scrollHint && overflow ? 0 : undefined"
+      @scroll.passive="measure"
+      @keydown.home.self.prevent="view && (view.scrollLeft = 0)"
+      @keydown.end.self.prevent="view && (view.scrollLeft = view.scrollWidth)"
+    >
       <div class="s-map__sizer">
         <div
           class="s-map__plane"
@@ -95,7 +129,7 @@ const board = computed(() =>
               width: board.size.nodeWidth + 'px',
               height: board.size.nodeHeight + 'px',
             }"
-            :aria-hidden="interactive ? undefined : true"
+            :aria-hidden="interactive || scrollHint ? undefined : true"
           >
             <UiTopicPart
               :topic="p.topic"
@@ -110,6 +144,7 @@ const board = computed(() =>
         </div>
       </div>
     </div>
+    <p v-if="scrollHint && overflow" :id="hintId" class="s-map__hint">{{ scrollHint }}</p>
   </div>
 </template>
 <style scoped>
@@ -123,6 +158,34 @@ const board = computed(() =>
   overflow: auto hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--s-line-strong) transparent;
+}
+.s-map--scroll-hint .s-map__view {
+  --_floor: 0.9;
+}
+.s-map__view.can-scroll-left {
+  --_left: transparent;
+}
+.s-map__view.can-scroll-right {
+  --_right: transparent;
+}
+.s-map__view.can-scroll-left,
+.s-map__view.can-scroll-right {
+  mask-image: linear-gradient(
+    to right,
+    var(--_left, black),
+    black var(--s-6),
+    black calc(100% - var(--s-6)),
+    var(--_right, black)
+  );
+}
+.s-map__view:focus-visible {
+  outline: 2px solid var(--s-focus);
+  outline-offset: -2px;
+}
+.s-map__hint {
+  padding: var(--s-2);
+  font-size: var(--s-text-sm);
+  color: var(--s-ink-2);
 }
 .s-map--fit .s-map__view {
   --_floor: 0;

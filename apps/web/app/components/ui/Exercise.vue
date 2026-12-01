@@ -1,11 +1,19 @@
 <script setup lang="ts">
-/**
- * Hints open one at a time. The solution is fetched only when the learner asks to see it.
- */
+import { MAX_EXERCISE_ANSWER_LENGTH, type ExerciseAssessment } from "@startodel/core";
+export interface SavedExerciseAnswer {
+  answer: string;
+  assessment: ExerciseAssessment | null;
+  createdAt: string;
+}
 const props = defineProps<{
   lessonId: string;
   blockId: string;
   readOnly?: boolean;
+  canSave?: boolean;
+  kind?: "write" | "predict" | "explain";
+  attempt?: SavedExerciseAnswer;
+  saving?: boolean;
+  hasSolution?: boolean;
   prompt: string;
   starterCode?: string;
   language?: string;
@@ -16,9 +24,21 @@ const props = defineProps<{
   revealing?: boolean;
   error?: string;
 }>();
-defineEmits<{ reveal: [] }>();
+defineEmits<{ reveal: []; save: [answer: string]; assess: [assessment: ExerciseAssessment] }>();
 const { t, locale } = useI18n();
 const task = computed(() => renderExercisePrompt(props.prompt, t("lesson.image"), props));
+const codeAnswer = computed(() => (props.kind ?? "write") === "write");
+const answer = ref(props.attempt?.answer ?? (codeAnswer.value ? task.value.code : ""));
+const saved = computed(() => props.attempt?.answer === answer.value);
+const tooLong = computed(() => answer.value.length > MAX_EXERCISE_ANSWER_LENGTH);
+const ratings = computed(
+  () =>
+    [
+      { value: "got-it", label: t("exerciseWorkbench.gotIt") },
+      { value: "partly", label: t("exerciseWorkbench.partly") },
+      { value: "not-yet", label: t("exerciseWorkbench.notYet") },
+    ] as const,
+);
 const opened = ref(0);
 const total = computed(() => props.hints?.length ?? 0);
 </script>
@@ -29,14 +49,68 @@ const total = computed(() => props.hints?.length ?? 0);
         <UiIcon name="exercise" :size="12" />{{ $t("lesson.yourTurn") }}
       </p>
       <div v-if="task.before" class="s-prose" v-html="task.before" />
-      <UiExerciseEditor
-        :key="JSON.stringify([lessonId, blockId, task.language, task.code, locale])"
-        :lesson-id="lessonId"
-        :block-id="blockId"
-        :starter="task.code"
+      <UiCodeBlock
+        v-if="(readOnly || !codeAnswer) && task.code"
         :language="task.language"
+        :code="task.code"
       />
-      <div v-if="task.after" class="s-prose" v-html="task.after" />
+      <div v-if="task.after && (readOnly || !codeAnswer)" class="s-prose" v-html="task.after" />
+      <p v-if="readOnly" class="s-exercise__note">{{ $t("exerciseWorkbench.publicHint") }}</p>
+      <UiExerciseWorkbench
+        v-else
+        :save="canSave ? (saving ? 'saving' : saved ? 'saved' : 'unsaved') : undefined"
+        :saved-at="attempt?.createdAt"
+      >
+        <template #editor>
+          <UiExerciseEditor
+            v-if="codeAnswer"
+            :key="JSON.stringify([lessonId, blockId, task.language, task.code, locale])"
+            :lesson-id="lessonId"
+            :block-id="blockId"
+            :starter="task.code"
+            :saved-answer="attempt?.answer"
+            :language="task.language"
+            @change="answer = $event"
+          />
+          <UiField v-else :label="$t('exerciseWorkbench.answer')">
+            <UiTextarea v-model="answer" :maxlength="MAX_EXERCISE_ANSWER_LENGTH" />
+          </UiField>
+          <div v-if="task.after && codeAnswer" class="s-prose" v-html="task.after" />
+        </template>
+        <template v-if="canSave" #actions>
+          <UiButton
+            variant="primary"
+            :disabled="saving || !answer.trim() || tooLong || saved"
+            @click="$emit('save', answer)"
+          >
+            {{ $t("exerciseWorkbench.saveAnswer") }}
+          </UiButton>
+          <p v-if="tooLong" class="s-exercise__error" role="alert">
+            {{ $t("exerciseWorkbench.limit", { limit: $n(MAX_EXERCISE_ANSWER_LENGTH) }) }}
+          </p>
+        </template>
+      </UiExerciseWorkbench>
+      <div
+        v-if="canSave && saved && attempt"
+        class="s-stack"
+        role="group"
+        :aria-label="$t('exerciseWorkbench.assess')"
+      >
+        <p>{{ $t("exerciseWorkbench.assess") }}</p>
+        <div class="s-cluster">
+          <UiButton
+            v-for="rating in ratings"
+            :key="rating.value"
+            size="sm"
+            :icon="attempt.assessment === rating.value ? 'check' : undefined"
+            :aria-pressed="attempt.assessment === rating.value"
+            :disabled="saving"
+            @click="$emit('assess', rating.value)"
+            >{{ rating.label }}</UiButton
+          >
+        </div>
+      </div>
+      <p v-if="error" class="s-exercise__error" role="alert">{{ error }}</p>
     </div>
     <div v-if="total" class="s-exercise__hints">
       <ol v-if="opened" class="s-exercise__list">
@@ -50,7 +124,11 @@ const total = computed(() => props.hints?.length ?? 0);
         <span class="s-exercise__count">{{ opened }} / {{ total }}</span>
       </UiButton>
     </div>
-    <div v-if="!readOnly" class="s-exercise__solution" :class="{ 'is-open': solution }">
+    <div
+      v-if="!readOnly && (!canSave || (attempt && hasSolution))"
+      class="s-exercise__solution"
+      :class="{ 'is-open': solution }"
+    >
       <template v-if="solution">
         <p class="s-exercise__label">
           <UiIcon name="eye" :size="12" />{{ $t("lesson.solutionTitle") }}
@@ -64,8 +142,7 @@ const total = computed(() => props.hints?.length ?? 0);
             $t("lesson.solution")
           }}</UiButton>
           <p class="s-exercise__note" role="status">
-            <span v-if="error" class="s-exercise__error">{{ error }}</span>
-            <template v-else>{{ $t("lesson.tryFirst") }}</template>
+            {{ $t("lesson.tryFirst") }}
           </p>
         </div>
       </template>

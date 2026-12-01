@@ -48,6 +48,100 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("Exercise attempts keep the Owner's answers and only count the latest per Block toward Mastery", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const track = await alice.createTrack("Events");
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Order",
+      blocks: ["first", "second"].map((id) => ({
+        type: "exercise",
+        kind: "predict",
+        id,
+        prompt: "What runs first?",
+        solution: "Callback",
+      })),
+    }))!;
+    const save = (block: string, answer: string) =>
+      alice.saveExerciseAttempt(lesson.id, block, answer, track.slug);
+    const assess = (block: string, id: string, value: "got-it" | "partly" | "not-yet") =>
+      alice.assessExerciseAttempt(lesson.id, block, id, value);
+    const first = (await save("first", "A"))!;
+    expect(first).toMatchObject({ answer: "A", assessment: null, trackId: track.id });
+    await expect(save("first", " ".repeat(20))).rejects.toThrow();
+    await expect(save("first", "x".repeat(10001))).rejects.toThrow();
+    expect(await save("missing", "A")).toBeUndefined();
+    expect(await bob.saveExerciseAttempt(lesson.id, "first", "B")).toBeUndefined();
+    expect(await bob.latestExerciseAttempts(lesson.id)).toEqual([]);
+    expect(await bob.assessExerciseAttempt(lesson.id, "first", first.id, "got-it")).toBeUndefined();
+    expect((await assess("first", first.id, "partly"))?.mastery).toBe(0);
+    const second = (await save("second", "B"))!;
+    expect((await assess("second", second.id, "got-it"))?.mastery).toBe(0);
+    const retry = (await save("first", "C"))!;
+    expect((await assess("first", retry.id, "got-it"))?.mastery).toBe(2);
+    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
+      { id: retry.id, answer: "C", assessment: "got-it" },
+      { id: second.id },
+    ]);
+    const again = (await save("first", "D"))!;
+    expect((await assess("first", again.id, "not-yet"))?.mastery).toBe(2);
+    expect((await alice.getProgress()).recentExerciseAttempts.map((a) => a.id)).toEqual([
+      again.id,
+      retry.id,
+      second.id,
+      first.id,
+    ]);
+    expect((await bob.getProgress()).recentExerciseAttempts).toEqual([]);
+    expect((await alice.listReviews()).upcoming).toMatchObject([{ topicId: topic.id, box: 0 }]);
+    const foreignTrack = await bob.createTrack("Foreign");
+    for (const [userId, trackId] of [
+      [owners[1], foreignTrack.id],
+      [owners[0], foreignTrack.id],
+    ]) {
+      await expect(
+        db.$client.query(
+          "insert into exercise_attempts(user_id,track_id,lesson_id,block_id,answer) values ($1,$2,$3,'first','A')",
+          [userId, trackId, lesson.id],
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+    }
+    await alice.deleteTrack(track.id);
+    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
+      { trackId: null },
+      { trackId: null },
+    ]);
+  });
+
+  test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
+    const topic = await alice.upsertTopic({ slug: "timers", title: "Timers" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Timers",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    await alice.markLessonRead(lesson.id);
+    expect(await alice.getPractice(topic.id)).toBeUndefined();
+    const before = Date.now();
+    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
+    const reviews = (await alice.listReviews()).upcoming;
+    expect(reviews).toMatchObject([{ topicId: topic.id, box: 0, lastResult: null }]);
+    expect(reviews[0]!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000 - 10);
+    expect(reviews[0]!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 86400000);
+    expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);
+    await alice.recordReviewResult(topic.id, "strong");
+    const scheduled = (await alice.listReviews()).upcoming;
+    expect(scheduled).toMatchObject([{ box: 1 }]);
+    for (const level of [2, 3, 2] as const) await alice.setMastery(topic.id, level);
+    expect((await alice.listReviews()).upcoming).toEqual(scheduled);
+  });
+
   test("Track authoring counts every member and limits empty Topics in membership order", async () => {
     const track = await alice.createTrack({ title: "Runtime" });
     const slugs = ["last", "ready", "first", "middle", "timers", "queues", "tasks"];
@@ -1505,7 +1599,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.setMastery(c.id, 3);
     for (const t of [a, b, outside]) await alice.recordReviewResult(t.id, "weak");
     await db.$client.query(
-      "update review_items set due_at = case when topic_id = $2 then '2020-01-01'::timestamptz else '2021-01-01'::timestamptz end where user_id = $1",
+      "update review_items set due_at = case when topic_id = $2 then '2020-01-01'::timestamptz else '2021-01-01'::timestamptz end where user_id = $1 and last_reviewed_at is not null",
       [owners[0], b.id],
     );
     expect((await alice.listDueReviews(new Date(), 1)).map((r) => r.topicId)).toEqual([b.id]);

@@ -2,10 +2,12 @@
 import type { EditorView } from "@codemirror/view";
 const props = defineProps<{
   starter: string;
+  savedAnswer?: string;
   language: string;
   lessonId: string;
   blockId: string;
 }>();
+const emit = defineEmits<{ change: [answer: string] }>();
 const { t } = useI18n();
 const host = useTemplateRef("host");
 const ready = ref(false);
@@ -17,12 +19,13 @@ onMounted(async () => {
   const { editorLanguage, mountEditor } = await import("../../utils/exercise-editor");
   const language = await editorLanguage(props.language);
   if (!host.value) return;
-  let initial = props.starter;
+  let initial = props.savedAnswer ?? props.starter;
   try {
-    initial = localStorage.getItem(key) ?? initial;
+    if (props.savedAnswer === undefined) initial = localStorage.getItem(key) ?? initial;
   } catch {
     // Storage may be unavailable in a private browsing session.
   }
+  emit("change", initial);
   modified.value = initial !== props.starter;
   view = mountEditor(
     host.value,
@@ -31,6 +34,7 @@ onMounted(async () => {
     t("lesson.editor"),
     t("lesson.editorKeys"),
     (doc) => {
+      emit("change", doc);
       modified.value = doc !== props.starter;
       try {
         if (modified.value) localStorage.setItem(key, doc);
@@ -59,7 +63,7 @@ function reset() {
         $t("lesson.reset")
       }}</UiButton>
     </div>
-    <pre v-if="!ready" class="s-editor__fallback">{{ starter }}</pre>
+    <pre v-if="!ready" class="s-editor__fallback">{{ savedAnswer ?? starter }}</pre>
     <div ref="host" />
   </div>
 </template>

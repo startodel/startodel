@@ -135,6 +135,7 @@ const outline = computed(() =>
           <UiExercise
             :lesson-id="lessonId"
             :block-id="b.id"
+            :kind="b.kind"
             :prompt="b.prompt"
             :starter-code="b.starterCode"
             :language="b.language"
