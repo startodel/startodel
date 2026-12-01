@@ -1194,7 +1194,7 @@ export function learningMcpTests(
             id: "pick",
             questions: [0, 1, 1, 1, 1].map((correctIndex, index) => ({
               prompt: "Which side " + index,
-              options: index === 0 ? ["same", " same"] : ["left", "right"],
+              options: index === 1 ? ["left", "same", " same"] : ["left", "right"],
               correctIndex,
             })),
           },
@@ -1229,7 +1229,15 @@ export function learningMcpTests(
         expect.objectContaining({ lessonId: empty.id, severity: "error" }),
       ]);
       expect(byCode("quiz_duplicate_options")).toEqual([
-        expect.objectContaining({ lessonId: saved.id, topicId: ids.flow, severity: "error" }),
+        expect.objectContaining({
+          lessonId: saved.id,
+          topicId: ids.flow,
+          severity: "error",
+          blockId: "pick",
+          questionIndex: 1,
+          optionIndex: 2,
+          patchPath: "questions[1].options[2]",
+        }),
       ]);
       expect(
         byCode("answer_skew_lesson").map((issue: { lessonId: string }) => issue.lessonId),
@@ -1270,6 +1278,16 @@ export function learningMcpTests(
         (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
       ).toContain("cannot be published");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+
+      const [duplicate] = byCode("quiz_duplicate_options");
+      await call("edit_lesson_blocks", {
+        lessonId: duplicate.lessonId,
+        ops: [{ op: "patch", blockId: duplicate.blockId, set: { [duplicate.patchPath]: "right" } }],
+      });
+      const checked = await call("check_track", { trackId: track.id });
+      expect(checked.issues).not.toContainEqual(
+        expect.objectContaining({ code: "quiz_duplicate_options" }),
+      );
     });
 
     test("create_lesson inserts after a Lesson and move_lesson reorders without new ids", async () => {
