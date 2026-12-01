@@ -6,6 +6,8 @@ import {
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  QUIZ_CORRECT_LENGTH_MIN_EXTRA,
+  QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH,
   TOPIC_LESSON_COUNT,
   TopicLookup,
   TopicSlug,
@@ -16,7 +18,7 @@ import {
 } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
-import { registerLessonBlocks } from "./lesson-blocks";
+import { lessonCodeFields, registerLessonBlocks } from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
 import {
   catalogKey,
@@ -209,7 +211,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz issues name the Lesson, Block and question. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor by at least 8 characters (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts Code Block source, including comments. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz question issues include lessonId, blockId, zero-based questionIndex, optionIndex for a specific option, and a patchPath to use in edit_lesson_blocks. An empty Quiz points to questions. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor and at least ${QUIZ_CORRECT_LENGTH_MIN_EXTRA} characters longer than that average, with at least one trimmed option of ${QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH} characters or more (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts ${lessonCodeFields}. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -343,7 +345,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   }
   const lesson = z.strictObject({ title, summary, blocks: LessonBlockInputs });
   const lessonWriting = [
-    `The schema accepts up to 200 ordered Blocks with unique IDs. Teach one concept per Lesson, about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes, with ${LESSON_QUIZ_QUESTION_COUNT.min}–${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions. A Topic holds ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons. Recommended maximums are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code and ${MAX_LESSON_CODE_BLOCKS} Code Blocks. textChars counts learner-facing prose. codeChars counts Code Block source, including comments. A Code Block title and explanation, Exercise starterCode, Comparison text, diagram source and Markdown fences inside prose stay in textChars. Exceeding a maximum returns a soft warning and still saves the Lesson.`,
+    `The schema accepts up to 200 ordered Blocks with unique IDs. Teach one concept per Lesson, about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes, with ${LESSON_QUIZ_QUESTION_COUNT.min}–${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions. A Topic holds ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons. Recommended maximums are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code and ${MAX_LESSON_CODE_BLOCKS} Code Blocks. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. Titles, explanations, Exercise prompts and hints, prose Comparisons, diagram source and Markdown fences inside prose count toward textChars. Exceeding a maximum returns a soft warning and still saves the Lesson.`,
     "Use get_profile and what you already know to set depth, pace and prerequisite review. Teach the requested foundations with examples from the learner’s project or domain. Leave out another framework’s code, terminology and side-by-side comparisons unless the learner explicitly asks to compare in this conversation.",
     "Open with 5–10 lines of code or a concrete scenario before asking for a prediction in a quiz. Put an unscored reflection in a theory Block. Save the answer and its step-by-step explanation for a later theory Block.",
     "Teach one idea per theory Block, typically 60–100 words in one or two short paragraphs. Avoid one-line stubs. Include a substantive Callout. Reserve Callouts for a tip, gotcha, production caveat or takeaway. Name the non-obvious condition and, where relevant, how to detect or address it. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.",
@@ -368,7 +370,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "move_lesson",
-    "Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns a summary: id, title, topicSlug, position, url, blockCount, charCount, textChars and codeChars, plus updatedAt, language, revision and translation. charCount equals textChars. codeChars counts Code Block source, including comments. It does not include Block content. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson.",
+    `Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns a summary: id, title, topicSlug, position, url, blockCount, charCount, textChars and codeChars, plus updatedAt, language, revision and translation. charCount equals textChars. codeChars counts ${lessonCodeFields}. It does not include Block content. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson.`,
     lessonLookup
       .safeExtend({
         afterLessonId: id.optional(),
@@ -403,7 +405,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "delete_lesson",
-    "Permanently delete one Lesson by lessonId or id. Removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts Code Block source, including comments.",
+    `Permanently delete one Lesson by lessonId or id. Removes that Lesson, its Translations, Lesson Progress and Quiz Attempts. Other Lessons in the Topic stay, and their positions become a contiguous sequence from 0. A Topic soft-lock open stays on the Topic. Mastery is not lowered. If the Lessons and Quizzes that remain already meet a higher level, Mastery can rise. Returns the deleted Lesson summary: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, language and revision. charCount equals textChars. codeChars counts ${lessonCodeFields}.`,
     lessonLookup,
     async ({ lessonId, id: lesson }) => {
       const row = await data.deleteLesson(lessonId ?? lesson!);
@@ -433,7 +435,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_lessons",
-    "Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries by default: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, readAt, language, revision and translation. charCount equals textChars, the learner-facing text length. codeChars counts Code Block source, including comments. Pass language to read translated titles, summaries and that text, with a translation status on each Lesson. Code stays with the original. Pass includeBlocks true for full Blocks. get_lesson reads one full Lesson.",
+    `Find a Topic's Lessons. Supply topic (slug or UUID), id (Topic UUID) or slug. Returns ordered summaries by default: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, readAt, language, revision and translation. charCount equals textChars, the learner-facing text length. codeChars counts ${lessonCodeFields}. Pass language to read translated titles, summaries and that text, with a translation status on each Lesson. Both counts use the Blocks in the requested language. Pass includeBlocks true for full Blocks. get_lesson reads one full Lesson.`,
     lessonParent
       .safeExtend({ includeBlocks: z.boolean().optional() })
       .refine(
@@ -466,7 +468,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ]);
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, title, position, summary when one is set, and Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts cover all stored Blocks even when blockTypes filters the returned Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     z
       .strictObject({
         trackId: id.optional(),
@@ -520,12 +522,17 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         const lessons = (byTopic.get(topic.id) ?? []).flatMap((row) => {
           const blocks = types ? row.blocks.filter((block) => types.has(block.type)) : row.blocks;
           if (types && blocks.length === 0) return [];
+          const metrics = lessonSizeMetrics(row.blocks);
           return [
             {
               id: row.id,
               title: row.title,
               position: row.position,
               ...(row.summary ? { summary: row.summary } : {}),
+              textChars: metrics.textChars,
+              codeChars: metrics.codeChars,
+              blockCount: metrics.blocks,
+              codeBlockCount: metrics.codeBlocks,
               blocks,
             },
           ];
@@ -546,6 +553,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         id: graph.track.id,
         slug: graph.track.slug,
         title: graph.track.title,
+        limits: {
+          textChars: MAX_LESSON_TEXT_LENGTH,
+          codeChars: MAX_LESSON_CODE_LENGTH,
+          blockCount: MAX_LESSON_BLOCKS,
+          codeBlockCount: MAX_LESSON_CODE_BLOCKS,
+        },
         topics,
         ...(next ? { nextCursor: next.id } : {}),
       };

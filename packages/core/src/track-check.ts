@@ -46,6 +46,13 @@ export interface TrackCheckIssue {
   slugs: string[];
   topicId?: string;
   lessonId?: string;
+  blockId?: string;
+  /** Zero-based position within the Quiz Block. */
+  questionIndex?: number;
+  /** Zero-based position within the question's options. */
+  optionIndex?: number;
+  /** Path relative to blockId for an edit_lesson_blocks patch. */
+  patchPath?: string;
   /** Available Language this Translation warning is about. */
   language?: string;
   message: string;
@@ -94,7 +101,9 @@ export interface TrackCheckTranslations {
  */
 export const QUIZ_CORRECT_LENGTH_NUMERATOR = 13;
 export const QUIZ_CORRECT_LENGTH_DENOMINATOR = 10;
-export const QUIZ_CORRECT_LENGTH_MIN_EXTRA = 8;
+export const QUIZ_CORRECT_LENGTH_MIN_EXTRA = 15;
+/** At least one trimmed option must reach this length for a length warning. */
+export const QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH = 30;
 
 /**
  * Across a Track, one correctIndex is mildly skewed when it holds more than
@@ -138,7 +147,6 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
 interface Draft extends TrackCheckIssue {
   topicIndex: number;
   lessonIndex: number;
-  questionIndex: number;
   languageIndex: number;
 }
 
@@ -262,14 +270,8 @@ function hasQuiz(blocks: unknown[] | undefined) {
   return !!blocks?.some((block) => asRecord(block)?.type === "quiz");
 }
 
-function draft(
-  issue: TrackCheckIssue,
-  topicIndex = 0,
-  lessonIndex = 0,
-  questionIndex = 0,
-  languageIndex = 0,
-): Draft {
-  return { ...issue, topicIndex, lessonIndex, questionIndex, languageIndex };
+function draft(issue: TrackCheckIssue, topicIndex = 0, lessonIndex = 0, languageIndex = 0): Draft {
+  return { ...issue, topicIndex, lessonIndex, languageIndex };
 }
 
 function availableLanguageList(languages: readonly string[]) {
@@ -318,7 +320,6 @@ function translationIssues(input: {
           },
           topicIndex,
           lessonIndex,
-          0,
           languageIndex,
         ),
       );
@@ -367,15 +368,15 @@ function quizIssues(
   const whereLesson = `${lessonLabel(lesson)}, Block ${blockId},`;
   const questions = Array.isArray(block.questions) ? block.questions : undefined;
   const issues: Draft[] = [];
+  const place = { slugs: [topic.slug], topicId: topic.topicId, lessonId: lesson.id, blockId };
   if (!questions || questions.length === 0) {
     issues.push(
       draft(
         {
           code: "quiz_too_few_options",
           severity: "error",
-          slugs: [topic.slug],
-          topicId: topic.topicId,
-          lessonId: lesson.id,
+          ...place,
+          patchPath: "questions",
           message: `Quiz Block ${blockId} in ${lessonLabel(lesson)} has no questions.`,
         },
         topicIndex,
@@ -388,11 +389,11 @@ function quizIssues(
     const row = asRecord(question);
     const options = optionList(row);
     const where = `Quiz question ${index + 1} in ${whereLesson}`;
+    const questionPath = `questions[${index}]`;
     const base = {
       severity: "error" as const,
-      slugs: [topic.slug],
-      topicId: topic.topicId,
-      lessonId: lesson.id,
+      ...place,
+      questionIndex: index,
     };
     if (!options || options.length < 2) {
       issues.push(
@@ -400,33 +401,34 @@ function quizIssues(
           {
             ...base,
             code: "quiz_too_few_options",
+            patchPath: row ? `${questionPath}.options` : questionPath,
             message: `${where} has fewer than 2 options.`,
           },
           topicIndex,
           lessonIndex,
-          index,
         ),
       );
     }
     if (options) {
       const seen = new Set<string>();
-      const duplicate = options.some((option) => {
+      const duplicateIndex = options.findIndex((option) => {
         const text = typeof option === "string" ? option.trim() : "";
         if (seen.has(text)) return true;
         seen.add(text);
         return false;
       });
-      if (duplicate) {
+      if (duplicateIndex >= 0) {
         issues.push(
           draft(
             {
               ...base,
               code: "quiz_duplicate_options",
+              optionIndex: duplicateIndex,
+              patchPath: `${questionPath}.options[${duplicateIndex}]`,
               message: `${where} has duplicate options.`,
             },
             topicIndex,
             lessonIndex,
-            index,
           ),
         );
       }
@@ -444,11 +446,11 @@ function quizIssues(
           {
             ...base,
             code: "quiz_correct_index",
+            patchPath: row ? `${questionPath}.correctIndex` : questionPath,
             message: `${where} has a correctIndex that is missing or out of range.`,
           },
           topicIndex,
           lessonIndex,
-          index,
         ),
       );
     } else if (options && typeof correct === "number") {
@@ -463,6 +465,7 @@ function quizIssues(
       const distractors = lengths.length - 1;
       const longer =
         distractors > 0 &&
+        lengths.some((length) => length >= QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH) &&
         correctLength * QUIZ_CORRECT_LENGTH_DENOMINATOR * distractors >
           distractorSum * QUIZ_CORRECT_LENGTH_NUMERATOR &&
         correctLength * distractors >= distractorSum + QUIZ_CORRECT_LENGTH_MIN_EXTRA * distractors;
@@ -471,16 +474,15 @@ function quizIssues(
         issues.push(
           draft(
             {
+              ...base,
               code: "quiz_correct_longer",
               severity: "warning",
-              slugs: [topic.slug],
-              topicId: topic.topicId,
-              lessonId: lesson.id,
+              optionIndex: correct,
+              patchPath: `${questionPath}.options[${correct}]`,
               message: `${where} has a correct option of ${correctLength} characters, longer than 1.3x the average distractor of ${average} characters.`,
             },
             topicIndex,
             lessonIndex,
-            index,
           ),
         );
       }
@@ -531,11 +533,13 @@ function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
               : [question.topic.slug, earlier.topic.slug],
           topicId: question.topic.topicId,
           lessonId: question.lesson.id,
+          blockId: question.blockId,
+          questionIndex: question.questionIndex,
+          patchPath: `questions[${question.questionIndex}].prompt`,
           message: `${questionPlace(question.topic, question.lesson, question.blockId, question.questionIndex)} ${verb} ${questionPlace(earlier.topic, earlier.lesson, earlier.blockId, earlier.questionIndex)}.`,
         },
         question.topicIndex,
         question.lessonIndex,
-        question.questionIndex,
       ),
     );
   }
@@ -759,13 +763,7 @@ function contentIssues(input: {
 }
 
 function present(issue: Draft): TrackCheckIssue {
-  const {
-    topicIndex: _topic,
-    lessonIndex: _lesson,
-    questionIndex: _question,
-    languageIndex: _language,
-    ...rest
-  } = issue;
+  const { topicIndex: _topic, lessonIndex: _lesson, languageIndex: _language, ...rest } = issue;
   if (!rest.topicId) delete rest.topicId;
   if (!rest.lessonId) delete rest.lessonId;
   if (!rest.language) delete rest.language;
@@ -802,7 +800,7 @@ export function checkTrack(input: {
     if (byTopic) return byTopic;
     const byLesson = left.lessonIndex - right.lessonIndex;
     if (byLesson) return byLesson;
-    const byQuestion = left.questionIndex - right.questionIndex;
+    const byQuestion = (left.questionIndex ?? 0) - (right.questionIndex ?? 0);
     if (byQuestion) return byQuestion;
     const byLanguage = left.languageIndex - right.languageIndex;
     if (byLanguage) return byLanguage;

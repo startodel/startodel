@@ -10,7 +10,6 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
-  QUIZ_CORRECT_LENGTH_MIN_EXTRA,
   QUIZ_NEAR_DUPLICATE_MIN_LENGTH,
   TOPIC_LESSON_COUNT,
   trackPublishBlockedMessage,
@@ -218,6 +217,22 @@ test("Quiz questions report a bad correctIndex, too few options and duplicates",
       "quiz_duplicate_options",
       `Quiz question 6 in Lesson "When a timer runs" (${lessonId}), Block check, has duplicate options.`,
     ],
+  ]);
+  expect(
+    quizIssues.map(({ blockId, questionIndex, optionIndex, patchPath }) => [
+      blockId,
+      questionIndex,
+      optionIndex,
+      patchPath,
+    ]),
+  ).toEqual([
+    ["check", 0, undefined, "questions[0].correctIndex"],
+    ["check", 1, undefined, "questions[1].correctIndex"],
+    ["check", 2, undefined, "questions[2].correctIndex"],
+    ["check", 3, undefined, "questions[3].correctIndex"],
+    ["empty", undefined, undefined, "questions"],
+    ["check", 4, undefined, "questions[4].options"],
+    ["check", 5, 1, "questions[5].options[1]"],
   ]);
   expect(
     quizIssues.every((issue) => issue.topicId === topic.topicId && issue.lessonId === lessonId),
@@ -596,7 +611,6 @@ function asked(prompt: string, correctIndex: number, options: string[]) {
 }
 
 test("a correct option much longer than its distractors is a warning", () => {
-  expect(QUIZ_CORRECT_LENGTH_MIN_EXTRA).toBe(8);
   const distractors = ["x".repeat(40), "y".repeat(40)];
   const exact = report([
     lesson([
@@ -607,7 +621,7 @@ test("a correct option much longer than its distractors is a warning", () => {
       ),
     ]),
     lesson(
-      [quiz([asked("Which answer states the rule?", 0, ["z".repeat(53), ...distractors])], "long")],
+      [quiz([asked("Which answer states the rule?", 0, ["z".repeat(55), ...distractors])], "long")],
       "lesson-2",
       "The longer answer",
     ),
@@ -620,11 +634,31 @@ test("a correct option much longer than its distractors is a warning", () => {
       slugs: ["event-loop"],
       topicId: topic.topicId,
       lessonId: "lesson-2",
+      blockId: "long",
+      questionIndex: 0,
+      patchPath: "questions[0].options[0]",
+      optionIndex: 0,
       message:
-        'Quiz question 1 in Lesson "The longer answer" (lesson-2), Block long, has a correct option of 53 characters, longer than 1.3x the average distractor of 40 characters.',
+        'Quiz question 1 in Lesson "The longer answer" (lesson-2), Block long, has a correct option of 55 characters, longer than 1.3x the average distractor of 40 characters.',
     },
   ]);
 });
+
+test.each([
+  { options: [10, 29, 10], warns: false }, // all options under 30
+  { options: [14, 30, 16], warns: true }, // exactly 30 characters and a gap of 15
+  { options: [15, 30, 16], warns: false }, // a gap of 14.5 before rounding
+  { options: [50, 65, 50], warns: false }, // exactly 1.3 times the average
+  { options: [50, 66, 50], warns: true },
+  { options: [30, 29, 3, 3], warns: true }, // a distractor can reach 30
+])(
+  "checks trimmed option lengths $options against the ratio, gap and minimum length",
+  ({ options, warns }) => {
+    const values = options.map((length, i) => " " + String(i).repeat(length) + " ");
+    const result = report([lesson([quiz([question(1, values)])])]);
+    expect(result.issues.some((issue) => issue.code === "quiz_correct_longer")).toBe(warns);
+  },
+);
 
 test("track answer skew warns above 40% once enough questions exist, and a fair two-option split does not", () => {
   expect(ANSWER_SKEW_TRACK_MILD_MIN_QUESTIONS).toBe(10);
@@ -773,6 +807,9 @@ test("duplicate and near-duplicate questions across Lessons are warnings and sta
       slugs: ["event-loop"],
       topicId: topic.topicId,
       lessonId: "lesson-2",
+      blockId: "again",
+      questionIndex: 0,
+      patchPath: "questions[0].prompt",
       message:
         'Quiz question 1 in Lesson "The next turn" (lesson-2), Block again, Topic event-loop repeats Quiz question 1 in Lesson "When a timer runs" (lesson-1), Block check, Topic event-loop.',
     },
@@ -782,6 +819,9 @@ test("duplicate and near-duplicate questions across Lessons are warnings and sta
       slugs: ["microtasks"],
       topicId: "topic-2",
       lessonId: "lesson-4",
+      blockId: "closer",
+      questionIndex: 0,
+      patchPath: "questions[0].prompt",
       message:
         'Quiz question 1 in Lesson "Before frame" (lesson-4), Block closer, Topic microtasks nearly repeats Quiz question 1 in Lesson "Before paint" (lesson-3), Block near, Topic microtasks.',
     },

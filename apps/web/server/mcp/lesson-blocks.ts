@@ -34,7 +34,9 @@ type PublishLesson = (
 ) => Promise<Record<string, unknown> | undefined>;
 
 const limits = `${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code or ${MAX_LESSON_CODE_BLOCKS} Code Blocks`;
-const preview = `Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts Code Block source, including comments. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
+export const lessonCodeFields =
+  "Code Block source (including comments), Exercise starterCode and solution, and Comparison before and after when language differs from text";
+const preview = `Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
 
 export function registerLessonBlocks(
   register: Register,

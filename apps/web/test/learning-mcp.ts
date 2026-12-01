@@ -1194,7 +1194,7 @@ export function learningMcpTests(
             id: "pick",
             questions: [0, 1, 1, 1, 1].map((correctIndex, index) => ({
               prompt: "Which side " + index,
-              options: index === 0 ? ["same", " same"] : ["left", "right"],
+              options: index === 1 ? ["left", "same", " same"] : ["left", "right"],
               correctIndex,
             })),
           },
@@ -1229,7 +1229,15 @@ export function learningMcpTests(
         expect.objectContaining({ lessonId: empty.id, severity: "error" }),
       ]);
       expect(byCode("quiz_duplicate_options")).toEqual([
-        expect.objectContaining({ lessonId: saved.id, topicId: ids.flow, severity: "error" }),
+        expect.objectContaining({
+          lessonId: saved.id,
+          topicId: ids.flow,
+          severity: "error",
+          blockId: "pick",
+          questionIndex: 1,
+          optionIndex: 2,
+          patchPath: "questions[1].options[2]",
+        }),
       ]);
       expect(
         byCode("answer_skew_lesson").map((issue: { lessonId: string }) => issue.lessonId),
@@ -1270,6 +1278,16 @@ export function learningMcpTests(
         (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
       ).toContain("cannot be published");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+
+      const [duplicate] = byCode("quiz_duplicate_options");
+      await call("edit_lesson_blocks", {
+        lessonId: duplicate.lessonId,
+        ops: [{ op: "patch", blockId: duplicate.blockId, set: { [duplicate.patchPath]: "right" } }],
+      });
+      const checked = await call("check_track", { trackId: track.id });
+      expect(checked.issues).not.toContainEqual(
+        expect.objectContaining({ code: "quiz_duplicate_options" }),
+      );
     });
 
     test("create_lesson inserts after a Lesson and move_lesson reorders without new ids", async () => {
@@ -1768,6 +1786,7 @@ export function learningMcpTests(
       const before = await call("get_lesson", { id: lesson.id });
       const nextSolution = "let score = 20";
       const code = { id: "c1", type: "code", language: "js", code: "const a = 1" };
+      const exerciseCodeChars = exercise.starterCode.length + exercise.solution.length;
       const prospective = [code, { ...exercise, solution: nextSolution }, quiz];
       const counts = lessonCharCounts(prospective);
       const preview = await call("edit_lesson_blocks", {
@@ -1790,7 +1809,7 @@ export function learningMcpTests(
         codeChars: counts.codeChars,
         textCharsBefore: lessonCharCounts([exercise, quiz]).textChars,
         textCharsAfter: counts.textChars,
-        codeCharsBefore: 0,
+        codeCharsBefore: exerciseCodeChars,
         codeCharsAfter: counts.codeChars,
         codeBlockCount: 1,
         blockIds: ["c1", "try", "q"],
@@ -1813,7 +1832,9 @@ export function learningMcpTests(
           },
         ],
       });
-      expect(preview.codeChars).toBe(code.code.length);
+      expect(preview.codeChars).toBe(
+        exercise.starterCode.length + nextSolution.length + code.code.length,
+      );
       expect(preview.charCount).toBe(preview.textChars);
       expect(preview).not.toHaveProperty("blocks");
       expect(preview).not.toHaveProperty("warnings");
@@ -1889,7 +1910,7 @@ export function learningMcpTests(
         translation: "up_to_date",
         charCount: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
         textChars: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
-        codeChars: 0,
+        codeChars: exerciseCodeChars,
         codeBlockCount: 0,
       });
       expect(translatedPreview).not.toHaveProperty("blocks");
@@ -1955,7 +1976,7 @@ export function learningMcpTests(
       });
       expect(textPreview.charCount).toBeGreaterThan(MAX_LESSON_TEXT_LENGTH);
       expect(textPreview.textChars).toBe(textPreview.charCount);
-      expect(textPreview.codeChars).toBe(0);
+      expect(textPreview.codeChars).toBe(exerciseCodeChars);
       expect(textPreview.warnings).toEqual([expect.stringContaining("characters of text")]);
       expect(textPreview).not.toHaveProperty("blocks");
       expect(JSON.stringify(textPreview).length).toBeLessThan(2000);
@@ -1977,7 +1998,7 @@ export function learningMcpTests(
         dryRun: true,
         block: { type: "code", language: "js", code: commented, explanation: "Why it waits." },
       });
-      expect(codePreview.codeChars).toBe(commented.length);
+      expect(codePreview.codeChars).toBe(exerciseCodeChars + commented.length);
       expect(codePreview.textChars).toBeLessThanOrEqual(MAX_LESSON_TEXT_LENGTH);
       expect(codePreview.warnings).toEqual([expect.stringContaining("characters of code")]);
       expect(codePreview).not.toHaveProperty("blocks");
@@ -1996,7 +2017,11 @@ export function learningMcpTests(
       const fitted = await call("insert_lesson_block", {
         lessonId: lesson.id,
         dryRun: true,
-        block: { type: "code", language: "js", code: "x".repeat(MAX_LESSON_CODE_LENGTH) },
+        block: {
+          type: "code",
+          language: "js",
+          code: "x".repeat(MAX_LESSON_CODE_LENGTH - exerciseCodeChars),
+        },
       });
       expect(fitted.codeChars).toBe(MAX_LESSON_CODE_LENGTH);
       expect(fitted.warnings ?? []).not.toEqual(
@@ -2924,6 +2949,8 @@ export function learningMcpTests(
         slugs: ["gamma", "alpha", "beta"],
       });
       const theory = { type: "theory", id: "idea", markdown: "A timer waits for the next turn." };
+      const code = { type: "code", id: "sample", language: "js", code: "setTimeout(fn)" };
+      const exercise = { type: "exercise", id: "try", prompt: "Run it.", solution: "fn()" };
       const quiz = {
         type: "quiz",
         id: "check",
@@ -2933,7 +2960,7 @@ export function learningMcpTests(
         topic: "alpha",
         title: "Order",
         summary: "Timer versus the current task.",
-        blocks: [theory, quiz],
+        blocks: [theory, quiz, code, exercise],
       });
       const second = await call("create_lesson", {
         topic: "alpha",
@@ -2951,11 +2978,14 @@ export function learningMcpTests(
         title: "Prediction",
         blocks: [gammaQuiz],
       });
+      const limits = { textChars: 6000, codeChars: 6000, blockCount: 12, codeBlockCount: 3 };
+      const orderCounts = { textChars: 65, codeChars: 18, blockCount: 4, codeBlockCount: 1 };
       const full = await call("get_track_content", { track: "timer-track" });
       expect(full).toEqual({
         id: track.id,
         slug: "timer-track",
         title: "Timers",
+        limits,
         topics: [
           {
             id: ids.gamma,
@@ -2967,6 +2997,10 @@ export function learningMcpTests(
                 id: gammaLesson.id,
                 title: "Prediction",
                 position: 0,
+                textChars: 26,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [gammaQuiz],
               },
             ],
@@ -2982,12 +3016,17 @@ export function learningMcpTests(
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
-                blocks: [theory, quiz],
+                ...orderCounts,
+                blocks: [theory, quiz, code, exercise],
               },
               {
                 id: second.id,
                 title: "Follow-up",
                 position: 1,
+                textChars: 29,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
               },
             ],
@@ -3002,6 +3041,10 @@ export function learningMcpTests(
                 id: expect.any(String),
                 title: "Notes",
                 position: 0,
+                textChars: 17,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
               },
             ],
@@ -3025,6 +3068,7 @@ export function learningMcpTests(
           title: "Order",
           position: 0,
           summary: "Timer versus the current task.",
+          ...orderCounts,
           blocks: [quiz],
         },
       ]);
@@ -3061,6 +3105,7 @@ export function learningMcpTests(
         limit: 1,
       });
       expect(quizPage.topics).toEqual([]);
+      expect(quizPage.limits).toEqual(limits);
       expect(quizPage).not.toHaveProperty("nextCursor");
       expect(
         await call("get_track_content", { trackId: track.id, topicSlugs: ["missing"] }, true),
