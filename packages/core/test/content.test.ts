@@ -56,6 +56,61 @@ test("a Quiz question carries a Code Block snippet separately from its inline pr
     expect(BlockInput.safeParse(quiz(invalid)).success).toBe(false);
 });
 
+test("Quiz writes locate unsupported markup in prompts and individual options", () => {
+  for (const text of [
+    "[docs](https://example.org)",
+    "![alt](image.png)",
+    "- first",
+    "* first",
+    "1. first",
+    "  ## Heading",
+    "> quote",
+    "Use <b class='x'>bold</b>",
+    "line\nbreak",
+    "a\rb",
+    "a\u2028b",
+    "a\u2029b",
+    "__bold__",
+    "~~removed~~",
+    "``code``",
+    "```js",
+  ]) {
+    for (const [field, invalid] of [
+      ["prompt", { ...question, prompt: text }],
+      ["options[1]", { ...question, options: ["first", text] }],
+    ] as const) {
+      const blocks = [{ type: "quiz", id: "output", questions: [question, invalid] }];
+      let message = "";
+      try {
+        prepareLessonBlocks(blocks, "lesson-2");
+      } catch (error) {
+        message = String(error);
+      }
+      for (const location of [
+        "lessonId lesson-2",
+        "blockId output",
+        "questionIndex 1",
+        `patchPath questions[1].${field}`,
+      ])
+        expect(message, text).toContain(location);
+      if (field === "prompt") expect(message).not.toContain("optionIndex");
+      else expect(message).toContain("optionIndex 1");
+    }
+  }
+  expect(
+    BlockInput.safeParse({
+      type: "quiz",
+      questions: [
+        {
+          ...question,
+          prompt: "Which **operation** is *fast* or _slow_?",
+          options: ["`<b>**literal**</b>`", "`[link](url)`", "a < b and my_snake_case"],
+        },
+      ],
+    }).success,
+  ).toBe(true);
+});
+
 test.each([
   ["theory", { markdown: "Text" }, { markdown: "" }],
   [

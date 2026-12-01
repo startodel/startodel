@@ -352,16 +352,16 @@ console.log("sync done", since());`,
       questions: [
         {
           prompt:
-            "A script calls `setTimeout(fn, 100)` and then runs a synchronous loop for 250 ms. When does `fn` run?",
+            "A timer expires during a synchronous loop. Why does its callback **not** interrupt the loop?",
           options: [
-            "At about 100 ms. The timer interrupts the loop.",
-            "At about 250 ms, once the loop returns.",
-            "At about 350 ms: 250 for the loop plus 100 for the timer.",
-            "Never. A missed timer is dropped.",
+            "The timer resets whenever the loop iterates.",
+            "The callback passed to `setTimeout` waits for the loop to return.",
+            "The timer delay starts when the loop returns.",
+            "The timer drops the callback when it misses its deadline.",
           ],
           correct: 1,
           explanation:
-            "A callback cannot interrupt running code. The timer expired at 100 ms and runs in the first timers phase after the loop returns.",
+            "JavaScript runs the loop to completion. The expired timer becomes eligible to run when control returns to the event loop.",
         },
         {
           prompt: "What will this print?",

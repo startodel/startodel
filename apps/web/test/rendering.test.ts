@@ -5,7 +5,7 @@ import { editorLanguage } from "../app/utils/exercise-editor";
 import { publicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps } from "../app/utils/practice-quiz";
-import { renderExercisePrompt, renderMarkdown } from "../app/utils/markdown";
+import { renderExercisePrompt, renderInlineText, renderMarkdown } from "../app/utils/markdown";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
@@ -27,6 +27,16 @@ test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
   ])
     expect(httpUrl(url)).toBeUndefined();
 });
+test("Quiz inline text renders emphasis and code while escaping author HTML", () => {
+  expect(renderInlineText("Emphasize **not**, *first* and _last_.")).toBe(
+    "Emphasize <strong>not</strong>, <em>first</em> and <em>last</em>.",
+  );
+  expect(renderInlineText("**Use `<b>*name*</b>`** <img src=x>")).toBe(
+    "<strong>Use <code>&lt;b&gt;*name*&lt;/b&gt;</code></strong> &lt;img src=x&gt;",
+  );
+  expect(renderInlineText("my_snake_case [docs](url)")).toBe("my_snake_case [docs](url)");
+});
+
 test("an Exercise lifts its first fenced starter into the editor and keeps the surrounding Markdown", () => {
   const prompt = [
     "Edit the [handler][docs].",

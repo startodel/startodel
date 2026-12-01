@@ -45,8 +45,15 @@ export type LessonTranslationBlocks = Record<string, TranslatedBlock>;
 
 /** Forks can copy stale overlays that no longer match the original Block structure. */
 export function assertTranslationQuizText(blocks: LessonTranslationBlocks, lessonId: string) {
-  for (const { blockId, patchPath, message } of translatedQuizTextIssues(blocks))
-    throw quizWriteError(lessonId, blockId, patchPath, message);
+  for (const issue of translatedQuizTextIssues(blocks))
+    throw quizWriteError(
+      lessonId,
+      issue.blockId,
+      issue.patchPath,
+      issue.message,
+      issue.questionIndex,
+      issue.optionIndex,
+    );
 }
 
 const cyrillicLetter = /(?=\p{Letter})\p{Script=Cyrillic}/u;

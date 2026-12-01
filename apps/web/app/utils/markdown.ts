@@ -1,5 +1,9 @@
 import MarkdownIt from "markdown-it";
 import { httpUrl } from "./links";
+// The zero preset escapes HTML and leaves links, images and other Markdown inert.
+const inline = new MarkdownIt("zero").enable(["backticks", "emphasis"]);
+export const renderInlineText = (source: string) => inline.renderInline(source);
+
 const md = new MarkdownIt({ html: false, linkify: true });
 md.validateLink = (value) => httpUrl(value) !== undefined;
 md.renderer.rules.link_open = (tokens, i, options, _env, renderer) => {

@@ -167,13 +167,15 @@ export function learningMcpTests(
         [],
       );
       const path = "questions[0].options[1]";
-      const bad = { ...quiz, questions: [{ ...q, options: ["42", "0\n1"] }] };
+      const bad = { ...quiz, questions: [{ ...q, options: ["42", "[zero](url)"] }] };
       async function reject(tool: string, args: object, context = lessonId) {
         const { error } = await call(tool, { ...args }, true);
         for (const text of [
           `lessonId ${context}`,
           `blockId ${blockId}`,
           `patchPath ${path}`,
+          "questionIndex 0",
+          "optionIndex 1",
           "questions[0].code",
         ])
           expect(error).toContain(text);
@@ -186,8 +188,8 @@ export function learningMcpTests(
         await reject("update_lesson_block", { ...args, blockId, block: bad });
         for (const op of [
           { op: "update", blockId, block: bad },
-          { op: "patch", blockId, set: { [path]: "```js" } },
-          { op: "patch", blockId, replace: { path, find: "0", with: "0\n1" } },
+          { op: "patch", blockId, set: { [path]: "# heading" } },
+          { op: "patch", blockId, replace: { path, find: "0", with: "<b>0</b>" } },
           ...(language === "en" ? [{ op: "insert", block: bad }] : []),
         ])
           await reject("edit_lesson_blocks", { ...args, ops: [op] });

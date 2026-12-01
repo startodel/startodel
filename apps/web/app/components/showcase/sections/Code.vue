@@ -27,14 +27,14 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-inline"
       label="Inline"
-      note="Short text from an agent. Backticks mark code and everything else stays text, markup included"
+      note="Single-line Quiz prompts and options support inline code, bold and italic."
       layout="stack"
     >
       <p class="s-read">
-        <UiInline text="Why does `setTimeout(fn, 0)` run after `Promise.resolve().then(fn)`?" />
+        <UiInline text="Which callback does **not** run in the *current* task?" />
       </p>
       <p>
-        <UiInline text="A tag such as <b>bold</b> is shown as written, and `<script>` is code." />
+        <UiInline text="The callback passed to `setTimeout(fn, 0)`." />
       </p>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-copy-field" label="Copy field" layout="stack">

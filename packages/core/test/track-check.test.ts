@@ -40,7 +40,7 @@ function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
 }
 
 test("check_track locates legacy Quiz text in original and translated Blocks", () => {
-  const block = quiz([{ prompt: "See ```js", options: ["a", "b\nc"], correctIndex: 0 }]);
+  const block = quiz([{ prompt: "> quote", options: ["a", "![alt](url)"], correctIndex: 0 }]);
   const report = checkTrack({
     topics: [topic.slug],
     edges: [],
@@ -55,7 +55,7 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
                 language: "ru",
                 sourceRevision: 1,
                 blocks: {
-                  check: { type: "quiz", questions: [{ prompt: "?", options: ["```", "b"] }] },
+                  check: { type: "quiz", questions: [{ prompt: "?", options: ["1. list", "b"] }] },
                 },
               },
             ],
@@ -67,10 +67,10 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
   expect(report.ok).toBe(false);
   const found = report.issues.filter((issue) => issue.code === "quiz_invalid_text");
   expect(found).toHaveLength(3);
-  for (const [patchPath, language] of [
-    ["questions[0].prompt", undefined],
-    ["questions[0].options[1]", undefined],
-    ["questions[0].options[0]", "ru"],
+  for (const [patchPath, language, optionIndex] of [
+    ["questions[0].prompt", undefined, undefined],
+    ["questions[0].options[1]", undefined, 1],
+    ["questions[0].options[0]", "ru", 0],
   ]) {
     const issue = found.find((item) => item.patchPath === patchPath && item.language === language);
     expect(issue).toMatchObject({
@@ -79,6 +79,7 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
       severity: "error",
       questionIndex: 0,
     });
+    expect(issue?.optionIndex).toBe(optionIndex);
     expect(issue?.message).toContain("questions[0].code");
   }
 });

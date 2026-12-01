@@ -85,19 +85,15 @@ export const QuizAnswers = z.array(z.int().nonnegative()).min(1).max(maxQuizQues
 const codeLanguage = z.string().min(1).max(100);
 export const QuizCode = z.strictObject({ language: codeLanguage, source: markdown });
 
+const quizInlineDescription =
+  "Single-line inline text: `code`, **bold**, *italic* or _italic_; put code snippets in `code`.";
 const question = z
   .strictObject({
-    prompt: markdown.describe(
-      "Quiz prompt with optional inline backticks. Put fenced code in the structured code field.",
-    ),
+    prompt: z.string().min(1).max(50_000).describe(quizInlineDescription),
     code: QuizCode.optional().describe(
       'Snippet shown between prompt and options, for example {"language":"js","source":"console.log(42)"} for "What will this print?".',
     ),
-    options: z
-      .array(z.string().min(1).max(5000))
-      .min(2)
-      .max(6)
-      .describe("Single-line choices. Inline backticks are allowed. Code fences are rejected."),
+    options: z.array(z.string().min(1).max(5000)).min(2).max(6).describe(quizInlineDescription),
     correctIndex: z.int().nonnegative(),
     explanation: markdown.optional(),
   })
@@ -197,8 +193,8 @@ function validateQuiz(
   ctx: z.RefinementCtx,
 ) {
   if (block.type !== "quiz") return;
-  for (const { path, patchPath, message } of quizTextIssues(block.questions)) {
-    ctx.addIssue({ code: "custom", path, message, params: { blockId: block.id, patchPath } });
+  for (const { path, message, ...location } of quizTextIssues(block.questions)) {
+    ctx.addIssue({ code: "custom", path, message, params: { blockId: block.id, ...location } });
   }
 }
 
@@ -239,6 +235,8 @@ export function parseLessonWrite<T extends z.ZodType>(
         blockId ?? issue.params.blockId ?? fallback,
         issue.params.patchPath,
         issue.message,
+        issue.params.questionIndex,
+        issue.params.optionIndex,
       );
     }
   }
