@@ -1,5 +1,6 @@
 import type { ProfileLink } from "./public-profile.ts";
 import type { Block, TrackLanguage, TrackSources } from "./content.ts";
+import { compatibleQuizQuestion } from "./translation.ts";
 import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
 
 type Quiz = Extract<Block, { type: "quiz" }>;
@@ -116,10 +117,10 @@ function overlayPublicBlock(block: PublicBlock, translated: TranslatedBlock): Pu
       if (!questions || questions.length !== titled.questions.length) return titled;
       return {
         ...titled,
-        questions: titled.questions.map((question, index) => ({
-          prompt: questions[index]?.prompt ?? question.prompt,
-          options: questions[index]?.options ?? question.options,
-        })),
+        questions: titled.questions.map((question, index) => {
+          const text = compatibleQuizQuestion(titled.questions, questions, index);
+          return text ? { prompt: text.prompt, options: text.options } : question;
+        }),
       };
     }
     case "exercise":

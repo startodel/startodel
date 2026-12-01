@@ -402,6 +402,16 @@ export function validateLessonTranslation(
   return result;
 }
 
+export function compatibleQuizQuestion(
+  originals: readonly { options: string[] }[],
+  translated: TranslatedQuizQuestion[] | undefined,
+  index: number,
+) {
+  if (translated?.length !== originals.length) return;
+  const question = translated[index];
+  if (question && question.options.length === originals[index]?.options.length) return question;
+}
+
 function applyBlockTranslation(original: LessonBlock, translated: TranslatedBlock): LessonBlock {
   switch (original.type) {
     case "theory":
@@ -453,7 +463,7 @@ function applyBlockTranslation(original: LessonBlock, translated: TranslatedBloc
         ...original,
         ...(translated.title !== undefined ? { title: translated.title } : {}),
         questions: original.questions.map((question, index) => {
-          const next = translated.questions?.[index];
+          const next = compatibleQuizQuestion(original.questions, translated.questions, index);
           if (!next) return question;
           return {
             prompt: next.prompt,

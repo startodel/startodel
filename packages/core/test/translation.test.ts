@@ -8,6 +8,8 @@ import {
   lessonAlternateLanguages,
   lessonSearchLanguages,
   publicReadingLanguage,
+  publicBlock,
+  overlayPublicBlocks,
   resolveAvailableLanguages,
   resolveReadingLanguage,
   shownLanguage,
@@ -367,4 +369,23 @@ test("translation status follows Available Languages and can be limited to one",
   expect(() => translationReport({ ...input, requestedLanguage: "de" })).toThrow(
     /Available Language/,
   );
+});
+
+test("stale Quiz text falls back per question when its options change, or for all questions when their count changes", () => {
+  const original = { ...quiz, questions: [...quiz.questions, ...quiz.questions] };
+  const question = { prompt: "Translated", options: ["a", "b"], explanation: "Translated hint" };
+  const changed = { ...question, options: ["a", "b", "c"] };
+  for (const questions of [[changed, question], [question]]) {
+    const translation = { check: { type: "quiz" as const, questions } };
+    const expected =
+      questions.length === 2
+        ? [quiz.questions[0]!, { ...question, correctIndex: 0 }]
+        : original.questions;
+    expect(applyLessonTranslation([original], translation)[0]).toMatchObject({
+      questions: expected,
+    });
+    expect(overlayPublicBlocks([publicBlock(original)], translation)[0]).toMatchObject({
+      questions: expected.map(({ prompt, options }) => ({ prompt, options })),
+    });
+  }
 });
