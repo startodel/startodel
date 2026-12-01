@@ -1,8 +1,5 @@
 <script setup lang="ts">
-export interface QuizQuestion {
-  prompt: string;
-  options: string[];
-}
+import type { PublicQuizQuestion } from "@startodel/core";
 export interface QuizResult {
   /** Whether each answer was correct, by question. */
   perQuestion: boolean[];
@@ -14,7 +11,7 @@ export interface QuizResult {
  */
 const props = withDefaults(
   defineProps<{
-    questions: QuizQuestion[];
+    questions: PublicQuizQuestion[];
     /** Set after submission. While it is set the options are locked. */
     result?: QuizResult;
     readOnly?: boolean;
@@ -53,7 +50,8 @@ function optionState(question: number, option: number) {
 <template>
   <section v-if="readOnly" class="s-quiz">
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item s-quiz__question">
-      <UiProse :markdown="q.prompt" size="sm" />
+      <UiInline :text="q.prompt" />
+      <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
       <ol class="s-quiz__options">
         <li v-for="(option, j) in q.options" :key="j" class="s-cluster">
           <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
@@ -68,12 +66,12 @@ function optionState(question: number, option: number) {
       <fieldset
         class="s-quiz__question"
         :class="result && (result.perQuestion[i] ? 'is-correct' : 'is-wrong')"
-        :disabled="disabled || busy || !!result"
       >
         <legend class="s-quiz__prompt">
           <span class="s-quiz__number">{{ String(startAt + i).padStart(2, "0") }}</span>
           <span class="s-quiz__text"><UiInline :text="q.prompt" /></span>
         </legend>
+        <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
         <div class="s-quiz__options">
           <label
             v-for="(option, j) in q.options"
@@ -87,6 +85,7 @@ function optionState(question: number, option: number) {
               :name="name + '-' + i"
               :value="j"
               :checked="answers[i] === j"
+              :disabled="disabled || busy || !!result"
               required
               @change="pick(i, j)"
             />
@@ -154,6 +153,9 @@ function optionState(question: number, option: number) {
 .s-quiz__question {
   display: grid;
   gap: var(--s-3);
+  min-width: 0;
+}
+.s-quiz__item {
   min-width: 0;
 }
 .s-quiz__item + .s-quiz__item {

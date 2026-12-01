@@ -1,4 +1,4 @@
-import type { PublicBlock } from "@startodel/core";
+import type { PublicBlock, PublicQuizQuestion } from "@startodel/core";
 import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../../ui-types/board";
 import type { NavItem, NavTrack, NavUser } from "../../ui-types/nav";
@@ -264,7 +264,7 @@ export type SampleBlock =
   | {
       id: string;
       type: "quiz";
-      questions: { prompt: string; options: string[]; correct: number; explanation: string }[];
+      questions: (PublicQuizQuestion & { correct: number; explanation: string })[];
     }
   | { id: string; type: "exercise"; prompt: string; hints: string[]; solution: string };
 
@@ -364,8 +364,13 @@ console.log("sync done", since());`,
             "A callback cannot interrupt running code. The timer expired at 100 ms and runs in the first timers phase after the loop returns.",
         },
         {
-          prompt: "Inside an I/O callback, which of these runs first?",
-          options: ["`setTimeout(fn, 0)`", "`setImmediate(fn)`", "The order is not defined."],
+          prompt: "What will this print?",
+          code: {
+            language: "js",
+            source:
+              'readFile("input.txt", () => {\n  setTimeout(() => console.log("timer"), 0);\n  setImmediate(() => console.log("immediate"));\n});',
+          },
+          options: ["timer then immediate", "immediate then timer", "The order is not defined."],
           correct: 1,
           explanation:
             "After the poll phase the loop enters the check phase, where immediates run, before it returns to timers.",

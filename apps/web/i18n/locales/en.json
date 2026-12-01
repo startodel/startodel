@@ -518,6 +518,7 @@
       "quiz_empty": "Quiz {block} in Lesson {lesson} has no questions.",
       "quiz_too_few_options": "Question {question} in Quiz {block} of Lesson {lesson} needs at least two options.",
       "quiz_correct_index": "Choose a valid correct answer for question {question} in Quiz {block} of Lesson {lesson}.",
+      "quiz_invalid_text": "Edit {path} in Quiz {block} of Lesson {lesson}. Move fenced code into the question snippet and keep each option on one line.",
       "quiz_duplicate_options": "Question {question} in Quiz {block} of Lesson {lesson} has duplicate options.",
       "invalid_content": "Review the Track content before publishing."
     },

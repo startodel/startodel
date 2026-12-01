@@ -164,13 +164,14 @@ test("Markdown images show escaped alt text as a safe outbound link", () => {
   expect(html).not.toMatch(/<img|href="(?:javascript|data):/i);
 });
 
-test("Practice Quiz props expose only prompts and options, even for an enriched GET payload", () => {
+test("Practice Quiz props carry snippets and hide the answer key, even for an enriched GET payload", () => {
   const questions = [
     {
       lessonId: "b",
       blockId: "quiz",
       index: 0,
       prompt: "Second Lesson",
+      code: { language: "js", source: "console.log(42)" },
       options: ["x", "y"],
       correctIndex: 0,
       explanation: "private",
@@ -197,7 +198,11 @@ test("Practice Quiz props expose only prompts and options, even for an enriched 
   const before = practiceQuizProps(questions);
   expect(before).toEqual({
     questions: [
-      { prompt: "Second Lesson", options: ["x", "y"] },
+      {
+        prompt: "Second Lesson",
+        code: { language: "js", source: "console.log(42)" },
+        options: ["x", "y"],
+      },
       { prompt: "Second question", options: ["x", "y"] },
       { prompt: "First question", options: ["x", "y"] },
     ],

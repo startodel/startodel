@@ -23,22 +23,21 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
         starterCode: exclude.includes("starterCode") ? undefined : block.starterCode,
       };
     case "quiz":
-      return exclude.includes("solutions")
-        ? {
-            ...block,
-            questions: block.questions.map(({ prompt, options }) => ({
-              prompt,
-              options,
-              correctIndex: undefined,
-              explanation: undefined,
-            })),
-          }
-        : block;
+      return {
+        ...block,
+        questions: block.questions.map((question) => ({
+          ...question,
+          ...(exclude.includes("code") && { code: undefined }),
+          ...(exclude.includes("solutions") && { correctIndex: undefined, explanation: undefined }),
+        })),
+      };
     default:
       return block;
   }
 }
 
+function fenced(source: string, language?: string): string;
+function fenced(source: string | undefined, language?: string): string | undefined;
 function fenced(source: string | undefined, language = "") {
   if (source === undefined) return;
   let length = 3;
@@ -88,6 +87,10 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       for (const [i, question] of block.questions.entries()) {
         const indent = " ".repeat(String(i + 1).length + 2);
         const lines = [`${i + 1}. ${question.prompt.replaceAll("\n", "\n" + indent)}`];
+        if (question.code) {
+          const snippet = fenced(question.code.source, question.code.language);
+          lines.push("", indent + snippet.replaceAll("\n", "\n" + indent), "");
+        }
         for (const [j, option] of question.options.entries()) {
           const answer =
             question.correctIndex === undefined

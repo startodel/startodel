@@ -1,3 +1,5 @@
+import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
+import type { LessonTranslationBlocks } from "./translation.ts";
 import * as languages from "linguist-languages";
 import MarkdownIt from "markdown-it";
 import {
@@ -28,6 +30,7 @@ export type TrackCheckIssueCode =
   | "quiz_correct_index"
   | "quiz_too_few_options"
   | "quiz_duplicate_options"
+  | "quiz_invalid_text"
   | "lesson_without_quiz"
   | "answer_skew_lesson"
   | "answer_skew_track"
@@ -81,7 +84,7 @@ export interface TrackCheckLesson {
   blocks: unknown;
   language?: string;
   revision?: number;
-  translations?: readonly TrackCheckTranslationRef[];
+  translations?: readonly (TrackCheckTranslationRef & { blocks?: LessonTranslationBlocks })[];
 }
 
 export interface TrackCheckTopic {
@@ -132,6 +135,7 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "quiz_correct_index",
   "quiz_too_few_options",
   "quiz_duplicate_options",
+  "quiz_invalid_text",
   "backwards_edge",
   "missing_prerequisite",
   "unreachable",
@@ -269,6 +273,8 @@ function fingerprint(prompt: string) {
 }
 
 function nearDuplicate(left: SeenQuestion, right: SeenQuestion) {
+  if (left.code?.language !== right.code?.language || left.code?.source !== right.code?.source)
+    return false;
   if (left.normalized === right.normalized) return true;
   if (!left.grams.size || !right.grams.size) return false;
   const leftSize = left.normalized.length - 1;
@@ -386,6 +392,15 @@ function quizIssues(
   const questions = Array.isArray(block.questions) ? block.questions : undefined;
   const issues: Draft[] = [];
   const place = { slugs: [topic.slug], topicId: topic.topicId, lessonId: lesson.id, blockId };
+  for (const { path: _path, ...issue } of quizTextIssues(questions)) {
+    issues.push(
+      draft(
+        { ...place, ...issue, code: "quiz_invalid_text", severity: "error" },
+        topicIndex,
+        lessonIndex,
+      ),
+    );
+  }
   if (!questions || questions.length === 0) {
     issues.push(
       draft(
@@ -516,6 +531,7 @@ interface SeenQuestion {
   blockId: string;
   questionIndex: number;
   normalized: string;
+  code?: Record<string, unknown>;
   grams: Map<string, number>;
   keys: string[];
 }
@@ -686,6 +702,26 @@ function contentIssues(input: {
         topicId: topic.topicId,
         lessonId: lesson.id,
       };
+      for (const [languageIndex, translation] of (lesson.translations ?? []).entries()) {
+        for (const { path: _path, ...issue } of translatedQuizTextIssues(
+          translation.blocks ?? {},
+        )) {
+          issues.push(
+            draft(
+              {
+                ...place,
+                ...issue,
+                language: translation.language,
+                code: "quiz_invalid_text",
+                severity: "error",
+              },
+              topicIndex + 1,
+              lessonIndex,
+              languageIndex + 1,
+            ),
+          );
+        }
+      }
       if (!blocks || blocks.length === 0) {
         issues.push(
           draft(
@@ -734,6 +770,7 @@ function contentIssues(input: {
             blockId,
             questionIndex,
             normalized,
+            code: asRecord(row?.code),
             ...fingerprint(normalized),
           });
         }

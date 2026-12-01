@@ -1,6 +1,8 @@
 import type { forUser } from "@startodel/db";
 import {
   blockShownLanguage,
+  publicQuizQuestion,
+  type PublicQuizQuestion,
   resolveReadingLanguage,
   shownLanguage,
   TranslationLanguage,
@@ -267,15 +269,12 @@ export async function presentPractice(
       : untranslated(lessonRows, readingLanguage),
     readingLanguage,
   );
-  const byKey = new Map<string, { prompt: string; options: string[] }>();
+  const byKey = new Map<string, PublicQuizQuestion>();
   for (const lesson of presentedLessons)
     for (const block of lesson.blocks)
       if (block.type === "quiz")
         block.questions.forEach((question, index) => {
-          byKey.set(lesson.id + "/" + block.id + "/" + index, {
-            prompt: question.prompt,
-            options: question.options,
-          });
+          byKey.set(lesson.id + "/" + block.id + "/" + index, publicQuizQuestion(question));
         });
   const quizLessonIds = new Set(practice.questions.map((question) => question.lessonId));
   return {
@@ -283,7 +282,7 @@ export async function presentPractice(
     title: presentedTopic!.title,
     questions: practice.questions.map((question) => {
       const next = byKey.get(question.lessonId + "/" + question.blockId + "/" + question.index);
-      return next ? { ...question, prompt: next.prompt, options: next.options } : question;
+      return next ? { ...question, ...next } : question;
     }),
     translation: combinedStatus([
       presentedTopic!.translation,

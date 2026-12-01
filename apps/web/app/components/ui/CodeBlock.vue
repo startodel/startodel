@@ -27,7 +27,7 @@ onMounted(() =>
     <figcaption class="s-code__bar">
       <span class="s-code__lang">{{ language }}</span>
       <span v-if="title" class="s-code__title">{{ title }}</span>
-      <button type="button" class="s-code__copy" @click="copy(code)">
+      <button type="button" class="s-code__copy" :aria-label="$t('ui.copy')" @click="copy(code)">
         <UiIcon :name="state === 'copied' ? 'check' : 'copy'" :size="14" />
         <span role="status">{{
           state === "copied"

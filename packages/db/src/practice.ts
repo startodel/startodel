@@ -1,6 +1,6 @@
 import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
-import { practiceVerdict, type MasteryLevel } from "@startodel/core";
+import { publicQuizQuestion, practiceVerdict, type MasteryLevel } from "@startodel/core";
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -92,12 +92,11 @@ export function practiceForUser(db: Connection, userId: string) {
           const content = await practiceContent(tx, userId, topicId, false);
           if (!content) return;
           const questions = content.quizzes.flatMap(({ lessonId, quiz }) =>
-            quiz.questions.map(({ prompt, options }, index) => ({
+            quiz.questions.map((question, index) => ({
               lessonId,
               blockId: quiz.id,
               index,
-              prompt,
-              options,
+              ...publicQuizQuestion(question),
             })),
           );
           for (let i = questions.length - 1; i > 0; i--) {

@@ -127,6 +127,34 @@ test("a Block translation keeps code, structure and Quiz order and falls back pe
   ).toEqual(blocks);
 });
 
+test("translated Quiz prose inherits the current original snippet in private and public reads", () => {
+  const snippet = { language: "js", source: "console.log(42)" };
+  const question = { ...quiz.questions[0]!, code: snippet };
+  const original = { ...quiz, questions: [question] };
+  const prompt = "Quel résultat ?";
+  for (const fields of [{ prompt }, { ...question, prompt }]) {
+    const stored = validateBlockTranslation(original, { questions: [fields] });
+    expect(stored.questions?.[0]).not.toHaveProperty("code");
+    const overlay = { check: stored };
+    const updated = {
+      ...original,
+      questions: [{ ...question, code: { ...snippet, source: "console.log(43)" } }],
+    };
+    for (const result of [
+      applyLessonTranslation([updated], overlay),
+      overlayPublicBlocks([publicBlock(updated)], overlay),
+    ])
+      expect(result[0]).toMatchObject({
+        questions: [{ prompt, code: { language: "js", source: "console.log(43)" } }],
+      });
+  }
+  expect(() =>
+    validateBlockTranslation(original, {
+      questions: [{ prompt, code: { ...snippet, source: "changed" } }],
+    }),
+  ).toThrow(/cannot change code/i);
+});
+
 test("a Quiz translation with a different option count or an unknown Block id is rejected", () => {
   expect(() =>
     validateBlockTranslation(quiz, {

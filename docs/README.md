@@ -32,3 +32,4 @@
 - [ADR 0024 — Block-level Lesson edits](adr/0024-lesson-block-edits.md) — stable Block ids, single-Block Tools, Lesson order, deletion, cross-Topic moves, compact Lesson summaries, a dry run for Block edits, and a path patch.
 - [ADR 0025 — Content checks before publishing a Track](adr/0025-track-content-checks.md) — Lesson, Topic size, description and Quiz quality issues in `check_track`, separate prose and code limits, and the publishing gate.
 - [ADR 0026 — Multilingual Tracks](adr/0026-multilingual-tracks.md) — Primary and Available Languages, Translations of Tracks, Topics and Lessons, staleness, and per-language public URLs.
+- [ADR 0027 — Quiz question code](adr/0027-quiz-question-code.md) — structured snippets in Quiz questions and Practice Quizzes.

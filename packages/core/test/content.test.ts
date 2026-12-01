@@ -3,6 +3,7 @@ import {
   Block,
   BlockInput,
   LessonBlocks,
+  lessonSizeMetrics,
   prepareLessonBlocks,
   publicBlock,
   TopicSlug,
@@ -27,6 +28,32 @@ test("a Quiz accepts one to ten questions with zero-based indices into their own
   expect(accepts(11, 0)).toBe(false);
   expect(accepts(1, -1)).toBe(false);
   expect(accepts(1, 2)).toBe(false);
+});
+
+test("a Quiz question carries a Code Block snippet separately from its inline prose", () => {
+  const code = { language: "js", source: "const n = 2;\nconsole.log(n);" };
+  const question = { prompt: "What will `n` print?", options: ["`2`", "3"], correctIndex: 0 };
+  const quiz = (fields: object) => ({
+    type: "quiz",
+    id: "output",
+    questions: [{ ...question, ...fields }],
+  });
+  const block = Block.parse(quiz({ code }));
+  expect(publicBlock(block)).toMatchObject({ questions: [{ code, prompt: question.prompt }] });
+  expect(lessonSizeMetrics([block])).toMatchObject({
+    codeChars: code.source.length,
+    textChars: 24,
+    blocks: 1,
+    codeBlocks: 0,
+  });
+  for (const invalid of [{ source: "x" }, { language: "", source: "x" }, { language: "js" }])
+    expect(BlockInput.safeParse(quiz({ code: invalid })).success).toBe(false);
+  for (const invalid of [
+    { prompt: "```js" },
+    { options: ["a```", "b"] },
+    ...["\n", "\r", "\r\n", "\u2028", "\u2029"].map((eol) => ({ options: ["a" + eol + "b", "c"] })),
+  ])
+    expect(BlockInput.safeParse(quiz(invalid)).success).toBe(false);
 });
 
 test.each([

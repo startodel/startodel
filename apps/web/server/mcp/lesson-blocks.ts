@@ -1,5 +1,5 @@
 import {
-  BlockInput,
+  BlockPayload,
   BlockPatchSet,
   BlockPatchReplace,
   MAX_LESSON_BLOCK_OPS,
@@ -35,9 +35,11 @@ type PublishLesson = (
 ) => Promise<Record<string, unknown> | undefined>;
 
 const limits = `${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code or ${MAX_LESSON_CODE_BLOCKS} Code Blocks`;
+export const quizWriting =
+  'For “What will this print?”, put {"language":"js","source":"console.log(42)"} in questions[i].code. Use inline backticks for short identifiers in the prompt or options. Code fences in either field and multiline options are rejected. Translate the prompt and options. The snippet inherits the original language and source.';
 export const lessonCodeFields =
-  "Code Block source (including comments), Exercise starterCode and solution, and Comparison before and after when language differs from text";
-const preview = `Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
+  "Code Block source (including comments), Quiz questions[i].code.source, Exercise starterCode and solution, and Comparison before and after when language differs from text";
+const preview = `${quizWriting} Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
 
 export function registerLessonBlocks(
   register: Register,
@@ -58,7 +60,7 @@ export function registerLessonBlocks(
     `Replace one Block in a Lesson identified by lessonId or id. Pass blockId from get_lesson and one block using the same schema as a Block in update_lesson. Block ids are immutable on update: the stored id stays blockId, so Quiz Attempts for that id still apply. Omit id on the block, or send the same blockId. A payload id that differs from blockId is rejected and the error names both ids. Other Blocks keep their order and content. Lesson Progress is unchanged. Pass language to store a Translation of the text only; code, structure and Quiz option order stay with the original. Keep identifiers and technical terms as in the original. Key the Block by its original Block id. The app never translates. A Block id that is not in the original, or a Quiz whose question or option count differs, is rejected and nothing is written. The original language, or no language, writes the original and increments its revision. Returns the full Lesson with its url and any Markdown or size warnings. ${preview} Prefer this for a small fix.`,
     lessonLookup.safeExtend({
       blockId,
-      block: BlockInput,
+      block: BlockPayload,
       language,
       expectedRevision,
       dryRun,
@@ -79,7 +81,7 @@ export function registerLessonBlocks(
     "insert_lesson_block",
     `Insert one Block into a Lesson identified by lessonId or id. The block uses the same schema as a Block in update_lesson. Pass afterBlockId to place it immediately after that Block, or omit afterBlockId to insert it at the start. Omit the block id to assign one; a supplied id must be unique in the Lesson and is kept. Other Blocks keep their order and content. language, when set, must be the Lesson's original language. Change structure only on the original. Returns the full Lesson with its url and any Markdown or size warnings. ${preview}`,
     lessonLookup.safeExtend({
-      block: BlockInput,
+      block: BlockPayload,
       afterBlockId: blockId.optional(),
       language,
       expectedRevision,
@@ -107,10 +109,10 @@ export function registerLessonBlocks(
     },
   );
   const lessonBlockOp = z.union([
-    z.strictObject({ op: z.literal("update"), blockId, block: BlockInput }),
+    z.strictObject({ op: z.literal("update"), blockId, block: BlockPayload }),
     z.strictObject({
       op: z.literal("insert"),
-      block: BlockInput,
+      block: BlockPayload,
       afterBlockId: blockId.optional(),
     }),
     z.strictObject({ op: z.literal("delete"), blockId }),

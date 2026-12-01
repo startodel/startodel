@@ -11,6 +11,7 @@ export const PublishIssue = z.object({
     "quiz_too_few_options",
     "quiz_correct_index",
     "quiz_duplicate_options",
+    "quiz_invalid_text",
     "invalid_content",
   ]),
   params: z.record(z.string(), z.union([z.string(), z.number()])),
@@ -28,6 +29,8 @@ export function publishIssue(issue: TrackCheckIssue): PublishIssue {
       return { code, params: { topic } };
     case "lesson_without_blocks":
       return { code, params: { topic, lesson: lessonId! } };
+    case "quiz_invalid_text":
+      return { code, params: { lesson: lessonId!, block: blockId!, path: issue.patchPath! } };
     case "quiz_too_few_options":
     case "quiz_correct_index":
     case "quiz_duplicate_options": {
