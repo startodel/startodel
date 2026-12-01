@@ -15,6 +15,7 @@
 }
 .lesson__blocks {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-10);
   min-width: 0;
 }

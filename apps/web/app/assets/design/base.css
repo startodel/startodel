@@ -162,7 +162,7 @@ html :where(.s-root) :focus-visible {
   line-height: 1.68;
   color: var(--s-ink);
   max-width: var(--s-read-measure);
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
   hanging-punctuation: first;
 }
 .s-root .s-prose.s-prose--sm {

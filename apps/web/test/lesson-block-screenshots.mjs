@@ -43,7 +43,19 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
       caption:
         "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
     },
-    { id: "worker", type: "code", language: "js", code: "await worker.start();" },
+    { id: "worker", type: "code", language: "js", code: longLine },
+    {
+      id: "reference",
+      type: "callout",
+      variant: "production",
+      markdown: [
+        "https://example.test/" + "invoice-reference".repeat(20),
+        "",
+        "| " + Array(18).fill("Reference").join(" | ") + " |",
+        "| " + Array(18).fill("---").join(" | ") + " |",
+        "| " + Array(18).fill("Invoice").join(" | ") + " |",
+      ].join("\n"),
+    },
   ];
   const lesson = await owner.createLesson({
     topicId: topic.id,
@@ -68,6 +80,24 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
+        if (width === 390) {
+          assert.equal(
+            await page.evaluate(() => document.documentElement.scrollWidth),
+            width,
+            path,
+          );
+          for (const selector of ["#lesson-block-worker pre", "#lesson-block-reference table"]) {
+            const box = await page.locator(selector).evaluate((el) => ({
+              viewport: el.clientWidth,
+              content: el.scrollWidth,
+              right: el.getBoundingClientRect().right,
+            }));
+            assert.ok(
+              box.content > box.viewport && box.right <= width,
+              selector + " scrolls inside the Lesson",
+            );
+          }
+        }
         const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
         for (const id of ["publish", "ack", "delivery"]) {
           const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
