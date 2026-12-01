@@ -2,7 +2,7 @@
 definePageMeta({ layout: "site" });
 const { t } = useI18n();
 const rememberLanguage = useSignInLanguage();
-usePublicHead(t("login.title"), t("login.description"), "/");
+usePublicHead(t("home.title"), t("home.description"), "/");
 const route = useRoute();
 </script>
 <template>

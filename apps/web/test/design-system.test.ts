@@ -233,6 +233,13 @@ test("every UI component has its own specimen, a mock screen or a host that show
   };
   // Parts that only their host mounts, so every specimen of the host shows them.
   const parts: Record<string, string> = {
+    // Each homepage section is visible in the landing screen.
+    ...Object.fromEntries(
+      vueFiles("components/ui/landing/").map((file) => [
+        "Ui" + file.split("/").at(-1)!.split(".")[0],
+        file.endsWith("/LandingBand.vue") ? "UiLandingHow" : "UiLanding",
+      ]),
+    ),
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
     UiTabBar: "UiAppShell",
@@ -534,6 +541,16 @@ test("the Dashboard and its specimen render the same overview and keep the Next 
     expect(overview).toContain("<" + tag);
 });
 
+test("homepage copy uses short punctuation in both languages", () => {
+  for (const locale of ["ru", "en"]) {
+    const { home } = JSON.parse(
+      readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url), "utf8"),
+    );
+    expect(home, locale).toBeDefined();
+    expect(JSON.stringify(home), locale).not.toMatch(/[–—]/);
+  }
+});
+
 test("the Landing and its specimen render one screen whose copy comes from the catalogs", () => {
   for (const file of ["pages/index.vue", "components/showcase/screens/Landing.vue"]) {
     const view = sourceOf(file);
@@ -541,11 +558,11 @@ test("the Landing and its specimen render one screen whose copy comes from the c
     expect(view, file).not.toMatch(/<section|<UiTrackMap|<UiButton|<style/);
   }
   const page = sourceOf("pages/index.vue");
-  expect(page).toContain('usePublicHead(t("login.title"), t("login.description"), "/")');
+  expect(page).toContain('usePublicHead(t("home.title"), t("home.description"), "/")');
   expect(page).toContain('@sign-in="rememberLanguage"');
   const landing = sourceOf("components/ui/Landing.vue");
-  for (const key of ["login.heading", "login.steps", "login.mastery", "login.start"])
-    expect(landing).toContain(`$t("${key}")`);
+  expect(landing).toContain("<UiLandingLesson");
+  expect(landing).toContain("<UiLandingFaq");
 });
 
 test("Reviews, the Practice Quiz and their specimen render the same queue, frame and outcome", () => {

@@ -1,3 +1,4 @@
+import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
 import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
 import { checkConnectAnother } from "./connect-screenshots.mjs";
@@ -21,6 +22,7 @@ import assert from "node:assert/strict";
 const repo = fileURLToPath(new URL("../../../", import.meta.url));
 const flags = new Set(process.argv.slice(2));
 const flows = [
+  "--home-refresh",
   "--google-signin",
   "--signin",
   "--onboarding",
@@ -40,7 +42,11 @@ const [flow] = selected;
 const directory = resolve(
   repo,
   process.env.SCREENSHOT_DIR ||
-    (flow === "--google-signin" ? ".screenshots/google-signin" : ".screenshots"),
+    (flow === "--home-refresh"
+      ? ".screenshots/home-refresh"
+      : flow === "--google-signin"
+        ? ".screenshots/google-signin"
+        : ".screenshots"),
 );
 const cascade = flags.has("--cascade");
 const deterministic = flags.has("--deterministic") || process.env.SCREENSHOT_SEED !== undefined;
@@ -104,10 +110,6 @@ async function exercise() {
     assert.equal(callback.status(), 302);
     assert.match(callback.headers().location, /^\/(?:ru\/)?dashboard$/);
   }
-  await signIn("bob");
-  const me = await (await request.get(origin + "/api/me")).json();
-  const profilePath = "/u/" + me.handle;
-  const owner = forUser(db, me.user.id);
   const page = await context.newPage();
   // SSR links and form controls become visible before their click handlers are attached.
   const hydrated = () => page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
@@ -127,6 +129,15 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (flow === "--home-refresh") {
+    await checkHomepage({ page, context, visit, origin, directory });
+    assert.deepEqual(errors, []);
+    return;
+  }
+  await signIn("bob");
+  const me = await (await request.get(origin + "/api/me")).json();
+  const profilePath = "/u/" + me.handle;
+  const owner = forUser(db, me.user.id);
   const pr12 = process.argv.includes("--pr12");
   const shot = async (name, { fullPage = true, locator } = {}) => {
     if (cascade && !onboardingOnly) return;
@@ -1181,11 +1192,10 @@ async function exercise() {
                 el.textContent.trim(),
               ),
               columns: get(".steps").gridTemplateColumns,
-              band: get(".band").backgroundColor,
-              surface: get(".band--plain").backgroundColor,
-              levels: document.querySelectorAll(".signal__scale li").length,
-              facts: document.querySelectorAll(".fact").length,
-              rule: get(".fact").borderTopWidth,
+              band: get("#how").backgroundColor,
+              surface: get("#sources").backgroundColor,
+              levels: document.querySelectorAll("#mastery li").length,
+              sections: [...document.querySelectorAll(".landing > section")].map((el) => el.id),
               cta: get(".cta__inner").justifyContent,
             };
           });
@@ -1194,7 +1204,7 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.columns.split(" ").length, width === 390 ? 1 : 4);
-        assert.equal(product.rule, "2px");
+        assert.equal(product.sections.length, 13);
         assert.notEqual(product.band, product.surface);
         if (process.env.SCREENSHOT_DIR)
           await page.screenshot({

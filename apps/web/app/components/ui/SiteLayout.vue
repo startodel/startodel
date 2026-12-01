@@ -10,14 +10,14 @@ withDefaults(
     user?: NavUser;
     signIn?: LinkTarget;
     dashboard?: LinkTarget;
-    /** Where “How it works” leads. */
-    how?: LinkTarget;
+    /** Route containing the public homepage sections. */
+    landingPath?: string;
     terms?: LinkTarget;
     rules?: LinkTarget;
   }>(),
   {
     home: "/",
-    how: () => ({ path: "/", hash: "#how" }),
+    landingPath: "/",
     terms: "/terms",
     rules: "/rules",
   },
@@ -31,7 +31,11 @@ defineEmits<{ signIn: [] }>();
       :user="user"
       :sign-in="signIn"
       :dashboard="dashboard"
-      :links="[{ label: $t('login.how'), to: how }]"
+      :links="[
+        { label: $t('home.how.title'), to: { path: landingPath, hash: '#how' } },
+        { label: $t('home.lesson.nav'), to: { path: landingPath, hash: '#lesson' } },
+        { label: $t('home.faq.nav'), to: { path: landingPath, hash: '#faq' } },
+      ]"
       @sign-in="$emit('signIn')"
     />
     <main class="s-site-layout__main"><slot /></main>

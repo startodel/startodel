@@ -54,7 +54,7 @@ const ru = {
       beforeTitle: "по очереди",
       afterTitle: "одновременно",
       explanation:
-        "Три запроса не зависят друг от друга. `Promise.all` запускает их вместе, и ответ приходит за время самого долгого запроса, а не за сумму трёх.",
+        "Три запроса не зависят друг от друга. Мы запускаем их сразу и с помощью `Promise.all` ждём, пока придут все три ответа.",
     },
     listener: {
       before: code.leak,
@@ -122,7 +122,7 @@ const en: typeof ru = {
       beforeTitle: "one by one",
       afterTitle: "all at once",
       explanation:
-        "The three requests do not depend on each other. `Promise.all` starts them together, so the response takes as long as the slowest request, not the sum of all three.",
+        "The three requests are independent. We start them together and use `Promise.all` to wait for all three responses.",
     },
     listener: {
       before: code.leak,
