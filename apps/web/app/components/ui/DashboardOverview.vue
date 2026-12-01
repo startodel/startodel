@@ -16,6 +16,13 @@ const props = withDefaults(
     loadFailed?: boolean;
     /** Shown instead of the Next Step until the first Track exists. */
     firstTrack?: { connected: boolean; prompt: string; connectTo?: LinkTarget };
+    continueTrack?: {
+      title: string;
+      done: number;
+      total: number;
+      lessonId: string | null;
+      to: LinkTarget;
+    };
     next?: DashboardNext;
     /** Offer the due Reviews as a second action beside a study step. */
     reviewFirst?: boolean;
@@ -71,7 +78,31 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
         </UiButton>
       </template>
     </UiNextUp>
-    <UiSkeletonList v-else variant="cards" :rows="1" />
+    <UiSkeletonList v-else-if="!continueTrack" variant="cards" :rows="1" />
+    <UiCard v-if="continueTrack" variant="raised" as="section" :tag="$t('dashboard.continueTrack')">
+      <div class="s-stack" style="--s-gap: var(--s-3)">
+        <h2 class="s-title">{{ continueTrack.title }}</h2>
+        <p>
+          {{
+            $t("dashboard.lessonsRead", {
+              done: $n(continueTrack.done),
+              total: $n(continueTrack.total),
+            })
+          }}
+        </p>
+        <p v-if="continueTrack.total > 0 && continueTrack.done === continueTrack.total">
+          {{ $t("dashboard.allRead") }}
+        </p>
+        <div class="s-cluster">
+          <UiButton variant="primary" icon-right="arrow-right" :to="continueTrack.to">
+            {{ continueTrack.lessonId ? $t("next.openLesson") : $t("next.openTrack") }}
+          </UiButton>
+          <UiButton v-if="!next && reviewFirst && dueCount" variant="ghost" :to="reviewsTo">
+            {{ $t("next.reviewFirst", countArgs(dueCount)) }}
+          </UiButton>
+        </div>
+      </div>
+    </UiCard>
     <div
       v-if="
         tracks?.length ||

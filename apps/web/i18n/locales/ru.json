@@ -103,6 +103,9 @@
     "showAll": "Показать все {n}"
   },
   "dashboard": {
+    "continueTrack": "Продолжить трек",
+    "lessonsRead": "Прочитано уроков: {done} из {total}",
+    "allRead": "Все уроки прочитаны",
     "load": "Не удалось загрузить треки.",
     "tracks": "Мои треки",
     "completed": "Трек пройден",

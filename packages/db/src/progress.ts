@@ -1,5 +1,5 @@
 import { hasOAuthConnection } from "./oauth.ts";
-import { nextStudyTopic, topicReading } from "./catalog.ts";
+import { catalogForUser, nextStudyTopic, topicReading } from "./catalog.ts";
 import { reviewsThrough } from "./practice.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
@@ -7,6 +7,8 @@ import { COMPLETE_LEVEL, type MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
+  lessons,
+  lessonProgress,
   profiles,
   mcpTokens,
   tracks,
@@ -119,6 +121,40 @@ export function progressForUser(db: Connection, userId: string) {
     }
     return { kind: "plan" } as const;
   }
+  async function continueTrack(tx: Transaction) {
+    // The attribution survives deletion of the source Track. Shared Lessons can
+    // give two Forks the same activity time, so prefer the newer Fork on a tie.
+    const [fork] = await tx
+      .select({ id: tracks.id })
+      .from(tracks)
+      .leftJoin(
+        trackTopics,
+        and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)),
+      )
+      .leftJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, trackTopics.topicId)))
+      .leftJoin(
+        lessonProgress,
+        and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
+      )
+      .where(and(eq(tracks.userId, userId), isNotNull(tracks.forkedFromSlug)))
+      .groupBy(tracks.id)
+      .orderBy(
+        sql`max(${lessonProgress.readAt}) desc nulls last`,
+        desc(tracks.createdAt),
+        desc(tracks.id),
+      )
+      .limit(1);
+    if (!fork) return null;
+    const graph = await catalogForUser(tx, userId).getTrackGraph(fork.id);
+    if (!graph) return null;
+    return {
+      title: graph.track.title,
+      slug: graph.track.slug,
+      done: graph.topics.reduce((n, topic) => n + topic.readCount, 0),
+      total: graph.topics.reduce((n, topic) => n + topic.lessonCount, 0),
+      lessonId: graph.nextLesson?.id ?? null,
+    };
+  }
   async function dashboard(tx: Transaction, now = new Date()) {
     const fullyRead = notExists(topicReading(tx, userId, trackTopics.topicId, true));
     const perTrack = await tx
@@ -209,6 +245,7 @@ export function progressForUser(db: Connection, userId: string) {
             )
             .limit(1);
           return {
+            continueTrack: await continueTrack(tx),
             nextStep: await dashboardNextStep(tx, perTrack.length, dueReviewsCount, now),
             hasConnectedAgent: usedTokens.length > 0 || (await hasOAuthConnection(tx, userId)),
             dueReviewsCount,

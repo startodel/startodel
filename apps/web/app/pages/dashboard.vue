@@ -99,7 +99,26 @@ const tracks = computed(() =>
         ? { connected: data.hasConnectedAgent, prompt: firstPrompt }
         : undefined
     "
-    :next="hero"
+    :continue-track="
+      data?.continueTrack
+        ? {
+            ...data.continueTrack,
+            to: data.continueTrack.lessonId
+              ? {
+                  path: '/lessons/' + data.continueTrack.lessonId,
+                  query: { track: data.continueTrack.slug },
+                }
+              : privateTrackPath(data.continueTrack.slug),
+          }
+        : undefined
+    "
+    :next="
+      data?.continueTrack &&
+      (step?.kind === 'plan' ||
+        (step?.kind === 'study' && step.topic.trackSlug === data.continueTrack.slug))
+        ? undefined
+        : hero
+    "
     :review-first="step?.kind === 'study'"
     :activity="progress?.activity"
     :activity-failed="!!progressError"

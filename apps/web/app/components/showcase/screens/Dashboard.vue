@@ -45,6 +45,17 @@ const next = computed<DashboardNext>(() => ({
             }
           : undefined
       "
+      :continue-track="
+        loaded && !empty
+          ? {
+              title: sampleTrackRows[0]!.title,
+              done: 2,
+              total: 6,
+              lessonId: 'streams',
+              to: screenPath('lesson'),
+            }
+          : undefined
+      "
       :next="loaded ? next : undefined"
       review-first
       :activity="loaded && !empty ? sampleActivity(today) : undefined"

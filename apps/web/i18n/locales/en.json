@@ -103,6 +103,9 @@
     "showAll": "Show all {n}"
   },
   "dashboard": {
+    "continueTrack": "Continue track",
+    "lessonsRead": "Lessons read: {done} of {total}",
+    "allRead": "All Lessons read",
     "load": "Could not load your Tracks.",
     "tracks": "Your Tracks",
     "completed": "Track complete",
