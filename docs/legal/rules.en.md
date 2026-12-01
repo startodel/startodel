@@ -1,13 +1,46 @@
 ---
 title: Publishing rules
-version: 2026-11-25
-updated: 2026-11-25
+version: 2026-12-02
+updated: 2026-12-02
 ---
 
 ## What you may publish
 
-Publish lawful learning materials. Share copyrighted work only when you hold the necessary rights. Keep other people’s personal data out of titles, sources and lessons. Consider carefully before including your own personal information. Spam and advertising are prohibited.
+Publish lawful learning material that you wrote or may legally share. Credit your sources. When quoting others, name the source and quote only as far as the law or the source's license allows.
 
-## Moderation and reports
+## Prohibited content and conduct
 
-The platform moderates published material. The operator may remove content and restrict publishing. To report a problem, [open an issue](https://github.com/startodel/startodel/issues/new) with the public Track URL and a brief description. Keep personal or confidential information out of public reports.
+- Spam, advertising and promotion unrelated to the Track. Material made solely to manipulate search or rankings.
+- Insults, harassment, threats, bullying, humiliation of people or groups, hate speech, incitement to hatred or violence, and discrimination.
+- Extremist material and calls for terrorism or violence.
+- Material illegal in the Russian Federation or under the law that applies to the author.
+- Child sexual abuse material and sexual content involving minors.
+- Offers of drugs or other prohibited goods or services.
+- Malware, phishing, credential theft and instructions made for attacking systems you do not own.
+- Violations of copyright, trademarks or other third-party rights.
+- Other people's personal data, doxxing and private correspondence shared without consent.
+- Impersonation and deliberate disinformation that can harm people.
+- Disclosing secrets, tokens or sign-in credentials.
+- Abuse of the service, including automated mass signups, bypassing limits and probing the service.
+
+## Author responsibility
+
+The author alone is responsible for a Public Track and for Forks they publish. Startodel does not pre-moderate or routinely review material before or after publication. Publication is not an endorsement by the operator.
+
+## Enforcement
+
+At its sole discretion and without prior notice, the operator may hide or remove material, restrict publishing, suspend an account or permanently ban it. The operator may skip steps for serious or repeated breaches.
+
+Creating accounts, using other people's accounts or using agents to evade a restriction is a breach. Those accounts may also be banned. The operator may keep records of breaches and pass information to authorities when the law requires it.
+
+## Reports and notices
+
+Write to abuse@startodel.com. Include the public Track URL and describe the problem. For a rights claim, identify the rights holder and the right infringed, give proof of the right and the rights holder's contact details. State that you are making the claim in good faith. Leave out secrets and private information that the notice does not require.
+
+A report does not guarantee removal. The operator may hide material while considering a report and may forward the notice to the author, including for claims under Article 1253.1 of the Civil Code of the Russian Federation. Authors may send a counter-notice to the same address.
+
+To contest a measure, email the same address with the Track URL or login and your reasons. The operator decides at its sole discretion and does not promise a reply time. The operator is Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 319112100033557.
+
+## Connected agents
+
+Material created or published through an AI agent or MCP app you connect counts as your own. The same rules of author responsibility apply.
