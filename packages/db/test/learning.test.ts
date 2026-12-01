@@ -442,6 +442,42 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await bob.termsAcceptance()).toEqual({ version: null, at: null });
   });
 
+  test("overlapping onboarding and publication keep the latest terms time in the cache", async () => {
+    const track = await alice.createTrack("Consent ordering");
+    const userId = owners[0]!;
+    await db.transaction(async (onboarding) => {
+      const {
+        rows: [connection],
+      } = await onboarding.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      const { saved } = await db.transaction(async (publishing) => {
+        await publishing.execute(sql`select id from users where id=${userId} for no key update`);
+        const saved = forUser(onboarding, userId).saveQuestionnaire(
+          { stack: ["SQL"], goals: ["Learn"], experience: "junior" },
+          { privacyVersion: "privacy-test" },
+        );
+        await vi.waitFor(async () => {
+          const {
+            rows: [state],
+          } = await publishing.execute<{ waiting: boolean }>(
+            sql`select pg_backend_pid() = any(pg_blocking_pids(${connection!.pid})) as waiting`,
+          );
+          expect(state?.waiting).toBe(true);
+        });
+        await forUser(publishing, userId).setTrackVisibility(track.id, true, true);
+        return { saved };
+      });
+      await saved;
+    });
+    const {
+      rows: [history],
+    } = await db.$client.query(
+      "select max(accepted_at) as latest, count(*)::int as count from terms_acceptances where user_id=$1 and document='terms'",
+      [userId],
+    );
+    expect(history.count).toBe(2);
+    expect((await alice.termsAcceptance())?.at).toEqual(history.latest);
+  });
+
   test("concurrent Forks preserve an existing empty Topic and copy its Lessons only once", async () => {
     const track = await alice.createTrack({ title: "Runtime " + randomUUID(), language: "pt-br" });
     await bob.updateProfile({ preferredLanguage: "ru" });

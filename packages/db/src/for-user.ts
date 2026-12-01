@@ -129,11 +129,13 @@ export function forUser(db: Connection, userId: string) {
       acceptance?: { privacyVersion: string },
     ) {
       return db.transaction(async (tx) => {
+        // Serialize the acceptance timestamp with publishing and the first Profile update.
         const [profile] = await tx
           .select({ onboardedAt: profiles.onboardedAt })
-          .from(profiles)
+          .from(users)
+          .innerJoin(profiles, eq(profiles.userId, users.id))
           .where(ownProfile)
-          .for("update");
+          .for("no key update");
         if (!profile) return;
         if (profile.onboardedAt) return updateProfile(tx, answers);
         if (!acceptance)
