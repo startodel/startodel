@@ -48,6 +48,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("Track authoring counts every member and limits empty Topics in membership order", async () => {
+    const track = await alice.createTrack({ title: "Runtime" });
+    const slugs = ["last", "ready", "first", "middle", "timers", "queues", "tasks"];
+    const members = await alice.upsertTopics(slugs.map((slug) => ({ slug, title: slug })));
+    await alice.attachTopics(track.id, slugs);
+    await alice.createLesson({
+      topicId: members.find((t) => t.slug === "ready")!.id,
+      title: "Read",
+    });
+    const next = await alice.nextTopicsToAuthor(track.id);
+    expect(next.map((t) => t.slug)).toEqual(["last", "first", "middle", "timers", "queues"]);
+    expect(await alice.getTrackAuthoring(track.id, 2)).toEqual({
+      track: { id: track.id, slug: track.slug },
+      totalTopics: 7,
+      emptyTopics: 6,
+      next: next.slice(0, 2),
+    });
+    expect(await bob.getTrackAuthoring(track.id)).toBeUndefined();
+  });
+
   test("two concurrent writers with the same expected revision cannot both commit", async () => {
     const topic = await alice.upsertTopic({ slug: "race", title: "Race" });
     const lesson = (await alice.createLesson({ topicId: topic.id, title: "Original" }))!;

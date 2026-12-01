@@ -777,11 +777,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(await (await request("/api/profile", a)).json()).toEqual(updated);
       expect(await (await request("/api/profile", b)).json()).toEqual(profileB);
 
-      const own = await call("create_track", {
+      const { authoring, ...own } = await call("create_track", {
         title: "Databases",
         slug: "db-foundations",
         language: "pt-br",
       });
+      expect(authoring.track.id).toBe(own.id);
       expect(own).toMatchObject({ title: "Databases", language: "pt-br", userId: profileA.userId });
       expect(await call("get_track", { id: own.id })).toEqual(own);
       expect(await call("list_tracks")).toEqual([

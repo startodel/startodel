@@ -407,6 +407,36 @@ export function learningMcpTests(
       }
     });
 
+    test("only tools that read learning data advertise readOnlyHint", async () => {
+      const { client } = await connect();
+      const { tools } = await client.listTools();
+      expect(
+        tools
+          .filter((tool) => tool.annotations?.readOnlyHint)
+          .map((tool) => tool.name)
+          .sort(),
+      ).toEqual([
+        "check_track",
+        "get_grill",
+        "get_grill_candidates",
+        "get_guide",
+        "get_lesson",
+        "get_profile",
+        "get_progress",
+        "get_topic",
+        "get_track",
+        "get_track_content",
+        "get_track_graph",
+        "get_translation_status",
+        "list_due_reviews",
+        "list_grills",
+        "list_lessons",
+        "list_topics",
+        "list_tracks",
+        "search_track_content",
+      ]);
+    });
+
     test("both Lesson writing Tools describe how to order, explain and source Blocks", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
@@ -427,17 +457,20 @@ export function learningMcpTests(
         expect(description, name).toMatch(
           /leave out another framework’s code, terminology.*side-by-side comparisons unless the learner explicitly asks/i,
         );
-        expect(description, name).toMatch(/code.*scenario.*before.*prediction/i);
-        expect(description, name).toMatch(/prediction in a quiz.*unscored.*theory Block/i);
-        expect(description, name).toMatch(/Callouts for.*tip.*gotcha.*takeaway/i);
+        expect(description, name).toMatch(
+          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*right or wrong.*optional tiny exercise.*three recap bullets.*next Lesson/i,
+        );
+        expect(description, name).toMatch(
+          /beginner.*scenario before code.*one new term.*100–150 words.*citations in Track Sources/i,
+        );
+        expect(description, name).toMatch(
+          /confident middle and senior.*colleague at a whiteboard/i,
+        );
         expect(description, name).toMatch(
           /never put prediction questions, Quiz prompts or Exercise prompts in a Callout/i,
         );
-        expect(description, name).toMatch(/answer.*later theory Block/i);
-        expect(description, name).toMatch(/one idea per theory Block/i);
-        expect(description, name).toMatch(/jargon on first use/i);
-        expect(description, name).toMatch(/labelled links.*Track Sources/i);
-        expect(description, name).toMatch(/short, direct sentences.*filler/i);
+        if (name === "create_lesson")
+          expect(description).toMatch(/before calling.*check the draft.*Lesson contract.*rewrite/i);
         expect(description, name).toMatch(
           /sticky Lesson contents sidebar.*major theory, callout and exercise Blocks.*filename/i,
         );
@@ -485,25 +518,25 @@ export function learningMcpTests(
       const blocks = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(example)![1]);
       expect(blocks.map((b: { type: string }) => b.type)).toEqual([
         "theory",
+        "theory",
         "code",
-        "quiz",
         "theory",
         "callout",
         "link",
         "video",
         "quiz",
+        "quiz",
         "exercise",
+        "theory",
       ]);
       expect(blocks[0].markdown).not.toMatch(/predict|which.*first|\?/i);
-      expect(blocks[1]).not.toHaveProperty("explanation");
-      expect(blocks[2].id).toBe("prediction");
-      expect(blocks[2].questions[0].prompt).toMatch(/which.*first\?/i);
+      expect(blocks[2].title).toMatch(/\.js$/);
       expect(blocks[3].markdown).toMatch(/`sync` first/);
       expect(blocks[4]).toMatchObject({ id: "latency", variant: "production" });
       expect(blocks[4].markdown).toMatch(/Performance panel/);
       expect(blocks[4].markdown).not.toMatch(/which message|pick an order|predict/i);
-      expect(blocks[1].title).toMatch(/\.js$/);
-      for (const block of [blocks[0], blocks[3], blocks[4], blocks[8]]) {
+      expect(blocks.at(-1).markdown.match(/^- /gm)).toHaveLength(3);
+      for (const block of blocks.filter((b: { type: string }) => b.type !== "quiz")) {
         expect(block.title).toMatch(/\S/);
         expect(block.title.length).toBeLessThanOrEqual(120);
       }
@@ -542,7 +575,7 @@ export function learningMcpTests(
         repo: "https://github.com/nodejs/node",
         docs: ["https://nodejs.org/api/timers.html"],
       };
-      const track = await call("create_track", {
+      const { authoring, ...track } = await call("create_track", {
         title: "Runtime",
         description: "Trace callbacks",
         sources,
@@ -551,6 +584,7 @@ export function learningMcpTests(
       const { publicOrigin } = environment();
       expect(track.url).toBe(publicOrigin + "/tracks/runtime");
       expect(track).not.toHaveProperty("publicUrl");
+      expect(authoring.track).toEqual({ id: trackId, slug: track.slug });
       expect(await call("get_track", { slug: track.slug })).toEqual(track);
       expect(await call("update_track", { id: trackId, description: "Trace tasks" })).toMatchObject(
         { sources, title: "Runtime" },
@@ -575,7 +609,9 @@ export function learningMcpTests(
       expect(await call("attach_topics_to_track", members)).toEqual(
         await call("attach_topics_to_track", members),
       );
-      expect(await call("attach_topics_to_track", { trackId, slugs: ["js/tasks"] })).toMatchObject([
+      expect(
+        (await call("attach_topics_to_track", { trackId, slugs: ["js/tasks"] })).items,
+      ).toMatchObject([
         { id: ids["js/tasks"], slug: "js/tasks", title: "Tasks", position: 0 },
         { id: ids["js/timers"], slug: "js/timers", title: "Timers", position: 1 },
       ]);
@@ -644,11 +680,11 @@ export function learningMcpTests(
       );
       await call("update_profile", { preferredLanguage: "en" });
       expect(
-        await call("record_quiz_result", { lessonId, blockId: "prediction", answers: [1] }),
-      ).toMatchObject({ correct: 1, total: 1, source: "mcp", mastery: 1 });
+        await call("record_quiz_result", { lessonId, blockId: "prediction", answers: [1, 0] }),
+      ).toMatchObject({ correct: 2, total: 2, source: "mcp", mastery: 1 });
       expect(
-        await call("record_quiz_result", { lessonId, blockId: "timers", answers: [1] }),
-      ).toMatchObject({ correct: 1, total: 1, source: "mcp", mastery: 2 });
+        await call("record_quiz_result", { lessonId, blockId: "timers", answers: [1, 0] }),
+      ).toMatchObject({ correct: 2, total: 2, source: "mcp", mastery: 2 });
       expect(await call("get_progress")).toMatchObject({
         masteryDistribution: [1, 0, 2, 0, 0],
         perTrack: [{ trackId, completed: 1, total: 2 }],
@@ -725,6 +761,85 @@ export function learningMcpTests(
       expect((await call("get_track_graph", { trackId })).topics).toHaveLength(1);
     });
 
+    test("get_guide exposes the learner's teaching context from the Profile", async () => {
+      const { call } = await connect();
+      expect((await call("get_guide")).learnerContext.levelHint).toBeNull();
+      const answers = {
+        stack: ["SQL"],
+        goals: ["Understand indexes"],
+        notes: "Start from scratch",
+        experience: "middle",
+        yearsOfExperience: 4,
+        preferredLanguage: "en",
+      };
+      await call("update_profile", answers);
+      expect((await call("get_guide")).learnerContext).toEqual({
+        ...answers,
+        levelHint: "intermediate",
+      });
+    });
+
+    test("authoring hints follow Track membership from the roadmap to the last Lesson", async () => {
+      const { call } = await connect();
+      const first = await call("create_track", { title: "First" });
+      const second = await call("create_track", { title: "Second" });
+      const track = { id: first.id, slug: first.slug };
+      expect(first.authoring).toMatchObject({ track, emptyTopics: 0, totalTopics: 0, next: [] });
+      const topics = [
+        { slug: "authoring", title: "Authoring" },
+        { slug: "tools", title: "Tools" },
+      ];
+      const ids = await call("upsert_topics", { topics });
+      expect(await call("upsert_topics", { track: first.slug, topics })).toEqual({
+        topics: ids,
+        authoring: first.authoring,
+      });
+      const { authoring, items } = await call("attach_topics_to_track", {
+        trackId: first.id,
+        slugs: topics.map((t) => t.slug),
+      });
+      expect(items.map((m: { slug: string }) => m.slug)).toEqual(["authoring", "tools"]);
+      expect(authoring).toEqual({
+        track,
+        totalTopics: 2,
+        emptyTopics: 2,
+        next: topics.map((topic) => ({ ...topic, id: ids[topic.slug] })),
+        message: expect.stringMatching(
+          /2 of 2 Topics.*create_lesson for authoring.*continue prompt/,
+        ),
+      });
+      await call("attach_topics_to_track", { trackId: second.id, slugs: ["authoring"] });
+      const lesson = { topic: "authoring", title: "Write", blocks: [] };
+      expect(await call("create_lesson", lesson)).not.toHaveProperty("authoring");
+      for (const ref of [first.slug, first.id]) {
+        expect((await call("create_lesson", { ...lesson, track: ref })).authoring).toMatchObject({
+          track,
+          totalTopics: 2,
+          emptyTopics: 1,
+          next: [{ slug: "tools" }],
+        });
+      }
+      expect(
+        await call("create_lesson", { ...lesson, topic: "tools", track: second.id }, true),
+      ).toEqual({
+        error: "Not found",
+      });
+      const other = await connect();
+      const foreign = await other.call("create_track", { title: "Foreign" });
+      expect(
+        await call("create_lesson", { ...lesson, topic: "tools", track: foreign.id }, true),
+      ).toEqual({ error: "Not found" });
+      expect(await call("list_lessons", { topic: "tools" })).toEqual([]);
+      const final = await call("create_lesson", { ...lesson, topic: "tools" });
+      expect(final.authoring).toEqual({
+        track,
+        totalTopics: 2,
+        emptyTopics: 0,
+        next: [],
+        message: "Every Topic has Lessons. Run check_track.",
+      });
+    });
+
     test("a Track guide separates the next Lesson batch from study, Reviews and GrillSessions", async () => {
       const { call, user } = await connect();
       await call("update_profile", { markOnboarded: true });
@@ -758,15 +873,21 @@ export function learningMcpTests(
         dueReviews: 0,
         openGrills: 0,
       });
-      expect(scoped.nextSteps[0].why).toBe(
-        "No Topics with Lessons are ready to study in this Track.",
+      expect(scoped.nextSteps[0].why).toMatch(/write Lessons.*now.*intro/i);
+      expect(scoped.nextSteps[0].tools).toContain("create_lesson");
+      await call("update_profile", { preferredLanguage: "ru" });
+      expect((await call("get_guide", { track: course.id })).nextSteps[0].why).toMatch(
+        /Напишите уроки.*intro/,
       );
+      await call("update_profile", { preferredLanguage: "en" });
       expect(scoped.guideSections.map((s: { id: string }) => s.id)).toContain(
         "build-track-technology",
       );
       expect(scoped.authoring).toMatchObject({
         track: { id: course.id, slug: course.slug },
-        nextTopics: [{ id: ids.intro }, { id: ids.planned }],
+        emptyTopics: 3,
+        totalTopics: 3,
+        nextTopics: [{ id: ids.intro }, { id: ids.planned }, { id: ids.last }],
       });
       await call("create_lesson", { topic: "intro", title: "New Lesson", blocks: [] });
       await call("add_edges", { edges: [{ from: "old", to: "intro" }] });
@@ -775,7 +896,8 @@ export function learningMcpTests(
       );
       await call("set_mastery", { topic: "old", level: 2 });
       const resumed = await call("get_guide", { track: course.id });
-      expect(resumed.nextSteps[0].why).toBe("Ready to study: intro (intro)");
+      expect(resumed.nextSteps[0].why).toContain("Ready to study: intro (intro)");
+      expect(resumed.nextSteps[0].why).toContain("Start with planned.");
       expect(resumed.authoring.nextTopics).toMatchObject([{ id: ids.planned }, { id: ids.last }]);
       for (const topic of ["planned", "last"])
         await call("create_lesson", { topic, title: "Study", blocks: [] });

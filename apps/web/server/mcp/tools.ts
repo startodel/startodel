@@ -14,6 +14,7 @@ import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
 import { serverIcons } from "../../shared/server-icons";
 import {
+  authoringHint,
   catalogKey,
   empty,
   id,
@@ -38,6 +39,7 @@ export function createToolServer(data: UserData, origin: string) {
     "Read your Profile and Onboarding Questionnaire before planning a Track. Includes your GitHub login and preferred UI language (ru, en or null). Use it with what you already know to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. Teach in the requested technology.",
     empty,
     () => data.getProfileWithLogin(),
+    { readOnlyHint: true },
   );
   register(
     "update_profile",
@@ -66,6 +68,7 @@ export function createToolServer(data: UserData, origin: string) {
       const tracks = await data.listTracks();
       return Promise.all(tracks.map((track) => trackLinks(track)));
     },
+    { readOnlyHint: true },
   );
   register(
     "get_track",
@@ -77,6 +80,7 @@ export function createToolServer(data: UserData, origin: string) {
       const viewed = await data.presentTrack(track, ref.language);
       return trackLinks(viewed, ref.language);
     },
+    { readOnlyHint: true },
   );
   const track = z.strictObject({
     title,
@@ -87,9 +91,12 @@ export function createToolServer(data: UserData, origin: string) {
   });
   register(
     "create_track",
-    "Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. Describe the learning outcome and scope in one or two sentences. Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track.",
+    "Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. Describe the learning outcome and scope in one or two sentences. Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track with an authoring hint. A new Track has zero Topics: save and attach its roadmap next.",
     track,
-    async (input) => trackLinks(await data.createTrack(input)),
+    async (input) => {
+      const track = await data.createTrack(input);
+      return { ...(await trackLinks(track)), authoring: await authoringHint(data, track.id) };
+    },
   );
   register(
     "update_track",
@@ -150,9 +157,10 @@ export function createToolServer(data: UserData, origin: string) {
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    "Call first and after a learning step. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring.nextTopics separately lists its next one or two Topics without Lessons in Track order. Omit track for the overall study guide.",
+    "Call first and after a learning step. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Read learnerContext to match depth and ask the learner when levelHint is null. Omit track for the overall study guide.",
     z.strictObject({ track: trackRef.optional() }),
     ({ track }) => guide(data, track),
+    { readOnlyHint: true },
   );
   for (const section of sections) {
     server.registerResource(

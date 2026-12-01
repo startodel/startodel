@@ -40,6 +40,16 @@ export async function resolveTrack<T>(
   return read({ slug: ref });
 }
 
+export async function authoringHint(data: UserData, trackId: string) {
+  const authoring = await data.getTrackAuthoring(trackId);
+  if (!authoring) return;
+  const { emptyTopics, totalTopics, next } = authoring;
+  const message = emptyTopics
+    ? `${emptyTopics} of ${totalTopics} ${totalTopics === 1 ? "Topic" : "Topics"} ${emptyTopics === 1 ? "has" : "have"} no Lessons. Next: call create_lesson for ${next[0]!.slug}. Do not finish until emptyTopics is 0, or tell the user which Topics remain and give a continue prompt.`
+    : "Every Topic has Lessons. Run check_track.";
+  return { ...authoring, message };
+}
+
 export function entityUrl(origin: string, collection: "topics" | "lessons" | "grills", id: string) {
   return new URL(`/${collection}/${id}`, origin).href;
 }

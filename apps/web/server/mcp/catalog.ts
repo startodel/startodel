@@ -24,6 +24,7 @@ import { lessonWarnings } from "./lesson-warnings";
 import { lessonCodeFields, quizWriting, registerLessonBlocks } from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
 import {
+  authoringHint,
   catalogKey,
   entityUrl,
   expectedRevision,
@@ -51,7 +52,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     .refine((e) => e.from !== e.to, "Expected distinct endpoints");
   register(
     "upsert_topics",
-    "Create or revise up to 100 Topics, once per slug. Returns an object mapping each slug to its Topic ID. Omit summary to keep it, or supply null or an empty string to clear it. language sets the original language of a new Topic: the Topic's language, then the batch language, then the Primary Language of track when you pass one, then the preferred UI language, then the title. An existing Topic keeps its language unless that Topic sets language.",
+    "Create or revise up to 100 Topics, once per slug. Returns a slug-to-ID map, or { topics: map, authoring } when track is supplied. The authoring hint counts attached Topics only. Omit summary to keep it, or supply null or an empty string to clear it. language sets the original language of a new Topic: the Topic's language, then the batch language, then the Primary Language of track when you pass one, then the preferred UI language, then the title. An existing Topic keeps its language unless that Topic sets language.",
     z.strictObject({
       language: TrackLanguage.optional(),
       track: trackRef.optional(),
@@ -65,15 +66,11 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         ),
     }),
     async ({ topics, language, track }) => {
-      let trackLanguage: string | undefined;
-      if (track) {
-        const row = await resolveTrack(track, (key) => data.getTrack(key));
-        if (!row) return;
-        trackLanguage = row.language;
-      }
-      return Object.fromEntries(
-        (await data.upsertTopics(topics, { language, trackLanguage })).map((t) => [t.slug, t.id]),
-      );
+      const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
+      if (track && !selected) return;
+      const rows = await data.upsertTopics(topics, { language, trackLanguage: selected?.language });
+      const ids = Object.fromEntries(rows.map((t) => [t.slug, t.id]));
+      return selected ? { topics: ids, authoring: await authoringHint(data, selected.id) } : ids;
     },
   );
   register(
@@ -99,6 +96,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         url: entityUrl(origin, "topics", topic.id),
       }));
     },
+    { readOnlyHint: true },
   );
   register(
     "get_topic",
@@ -117,6 +115,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         topic: topic && { ...topic, url: entityUrl(origin, "topics", topic.id) },
       };
     },
+    { readOnlyHint: true },
   );
   register(
     "update_topic",
@@ -156,7 +155,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "attach_topics_to_track",
-    "Put the ordered unique slugs first in the Track and retain other members in order. Returns memberships with Topic id, slug, title and zero-based position. Safe to repeat.",
+    "Put the ordered unique slugs first in the Track and retain other members in order. Returns memberships under items with Topic id, slug, title and zero-based position, plus a Track authoring hint. Safe to repeat.",
     z.strictObject({
       trackId: id,
       slugs: z
@@ -164,7 +163,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         .min(1)
         .refine((s) => new Set(s).size === s.length, "Expected unique slugs"),
     }),
-    ({ trackId, slugs }) => data.attachTopics(trackId, slugs),
+    async ({ trackId, slugs }) => {
+      const items = await data.attachTopics(trackId, slugs);
+      if (items) return { items, authoring: await authoringHint(data, trackId) };
+    },
   );
   register(
     "detach_topic_from_track",
@@ -217,6 +219,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         edges,
       };
     },
+    { readOnlyHint: true },
   );
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
@@ -237,6 +240,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (!report) return;
       return { ok: report.ok, issues: report.issues };
     },
+    { readOnlyHint: true },
   );
   register(
     "get_translation_status",
@@ -255,6 +259,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (!report) return;
       return report;
     },
+    { readOnlyHint: true },
   );
   function lessonLink<T extends { id: string }>(row: T) {
     return { ...row, url: entityUrl(origin, "lessons", row.id) };
@@ -356,28 +361,41 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   }
   const lesson = z.strictObject({ title, summary, blocks: LessonBlockPayloads });
   const lessonWriting = [
+    "Lesson contract: address the learner as you, like a patient mentor. Start with a theory hook about why this matters, then explain one idea in plain words with an analogy and define each term. Show the smallest worked example with a line-by-line walkthrough, then an optional second example. Give a quiz with 2–4 questions only on material taught in this Lesson and explain why each answer is right or wrong. Never ask for a cold prediction. Offer an optional tiny exercise with hints. End in theory with three recap bullets and what the next Lesson covers.",
     quizWriting,
     `The schema accepts up to 200 ordered Blocks with unique IDs. Teach one concept per Lesson, about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes, with ${LESSON_QUIZ_QUESTION_COUNT.min}–${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions. A Topic holds ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons. Recommended maximums are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code and ${MAX_LESSON_CODE_BLOCKS} Code Blocks. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. Titles, explanations, Exercise prompts and hints, prose Comparisons, diagram source and Markdown fences inside prose count toward textChars. Exceeding a maximum returns a soft warning and still saves the Lesson.`,
     "Use get_profile and what you already know to set depth, pace and prerequisite review. Teach the requested foundations with examples from the learner’s project or domain. Leave out another framework’s code, terminology and side-by-side comparisons unless the learner explicitly asks to compare in this conversation.",
-    "Open with 5–10 lines of code or a concrete scenario before asking for a prediction in a quiz. Put an unscored reflection in a theory Block. Save the answer and its step-by-step explanation for a later theory Block.",
-    "Teach one idea per theory Block, typically 60–100 words in one or two short paragraphs. Avoid one-line stubs. Include a substantive Callout. Reserve Callouts for a tip, gotcha, production caveat or takeaway. Name the non-obvious condition and, where relevant, how to detect or address it. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.",
-    "Define jargon on first use. Cite dated or versioned primary sources with labelled links and keep background reading in Track Sources. Use short, direct sentences like a colleague at a whiteboard. Cut filler.",
+    "Use the level in the Track description or notes first, then Profile experience and stack, then ask. For a beginner, explain why before how and set a familiar scenario before code. Introduce at most one new term per Block with a plain one-sentence definition and an analogy. Use 100–150 words per explanation Block. Work through an example before any exercise. Skip internals, use a tip instead of a production Callout, and keep all citations in Track Sources.",
+    "For confident middle and senior learners, write like a colleague at a whiteboard. Teach one idea per theory Block in short, direct sentences. Avoid one-line stubs and filler. Use a gotcha or production caveat when relevant. Cite a primary source with a labelled link when needed. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.",
     "Prefer explicit starterCode and language for a coding Exercise. Otherwise its first prompt fence supplies the starter and its language is inferred.",
     "For the sticky Lesson contents sidebar, set a short, descriptive title on major theory, callout and exercise Blocks. Use a filename for code when it fits. These titles are optional (max 120 characters). Without one, the sidebar uses a phrase from the body, or for code, its explanation or first line. A Quiz entry shows the question count and ignores its optional title. Link and video Blocks require a title.",
   ].join(" ");
   register(
     "create_lesson",
-    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. language sets the Lesson's original language; omit it to use the Topic's language. Returns a summary by default: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, blockIds, language, revision and translation, with its url and any Markdown or size warnings. charCount equals textChars. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson. ${lessonWriting}`,
+    `Create a Lesson in a Topic. Supply topic (slug or UUID), id (Topic UUID) or slug. Pass track (slug or UUID) for its authoring hint, or omit it to infer the Topic's only Track. Before calling, check the draft against the Lesson contract and rewrite it if any required part is missing. Omit afterLessonId, or pass null, to append. Null does not mean the first position. Pass afterLessonId of a Lesson in the same Topic to insert the new Lesson immediately after it. To place a new Lesson first, append it and call move_lesson with afterLessonId omitted. Omit a Block id to assign one; an id you send is kept. language sets the Lesson's original language; omit it to use the Topic's language. Returns a summary by default: id, title, topicSlug, position, blockCount, charCount, textChars, codeChars, updatedAt, blockIds, language, revision and translation, with its url and any Markdown or size warnings. charCount equals textChars. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson. ${lessonWriting}`,
     lessonParent.safeExtend({
       ...lesson.shape,
+      track: trackRef.optional(),
       afterLessonId: id.nullable().optional(),
       includeBlocks: z.boolean().optional(),
     }),
-    async ({ topic, id, slug, afterLessonId, includeBlocks, ...input }) => {
+    async ({ topic, id, slug, track, afterLessonId, includeBlocks, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
       if (!parent) return;
+      const memberships = await data.tracksForTopic(parent.id);
+      const selected = track
+        ? (memberships.find((t) => t.id === track.toLowerCase()) ??
+          memberships.find((t) => t.slug === track))
+        : memberships.length === 1
+          ? memberships[0]
+          : undefined;
+      if (track && !selected) return;
       const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId });
-      if (row) return lessonCard(row, parent.slug, { includeBlocks, blockIds: true, warn: true });
+      if (!row) return;
+      return {
+        ...lessonCard(row, parent.slug, { includeBlocks, blockIds: true, warn: true }),
+        authoring: selected && (await authoringHint(data, selected.id)),
+      };
     },
   );
   register(
@@ -453,6 +471,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (!row) return;
       return lessonLink(await data.presentLesson(row, language));
     },
+    { readOnlyHint: true },
   );
   register(
     "list_lessons",
@@ -476,6 +495,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         lessonCard(row, parent.slug, { includeBlocks: ref.includeBlocks }),
       );
     },
+    { readOnlyHint: true },
   );
   registerTrackContent(register, data);
   registerLessonBlocks(register, data, writtenLesson, publishLesson);

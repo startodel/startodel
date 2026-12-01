@@ -165,6 +165,7 @@ export function registerTrackContent(register: Register, data: UserData) {
         ...(nextCursor ? { nextCursor } : {}),
       };
     },
+    { readOnlyHint: true },
   );
   register(
     "search_track_content",
