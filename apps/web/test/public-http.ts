@@ -542,6 +542,59 @@ export function publicHttpTests(
     await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
     expect(await hero("/")).toContain("Revised runtime topic");
   });
+  test.runIf(!!chromePath())(
+    "a wide homepage Track graph can be read through its last Topic",
+    async () => {
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const topics = Array.from({ length: 10 }, (_, i) => ({
+          slug: "topic-" + i,
+          title: "Topic " + i,
+        }));
+        await page.route(
+          "**/api/public/catalog/tracks/nodejs-backend-event-loop-streams",
+          (route) =>
+            route.fulfill({
+              json: {
+                author: { login: "hmbanan666" },
+                slug: "nodejs-backend-event-loop-streams",
+                title: "Node.js",
+                language: "en",
+                topics,
+                edges: topics
+                  .slice(1)
+                  .map((topic, i) => ({ from: topics[i]!.slug, to: topic.slug })),
+              },
+            }),
+        );
+        await page.goto(env().origin + "/signin");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await page.locator('a[href="/"]').first().click();
+        const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
+        for (const width of [1280, 1440, 1920]) {
+          await page.setViewportSize({ width, height: 900 });
+          await page.getByText(en.home.graph.pan).waitFor();
+          expect(await view.getAttribute("tabindex")).toBe("0");
+          await view.evaluate((el) => {
+            el.scrollLeft = 0;
+          });
+          await view.focus();
+          await view.press("ArrowRight");
+          await page.waitForFunction(
+            () => document.querySelector(".hero__map .s-map__view")!.scrollLeft > 0,
+          );
+          await view.press("End");
+          const last = await view.getByText("Topic 9").boundingBox();
+          const frame = await view.boundingBox();
+          expect(last!.x + last!.width).toBeLessThanOrEqual(frame!.x + frame!.width);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+
   test("the favicon is served in ICO and SVG formats", async () => {
     const ico = await request("/favicon.ico");
     expect(ico.status).toBe(200);
