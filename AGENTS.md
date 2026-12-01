@@ -39,6 +39,8 @@ Run from the workspace root:
 
 On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Point `DATABASE_URL` and `DATABASE_URL_TEST` at any local PostgreSQL 18 or newer (`uuidv7()` is required; production runs PostgreSQL 19). Run `pnpm db:migrate`. Playwright screenshots need Chromium's system libraries: run `pnpm exec playwright install --with-deps chromium`, or ask the machine owner to install them.
 
+Screenshots are local review artifacts. Write them under the gitignored `.screenshots/` directory and never commit them or add them with `git add -f`.
+
 - `pnpm install` installs the workspace dependencies.
 - `pnpm db:generate` generates a migration after a schema change.
 - `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
