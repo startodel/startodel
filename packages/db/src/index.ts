@@ -40,3 +40,5 @@ export {
   revokeOAuthRefresh,
   resolveOAuthAccess,
 } from "./oauth.ts";
+
+export { TrackPublishError } from "./track-writes.ts";

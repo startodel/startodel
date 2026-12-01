@@ -1,3 +1,4 @@
+import { catalogForUser } from "./catalog.ts";
 import {
   checkTrack,
   translationReport,
@@ -10,19 +11,6 @@ import type { Connection } from "./index.ts";
 import type { CatalogKey } from "./owned.ts";
 import { lessonTranslations, lessons, topicTranslations, trackTranslations } from "./schema.ts";
 
-type Graph = {
-  track: {
-    id: string;
-    slug: string;
-    description: string | null;
-    language: string;
-    availableLanguages: string[];
-    revision: number;
-  };
-  topics: { id: string; slug: string; language: string; revision: number }[];
-  edges: { fromTopicId: string; toTopicId: string }[];
-};
-
 type LessonRow = {
   id: string;
   topicId: string;
@@ -32,11 +20,8 @@ type LessonRow = {
   revision: number;
 };
 
-export function trackChecks(
-  db: Connection,
-  userId: string,
-  getTrackGraph: (ref: CatalogKey) => Promise<Graph | undefined>,
-) {
+export function trackChecks(db: Connection, userId: string) {
+  const { getTrackGraph } = catalogForUser(db, userId);
   async function load(ref: CatalogKey) {
     const graph = await getTrackGraph(ref);
     if (!graph) return;

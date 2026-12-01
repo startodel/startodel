@@ -2,17 +2,37 @@ import {
   contentLanguageFromTitle,
   LEGAL_TERMS_VERSION,
   resolveAvailableLanguages,
+  trackPublishBlockedMessage,
+  type TrackCheckIssue,
   TrackLanguage,
   TrackSlug,
   TrackSources,
   TranslationLanguage,
 } from "@startodel/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
-import { profiles, trackTranslations, tracks, users } from "./schema.ts";
+import { trackChecks } from "./track-check.ts";
+import {
+  lessons,
+  topics,
+  trackTopics,
+  profiles,
+  trackTranslations,
+  tracks,
+  users,
+} from "./schema.ts";
 import { saveTrackTranslation } from "./translations.ts";
 import { reservedTrackSlug, trackSlugFromTitle } from "./track-slug.ts";
+
+export class TrackPublishError extends RangeError {
+  readonly issues: TrackCheckIssue[];
+
+  constructor(issues: TrackCheckIssue[]) {
+    super(trackPublishBlockedMessage(issues));
+    this.issues = issues;
+  }
+}
 
 type TrackInput = {
   title: string;
@@ -186,17 +206,57 @@ export function trackWrites(db: Connection, userId: string) {
     },
     setTrackVisibility(id: string, visible: boolean, acceptTerms = false) {
       return db.transaction(async (tx) => {
-        const [track] = await tx
-          .update(tracks)
-          .set({ public: visible, pinOrder: visible ? undefined : null, updatedAt: new Date() })
+        const [current] = await tx
+          .select({ public: tracks.public })
+          .from(tracks)
           .where(ownTrack(id))
-          .returning();
-        if (!track || !visible) return track;
+          .for("update");
+        if (!current) return;
+        const changeVisibility = async () =>
+          (
+            await tx
+              .update(tracks)
+              .set({ public: visible, pinOrder: visible ? undefined : null, updatedAt: new Date() })
+              .where(ownTrack(id))
+              .returning()
+          )[0];
+        if (!visible) return changeVisibility();
         const [user] = await tx
           .select({ version: users.acceptedTermsVersion })
           .from(users)
           .where(eq(users.id, userId))
           .for("no key update");
+        if (!current.public) {
+          // Parent row locks also exclude new memberships, Lessons and TopicEdges via their FKs.
+          const members = await tx
+            .select({ id: topics.id })
+            .from(trackTopics)
+            .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
+            .where(and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, id)))
+            .orderBy(topics.id)
+            .for("update");
+          if (members.length)
+            await tx
+              .select({ id: lessons.id })
+              .from(lessons)
+              .where(
+                and(
+                  eq(lessons.userId, userId),
+                  inArray(
+                    lessons.topicId,
+                    members.map((topic) => topic.id),
+                  ),
+                ),
+              )
+              .orderBy(lessons.id)
+              .for("share");
+          const report = await trackChecks(tx, userId).checkTrack(id);
+          if (!report) throw new Error("Locked Track disappeared");
+          if (!report.ok)
+            throw new TrackPublishError(
+              report.issues.filter((issue) => issue.severity === "error"),
+            );
+        }
         if (user?.version !== LEGAL_TERMS_VERSION) {
           if (!acceptTerms)
             throw new RangeError(
@@ -207,7 +267,7 @@ export function trackWrites(db: Connection, userId: string) {
             .set({ acceptedTermsVersion: LEGAL_TERMS_VERSION, acceptedTermsAt: new Date() })
             .where(eq(users.id, userId));
         }
-        return track;
+        return changeVisibility();
       });
     },
   };

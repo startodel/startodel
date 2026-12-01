@@ -229,6 +229,7 @@ describe.skipIf(!url)("translations", () => {
     });
     await alice.updateTopic(topic.id, { language: "en", title: "Loops", summary: "How to stop." });
     await alice.attachTopicToTrack(track.id, topic.id, 0);
+    await alice.createLesson({ topicId: topic.id, title: "Цикл", blocks: [code] });
     await alice.setTrackVisibility(track.id, true, true);
 
     await bob.forkTrack(handle, track.slug);

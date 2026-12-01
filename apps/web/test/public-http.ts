@@ -541,7 +541,13 @@ export function publicHttpTests(
     ]);
     expect(String(body.message ?? body.statusMessage)).toContain("Topic gap has no Lessons.");
     expect(await owner.getTrack(track.id)).toMatchObject({ public: false });
+    const filled = (await owner.createLesson({
+      topicId: topic.id,
+      title: "Filled",
+      blocks: [{ type: "theory", markdown: "Ready." }],
+    }))!;
     await owner.setTrackVisibility(track.id, true, true);
+    await owner.deleteLesson(filled.id);
     const again = await request("/api/tracks/" + track.id + "/visibility", cookie, "PATCH", {
       public: true,
     });
@@ -883,6 +889,7 @@ export function publicHttpTests(
     const retainedLesson = await recipient.createLesson({
       topicId: retained.id,
       title: "My retained lesson",
+      blocks: [{ type: "theory", markdown: "Retained text." }],
     });
     await recipient.setMastery(retained.id, 3, "My assessment");
     const activity = async () =>
@@ -1139,7 +1146,11 @@ export function publicHttpTests(
     });
     const ruTopic = await owner.upsertTopic({ slug: "tolko", title: "Тема", language: "ru" });
     await owner.attachTopics(russian.id, [ruTopic.slug]);
-    const ruLesson = (await owner.createLesson({ topicId: ruTopic.id, title: "Русский урок" }))!;
+    const ruLesson = (await owner.createLesson({
+      topicId: ruTopic.id,
+      title: "Русский урок",
+      blocks: [{ type: "theory", markdown: "Текст урока." }],
+    }))!;
     await owner.setTrackVisibility(russian.id, true, true);
 
     const origin = "https://startodel.example";

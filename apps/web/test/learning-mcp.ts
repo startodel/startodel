@@ -1263,7 +1263,11 @@ export function learningMcpTests(
       expect(blocked.error).not.toContain("topic_lesson_count");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
 
-      await forUser(db, user.id).setTrackVisibility(track.id, true, true);
+      // Model content that became invalid after publication.
+      await db.$client.query("update tracks set public = true where id = $1 and user_id = $2", [
+        track.id,
+        user.id,
+      ]);
       expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
         {
           public: true,
