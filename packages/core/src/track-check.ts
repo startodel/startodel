@@ -818,3 +818,12 @@ export function trackPublishBlockedMessage(issues: readonly TrackCheckIssue[]) {
     .map((issue) => `- ${issue.message}`);
   return `This Track cannot be published until these errors are fixed:\n${lines.join("\n")}`;
 }
+
+export class TrackPublishError extends RangeError {
+  readonly issues: TrackCheckIssue[];
+
+  constructor(issues: TrackCheckIssue[]) {
+    super(trackPublishBlockedMessage(issues));
+    this.issues = issues;
+  }
+}

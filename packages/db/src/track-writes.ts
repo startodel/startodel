@@ -2,8 +2,7 @@ import {
   contentLanguageFromTitle,
   LEGAL_TERMS_VERSION,
   resolveAvailableLanguages,
-  trackPublishBlockedMessage,
-  type TrackCheckIssue,
+  TrackPublishError,
   TrackLanguage,
   TrackSlug,
   TrackSources,
@@ -24,15 +23,6 @@ import {
 } from "./schema.ts";
 import { saveTrackTranslation } from "./translations.ts";
 import { reservedTrackSlug, trackSlugFromTitle } from "./track-slug.ts";
-
-export class TrackPublishError extends RangeError {
-  readonly issues: TrackCheckIssue[];
-
-  constructor(issues: TrackCheckIssue[]) {
-    super(trackPublishBlockedMessage(issues));
-    this.issues = issues;
-  }
-}
 
 type TrackInput = {
   title: string;

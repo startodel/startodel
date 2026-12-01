@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { PublishIssue } from "../../../shared/publish-issue";
 import { LEGAL_TERMS_VERSION, type TrackLanguage } from "@startodel/core";
 const indexTag = useIndexTag();
 
@@ -70,7 +71,7 @@ const open = ref(route.query.visibility === "edit");
 const agree = ref(false);
 const saving = ref(false);
 const saveError = ref(false);
-const publishIssues = ref<string[]>([]);
+const publishIssues = ref<PublishIssue[]>([]);
 const accepted = computed(
   () =>
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
@@ -83,9 +84,8 @@ function issueList(error: unknown) {
   const nested = "data" in body ? (body as { data?: { issues?: unknown } }).data : undefined;
   const issues =
     nested?.issues ?? ("issues" in body ? (body as { issues?: unknown }).issues : undefined);
-  return Array.isArray(issues)
-    ? issues.filter((issue): issue is string => typeof issue === "string")
-    : [];
+  const parsed = PublishIssue.array().safeParse(issues);
+  return parsed.success ? parsed.data : [];
 }
 function editVisibility() {
   agree.value = false;

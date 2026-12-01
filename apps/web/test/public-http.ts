@@ -537,7 +537,7 @@ export function publicHttpTests(
     const body = await blocked.json();
     const issues = body.data?.issues ?? body.issues;
     expect(issues, JSON.stringify(body)).toEqual([
-      expect.stringContaining("Topic gap has no Lessons."),
+      { code: "topic_without_lessons", params: { topic: "gap" } },
     ]);
     expect(String(body.message ?? body.statusMessage)).toContain("Topic gap has no Lessons.");
     expect(await owner.getTrack(track.id)).toMatchObject({ public: false });

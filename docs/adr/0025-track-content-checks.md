@@ -28,7 +28,7 @@ Making a Track public runs `checkTrack` on the stored graph, Lessons and descrip
 
 ## Consequences
 
-Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Issue messages are English, as with other Tool errors. The interface shows those messages under a translated heading.
+Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Tools return English issue messages. The Session API also returns issue codes and parameters, which the publishing dialog formats in the active interface language.
 
 ## Amendment — Topic Lesson count
 

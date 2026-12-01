@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { PublishIssue } from "../../../shared/publish-issue";
 /** The dialog that publishes a Track or makes it private again. Publishing needs the Terms
  * Acceptance of the current version, so the Owner agrees here unless they already have.
  */
@@ -10,7 +11,7 @@ const props = defineProps<{
   saving?: boolean;
   failed?: boolean;
   /** Error messages that blocked publishing. */
-  issues?: string[];
+  issues?: PublishIssue[];
 }>();
 defineEmits<{ save: [] }>();
 const open = defineModel<boolean>("open", { default: false });
@@ -52,7 +53,9 @@ const ready = computed(() => !!(props.published || props.accepted || agree.value
       :title="issues?.length ? $t('visibility.blocked') : $t('visibility.error')"
     >
       <ul v-if="issues?.length" class="s-visibility__issues">
-        <li v-for="(issue, index) in issues" :key="index">{{ issue }}</li>
+        <li v-for="(issue, index) in issues" :key="index">
+          {{ $t(`visibility.issues.${issue.code}`, issue.params) }}
+        </li>
       </ul>
     </UiNotice>
     <template #footer>

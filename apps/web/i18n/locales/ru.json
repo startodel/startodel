@@ -509,6 +509,17 @@
     "reviewFirst": "Сначала повторить {n} тему | Сначала повторить {n} темы | Сначала повторить {n} тем"
   },
   "visibility": {
+    "issues": {
+      "cycle": "Темы образуют цикл: {path}.",
+      "unknown_slug": "Тема {topic} не найдена.",
+      "topic_without_lessons": "В теме {topic} нет уроков.",
+      "lesson_without_blocks": "В уроке {lesson} темы {topic} нет блоков.",
+      "quiz_empty": "В тесте {block} урока {lesson} нет вопросов.",
+      "quiz_too_few_options": "В вопросе {question} теста {block} урока {lesson} должно быть хотя бы два варианта ответа.",
+      "quiz_correct_index": "Укажите правильный ответ для вопроса {question} теста {block} урока {lesson}.",
+      "quiz_duplicate_options": "В вопросе {question} теста {block} урока {lesson} повторяются варианты ответа.",
+      "invalid_content": "Проверьте содержимое трека перед публикацией."
+    },
     "public": "Доступ · Публичный трек",
     "private": "Доступ · Закрытый трек",
     "unpublish": "Снять с публикации",

@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  TrackPublishError,
   ProfilePatch,
   TrackLanguage,
   TrackLookup,
@@ -7,7 +8,6 @@ import {
   TrackSources,
   TranslationLanguage,
 } from "@startodel/core";
-import { TrackPublishError } from "@startodel/db";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
 import { serverIcons } from "../../shared/server-icons";

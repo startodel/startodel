@@ -2,7 +2,8 @@ import { createError, defineHandler, readBody } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../lib/database";
 import { found, rowId } from "../../../utils/input";
-import { TrackPublishError } from "@startodel/db";
+import { publishIssue } from "../../../../shared/publish-issue";
+import { TrackPublishError } from "@startodel/core";
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const input = z
@@ -17,7 +18,7 @@ export default defineHandler(async (event) => {
       throw createError({
         status: 409,
         message: error.message,
-        data: { issues: error.issues.map((issue) => issue.message) },
+        data: { issues: error.issues.map(publishIssue) },
       });
     if (error instanceof RangeError) throw createError({ status: 409, message: error.message });
     throw error;
