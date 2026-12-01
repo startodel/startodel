@@ -16,6 +16,7 @@ import {
   lessonSizeMetrics,
   lessonSizeWarnings,
   studyOrder,
+  assertRequestedLanguage,
 } from "@startodel/core";
 import { z } from "zod";
 import { lessonWarnings } from "./lesson-warnings";
@@ -85,13 +86,18 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         .optional(),
       language: TrackLanguage.optional(),
     }),
-    async ({ prefix, language }) =>
-      (await data.presentTopics(await data.listTopicsWithMastery(prefix), language)).map(
-        (topic) => ({
-          ...topic,
-          url: entityUrl(origin, "topics", topic.id),
-        }),
-      ),
+    async ({ prefix, language }) => {
+      const topics = await data.listTopicsWithMastery(prefix);
+      if (language && topics.length)
+        assertRequestedLanguage(
+          language,
+          topics.map((topic) => topic.language),
+        );
+      return (await data.presentTopics(topics, language)).map((topic) => ({
+        ...topic,
+        url: entityUrl(origin, "topics", topic.id),
+      }));
+    },
   );
   register(
     "get_topic",
@@ -100,7 +106,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     async (ref) => {
       const details = await data.getTopicDetails(catalogKey(ref));
       if (!details) return;
-      const [topic] = await data.presentTopics([details.topic], ref.language);
+      const topic = await data.presentTopic(details.topic, ref.language);
       const lessons = await data.presentLessonSummaries(details.lessons, ref.language);
       return {
         ...details,
@@ -183,7 +189,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         ? await resolveTrack(track, (key) => data.getTrackGraph(key))
         : await data.getTrackGraph(trackId!);
       if (!graph) return;
-      const [viewed] = await data.presentTracks([graph.track], language);
+      const viewed = await data.presentTrack(graph.track, language);
       const topics = await data.presentTopics(graph.topics, language);
       const byId = new Map(topics.map((topic) => [topic.id, topic]));
       const edges = graph.edges.map((edge) => {
@@ -446,6 +452,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     async (ref) => {
       const parent = await parentTopic(ref);
       if (!parent) return;
+      if (ref.language) assertRequestedLanguage(ref.language, [parent.language]);
       const rows = await data.listLessonRows(parent.id);
       const presented = await data.presentLessons(
         rows.map(({ lesson, readAt }) => ({ ...lesson, readAt })),

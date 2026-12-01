@@ -2926,6 +2926,33 @@ export function learningMcpTests(
       ).toBe(0);
     });
 
+    test("non-UI original language reads empty and mixed related collections", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Portugues", language: "pt-br" });
+      await call("upsert_topics", {
+        topics: [
+          { slug: "origem", title: "Origem", language: "pt-br" },
+          { slug: "related", title: "Related", language: "en" },
+        ],
+      });
+      const ref = { slug: "origem", language: "pt-br" };
+      expect(await call("get_topic", ref)).toMatchObject({
+        topic: { translation: "original" },
+        prerequisites: [],
+        lessons: [],
+      });
+      expect(await call("list_lessons", ref)).toEqual([]);
+      await call("add_edges", { edges: [{ from: "related", to: "origem" }] });
+      expect((await call("get_topic", ref)).prerequisites).toMatchObject([
+        { title: "Related", translation: "missing" },
+      ]);
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["related"] });
+      expect(
+        (await call("get_track_graph", { trackId: track.id, language: "pt-br" })).topics,
+      ).toMatchObject([{ translation: "missing" }]);
+      expect((await call("get_topic", { ...ref, language: "fr" }, true)).error).toMatch(/ru or en/);
+    });
+
     test("get_track_content returns Topics in teaching order and pages by Topic", async () => {
       const { call, client } = await connect();
       const other = await connect();

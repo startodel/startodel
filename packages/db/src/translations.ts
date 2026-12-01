@@ -109,11 +109,9 @@ export async function presentTracks<T extends TrackText>(
   rows: T[],
   language?: string,
 ): Promise<(T & { translation: TranslationStatus })[]> {
-  if (!language) return rows.map((row) => withStatus(row, undefined, null));
-  assertRequestedLanguage(
-    language,
-    rows.map((row) => row.language),
-  );
+  if (!rows.length) return [];
+  if (!language || !TranslationLanguage.safeParse(language).success)
+    return rows.map((row) => withStatus(row, language, null));
   const translated = await trackTranslationRows(
     db,
     userId,
@@ -146,11 +144,9 @@ export async function presentTopics<T extends TopicText>(
   rows: T[],
   language?: string,
 ): Promise<(T & { translation: TranslationStatus })[]> {
-  if (!language) return rows.map((row) => withStatus(row, undefined, null));
-  assertRequestedLanguage(
-    language,
-    rows.map((row) => row.language),
-  );
+  if (!rows.length) return [];
+  if (!language || !TranslationLanguage.safeParse(language).success)
+    return rows.map((row) => withStatus(row, language, null));
   const translated = await topicTranslationRows(
     db,
     userId,
@@ -183,11 +179,9 @@ export async function presentLessons<T extends LessonText>(
   rows: T[],
   language?: string,
 ): Promise<(T & { translation: TranslationStatus })[]> {
-  if (!language) return rows.map((row) => withStatus(row, undefined, null));
-  assertRequestedLanguage(
-    language,
-    rows.map((row) => row.language),
-  );
+  if (!rows.length) return [];
+  if (!language || !TranslationLanguage.safeParse(language).success)
+    return rows.map((row) => withStatus(row, language, null));
   const translated = await lessonTranslationRows(
     db,
     userId,
@@ -416,18 +410,21 @@ export async function copyLessonTranslations(
 export function translationsForUser(db: Connection, userId: string) {
   return {
     presentTrack<T extends TrackText>(track: T, language?: string) {
+      if (language) assertRequestedLanguage(language, [track.language]);
       return presentTracks(db, userId, [track], language).then((rows) => rows[0]!);
     },
     presentTracks<T extends TrackText>(rows: T[], language?: string) {
       return presentTracks(db, userId, rows, language);
     },
     presentTopic<T extends TopicText>(topic: T, language?: string) {
+      if (language) assertRequestedLanguage(language, [topic.language]);
       return presentTopics(db, userId, [topic], language).then((rows) => rows[0]!);
     },
     presentTopics<T extends TopicText>(rows: T[], language?: string) {
       return presentTopics(db, userId, rows, language);
     },
     presentLesson<T extends LessonText>(lesson: T, language?: string) {
+      if (language) assertRequestedLanguage(language, [lesson.language]);
       return presentLessons(db, userId, [lesson], language).then((rows) => rows[0]!);
     },
     presentLessons<T extends LessonText>(rows: T[], language?: string) {

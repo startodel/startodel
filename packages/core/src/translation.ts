@@ -144,8 +144,7 @@ export function lessonSearchLanguages(
 
 export function assertRequestedLanguage(language: string, originalLanguages: readonly string[]) {
   if (TranslationLanguage.safeParse(language).success) return;
-  if (originalLanguages.length > 0 && originalLanguages.every((original) => original === language))
-    return;
+  if (originalLanguages.includes(language)) return;
   throw new RangeError("Translations are only available in ru or en");
 }
 
