@@ -5,7 +5,7 @@ const indexTag = useIndexTag();
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
 const route = useRoute();
-await rememberReadingLanguageFromQuery();
+await rememberReadingLanguageFromQuery(() => refresh());
 const request = useRequestFetch();
 const url = `/api/tracks/${encodeURIComponent(String(route.params.slug))}/graph` as const;
 const { data, error, refresh } = await useFetch(url, {

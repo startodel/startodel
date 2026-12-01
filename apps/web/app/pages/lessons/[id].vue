@@ -9,7 +9,7 @@ const indexTag = useIndexTag();
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
 const route = useRoute();
-await rememberReadingLanguageFromQuery();
+await rememberReadingLanguageFromQuery(() => refresh());
 const lessonId = String(route.params.id);
 const trackRef = typeof route.query.track === "string" ? route.query.track : undefined;
 const headers = readingHeaders(locale.value, trackRef);

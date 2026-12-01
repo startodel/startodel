@@ -35,29 +35,45 @@ export function translationNotice(
  * `?language=` on a Track, Lesson or Practice page stores the Reading Language, then leaves
  * the address without that parameter.
  */
-export async function rememberReadingLanguageFromQuery() {
+export async function rememberReadingLanguageFromQuery(refresh: () => Promise<void>) {
   const route = useRoute();
-  const requested = route.query.language;
-  const onTrack = /\/tracks\/[^/]+\/?$/.test(route.path);
-  const track =
-    typeof route.query.track === "string"
-      ? route.query.track
-      : onTrack && typeof route.params.slug === "string"
-        ? route.params.slug
-        : undefined;
-  if (typeof requested !== "string" || !requested || !track) return;
   const request = useRequestFetch();
   const nuxtApp = useNuxtApp();
-  try {
-    await request(`/api/tracks/${encodeURIComponent(track)}/reading-language`, {
-      method: "PATCH",
-      body: { language: requested },
-    });
-  } catch {
-    // The Track does not offer that language. Show the remembered choice instead.
+  async function remember(target: Pick<typeof route, "path" | "query" | "params" | "hash">) {
+    const requested = target.query.language;
+    const onTrack = /\/tracks\/[^/]+\/?$/.test(target.path);
+    const track =
+      typeof target.query.track === "string"
+        ? target.query.track
+        : onTrack && typeof target.params.slug === "string"
+          ? target.params.slug
+          : undefined;
+    if (typeof requested !== "string" || !requested || !track) return;
+    try {
+      await request(`/api/tracks/${encodeURIComponent(track)}/reading-language`, {
+        method: "PATCH",
+        body: { language: requested },
+      });
+    } catch {
+      // The Track does not offer that language. Show the remembered choice instead.
+    }
+    const query = { ...target.query };
+    delete query.language;
+    return { path: target.path, query, hash: target.hash, replace: true };
   }
-  const query = { ...route.query };
-  delete query.language;
-  // The await above leaves the Nuxt context, so the redirect has to run inside it.
-  await nuxtApp.runWithContext(() => navigateTo({ path: route.path, query }, { replace: true }));
+
+  if (import.meta.client) {
+    onBeforeRouteUpdate(async (to, from) => {
+      if (to.path !== from.path || !to.query.language) return;
+      const clean = await remember(to);
+      if (clean) {
+        await refresh();
+        return clean;
+      }
+    });
+  }
+  if (route.query.language) {
+    const clean = await remember(route);
+    if (clean) await nuxtApp.runWithContext(() => navigateTo(clean, { replace: true }));
+  }
 }
