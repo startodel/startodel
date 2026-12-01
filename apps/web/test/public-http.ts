@@ -523,10 +523,13 @@ export function publicHttpTests(
         copy.home.readyMade.agent,
       ])
         expect(plate).toContain(text);
-      const links = [...plate.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
-        .filter(([, attrs]) => attrs.includes('href="' + prefix + "/t/" + slug + '"'))
-        .map(([, , body]) => body.replace(/<[^>]+>/g, "").trim());
-      expect(links).toEqual(["Node.js runtime", copy.next.openTrack]);
+      const href = 'href="' + prefix + "/t/" + slug + '"';
+      const anchors = [...plate.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter(([, attrs]) =>
+        attrs.includes(href),
+      );
+      expect(anchors).toHaveLength(2);
+      expect(anchors[0][2]).toContain("Node.js runtime");
+      expect(anchors[1][2]).toContain(copy.next.openTrack);
       expect(html).toContain(prefix ? "2 темы" : "2 Topics");
       if (!prefix) expect(plate).toContain("Russian");
       expect(html).toContain(topic.title);

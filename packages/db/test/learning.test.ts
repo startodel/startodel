@@ -398,7 +398,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("concurrent Forks preserve an existing empty Topic and copy its Lessons only once", async () => {
-    const track = await alice.createTrack({ title: "Runtime", language: "pt-br" });
+    const track = await alice.createTrack({ title: "Runtime " + randomUUID(), language: "pt-br" });
     await bob.updateProfile({ preferredLanguage: "ru" });
     const topic = await alice.upsertTopic({ slug: "runtime", title: "Source topic" });
     await alice.attachTopicToTrack(track.id, topic.id, 3);
@@ -415,7 +415,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       bob.forkTrack(handle, track.slug),
     ]);
     expect(forks.map((fork) => fork?.language)).toEqual(["pt-br", "pt-br"]);
-    expect(new Set(forks.map((fork) => fork?.slug))).toEqual(new Set(["runtime", "runtime-2"]));
+    expect(new Set(forks.map((fork) => fork?.slug))).toEqual(
+      new Set([track.slug, track.slug + "-2"]),
+    );
     expect(await bob.getTopicBySlug("runtime")).toEqual(existing);
     expect(await bob.listLessonsForTopic(existing.id)).toMatchObject([
       { title: "Study", position: 7 },
