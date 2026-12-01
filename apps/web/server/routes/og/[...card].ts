@@ -11,7 +11,7 @@ export default defineHandler(async (event) => {
   const { pathname, searchParams } = getRequestURL(event);
   const urlLocale = searchParams.get("lang") === "ru" ? "ru" : "en";
   const copy = urlLocale === "ru" ? ru : en;
-  if (pathname === "/og/site.png") return ogImage(copy.login.heading, copy.login.audience);
+  if (pathname === "/og/site.png") return ogImage(copy.home.hero.heading, copy.home.hero.kicker);
 
   const match = /^\/og\/u\/([^/]+?)(?:\/([^/]+?)(?:\/lessons\/([^/]+))?)?\.png$/.exec(pathname);
   if (!match) throw createError({ status: 404, message: "Not found" });

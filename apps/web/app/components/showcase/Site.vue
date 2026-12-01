@@ -9,7 +9,7 @@ defineProps<{ signedIn?: boolean }>();
     :sign-in="screenPath('signin')"
     :dashboard="screenPath('dashboard')"
     :user="signedIn ? sampleUser : undefined"
-    :how="{ path: screenPath('landing'), hash: '#how' }"
+    :landing-path="screenPath('landing')"
     :terms="screenPath('legal')"
     :rules="screenPath('legal')"
     ><slot

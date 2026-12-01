@@ -434,7 +434,7 @@ export function publicHttpTests(
       expectSocialHead(html, "/overlay", lang);
     }
   });
-  test("the Landing has a localized title, site card and app icons", async () => {
+  test("the public homepage renders its thirteen sections, page title, site card and app icons in both languages", async () => {
     for (const lang of ["ru", "en"]) {
       const res = await request(lang === "ru" ? "/ru" : "/");
       expect(res.status).toBe(200);
@@ -442,7 +442,45 @@ export function publicHttpTests(
       const html = await res.text();
       expect(html).toMatch(new RegExp('<html[^>]* lang="' + lang + '"'));
       const messages = lang === "ru" ? ru : en;
-      expect(html).toContain(`<title>${messages.login.title} · ${messages.brand}</title>`);
+      expect(html).toContain(`<title>${messages.home.title} · ${messages.brand}</title>`);
+      expect(html).toContain(messages.home.description);
+      const headings = [
+        messages.home.hero.heading,
+        messages.home.how.title,
+        messages.home.sources.title,
+        messages.home.lesson.title,
+        messages.home.exercises.title,
+        messages.home.grill.title,
+        messages.home.mastery.title,
+        messages.home.reviews.title,
+        messages.home.agents.title,
+        messages.home.public.title,
+        messages.home.audience.title,
+        messages.home.open.title,
+        messages.home.faq.title,
+      ];
+      const sections = [...html.matchAll(/<section\b[^>]*\bid="([a-z]+)"[^>]*>/g)].map(
+        ([, id]) => id,
+      );
+      expect(sections).toEqual([
+        "home",
+        "how",
+        "sources",
+        "lesson",
+        "exercises",
+        "grill",
+        "mastery",
+        "reviews",
+        "agents",
+        "public",
+        "audience",
+        "open",
+        "faq",
+      ]);
+      const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
+      for (const heading of headings) expect(rendered).toContain(`>${heading}</h`);
+      expect(rendered).toContain(messages.home.cta.title);
+      expect(rendered.match(/<details\b/g)).toHaveLength(7);
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
     }

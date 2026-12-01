@@ -99,9 +99,18 @@ defineEmits<{ signIn: [] }>();
   margin-left: auto;
 }
 @container s-site (max-width: 44rem) {
-  .s-site__links,
-  .s-site .s-site__theme {
-    display: none;
+  .s-site__inner {
+    flex-wrap: wrap;
+    gap: 0 var(--s-3);
+    padding-block: var(--s-2);
+  }
+  .s-site__links {
+    order: 1;
+    width: 100%;
+    gap: var(--s-5);
+  }
+  .s-site__links a {
+    padding-block: var(--s-1);
   }
 }
 @container s-site (max-width: 26rem) {
