@@ -17,6 +17,12 @@ function invalidText(text: string) {
   if (/[\r\n\u2028\u2029]/u.test(text)) return "Keep Quiz text on one line.";
   if (/^\s*(?:[-*+]\s|\d+[.)]\s|#{1,6}(?:\s|$)|>|~{3}|(?:-{3,}|_{3,}|\*{3,})\s*$)/u.test(text))
     return "Remove block markup from the Quiz text.";
+  // Reference links and malformed destinations can survive Markdown parsing as literal text.
+  if (text.includes("[")) {
+    const prose = text.replace(/`[^`]*`/g, "…");
+    if (/\[[^[\]]*\](?:\(|\[)|^\s*\[[^[\]]+\]:\s/u.test(prose))
+      return "Remove links and images from the Quiz text.";
+  }
   for (const token of markup.parseInline(text, {})[0]?.children ?? []) {
     switch (token.type) {
       case "text":

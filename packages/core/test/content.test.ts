@@ -59,6 +59,9 @@ test("a Quiz question carries a Code Block snippet separately from its inline pr
 test("Quiz writes locate unsupported markup in prompts and individual options", () => {
   for (const text of [
     "[docs](https://example.org)",
+    "[see `docs`](two words)",
+    "[docs][guide]",
+    "[guide]: https://example.org",
     "![alt](image.png)",
     "- first",
     "* first",

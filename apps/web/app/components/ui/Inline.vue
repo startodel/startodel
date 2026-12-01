@@ -1,9 +1,9 @@
 <script setup lang="ts">
 const props = defineProps<{ text: string }>();
-const html = computed(() => renderInlineText(props.text));
+const InlineContent = () => inlineTextNodes(props.text);
 </script>
 <template>
-  <span class="s-inline" v-html="html" />
+  <span class="s-inline"><InlineContent /></span>
 </template>
 <style scoped>
 .s-inline :deep(code) {

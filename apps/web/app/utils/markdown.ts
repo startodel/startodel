@@ -1,8 +1,25 @@
+import { h, type VNodeArrayChildren } from "vue";
 import MarkdownIt from "markdown-it";
 import { httpUrl } from "./links";
-// The zero preset escapes HTML and leaves links, images and other Markdown inert.
+// Parse emphasis and backticks only. Author text is always a Vue text child.
 const inline = new MarkdownIt("zero").enable(["backticks", "emphasis"]);
-export const renderInlineText = (source: string) => inline.renderInline(source);
+export function inlineTextNodes(source: string) {
+  const root: VNodeArrayChildren = [];
+  const groups = [root];
+  for (const token of inline.parseInline(source, {})[0]?.children ?? []) {
+    const children = groups.at(-1)!;
+    if (token.type === "code_inline") {
+      const { markup, content } = token;
+      children.push(markup === "`" ? h("code", content) : markup + content + markup);
+    } else if (token.markup === "__") children.push(token.markup);
+    else if (token.nesting === 1) groups.push([]);
+    else if (token.nesting === -1) {
+      groups.pop();
+      groups.at(-1)!.push(h(token.type === "strong_close" ? "strong" : "em", children));
+    } else children.push(token.content);
+  }
+  return root;
+}
 
 const md = new MarkdownIt({ html: false, linkify: true });
 md.validateLink = (value) => httpUrl(value) !== undefined;
