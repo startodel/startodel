@@ -39,6 +39,50 @@ function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
   return { id, title, blocks };
 }
 
+test("check_track locates legacy Quiz text in original and translated Blocks", () => {
+  const block = quiz([{ prompt: "See ```js", options: ["a", "b\nc"], correctIndex: 0 }]);
+  const report = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [
+      {
+        ...topic,
+        lessons: [
+          {
+            ...lesson([block]),
+            translations: [
+              {
+                language: "ru",
+                sourceRevision: 1,
+                blocks: {
+                  check: { type: "quiz", questions: [{ prompt: "?", options: ["```", "b"] }] },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(report.ok).toBe(false);
+  const found = report.issues.filter((issue) => issue.code === "quiz_invalid_text");
+  expect(found).toHaveLength(3);
+  for (const [patchPath, language] of [
+    ["questions[0].prompt", undefined],
+    ["questions[0].options[1]", undefined],
+    ["questions[0].options[0]", "ru"],
+  ]) {
+    const issue = found.find((item) => item.patchPath === patchPath && item.language === language);
+    expect(issue).toMatchObject({
+      lessonId,
+      blockId: "check",
+      severity: "error",
+      questionIndex: 0,
+    });
+    expect(issue?.message).toContain("questions[0].code");
+  }
+});
+
 function lessonCountMessage(slug: string, count: number) {
   const noun = count === 1 ? "Lesson" : "Lessons";
   return `Topic ${slug} has ${count} ${noun}. The recommended range is ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max}.`;
@@ -826,6 +870,29 @@ test("duplicate and near-duplicate questions across Lessons are warnings and sta
         'Quiz question 1 in Lesson "Before frame" (lesson-4), Block closer, Topic microtasks nearly repeats Quiz question 1 in Lesson "Before paint" (lesson-3), Block near, Topic microtasks.',
     },
   ]);
+});
+
+test("the same prediction prompt can ask about different snippets across Lessons", () => {
+  const lessons = ["console.log(1)", "console.log(2)", "console.log(1)"].map((source, i) =>
+    lesson(
+      [
+        quiz([
+          { ...question(0), prompt: "What will this print?", code: { language: "js", source } },
+        ]),
+      ],
+      `lesson-${i}`,
+    ),
+  );
+  const report = checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [{ ...topic, lessons }],
+  });
+  expect(
+    report.issues
+      .filter((issue) => issue.code === "quiz_duplicate_question")
+      .map((issue) => issue.lessonId),
+  ).toEqual(["lesson-2"]);
 });
 
 test("duplicate warnings keep the earliest eligible question and the inclusive bigram threshold", () => {

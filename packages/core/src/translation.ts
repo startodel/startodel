@@ -1,8 +1,12 @@
+import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 import {
   Block,
   LessonBlocks,
   PreferredLanguage,
+  QuizCode,
+  ReadableBlock,
+  parseLessonWrite,
   TrackLanguage,
   type Block as LessonBlock,
 } from "./content.ts";
@@ -38,6 +42,12 @@ export interface TranslatedBlock {
 }
 
 export type LessonTranslationBlocks = Record<string, TranslatedBlock>;
+
+/** Forks can copy stale overlays that no longer match the original Block structure. */
+export function assertTranslationQuizText(blocks: LessonTranslationBlocks, lessonId: string) {
+  for (const { blockId, patchPath, message } of translatedQuizTextIssues(blocks))
+    throw quizWriteError(lessonId, blockId, patchPath, message);
+}
 
 const cyrillicLetter = /(?=\p{Letter})\p{Script=Cyrillic}/u;
 
@@ -276,9 +286,20 @@ function quizQuestions(
     const question = original.questions[index]!;
     const record = asRecord(item, `quiz question ${index + 1}`);
     for (const key of Object.keys(record)) {
-      if (!["prompt", "options", "explanation", "correctIndex"].includes(key)) {
+      if (!["prompt", "options", "explanation", "correctIndex", "code"].includes(key)) {
         throw new RangeError(`Translation cannot include ${key} in question ${index + 1}`);
       }
+    }
+    if ("code" in record) {
+      const code = QuizCode.safeParse(record.code);
+      if (
+        !code.success ||
+        code.data.language !== question.code?.language ||
+        code.data.source !== question.code.source
+      )
+        throw new RangeError(
+          `Translation cannot change code in questions[${index}] on Block ${original.id}`,
+        );
     }
     if ("correctIndex" in record && !same(record.correctIndex, question.correctIndex)) {
       throw new RangeError(`Translation cannot change correctIndex in question ${index + 1}`);
@@ -366,12 +387,19 @@ function translatedFields(original: LessonBlock, input: Record<string, unknown>)
   return translated;
 }
 
-export function validateBlockTranslation(original: LessonBlock, input: unknown): TranslatedBlock {
+export function validateBlockTranslation(
+  original: LessonBlock,
+  input: unknown,
+  lessonId?: string,
+): TranslatedBlock {
   const translated = translatedFields(original, asRecord(input, "a Block"));
   const merged = applyBlockTranslation(original, translated);
-  const parsed = Block.safeParse(merged);
-  if (!parsed.success) {
-    throw new RangeError(parsed.error.issues[0]?.message ?? "Invalid translated Block");
+  try {
+    parseLessonWrite(Block, merged, lessonId, original.id);
+  } catch (error) {
+    if (error instanceof z.ZodError)
+      throw new RangeError(error.issues[0]?.message ?? "Invalid translated Block");
+    throw error;
   }
   return translated;
 }
@@ -379,6 +407,7 @@ export function validateBlockTranslation(original: LessonBlock, input: unknown):
 export function validateLessonTranslation(
   originals: LessonBlocks,
   input: unknown,
+  lessonId?: string,
 ): LessonTranslationBlocks {
   if (!Array.isArray(input)) throw new RangeError("Expected translated Blocks");
   const byId = new Map(originals.map((block) => [block.id, block]));
@@ -391,7 +420,7 @@ export function validateLessonTranslation(
     const original = byId.get(record.id);
     if (!original) throw new RangeError(`Block id "${record.id}" is not in the original Lesson`);
     if (result[record.id]) throw new RangeError("Block ids must be unique within a Lesson");
-    result[record.id] = validateBlockTranslation(original, record);
+    result[record.id] = validateBlockTranslation(original, record, lessonId);
   }
   return result;
 }
@@ -460,14 +489,10 @@ function applyBlockTranslation(original: LessonBlock, translated: TranslatedBloc
           const next = compatibleQuizQuestion(original.questions, translated.questions, index);
           if (!next) return question;
           return {
+            ...question,
             prompt: next.prompt,
             options: next.options,
-            correctIndex: question.correctIndex,
-            ...(next.explanation !== undefined
-              ? { explanation: next.explanation }
-              : question.explanation !== undefined
-                ? { explanation: question.explanation }
-                : {}),
+            ...(next.explanation !== undefined ? { explanation: next.explanation } : {}),
           };
         }),
       };
@@ -490,7 +515,7 @@ export function applyLessonTranslation(
   return blocks.map((block) => {
     const overlay = translated[block.id];
     if (!overlay || overlay.type !== block.type) return block;
-    const parsed = Block.safeParse(applyBlockTranslation(block, overlay));
+    const parsed = ReadableBlock.safeParse(applyBlockTranslation(block, overlay));
     return parsed.success ? parsed.data : block;
   });
 }

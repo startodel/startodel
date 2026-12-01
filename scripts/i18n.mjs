@@ -55,6 +55,7 @@ const families = {
     "quiz_too_few_options",
     "quiz_correct_index",
     "quiz_duplicate_options",
+    "quiz_invalid_text",
     "invalid_content",
   ],
   "indexPrefix.": ["topic", "lesson", "block", "question"],

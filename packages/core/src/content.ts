@@ -1,3 +1,4 @@
+import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
 function newBlockId() {
@@ -81,10 +82,22 @@ const comparisonText = NonemptyText.max(12_000).refine(
 const maxQuizQuestions = 10;
 export const QuizAnswers = z.array(z.int().nonnegative()).min(1).max(maxQuizQuestions);
 
+const codeLanguage = z.string().min(1).max(100);
+export const QuizCode = z.strictObject({ language: codeLanguage, source: markdown });
+
 const question = z
   .strictObject({
-    prompt: markdown,
-    options: z.array(z.string().min(1).max(5000)).min(2).max(6),
+    prompt: markdown.describe(
+      "Quiz prompt with optional inline backticks. Put fenced code in the structured code field.",
+    ),
+    code: QuizCode.optional().describe(
+      'Snippet shown between prompt and options, for example {"language":"js","source":"console.log(42)"} for "What will this print?".',
+    ),
+    options: z
+      .array(z.string().min(1).max(5000))
+      .min(2)
+      .max(6)
+      .describe("Single-line choices. Inline backticks are allowed. Code fences are rejected."),
     correctIndex: z.int().nonnegative(),
     explanation: markdown.optional(),
   })
@@ -100,7 +113,7 @@ function lessonBlock<T extends z.ZodType>(idSchema: T) {
       type: z.literal("code"),
       id: idSchema,
       title: shortTitle,
-      language: z.string().min(1).max(100),
+      language: codeLanguage,
       code: markdown,
       explanation: markdown.optional(),
     }),
@@ -179,24 +192,58 @@ function lessonBlock<T extends z.ZodType>(idSchema: T) {
     }),
   ]);
 }
-export const Block = lessonBlock(id);
-export type Block = z.infer<typeof Block>;
-// Writers may omit id. Stored Blocks, and Block above, still require one.
-export const BlockInput = lessonBlock(id.optional());
+function validateQuiz(
+  block: { id?: string; type: string; questions?: unknown },
+  ctx: z.RefinementCtx,
+) {
+  if (block.type !== "quiz") return;
+  for (const { path, patchPath, message } of quizTextIssues(block.questions)) {
+    ctx.addIssue({ code: "custom", path, message, params: { blockId: block.id, patchPath } });
+  }
+}
+
+// The transport checks the payload shape. The write validates Quiz text with the
+// resolved Lesson and Block ids, including after applying a patch or Translation.
+export const BlockPayload = lessonBlock(id.optional());
+export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
+// An existing Translation must stay readable and patchable while its author repairs legacy text.
+export const ReadableBlock = lessonBlock(id);
+export const Block = ReadableBlock.superRefine(validateQuiz);
+export type Block = z.infer<typeof Block>;
+
 const uniqueBlockIds = "Block ids must be unique within a Lesson";
-export const LessonBlocks = z
-  .array(Block)
-  .max(200)
-  .refine((blocks) => new Set(blocks.map((b) => b.id)).size === blocks.length, uniqueBlockIds);
+function uniqueIds(blocks: { id?: string }[]) {
+  const ids = blocks.flatMap((block) => (block.id === undefined ? [] : [block.id]));
+  return new Set(ids).size === ids.length;
+}
+export const LessonBlockPayloads = z.array(BlockPayload).max(200).refine(uniqueIds, uniqueBlockIds);
+export const LessonBlockInputs = z.array(BlockInput).max(200).refine(uniqueIds, uniqueBlockIds);
+export const LessonBlocks = z.array(Block).max(200).refine(uniqueIds, uniqueBlockIds);
 export type LessonBlocks = z.infer<typeof LessonBlocks>;
-export const LessonBlockInputs = z
-  .array(BlockInput)
-  .max(200)
-  .refine((blocks) => {
-    const ids = blocks.flatMap((block) => (block.id === undefined ? [] : [block.id]));
-    return new Set(ids).size === ids.length;
-  }, uniqueBlockIds);
+
+export function parseLessonWrite<T extends z.ZodType>(
+  schema: T,
+  input: unknown,
+  lessonId = "(new)",
+  blockId?: string,
+): z.output<T> {
+  const result = schema.safeParse(input);
+  if (result.success) return result.data;
+  for (const issue of result.error.issues) {
+    if (issue.code === "custom" && issue.params?.patchPath) {
+      const fallback =
+        typeof issue.path[0] === "number" ? `blocks[${issue.path[0]}] (new)` : "(new)";
+      throw quizWriteError(
+        lessonId,
+        blockId ?? issue.params.blockId ?? fallback,
+        issue.params.patchPath,
+        issue.message,
+      );
+    }
+  }
+  throw result.error;
+}
 
 export function assignBlockIds<T extends { id?: string }>(
   blocks: readonly T[],
@@ -214,8 +261,8 @@ export function assignBlockIds<T extends { id?: string }>(
   });
 }
 
-export function prepareLessonBlocks(blocks: unknown): LessonBlocks {
-  return LessonBlocks.parse(assignBlockIds(LessonBlockInputs.parse(blocks)));
+export function prepareLessonBlocks(blocks: unknown, lessonId?: string): LessonBlocks {
+  return LessonBlocks.parse(assignBlockIds(parseLessonWrite(LessonBlockInputs, blocks, lessonId)));
 }
 
 export function isUuid(value: string) {

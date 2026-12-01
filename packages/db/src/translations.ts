@@ -1,5 +1,6 @@
 import {
   applyLessonTranslation,
+  assertTranslationQuizText,
   assertRequestedLanguage,
   assertTranslationLanguage,
   translationStatus,
@@ -363,6 +364,7 @@ export async function saveLessonTranslation(
     eq(lessonTranslations.lessonId, lessonId),
     eq(lessonTranslations.language, tag),
   );
+  assertTranslationQuizText(blocks, lessonId);
   if (title == null && summary == null && Object.keys(blocks).length === 0) {
     if (existing) await db.delete(lessonTranslations).where(where);
     else throw new RangeError("A Lesson Translation needs a title, summary, or Block");
@@ -404,6 +406,7 @@ export async function copyLessonTranslations(
   rows: LessonTranslationCopy[],
 ) {
   if (!rows.length) return;
+  for (const row of rows) assertTranslationQuizText(row.blocks, lessonId);
   await db.insert(lessonTranslations).values(rows.map((row) => ({ ...row, userId, lessonId })));
 }
 

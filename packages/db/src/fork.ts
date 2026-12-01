@@ -48,20 +48,28 @@ export async function forkTrack(
             if (topic.lessons.length && !(await own.listLessonSummaries(id)).length) {
               for (const lesson of await forkLessons(tx, login, slug, topic.slug)) {
                 const sourceLesson = lessonsById.get(lesson.id);
-                const createdLesson = await own.createLesson({
-                  title: lesson.title,
-                  summary: lesson.summary,
-                  blocks: lesson.blocks,
-                  position: lesson.position,
-                  topicId: id,
-                  language: sourceLesson?.language,
-                  revision: sourceLesson?.revision,
-                });
-                if (!createdLesson) continue;
-                await own.copyLessonTranslations(
-                  createdLesson.id,
-                  bundle.lessonTranslationRows.filter((row) => row.lessonId === lesson.id),
-                );
+                try {
+                  const createdLesson = await own.createLesson({
+                    title: lesson.title,
+                    summary: lesson.summary,
+                    blocks: lesson.blocks,
+                    position: lesson.position,
+                    topicId: id,
+                    language: sourceLesson?.language,
+                    revision: sourceLesson?.revision,
+                  });
+                  if (!createdLesson) continue;
+                  await own.copyLessonTranslations(
+                    createdLesson.id,
+                    bundle.lessonTranslationRows.filter((row) => row.lessonId === lesson.id),
+                  );
+                } catch (error) {
+                  if (error instanceof RangeError)
+                    throw new RangeError(`Fork of lessonId ${lesson.id}: ${error.message}`, {
+                      cause: error,
+                    });
+                  throw error;
+                }
               }
             }
             await own.attachTopicToTrack(copy.id, id, topic.position);

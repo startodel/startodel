@@ -46,7 +46,7 @@ export const ANSWER_SKEW_MIN_SHARE_DENOMINATOR = 4;
 export interface LessonCharCounts {
   /** Learner-facing prose. */
   textChars: number;
-  /** Code in Code Blocks, Exercises and Comparisons, including comments. */
+  /** Code in Code Blocks, Quizzes, Exercises and Comparisons, including comments. */
   codeChars: number;
 }
 
@@ -112,6 +112,7 @@ export function visitBlockFields(
         const question = asRecord(item);
         if (!question) continue;
         field(`questions[${i}].prompt`, question.prompt);
+        field(`questions[${i}].code.source`, asRecord(question.code)?.source, "code");
         if (Array.isArray(question.options))
           for (const [j, option] of question.options.entries())
             field(`questions[${i}].options[${j}]`, option);

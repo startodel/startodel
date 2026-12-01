@@ -16,6 +16,7 @@ import {
   lessonMastery,
   lessonSizeWarnings,
   prepareLessonBlocks,
+  parseLessonWrite,
   TrackLanguage,
   validateBlockTranslation,
   validateLessonTranslation,
@@ -67,12 +68,15 @@ async function writeLessonPositions(tx: Transaction, userId: string, ids: readon
       .where(and(ownedId(lessons, userId, lessonId), sql`${lessons.position} <> ${position}`));
   }
 }
-function lessonFields({ title, summary, position, blocks }: Partial<LessonInput>) {
+function lessonFields(
+  { title, summary, position, blocks }: Partial<LessonInput>,
+  lessonId?: string,
+) {
   return {
     title,
     summary,
     position,
-    blocks: blocks === undefined ? undefined : prepareLessonBlocks(blocks),
+    blocks: blocks === undefined ? undefined : prepareLessonBlocks(blocks, lessonId),
   };
 }
 // Serialize evidence for every Lesson of the Topic, including its first Mastery update.
@@ -364,12 +368,13 @@ function placeLessonId(
 }
 
 function applyLessonBlockEdit(
+  lessonId: string,
   blocks: LessonBlocks,
   edit: LessonBlockEdit,
 ): LessonBlocks | undefined {
   switch (edit.op) {
     case "update": {
-      const input = BlockInput.parse(edit.block);
+      const input = parseLessonWrite(BlockInput, edit.block, lessonId, edit.blockId);
       if (input.id !== undefined && input.id !== edit.blockId)
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
       const index = blocks.findIndex((item) => item.id === edit.blockId);
@@ -380,7 +385,7 @@ function applyLessonBlockEdit(
     }
     case "insert": {
       if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
-      const [prepared] = prepareLessonBlocks([edit.block]);
+      const [prepared] = prepareLessonBlocks([edit.block], lessonId);
       if (!prepared) throw new RangeError("Expected a Block");
       if (blocks.some((item) => item.id === prepared.id))
         throw new RangeError("Block ids must be unique within a Lesson");
@@ -416,7 +421,7 @@ function applyLessonBlockEdit(
       if (index < 0) return undefined;
       const current = blocks[index];
       const patched = patchBlock(current, edit);
-      const input = Block.parse(patched);
+      const input = parseLessonWrite(Block, patched, lessonId, edit.blockId);
       if (input.id !== edit.blockId)
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
       if (!current || input.type !== current.type) {
@@ -468,7 +473,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       const [stored] = await tx
         .update(lessons)
         .set({
-          blocks: LessonBlocks.parse(blocks),
+          blocks: parseLessonWrite(LessonBlocks, blocks, id),
           revision: sql`${lessons.revision} + 1`,
           updatedAt: new Date(),
         })
@@ -575,7 +580,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           const blocks =
             patch.blocks === undefined
               ? undefined
-              : validateLessonTranslation(current.blocks, patch.blocks);
+              : validateLessonTranslation(current.blocks, patch.blocks, id);
           await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
             title: patch.title,
             summary: patch.summary,
@@ -587,7 +592,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         const [stored] = await tx
           .update(lessons)
           .set({
-            ...lessonFields(patch),
+            ...lessonFields(patch, id),
             revision: sql`${lessons.revision} + 1`,
             updatedAt: new Date(),
           })
@@ -606,7 +611,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       if (!language) {
         return rewriteLesson(
           id,
-          (blocks) => applyLessonBlockEdit(blocks, { op: "update", blockId, block }),
+          (blocks) => applyLessonBlockEdit(id, blocks, { op: "update", blockId, block }),
           undefined,
           options,
         );
@@ -615,13 +620,13 @@ export function lessonsForUser(db: Connection, userId: string) {
         const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language === current.language) {
-          const next = applyLessonBlockEdit(current.blocks, { op: "update", blockId, block });
+          const next = applyLessonBlockEdit(id, current.blocks, { op: "update", blockId, block });
           if (!next) return undefined;
           if (next === current.blocks) return settleLesson(current, options, current);
           const [stored] = await tx
             .update(lessons)
             .set({
-              blocks: LessonBlocks.parse(next),
+              blocks: parseLessonWrite(LessonBlocks, next, id),
               revision: sql`${lessons.revision} + 1`,
               updatedAt: new Date(),
             })
@@ -633,7 +638,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         assertTranslationLanguage(current.language, language);
         const original = current.blocks.find((item) => item.id === blockId);
         if (!original) throw new RangeError(`Block id "${blockId}" is not in the original Lesson`);
-        const translated = validateBlockTranslation(original, block);
+        const translated = validateBlockTranslation(original, block, id);
         await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
           block: { id: blockId, value: translated },
         });
@@ -651,7 +656,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       return rewriteLesson(
         id,
-        (blocks) => applyLessonBlockEdit(blocks, { op: "insert", block, afterBlockId }),
+        (blocks) => applyLessonBlockEdit(id, blocks, { op: "insert", block, afterBlockId }),
         language,
         options,
       );
@@ -664,7 +669,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       return rewriteLesson(
         id,
-        (blocks) => applyLessonBlockEdit(blocks, { op: "delete", blockId }),
+        (blocks) => applyLessonBlockEdit(id, blocks, { op: "delete", blockId }),
         language,
         options,
       );
@@ -678,7 +683,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       return rewriteLesson(
         id,
-        (blocks) => applyLessonBlockEdit(blocks, { op: "move", blockId, afterBlockId }),
+        (blocks) => applyLessonBlockEdit(id, blocks, { op: "move", blockId, afterBlockId }),
         language,
         options,
       );
@@ -724,7 +729,7 @@ export function lessonsForUser(db: Connection, userId: string) {
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
               const input = op.op === "patch" ? patchBlock(before, op) : op.block;
-              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, input) };
+              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, input, id) };
               presentedBlocks = applyLessonTranslation(row.blocks, stored);
               const after = presentedBlocks.find((item) => item.id === op.blockId);
               results.push(editResult(index, op.op, op.blockId, before, after, options?.dryRun));
@@ -746,7 +751,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         for (const [index, op] of ops.entries()) {
           let next: LessonBlocks | undefined;
           try {
-            next = applyLessonBlockEdit(blocks, op);
+            next = applyLessonBlockEdit(id, blocks, op);
             if (!next) throw new RangeError("Not found");
             const blockId = editedBlockId(op, blocks, next);
             const before =
@@ -764,7 +769,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         const [stored] = await tx
           .update(lessons)
           .set({
-            blocks: LessonBlocks.parse(blocks),
+            blocks: parseLessonWrite(LessonBlocks, blocks, id),
             revision: sql`${lessons.revision} + 1`,
             updatedAt: new Date(),
           })

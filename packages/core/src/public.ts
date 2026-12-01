@@ -4,11 +4,24 @@ import { compatibleQuizQuestion } from "./translation.ts";
 import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
 
 type Quiz = Extract<Block, { type: "quiz" }>;
+export type PublicQuizQuestion = Pick<Quiz["questions"][number], "prompt" | "options" | "code">;
+export function publicQuizQuestion({
+  prompt,
+  options,
+  code,
+}: PublicQuizQuestion): PublicQuizQuestion {
+  return {
+    prompt,
+    options,
+    ...(code && { code: { language: code.language, source: code.source } }),
+  };
+}
+
 export type PublicBlock =
   | Exclude<Block, { type: "quiz" | "exercise" }>
   | Omit<Extract<Block, { type: "exercise" }>, "solution">
   | (Omit<Quiz, "questions"> & {
-      questions: Pick<Quiz["questions"][number], "prompt" | "options">[];
+      questions: PublicQuizQuestion[];
     });
 
 export function publicBlock(block: PublicBlock): PublicBlock {
@@ -19,7 +32,7 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         type,
         id,
         title,
-        questions: block.questions.map(({ prompt, options }) => ({ prompt, options })),
+        questions: block.questions.map(publicQuizQuestion),
       };
     case "exercise":
       return {
@@ -119,7 +132,7 @@ function overlayPublicBlock(block: PublicBlock, translated: TranslatedBlock): Pu
         ...titled,
         questions: titled.questions.map((question, index) => {
           const text = compatibleQuizQuestion(titled.questions, questions, index);
-          return text ? { prompt: text.prompt, options: text.options } : question;
+          return text ? { ...question, prompt: text.prompt, options: text.options } : question;
         }),
       };
     }

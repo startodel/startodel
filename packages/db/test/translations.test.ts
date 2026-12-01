@@ -1,8 +1,8 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
-import { lessonTranslations, users } from "@startodel/db/schema";
+import { lessons, lessonTranslations, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
 const code = {
@@ -217,6 +217,79 @@ describe.skipIf(!url)("translations", () => {
     );
     expect(counts.rows[0]).toEqual({ attempts: "2", progress: "1", opens: "1" });
     expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: [quiz] });
+  });
+
+  test("a Fork rolls back when original or translated Quiz text needs repair", async () => {
+    const track = await alice.createTrack({ title: "Runtime", language: "en" });
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops" });
+    await alice.attachTopicToTrack(track.id, topic.id, 0);
+    const original = {
+      ...quiz,
+      questions: [{ ...quiz.questions[0]!, code: { language: "js", source: "console.log(42)" } }],
+    };
+    const lesson = (await alice.createLesson({
+      title: "Trace",
+      topicId: topic.id,
+      blocks: [original],
+    }))!;
+    await alice.updateLessonBlock(
+      lesson.id,
+      quiz.id,
+      { questions: [{ prompt: "Что выведет код?" }] },
+      "ru",
+    );
+    await alice.setTrackVisibility(track.id, true, true);
+    const bad = { ...quiz, questions: [{ ...quiz.questions[0]!, prompt: "See ```js" }] };
+    await db
+      .update(lessons)
+      .set({ blocks: [bad] })
+      .where(eq(lessons.id, lesson.id));
+    await expect(bob.forkTrack(handle, track.slug)).rejects.toThrow(
+      /blockId check, patchPath questions\[0\].prompt/,
+    );
+    await db
+      .update(lessons)
+      .set({ blocks: [original] })
+      .where(eq(lessons.id, lesson.id));
+    await db
+      .update(lessonTranslations)
+      .set({ blocks: { check: bad } })
+      .where(eq(lessonTranslations.lessonId, lesson.id));
+    await expect(bob.forkTrack(handle, track.slug)).rejects.toThrow(
+      /blockId check, patchPath questions\[0\].prompt/,
+    );
+    expect(await bob.getTopicBySlug("loops")).toBeUndefined();
+    const report = await alice.checkTrack(track.id);
+    expect(report?.issues).toContainEqual(
+      expect.objectContaining({
+        code: "quiz_invalid_text",
+        lessonId: lesson.id,
+        blockId: quiz.id,
+        patchPath: "questions[0].prompt",
+        language: "ru",
+      }),
+    );
+    await alice.editLessonBlocks(
+      lesson.id,
+      [
+        {
+          op: "patch",
+          blockId: quiz.id,
+          replace: {
+            path: "questions[0].prompt",
+            find: "See ```js",
+            with: "Какой результат?",
+          },
+        },
+      ],
+      "ru",
+    );
+    await bob.forkTrack(handle, track.slug);
+    const copied = (await bob.getTopicBySlug(topic.slug))!;
+    const [row] = (await bob.listLessonsForTopic(copied.id))!;
+    expect(await bob.presentLesson(row!, "ru")).toMatchObject({
+      blocks: [{ questions: [{ prompt: "Какой результат?", code: original.questions[0]!.code }] }],
+    });
   });
 
   test("a Fork preserves Topic text whose Original Language differs from the Primary Language", async () => {
