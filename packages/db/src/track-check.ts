@@ -21,9 +21,9 @@ type LessonRow = {
 };
 
 export function trackChecks(db: Connection, userId: string) {
-  const { getTrackGraph } = catalogForUser(db, userId);
+  const catalog = catalogForUser(db, userId);
   async function load(ref: CatalogKey) {
-    const graph = await getTrackGraph(ref);
+    const graph = await catalog.getTrackGraph(ref);
     if (!graph) return;
     const topicIds = graph.topics.map((topic) => topic.id);
     const lessonRows: LessonRow[] = topicIds.length
@@ -41,75 +41,59 @@ export function trackChecks(db: Connection, userId: string) {
           .orderBy(lessons.position, lessons.id)
       : [];
     const lessonIds = lessonRows.map((row) => row.id);
-    const [trackRows, topicRows, lessonTranslationRows] = await Promise.all([
-      db
-        .select({
-          language: trackTranslations.language,
-          sourceRevision: trackTranslations.sourceRevision,
-          title: trackTranslations.title,
-          description: trackTranslations.description,
-        })
-        .from(trackTranslations)
-        .where(
-          and(eq(trackTranslations.userId, userId), eq(trackTranslations.trackId, graph.track.id)),
-        ),
-      topicIds.length
-        ? db
-            .select({
-              topicId: topicTranslations.topicId,
-              language: topicTranslations.language,
-              sourceRevision: topicTranslations.sourceRevision,
-              title: topicTranslations.title,
-            })
-            .from(topicTranslations)
-            .where(
-              and(
-                eq(topicTranslations.userId, userId),
-                inArray(topicTranslations.topicId, topicIds),
-              ),
-            )
-        : [],
-      lessonIds.length
-        ? db
-            .select({
-              lessonId: lessonTranslations.lessonId,
-              language: lessonTranslations.language,
-              sourceRevision: lessonTranslations.sourceRevision,
-              blocks: lessonTranslations.blocks,
-            })
-            .from(lessonTranslations)
-            .where(
-              and(
-                eq(lessonTranslations.userId, userId),
-                inArray(lessonTranslations.lessonId, lessonIds),
-              ),
-            )
-        : [],
-    ]);
+    const trackRows = await db
+      .select({
+        language: trackTranslations.language,
+        sourceRevision: trackTranslations.sourceRevision,
+        title: trackTranslations.title,
+        description: trackTranslations.description,
+      })
+      .from(trackTranslations)
+      .where(
+        and(eq(trackTranslations.userId, userId), eq(trackTranslations.trackId, graph.track.id)),
+      );
+    const topicRows = topicIds.length
+      ? await db
+          .select({
+            topicId: topicTranslations.topicId,
+            language: topicTranslations.language,
+            sourceRevision: topicTranslations.sourceRevision,
+            title: topicTranslations.title,
+          })
+          .from(topicTranslations)
+          .where(
+            and(eq(topicTranslations.userId, userId), inArray(topicTranslations.topicId, topicIds)),
+          )
+      : [];
+    const lessonTranslationRows = lessonIds.length
+      ? await db
+          .select({
+            lessonId: lessonTranslations.lessonId,
+            language: lessonTranslations.language,
+            sourceRevision: lessonTranslations.sourceRevision,
+            blocks: lessonTranslations.blocks,
+          })
+          .from(lessonTranslations)
+          .where(
+            and(
+              eq(lessonTranslations.userId, userId),
+              inArray(lessonTranslations.lessonId, lessonIds),
+            ),
+          )
+      : [];
+    const translationsByTopic = Map.groupBy(topicRows, (row) => row.topicId);
+    const lessonsByTopic = Map.groupBy(lessonRows, (row) => row.topicId);
+    const translationsByLesson = Map.groupBy(lessonTranslationRows, (row) => row.lessonId);
     const topics = graph.topics.map((topic) => ({
       id: topic.id,
       slug: topic.slug,
       language: topic.language,
       revision: topic.revision,
-      translations: topicRows
-        .filter((row) => row.topicId === topic.id)
-        .map(({ language, sourceRevision, title }) => ({ language, sourceRevision, title })),
-      lessons: lessonRows
-        .filter((row) => row.topicId === topic.id)
-        .map((row) => ({
-          id: row.id,
-          title: row.title,
-          blocks: row.blocks,
-          language: row.language,
-          revision: row.revision,
-          translations: lessonTranslationRows
-            .filter((item) => item.lessonId === row.id)
-            .map(({ language, sourceRevision, blocks }) => ({
-              language,
-              sourceRevision,
-              blocks,
-            })),
-        })),
+      translations: translationsByTopic.get(topic.id) ?? [],
+      lessons: (lessonsByTopic.get(topic.id) ?? []).map((row) => ({
+        ...row,
+        translations: translationsByLesson.get(row.id) ?? [],
+      })),
     }));
     return { graph, topics, trackRows };
   }
