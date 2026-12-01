@@ -422,6 +422,10 @@ async function exercise() {
       prefix ? "Задача: Move the save" : "Exercise: Move the save",
     ]);
     assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
+    assert.equal(
+      (await page.locator("#lesson-block-timers .s-quiz pre").textContent()).trimEnd(),
+      blocks.find((block) => block.id === "timers").questions[0].code.source,
+    );
     await shot("lesson-" + (isPublic ? "public-" : "private-") + (prefix ? "ru" : "en"));
     const viewport = page.viewportSize();
     for (const width of [390, 1440]) {
@@ -693,7 +697,10 @@ async function exercise() {
   for (const block of projected) {
     if (block.type === "quiz") {
       for (const question of block.questions)
-        assert.deepEqual(Object.keys(question).sort(), ["options", "prompt"]);
+        assert.deepEqual(
+          Object.keys(question).sort(),
+          block.id === "timers" ? ["code", "options", "prompt"] : ["options", "prompt"],
+        );
     }
     if (block.type === "exercise") assert.ok(!("solution" in block));
   }
@@ -704,9 +711,35 @@ async function exercise() {
   await page.getByText("Show solution", { exact: true }).click();
   await page.locator(".s-exercise__solution.is-open").waitFor();
   assert.equal(reveals, 1);
+  const quizSnippet = blocks.find((block) => block.id === "timers").questions[0].code;
+  const codeView = timersQuiz.locator(".s-code__pre--numbered");
+  await codeView.locator(".s-code__line > span[style]").first().waitFor();
+  assert.equal((await codeView.textContent()).trimEnd(), quizSnippet.source);
+  const previousSize = page.viewportSize();
+  for (const [width, theme] of [
+    [1440, "light"],
+    [390, "dark"],
+  ]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.emulateMedia({ colorScheme: theme });
+    await timersQuiz.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const prompt = await timersQuiz.locator("legend").boundingBox();
+    const snippet = await codeView.boundingBox();
+    const options = await timersQuiz.locator(".s-quiz__options").boundingBox();
+    assert.ok(prompt.y + prompt.height <= snippet.y && snippet.y + snippet.height <= options.y);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    if (width === 390) assert.ok(await codeView.evaluate((el) => el.scrollWidth > el.clientWidth));
+    await page.mouse.move(0, 0);
+    await shot(`lesson-quiz-question-code-${theme}-${width}`, { fullPage: false });
+  }
+  await page.setViewportSize(previousSize);
+  await page.emulateMedia({ colorScheme: null });
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
   await timersQuiz.getByRole("button", { name: "Submit answers" }).click();
   await timersQuiz.getByText("1 of 1 correct").waitFor();
+  await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+  await timersQuiz.getByRole("button", { name: "Copy" }).click();
+  assert.equal(await page.evaluate(() => navigator.clipboard.readText()), quizSnippet.source);
   const [read] = await Promise.all([
     page.waitForResponse(
       (r) => r.url() === origin + lessonApi + "/read" && r.request().method() === "POST",
@@ -821,10 +854,14 @@ async function exercise() {
     await practice.getByRole("radio", { name: /\bsync$/ }).check();
   }
   await answerPracticeQuiz();
+  const practiceSource = page.locator(".s-quiz .s-code__pre");
+  assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
   await shot("pr9-review-practice");
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
   await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
   await page.locator(".outcome__title").filter({ hasText: "2 of 2 correct" }).waitFor();
+  assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
+  assert.ok(await page.locator(".s-quiz .s-code__copy").isEnabled());
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
   await page.locator('.s-rail a[href="/progress"]').click();
   await page.getByRole("heading", { name: "Progress", exact: true }).waitFor();
