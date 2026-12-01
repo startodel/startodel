@@ -180,6 +180,9 @@ export const tracks = pgTable(
   (t) => [
     unique().on(t.userId, t.id),
     unique().on(t.userId, t.slug),
+    uniqueIndex("tracks_public_slug_unique")
+      .on(t.slug)
+      .where(sql`${t.public}`),
     check(
       "tracks_slug_check",
       sql`length(${t.slug}) <= 120 and ${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,

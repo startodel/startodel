@@ -334,6 +334,49 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.termsAcceptance()).toMatchObject({ version: null });
   });
 
+  test("only one Public Track can claim a slug, and unpublishing releases it", async () => {
+    const source = await alice.createTrack("Shared name");
+    await alice.setTrackVisibility(source.id, true, true);
+    const copy = (await bob.forkTrack(handle, source.slug))!;
+    expect(copy).toMatchObject({ slug: source.slug, public: false });
+    const conflict = `Public Track slug "${source.slug}" is already used by @${handle}`;
+    await expect(bob.setTrackVisibility(copy.id, true, true)).rejects.toThrow(conflict);
+    expect(await bob.getTrack(copy.id)).toMatchObject({ public: false });
+    await bob.updateTrack(copy.id, { slug: "different-name" });
+    await bob.setTrackVisibility(copy.id, true, true);
+    await expect(bob.updateTrack(copy.id, { slug: source.slug })).rejects.toThrow(conflict);
+    await bob.setTrackVisibility(copy.id, false);
+    await bob.updateTrack(copy.id, { slug: source.slug });
+    await alice.setTrackVisibility(source.id, false);
+    expect(await bob.setTrackVisibility(copy.id, true)).toMatchObject({
+      slug: source.slug,
+      public: true,
+    });
+  });
+
+  test("simultaneous public slug claims have one winner and the database rejects a duplicate", async () => {
+    const slug = "claim-" + randomUUID();
+    const [first, second] = await Promise.all([alice.createTrack(slug), bob.createTrack(slug)]);
+    const claims = await Promise.allSettled([
+      alice.setTrackVisibility(first.id, true, true),
+      bob.setTrackVisibility(second.id, true, true),
+    ]);
+    expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
+    const aliceWon = claims[0].status === "fulfilled";
+    const holder = aliceWon ? handle : await bob.getPublicHandle();
+    expect(claims.find((claim) => claim.status === "rejected")?.reason.message).toBe(
+      `Public Track slug "${slug}" is already used by @${holder}`,
+    );
+    await expect(
+      db.$client.query("update tracks set public = true where id = $1", [
+        aliceWon ? second.id : first.id,
+      ]),
+    ).rejects.toMatchObject({
+      code: "23505",
+      constraint: "tracks_public_slug_unique",
+    });
+  });
+
   test("Terms Acceptance belongs to the Owner and is required for each new terms version", async () => {
     const track = await alice.createTrack("Visibility");
     expect(await bob.setTrackVisibility(track.id, true, true)).toBeUndefined();
