@@ -17,6 +17,14 @@ export const BlockPatchSet = z
   );
 export type BlockPatchSet = z.infer<typeof BlockPatchSet>;
 
+export const BlockPatchReplace = z.strictObject({
+  path: z.string().min(1).max(200),
+  find: z.string().min(1).max(50_000),
+  with: z.string().max(50_000),
+  count: z.int().nonnegative().optional(),
+});
+export type BlockPatchReplace = z.infer<typeof BlockPatchReplace>;
+
 /** Dotted names and bracket indexes, such as `markdown` or `questions[1].options[2]`. */
 export function parsePatchPath(path: string): Array<string | number> {
   if (path.length === 0 || path.length > 200) throw new RangeError(`Invalid patch path "${path}"`);
@@ -52,7 +60,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
 
-function assignPath(root: unknown, path: string, value: unknown) {
+function updatePath(root: unknown, path: string, update: (value: unknown) => unknown) {
   const tokens = parsePatchPath(path);
   let cursor = root;
   for (let i = 0; i < tokens.length - 1; i++) {
@@ -74,12 +82,12 @@ function assignPath(root: unknown, path: string, value: unknown) {
     if (!Array.isArray(cursor) || last >= cursor.length) {
       throw new RangeError(`Patch path "${path}" does not exist`);
     }
-    cursor[last] = value;
+    cursor[last] = update(cursor[last]);
     return;
   }
   if (!isRecord(cursor)) throw new RangeError(`Patch path "${path}" does not exist`);
   Object.defineProperty(cursor, last, {
-    value,
+    value: update(Object.hasOwn(cursor, last) ? cursor[last] : undefined),
     writable: true,
     enumerable: true,
     configurable: true,
@@ -95,7 +103,7 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
   const paths = Object.keys(set);
   if (!isRecord(block)) throw new RangeError("Expected a Block");
   const next = structuredClone(block);
-  for (const path of paths) assignPath(next, path, set[path]);
+  for (const path of paths) updatePath(next, path, () => set[path]);
   if (block.type === "quiz" && Array.isArray(block.questions)) {
     const questions = next.questions;
     if (
@@ -116,5 +124,26 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
         "Quiz patches must preserve question and option counts. Use the update op to resize a Quiz.",
       );
   }
+  return next;
+}
+
+/** Replace non-overlapping literal occurrences in one existing string field. */
+export function applyBlockReplacement(block: unknown, replacement: BlockPatchReplace): unknown {
+  const { path, find, with: value, count = 1 } = BlockPatchReplace.parse(replacement);
+  const next = structuredClone(block);
+  updatePath(next, path, (current) => {
+    if (typeof current !== "string")
+      throw new RangeError(`Patch path "${path}" must name a string`);
+    const parts = current.split(find);
+    const actual = parts.length - 1;
+    if (actual !== count)
+      throw new RangeError(
+        `Patch path "${path}" has ${actual} occurrence${actual === 1 ? "" : "s"}, expected ${count}`,
+      );
+    // Bound the allocation before validating the result against its field's own limit.
+    if (current.length + actual * (value.length - find.length) > 50_000)
+      throw new RangeError(`Patch path "${path}" would exceed 50000 characters`);
+    return parts.join(value);
+  });
   return next;
 }

@@ -1,6 +1,7 @@
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
+  applyBlockReplacement,
   applyLessonTranslation,
   assertOriginalLanguage,
   assertTranslationLanguage,
@@ -19,6 +20,7 @@ import {
   validateBlockTranslation,
   validateLessonTranslation,
   type BlockPatchSet,
+  type BlockPatchReplace,
   type LessonCharChange,
   type LessonTranslationBlocks,
 } from "@startodel/core";
@@ -278,7 +280,14 @@ type LessonBlockEdit =
   | { op: "insert"; block: unknown; afterBlockId?: string }
   | { op: "delete"; blockId: string }
   | { op: "move"; blockId: string; afterBlockId?: string }
-  | { op: "patch"; blockId: string; set: BlockPatchSet };
+  | { op: "patch"; blockId: string; set: BlockPatchSet }
+  | { op: "patch"; blockId: string; replace: BlockPatchReplace };
+
+function patchBlock(block: unknown, edit: Extract<LessonBlockEdit, { op: "patch" }>) {
+  return "set" in edit
+    ? applyBlockPatch(block, edit.set)
+    : applyBlockReplacement(block, edit.replace);
+}
 
 type LessonWriteOptions = { dryRun?: boolean; failOnWarning?: boolean };
 
@@ -406,7 +415,7 @@ function applyLessonBlockEdit(
       const index = blocks.findIndex((item) => item.id === edit.blockId);
       if (index < 0) return undefined;
       const current = blocks[index];
-      const patched = applyBlockPatch(current, edit.set);
+      const patched = patchBlock(current, edit);
       const input = Block.parse(patched);
       if (input.id !== edit.blockId)
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
@@ -713,7 +722,7 @@ export function lessonsForUser(db: Connection, userId: string) {
                 throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
-              const input = op.op === "patch" ? applyBlockPatch(before, op.set) : op.block;
+              const input = op.op === "patch" ? patchBlock(before, op) : op.block;
               stored = { ...stored, [op.blockId]: validateBlockTranslation(original, input) };
               presentedBlocks = applyLessonTranslation(row.blocks, stored);
               const after = presentedBlocks.find((item) => item.id === op.blockId);

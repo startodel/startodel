@@ -48,6 +48,67 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("literal replacements count matches, preview deltas and roll back the entire batch", async () => {
+    const topic = await alice.upsertTopic({ slug: "literal", title: "Literal" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Matching",
+      blocks: [
+        { id: "sample", type: "code", language: "js", code: "a.b a.b" },
+        {
+          id: "quiz",
+          type: "quiz",
+          questions: [{ prompt: "Choose", options: ["a.b", "axb"], correctIndex: 0 }],
+        },
+      ],
+    }))!;
+    const edits = [
+      {
+        op: "patch",
+        blockId: "quiz",
+        replace: { path: "questions[0].options[0]", find: "a.b", with: "$&" },
+      },
+      {
+        op: "patch",
+        blockId: "sample",
+        replace: { path: "code", find: "a.b", with: "$&", count: 2 },
+      },
+    ] as const;
+    const preview = await alice.editLessonBlocks(lesson.id, edits, undefined, { dryRun: true });
+    expect(preview?.results).toMatchObject([
+      { textCharsDelta: -1, codeCharsDelta: 0 },
+      { textCharsDelta: 0, codeCharsDelta: -2 },
+    ]);
+    await expect(
+      alice.editLessonBlocks(lesson.id, [
+        edits[0],
+        {
+          ...edits[1],
+          replace: { ...edits[1].replace, count: 1 },
+        },
+      ]),
+    ).rejects.toThrow(/Op 1:.*code.*2 occurrences/);
+    await expect(
+      alice.editLessonBlocks(
+        lesson.id,
+        [
+          {
+            ...edits[1],
+            replace: { ...edits[1].replace, with: "x".repeat(3000) },
+          },
+        ],
+        undefined,
+        { failOnWarning: true },
+      ),
+    ).rejects.toThrow(/6001 characters of code/);
+    await expect(alice.getLesson(lesson.id)).resolves.toEqual(lesson);
+    const saved = await alice.editLessonBlocks(lesson.id, edits);
+    expect(saved?.blocks).toMatchObject([
+      { code: "$& $&" },
+      { questions: [{ options: ["$&", "axb"] }] },
+    ]);
+  });
+
   test("Track learning starts and continues with the first unread Lesson in Track order", async () => {
     const track = await alice.createTrack("Runtime");
     const other = await alice.createTrack("Scheduling");
