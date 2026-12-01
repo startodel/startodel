@@ -96,5 +96,25 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
   if (!isRecord(block)) throw new RangeError("Expected a Block");
   const next = structuredClone(block);
   for (const path of paths) assignPath(next, path, set[path]);
+  if (block.type === "quiz" && Array.isArray(block.questions)) {
+    const questions = next.questions;
+    if (
+      !Array.isArray(questions) ||
+      questions.length !== block.questions.length ||
+      block.questions.some((question, index) => {
+        const replacement: unknown = questions[index];
+        return (
+          isRecord(question) &&
+          Array.isArray(question.options) &&
+          (!isRecord(replacement) ||
+            !Array.isArray(replacement.options) ||
+            replacement.options.length !== question.options.length)
+        );
+      })
+    )
+      throw new RangeError(
+        "Quiz patches must preserve question and option counts. Use the update op to resize a Quiz.",
+      );
+  }
   return next;
 }
