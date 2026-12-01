@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  ExerciseAssessment,
   ProfileLink,
   LessonBlocks,
   LessonTranslationBlocks,
@@ -365,6 +366,31 @@ export const lessonProgress = pgTable(
     readAt: time("read_at"),
   },
   (t) => [parentKey(t.userId, t.lessonId, lessons), unique().on(t.userId, t.lessonId)],
+);
+
+export const exerciseAttempts = pgTable(
+  "exercise_attempts",
+  {
+    ...ownedColumns(),
+    trackId: uuid("track_id"),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id").notNull(),
+    answer: text("answer").notNull(),
+    assessment: text("assessment").$type<ExerciseAssessment>(),
+  },
+  (t) => [
+    parentKey(t.userId, t.trackId, tracks),
+    parentKey(t.userId, t.lessonId, lessons),
+    index("exercise_attempts_latest").on(
+      t.userId,
+      t.lessonId,
+      t.blockId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check("exercise_attempts_answer_length", sql`length(${t.answer}) between 1 and 10000`),
+    check("exercise_attempts_assessment", sql`${t.assessment} in ('got-it','partly','not-yet')`),
+  ],
 );
 
 export const quizAttempts = pgTable(

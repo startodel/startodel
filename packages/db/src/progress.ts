@@ -7,6 +7,7 @@ import { COMPLETE_LEVEL, type MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
+  exerciseAttempts,
   lessons,
   lessonProgress,
   profiles,
@@ -304,8 +305,21 @@ export function progressForUser(db: Connection, userId: string) {
             .where(eq(quizAttempts.userId, userId))
             .orderBy(desc(quizAttempts.createdAt), quizAttempts.id)
             .limit(10);
+          const recentExerciseAttempts = await tx
+            .select()
+            .from(exerciseAttempts)
+            .where(eq(exerciseAttempts.userId, userId))
+            .orderBy(desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id))
+            .limit(5);
           const openGrills = await openGrillCounts(tx);
-          return { masteryDistribution, perTrack, dueReviewsCount, recentQuizAttempts, openGrills };
+          return {
+            masteryDistribution,
+            perTrack,
+            dueReviewsCount,
+            recentQuizAttempts,
+            recentExerciseAttempts,
+            openGrills,
+          };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );

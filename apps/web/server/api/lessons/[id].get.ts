@@ -11,6 +11,10 @@ export default defineHandler(async (event) => {
   );
   return {
     ...page,
+    exerciseAttempts: await data.latestExerciseAttempts(page.lesson.id),
+    solutionBlockIds: page.lesson.blocks.flatMap((block) =>
+      block.type === "exercise" && block.solution ? [block.id] : [],
+    ),
     lesson: { ...page.lesson, blocks: page.lesson.blocks.map(publicBlock) },
   };
 });

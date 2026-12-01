@@ -19,3 +19,5 @@ The UI accepts the first answer to an unanswered Grill Question in an open Grill
 ## Consequences
 
 The Lesson and Practice Quiz responses expose prompts and options before submission. Submitting a Lesson Quiz returns its feedback. An Exercise solution is fetched when the learner opens it. Quiz-based reviews and agent-led reviews use the same Review Box schedule. [ADR 0009](0009-mastery-and-leitner-reviews.md) · [ADR 0010](0010-grill-sessions.md) · [ADR 0013](0013-mastery-auto-raise.md)
+
+[ADR 0031](0031-exercise-attempts-and-review-enrollment.md) extends this decision with saved Exercise Attempts, self-assessment and automatic review enrollment.

@@ -8,6 +8,7 @@ import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
 import { grillsForUser } from "./grills.ts";
+import { exercisesForUser } from "./exercises.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
@@ -20,7 +21,14 @@ import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
 import { and, eq, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { grillSessions, profiles, termsAcceptances, tracks, users } from "./schema.ts";
+import {
+  exerciseAttempts,
+  grillSessions,
+  profiles,
+  termsAcceptances,
+  tracks,
+  users,
+} from "./schema.ts";
 
 export function forUser(db: Connection, userId: string) {
   const ownProfile = eq(profiles.userId, userId);
@@ -93,6 +101,7 @@ export function forUser(db: Connection, userId: string) {
         ...related,
       };
     },
+    ...exercisesForUser(db, userId),
     ...practiceForUser(db, userId),
     ...progressForUser(db, userId),
     ...grillsForUser(db, userId),
@@ -176,6 +185,10 @@ export function forUser(db: Connection, userId: string) {
           .update(grillSessions)
           .set({ trackId: null, updatedAt: new Date() })
           .where(and(eq(grillSessions.userId, userId), eq(grillSessions.trackId, track.id)));
+        await tx
+          .update(exerciseAttempts)
+          .set({ trackId: null })
+          .where(and(eq(exerciseAttempts.userId, userId), eq(exerciseAttempts.trackId, track.id)));
         await tx.delete(tracks).where(ownTrack(track.id));
         return track;
       });

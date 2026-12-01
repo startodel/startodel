@@ -36,3 +36,4 @@
 - [ADR 0028 — Provider identities](adr/0028-provider-identities.md) — Google and GitHub sign-in, verified email and linking in Settings.
 - [ADR 0029 — Short Public Track URLs](adr/0029-public-track-urls.md) — global public Track Slugs, language canonicals and author aliases.
 - [ADR 0030. Terms acceptance history and published terms version](adr/0030-terms-acceptance-history-and-published-terms-version.md)
+- [ADR 0031. Exercise Attempts and review enrollment](adr/0031-exercise-attempts-and-review-enrollment.md)

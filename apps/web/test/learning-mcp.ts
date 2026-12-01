@@ -2430,6 +2430,13 @@ export function learningMcpTests(
           type: "quiz",
           questions: [{ prompt: "Pick", options: ["A", "B"], correctIndex: 0 }],
         },
+        {
+          type: "exercise",
+          id: "prediction",
+          kind: "predict",
+          prompt: "What runs first?",
+          solution: "A",
+        },
       ];
       const lesson = await b.call("create_lesson", {
         topic: "private",
@@ -2460,6 +2467,7 @@ export function learningMcpTests(
           "lessons",
           "lesson_progress",
           "quiz_attempts",
+          "exercise_attempts",
           "topic_mastery",
           "review_items",
           "grill_sessions",
@@ -2476,6 +2484,12 @@ export function learningMcpTests(
           ),
         );
       }
+      await forUser(db, b.user.id).saveExerciseAttempt(lesson.id, "prediction", "My prediction");
+      expect(await b.call("get_progress")).toMatchObject({
+        recentExerciseAttempts: [
+          { lessonId: lesson.id, blockId: "prediction", answer: "My prediction" },
+        ],
+      });
       const before = await snapshot();
       expect(await a.call("list_topics")).toEqual([]);
       expect(await a.call("list_due_reviews")).toEqual([]);
@@ -2486,6 +2500,7 @@ export function learningMcpTests(
         perTrack: [],
         dueReviewsCount: 0,
         recentQuizAttempts: [],
+        recentExerciseAttempts: [],
         openGrills: [],
       });
       expect((await a.call("get_guide")).state).toEqual({

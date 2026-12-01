@@ -51,6 +51,10 @@ function submit() {
 }
 const allCorrect = computed(() => result.value?.perQuestion.every(Boolean));
 
+const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
+function saveAnswer(answer: string) {
+  attempt.value = { answer, assessment: null, createdAt: new Date().toISOString() };
+}
 const solution = ref<string>();
 const revealing = ref(false);
 function reveal() {
@@ -162,6 +166,11 @@ const lock = computed(() =>
           :block-id="b.id"
           :prompt="b.prompt"
           :hints="b.hints"
+          can-save
+          has-solution
+          :attempt="attempt"
+          @save="saveAnswer($event)"
+          @assess="attempt && (attempt.assessment = $event)"
           :solution="solution"
           :revealing="revealing"
           @reveal="reveal"

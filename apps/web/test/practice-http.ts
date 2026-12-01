@@ -684,6 +684,41 @@ export function practiceHttpTests(
         /"correctIndex"|"explanation"|"solution"|private key|private solution/,
       );
     }
+    const exercise = "/api/lessons/" + lesson.id + "/exercise/exercise";
+    expect((await request(solutionUrl(lesson.id), b.cookie)).status).toBe(404);
+    for (const [cookie, status] of [
+      ["", 401],
+      [a.cookie, 404],
+    ] as const) {
+      expect((await request(exercise + "/attempts", cookie, "POST", answer)).status).toBe(status);
+    }
+    expect(
+      (await request(exercise + "/attempts", b.cookie, "POST", { answer: "x".repeat(10001) }))
+        .status,
+    ).toBe(400);
+    const save = async (text: string) => {
+      const response = await request(exercise + "/attempts", b.cookie, "POST", { answer: text });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    await save("First answer");
+    const latest = await save("My revised answer");
+    const assess = (cookie: string) =>
+      request(exercise + "/attempts/" + latest.id, cookie, "PATCH", { assessment: "got-it" });
+    expect((await assess(a.cookie)).status).toBe(404);
+    expect((await assess(b.cookie)).status).toBe(200);
+    expect(
+      (await (await request("/api/lessons/" + lesson.id, b.cookie)).json()).exerciseAttempts,
+    ).toMatchObject([{ id: latest.id, answer: "My revised answer", assessment: "got-it" }]);
+    await b.data.updateProfile({ onboardedAt: new Date() });
+    const revisit = (await (await request("/lessons/" + lesson.id, b.cookie)).text()).split(
+      '<script type="application/json"',
+    )[0]!;
+    expect(revisit).toContain("My revised answer");
+    expect(revisit).not.toContain("First answer");
+    expect(revisit).toMatch(/aria-pressed="true"[^>]*>[\s\S]*?Got it/);
+    expect((await b.data.getMastery(topic.id))?.level ?? 0).toBeLessThan(2);
+    expect((await request("/api/lessons/" + lesson.id, a.cookie)).status).toBe(404);
     expect(await (await request(solutionUrl(lesson.id), b.cookie)).json()).toEqual({
       solution: "private solution",
     });

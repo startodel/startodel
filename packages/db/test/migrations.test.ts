@@ -13,6 +13,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
     expect(tables.rows.map((row) => row.tablename)).toEqual([
       "auth_rate_events",
       "email_challenges",
+      "exercise_attempts",
       "grill_questions",
       "grill_sessions",
       "lesson_progress",

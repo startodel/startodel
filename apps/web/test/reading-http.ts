@@ -270,6 +270,9 @@ export function readingHttpTests(
     const judgment = await scored.json();
     expect(judgment.perQuestion).toEqual([true]);
     expect(judgment.feedback[0].explanation).toBe("break leaves the loop.");
+    await api("/api/lessons/" + lesson.id + "/exercise/try/attempts", "ru", track.slug, "POST", {
+      answer: "break",
+    });
     const solution = await (
       await api("/api/lessons/" + lesson.id + "/exercise/try/solution", "ru", track.slug)
     ).json();
