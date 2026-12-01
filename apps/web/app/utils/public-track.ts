@@ -11,7 +11,7 @@ export function publicTrackTopics(
   indexTag: IndexTag,
   topics: Topic[],
   edges: BoardEdge[],
-  lessonPath: (id: string) => string,
+  lessonLink: (id: string) => { to: string; locale?: "en" | "ru" } | undefined,
 ) {
   const ordered = studyOrder(
     topics.map((topic) => ({ ...topic, id: topic.slug })),
@@ -23,7 +23,7 @@ export function publicTrackTopics(
     summary: topic.summary,
     tag: indexTag("topic", index + 1),
     level: 0,
-    lessons: topic.lessons.map(({ id, title }) => ({ id, title, to: lessonPath(id) })),
+    lessons: topic.lessons.map(({ id, title }) => ({ id, title, ...lessonLink(id) })),
   }));
   return numbered.map((topic) => {
     const incoming = new Set(edges.filter(({ to }) => to === topic.id).map(({ from }) => from));

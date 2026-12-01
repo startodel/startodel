@@ -21,7 +21,7 @@ export function lessonLockHttpTests(
     const data = forUser(env().db, user.id);
     const otherCookie = await signIn("soft-lock-other");
     await data.updateProfile({ onboardedAt: new Date() });
-    const track = await data.createTrack("Locks");
+    const track = await data.createTrack({ title: "Locks", slug: "locks-" + user.id });
     const clocks = await data.upsertTopic({ slug: "clocks", title: "Clocks" });
     const timers = await data.upsertTopic({ slug: "timers", title: "Timers" });
     const draftTopic = await data.upsertTopic({ slug: "draft-notes", title: "Draft notes" });
@@ -86,11 +86,7 @@ export function lessonLockHttpTests(
     );
 
     await data.setTrackVisibility(track.id, true, true);
-    const handle = await data.getPublicHandle();
-    const shared = await visible(
-      "/u/" + encodeURIComponent(handle!) + "/" + track.slug + "/lessons/" + lesson.id,
-      "",
-    );
+    const shared = await visible("/t/" + track.slug + "/lessons/" + lesson.id, "");
     expect(shared).toContain("Timer delay is not a promise.");
     expect(shared).not.toContain(en.lesson.lockOpen);
   });

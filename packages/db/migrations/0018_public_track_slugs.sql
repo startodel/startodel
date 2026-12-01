@@ -1,0 +1,1 @@
+CREATE UNIQUE INDEX "tracks_public_slug_unique" ON "tracks" USING btree ("slug") WHERE "tracks"."public";

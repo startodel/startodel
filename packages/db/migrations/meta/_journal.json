@@ -127,6 +127,13 @@
       "when": 1796129406232,
       "tag": "0017_provider_identities",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1796150721788,
+      "tag": "0018_public_track_slugs",
+      "breakpoints": true
     }
   ]
 }

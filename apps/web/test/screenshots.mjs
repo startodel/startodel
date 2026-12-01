@@ -236,7 +236,7 @@ async function exercise() {
   }
   if (flow === "--lesson-blocks") {
     await owner.updateProfile({ onboardedAt: new Date() });
-    await checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade });
+    await checkLessonBlocks({ page, owner, visit, shot, cascade });
     assert.deepEqual(errors, []);
     return;
   }
@@ -417,7 +417,7 @@ async function exercise() {
     });
     await editor.waitFor();
     assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [""]);
-    const trackPath = prefix + (isPublic ? profilePath + "/" : "/tracks/") + track.slug;
+    const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
       track.title,
@@ -1155,13 +1155,13 @@ async function exercise() {
     ])
       await audit(path);
     await owner.setTrackVisibility(track.id, true, true);
-    await visit(profilePath + "/" + track.slug);
+    await visit("/t/" + track.slug);
     await page.getByRole("link", { name: "Change visibility" }).click();
     await page.getByRole("dialog", { name: "Make this Track private?" }).waitFor();
     await checkCascade(page, "/tracks/" + track.slug);
     await context.clearCookies();
     const profile = profilePath;
-    const publicTrack = profile + "/" + track.slug;
+    const publicTrack = "/t/" + track.slug;
     for (const path of [
       "/ru",
       "/",
@@ -1218,6 +1218,25 @@ async function exercise() {
     await page.waitForURL(origin + "/?error=oauth#how");
     assert.ok(await page.locator(".hero .s-notice").isVisible());
   }
+  async function addRussianReading() {
+    await owner.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: {
+        language: "ru",
+        title: track.title,
+        description: [pitch, overview, outcomes.map((line) => "- " + line).join("\n")].join("\n\n"),
+      },
+    });
+    for (const topic of topics) {
+      await owner.updateTopic(topic.id, {
+        language: "ru",
+        title: topic.title,
+        summary: topic.summary,
+      });
+      for (const item of await owner.listLessonsForTopic(topic.id))
+        await owner.updateLesson(item.id, { title: item.title, summary: item.summary }, "ru");
+    }
+  }
   if (pr12) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await visit("/ru/dashboard");
@@ -1253,9 +1272,10 @@ async function exercise() {
       .getByText("Вопросы изменились. Загрузите новую версию теста.", { exact: true })
       .waitFor();
 
+    await addRussianReading();
     await owner.setTrackVisibility(track.id, true, true);
     await context.clearCookies();
-    const publicPath = profilePath + "/" + track.slug;
+    const publicPath = "/t/" + track.slug;
     await visit("/ru" + publicPath);
     await page.locator(".s-map .s-trace").first().waitFor();
     await shot("pr12-ru-public-track");
@@ -1289,7 +1309,7 @@ async function exercise() {
       .getByRole("checkbox", { name: "I agree to the Publishing rules and Terms of Use" })
       .check();
     await page.getByRole("button", { name: "Publish", exact: true }).click();
-    const permalink = publicOrigin + profilePath + "/" + track.slug;
+    const permalink = publicOrigin + "/t/" + track.slug;
     await page.getByRole("link", { name: permalink, exact: true }).waitFor();
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await actions.click();
@@ -1303,7 +1323,7 @@ async function exercise() {
       .click();
   }
   if (process.argv.includes("--pr11")) {
-    const publicPath = profilePath + "/" + track.slug;
+    const publicPath = "/t/" + track.slug;
     await visit("/terms?lang=en");
     await page.getByRole("heading", { name: "Terms of Use", exact: true }).waitFor();
     await shot("pr11-terms");
@@ -1320,7 +1340,7 @@ async function exercise() {
       .getByRole("button", { name: /Tasks and timers/ })
       .click();
     let enrichedPreview = false;
-    await page.route("**/api/public/" + me.handle + "/*/lessons/*", async (route) => {
+    await page.route("**/api/public/catalog/tracks/*/lessons/*", async (route) => {
       const response = await route.fetch();
       const json = await response.json();
       for (const block of json.blocks) {
@@ -1405,7 +1425,7 @@ async function exercise() {
     assert.deepEqual(await targets(), first);
   }
   await owner.setTrackVisibility(track.id, true, true);
-  const publicPath = profilePath + "/" + track.slug;
+  const publicPath = "/t/" + track.slug;
   await signIn("bob");
   await visit(publicPath);
   assert.equal(
@@ -1427,8 +1447,10 @@ async function exercise() {
   await page.waitForURL(origin + "/tracks/" + track.slug);
   const recipient = forUser(db, visitor.id);
   const copy = await recipient.getTrackBySlug(track.slug);
+  await recipient.updateTrack(copy.id, { slug: "reader-" + copy.slug });
   await recipient.setTrackVisibility(copy.id, true, true);
   await context.clearCookies();
+  await addRussianReading();
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   for (const prefix of ["", "/ru"]) {
     const path = prefix + publicPath;
@@ -1456,8 +1478,7 @@ async function exercise() {
         .getAttribute("href"),
       prefix || "/",
     );
-    // This Track has only an English original, so both pages copy its unprefixed canonical.
-    await checkCopy(prefix ? "Скопировать публичную ссылку" : "Copy public URL", publicPath);
+    await checkCopy(prefix ? "Скопировать публичную ссылку" : "Copy public URL", path);
     const about = page.locator("section").filter({
       has: page.getByRole("heading", {
         name: prefix ? "О треке" : "About this Track",
@@ -1519,7 +1540,7 @@ async function exercise() {
     await checkLesson(prefix, true);
   }
   await noJs.close();
-  await owner.updateTrack(track.id, { description: pitch });
+  await owner.updateTrack(track.id, { description: pitch, availableLanguages: ["en"] });
   await visit(publicPath);
   assert.equal(await page.getByRole("heading", { name: "About this Track" }).count(), 0);
   assert.equal(await page.getByText(pitch, { exact: true }).count(), 1);
@@ -1545,17 +1566,20 @@ async function exercise() {
     if (cascade) await checkCascade(page, path);
   }
   await page.getByRole("link", { name: second.title, exact: true }).click();
-  const russianPath = profilePath + "/" + second.slug;
+  const englishPath = "/t/" + second.slug;
+  const russianPath = "/ru" + englishPath;
   await page.waitForURL(origin + russianPath);
   await page.getByRole("heading", { name: second.title, exact: true }).waitFor();
   await page
     .locator(`link[rel="canonical"][href="${publicOrigin + russianPath}"]`)
     .waitFor({ state: "attached" });
-  assert.equal(await page.locator("link[hreflang]").count(), 0);
+  assert.equal(await page.locator("link[hreflang]").count(), 2);
   await page.locator(".public__login").click();
-  await page.waitForURL(origin + profilePath);
-  await page.locator('link[hreflang="x-default"]').waitFor({ state: "attached" });
-  assert.equal(await page.locator("html").getAttribute("lang"), "en");
+  await page.waitForURL(origin + "/ru" + profilePath);
+  await page
+    .locator(`link[rel="canonical"][href="${publicOrigin}/ru${profilePath}"]`)
+    .waitFor({ state: "attached" });
+  assert.equal(await page.locator("html").getAttribute("lang"), "ru");
   assert.equal(await page.locator("link[hreflang]").count(), 3);
   await owner.updateTrack(second.id, {
     availableLanguages: ["ru", "en"],
@@ -1567,13 +1591,13 @@ async function exercise() {
   });
   await visit(profilePath);
   await page.getByRole("link", { name: "Network protocols", exact: true }).click();
-  await page.waitForURL(origin + "/en" + russianPath);
-  await checkCopy("Copy public URL", "/en" + russianPath);
+  await page.waitForURL(origin + englishPath);
+  await checkCopy("Copy public URL", englishPath);
   await page.locator('main a[hreflang="ru"]').click();
   await page.waitForURL(origin + russianPath);
   await page.getByRole("heading", { name: second.title, exact: true }).waitFor();
   await page.locator('main a[hreflang="en"]').click();
-  await page.waitForURL(origin + "/en" + russianPath);
+  await page.waitForURL(origin + englishPath);
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11"))
     await checkLessonInteractions({ page, owner, visit, shot });
@@ -1649,7 +1673,7 @@ async function exercise() {
     }
   }
   await checkSidebarProgress(page, owner, origin);
-  await checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade });
+  await checkLessonBlocks({ page, owner, visit, shot, cascade });
   assert.deepEqual(errors, []);
 }
 let fixtureLock;

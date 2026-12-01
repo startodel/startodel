@@ -769,12 +769,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const renamed = await call("update_track", {
         id: own.id,
         title: "Database design",
-        language: "fr",
+        language: "ru",
       });
       expect(renamed).toMatchObject({
         id: own.id,
         title: "Database design",
-        language: "fr",
+        language: "ru",
         slug: "db-foundations",
       });
       expect(renamed).toEqual({
@@ -801,22 +801,25 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(published).toMatchObject({
         id: own.id,
         url: publicOrigin + "/tracks/database-design",
-        publicUrl:
-          publicOrigin +
-          "/u/" +
-          (await (await request("/api/me", a)).json()).handle +
-          "/database-design",
+        publicUrl: publicOrigin + "/ru/t/database-design",
       });
       expect(await call("list_tracks")).toContainEqual(published);
       const english = { id: own.id, language: "en" };
       expect((await call("get_track", english)).publicUrl).toBe(published.publicUrl);
       const translated = await call("update_track", {
         id: own.id,
-        availableLanguages: ["fr", "en"],
-        translation: { language: "en", title: "Translated design" },
+        availableLanguages: ["ru", "en"],
+        translation: {
+          language: "en",
+          title: "Translated design",
+          description: "English overview",
+        },
       });
-      const englishUrl = published.publicUrl.replace("/u/", "/en/u/");
+      const englishUrl = publicOrigin + "/t/database-design";
       expect(translated.publicUrl).toBe(englishUrl);
+      expect(
+        (await call("get_track_graph", { trackId: own.id, language: "en" })).track.publicUrl,
+      ).toBe(englishUrl);
       expect((await call("get_track", english)).publicUrl).toBe(englishUrl);
       expect((await call("get_track", { id: own.id })).publicUrl).toBe(published.publicUrl);
       for (const visible of [false, true, false])

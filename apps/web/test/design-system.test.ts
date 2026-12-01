@@ -613,7 +613,7 @@ test("the Track, the Topic and their specimen render the same overviews and visi
 test("both Lesson pages and the specimen render one reader with the same Blocks", () => {
   const specimen = sourceOf("components/showcase/screens/Lesson.vue");
   const own = sourceOf("pages/lessons/[id].vue");
-  const shared = sourceOf("pages/u/[login]/[slug]/lessons/[lessonId].vue");
+  const shared = sourceOf("pages/t/[slug]/lessons/[lessonId].vue");
   for (const view of [own, shared, specimen]) {
     expect(view).toContain("<UiLessonReader");
     expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
@@ -645,10 +645,7 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
 });
 
 test("the Public Track and its specimen pass data to one screen and fill no slots", () => {
-  for (const file of [
-    "pages/u/[login]/[slug]/index.vue",
-    "components/showcase/screens/PublicTrack.vue",
-  ]) {
+  for (const file of ["pages/t/[slug]/index.vue", "components/showcase/screens/PublicTrack.vue"]) {
     const view = sourceOf(file);
     expect(view, file).toContain("<UiPublicTrack");
     expect(view, file).toContain(':viewer="');

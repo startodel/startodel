@@ -1,0 +1,170 @@
+<script setup lang="ts">
+import { shownLanguage } from "@startodel/core";
+import { pageLocale, privateTrackPath } from "../../../../shared/locale";
+import {
+  publicLessonLanguages,
+  publicReadingLocale,
+  publicContentLink,
+  publicTrackPath,
+  trackPublicSeo,
+} from "../../../../shared/public-language";
+import { publicTrackTopics } from "../../../utils/public-track";
+const indexTag = useIndexTag();
+definePageMeta({ layout: "site" });
+const localePath = useLocalePath();
+const { t } = useI18n();
+const displayDate = useDisplayDate();
+const route = useRoute();
+const urlLanguage = pageLocale(route.path);
+const slug = String(route.params.slug);
+const path = publicTrackPath(slug);
+const { data, error } = await useFetch(`/api/public/catalog/tracks/${encodeURIComponent(slug)}`, {
+  query: { locale: urlLanguage },
+});
+const track = data.value;
+if (!track)
+  throw createError({
+    statusCode: error.value?.statusCode ?? 404,
+    message: t("common.error"),
+  });
+
+const login = track.author.login;
+const seo = trackPublicSeo(path, track.visibleLanguages, urlLanguage);
+if (!seo) throw createError({ statusCode: 404, message: t("common.error") });
+if (seo.shownLanguage !== urlLanguage)
+  await navigateTo(seo.canonicalPath + route.fullPath.slice(route.path.length), {
+    redirectCode: 302,
+    replace: true,
+  });
+const profilePath = "/u/" + encodeURIComponent(track.author.login);
+const description = splitTrackDescription(track.description);
+const lessons = new Map(
+  track.topics.flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, lesson])),
+);
+const topics = publicTrackTopics(indexTag, track.topics, track.edges, (id) => {
+  const language = publicReadingLocale(
+    publicLessonLanguages(lessons.get(id)!, track.visibleLanguages),
+    urlLanguage,
+  );
+  if (language) return publicContentLink(path + "/lessons/" + encodeURIComponent(id), language);
+});
+const topicStatus = track.topics.map((topic) => topic.translation);
+const original = seo.languages.find((link) => link.code === track.language);
+const translation =
+  topicStatus.includes("missing") || track.translation === "missing"
+    ? { status: "missing" as const }
+    : topicStatus.includes("stale") || track.translation === "stale"
+      ? {
+          status: "stale" as const,
+          originalTo: original?.to,
+          locale: original?.locale,
+        }
+      : undefined;
+usePublicHead(
+  t("public.trackTitle", { title: track.title }),
+  description.lead || t("public.by", { author: "@" + login }),
+  path,
+  "website",
+  (pageUrl) => ({
+    "@type": "Course",
+    name: track.title,
+    description: description.lead || undefined,
+    inLanguage: track.shownLanguage,
+    author: {
+      "@type": "Person",
+      name: track.author.name || track.author.login,
+      url: track.author.profileEnabled ? pageUrl(profilePath) : undefined,
+    },
+    syllabusSections: topics.map((topic) => ({
+      "@type": "Syllabus",
+      name: topic.title,
+      description: topic.summary || undefined,
+      hasPart: topic.lessons.map((lesson) => {
+        const source = lessons.get(lesson.id);
+        const shown = source
+          ? shownLanguage(source.originalLanguage, track.readingLanguage, source.translation)
+          : track.shownLanguage;
+        return {
+          "@type": "LearningResource",
+          name: lesson.title,
+          inLanguage: shown,
+          url: lesson.to && pageUrl(lesson.to),
+        };
+      }),
+    })),
+  }),
+  seo,
+);
+const { user } = useUserSession();
+const { data: viewer } = await useAsyncData(
+  "viewer-handle",
+  async () => (user.value ? await $fetch("/api/profile/handle") : null),
+  { server: false, watch: [user] },
+);
+const isOwner = computed(() => viewer.value?.handle === login);
+const publicUrl = usePublicOrigin().value + seo.canonicalPath;
+const busy = ref(false);
+const forkFailed = ref(false);
+async function fork() {
+  if (busy.value) return;
+  busy.value = true;
+  forkFailed.value = false;
+  try {
+    const track = await $fetch("/api/tracks/fork", { method: "POST", body: { login, slug } });
+    await refreshDashboard();
+    await navigateTo(localePath(privateTrackPath(track.slug)));
+  } catch {
+    forkFailed.value = true;
+  } finally {
+    busy.value = false;
+  }
+}
+const source = track.forkedFrom?.source;
+const forkedFrom = track.forkedFrom && {
+  login: track.forkedFrom.login,
+  slug: track.forkedFrom.slug,
+  to: source ? publicTrackPath(source.slug) : undefined,
+};
+const forks = track.forks.map((f) => ({
+  login: f.login,
+  slug: f.slug,
+  title: f.title,
+  language: f.language,
+  visibleLanguages: f.visibleLanguages,
+  updated: displayDate(f.createdAt),
+  to: publicTrackPath(f.slug),
+  profileTo: f.profileEnabled ? "/u/" + encodeURIComponent(f.login) : undefined,
+}));
+</script>
+<template>
+  <UiPublicTrack
+    :title="track.title"
+    :slug="slug"
+    :description="description"
+    :author="track.author"
+    :profile-to="track.author.profileEnabled ? profilePath : undefined"
+    :public-url="publicUrl"
+    :topics="topics"
+    :edges="track.edges"
+    :sources="track.sources"
+    :fork-count="track.forkCount"
+    :dates="
+      $t('public.created', {
+        created: displayDate(track.createdAt),
+        updated: displayDate(track.updatedAt),
+      })
+    "
+    :forked-from="forkedFrom"
+    :viewer="isOwner ? 'owner' : user ? 'learner' : 'guest'"
+    :forking="busy"
+    :fork-failed="forkFailed"
+    :forks="forks"
+    :languages="seo.languages"
+    :reading-language="track.readingLanguage"
+    :translation="translation"
+    :workspace-to="privateTrackPath(slug)"
+    :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
+    :forks-to="{ path: route.path, hash: '#forks' }"
+    @fork="fork"
+  />
+</template>

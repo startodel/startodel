@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { checkCascade } from "./cascade.mjs";
 
-export async function checkLessonBlocks({ page, owner, profilePath, visit, shot, cascade }) {
+export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({ title: "Working with queues", language: "en" });
   await owner.attachTopics(track.id, [topic.slug]);
@@ -50,16 +50,19 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
     title: "Deliver an invoice",
     blocks,
   });
+  await owner.updateTrack(track.id, {
+    availableLanguages: ["en", "ru"],
+    translation: { language: "ru", title: "Работа с очередями", description: "Доставка заданий." },
+  });
+  await owner.updateTopic(topic.id, { language: "ru", title: "Доставка заданий" });
+  await owner.updateLesson(lesson.id, { title: "Доставить счёт" }, "ru");
   await owner.setTrackVisibility(track.id, true, true);
   for (const reader of ["owner", "public"]) {
     if (reader === "public") await page.context().clearCookies();
     for (const locale of ["en", "ru"]) {
       const prefix = locale === "ru" ? "/ru" : "";
       const path =
-        prefix +
-        (reader === "public" ? profilePath + "/" + track.slug : "") +
-        "/lessons/" +
-        lesson.id;
+        prefix + (reader === "public" ? "/t/" + track.slug : "") + "/lessons/" + lesson.id;
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
@@ -258,7 +261,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       { ...blocks[0], explanation: identifier },
     ],
   });
-  await visit(profilePath + "/" + track.slug + "/lessons/" + invalid.id);
+  await visit("/t/" + track.slug + "/lessons/" + invalid.id);
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
   await failed.getByText("Queue --> [", { exact: false }).waitFor();

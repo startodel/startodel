@@ -14,8 +14,11 @@ export default defineHandler(async (event) => {
   if (pathname === "/og/site.png") return ogImage(copy.home.hero.heading, copy.home.hero.kicker);
 
   const match = /^\/og\/u\/([^/]+?)(?:\/([^/]+?)(?:\/lessons\/([^/]+))?)?\.png$/.exec(pathname);
-  if (!match) throw createError({ status: 404, message: "Not found" });
-  const [, login, slug, id] = match;
+  const short = /^\/og\/t\/([^/]+?)(?:\/lessons\/([^/]+))?\.png$/.exec(pathname);
+  if (!match && !short) throw createError({ status: 404, message: "Not found" });
+  const login = match?.[1];
+  const slug = short?.[1] ?? match?.[2];
+  const id = short?.[2] ?? match?.[3];
   if (!slug) {
     const profile = found(await publicData().profile(login!));
     return ogImage(
@@ -25,15 +28,15 @@ export default defineHandler(async (event) => {
     );
   }
   const reading =
-    urlLocale === "ru" || searchParams.get("translation") === "en" ? urlLocale : undefined;
+    short || urlLocale === "ru" || searchParams.get("translation") === "en" ? urlLocale : undefined;
   if (!id) {
-    const track = found(await publicData().track(login!, slug, reading));
+    const track = found(await publicData().track(login, slug, reading));
     return ogImage(
       track.title,
       copy.track.topics + " · " + track.topics.length,
       "@" + track.author.login,
     );
   }
-  const lesson = found(await publicData().lesson(login!, slug, parseRowId(id), reading));
-  return ogImage(lesson.title, "@" + login, lesson.trackTitle);
+  const lesson = found(await publicData().lesson(login, slug, parseRowId(id), reading));
+  return ogImage(lesson.title, "@" + lesson.login, lesson.trackTitle);
 });

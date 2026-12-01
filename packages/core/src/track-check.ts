@@ -967,6 +967,17 @@ export function trackPublishBlockedMessage(issues: readonly TrackCheckIssue[]) {
   return `This Track cannot be published until these errors are fixed:\n${lines.join("\n")}`;
 }
 
+export class PublicSlugConflict extends RangeError {
+  readonly slug: string;
+  readonly login: string;
+
+  constructor(slug: string, login: string) {
+    super(`Public Track slug "${slug}" is already used by @${login}`);
+    this.slug = slug;
+    this.login = login;
+  }
+}
+
 export class TrackPublishError extends RangeError {
   readonly issues: TrackCheckIssue[];
 

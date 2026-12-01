@@ -9,6 +9,7 @@ defineProps<{
     title: string;
     lang?: string;
     to?: LinkTarget;
+    locale?: "en" | "ru";
     /** Left out on public pages, where there is no Lesson Progress. */
     read?: boolean;
     blocks?: number;
@@ -24,6 +25,7 @@ const countArgs = useCountArgs();
       <component
         :is="l.to ? NuxtLinkLocale : 'div'"
         :to="l.to"
+        :locale="l.locale"
         class="s-lessons__row"
         :class="{ 'is-read': l.read }"
       >

@@ -31,7 +31,12 @@ function expectSocialHead(
 ) {
   const origin = "https://startodel.example";
   const localized = (prefix: string) => origin + (prefix && path === "/" ? prefix : prefix + path);
-  const image = origin + "/og" + (path.startsWith("/u/") ? path : "/site") + ".png?lang=" + lang;
+  const image =
+    origin +
+    "/og" +
+    (path.startsWith("/u/") || path.startsWith("/t/") ? path : "/site") +
+    ".png?lang=" +
+    lang;
   const tags = html.match(/<meta\b(?:[^">]|"[^"]*")*>/g) ?? [];
   const meta = (attr: "name" | "property", key: string) =>
     tags.find((tag) => tag.includes(attr + '="' + key + '"'))?.match(/ content="([^"]*)"/)?.[1];
@@ -50,12 +55,14 @@ function expectSocialHead(
   expect(meta("name", "twitter:title")).toBe(title);
   expect(meta("name", "twitter:description")).toBe(description);
   expect(meta("name", "twitter:image")).toBe(image);
-  const canonical = localized(!contentLocale && lang === "ru" ? "/ru" : "");
+  const canonical = localized(lang === "ru" ? "/ru" : "");
   expect(meta("property", "og:url")).toBe(canonical);
   expect(html.match(/<link[^>]*rel="canonical"[^>]*>/)?.[0]).toContain('href="' + canonical + '"');
   expect(html.match(/<link[^>]*rel="canonical"[^>]*>/g)).toHaveLength(1);
   if (contentLocale) {
-    expect(html).not.toMatch(/<link[^>]*\bhreflang=/);
+    for (const code of [lang, "x-default"])
+      expect(html).toContain('hreflang="' + code + '" href="' + canonical + '"');
+    expect(html).not.toContain('hreflang="' + (lang === "en" ? "ru" : "en") + '" href="');
     return;
   }
   for (const alternate of ["ru", "en", "x-default"]) {
@@ -132,7 +139,7 @@ export function publicHttpTests(
       recipient = forUser(db, reader.id);
     const track = await owner.createTrack({
       title: "Public curriculum",
-      language: "pt-br",
+      language: "en",
       sources: { docs: ["https://example.org/docs"] },
     });
     const hidden = await owner.createTrack("Hidden-track-sentinel");
@@ -184,7 +191,7 @@ export function publicHttpTests(
     }))!;
     const path = "/publisher/" + track.slug,
       api = "/api/public" + path,
-      page = "/u" + path;
+      page = "/t/" + track.slug;
     const visibility = "/api/tracks/" + track.id + "/visibility";
     const fork = (cookie: string, slug = track.slug) =>
       request("/api/tracks/fork", cookie, "POST", { login: "publisher", slug });
@@ -274,6 +281,7 @@ export function publicHttpTests(
     await owner.setTrackVisibility(track.id, true, true);
     expect((await patch({ pinnedTrackIds: [track.id] }, b)).status).toBe(404);
     const fork = (await recipient.forkTrack("publisher", track.slug))!;
+    const publishedFork = (await recipient.updateTrack(fork.id, { slug: "my-fork" }))!;
     await recipient.setTrackVisibility(fork.id, true, true);
     expect(
       (
@@ -286,8 +294,9 @@ export function publicHttpTests(
       ).status,
     ).toBe(200);
     const profilePath = "/u/new-publisher";
-    const trackPath = profilePath + "/" + track.slug;
-    for (const old of ["/u/publisher", page]) expect((await requestPage(old)).status).toBe(404);
+    const trackPath = page;
+    for (const old of ["/u/publisher", "/u/publisher/" + track.slug])
+      expect((await requestPage(old)).status).toBe(404);
     const alias = await requestPage("/@publisher");
     expect((await requestPage(alias.headers.get("location")!)).status).toBe(404);
     const html = await (await requestPage(profilePath)).text();
@@ -295,7 +304,7 @@ export function publicHttpTests(
     expect(html).toContain('content="Database engineer · Learning SQL."');
     expect(html).toContain('href="https://example.org"');
     expect(await (await requestPage(trackPath)).text()).toContain('href="' + profilePath + '"');
-    const attribution = (await (await request("/api/public/forker/" + fork.slug)).json())
+    const attribution = (await (await request("/api/public/forker/" + publishedFork.slug)).json())
       .forkedFrom;
     expect(attribution).toEqual({
       login: "new-publisher",
@@ -684,9 +693,11 @@ export function publicHttpTests(
       expect(json).not.toMatch(
         /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion)"\s*:/,
       );
-      for (const prefix of ["", "/ru"])
+      const profile = suffix === "/publisher";
+      const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
+      for (const prefix of profile ? ["", "/ru"] : [""])
         for (const cookie of ["", a, b]) {
-          const response = await fetch(origin + prefix + "/u" + suffix, { headers: { cookie } });
+          const response = await fetch(origin + prefix + canonicalPath, { headers: { cookie } });
           expect(response.status).toBe(200);
           if (cookie) expect(response.headers.get("cache-control")).toBe("private, no-store");
           else expectPublicHtml(response);
@@ -724,16 +735,14 @@ export function publicHttpTests(
           }
           const type =
             suffix === "/publisher" ? "profile" : suffix === path ? "website" : "article";
-          const profile = suffix === "/publisher";
-          const lessonPage = suffix.includes("/lessons/");
           expectSocialHead(
             html,
-            "/u" + suffix,
+            canonicalPath,
             prefix ? "ru" : "en",
             type,
-            profile ? undefined : lessonPage ? "en_US" : "pt_BR",
+            profile ? undefined : "en_US",
           );
-          expect((profile ? data.tracks[0] : data).language).toBe("pt-br");
+          expect((profile ? data.tracks[0] : data).language).toBe("en");
           expect(response.redirected).toBe(false);
           const schemaText = html.match(
             /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/,
@@ -741,7 +750,7 @@ export function publicHttpTests(
           expect(schemaText).toBeTruthy();
           expect(schemaText).not.toContain("<");
           const schema = JSON.parse(schemaText!);
-          const url = "https://startodel.example" + (profile ? prefix : "") + "/u" + suffix;
+          const url = "https://startodel.example" + prefix + canonicalPath;
           expect(schema).toMatchObject({ "@context": "https://schema.org", url });
           if (suffix === "/publisher") {
             expect(schema).toMatchObject({
@@ -752,7 +761,7 @@ export function publicHttpTests(
             expect(schema).toMatchObject({
               "@type": "Course",
               name: track.title,
-              inLanguage: "pt-br",
+              inLanguage: "en",
               author: {
                 "@type": "Person",
                 name: "publisher",
@@ -790,7 +799,7 @@ export function publicHttpTests(
               inLanguage: "en",
               isPartOf: {
                 "@type": "Course",
-                url: "https://startodel.example/u" + path,
+                url: "https://startodel.example/t/" + track.slug,
               },
             });
           }
@@ -798,7 +807,7 @@ export function publicHttpTests(
           expect(html.match(/id="s-layer"/g)).toHaveLength(1);
           expect(html).toContain('class="s-site"');
           if (suffix === "/publisher") expect(main).toContain('class="s-trackcard"');
-          const htmlLang = profile ? (prefix ? "ru" : "en") : lessonPage ? "en" : "pt-br";
+          const htmlLang = prefix ? "ru" : "en";
           expect(html).toMatch(new RegExp('<html[^>]* lang="' + htmlLang + '"'));
           const messages = prefix ? ru : en;
           if (suffix === path) {
@@ -806,7 +815,7 @@ export function publicHttpTests(
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
             for (const item of [lesson, sourceLesson])
-              expect(main).toContain('href="' + prefix + "/u" + path + "/lessons/" + item.id + '"');
+              expect(main).toContain('href="' + canonicalPath + "/lessons/" + item.id + '"');
             expect(html).toContain(
               `<title>${messages.public.trackTitle.replace("{title}", track.title)} · ${messages.brand}</title>`,
             );
@@ -825,12 +834,12 @@ export function publicHttpTests(
           }
         }
     }
-    const upperId = await request("/ru/u" + path + "/lessons/" + lesson.id.toUpperCase());
+    const upperId = await request("/t/" + track.slug + "/lessons/" + lesson.id.toUpperCase());
     expect(upperId.status).toBe(200);
     expectSocialHead(
       await upperId.text(),
-      "/u" + path + "/lessons/" + lesson.id,
-      "ru",
+      "/t/" + track.slug + "/lessons/" + lesson.id,
+      "en",
       "article",
       "en_US",
     );
@@ -868,7 +877,7 @@ export function publicHttpTests(
       summary: null,
       position: 0,
       originalLanguage: "en",
-      translation: "missing",
+      translation: "original",
       lessons: [
         {
           id: lesson.id,
@@ -876,7 +885,7 @@ export function publicHttpTests(
           summary: null,
           position: 0,
           originalLanguage: "en",
-          translation: "missing",
+          translation: "original",
           translationLanguages: [],
         },
       ],
@@ -885,16 +894,25 @@ export function publicHttpTests(
       { type: "quiz", id: "q", questions: [{ prompt: "Pick one", options: ["First", "Second"] }] },
       { type: "exercise", id: "e", prompt: "Implement it", hints: ["Start small"] },
     ]);
-    for (const prefix of ["/api/public", "/u", "/ru/u", "/en/u"]) {
-      expect((await request(prefix + path + "/lessons/" + privateLesson.id)).status).toBe(404);
-      const missing = await request(prefix + "/publisher/missing"),
-        inaccessible = await request(prefix + "/publisher/" + hidden.slug);
+    for (const prefix of [
+      "/api/public/publisher",
+      "/u/publisher",
+      "/ru/u/publisher",
+      "/t",
+      "/ru/t",
+      "/api/public/catalog/tracks",
+    ]) {
+      expect(
+        (await request(prefix + "/" + track.slug + "/lessons/" + privateLesson.id)).status,
+      ).toBe(404);
+      const missing = await request(prefix + "/missing"),
+        inaccessible = await request(prefix + "/" + hidden.slug);
       expect(missing.status).toBe(404);
       expect(inaccessible.status).toBe(404);
       const body = await missing.text();
       expect(await inaccessible.text()).toBe(body);
-      if (prefix !== "/api/public") {
-        const english = prefix !== "/ru/u";
+      if (!prefix.startsWith("/api/")) {
+        const english = !prefix.startsWith("/ru/");
         const {
           common: { notFound: title },
           brand,
@@ -958,7 +976,7 @@ export function publicHttpTests(
     const copy = await result.json();
     expect(copy).toMatchObject({
       title: track.title,
-      language: "pt-br",
+      language: "en",
       slug: track.slug,
       public: false,
       forkedFromTrackId: track.id,
@@ -990,19 +1008,30 @@ export function publicHttpTests(
     const second = await (await fork(b)).json();
     expect(second.slug).toBe(track.slug + "-2");
     expect((await recipient.listLessonsForTopic(copiedTopic.id))?.length).toBe(1);
+    const blocked = await request("/api/tracks/" + copy.id + "/visibility", b, "PATCH", {
+      public: true,
+      acceptTerms: true,
+    });
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).message).toContain(
+      `Public Track slug "${track.slug}" is already used by @publisher`,
+    );
+    const publicCopy = (await recipient.updateTrack(copy.id, { slug: "reader-copy" }))!;
     await recipient.setTrackVisibility(copy.id, true, true);
     expect((await (await request(api)).json()).forks).toEqual([
       {
         login: "forker",
         profileEnabled: true,
-        slug: copy.slug,
+        slug: publicCopy.slug,
         title: copy.title,
-        language: "pt-br",
-        visibleLanguages: ["pt-br"],
+        language: "en",
+        visibleLanguages: ["en"],
         createdAt: copy.createdAt,
       },
     ]);
-    expect((await (await request("/api/public/forker/" + copy.slug)).json()).forkedFrom).toEqual({
+    expect(
+      (await (await request("/api/public/forker/" + publicCopy.slug)).json()).forkedFrom,
+    ).toEqual({
       login: "publisher",
       slug: track.slug,
       source: { login: "publisher", slug: track.slug },
@@ -1015,7 +1044,9 @@ export function publicHttpTests(
       const loc = "<loc>https://startodel.example" + path + "</loc>";
       const entries = published.match(/<url>.*?<\/url>/g)!.filter((entry) => entry.includes(loc));
       expect(entries).toHaveLength(1);
-      expect(entries[0]).not.toContain("hreflang");
+      expect(entries[0]).toContain(
+        'hreflang="x-default" href="https://startodel.example' + path + '"',
+      );
       expect(published).not.toContain("https://startodel.example/ru" + path + "<");
     }
     expect((await request(visibility, a, "PATCH", { public: false })).status).toBe(200);
@@ -1047,10 +1078,12 @@ export function publicHttpTests(
     for (let i = 0; i < 6; i++) {
       const copy = await (await fork(b)).json();
       if (i >= 4) continue;
+      await recipient.updateTrack(copy.id, { slug: "public-fork-" + i });
       await recipient.setTrackVisibility(copy.id, true, true);
     }
     expect(await html()).not.toContain('class="s-pagination"');
     const next = await (await fork(b)).json();
+    await recipient.updateTrack(next.id, { slug: "next-public-fork" });
     await recipient.setTrackVisibility(next.id, true, true);
     const trackData = await (await request(api)).json();
     expect(trackData.forkCount).toBe(7);
@@ -1059,7 +1092,7 @@ export function publicHttpTests(
     expect(rendered).toContain('class="s-pagination"');
     expect(rendered.match(/class="s-trackcard"/g)).toHaveLength(4);
     for (const [i, f] of trackData.forks.entries()) {
-      expect(rendered.includes('href="/u/forker/' + f.slug + '"')).toBe(i < 4);
+      expect(rendered.includes('href="/t/' + f.slug + '"')).toBe(i < 4);
     }
   });
   test("legal language follows the URL, including permanent redirects for legacy links", async () => {
@@ -1096,7 +1129,7 @@ export function publicHttpTests(
     const robots = await (await request("/robots.txt")).text();
     const sitemap = await (await request("/sitemap.xml")).text();
     for (const prefix of ["", "/ru"]) {
-      for (const path of ["/u/", "/terms", "/privacy", "/rules", "/overlay"])
+      for (const path of ["/t/", "/u/", "/terms", "/privacy", "/rules", "/overlay"])
         expect(robots).toContain("Allow: " + prefix + path);
       for (const path of [
         "/api/",
@@ -1133,85 +1166,25 @@ export function publicHttpTests(
     expect(robots).toContain("Sitemap: https://startodel.example/sitemap.xml");
   });
 
-  test("a Portuguese Track keeps its original links when English becomes available", async () => {
-    const { owner, track, topic, page } = await curriculum();
-    const lesson = (await owner.createLesson({
-      topicId: topic.id,
-      language: "pt-br",
-      title: "Original Lesson",
-      blocks: [{ id: "body", type: "theory", markdown: "Original paragraph" }],
-    }))!;
+  test("a Track with a third Primary Language gains an English URL when its Translation is visible", async () => {
+    const { owner, track, page } = await curriculum();
+    await owner.updateTrack(track.id, { language: "pt-br" });
+    await owner.setTrackVisibility(track.id, true, true);
+    for (const path of [page, "/ru" + page]) expect((await requestPage(path)).status).toBe(404);
     await owner.updateTrack(track.id, {
+      availableLanguages: ["pt-br", "en"],
       translation: {
         language: "en",
         title: "Translated Track",
         description: "Translated overview",
       },
     });
-
-    await owner.updateLesson(
-      lesson.id,
-      {
-        title: "Translated Lesson",
-        blocks: [{ id: "body", type: "theory", markdown: "Translated paragraph" }],
-      },
-      "en",
-    );
-    await owner.setTrackVisibility(track.id, true, true);
-    const lessonPath = page + "/lessons/" + lesson.id;
-    async function expectRedirects() {
-      for (const path of [page, lessonPath]) {
-        const response = await requestPage("/en" + path + "?ref=old");
-        expect(response.status).toBe(302);
-        expect(response.headers.get("location")).toBe(path + "?ref=old");
-      }
-      expect(await (await request("/sitemap.xml")).text()).not.toContain("/en" + page);
-    }
-    await expectRedirects();
-    await owner.updateTrack(track.id, { availableLanguages: ["pt-br", "en"] });
-    const origin = "https://startodel.example";
-    const sitemap = await (await request("/sitemap.xml")).text();
-    for (const [path, original, translation] of [
-      [page, track.title, "Translated Track"],
-      [lessonPath, lesson.title, "Translated Lesson"],
-    ] as const) {
-      for (const [prefix, title, language] of [
-        ["", original, "pt-br"],
-        ["/en", translation, "en"],
-      ]) {
-        const response = await requestPage(prefix + path);
-        expect(response.status).toBe(200);
-        expectPublicHtml(response);
-        const html = await response.text();
-        expect(html).toMatch(new RegExp("<h1[^>]*>" + title + "</h1>"));
-        expect(html).toMatch(new RegExp('<html[^>]* lang="' + language + '"'));
-        const url = origin + prefix + path;
-        expect(html.match(/<link[^>]*rel="canonical"[^>]*>/g)).toEqual([
-          expect.stringContaining('href="' + url + '"'),
-        ]);
-        const entries = sitemap
-          .match(/<url>.*?<\/url>/g)!
-          .filter((entry) => entry.includes("<loc>" + url + "</loc>"));
-        expect(entries).toHaveLength(1);
-        for (const [lang, dest] of [
-          ["pt-br", path],
-          ["en", "/en" + path],
-          ["x-default", "/en" + path],
-        ]) {
-          expect(html.match(new RegExp('<link[^>]*hreflang="' + lang + '"[^>]*>'))?.[0]).toContain(
-            origin + dest + '"',
-          );
-          expect(entries[0]).toContain('hreflang="' + lang + '" href="' + origin + dest + '"');
-          if (lang !== "x-default")
-            expect(html.match(new RegExp('<a[^>]*hreflang="' + lang + '"[^>]*>'))?.[0]).toContain(
-              'href="' + dest + '"',
-            );
-        }
-        expect(html).toContain('href="' + prefix + (path === page ? lessonPath : page) + '"');
-      }
-    }
-    await owner.updateTrack(track.id, { availableLanguages: ["pt-br"] });
-    await expectRedirects();
+    const english = await requestPage(page);
+    expect(english.status).toBe(200);
+    expect(await english.text()).toMatch(/<h1[^>]*>Translated Track<\/h1>/);
+    const russian = await requestPage("/ru" + page);
+    expect(russian.status).toBe(302);
+    expect(russian.headers.get("location")).toBe(page);
   });
 
   test("public Tracks use one slug per Visible Language, with canonical and sitemap to match", async () => {
@@ -1273,14 +1246,19 @@ export function publicHttpTests(
       title: "Русский урок",
       blocks: [{ type: "theory", markdown: "Текст урока." }],
     }))!;
+    // An Available Language with an incomplete Track Translation has no public URL yet.
+    await owner.updateTrack(russian.id, {
+      availableLanguages: ["ru", "en"],
+      translation: { language: "en", title: "Work in progress" },
+    });
     await owner.setTrackVisibility(russian.id, true, true);
 
     const origin = "https://startodel.example";
-    const trackPath = "/u/publisher/" + bilingual.slug;
+    const trackPath = "/t/" + bilingual.slug;
     const ruTrack = "/ru" + trackPath;
     const stalePath = trackPath + "/lessons/" + translated.id;
     const missingPath = trackPath + "/lessons/" + missing.id;
-    const onlyPath = "/u/publisher/" + russian.slug;
+    const onlyPath = "/t/" + russian.slug;
     const onlyRu = "/ru" + onlyPath;
 
     function canonical(html: string) {
@@ -1290,26 +1268,38 @@ export function publicHttpTests(
       return html.match(new RegExp('<link[^>]*hreflang="' + lang + '"[^>]*>'))?.[0] ?? "";
     }
     async function expectUnofferedRussian() {
-      const trackHtml = await (await requestPage(ruTrack)).text();
-      expect(trackHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
-      expect(trackHtml).toContain("Visible topic");
-      expect(trackHtml).toContain("Original lesson revised");
-      expect(trackHtml).not.toMatch(/Публичная программа|Видимая тема|Переведённый урок/);
-      const lessonHtml = await (await requestPage("/ru" + stalePath)).text();
-      expect(lessonHtml).toContain("The original explanation.");
-      expect(lessonHtml).not.toMatch(/Переведённый урок|Переведённое объяснение/);
-      expect(lessonHtml).toMatch(/<html[^>]* lang="en"/);
+      const sitemap = await (await request("/sitemap.xml")).text();
+      for (const path of [trackPath, stalePath]) {
+        const response = await requestPage("/ru" + path);
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(path);
+        expect(sitemap).toContain("<loc>" + origin + path + "</loc>");
+        expect(sitemap).not.toContain(origin + "/ru" + path);
+      }
     }
 
     await expectUnofferedRussian();
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     const enPage = await requestPage(trackPath);
     for (const path of [trackPath, stalePath]) {
-      const redundant = await requestPage("/en" + path + "?ref=old");
-      expect(redundant.status).toBe(301);
-      expect(redundant.headers.get("location")).toBe(path + "?ref=old");
+      const alias = path.replace("/t/", "/u/publisher/");
+      for (const [from, to] of [
+        [alias, path],
+        ["/ru" + alias, "/ru" + path],
+        ["/en" + alias, alias],
+        ["/en" + path, path],
+      ]) {
+        for (const method of ["GET", "HEAD"]) {
+          const res = await request(from + "?ref=old", "", method);
+          expect(res.status, from).toBe(301);
+          expect(res.headers.get("location")).toBe(to + "?ref=old");
+        }
+      }
+      expect((await requestPage(alias.replace("publisher", "forker"))).status).toBe(404);
     }
     const ruPage = await requestPage(ruTrack);
+    expect(enPage.status).toBe(200);
+    expect(ruPage.status).toBe(200);
     expectPublicHtml(enPage);
     expectPublicHtml(ruPage);
     const enHtml = await enPage.text();
@@ -1317,10 +1307,13 @@ export function publicHttpTests(
     expect(enHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
     expect(ruHtml).toMatch(/<h1\b[^>]*>Публичная программа<\/h1>/);
     expect(ruHtml).toContain("Видимая тема");
+    expect(ruHtml).toContain('href="' + missingPath + '"');
+    expect(ruHtml).not.toContain('href="/ru' + missingPath + '"');
     for (const [html, self] of [
       [enHtml, origin + trackPath],
       [ruHtml, origin + ruTrack],
     ] as const) {
+      expect(html).toContain('property="og:url" content="' + self + '"');
       expect(canonical(html)).toContain('href="' + self + '"');
       expect(html.match(/<link[^>]*rel="canonical"[^>]*>/g)).toHaveLength(1);
       expect(alternate(html, "en")).toContain('href="' + origin + trackPath + '"');
@@ -1340,31 +1333,26 @@ export function publicHttpTests(
     expect(alternate(stale, "ru")).toContain('href="' + origin + "/ru" + stalePath + '"');
     expect(stale).toMatch(/<html[^>]* lang="ru"/);
 
-    const untranslated = await (await requestPage("/ru" + missingPath)).text();
-    expect(untranslated).toContain("Untranslated lesson");
-    expect(untranslated).toContain("Only in English.");
-    expect(untranslated).toContain(ru.reading.missing);
-    expect(canonical(untranslated)).toContain('href="' + origin + missingPath + '"');
-    expect(untranslated).not.toMatch(/<link[^>]*\bhreflang=/);
-    expect(untranslated).toMatch(/<html[^>]* lang="en"/);
+    const untranslated = await requestPage("/ru" + missingPath);
+    expect(untranslated.status).toBe(302);
+    expect(untranslated.headers.get("location")).toBe(missingPath);
 
-    const onlyEn = await requestPage(onlyPath);
-    const onlyRuPage = await requestPage(onlyRu);
-    expect(onlyEn.status).toBe(200);
-    expectPublicHtml(onlyEn);
-    expectPublicHtml(onlyRuPage);
-    const onlyEnHtml = await onlyEn.text();
-    const onlyRuHtml = await onlyRuPage.text();
-    expect(canonical(onlyEnHtml)).toContain('href="' + origin + onlyPath + '"');
-    expect(canonical(onlyRuHtml)).toContain('href="' + origin + onlyPath + '"');
-    expect(onlyEnHtml).not.toMatch(/<link[^>]*\bhreflang=/);
-    expect(onlyRuHtml).not.toMatch(/<link[^>]*\bhreflang=/);
-    expect(onlyEnHtml).not.toContain(en.reading.missing);
-    expect(onlyEnHtml).toContain("Только русский");
-    expect(onlyRuHtml).not.toContain('class="s-lang"');
-    expect(onlyEnHtml).toMatch(/<html[^>]* lang="ru"/);
-    expect(onlyRuHtml).toMatch(/<html[^>]* lang="ru"/);
-
+    for (const path of [onlyPath, onlyPath + "/lessons/" + ruLesson.id]) {
+      const onlyEn = await requestPage(path);
+      expect(onlyEn.status).toBe(302);
+      expect(onlyEn.headers.get("location")).toBe("/ru" + path);
+      const onlyRuPage = await requestPage("/ru" + path);
+      expect(onlyRuPage.status).toBe(200);
+      const html = await onlyRuPage.text();
+      const href = 'href="' + origin + "/ru" + path + '"';
+      expect(canonical(html)).toContain(href);
+      expect(alternate(html, "ru")).toContain(href);
+      expect(alternate(html, "x-default")).toContain(href);
+      expect(alternate(html, "en")).toBe("");
+      expect(html).toContain('property="og:locale" content="ru_RU"');
+      expect(html).toContain('property="og:url" content="' + origin + "/ru" + path + '"');
+      expect(html).toMatch(/<html[^>]* lang="ru"/);
+    }
     const sitemap = await (await request("/sitemap.xml")).text();
     const locs = sitemap.match(/<loc>[^<]+<\/loc>/g) ?? [];
     expect(locs).toContain("<loc>" + origin + trackPath + "</loc>");
@@ -1373,10 +1361,10 @@ export function publicHttpTests(
     expect(locs).toContain("<loc>" + origin + "/ru" + stalePath + "</loc>");
     expect(locs).not.toContain("<loc>" + origin + "/ru" + missingPath + "</loc>");
     expect(locs).toContain("<loc>" + origin + missingPath + "</loc>");
-    expect(locs).toContain("<loc>" + origin + onlyPath + "</loc>");
-    expect(locs).not.toContain("<loc>" + origin + onlyRu + "</loc>");
-    expect(locs).toContain("<loc>" + origin + onlyPath + "/lessons/" + ruLesson.id + "</loc>");
-    expect(locs).not.toContain("<loc>" + origin + onlyRu + "/lessons/" + ruLesson.id + "</loc>");
+    expect(locs).not.toContain("<loc>" + origin + onlyPath + "</loc>");
+    expect(locs).toContain("<loc>" + origin + onlyRu + "</loc>");
+    expect(locs).not.toContain("<loc>" + origin + onlyPath + "/lessons/" + ruLesson.id + "</loc>");
+    expect(locs).toContain("<loc>" + origin + onlyRu + "/lessons/" + ruLesson.id + "</loc>");
     const trackEntry = sitemap
       .match(/<url>[\s\S]*?<\/url>/g)!
       .find((entry) => entry.includes("<loc>" + origin + trackPath + "</loc>"))!;
@@ -1385,8 +1373,9 @@ export function publicHttpTests(
     expect(trackEntry).toContain('hreflang="x-default" href="' + origin + trackPath + '"');
     const onlyEntry = sitemap
       .match(/<url>[\s\S]*?<\/url>/g)!
-      .find((entry) => entry.includes("<loc>" + origin + onlyPath + "</loc>"))!;
-    expect(onlyEntry).not.toContain("hreflang");
+      .find((entry) => entry.includes("<loc>" + origin + onlyRu + "</loc>"))!;
+    expect(onlyEntry).toContain('hreflang="x-default" href="' + origin + onlyRu + '"');
+    expect(sitemap).not.toMatch(/\/u\/publisher\//);
 
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en"] });
     await expectUnofferedRussian();

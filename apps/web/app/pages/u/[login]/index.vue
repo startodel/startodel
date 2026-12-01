@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { publicTrackPath } from "../../../../shared/public-language";
 definePageMeta({ layout: "site" });
 const { locale, t } = useI18n();
 const login = encodeURIComponent(String(useRoute().params.login));
@@ -28,9 +29,5 @@ usePublicHead(
 );
 </script>
 <template>
-  <UiPublicProfile
-    v-if="data"
-    :data="data"
-    :track-path="(slug) => '/u/' + login + '/' + encodeURIComponent(slug)"
-  />
+  <UiPublicProfile v-if="data" :data="data" :track-path="publicTrackPath" />
 </template>

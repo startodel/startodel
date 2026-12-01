@@ -20,7 +20,7 @@ export default defineHandler((event) => {
     [
       "User-agent: *",
       ...(["en", "ru"] as const).flatMap((locale) => [
-        ...["/u/", "/terms", "/privacy", "/rules", "/overlay"].map(
+        ...["/t/", "/u/", "/terms", "/privacy", "/rules", "/overlay"].map(
           (path) => "Allow: " + localizedPath(path, locale),
         ),
         ...privatePaths.map((path) => "Disallow: " + localizedPath(path, locale)),

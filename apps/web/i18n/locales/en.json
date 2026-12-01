@@ -631,6 +631,7 @@
   },
   "visibility": {
     "issues": {
+      "public_slug_conflict": "Public Track slug “{slug}” is already used by {'@'}{login}.",
       "cycle": "The Topics form a cycle: {path}.",
       "unknown_slug": "Unknown Topic {topic}.",
       "topic_without_lessons": "Topic {topic} has no Lessons.",
@@ -915,7 +916,7 @@
     "settings": "Public Profile & Privacy",
     "settingsHint": "Choose what visitors can see about you and your learning.",
     "handle": "Public handle",
-    "handleHint": "Your public URLs use this handle. Your GitHub username is separate. Changing the handle breaks old links.",
+    "handleHint": "Changing this handle changes your Public Profile URL. Public Track links stay the same. Your GitHub username is separate.",
     "headline": "Headline",
     "bio": "Bio",
     "links": "Profile links",

@@ -1,7 +1,8 @@
-import { publicContentPath } from "../../shared/public-language";
+import { ownerPublicTrackLink } from "../lib/reading";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   TrackPublishError,
+  PublicSlugConflict,
   ProfilePatch,
   TrackLanguage,
   TrackLookup,
@@ -48,24 +49,13 @@ export function createToolServer(data: UserData, origin: string) {
   type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>> & {
     translation?: string;
   };
-  function trackLinks(track: Track, login?: string, requested?: string) {
-    const language =
-      requested && track.availableLanguages.includes(requested) ? requested : track.language;
+  async function trackLinks(track: Track, requested?: string) {
+    const link = await ownerPublicTrackLink(data, track, requested);
     return {
       ...track,
       translation: track.translation ?? "original",
       url: new URL(privateTrackPath(track.slug), origin).href,
-      ...(track.public &&
-        login && {
-          publicUrl: new URL(
-            publicContentPath(
-              `/u/${encodeURIComponent(login)}/${track.slug}`,
-              language,
-              track.language,
-            ),
-            origin,
-          ).href,
-        }),
+      ...(link && { publicUrl: new URL(link.to, origin).href }),
     };
   }
   register(
@@ -74,23 +64,18 @@ export function createToolServer(data: UserData, origin: string) {
     empty,
     async () => {
       const tracks = await data.listTracks();
-      const login = tracks.some((t) => t.public) ? await data.getPublicHandle() : undefined;
-      return tracks.map((t) => trackLinks(t, login));
+      return Promise.all(tracks.map((track) => trackLinks(track)));
     },
   );
   register(
     "get_track",
-    "Read one of your Tracks by exactly one UUID id or Track slug. Returns its content language, canonical url and, when published at your handle, publicUrl. Pass language to read a Translation in ru or en. The result includes translation: original, up_to_date, stale or missing, and falls back to the original text.",
+    "Read one of your Tracks by exactly one UUID id or Track slug. Returns its content language, canonical url and a publicUrl for the visible public version. Pass language to read a Translation in ru or en. The result includes translation: original, up_to_date, stale or missing, and falls back to the original text.",
     TrackLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const track = await data.getTrack(catalogKey(ref));
       if (!track) return;
       const viewed = await data.presentTrack(track, ref.language);
-      return trackLinks(
-        viewed,
-        track.public ? await data.getPublicHandle() : undefined,
-        ref.language,
-      );
+      return trackLinks(viewed, ref.language);
     },
   );
   const track = z.strictObject({
@@ -132,11 +117,7 @@ export function createToolServer(data: UserData, origin: string) {
       const viewed = patch.translation
         ? await data.presentTrack(track, patch.translation.language)
         : track;
-      return trackLinks(
-        viewed,
-        track.public ? await data.getPublicHandle() : undefined,
-        patch.translation?.language,
-      );
+      return trackLinks(viewed, patch.translation?.language);
     },
   );
   register(
@@ -153,12 +134,12 @@ export function createToolServer(data: UserData, origin: string) {
       try {
         return await data.setTrackVisibility(trackId, visible);
       } catch (error) {
-        if (error instanceof TrackPublishError) throw error;
+        if (error instanceof TrackPublishError || error instanceof PublicSlugConflict) throw error;
         if (error instanceof RangeError) {
           const track = await data.getTrack(trackId);
           if (!track) return;
           throw new RangeError(
-            `${error.message} Ask them to open ${trackLinks(track).url} and publish there once.`,
+            `${error.message} Ask them to open ${new URL(privateTrackPath(track.slug), origin).href} and publish there once.`,
           );
         }
         throw error;

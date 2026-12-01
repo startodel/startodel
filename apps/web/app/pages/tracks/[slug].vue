@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { publicContentLink } from "../../../shared/public-language";
+import { publicTrackPath } from "../../../shared/public-language";
 import { PublishIssue } from "../../../shared/publish-issue";
 import { LEGAL_TERMS_VERSION, type TrackLanguage } from "@startodel/core";
 const indexTag = useIndexTag();
@@ -26,7 +26,7 @@ const track = computed(() => {
     forkedFrom: track.forkedFrom && {
       login: track.forkedFrom.login,
       slug: track.forkedFrom.slug,
-      to: source ? "/u/" + encodeURIComponent(source.login) + "/" + source.slug : undefined,
+      to: source ? publicTrackPath(source.slug) : undefined,
     },
   };
 });
@@ -61,13 +61,10 @@ const {
   computed(() => data.value?.track.slug),
   computed(() => data.value?.readingLanguage),
 );
-const me = useMe();
 const origin = usePublicOrigin();
 const publicLink = computed(() => {
-  const graph = data.value;
-  if (!graph) return;
-  const path = "/u/" + encodeURIComponent(me.value?.handle ?? "") + "/" + graph.track.slug;
-  const link = publicContentLink(path, graph.readingLanguage, graph.track.language);
+  const link = data.value?.publicLink;
+  if (!link) return;
   return { ...link, url: origin.value + link.to };
 });
 const open = ref(route.query.visibility === "edit");

@@ -53,7 +53,8 @@ const actions = computed(() => {
       icon: isPublic ? "lock" : "globe",
     },
   ];
-  if (isPublic) items.push({ id: "copy", label: t("visibility.copy"), icon: "copy" });
+  if (isPublic && props.publicLink)
+    items.push({ id: "copy", label: t("visibility.copy"), icon: "copy" });
   return items;
 });
 function selectAction(id: string) {

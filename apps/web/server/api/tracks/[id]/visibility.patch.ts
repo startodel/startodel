@@ -3,7 +3,7 @@ import { z } from "zod";
 import { userData } from "../../../lib/database";
 import { found, rowId } from "../../../utils/input";
 import { publishIssue } from "../../../../shared/publish-issue";
-import { TrackPublishError } from "@startodel/core";
+import { PublicSlugConflict, TrackPublishError } from "@startodel/core";
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const input = z
@@ -14,6 +14,16 @@ export default defineHandler(async (event) => {
   try {
     return found(await data.setTrackVisibility(id, input.data.public, input.data.acceptTerms));
   } catch (error) {
+    if (error instanceof PublicSlugConflict)
+      throw createError({
+        status: 409,
+        message: error.message,
+        data: {
+          issues: [
+            { code: "public_slug_conflict", params: { slug: error.slug, login: error.login } },
+          ],
+        },
+      });
     if (error instanceof TrackPublishError)
       throw createError({
         status: 409,

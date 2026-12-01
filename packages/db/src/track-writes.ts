@@ -3,6 +3,7 @@ import {
   LEGAL_TERMS_VERSION,
   resolveAvailableLanguages,
   TrackPublishError,
+  PublicSlugConflict,
   TrackLanguage,
   TrackSlug,
   TrackSources,
@@ -10,7 +11,7 @@ import {
 } from "@startodel/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
+import { ownedCatalogRow, type CatalogKey, type Transaction } from "./owned.ts";
 import { trackChecks } from "./track-check.ts";
 import {
   lessons,
@@ -48,6 +49,17 @@ function fields(input: Partial<TrackInput>) {
     sources: input.sources === undefined ? undefined : TrackSources.parse(input.sources),
     slug: input.slug === undefined ? undefined : TrackSlug.parse(input.slug),
   };
+}
+
+// Serialize claims so even simultaneous publishers receive the current public handle.
+async function claimPublicSlug(tx: Transaction, slug: string) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${slug}, 0))`);
+  const [holder] = await tx
+    .select({ login: users.handle })
+    .from(tracks)
+    .innerJoin(users, eq(users.id, tracks.userId))
+    .where(and(eq(tracks.slug, slug), eq(tracks.public, true)));
+  if (holder) throw new PublicSlugConflict(slug, holder.login);
 }
 
 export function trackWrites(db: Connection, userId: string) {
@@ -102,6 +114,8 @@ export function trackWrites(db: Connection, userId: string) {
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
         if (!current) return undefined;
+        if (current.public && patch.slug && patch.slug !== current.slug)
+          await claimPublicSlug(tx, patch.slug);
         const language = patch.language ?? current.language;
         const nextTranslation = TranslationLanguage.safeParse(language);
         if (language !== current.language && nextTranslation.success) {
@@ -197,7 +211,7 @@ export function trackWrites(db: Connection, userId: string) {
     setTrackVisibility(id: string, visible: boolean, acceptTerms = false) {
       return db.transaction(async (tx) => {
         const [current] = await tx
-          .select({ public: tracks.public })
+          .select({ public: tracks.public, slug: tracks.slug })
           .from(tracks)
           .where(ownTrack(id))
           .for("update");
@@ -217,6 +231,7 @@ export function trackWrites(db: Connection, userId: string) {
           .where(eq(users.id, userId))
           .for("no key update");
         if (!current.public) {
+          await claimPublicSlug(tx, current.slug);
           // Parent row locks also exclude new memberships, Lessons and TopicEdges via their FKs.
           const members = await tx
             .select({ id: topics.id })

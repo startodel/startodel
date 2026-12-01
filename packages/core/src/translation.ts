@@ -112,7 +112,7 @@ export function blockShownLanguage(
   return translated ? readingLanguage : originalLanguage;
 }
 
-/** An unprefixed public URL reads the Track's Primary Language. */
+/** An unspecified public API reading defaults to the Track's Primary Language. */
 export function publicReadingLanguage(
   urlLocale: TranslationLanguage | undefined,
   primaryLanguage: string,

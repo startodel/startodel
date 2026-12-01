@@ -1,3 +1,4 @@
+import { ownerPublicTrackLink } from "../lib/reading";
 import {
   LESSON_QUIZ_QUESTION_COUNT,
   LESSON_TARGET_MINUTES,
@@ -190,6 +191,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         : await data.getTrackGraph(trackId!);
       if (!graph) return;
       const viewed = await data.presentTrack(graph.track, language);
+      const publicLink = await ownerPublicTrackLink(data, graph.track, language);
       const topics = await data.presentTopics(graph.topics, language);
       const byId = new Map(topics.map((topic) => [topic.id, topic]));
       const edges = graph.edges.map((edge) => {
@@ -208,6 +210,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         track: viewed && {
           ...viewed,
           url: new URL(privateTrackPath(viewed.slug), origin).href,
+          ...(publicLink && { publicUrl: new URL(publicLink.to, origin).href }),
         },
         topics: topics.map((t) => ({ ...t, url: entityUrl(origin, "topics", t.id) })),
         suggestedNextTopics: await data.presentTopics(graph.suggestedNextTopics, language),

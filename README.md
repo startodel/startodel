@@ -15,7 +15,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 - **Practice, not just reading.** Lessons mix theory, code, production callouts, links, YouTube videos, Quizzes and Exercises with hints and solutions.
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
-- **Share what you built.** Publish a Track to your Public Profile at `/u/<login>`. Others can read it and fork it into their own catalog. Progress and questionnaire answers stay private.
+- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Others can read it and fork it into their own catalog. Your Public Profile at `/u/<login>` lists your published Tracks. Progress and questionnaire answers stay private.
 - **Yours to run.** MIT licensed, a single Docker image plus PostgreSQL. The interface is in English and Russian.
 
 ## What's inside

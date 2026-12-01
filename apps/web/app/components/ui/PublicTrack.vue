@@ -5,7 +5,11 @@ import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { PublicFork } from "../../ui-types/track";
 import type { TranslationNotice } from "../../ui-types/reading";
-import { publicContentLink, type PublicLanguageLink } from "../../../shared/public-language";
+import {
+  publicReadingLocale,
+  publicContentLink,
+  type PublicLanguageLink,
+} from "../../../shared/public-language";
 import type { publicTrackTopics } from "../../utils/public-track";
 
 /** A Public Track as anyone reads it: the heading with the Fork action, the board, the
@@ -68,7 +72,8 @@ const visibleForks = computed(() =>
 function forkLink(fork: PublicFork) {
   if (!fork.visibleLanguages?.length) return { to: fork.to };
   const chosen = language.value === "*" ? fork.language : language.value;
-  return publicContentLink(fork.to, chosen, fork.language);
+  const locale = publicReadingLocale(fork.visibleLanguages, chosen);
+  return locale ? publicContentLink(fork.to, locale) : undefined;
 }
 </script>
 <template>

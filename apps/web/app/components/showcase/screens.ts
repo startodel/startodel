@@ -49,7 +49,7 @@ export const screens: ScreenInfo[] = [
     id: "public-track",
     title: "Public Track",
     group: "Public",
-    route: "/u/:login/:slug",
+    route: "/t/:slug",
     note: "A Public Track with its board, Forked From, the Fork action, Visible Languages and the list of Public Forks.",
     states: [
       { id: "visitor", label: "Guest" },
