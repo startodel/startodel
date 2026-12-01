@@ -24,10 +24,15 @@
 }
 .lesson__end {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   max-width: calc(var(--s-block-margin) + var(--s-6) + var(--s-read-measure));
   padding-top: var(--s-8);
   border-top: 1px solid var(--s-line);
+}
+.lesson__end :deep(.s-button) {
+  white-space: normal;
+  overflow-wrap: anywhere;
 }
 @container s-main (min-width: 66rem) {
   .lesson__layout {

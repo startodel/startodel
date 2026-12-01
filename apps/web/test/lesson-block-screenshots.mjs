@@ -3,7 +3,10 @@ import { checkCascade } from "./cascade.mjs";
 
 export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
-  const track = await owner.createTrack({ title: "Working with queues", language: "en" });
+  const track = await owner.createTrack({
+    title: "Node.js backend: the event loop, streams and asynchronous job delivery",
+    language: "en",
+  });
   await owner.attachTopics(track.id, [topic.slug]);
   const longLine =
     'await queue.publish("invoice.created", { customerId: invoice.customerId, invoiceId: invoice.id, total: invoice.total });';
@@ -57,14 +60,29 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
       ].join("\n"),
     },
   ];
+  const previous = await owner.createLesson({
+    topicId: topic.id,
+    title: "Prepare an invoice for delivery through an asynchronous message queue",
+    blocks: [{ type: "theory", markdown: "Give each invoice a message ID." }],
+  });
   const lesson = await owner.createLesson({
     topicId: topic.id,
     title: "Deliver an invoice",
     blocks,
   });
+  const next = await owner.createLesson({
+    topicId: topic.id,
+    title: "Retry invoice delivery after a worker loses its connection to the queue",
+    blocks: [{ type: "theory", markdown: "Use the same message ID when retrying delivery." }],
+  });
+  const translation = {
+    language: "ru",
+    title: "Работа с очередями",
+    description: "Доставка заданий.",
+  };
   await owner.updateTrack(track.id, {
     availableLanguages: ["en", "ru"],
-    translation: { language: "ru", title: "Работа с очередями", description: "Доставка заданий." },
+    translation,
   });
   await owner.updateTopic(topic.id, { language: "ru", title: "Доставка заданий" });
   await owner.updateLesson(lesson.id, { title: "Доставить счёт" }, "ru");
@@ -81,10 +99,38 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
         if (width === 390) {
+          const footer = page.locator("footer.lesson__end");
+          const buttons =
+            reader === "public"
+              ? [
+                  footer.getByRole("link", {
+                    name: locale === "en" ? track.title : translation.title,
+                    exact: true,
+                  }),
+                ]
+              : [
+                  footer.getByRole("link", { name: previous.title }),
+                  footer.getByRole("button", { name: next.title }),
+                ];
+          const bounds = await footer.boundingBox();
+          for (const button of buttons) {
+            const box = await button.boundingBox();
+            assert.ok(
+              box.x >= bounds.x && box.x + box.width <= bounds.x + bounds.width,
+              path + ": navigation fits inside the Lesson footer",
+            );
+          }
           assert.equal(
             await page.evaluate(() => document.documentElement.scrollWidth),
             width,
             path,
+          );
+          const toaster = await page
+            .locator(".s-toaster")
+            .evaluate((el) => el.getBoundingClientRect().toJSON());
+          assert.ok(
+            toaster.left >= 0 && toaster.right <= width,
+            path + ": toaster fits inside the viewport",
           );
           for (const selector of ["#lesson-block-worker pre", "#lesson-block-reference table"]) {
             const box = await page.locator(selector).evaluate((el) => ({
