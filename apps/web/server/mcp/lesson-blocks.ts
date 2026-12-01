@@ -10,7 +10,7 @@ import {
   TrackLanguage,
 } from "@startodel/core";
 import { z } from "zod";
-import { lessonLookup, type Register, type UserData } from "./register";
+import { expectedRevision, lessonLookup, type Register, type UserData } from "./register";
 
 const blockId = z
   .string()
@@ -37,7 +37,7 @@ type PublishLesson = (
 const limits = `${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code or ${MAX_LESSON_CODE_BLOCKS} Code Blocks`;
 export const lessonCodeFields =
   "Code Block source (including comments), Exercise starterCode and solution, and Comparison before and after when language differs from text";
-const preview = `Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
+const preview = `Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;
 
 export function registerLessonBlocks(
   register: Register,
@@ -48,9 +48,6 @@ export function registerLessonBlocks(
   function lessonIdOf(ref: { lessonId?: string; id?: string }) {
     return ref.lessonId ?? ref.id!;
   }
-  function writeOptions(args: { dryRun?: boolean; failOnWarning?: boolean }) {
-    return { dryRun: args.dryRun, failOnWarning: args.failOnWarning };
-  }
   async function respond(row: LessonRow | undefined, dryRun?: boolean) {
     if (!row) return;
     if (dryRun) return publish(row, { dryRun: true, blockIds: true });
@@ -59,14 +56,21 @@ export function registerLessonBlocks(
   register(
     "update_lesson_block",
     `Replace one Block in a Lesson identified by lessonId or id. Pass blockId from get_lesson and one block using the same schema as a Block in update_lesson. Block ids are immutable on update: the stored id stays blockId, so Quiz Attempts for that id still apply. Omit id on the block, or send the same blockId. A payload id that differs from blockId is rejected and the error names both ids. Other Blocks keep their order and content. Lesson Progress is unchanged. Pass language to store a Translation of the text only; code, structure and Quiz option order stay with the original. Keep identifiers and technical terms as in the original. Key the Block by its original Block id. The app never translates. A Block id that is not in the original, or a Quiz whose question or option count differs, is rejected and nothing is written. The original language, or no language, writes the original and increments its revision. Returns the full Lesson with its url and any Markdown or size warnings. ${preview} Prefer this for a small fix.`,
-    lessonLookup.safeExtend({ blockId, block: BlockInput, language, dryRun, failOnWarning }),
+    lessonLookup.safeExtend({
+      blockId,
+      block: BlockInput,
+      language,
+      expectedRevision,
+      dryRun,
+      failOnWarning,
+    }),
     async (args) => {
       const row = await data.updateLessonBlock(
         lessonIdOf(args),
         args.blockId,
         args.block,
         args.language,
-        writeOptions(args),
+        args,
       );
       return respond(row, args.dryRun);
     },
@@ -78,6 +82,7 @@ export function registerLessonBlocks(
       block: BlockInput,
       afterBlockId: blockId.optional(),
       language,
+      expectedRevision,
       dryRun,
       failOnWarning,
     }),
@@ -87,7 +92,7 @@ export function registerLessonBlocks(
         args.block,
         args.afterBlockId,
         args.language,
-        writeOptions(args),
+        args,
       );
       return respond(row, args.dryRun);
     },
@@ -95,14 +100,9 @@ export function registerLessonBlocks(
   register(
     "delete_lesson_block",
     `Delete one Block from a Lesson identified by lessonId or id and blockId. Other Blocks keep their order and content. Lesson Progress, the read time for the whole Lesson, is unchanged. Quiz Attempts for that blockId remain stored. A deleted Quiz no longer counts toward Mastery, and Mastery is not lowered. language, when set, must be the Lesson's original language. Change structure only on the original. Returns the full Lesson with its url and any Markdown or size warnings. ${preview}`,
-    lessonLookup.safeExtend({ blockId, language, dryRun, failOnWarning }),
+    lessonLookup.safeExtend({ blockId, language, expectedRevision, dryRun, failOnWarning }),
     async (args) => {
-      const row = await data.deleteLessonBlock(
-        lessonIdOf(args),
-        args.blockId,
-        args.language,
-        writeOptions(args),
-      );
+      const row = await data.deleteLessonBlock(lessonIdOf(args), args.blockId, args.language, args);
       return respond(row, args.dryRun);
     },
   );
@@ -125,16 +125,12 @@ export function registerLessonBlocks(
       ops: z.array(lessonBlockOp).min(1).max(MAX_LESSON_BLOCK_OPS),
       language,
       includeBlocks: z.boolean().optional(),
+      expectedRevision,
       dryRun,
       failOnWarning,
     }),
     async (args) => {
-      const row = await data.editLessonBlocks(
-        lessonIdOf(args),
-        args.ops,
-        args.language,
-        writeOptions(args),
-      );
+      const row = await data.editLessonBlocks(lessonIdOf(args), args.ops, args.language, args);
       if (!row) return;
       return publish(row, {
         includeBlocks: args.includeBlocks,
@@ -151,6 +147,7 @@ export function registerLessonBlocks(
       blockId,
       afterBlockId: blockId.optional(),
       language,
+      expectedRevision,
       dryRun,
       failOnWarning,
     }),
@@ -160,7 +157,7 @@ export function registerLessonBlocks(
         args.blockId,
         args.afterBlockId,
         args.language,
-        writeOptions(args),
+        args,
       );
       return respond(row, args.dryRun);
     },

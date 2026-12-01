@@ -7,6 +7,7 @@ export type UserData = ReturnType<typeof forUser>;
 export const id = z.guid();
 export const trackRef = z.union([id, TrackSlug]);
 export const topicRef = z.union([id, TopicSlug]).describe("Topic Slug or ID in your Topic Catalog");
+export const expectedRevision = z.int().positive().optional();
 export const lessonLookup = z
   .strictObject({ id: id.optional(), lessonId: id.optional() })
   .refine((ref) => !!ref.id !== !!ref.lessonId, "Supply exactly one id or lessonId");

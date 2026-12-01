@@ -25,6 +25,7 @@ import { privateTrackPath } from "../../shared/locale";
 import {
   catalogKey,
   entityUrl,
+  expectedRevision,
   id,
   lessonLookup,
   limit,
@@ -423,10 +424,19 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Pass language to write a Translation of every learner-facing text field. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Key each translated Block by its original Block id. Change structure only on the original. The app never translates. The original language, or no language, writes the original and increments its revision. A Translation keeps the original Block ids and structure. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
-    lessonLookup.safeExtend({ ...lesson.partial().shape, language: TrackLanguage.optional() }),
-    async ({ lessonId, id, language, ...patch }) => {
-      const row = await data.updateLesson(lessonId ?? id!, patch, language);
+    `Patch a Lesson by lessonId or id. Pass expectedRevision from get_track_content to reject a stale write. Pass dryRun true to preview the same checked edit. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Pass language to write a Translation of every learner-facing text field. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Key each translated Block by its original Block id. Change structure only on the original. The app never translates. The original language, or no language, writes the original and increments its revision. A Translation keeps the original Block ids and structure. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
+    lessonLookup.safeExtend({
+      ...lesson.partial().shape,
+      expectedRevision,
+      dryRun: z.boolean().optional(),
+      language: TrackLanguage.optional(),
+    }),
+    async ({ lessonId, id, language, expectedRevision, dryRun, ...patch }) => {
+      const row = await data.updateLesson(lessonId ?? id!, patch, language, {
+        expectedRevision,
+        dryRun,
+      });
+      if (row && dryRun) return publishLesson(row, { dryRun, blockIds: true });
       if (row) return writtenLesson(row);
     },
   );
@@ -476,7 +486,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ]);
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts cover all stored Blocks even when blockTypes filters the returned Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts cover all stored Blocks even when blockTypes filters the returned Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     z
       .strictObject({
         trackId: id.optional(),
@@ -543,6 +553,8 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
               id: row.id,
               title: row.title,
               position: row.position,
+              revision: row.revision,
+              updatedAt: row.updatedAt,
               ...(row.summary ? { summary: row.summary } : {}),
               textChars: metrics.textChars,
               codeChars: metrics.codeChars,

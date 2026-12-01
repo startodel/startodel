@@ -48,6 +48,39 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("two concurrent writers with the same expected revision cannot both commit", async () => {
+    const topic = await alice.upsertTopic({ slug: "race", title: "Race" });
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Original" }))!;
+    const guard = { expectedRevision: lesson.revision };
+    const block = { type: "theory", markdown: "Written once." };
+    const writes = await Promise.allSettled([
+      alice.updateLesson(lesson.id, { title: "Revised" }, undefined, guard),
+      alice.insertLessonBlock(lesson.id, block, undefined, undefined, guard),
+    ]);
+    const conflict = `Lesson ${lesson.id} is at revision 2, expected 1`;
+    expect(writes.filter((write) => write.status === "fulfilled")).toHaveLength(1);
+    expect(writes.find((write) => write.status === "rejected")?.reason).toEqual(
+      new RangeError(conflict),
+    );
+    const winner = await alice.getLesson(lesson.id);
+    expect(winner?.revision).toBe(2);
+    for (const dryRun of [false, true]) {
+      await expect(
+        alice.editLessonBlocks(lesson.id, [{ op: "insert", block }], undefined, {
+          ...guard,
+          dryRun,
+        }),
+      ).rejects.toThrow(conflict);
+      await expect(
+        alice.updateLessonBlock(lesson.id, "unknown", block, "ru", { ...guard, dryRun }),
+      ).rejects.toThrow(conflict);
+    }
+    await expect(alice.getLesson(lesson.id)).resolves.toEqual(winner);
+    await expect(
+      bob.updateLesson(lesson.id, { title: "Foreign" }, undefined, guard),
+    ).resolves.toBeUndefined();
+  });
+
   test("literal replacements count matches, preview deltas and roll back the entire batch", async () => {
     const topic = await alice.upsertTopic({ slug: "literal", title: "Literal" });
     const lesson = (await alice.createLesson({

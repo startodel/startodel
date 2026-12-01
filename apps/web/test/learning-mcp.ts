@@ -1575,6 +1575,52 @@ export function learningMcpTests(
       ).toMatchObject({ lessonId: first.id });
     });
 
+    test("Lesson edits enforce the revision from a content read for writes and previews", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Revisions" });
+      await call("upsert_topics", { topics: [{ slug: "writes", title: "Writes" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["writes"] });
+      const block = { type: "theory", id: "body", markdown: "Original text" };
+      const lesson = await call("create_lesson", {
+        topic: "writes",
+        title: "Original",
+        blocks: [block],
+      });
+      const read = async () =>
+        (await call("get_track_content", { trackId: track.id })).topics[0].lessons[0];
+      const first = await read();
+      const args = { lessonId: lesson.id, expectedRevision: first.revision, title: "Revised" };
+      expect(await call("update_lesson", { ...args, dryRun: true })).toMatchObject({
+        title: "Revised",
+        dryRun: true,
+        revision: first.revision,
+        updatedAt: first.updatedAt,
+      });
+      expect(await read()).toEqual(first);
+      await call("update_lesson", args);
+      const revised = await read();
+      const edits = [
+        ["update_lesson", { title: "Stale" }],
+        ["edit_lesson_blocks", { ops: [{ op: "delete", blockId: "body" }] }],
+        ["update_lesson_block", { blockId: "body", block, language: "en" }],
+        ["update_lesson_block", { blockId: "body", block, language: "ru" }],
+        ["insert_lesson_block", { block: { type: "theory", markdown: "Stale" } }],
+        ["move_lesson_block", { blockId: "body" }],
+        ["delete_lesson_block", { blockId: "body" }],
+      ] as const;
+      for (const [tool, edit] of edits) {
+        for (const dryRun of [false, true]) {
+          const stale = await call(
+            tool,
+            { ...edit, lessonId: lesson.id, expectedRevision: first.revision, dryRun },
+            true,
+          );
+          expect(stale).toEqual({ error: `Lesson ${lesson.id} is at revision 2, expected 1` });
+        }
+      }
+      expect(await read()).toEqual(revised);
+    });
+
     test("edit_lesson_blocks applies every op or leaves the Lesson unchanged", async () => {
       const { call, client } = await connect();
       const other = await connect();
@@ -2998,7 +3044,7 @@ export function learningMcpTests(
         title: "Follow-up",
         blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
       });
-      await call("create_lesson", {
+      const betaLesson = await call("create_lesson", {
         topic: "beta",
         title: "Notes",
         blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
@@ -3026,6 +3072,8 @@ export function learningMcpTests(
             lessons: [
               {
                 id: gammaLesson.id,
+                revision: gammaLesson.revision,
+                updatedAt: gammaLesson.updatedAt,
                 title: "Prediction",
                 position: 0,
                 textChars: 26,
@@ -3044,6 +3092,8 @@ export function learningMcpTests(
             lessons: [
               {
                 id: first.id,
+                revision: first.revision,
+                updatedAt: first.updatedAt,
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
@@ -3052,6 +3102,8 @@ export function learningMcpTests(
               },
               {
                 id: second.id,
+                revision: second.revision,
+                updatedAt: second.updatedAt,
                 title: "Follow-up",
                 position: 1,
                 textChars: 29,
@@ -3069,7 +3121,9 @@ export function learningMcpTests(
             position: 2,
             lessons: [
               {
-                id: expect.any(String),
+                id: betaLesson.id,
+                revision: betaLesson.revision,
+                updatedAt: betaLesson.updatedAt,
                 title: "Notes",
                 position: 0,
                 textChars: 17,
@@ -3096,6 +3150,8 @@ export function learningMcpTests(
       expect(quizzes.topics[1].lessons).toEqual([
         {
           id: first.id,
+          revision: first.revision,
+          updatedAt: first.updatedAt,
           title: "Order",
           position: 0,
           summary: "Timer versus the current task.",

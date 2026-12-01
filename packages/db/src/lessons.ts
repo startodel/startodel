@@ -289,7 +289,7 @@ function patchBlock(block: unknown, edit: Extract<LessonBlockEdit, { op: "patch"
     : applyBlockReplacement(block, edit.replace);
 }
 
-type LessonWriteOptions = { dryRun?: boolean; failOnWarning?: boolean };
+type LessonWriteOptions = { expectedRevision?: number; dryRun?: boolean; failOnWarning?: boolean };
 
 type LessonEditResult = {
   index: number;
@@ -439,6 +439,18 @@ export function lessonsForUser(db: Connection, userId: string) {
       throw error;
     });
   }
+  async function lockLesson(tx: Transaction, id: string, expectedRevision?: number) {
+    const [row] = await tx
+      .select()
+      .from(lessons)
+      .where(ownedId(lessons, userId, id))
+      .for("update");
+    if (row && expectedRevision !== undefined && expectedRevision !== row.revision)
+      throw new RangeError(
+        `Lesson ${id} is at revision ${row.revision}, expected ${expectedRevision}`,
+      );
+    return row;
+  }
   // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
   async function rewriteLesson(
     id: string,
@@ -447,11 +459,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     options?: LessonWriteOptions,
   ) {
     return inTransaction(async (tx) => {
-      const [row] = await tx
-        .select()
-        .from(lessons)
-        .where(ownedId(lessons, userId, id))
-        .for("update");
+      const row = await lockLesson(tx, id, options?.expectedRevision);
       if (!row) return undefined;
       assertOriginalLanguage(row.language, language);
       const blocks = change(row.blocks);
@@ -553,13 +561,14 @@ export function lessonsForUser(db: Connection, userId: string) {
         )[0];
       });
     },
-    async updateLesson(id: string, patch: Partial<LessonInput>, language?: string) {
-      return db.transaction(async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(lessons)
-          .where(ownedId(lessons, userId, id))
-          .for("update");
+    async updateLesson(
+      id: string,
+      patch: Partial<LessonInput>,
+      language?: string,
+      options?: LessonWriteOptions,
+    ) {
+      return inTransaction(async (tx) => {
+        const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language && language !== current.language) {
           assertTranslationLanguage(current.language, language);
@@ -572,19 +581,19 @@ export function lessonsForUser(db: Connection, userId: string) {
             summary: patch.summary,
             blocks,
           });
-          return (await presentLessons(tx, userId, [current], language))[0];
+          const row = (await presentLessons(tx, userId, [current], language))[0];
+          return row && settleLesson(row, options, current);
         }
-        return (
-          await tx
-            .update(lessons)
-            .set({
-              ...lessonFields(patch),
-              revision: sql`${lessons.revision} + 1`,
-              updatedAt: new Date(),
-            })
-            .where(ownedId(lessons, userId, id))
-            .returning()
-        )[0];
+        const [stored] = await tx
+          .update(lessons)
+          .set({
+            ...lessonFields(patch),
+            revision: sql`${lessons.revision} + 1`,
+            updatedAt: new Date(),
+          })
+          .where(ownedId(lessons, userId, id))
+          .returning();
+        return stored && settleLesson(stored, options, current);
       });
     },
     updateLessonBlock(
@@ -603,11 +612,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         );
       }
       return inTransaction(async (tx) => {
-        const [current] = await tx
-          .select()
-          .from(lessons)
-          .where(ownedId(lessons, userId, id))
-          .for("update");
+        const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language === current.language) {
           const next = applyLessonBlockEdit(current.blocks, { op: "update", blockId, block });
@@ -687,11 +692,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
       return inTransaction(async (tx) => {
-        const [row] = await tx
-          .select()
-          .from(lessons)
-          .where(ownedId(lessons, userId, id))
-          .for("update");
+        const row = await lockLesson(tx, id, options?.expectedRevision);
         if (!row) return undefined;
         if (language && language !== row.language) {
           const tag = assertTranslationLanguage(row.language, language);
@@ -957,6 +958,8 @@ export function lessonsForUser(db: Connection, userId: string) {
           title: lessons.title,
           summary: lessons.summary,
           position: lessons.position,
+          revision: lessons.revision,
+          updatedAt: lessons.updatedAt,
           blocks: lessons.blocks,
         })
         .from(lessons)
