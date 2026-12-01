@@ -12,8 +12,8 @@ export function mailTransportMode() {
 }
 
 export function smtpHeloName(heloName: string | undefined, from: string | undefined) {
-  const explicit = heloName?.trim();
-  if (explicit) return explicit;
+  const explicit = heloName?.trim().replace(/\.$/, "").toLowerCase();
+  if (explicit && isHostname(explicit)) return explicit;
   return hostnameFromMailbox(from);
 }
 
