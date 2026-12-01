@@ -100,6 +100,8 @@ export function emailHttpTests(
       expect(
         (
           await request("/api/profile/questionnaire", cookie, "PUT", {
+            acceptTerms: true,
+            acceptPrivacy: true,
             experience: "middle",
             stack: ["SQL"],
             goals: ["Learn"],

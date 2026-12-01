@@ -525,7 +525,8 @@
     "needGoal": "Выберите или впишите цель",
     "needStack": "Выберите или впишите, что вы уже знаете",
     "needGrade": "Выберите свой опыт",
-    "save": "Сохранить"
+    "save": "Сохранить",
+    "privacyConsent": "Я даю согласие на обработку моих персональных данных согласно документу «{privacy}»."
   },
   "grill": {
     "finished": "Завершён",
@@ -1241,7 +1242,8 @@
     "google": "Google",
     "continueGoogle": "Продолжить с Google",
     "linkGoogle": "Подключить Google",
-    "unlinkGoogle": "Отключить Google"
+    "unlinkGoogle": "Отключить Google",
+    "legalNotice": "Вход означает ваше согласие с документами «{terms}» и «{privacy}»."
   },
   "mail": {
     "subject": "Код входа в Startodel: {code}",

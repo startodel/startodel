@@ -21,8 +21,20 @@ export async function checkOnboarding({
   await page.getByRole("button", { name: messages.onboarding.more }).click();
   await page.getByLabel(messages.onboarding.notes).fill("Browser internals");
   await page.getByLabel(messages.onboarding.years).fill("8");
-  await shot("onboarding");
-  await page.getByRole("button", { name: messages.onboarding.forward, exact: true }).click();
+  const forward = page.getByRole("button", { name: messages.onboarding.forward, exact: true });
+  assert.equal(await forward.isDisabled(), true);
+  const terms = page.getByRole("checkbox", { name: /Publishing rules/ });
+  const privacy = page.getByRole("checkbox", { name: /personal data/ });
+  await terms.check();
+  assert.equal(await forward.isDisabled(), true);
+  await privacy.check();
+  assert.equal(await forward.isEnabled(), true);
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    await shot("onboarding-" + width);
+  }
+  await forward.click();
   await page.waitForURL(origin + "/onboarding/connect");
   const profile = await owner.getProfile();
   assert.deepEqual(profile.stack, ["TypeScript", "SQL"]);

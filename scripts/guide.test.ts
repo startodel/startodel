@@ -86,6 +86,12 @@ function workflow(id: string) {
   return section.body;
 }
 
+test("first steps direct the learner to finish legal consent in the app", () => {
+  const onboarding = workflow("first-steps");
+  expect(onboarding).toContain("finish the questionnaire in the app");
+  expect(onboarding).toContain("separately consent to personal data processing");
+});
+
 test("personalization sets depth and pace while preserving the requested technology and foundations", () => {
   const rules = workflow("rules");
   expect(rules).toMatch(/`get_profile`.*Onboarding Questionnaire.*already know/i);

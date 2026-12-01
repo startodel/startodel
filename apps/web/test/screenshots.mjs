@@ -1307,10 +1307,8 @@ async function exercise() {
     await page.getByRole("menuitem", { name: "Make public" }).click();
     await page.getByRole("dialog").waitFor();
     await shot("pr11-publish-dialog");
-    assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isDisabled());
-    await page
-      .getByRole("checkbox", { name: "I agree to the Publishing rules and Terms of Use" })
-      .check();
+    assert.equal(await page.getByRole("dialog").getByRole("checkbox").count(), 0);
+    assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isEnabled());
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     const permalink = publicOrigin + "/t/" + track.slug;
     await page.getByRole("link", { name: permalink, exact: true }).waitFor();

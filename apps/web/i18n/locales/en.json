@@ -44,7 +44,7 @@
     "current": "current"
   },
   "legal": {
-    "terms": "Terms",
+    "terms": "Terms of Use",
     "rules": "Publishing rules",
     "version": "Version {version}",
     "privacy": "Privacy Policy"
@@ -525,7 +525,8 @@
     "needGoal": "Choose or add a goal",
     "needStack": "Choose or add what you already know",
     "needGrade": "Choose your experience",
-    "save": "Save"
+    "save": "Save",
+    "privacyConsent": "I consent to the processing of my personal data under the {privacy}."
   },
   "grill": {
     "finished": "Finished",
@@ -642,7 +643,7 @@
     "closeInfo": "The public page will close immediately. Existing forks and copies remain available to their owners.",
     "publishInfo": "Anyone can read your Track, sources, Topic graph and Lessons under your login. A signed-in learner can fork the content, including Quiz answers and Exercise solutions. Your learning activity stays private.",
     "accepted": "You accepted the terms on {date}.",
-    "agree": "I agree to the {rules} and {terms}",
+    "agree": "I accept the {rules} and {terms}",
     "rules": "Publishing rules",
     "terms": "Terms of Use",
     "publish": "Publish",
@@ -1241,7 +1242,8 @@
     "google": "Google",
     "continueGoogle": "Continue with Google",
     "linkGoogle": "Link Google",
-    "unlinkGoogle": "Unlink Google"
+    "unlinkGoogle": "Unlink Google",
+    "legalNotice": "By signing in, you agree to the {terms} and the {privacy}."
   },
   "mail": {
     "subject": "Your Startodel sign-in code: {code}",

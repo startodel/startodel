@@ -31,6 +31,7 @@ export async function localGitHub(stableIds = false) {
       "topic-query",
       "reading-lang",
       "reading-lang-other",
+      "sdk-owner",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,
