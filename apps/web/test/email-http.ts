@@ -173,6 +173,7 @@ export function emailHttpTests(
         const html = await (await fetch(origin + "/ru/signin")).text();
         expect(html).toContain(ru.signin.continueGoogle);
         expect(html).toContain('href="/ru/privacy"');
+        expect(html).toContain('href="/ru/terms"');
         expect(html).not.toContain('href="/auth/github"');
         expect(
           (await (await fetch(origin + "/.well-known/oauth-authorization-server")).json()).issuer,

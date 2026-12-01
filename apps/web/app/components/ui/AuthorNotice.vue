@@ -4,7 +4,7 @@ const { t } = useI18n();
 const reportHref = computed(() => {
   const page = { url: props.publicUrl };
   const subject = encodeURIComponent(t("public.reportSubject", page));
-  const body = encodeURIComponent(t("public.reportBody", page));
+  const body = encodeURIComponent(t("public.reportBody", page).replace(/\r?\n/g, "\r\n"));
   return `${legalContactHref}?subject=${subject}&body=${body}`;
 });
 </script>
