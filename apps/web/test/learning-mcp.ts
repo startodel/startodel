@@ -2949,6 +2949,8 @@ export function learningMcpTests(
         slugs: ["gamma", "alpha", "beta"],
       });
       const theory = { type: "theory", id: "idea", markdown: "A timer waits for the next turn." };
+      const code = { type: "code", id: "sample", language: "js", code: "setTimeout(fn)" };
+      const exercise = { type: "exercise", id: "try", prompt: "Run it.", solution: "fn()" };
       const quiz = {
         type: "quiz",
         id: "check",
@@ -2958,7 +2960,7 @@ export function learningMcpTests(
         topic: "alpha",
         title: "Order",
         summary: "Timer versus the current task.",
-        blocks: [theory, quiz],
+        blocks: [theory, quiz, code, exercise],
       });
       const second = await call("create_lesson", {
         topic: "alpha",
@@ -2976,11 +2978,14 @@ export function learningMcpTests(
         title: "Prediction",
         blocks: [gammaQuiz],
       });
+      const limits = { textChars: 6000, codeChars: 6000, blockCount: 12, codeBlockCount: 3 };
+      const orderCounts = { textChars: 65, codeChars: 18, blockCount: 4, codeBlockCount: 1 };
       const full = await call("get_track_content", { track: "timer-track" });
       expect(full).toEqual({
         id: track.id,
         slug: "timer-track",
         title: "Timers",
+        limits,
         topics: [
           {
             id: ids.gamma,
@@ -2992,6 +2997,10 @@ export function learningMcpTests(
                 id: gammaLesson.id,
                 title: "Prediction",
                 position: 0,
+                textChars: 26,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [gammaQuiz],
               },
             ],
@@ -3007,12 +3016,17 @@ export function learningMcpTests(
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
-                blocks: [theory, quiz],
+                ...orderCounts,
+                blocks: [theory, quiz, code, exercise],
               },
               {
                 id: second.id,
                 title: "Follow-up",
                 position: 1,
+                textChars: 29,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
               },
             ],
@@ -3027,6 +3041,10 @@ export function learningMcpTests(
                 id: expect.any(String),
                 title: "Notes",
                 position: 0,
+                textChars: 17,
+                codeChars: 0,
+                blockCount: 1,
+                codeBlockCount: 0,
                 blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
               },
             ],
@@ -3050,6 +3068,7 @@ export function learningMcpTests(
           title: "Order",
           position: 0,
           summary: "Timer versus the current task.",
+          ...orderCounts,
           blocks: [quiz],
         },
       ]);
@@ -3086,6 +3105,7 @@ export function learningMcpTests(
         limit: 1,
       });
       expect(quizPage.topics).toEqual([]);
+      expect(quizPage.limits).toEqual(limits);
       expect(quizPage).not.toHaveProperty("nextCursor");
       expect(
         await call("get_track_content", { trackId: track.id, topicSlugs: ["missing"] }, true),

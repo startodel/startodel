@@ -122,6 +122,8 @@ After you edit an original, call `get_translation_status`, refresh the Translati
 
 `get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, title, position, summary when one is set, and Blocks. It is the same private read as `list_lessons`: Quiz answers and Exercise solutions are included, and another Owner's Track is not found.
 
+Each Lesson includes `textChars`, `codeChars`, `blockCount` and `codeBlockCount` for all its stored Blocks, even when `blockTypes` filters the returned Blocks. Compare these counts with the same keys in the top-level `limits` object on each page. The recommended maxima are 6000 text characters, 6000 code characters, 12 Blocks and 3 Code Blocks per Lesson.
+
 Pass `topicSlugs` to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass `blockTypes`, for example `quiz`, to keep only those Blocks. A Lesson or Topic with nothing left is omitted. Pass `limit` (1–100) to page by Topic. When more Topics remain, the response includes `nextCursor`. Pass that Topic id as `cursor` to continue. Omit `limit` to return every selected Topic. `limit` counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block, and `nextCursor` still moves forward.
 
 # Rules for external agents
