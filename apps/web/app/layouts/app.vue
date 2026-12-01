@@ -29,6 +29,13 @@ const items = computed<NavItem[]>(() => [
   },
   { id: "grills", label: t("nav.grills"), icon: "grill", to: "/grills" },
   { id: "progress", label: t("nav.progress"), icon: "progress", to: "/progress" },
+  {
+    id: "flags",
+    label: t("comments.nav"),
+    icon: "comment",
+    to: "/flags",
+    count: dashboard.value?.openFlagCount,
+  },
   { id: "settings", label: t("nav.settings"), icon: "settings", to: "/settings" },
 ]);
 const tracks = computed(() =>

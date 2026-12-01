@@ -75,11 +75,13 @@ const trail = lessonTrail(
   { title: lesson.topicTitle, to: { path: trackPath, hash: "#topic-" + lesson.topic } },
   { title: lesson.trackTitle, to: trackPath, topicOrdinal: lesson.topicOrdinal },
 );
+const feedback = useLessonFeedback("public", () => String(route.params.slug), lesson.id);
 </script>
 <template>
   <UiLessonReader
     v-if="data"
     page
+    :feedback="feedback"
     :lesson-id="data.id"
     :title="data.title"
     :crumbs="trail.crumbs"

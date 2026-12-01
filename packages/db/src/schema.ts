@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  FlagKind,
   ExerciseAssessment,
   ProfileLink,
   LessonBlocks,
@@ -291,6 +292,54 @@ export const lessons = pgTable(
     unique().on(t.userId, t.id),
     parentKey(t.userId, t.topicId, topics),
     check("lessons_revision_check", sql`${t.revision} >= 1`),
+  ],
+);
+
+// A Fork can reuse an existing Topic. Only Lessons actually copied have provenance.
+export const forkLessonSources = pgTable(
+  "fork_lesson_sources",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    sourceLessonId: uuid("source_lesson_id")
+      .notNull()
+      .references(() => lessons.id, { onDelete: "cascade" }),
+    blockIds: text("block_ids").array().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.trackId, t.lessonId] }),
+    parentKey(t.userId, t.trackId, tracks),
+    parentKey(t.userId, t.lessonId, lessons),
+  ],
+);
+
+export const lessonFlags = pgTable(
+  "lesson_flags",
+  {
+    ...rowColumns(),
+    userId: owner(),
+    trackOwnerId: uuid("track_owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id"),
+    kind: text("kind").$type<FlagKind>().notNull(),
+    comment: varchar("comment", { length: 500 }).notNull().default(""),
+    fromFork: boolean("from_fork").notNull(),
+    sourceTrackId: uuid("source_track_id").references(() => tracks.id, { onDelete: "set null" }),
+    sourceLessonId: uuid("source_lesson_id").references(() => lessons.id, { onDelete: "set null" }),
+    resolvedAt: time("resolved_at"),
+    resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [
+    parentKey(t.trackOwnerId, t.trackId, tracks),
+    parentKey(t.trackOwnerId, t.lessonId, lessons),
+    uniqueIndex("lesson_flags_open_target")
+      .on(t.userId, t.lessonId, sql`coalesce(${t.blockId}, '')`, t.kind)
+      .where(sql`${t.resolvedAt} is null`),
+    index("lesson_flags_track_status").on(t.trackId, t.resolvedAt),
+    index("lesson_flags_source_status").on(t.sourceTrackId, t.resolvedAt),
+    check("lesson_flags_kind_check", sql`${t.kind} in ('unclear','error','too-hard','outdated')`),
   ],
 );
 

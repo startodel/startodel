@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { screens } from "../../../components/showcase/screens";
+import { useShowcaseScreens } from "../../../components/showcase/screens";
+const screens = useShowcaseScreens();
 definePageMeta({ middleware: "design" });
 useHead({ title: "Design screens" });
 const groups = ["Public", "Getting started", "Learning", "Account"] as const;

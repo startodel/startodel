@@ -1,5 +1,15 @@
 <script setup lang="ts">
 import { sampleTopicLessons, screenPath } from "../sample";
+import { useSampleFlags } from "../sample-flags";
+const { t } = useI18n();
+const screens = computed(() => [
+  {
+    screen: "flags",
+    component: "UiFeedbackInbox",
+    note: t("showcase.flags.screen"),
+  },
+]);
+const { feedback } = useSampleFlags();
 const indexTag = useIndexTag();
 const { push: notify } = useToast();
 const modal = ref(false);
@@ -14,7 +24,7 @@ const lessons = sampleTopicLessons.map((l, i) => ({
 }));
 </script>
 <template>
-  <ShowcaseSection id="feedback" title="Feedback" :index="5">
+  <ShowcaseSection id="feedback" title="Feedback" :index="5" :screens="screens">
     <template #lead
       >Notices stay in the page. Toasts confirm an action and leave. A dialog interrupts only for a
       decision that cannot be undone.</template
@@ -141,6 +151,10 @@ const lessons = sampleTopicLessons.map((l, i) => ({
       <UiSkeletonList :rows="3" label="Loading Tracks" />
       <UiSkeletonList variant="cards" :rows="2" label="Loading Public Tracks" />
       <UiSkeletonList variant="table" :rows="4" label="Loading reviews" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-block-flags" label="UiBlockComments">
+      <UiBlockComments :feedback="feedback" />
+      <UiBlockComments :feedback="feedback" block-id="cost" :block-label="indexTag('block', 1)" />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

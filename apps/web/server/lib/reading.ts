@@ -211,6 +211,7 @@ export async function presentLessonPage(
         ...item,
         title: full?.title ?? item.title,
         language: full?.language,
+        isFork: Boolean(full?.forkedFromLogin),
         availableLanguages: full?.availableLanguages ?? [],
         translation: full?.translation,
         lang: full?.lang,

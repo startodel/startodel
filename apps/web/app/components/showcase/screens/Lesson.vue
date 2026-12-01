@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock } from "@startodel/core";
 import type { QuizResult } from "../../ui/Quiz.vue";
 import {
@@ -9,6 +10,7 @@ import {
   screenPath,
   type SampleBlock,
 } from "../sample";
+const { feedback } = useSampleFlags();
 const indexTag = useIndexTag();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
@@ -92,6 +94,7 @@ const lock = computed(() =>
 <template>
   <ShowcaseSite v-if="state === 'public'">
     <UiLessonReader
+      :feedback="feedback"
       page
       :lesson-id="lesson.id"
       :title="lesson.title"

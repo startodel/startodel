@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LessonFeedback } from "../../ui-types/comments";
 import type { PublicBlock } from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
@@ -9,6 +10,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
  */
 const props = defineProps<{
   lessonId: string;
+  feedback?: LessonFeedback;
   title: string;
   /** The Track, the Topic and the Lesson, as the trail above the heading. */
   crumbs?: { label: string; to?: LinkTarget }[];
@@ -40,6 +42,7 @@ const props = defineProps<{
   translation?: TranslationNotice;
 }>();
 defineEmits<{ open: [] }>();
+const indexTag = useIndexTag();
 const { t } = useI18n();
 const anchor = (blockId: string) => "lesson-block-" + blockId;
 const outline = computed(() =>
@@ -63,6 +66,7 @@ const outline = computed(() =>
       :lang="lang"
     >
       <slot name="meta" />
+      <UiBlockComments v-if="feedback && !lock" :feedback="feedback" />
     </UiLessonHeader>
     <UiLanguageSwitcher
       v-if="languages && languages.length > 1"
@@ -102,6 +106,13 @@ const outline = computed(() =>
         :anchor="anchor(b.id)"
         :lang="blockLang?.[b.id]"
       >
+        <template v-if="feedback" #feedback>
+          <UiBlockComments
+            :feedback="feedback"
+            :block-id="b.id"
+            :block-label="indexTag('block', i + 1)"
+          />
+        </template>
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" />
         <template v-else-if="b.type === 'code'">
           <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />

@@ -54,6 +54,10 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 
 ## Migrated routes
 
+### `/flags`
+
+The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Lesson reader uses `UiBlockComments` for the reader’s own flags at Lesson and Block level.
+
 ### `/terms`
 
 - Step 1 · `site` layout · `legal` screen

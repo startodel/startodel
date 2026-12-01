@@ -9,7 +9,7 @@ export interface ScreenInfo {
   route: string;
   states?: { id: string; label: string }[];
 }
-export const screens: ScreenInfo[] = [
+const screens: ScreenInfo[] = [
   {
     id: "consent",
     title: "Connect an app",
@@ -198,3 +198,22 @@ export const screens: ScreenInfo[] = [
     ],
   },
 ];
+
+export function useShowcaseScreens() {
+  const { t } = useI18n();
+  return computed<ScreenInfo[]>(() => [
+    ...screens,
+    {
+      id: "flags",
+      title: t("comments.inbox"),
+      group: "Learning",
+      route: "/flags",
+      note: t("showcase.flags.screen"),
+      states: [
+        { id: "open", label: t("comments.filterOpen") },
+        { id: "all", label: t("comments.filterAll") },
+        { id: "empty", label: t("comments.none") },
+      ],
+    },
+  ]);
+}

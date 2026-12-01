@@ -4,7 +4,6 @@ import {
   ShowcasePlannedAgent,
   ShowcasePlannedAnalytics,
   ShowcasePlannedCodePractice,
-  ShowcasePlannedFeedback,
   ShowcasePlannedLeaderboard,
   ShowcasePlannedMedia,
   ShowcasePlannedProposals,
@@ -34,13 +33,6 @@ const sections = [
     issue: 48,
     lead: "How well the connected agent follows the way Startodel teaches.",
     view: ShowcasePlannedAgent,
-  },
-  {
-    id: "feedback",
-    title: "Block comments",
-    issue: 58,
-    lead: "A learner comments on a Block. The author reads the open comments in one inbox.",
-    view: ShowcasePlannedFeedback,
   },
   {
     id: "proposals",

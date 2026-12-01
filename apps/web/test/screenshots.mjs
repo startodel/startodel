@@ -1,4 +1,5 @@
 import { checkHomepage } from "./homepage-screenshots.mjs";
+import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
 import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
 import { checkConnectAnother } from "./connect-screenshots.mjs";
@@ -29,6 +30,7 @@ const flows = [
   "--oauth",
   "--progress",
   "--lesson-blocks",
+  "--lesson-flags",
   "--overlay",
 ];
 const selected = flows.filter((flow) => flags.has(flow));
@@ -41,12 +43,14 @@ for (const flag of flags)
 const [flow] = selected;
 const directory = resolve(
   repo,
-  process.env.SCREENSHOT_DIR ||
-    (flow === "--home-refresh"
-      ? ".screenshots/home-refresh"
-      : flow === "--google-signin"
-        ? ".screenshots/google-signin"
-        : ".screenshots"),
+  flow === "--lesson-flags"
+    ? ".screenshots/lesson-flags"
+    : process.env.SCREENSHOT_DIR ||
+        (flow === "--home-refresh"
+          ? ".screenshots/home-refresh"
+          : flow === "--google-signin"
+            ? ".screenshots/google-signin"
+            : ".screenshots"),
 );
 const cascade = flags.has("--cascade");
 const deterministic = flags.has("--deterministic") || process.env.SCREENSHOT_SEED !== undefined;
@@ -138,6 +142,22 @@ async function exercise() {
   const me = await (await request.get(origin + "/api/me")).json();
   const profilePath = "/u/" + me.handle;
   const owner = forUser(db, me.user.id);
+  if (flow === "--lesson-flags") {
+    await checkLessonFlags({
+      page,
+      context,
+      visit,
+      request,
+      origin,
+      directory,
+      db,
+      me,
+      owner,
+      signIn,
+    });
+    assert.deepEqual(errors, []);
+    return;
+  }
   const pr12 = process.argv.includes("--pr12");
   const shot = async (name, { fullPage = true, locator } = {}) => {
     if (cascade && !onboardingOnly) return;
