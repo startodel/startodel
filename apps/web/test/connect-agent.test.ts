@@ -11,6 +11,13 @@ const component = readFileSync(
 const clients = ["chatgpt", "claude", "grok", "other"] as const;
 const catalogs = { en, ru } as const;
 
+test("both starter prompts ask for Lessons, Quizzes and a way to resume", () => {
+  expect(en.next.buildPrompt).toMatch(
+    /get_guide.*\{goals\}.*2-4 Lessons.*every Topic.*Quiz.*prompt/i,
+  );
+  expect(ru.next.buildPrompt).toMatch(/get_guide.*\{goals\}.*2-4 урока.*тест.*запрос/);
+});
+
 test("each client has its own instructions and the picker reads them from the catalogs", () => {
   for (const client of clients) {
     const add = (client + "Add") as keyof typeof en.agent;

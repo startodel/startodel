@@ -30,6 +30,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
     "Plan study using Mastery counts by level, completed (level 2+ with every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts and open GrillSessions.",
     empty,
     () => data.getProgress(),
+    { readOnlyHint: true },
   );
   register(
     "set_mastery",
@@ -61,6 +62,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
     "List ReviewItems due now, oldest first. Defaults to 15 and accepts up to 100.",
     z.strictObject({ limit: limit.default(15) }),
     ({ limit }) => data.listDueReviews(new Date(), limit),
+    { readOnlyHint: true },
   );
   register(
     "record_review_result",
@@ -105,6 +107,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
     "Choose prompts from due ReviewItems first and then the weakest Topics. Optionally restrict to one Track. Returns up to 100 candidates, default 15.",
     z.strictObject({ trackId, limit: limit.default(DEFAULT_GRILL_SIZE) }),
     (input) => data.grillCandidates(input),
+    { readOnlyHint: true },
   );
   register(
     "add_grill_questions",
@@ -134,12 +137,14 @@ export function registerPractice(register: Register, data: UserData, origin: str
       const session = await data.getGrill(sessionId);
       if (session) return grillLink(session);
     },
+    { readOnlyHint: true },
   );
   register(
     "list_grills",
     "List your GrillSessions newest first, optionally filtered by open or finished status.",
     z.strictObject({ status: z.enum(["open", "finished"]).optional() }),
     async ({ status }) => (await data.listGrills(status)).map(grillLink),
+    { readOnlyHint: true },
   );
   register(
     "submit_grill_answer",

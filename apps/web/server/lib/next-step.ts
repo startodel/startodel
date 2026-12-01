@@ -1,3 +1,4 @@
+import en from "../../i18n/locales/en.json";
 import type { forUser } from "@startodel/db";
 
 export async function nextStep(
@@ -27,10 +28,10 @@ export async function nextStep(
       state,
       id: "build-track-technology",
       why: "You have no Tracks yet.",
-      prompt:
-        "Call get_guide, then build me a Track for " +
-        (profile?.goals.join(", ") || profile?.stack.join(", ") || "my learning goals") +
-        ".",
+      prompt: en.next.buildPrompt.replace(
+        "{goals}",
+        () => profile?.goals.join(", ") || profile?.stack.join(", ") || en.next.goals,
+      ),
     };
   const active = openGrills.find((g) => !g.questionCount || g.judged < g.questionCount);
   if (active)

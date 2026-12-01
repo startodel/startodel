@@ -1,3 +1,4 @@
+import type { ProfileQuestionnaire } from "@startodel/core";
 import { nextStep } from "../lib/next-step";
 import sections from "./guide.generated.json";
 import { resolveTrack, type UserData } from "./register";
@@ -10,6 +11,21 @@ function section(id: string) {
 }
 const introduction = (body: string) => body.split("\n\n")[1]!;
 export const instructions = introduction(section("platform").body);
+
+const gradeLevels = {
+  junior: "beginner",
+  middle: "intermediate",
+  senior: "senior",
+  lead: "senior",
+} as const;
+
+// Prefer the learner's grade. With years alone use under 2, 2 through 4, and 5 or more.
+export function levelHint(experience: ProfileQuestionnaire["experience"], years: number | null) {
+  if (experience) return gradeLevels[experience];
+  if (years === null) return null;
+  if (years < 2) return "beginner";
+  return years < 5 ? "intermediate" : "senior";
+}
 
 function russianReason(step: Awaited<ReturnType<typeof nextStep>>, scoped: boolean) {
   if (step.suggestions)
@@ -33,13 +49,29 @@ export async function guide(data: UserData, track?: string) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
   const profileRead = data.getProfile();
-  const [step, profile, nextTopics] = await Promise.all([
+  const [step, profile, authoring] = await Promise.all([
     nextStep(data, profileRead, selected?.id),
     profileRead,
-    selected && data.nextTopicsToAuthor(selected.id),
+    selected && data.getTrackAuthoring(selected.id),
   ]);
   const { state, id } = step;
-  const why = profile?.preferredLanguage === "ru" ? russianReason(step, !!selected) : step.why;
+  const russian = profile?.preferredLanguage === "ru";
+  let why = russian ? russianReason(step, !!selected) : step.why;
+  const first = authoring?.next[0];
+  if (first) {
+    const action = russian
+      ? `Напишите уроки для оставшихся тем. Начните с ${first.slug}.`
+      : `Write Lessons for the remaining Topics now. Start with ${first.slug}.`;
+    why = step.id === "agent-workflow" && !step.suggestions ? action : `${action} ${why}`;
+  }
+  const {
+    experience = null,
+    yearsOfExperience = null,
+    stack = [],
+    goals = [],
+    notes = null,
+    preferredLanguage = null,
+  } = profile ?? {};
   const current = section(id);
   const related: Record<string, string[]> = {
     "first-steps": ["platform"],
@@ -47,12 +79,21 @@ export async function guide(data: UserData, track?: string) {
     "agent-workflow": ["lessons-and-blocks"],
   };
   const relatedSections = new Set(related[id]);
-  if (selected && (!state.topics || nextTopics?.length))
-    relatedSections.add("build-track-technology");
+  if (selected && (!state.topics || first)) relatedSections.add("build-track-technology");
   relatedSections.delete(id);
   const tools = [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
+  if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
   return {
     state,
+    learnerContext: {
+      experience,
+      yearsOfExperience,
+      stack,
+      goals,
+      notes,
+      preferredLanguage,
+      levelHint: levelHint(experience, yearsOfExperience),
+    },
     nextSteps: [
       {
         id,
@@ -64,7 +105,14 @@ export async function guide(data: UserData, track?: string) {
         ...(selected && step.sessionId && { sessionId: step.sessionId }),
       },
     ],
-    ...(selected && { authoring: { track: { id: selected.id, slug: selected.slug }, nextTopics } }),
+    ...(authoring && {
+      authoring: {
+        track: authoring.track,
+        totalTopics: authoring.totalTopics,
+        emptyTopics: authoring.emptyTopics,
+        nextTopics: authoring.next,
+      },
+    }),
     guideSections: [current, ...Array.from(relatedSections, section), section("rules")],
   };
 }

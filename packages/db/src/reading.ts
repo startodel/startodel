@@ -1,19 +1,22 @@
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq, getTableColumns, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { topics, trackTopics, tracks } from "./schema.ts";
 
 /** Tracks and Topics a reader needs when choosing the Reading Language of a page. */
 export function readingForUser(db: Connection, userId: string) {
+  function tracksForTopic(topicId: string) {
+    return db
+      .select(getTableColumns(tracks))
+      .from(trackTopics)
+      .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
+      .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)))
+      .orderBy(tracks.createdAt, tracks.id);
+  }
   return {
+    tracksForTopic,
     /** The Track this Topic was opened from, otherwise the earliest Track that contains it. */
     async trackForTopic(topicId: string, ref?: string) {
-      const rows = await db
-        .select({ track: tracks })
-        .from(trackTopics)
-        .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
-        .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)))
-        .orderBy(tracks.createdAt, tracks.id);
-      const list = rows.map((row) => row.track);
+      const list = await tracksForTopic(topicId);
       if (!list.length) return;
       if (!ref) return list[0];
       const lowered = ref.toLowerCase();

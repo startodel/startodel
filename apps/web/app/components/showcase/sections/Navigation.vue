@@ -121,13 +121,13 @@ const steps = [
     >
       <UiConnectAgent
         endpoint="https://startodel.com/mcp"
-        prompt="Call get_guide, then build me a Track for understanding internals."
+        :prompt="$t('next.buildPrompt', { goals: $t('onboarding.internals') })"
         :next="{ hash: '#navigation' }"
       />
       <UiConnectAgent
         endpoint="https://startodel.com/mcp"
         :agents="sampleConnectAgents"
-        prompt="Call get_guide, then build me a Track for understanding internals."
+        :prompt="$t('next.buildPrompt', { goals: $t('onboarding.internals') })"
         :next="{ hash: '#navigation' }"
       />
     </ShowcaseSpecimen>

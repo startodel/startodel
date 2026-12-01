@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This worked Lesson uses seven Block types. The snippet runs in a browser console.
+This worked Lesson uses seven Block types for a learner who already writes JavaScript. The snippet runs in a browser console.
 
 ```json
 [
@@ -11,6 +11,12 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
     "markdown": "You’re debugging a button that logs two messages on each click. One comes from a timer set for zero milliseconds. The other comes from the last line of the click handler. You can isolate the timing without wiring up a button. The snippet below contains just the body of the handler. Each message has a different label so you can trace it back to the line that printed it."
   },
   {
+    "type": "theory",
+    "id": "one-task",
+    "title": "Finish one job at a time",
+    "markdown": "A task is one piece of work the browser runs to completion. Think of a cashier serving one customer at a time. Even if the next customer is ready, the cashier finishes the current sale first. A timer works the same way: its delay says when it can join the line. It cannot interrupt the JavaScript already running."
+  },
+  {
     "type": "code",
     "id": "order",
     "title": "timers.js",
@@ -18,22 +24,10 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');"
   },
   {
-    "type": "quiz",
-    "id": "prediction",
-    "questions": [
-      {
-        "prompt": "Which message will you see first?",
-        "options": ["The message from the timer", "The message from the last line"],
-        "correctIndex": 1,
-        "explanation": "The browser finishes the code it is already running, including the last log call, before it runs the function passed to the timer."
-      }
-    ]
-  },
-  {
     "type": "theory",
     "id": "order-trace",
     "title": "Trace the two log calls",
-    "markdown": "The console shows `sync` first. Start at `setTimeout(report, 0)`. That line asks the browser to call `report` later. The browser finishes its current piece of work, called a *task*. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits for this task to finish. The browser can then call `report`, which prints `timer`."
+    "markdown": "The console shows `sync` first. The first three lines define `report`: when called, it prints `timer`. Defining it prints nothing. The fourth line, `setTimeout(report, 0)`, asks the browser to call it later. The browser finishes its current piece of work, called a *task*. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits for this task to finish. The browser can then call `report`, which prints `timer`."
   },
   {
     "type": "callout",
@@ -58,6 +52,24 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
   },
   {
     "type": "quiz",
+    "id": "prediction",
+    "questions": [
+      {
+        "prompt": "Which message did the current task print first?",
+        "options": ["The message from the timer", "The message from the last line"],
+        "correctIndex": 1,
+        "explanation": "The last line prints first because it belongs to the current task. A zero delay makes the timer eligible to run later. It cannot move the timer ahead of the current task."
+      },
+      {
+        "prompt": "What does the first line of the example start defining?",
+        "options": ["A function to call later", "A timer that runs now"],
+        "correctIndex": 0,
+        "explanation": "The function definition gives report its behavior. Only the later setTimeout call schedules a timer."
+      }
+    ]
+  },
+  {
+    "type": "quiz",
     "id": "timers",
     "questions": [
       {
@@ -69,6 +81,12 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
         "options": ["timer", "sync"],
         "correctIndex": 1,
         "explanation": "The 10 milliseconds pass during the loop. The current task prints `sync` before the timer callback gets a turn to change the value."
+      },
+      {
+        "prompt": "When can the timer change phase?",
+        "options": ["After the current task ends", "Inside the running loop"],
+        "correctIndex": 0,
+        "explanation": "The timer can run after the task finishes. Reaching the delay during the loop does not interrupt that task."
       }
     ]
   },
@@ -79,6 +97,12 @@ This worked Lesson uses seven Block types. The snippet runs in a browser console
     "prompt": "A counter starts at 0. A timer adds 1 to it. The line just after `setTimeout` saves the counter. Where would you move the save so it always records 1? Trace both versions.",
     "solution": "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",
     "hints": ["Which line first has the value you want to save?"]
+  },
+  {
+    "type": "theory",
+    "id": "recap",
+    "title": "What to remember",
+    "markdown": "- Your current task runs to the end.\n- A timer delay sets the earliest time its work can run.\n- Code that needs the timer’s result belongs after that result is available.\n\nIn the next Lesson you will trace what happens when two timers are waiting."
   }
 ]
 ```

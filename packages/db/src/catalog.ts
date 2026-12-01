@@ -204,6 +204,21 @@ type TopicWriteOptions = { language?: string; trackLanguage?: string };
 
 export function catalogForUser(db: Connection, userId: string) {
   const owned = eq(topics.userId, userId);
+  function nextTopicsToAuthor(connection: Connection, trackId: string, limit: number) {
+    return connection
+      .select({ id: topics.id, slug: topics.slug, title: topics.title })
+      .from(trackTopics)
+      .innerJoin(topics, and(owned, eq(topics.id, trackTopics.topicId)))
+      .where(
+        and(
+          eq(trackTopics.userId, userId),
+          eq(trackTopics.trackId, trackId),
+          notExists(topicLessons(connection, userId)),
+        ),
+      )
+      .orderBy(trackTopicOrder)
+      .limit(limit);
+  }
   async function getTopic(key: CatalogKey) {
     const [topic] = await db
       .select()
@@ -413,20 +428,32 @@ export function catalogForUser(db: Connection, userId: string) {
     suggestedTopics(limit: number, trackId?: string) {
       return eligibleTopics(db, userId, { withLessons: true, trackId }).limit(limit);
     },
-    nextTopicsToAuthor(trackId: string) {
-      return db
-        .select({ id: topics.id, slug: topics.slug, title: topics.title })
-        .from(trackTopics)
-        .innerJoin(topics, and(owned, eq(topics.id, trackTopics.topicId)))
-        .where(
-          and(
-            eq(trackTopics.userId, userId),
-            eq(trackTopics.trackId, trackId),
-            notExists(topicLessons(db, userId)),
-          ),
-        )
-        .orderBy(trackTopicOrder)
-        .limit(2);
+    nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
+    getTrackAuthoring(trackId: string, limit = 5) {
+      return db.transaction(
+        async (tx) => {
+          const [counts] = await tx
+            .select({
+              id: tracks.id,
+              slug: tracks.slug,
+              totalTopics: count(topics.id),
+              emptyTopics: sql<number>`count(${topics.id}) filter (where ${notExists(topicLessons(tx, userId))})::int`,
+            })
+            .from(tracks)
+            .leftJoin(
+              trackTopics,
+              and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)),
+            )
+            .leftJoin(topics, and(owned, eq(topics.id, trackTopics.topicId)))
+            .where(ownedId(tracks, userId, trackId))
+            .groupBy(tracks.id);
+          if (!counts) return;
+          const { id, slug, totalTopics, emptyTopics } = counts;
+          const next = emptyTopics ? await nextTopicsToAuthor(tx, trackId, limit) : [];
+          return { track: { id, slug }, totalTopics, emptyTopics, next };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
     },
     addEdges(edges: { from: string; to: string }[]) {
       return db.transaction(async (tx) => {
