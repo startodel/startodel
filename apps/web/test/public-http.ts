@@ -1267,6 +1267,14 @@ export function publicHttpTests(
     function alternate(html: string, lang: string) {
       return html.match(new RegExp('<link[^>]*hreflang="' + lang + '"[^>]*>'))?.[0] ?? "";
     }
+    async function expectPermanentRedirect(from: string, to: string) {
+      const query = "?ref=old&tag=a%20b&tag=c";
+      for (const method of ["GET", "HEAD"]) {
+        const res = await request(from + query, "", method);
+        expect(res.status, from).toBe(301);
+        expect(res.headers.get("location"), from).toBe(to + query);
+      }
+    }
     async function expectUnofferedRussian() {
       const sitemap = await (await request("/sitemap.xml")).text();
       for (const path of [trackPath, stalePath]) {
@@ -1279,6 +1287,8 @@ export function publicHttpTests(
     }
 
     await expectUnofferedRussian();
+    for (const path of [trackPath, stalePath])
+      await expectPermanentRedirect(path.replace("/t/", "/ru/u/publisher/"), path);
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     const enPage = await requestPage(trackPath);
     for (const path of [trackPath, stalePath]) {
@@ -1288,13 +1298,8 @@ export function publicHttpTests(
         ["/ru" + alias, "/ru" + path],
         ["/en" + alias, alias],
         ["/en" + path, path],
-      ]) {
-        for (const method of ["GET", "HEAD"]) {
-          const res = await request(from + "?ref=old", "", method);
-          expect(res.status, from).toBe(301);
-          expect(res.headers.get("location")).toBe(to + "?ref=old");
-        }
-      }
+      ])
+        await expectPermanentRedirect(from, to);
       expect((await requestPage(alias.replace("publisher", "forker"))).status).toBe(404);
     }
     const ruPage = await requestPage(ruTrack);
@@ -1333,11 +1338,14 @@ export function publicHttpTests(
     expect(alternate(stale, "ru")).toContain('href="' + origin + "/ru" + stalePath + '"');
     expect(stale).toMatch(/<html[^>]* lang="ru"/);
 
+    await expectPermanentRedirect(missingPath.replace("/t/", "/ru/u/publisher/"), missingPath);
     const untranslated = await requestPage("/ru" + missingPath);
     expect(untranslated.status).toBe(302);
     expect(untranslated.headers.get("location")).toBe(missingPath);
 
     for (const path of [onlyPath, onlyPath + "/lessons/" + ruLesson.id]) {
+      const alias = path.replace("/t/", "/u/publisher/");
+      for (const prefix of ["", "/ru"]) await expectPermanentRedirect(prefix + alias, "/ru" + path);
       const onlyEn = await requestPage(path);
       expect(onlyEn.status).toBe(302);
       expect(onlyEn.headers.get("location")).toBe("/ru" + path);
