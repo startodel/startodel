@@ -24,14 +24,16 @@ export default defineHandler(async (event) => {
       "@" + profile.login,
     );
   }
+  const reading =
+    urlLocale === "ru" || searchParams.get("translation") === "en" ? urlLocale : undefined;
   if (!id) {
-    const track = found(await publicData().track(login!, slug, urlLocale));
+    const track = found(await publicData().track(login!, slug, reading));
     return ogImage(
       track.title,
       copy.track.topics + " · " + track.topics.length,
       "@" + track.author.login,
     );
   }
-  const lesson = found(await publicData().lesson(login!, slug, parseRowId(id), urlLocale));
+  const lesson = found(await publicData().lesson(login!, slug, parseRowId(id), reading));
   return ogImage(lesson.title, "@" + login, lesson.trackTitle);
 });

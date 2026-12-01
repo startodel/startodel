@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { shownLanguage } from "@startodel/core";
-import { privateTrackPath } from "../../../../../shared/locale";
+import { basePath, publicUrlLanguage, privateTrackPath } from "../../../../../shared/locale";
 import {
+  englishContentRedirect,
   lessonPublicSeo,
   publicLanguageLinks,
   trackPublicSeo,
@@ -11,15 +12,16 @@ import { publicTrackTopics } from "../../../../utils/public-track";
 const indexTag = useIndexTag();
 definePageMeta({ layout: "site" });
 const localePath = useLocalePath();
-const { locale, t } = useI18n();
+const { t } = useI18n();
 const displayDate = useDisplayDate();
 const route = useRoute();
+const urlLanguage = publicUrlLanguage(route.path);
 const login = String(route.params.login);
 const slug = String(route.params.slug);
 const path = "/u/" + encodeURIComponent(login) + "/" + encodeURIComponent(slug);
 const { data, error } = await useFetch(
   `/api/public/${encodeURIComponent(login)}/${encodeURIComponent(slug)}`,
-  { query: { locale: locale.value } },
+  { query: { locale: urlLanguage } },
 );
 const track = data.value;
 if (!track)
@@ -27,13 +29,19 @@ if (!track)
     statusCode: error.value?.statusCode ?? 404,
     message: t("common.error"),
   });
+const redirectCode =
+  urlLanguage === "en" && englishContentRedirect(track.language, track.availableLanguages);
+if (redirectCode) {
+  await navigateTo(basePath(route.fullPath), { redirectCode, replace: true });
+}
+
 const profilePath = "/u/" + encodeURIComponent(track.author.login);
 const description = splitTrackDescription(track.description);
 const topics = publicTrackTopics(
   indexTag,
   track.topics,
   track.edges,
-  (id) => path + "/lessons/" + encodeURIComponent(id),
+  (id) => route.path.replace(/\/$/, "") + "/lessons/" + encodeURIComponent(id),
 );
 const lessons = new Map(
   track.topics.flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, lesson])),
@@ -58,7 +66,7 @@ const translation =
       ? {
           status: "stale" as const,
           originalTo: path,
-          locale: track.language === "ru" ? ("ru" as const) : ("en" as const),
+          locale: "en" as const,
         }
       : undefined;
 usePublicHead(
@@ -92,6 +100,7 @@ usePublicHead(
               primaryLanguage: track.language,
               originalLanguage: source.originalLanguage,
               translationLanguages: source.translationLanguages,
+              availableLanguages: track.availableLanguages,
               visibleLanguages: track.visibleLanguages,
               shownLanguage: shown,
             }).canonicalPath
@@ -178,7 +187,7 @@ const forks = track.forks.map((f) => ({
     :translation="translation"
     :workspace-to="privateTrackPath(slug)"
     :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
-    :forks-to="{ path, hash: '#forks' }"
+    :forks-to="{ path: route.path, hash: '#forks' }"
     @fork="fork"
   />
 </template>

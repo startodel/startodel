@@ -1,7 +1,7 @@
 import { lessonAlternateLanguages, lessonSearchLanguages } from "@startodel/core";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { alternateUrls } from "../../shared/locale";
-import { sitemapLanguageEntries } from "../../shared/public-language";
+import { lessonOriginalUrlLanguage, sitemapLanguageEntries } from "../../shared/public-language";
 import { publicData } from "../lib/public-reader";
 import { escapeXml } from "../lib/xml";
 
@@ -44,6 +44,14 @@ export default defineHandler(async (event) => {
             lesson.originalLanguage,
             lesson.translationLanguages,
             track.visibleLanguages,
+          ).map((language) =>
+            language === lesson.originalLanguage
+              ? lessonOriginalUrlLanguage(
+                  lesson.originalLanguage,
+                  track.language,
+                  track.availableLanguages,
+                )
+              : language,
           ),
           alternates: lessonAlternateLanguages(
             lesson.originalLanguage,

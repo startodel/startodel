@@ -223,7 +223,7 @@ export function publicReader(db: Connection) {
           const readings = await readPublicTracks(
             tx,
             list.map((track) => track.id),
-            { kind: "list", urlLocale },
+            urlLocale,
           );
           return {
             ...identity,
@@ -276,7 +276,7 @@ export function publicReader(db: Connection) {
         .leftJoin(lessons, eq(lessons.topicId, topics.id))
         .where(where)
         .orderBy(trackTopics.position, topics.slug, lessons.position, lessons.id);
-      const readings = await readPublicTracks(db, [track.id], { kind: "track", urlLocale });
+      const readings = await readPublicTracks(db, [track.id], urlLocale);
       const reading = readings.get(track.id);
       const topicText = new Map(reading?.topics.map((topic) => [topic.slug, topic]));
       const members = new Map<string, PublicTopic>();
@@ -326,7 +326,7 @@ export function publicReader(db: Connection) {
       const forkReadings = await readPublicTracks(
         db,
         forkRows.map((row) => row.id),
-        { kind: "list", urlLocale },
+        urlLocale ?? "en",
       );
       const { id: _trackId, ...published } = track;
       return {
@@ -368,7 +368,7 @@ export function publicReader(db: Connection) {
           and (sibling.position, sibling.id) <= (${lessons.position}, ${lessons.id}))`,
       }).where(and(where, eq(lessons.id, id)));
       if (!lesson) return;
-      const readings = await readPublicTracks(db, [lesson.trackId], { kind: "track", urlLocale });
+      const readings = await readPublicTracks(db, [lesson.trackId], urlLocale);
       const reading = readings.get(lesson.trackId);
       const topic = reading?.topics.find((item) => item.slug === lesson.topic);
       const text = topic?.lessons.find((item) => item.id === lesson.id);
@@ -406,6 +406,7 @@ export function publicReader(db: Connection) {
         readingLanguage,
         shownLanguage: shownLanguage(originalLanguage, readingLanguage, translation),
         trackShownLanguage: reading?.shownLanguage ?? lesson.language,
+        availableLanguages: reading?.availableLanguages ?? [lesson.language],
         visibleLanguages: reading?.visibleLanguages ?? [lesson.language],
         topicOrdinal: index + 1,
         blocks,
@@ -427,7 +428,6 @@ export function publicReader(db: Connection) {
       const readings = await readPublicTracks(
         db,
         rows.flatMap((row) => (row.trackId ? [row.trackId] : [])),
-        { kind: "track" },
       );
       const byLogin = new Map<
         string,
@@ -438,6 +438,7 @@ export function publicReader(db: Connection) {
             slug: string;
             updatedAt: Date;
             language: string;
+            availableLanguages: string[];
             visibleLanguages: string[];
             lessons: {
               id: string;
@@ -461,6 +462,7 @@ export function publicReader(db: Connection) {
           slug: row.slug,
           updatedAt: row.updatedAt,
           language,
+          availableLanguages: reading?.availableLanguages ?? [language],
           visibleLanguages: reading?.visibleLanguages ?? [language],
           lessons: (reading?.topics ?? []).flatMap((topic) =>
             topic.lessons.map((lesson) => ({

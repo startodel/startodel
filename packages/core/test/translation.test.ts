@@ -265,14 +265,14 @@ test("a language is visible once the Track text and every Topic title are transl
   ).toEqual(["en", "ru"]);
 });
 
-test("public URLs read Russian from /ru and a non-UI Primary Language from the unprefixed path", () => {
-  expect(publicReadingLanguage("en", "en")).toBe("en");
-  expect(publicReadingLanguage("ru", "en")).toBe("ru");
-  expect(publicReadingLanguage("en", "ru")).toBe("en");
-  expect(publicReadingLanguage("ru", "ru")).toBe("ru");
-  expect(publicReadingLanguage("en", "pt-br")).toBe("pt-br");
-  expect(publicReadingLanguage("ru", "pt-br")).toBe("ru");
-});
+test.each(["en", "ru", "pt-br"])(
+  "unprefixed URLs read the %s original and prefixed URLs request that language",
+  (primary) => {
+    expect(publicReadingLanguage(undefined, primary)).toBe(primary);
+    expect(publicReadingLanguage("en", primary)).toBe("en");
+    expect(publicReadingLanguage("ru", primary)).toBe("ru");
+  },
+);
 
 test("a Lesson is indexed in its original language and in Visible Languages that have a Translation", () => {
   expect(lessonAlternateLanguages("en", [], ["en", "ru"])).toEqual(["en"]);

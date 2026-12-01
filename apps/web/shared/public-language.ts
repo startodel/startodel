@@ -1,20 +1,36 @@
-import {
-  lessonAlternateLanguages,
-  lessonSearchLanguages,
-  publicReadingLanguage,
-} from "@startodel/core";
-import { basePath, localizedPath } from "./locale";
+import { lessonAlternateLanguages, lessonSearchLanguages } from "@startodel/core";
+import { basePath, pageLocale } from "./locale";
 
-export { lessonAlternateLanguages, lessonSearchLanguages, publicReadingLanguage };
+/** The Track owns its unprefixed URL. Translations add their language to that same path. */
+export function publicContentPath(path: string, language: string, primary: string) {
+  const base = basePath(path);
+  return language !== primary && (language === "en" || language === "ru")
+    ? "/" + language + base
+    : base;
+}
 
-/** Public path for a content language. Russian uses `/ru`. Every other language uses the unprefixed path. */
-export function publicContentPath(path: string, language: string) {
-  return localizedPath(basePath(path), language === "ru" ? "ru" : "en");
+export function publicContentLink(path: string, language: string, primary: string) {
+  const to = publicContentPath(path, language, primary);
+  return { to, locale: pageLocale(to) };
+}
+
+/** Keep the historical redirect for redundant English URLs. Availability can change. */
+export function englishContentRedirect(primary: string, available: readonly string[]) {
+  if (primary === "en") return 301;
+  if (!available.includes("en")) return 302;
+}
+
+/** A reused English Lesson falls back to the unprefixed URL when the Track does not offer English. */
+export function lessonOriginalUrlLanguage(
+  original: string,
+  primary: string,
+  available: readonly string[],
+) {
+  return original === "en" && !available.includes("en") ? primary : original;
 }
 
 export interface PublicLanguageLink {
   code: string;
-  /** Unprefixed path. The locale selects `/ru` or the unprefixed URL. */
   to: string;
   locale: "en" | "ru";
 }
@@ -32,27 +48,6 @@ export interface PublicSeo {
   shownLanguage: string;
 }
 
-interface CollapsedLanguage {
-  language: string;
-  path: string;
-}
-
-/** One hreflang per URL. A non-UI Primary Language and English share the unprefixed path; the Primary Language keeps it. */
-export function collapseLanguagePaths(
-  path: string,
-  languages: readonly string[],
-  primary: string,
-): CollapsedLanguage[] {
-  const byPath = new Map<string, string>();
-  for (const language of languages) {
-    const localized = publicContentPath(path, language);
-    const current = byPath.get(localized);
-    if (!current || language === primary || (language === "en" && current !== primary))
-      byPath.set(localized, language);
-  }
-  return [...byPath.entries()].map(([localized, language]) => ({ language, path: localized }));
-}
-
 function xDefault(languages: readonly string[], primary: string) {
   if (languages.includes("en")) return "en";
   if (languages.includes(primary)) return primary;
@@ -64,13 +59,15 @@ function alternatesFor(
   languages: readonly string[],
   primary: string,
 ): PublicAlternate[] {
-  const collapsed = collapseLanguagePaths(path, languages, primary);
-  if (collapsed.length < 2) return [];
-  const fallback = xDefault(languages, primary);
-  return [
-    ...collapsed.map((item) => ({ hreflang: item.language, path: item.path })),
-    { hreflang: "x-default", path: publicContentPath(path, fallback) },
-  ];
+  if (languages.length < 2) return [];
+  return [...languages, "x-default"].map((hreflang) => ({
+    hreflang,
+    path: publicContentPath(
+      path,
+      hreflang === "x-default" ? xDefault(languages, primary) : hreflang,
+      primary,
+    ),
+  }));
 }
 
 export function publicLanguageLinks(
@@ -78,14 +75,8 @@ export function publicLanguageLinks(
   visibleLanguages: readonly string[],
   primary: string,
 ): PublicLanguageLink[] {
-  const collapsed = collapseLanguagePaths(path, visibleLanguages, primary);
-  if (collapsed.length < 2) return [];
-  const unprefixed = basePath(path);
-  return collapsed.map((item) => ({
-    code: item.language,
-    to: unprefixed,
-    locale: item.language === "ru" ? "ru" : "en",
-  }));
+  if (visibleLanguages.length < 2) return [];
+  return visibleLanguages.map((code) => ({ code, ...publicContentLink(path, code, primary) }));
 }
 
 export function trackPublicSeo(input: {
@@ -95,10 +86,10 @@ export function trackPublicSeo(input: {
   visibleLanguages: readonly string[];
   shownLanguage: string;
 }): PublicSeo {
-  const self = publicContentPath(input.path, input.readingLanguage);
+  const self = publicContentPath(input.path, input.readingLanguage, input.primaryLanguage);
   const indexable = input.visibleLanguages.includes(input.readingLanguage);
   return {
-    canonicalPath: indexable ? self : publicContentPath(input.path, input.primaryLanguage),
+    canonicalPath: indexable ? self : basePath(input.path),
     indexable,
     alternates: indexable
       ? alternatesFor(input.path, input.visibleLanguages, input.primaryLanguage)
@@ -113,6 +104,7 @@ export function lessonPublicSeo(input: {
   primaryLanguage: string;
   originalLanguage: string;
   translationLanguages: readonly string[];
+  availableLanguages: readonly string[];
   visibleLanguages: readonly string[];
   shownLanguage: string;
 }): PublicSeo {
@@ -126,10 +118,17 @@ export function lessonPublicSeo(input: {
     input.translationLanguages,
     input.visibleLanguages,
   );
-  const self = publicContentPath(input.path, input.readingLanguage);
   const indexable = search.includes(input.readingLanguage);
+  const canonicalLanguage =
+    indexable && input.readingLanguage !== input.originalLanguage
+      ? input.readingLanguage
+      : lessonOriginalUrlLanguage(
+          input.originalLanguage,
+          input.primaryLanguage,
+          input.availableLanguages,
+        );
   return {
-    canonicalPath: indexable ? self : publicContentPath(input.path, input.originalLanguage),
+    canonicalPath: publicContentPath(input.path, canonicalLanguage, input.primaryLanguage),
     indexable,
     alternates:
       indexable && alternates.includes(input.readingLanguage)
@@ -146,7 +145,9 @@ export function sitemapLanguageEntries(
   alternateLanguages: readonly string[],
   primary: string,
 ) {
-  const canonical = collapseLanguagePaths(path, languages, primary);
+  const canonical = new Set(
+    languages.map((language) => publicContentPath(path, language, primary)),
+  );
   const alternates = alternatesFor(path, alternateLanguages, primary);
-  return canonical.map((item) => ({ path: item.path, alternates }));
+  return Array.from(canonical, (path) => ({ path, alternates }));
 }

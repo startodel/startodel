@@ -5,7 +5,7 @@ import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { PublicFork } from "../../ui-types/track";
 import type { TranslationNotice } from "../../ui-types/reading";
-import type { PublicLanguageLink } from "../../../shared/public-language";
+import { publicContentLink, type PublicLanguageLink } from "../../../shared/public-language";
 import type { publicTrackTopics } from "../../utils/public-track";
 
 /** A Public Track as anyone reads it: the heading with the Fork action, the board, the
@@ -65,13 +65,10 @@ watch(language, () => {
 const visibleForks = computed(() =>
   filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
 );
-function forkLocale(fork: PublicFork) {
-  if (!fork.visibleLanguages?.length) return undefined;
-  const chosen =
-    language.value !== "*" && fork.visibleLanguages.includes(language.value)
-      ? language.value
-      : fork.language;
-  return chosen === "ru" ? "ru" : "en";
+function forkLink(fork: PublicFork) {
+  if (!fork.visibleLanguages?.length) return { to: fork.to };
+  const chosen = language.value === "*" ? fork.language : language.value;
+  return publicContentLink(fork.to, chosen, fork.language);
 }
 </script>
 <template>
@@ -218,8 +215,7 @@ function forkLocale(fork: PublicFork) {
           v-for="f in visibleForks"
           :key="f.login + '/' + f.slug"
           :title="f.title"
-          :to="f.to"
-          :locale="forkLocale(f)"
+          v-bind="forkLink(f)"
           :owner="{ login: f.login, name: f.name, to: f.profileTo }"
           :updated="f.updated"
         />

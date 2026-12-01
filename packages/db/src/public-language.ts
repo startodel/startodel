@@ -50,20 +50,6 @@ export interface PublicTrackReading {
   topics: PublicTopicReading[];
 }
 
-type RequestedReading = {
-  /** track: the URL's language, with a non-UI Primary Language on the unprefixed path.
-   * list: the page's UI language, used for profiles and fork lists. */
-  kind: "track" | "list";
-  urlLocale?: "en" | "ru";
-};
-
-function readingLanguage(primary: string, request: RequestedReading) {
-  if (!request.urlLocale) return primary;
-  return request.kind === "track"
-    ? publicReadingLanguage(request.urlLocale, primary)
-    : request.urlLocale;
-}
-
 /**
  * Visible Languages and Reading Language text for the given Tracks.
  * Lesson Blocks are not loaded; the public Lesson query overlays those separately.
@@ -71,7 +57,7 @@ function readingLanguage(primary: string, request: RequestedReading) {
 export async function readPublicTracks(
   db: Connection,
   trackIds: string[],
-  request: RequestedReading,
+  urlLocale?: "en" | "ru",
 ): Promise<Map<string, PublicTrackReading>> {
   const result = new Map<string, PublicTrackReading>();
   if (!trackIds.length) return result;
@@ -161,7 +147,7 @@ export async function readPublicTracks(
       track.availableLanguages.includes(row.language),
     );
     const topicsForTrack = topicsByTrack.get(track.id) ?? [];
-    const reading = readingLanguage(track.language, request);
+    const reading = publicReadingLanguage(urlLocale, track.language);
     const trackStatus = translationStatus(
       track.language,
       reading,

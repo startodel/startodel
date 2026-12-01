@@ -215,6 +215,7 @@ export interface PublicLesson extends PublicLessonSummary {
   shownLanguage: string;
   /** Language of the Track title shown on this page. */
   trackShownLanguage: string;
+  availableLanguages: string[];
   visibleLanguages: string[];
   blocks: PublicBlock[];
 }

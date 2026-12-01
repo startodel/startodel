@@ -21,7 +21,7 @@ const props = defineProps<{
   /** The Lesson to read next. */
   next?: { to: LinkTarget; started: boolean };
   /** Where the Public Track is, shown while the Track is public. */
-  publicLink?: { to: LinkTarget; url: string };
+  publicLink?: { to: LinkTarget; url: string; locale?: "en" | "ru" };
   saveLanguage: (language: TrackLanguage) => Promise<void> | void;
   lessonTo?: (lessonId: string) => LinkTarget;
   topicTo?: (topicId: string) => LinkTarget;
@@ -107,7 +107,9 @@ function selectAction(id: string) {
       </UiPageHeader>
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <div v-if="track.public && publicLink" class="s-cluster">
-        <NuxtLinkLocale :to="publicLink.to" class="s-link">{{ publicLink.url }}</NuxtLinkLocale>
+        <NuxtLinkLocale :to="publicLink.to" :locale="publicLink.locale" class="s-link">{{
+          publicLink.url
+        }}</NuxtLinkLocale>
         <span role="status">{{
           copyState === "copied"
             ? $t("common.copied")

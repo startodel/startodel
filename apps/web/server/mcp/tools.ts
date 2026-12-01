@@ -1,3 +1,4 @@
+import { publicContentPath } from "../../shared/public-language";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
   TrackPublishError,
@@ -47,14 +48,23 @@ export function createToolServer(data: UserData, origin: string) {
   type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>> & {
     translation?: string;
   };
-  function trackLinks(track: Track, login?: string) {
+  function trackLinks(track: Track, login?: string, requested?: string) {
+    const language =
+      requested && track.availableLanguages.includes(requested) ? requested : track.language;
     return {
       ...track,
       translation: track.translation ?? "original",
       url: new URL(privateTrackPath(track.slug), origin).href,
       ...(track.public &&
         login && {
-          publicUrl: new URL(`/u/${encodeURIComponent(login)}/${track.slug}`, origin).href,
+          publicUrl: new URL(
+            publicContentPath(
+              `/u/${encodeURIComponent(login)}/${track.slug}`,
+              language,
+              track.language,
+            ),
+            origin,
+          ).href,
         }),
     };
   }
@@ -76,7 +86,11 @@ export function createToolServer(data: UserData, origin: string) {
       const track = await data.getTrack(catalogKey(ref));
       if (!track) return;
       const viewed = await data.presentTrack(track, ref.language);
-      return trackLinks(viewed, track.public ? await data.getPublicHandle() : undefined);
+      return trackLinks(
+        viewed,
+        track.public ? await data.getPublicHandle() : undefined,
+        ref.language,
+      );
     },
   );
   const track = z.strictObject({
@@ -118,7 +132,11 @@ export function createToolServer(data: UserData, origin: string) {
       const viewed = patch.translation
         ? await data.presentTrack(track, patch.translation.language)
         : track;
-      return trackLinks(viewed, track.public ? await data.getPublicHandle() : undefined);
+      return trackLinks(
+        viewed,
+        track.public ? await data.getPublicHandle() : undefined,
+        patch.translation?.language,
+      );
     },
   );
   register(

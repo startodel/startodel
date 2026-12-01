@@ -1458,7 +1458,7 @@ async function exercise() {
     if (cascade) await checkCascade(page, path);
   }
   await page.getByRole("link", { name: second.title, exact: true }).click();
-  const russianPath = "/ru" + profilePath + "/" + second.slug;
+  const russianPath = profilePath + "/" + second.slug;
   await page.waitForURL(origin + russianPath);
   await page.getByRole("heading", { name: second.title, exact: true }).waitFor();
   await page
@@ -1466,10 +1466,28 @@ async function exercise() {
     .waitFor({ state: "attached" });
   assert.equal(await page.locator("link[hreflang]").count(), 0);
   await page.locator(".public__login").click();
-  await page.waitForURL(origin + "/ru" + profilePath);
+  await page.waitForURL(origin + profilePath);
   await page.locator('link[hreflang="x-default"]').waitFor({ state: "attached" });
-  assert.equal(await page.locator("html").getAttribute("lang"), "ru");
+  assert.equal(await page.locator("html").getAttribute("lang"), "en");
   assert.equal(await page.locator("link[hreflang]").count(), 3);
+  await owner.updateTrack(second.id, {
+    availableLanguages: ["ru", "en"],
+    translation: {
+      language: "en",
+      title: "Network protocols",
+      description: "Network fundamentals.",
+    },
+  });
+  await visit(profilePath);
+  await page.getByRole("link", { name: "Network protocols", exact: true }).click();
+  await page.waitForURL(origin + "/en" + russianPath);
+  await checkCopy("Copy public URL", "/en" + russianPath);
+  await page.locator('main a[hreflang="ru"]').click();
+  await page.waitForURL(origin + russianPath);
+  await page.getByRole("heading", { name: second.title, exact: true }).waitFor();
+  await page.locator('main a[hreflang="en"]').click();
+  await page.waitForURL(origin + "/en" + russianPath);
+  await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11"))
     await checkLessonInteractions({ page, owner, visit, shot });
   // Populate dated Quiz Attempts on the local fixture so the rolling calendar spans all seasons.

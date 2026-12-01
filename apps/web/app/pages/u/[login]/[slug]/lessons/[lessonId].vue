@@ -1,6 +1,10 @@
 <script setup lang="ts">
+import { basePath, publicUrlLanguage } from "../../../../../../shared/locale";
 import { publicBlock } from "@startodel/core";
 import {
+  englishContentRedirect,
+  lessonOriginalUrlLanguage,
+  publicContentLink,
   lessonPublicSeo,
   publicLanguageLinks,
   trackPublicSeo,
@@ -8,14 +12,15 @@ import {
 } from "../../../../../../shared/public-language";
 const indexTag = useIndexTag();
 definePageMeta({ layout: "site" });
-const { locale, t } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
+const urlLanguage = publicUrlLanguage(route.path);
 const login = encodeURIComponent(String(route.params.login));
 const slug = encodeURIComponent(String(route.params.slug));
 const id = encodeURIComponent(String(route.params.lessonId));
 const path = "/u/" + login + "/" + slug;
 const { data, error } = await useFetch(`/api/public/${login}/${slug}/lessons/${id}`, {
-  query: { locale: locale.value },
+  query: { locale: urlLanguage },
   transform: (lesson) => ({ ...lesson, blocks: lesson.blocks.map(publicBlock) }),
 });
 const lesson = data.value;
@@ -24,12 +29,20 @@ if (!lesson)
     statusCode: error.value?.statusCode ?? 404,
     message: t("common.error"),
   });
+const redirectCode =
+  urlLanguage === "en" && englishContentRedirect(lesson.language, lesson.availableLanguages);
+if (redirectCode) {
+  await navigateTo(basePath(route.fullPath), { redirectCode, replace: true });
+}
+
+const lessonPath = path + "/lessons/" + encodeURIComponent(lesson.id);
 const seo = lessonPublicSeo({
-  path: path + "/lessons/" + encodeURIComponent(lesson.id),
+  path: lessonPath,
   readingLanguage: lesson.readingLanguage,
   primaryLanguage: lesson.language,
   originalLanguage: lesson.originalLanguage,
   translationLanguages: lesson.translationLanguages,
+  availableLanguages: lesson.availableLanguages,
   visibleLanguages: lesson.visibleLanguages,
   shownLanguage: lesson.shownLanguage,
 });
@@ -41,8 +54,13 @@ const trackSeo = trackPublicSeo({
   shownLanguage: lesson.trackShownLanguage,
 });
 const languages: PublicLanguageLink[] = publicLanguageLinks(
-  path + "/lessons/" + encodeURIComponent(lesson.id),
+  lessonPath,
   lesson.visibleLanguages,
+  lesson.language,
+);
+const original = publicContentLink(
+  lessonPath,
+  lessonOriginalUrlLanguage(lesson.originalLanguage, lesson.language, lesson.availableLanguages),
   lesson.language,
 );
 const translation =
@@ -51,11 +69,10 @@ const translation =
     : lesson.translation === "stale"
       ? {
           status: "stale" as const,
-          originalTo: path + "/lessons/" + encodeURIComponent(lesson.id),
-          locale: lesson.originalLanguage === "ru" ? ("ru" as const) : ("en" as const),
+          originalTo: original.to,
+          locale: original.locale,
         }
       : undefined;
-const lessonPath = path + "/lessons/" + encodeURIComponent(lesson.id);
 usePublicHead(
   t("public.lessonTitle", { title: lesson.title }),
   lesson.summary || t("public.lesson", { title: lesson.trackTitle }),
@@ -74,11 +91,12 @@ usePublicHead(
   }),
   seo,
 );
+const trackPath = (urlLanguage ? "/" + urlLanguage : "") + path;
 const trail = lessonTrail(
   indexTag,
   lesson.lessonOrdinal,
-  { title: lesson.topicTitle, to: { path, hash: "#topic-" + lesson.topic } },
-  { title: lesson.trackTitle, to: path, topicOrdinal: lesson.topicOrdinal },
+  { title: lesson.topicTitle, to: { path: trackPath, hash: "#topic-" + lesson.topic } },
+  { title: lesson.trackTitle, to: trackPath, topicOrdinal: lesson.topicOrdinal },
 );
 </script>
 <template>
@@ -104,7 +122,7 @@ const trail = lessonTrail(
     </template>
     <template v-if="data.blocks.length" #end
       ><div>
-        <UiButton :to="path" icon="arrow-left">{{ data.trackTitle }}</UiButton>
+        <UiButton :to="trackPath" icon="arrow-left">{{ data.trackTitle }}</UiButton>
       </div></template
     >
   </UiLessonReader>
