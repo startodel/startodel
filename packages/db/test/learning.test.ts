@@ -812,10 +812,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       },
     ]);
     expect(preview.textCharsBefore).toBe(lessonCharCounts([exercise]).textChars);
-    expect(preview.codeCharsBefore).toBe(0);
+    expect(preview.codeCharsBefore).toBe(exercise.starterCode.length + exercise.solution.length);
     expect(lessonCharCounts(preview.blocks)).toEqual({
       textChars: lessonCharCounts([{ ...exercise, solution: nextSolution }]).textChars,
-      codeChars: inserted.code.length,
+      codeChars: exercise.starterCode.length + nextSolution.length + inserted.code.length,
     });
     expect(await alice.getLesson(lesson.id)).toEqual(before);
     await alice.updateLessonBlock(

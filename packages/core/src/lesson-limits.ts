@@ -13,17 +13,10 @@ export const TOPIC_LESSON_COUNT = { min: 2, max: 4 } as const;
  */
 export const MAX_LESSON_BLOCKS = 12;
 
-/**
- * Soft maximum characters of learner-facing text in one Lesson.
- * Code Block source is not included. See `MAX_LESSON_CODE_LENGTH`.
- */
+/** Soft maximum characters of learner-facing prose in one Lesson. */
 export const MAX_LESSON_TEXT_LENGTH = 6_000;
 
-/**
- * Soft maximum characters of Code Block source in one Lesson, including comments.
- * A Code Block title and explanation stay in the text limit. Exercise `starterCode`,
- * Comparison text and diagram source stay in the text limit too.
- */
+/** Soft maximum characters of code in one Lesson, including comments. */
 export const MAX_LESSON_CODE_LENGTH = 6_000;
 
 /** Soft maximum Code Blocks in one Lesson. Comparison Blocks are not counted. */
@@ -51,9 +44,9 @@ export const ANSWER_SKEW_MIN_SHARE_NUMERATOR = 3;
 export const ANSWER_SKEW_MIN_SHARE_DENOMINATOR = 4;
 
 export interface LessonCharCounts {
-  /** Learner-facing prose. Code Block source is not included. */
+  /** Learner-facing prose. */
   textChars: number;
-  /** Code Block `code`, including comments. */
+  /** Code in Code Blocks, Exercises and Comparisons, including comments. */
   codeChars: number;
 }
 
@@ -85,11 +78,10 @@ function addCode(total: LessonCharCounts, value: unknown) {
 }
 
 /**
- * Learner-facing text and Code Block source, counted separately.
- * Ids, URLs and the code `language` label are omitted. A Code Block's `code`
- * field, including comments, is `codeChars`. Its title and explanation are text.
- * Exercise `starterCode`, Comparison `before` and `after`, diagram `source`
- * and Markdown fences inside prose are text.
+ * Count Code Block source, Exercise starterCode and solution, and both sides of
+ * a code Comparison as code. A Comparison with language "text", diagram source,
+ * titles, explanations and Markdown fences inside prose count as text.
+ * Ids, URLs and language labels are omitted.
  */
 export function lessonCharCounts(blocks: unknown): LessonCharCounts {
   const total: LessonCharCounts = { textChars: 0, codeChars: 0 };
@@ -107,11 +99,13 @@ export function lessonCharCounts(blocks: unknown): LessonCharCounts {
         addCode(total, record.code);
         addText(total, record.explanation);
         break;
-      case "comparison":
-        addText(total, record.before);
-        addText(total, record.after);
+      case "comparison": {
+        const addSide = record.language === "text" ? addText : addCode;
+        addSide(total, record.before);
+        addSide(total, record.after);
         addText(total, record.explanation);
         break;
+      }
       case "diagram":
         addText(total, record.caption);
         addText(total, record.source);
@@ -132,8 +126,8 @@ export function lessonCharCounts(blocks: unknown): LessonCharCounts {
         break;
       case "exercise":
         addText(total, record.prompt);
-        addText(total, record.solution);
-        addText(total, record.starterCode);
+        addCode(total, record.solution);
+        addCode(total, record.starterCode);
         if (Array.isArray(record.hints)) for (const hint of record.hints) addText(total, hint);
         break;
       default:

@@ -27,34 +27,37 @@ const quiz = {
   ],
 };
 
-test("prose and Code Block source are counted separately", () => {
-  const code = "// keep this comment\nconst n = 1";
+test("Lesson counts separate prose from Code, Exercise and Comparison code", () => {
   const blocks = [
-    { type: "code", id: "sample", language: "js", title: "timers.js", code, explanation: "Why" },
-    { type: "theory", id: "note", markdown: "See `const n = 1` in the example." },
+    {
+      type: "code",
+      id: "sample",
+      language: "js",
+      title: "demo.js",
+      code: "// n\n1",
+      explanation: "Why",
+    },
+    { type: "theory", id: "note", markdown: "Try `1`." },
     {
       type: "exercise",
       id: "try",
       prompt: "Change it.",
-      starterCode: "// starter\nlet n = 1",
-      solution: "let n = 2",
-      hints: ["Look at n"],
+      starterCode: "n = 1",
+      solution: "n = 2",
+      hints: ["Add one"],
     },
-    { type: "comparison", id: "diff", before: "let n = 1", after: "let n = 2", language: "js" },
+    {
+      type: "comparison",
+      id: "diff",
+      before: "a()",
+      after: "b()",
+      language: "js",
+      explanation: "Calls",
+    },
+    { type: "comparison", id: "words", before: "Old", after: "New", language: "text" },
   ];
   const counts = lessonCharCounts(blocks);
-  expect(counts.codeChars).toBe(code.length);
-  expect(counts.textChars).toBe(
-    "timers.js".length +
-      "Why".length +
-      "See `const n = 1` in the example.".length +
-      "Change it.".length +
-      "// starter\nlet n = 1".length +
-      "let n = 2".length +
-      "Look at n".length +
-      "let n = 1".length +
-      "let n = 2".length,
-  );
+  expect(counts).toEqual({ textChars: 46, codeChars: 22 });
   expect(lessonTextLength(blocks)).toBe(counts.textChars);
   expect(lessonSizeWarnings(blocks)).toEqual([]);
 });

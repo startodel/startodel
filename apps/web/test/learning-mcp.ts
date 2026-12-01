@@ -1768,6 +1768,7 @@ export function learningMcpTests(
       const before = await call("get_lesson", { id: lesson.id });
       const nextSolution = "let score = 20";
       const code = { id: "c1", type: "code", language: "js", code: "const a = 1" };
+      const exerciseCodeChars = exercise.starterCode.length + exercise.solution.length;
       const prospective = [code, { ...exercise, solution: nextSolution }, quiz];
       const counts = lessonCharCounts(prospective);
       const preview = await call("edit_lesson_blocks", {
@@ -1790,7 +1791,7 @@ export function learningMcpTests(
         codeChars: counts.codeChars,
         textCharsBefore: lessonCharCounts([exercise, quiz]).textChars,
         textCharsAfter: counts.textChars,
-        codeCharsBefore: 0,
+        codeCharsBefore: exerciseCodeChars,
         codeCharsAfter: counts.codeChars,
         codeBlockCount: 1,
         blockIds: ["c1", "try", "q"],
@@ -1813,7 +1814,9 @@ export function learningMcpTests(
           },
         ],
       });
-      expect(preview.codeChars).toBe(code.code.length);
+      expect(preview.codeChars).toBe(
+        exercise.starterCode.length + nextSolution.length + code.code.length,
+      );
       expect(preview.charCount).toBe(preview.textChars);
       expect(preview).not.toHaveProperty("blocks");
       expect(preview).not.toHaveProperty("warnings");
@@ -1889,7 +1892,7 @@ export function learningMcpTests(
         translation: "up_to_date",
         charCount: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
         textChars: lessonTextLength([{ ...exercise, prompt: previewPrompt }, quiz]),
-        codeChars: 0,
+        codeChars: exerciseCodeChars,
         codeBlockCount: 0,
       });
       expect(translatedPreview).not.toHaveProperty("blocks");
@@ -1955,7 +1958,7 @@ export function learningMcpTests(
       });
       expect(textPreview.charCount).toBeGreaterThan(MAX_LESSON_TEXT_LENGTH);
       expect(textPreview.textChars).toBe(textPreview.charCount);
-      expect(textPreview.codeChars).toBe(0);
+      expect(textPreview.codeChars).toBe(exerciseCodeChars);
       expect(textPreview.warnings).toEqual([expect.stringContaining("characters of text")]);
       expect(textPreview).not.toHaveProperty("blocks");
       expect(JSON.stringify(textPreview).length).toBeLessThan(2000);
@@ -1977,7 +1980,7 @@ export function learningMcpTests(
         dryRun: true,
         block: { type: "code", language: "js", code: commented, explanation: "Why it waits." },
       });
-      expect(codePreview.codeChars).toBe(commented.length);
+      expect(codePreview.codeChars).toBe(exerciseCodeChars + commented.length);
       expect(codePreview.textChars).toBeLessThanOrEqual(MAX_LESSON_TEXT_LENGTH);
       expect(codePreview.warnings).toEqual([expect.stringContaining("characters of code")]);
       expect(codePreview).not.toHaveProperty("blocks");
@@ -1996,7 +1999,11 @@ export function learningMcpTests(
       const fitted = await call("insert_lesson_block", {
         lessonId: lesson.id,
         dryRun: true,
-        block: { type: "code", language: "js", code: "x".repeat(MAX_LESSON_CODE_LENGTH) },
+        block: {
+          type: "code",
+          language: "js",
+          code: "x".repeat(MAX_LESSON_CODE_LENGTH - exerciseCodeChars),
+        },
       });
       expect(fitted.codeChars).toBe(MAX_LESSON_CODE_LENGTH);
       expect(fitted.warnings ?? []).not.toEqual(
