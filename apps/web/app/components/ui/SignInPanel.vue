@@ -52,6 +52,7 @@ const title = computed(() =>
     <div v-if="!linkState && step === 'email'" class="s-signin__notes">
       <p v-if="!actions">{{ t("signin.unavailable") }}</p>
       <p>{{ t("signin.newAccount") }}</p>
+      <NuxtLinkLocale to="/privacy" class="s-link">{{ t("legal.privacy") }}</NuxtLinkLocale>
     </div>
   </section>
 </template>

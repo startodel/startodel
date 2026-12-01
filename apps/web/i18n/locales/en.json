@@ -46,7 +46,8 @@
   "legal": {
     "terms": "Terms",
     "rules": "Publishing rules",
-    "version": "Version {version}"
+    "version": "Version {version}",
+    "privacy": "Privacy Policy"
   },
   "common": {
     "retry": "Retry",

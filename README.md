@@ -87,7 +87,7 @@ pnpm install
 cp .env.example .env
 ```
 
-In `.env`, set `NUXT_APP_SECRET` to a random value of at least 32 characters (for example `openssl rand -base64 32`). For GitHub sign-in, [create a GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) with the callback `http://localhost:3000/auth/github` and fill in `NUXT_OAUTH_GITHUB_CLIENT_ID` and `NUXT_OAUTH_GITHUB_CLIENT_SECRET`. For Google, register a web client with the exact callback `http://localhost:3000/auth/google` and set `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`. In development, sign-in emails are captured instead of sent.
+In `.env`, set `NUXT_APP_SECRET` to a random value of at least 32 characters (for example `openssl rand -base64 32`). For GitHub sign-in, [create a GitHub OAuth App](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/creating-an-oauth-app) with the callback `http://localhost:3000/auth/github` and fill in `NUXT_OAUTH_GITHUB_CLIENT_ID` and `NUXT_OAUTH_GITHUB_CLIENT_SECRET`. For Google, register a web client with the exact callback `http://localhost:3000/auth/google` and set `NUXT_OAUTH_GOOGLE_CLIENT_ID` and `NUXT_OAUTH_GOOGLE_CLIENT_SECRET`. The [Privacy Policy](docs/legal/privacy.en.md) describes the account data used by each method. In development, sign-in emails are captured instead of sent.
 
 ```sh
 set -a; . ./.env; set +a

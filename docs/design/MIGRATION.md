@@ -60,6 +60,12 @@ Each product page selects its layout with `definePageMeta({ layout: "app" })`. `
 - Shared components — `UiLegalDocument`
 - Migration — `LegalDocument` → `UiDocument`
 
+### `/privacy`
+
+- Step 1 · `site` layout · `legal` screen
+- Shared components — `UiLegalDocument`
+- Migration — `LegalDocument` → `UiDocument`
+
 ### `/rules`
 
 - Step 1 · `site` layout · `legal` screen

@@ -2,7 +2,7 @@ import { readFile, writeFile } from "node:fs/promises";
 import { LEGAL_TERMS_VERSION } from "../packages/core/src/legal.ts";
 
 const docs = {};
-for (const name of ["rules", "terms"]) {
+for (const name of ["rules", "terms", "privacy"]) {
   docs[name] = {};
   for (const lang of ["en", "ru"]) {
     const file = `docs/legal/${name}.${lang}.md`;
@@ -11,7 +11,10 @@ for (const name of ["rules", "terms"]) {
       /^---\ntitle: (.+)\nversion: (.+)\nupdated: (\d{4}-\d{2}-\d{2})\n---\n\n([\s\S]+)$/.exec(
         text,
       );
-    if (!fields || fields[2] !== LEGAL_TERMS_VERSION)
+    if (
+      !fields ||
+      (name === "privacy" ? fields[2] !== fields[3] : fields[2] !== LEGAL_TERMS_VERSION)
+    )
       throw new Error("Invalid legal document or version in " + file);
     const [, title, version, updated, body] = fields;
     docs[name][lang] = { title, version, updated, body };

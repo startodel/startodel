@@ -69,7 +69,7 @@ export const screens: ScreenInfo[] = [
     id: "legal",
     title: "Legal page",
     group: "Public",
-    route: "/terms, /rules",
+    route: "/terms, /privacy, /rules",
     note: "The layout of the Terms of Use and the Publishing rules.",
   },
   {

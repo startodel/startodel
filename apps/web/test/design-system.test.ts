@@ -648,6 +648,7 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
 test("the legal pages and their specimen render the same framed document", () => {
   for (const file of [
     "pages/terms.vue",
+    "pages/privacy.vue",
     "pages/rules.vue",
     "components/showcase/screens/Legal.vue",
   ]) {

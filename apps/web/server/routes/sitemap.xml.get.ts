@@ -12,6 +12,7 @@ export default defineHandler(async (event) => {
     ["/", undefined],
     ["/rules", undefined],
     ["/terms", undefined],
+    ["/privacy", undefined],
     ["/overlay", undefined],
   ]);
   const content: {
