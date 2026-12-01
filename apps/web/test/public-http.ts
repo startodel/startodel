@@ -572,6 +572,7 @@ export function publicHttpTests(
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await page.locator('a[href="/"]').first().click();
         const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
+        const lastTopic = view.getByText("Topic 9");
         for (const width of [1280, 1440, 1920]) {
           await page.setViewportSize({ width, height: 900 });
           await page.getByText(en.home.graph.pan).waitFor();
@@ -581,18 +582,28 @@ export function publicHttpTests(
           });
           await view.focus();
           await view.press("ArrowRight");
-          await page.waitForFunction(
-            () => document.querySelector(".hero__map .s-map__view")!.scrollLeft > 0,
-          );
+          await expect
+            .poll(() => view.evaluate((el) => el.scrollLeft), { timeout: 5000 })
+            .toBeGreaterThan(0);
           await view.press("End");
-          const last = await view.getByText("Topic 9").boundingBox();
-          const frame = await view.boundingBox();
-          expect(last!.x + last!.width).toBeLessThanOrEqual(frame!.x + frame!.width);
+          await expect
+            .poll(
+              async () => {
+                const frame = await view.boundingBox();
+                const last = await lastTopic.boundingBox();
+                return (
+                  frame && last && last.x >= frame.x && last.x + last.width <= frame.x + frame.width
+                );
+              },
+              { timeout: 5000 },
+            )
+            .toBe(true);
         }
       } finally {
         await browser.close();
       }
     },
+    30_000,
   );
 
   test("the favicon is served in ICO and SVG formats", async () => {
