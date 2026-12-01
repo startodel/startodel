@@ -389,7 +389,23 @@ async function exercise() {
     resolve(repo, "docs/agent-guide/references/browser-tasks.md"),
     "utf8",
   );
-  const blocks = JSON.parse(guide.split("```json\n")[1].split("\n```")[0]);
+  const examples = JSON.parse(guide.split("```json\n")[1].split("\n```")[0]);
+  // The walkthrough exercises these Blocks in order and answers one question per Quiz.
+  const blocks = [
+    "tasks",
+    "order",
+    "prediction",
+    "order-trace",
+    "latency",
+    "docs",
+    "talk",
+    "timers",
+    "trace",
+  ].map((id) => {
+    const block = examples.find((example) => example.id === id);
+    assert.ok(block, "Missing walkthrough Block: " + id);
+    return block.type === "quiz" ? { ...block, questions: block.questions.slice(0, 1) } : block;
+  });
   // Exercise the outline fallback for an older Theory Block alongside authored titles.
   delete blocks.find((b) => b.id === "order-trace").title;
   blocks.splice(
