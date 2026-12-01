@@ -71,6 +71,7 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
 }
 .s-block__body {
   min-width: 0;
+  overflow-wrap: anywhere;
   max-width: var(--s-read-measure);
 }
 @container s-main (max-width: 46rem) {
@@ -81,6 +82,7 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   .s-block__margin {
     position: static;
     display: flex;
+    flex-wrap: wrap;
     justify-content: flex-start;
     gap: var(--s-3);
     padding-top: 0;

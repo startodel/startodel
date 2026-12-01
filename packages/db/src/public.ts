@@ -104,19 +104,17 @@ function publicEdges(db: Connection, where: SQL | undefined) {
     .orderBy(topics.slug, target.slug);
 }
 
-// Fork-only reads. Neither function is exposed on the public reader or the package entry point.
-export async function lockForkSource(
-  tx: Transaction,
-  login: string,
+// The private Fork and viewer queries resolve the same public source. The Fork locks it for copying.
+export function forkSource(
+  tx: Connection,
+  login: string | undefined,
   slug: string,
   recipient: string,
 ) {
-  const [row] = await tx
+  return tx
     .select({ id: tracks.id, isOwner: eq(tracks.userId, recipient) })
     .from(tracks)
-    .where(publicTrack(tx, login, slug))
-    .for("share");
-  return row;
+    .where(publicTrack(tx, login, slug));
 }
 export function forkLessons(tx: Transaction, login: string, slug: string, topic: string) {
   return trackLessons(tx, { blocks: lessons.blocks })

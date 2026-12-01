@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackReturnTo } from "../../../shared/return-to";
 definePageMeta({ layout: "focus" });
 const { t } = useI18n();
 useHead({ title: () => t("nav.signIn"), meta: [{ name: "referrer", content: "no-referrer" }] });
@@ -14,11 +15,13 @@ onMounted(async () => {
     return;
   }
   try {
-    const result = await $fetch<{ consent?: string }>("/api/auth/email/verify", {
+    const result = await $fetch<{ consent?: string; returnTo?: string }>("/api/auth/email/verify", {
       method: "POST",
       body: { id, token },
     });
-    await navigateTo(path(result.consent ?? "/dashboard"), { external: true });
+    await navigateTo(trackReturnTo(result.returnTo) ?? path(result.consent ?? "/dashboard"), {
+      external: true,
+    });
   } catch (e) {
     unavailable.value = emailFailure(e)?.reason === "unavailable";
     message.value = errorText(e);

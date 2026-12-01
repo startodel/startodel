@@ -152,6 +152,7 @@ const outline = computed(() =>
 <style scoped>
 .lesson {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-10);
 }
 .lesson.s-page {

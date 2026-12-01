@@ -1,26 +1,28 @@
 import type { Connection } from "./index.ts";
 import type { tracks } from "./schema.ts";
 import { forUser } from "./for-user.ts";
-import { forkLessons, forkTranslations, lockForkSource, publicReader } from "./public.ts";
+import { forkLessons, forkTranslations, forkSource, publicReader } from "./public.ts";
 
-// Retry a fresh snapshot if concurrent Forks allocated the same slug or reused the same Topic.
+// Serializable isolation covers the missing Fork row too. A concurrent creator retries the lookup.
 export async function forkTrack(
   db: Connection,
   userId: string,
   login: string,
   slug: string,
-): Promise<typeof tracks.$inferSelect | undefined> {
+): Promise<(typeof tracks.$inferSelect & { created: boolean }) | undefined> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await db.transaction(
         async (tx) => {
-          const source = await lockForkSource(tx, login, slug, userId);
+          const [source] = await forkSource(tx, login, slug, userId).for("share");
           if (!source) return undefined;
           if (source.isOwner) throw new RangeError("You already own this Track.");
+          const own = forUser(tx, userId);
+          const existing = await own.getFork(source.id);
+          if (existing) return { ...existing, created: false };
           const track = await publicReader(tx).track(login, slug);
           const bundle = await forkTranslations(tx, source.id);
           if (!track || !bundle) return undefined;
-          const own = forUser(tx, userId);
           const copy = await own.createTrack(
             {
               title: track.title,
@@ -75,9 +77,9 @@ export async function forkTrack(
             await own.attachTopicToTrack(copy.id, id, topic.position);
           }
           if (track.edges.length) await own.addEdges(track.edges);
-          return copy;
+          return { ...copy, created: true };
         },
-        { isolationLevel: "repeatable read" },
+        { isolationLevel: "serializable" },
       );
     } catch (error) {
       const cause = error instanceof Error ? error.cause : undefined;

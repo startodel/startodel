@@ -1,10 +1,10 @@
 <script setup lang="ts">
+import { trackReturnTo } from "../../../shared/return-to";
 definePageMeta({ layout: "focus" });
 const { data: available } = await useFetch("/api/auth/methods");
 const actions = useEmailActions();
 const route = useRoute();
 const { t } = useI18n();
-const path = useLocalePath();
 useHead({ title: () => t("nav.signIn") });
 const message = computed(() =>
   route.query.error === "conflict"
@@ -16,9 +16,10 @@ const message = computed(() =>
 </script>
 <template>
   <UiSignInPanel
+    :return-to="trackReturnTo(route.query.returnTo)"
     :providers="available"
     :actions="available?.email ? actions : undefined"
     :message="message"
-    @verified="navigateTo(path(actions.destination.value), { external: true })"
+    @verified="navigateTo(actions.destination.value, { external: true })"
   />
 </template>

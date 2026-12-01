@@ -95,30 +95,66 @@ usePublicHead(
   }),
   seo,
 );
-const { user } = useUserSession();
-const { data: viewer } = await useAsyncData(
-  "viewer-handle",
-  async () => (user.value ? await $fetch("/api/profile/handle") : null),
-  { server: false, watch: [user] },
+const { loggedIn } = useUserSession();
+const signedIn = import.meta.server ? useRequestEvent()!.context.publicSignedIn : loggedIn.value;
+const request = useRequestFetch();
+const { data: viewer, error: viewerError } = await useAsyncData("track-viewer:" + slug, () =>
+  signedIn ? request(`/api/tracks/${encodeURIComponent(slug)}/viewer`) : Promise.resolve(null),
 );
-const isOwner = computed(() => viewer.value?.handle === login);
+if (viewerError.value) throw viewerError.value;
 const publicUrl = usePublicOrigin().value + seo.canonicalPath;
+const returnTo = seo.canonicalPath + "?start=1";
+const signInTo = { path: "/signin", query: { returnTo } };
+const onboardingTo = { path: "/onboarding", query: { returnTo } };
 const busy = ref(false);
 const forkFailed = ref(false);
+function forkPath(copy: { slug: string; lessonId?: string }) {
+  return copy.lessonId
+    ? { path: "/lessons/" + copy.lessonId, query: { track: copy.slug } }
+    : privateTrackPath(copy.slug);
+}
+const existingTo = computed(() =>
+  viewer.value?.fork
+    ? viewer.value.onboarded
+      ? forkPath(viewer.value.fork)
+      : onboardingTo
+    : undefined,
+);
+function beforeFork() {
+  if (!viewer.value) return signInTo;
+  if (viewer.value.role === "owner") return privateTrackPath(slug);
+  if (!viewer.value.onboarded) return onboardingTo;
+  return existingTo.value;
+}
 async function fork() {
   if (busy.value) return;
+  const target = beforeFork();
+  if (target) return navigateTo(localePath(target), { replace: true });
   busy.value = true;
   forkFailed.value = false;
   try {
-    const track = await $fetch("/api/tracks/fork", { method: "POST", body: { login, slug } });
+    const copy = await $fetch("/api/tracks/fork", { method: "POST", body: { login, slug } });
     await refreshDashboard();
-    await navigateTo(localePath(privateTrackPath(track.slug)));
+    await navigateTo(localePath(forkPath(copy)), { replace: true });
   } catch {
     forkFailed.value = true;
   } finally {
     busy.value = false;
   }
 }
+if (import.meta.server && route.fullPath === returnTo) {
+  const target = beforeFork();
+  if (target) await navigateTo(localePath(target), { replace: true });
+}
+onMounted(() => {
+  watch(
+    () => route.fullPath,
+    (current) => {
+      if (current === returnTo) void fork();
+    },
+    { immediate: true },
+  );
+});
 const source = track.forkedFrom?.source;
 const forkedFrom = track.forkedFrom && {
   login: track.forkedFrom.login,
@@ -155,7 +191,10 @@ const forks = track.forks.map((f) => ({
       })
     "
     :forked-from="forkedFrom"
-    :viewer="isOwner ? 'owner' : user ? 'learner' : 'guest'"
+    :viewer="viewer?.role ?? 'guest'"
+    :forked="existingTo"
+    :sign-in-to="signInTo"
+    :content-language="track.shownLanguage"
     :forking="busy"
     :fork-failed="forkFailed"
     :forks="forks"

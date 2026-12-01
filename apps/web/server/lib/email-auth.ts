@@ -1,3 +1,4 @@
+import { trackReturnTo } from "../../shared/return-to";
 import { publicOAuthCallback } from "../../shared/oauth-callback";
 import { defineHandler, createError, getRequestIP, readBody, type RequestEvent } from "nuxt/server";
 import { allowAuthRequest, issueEmailChallenge, verifyEmailChallenge } from "@startodel/db";
@@ -11,6 +12,7 @@ import { requireUser } from "../utils/require-user";
 const requestInput = z.strictObject({
   email: z.string().trim().toLowerCase().pipe(z.email().max(254)),
   locale: z.enum(["en", "ru"]),
+  returnTo: z.unknown().optional(),
 });
 const codeInput = z.strictObject({ id: z.uuid(), code: z.string().regex(/^\d{6}$/) });
 const tokenInput = z.strictObject({ id: z.uuid(), token: z.string().regex(/^[a-zA-Z0-9_-]{43}$/) });
@@ -39,7 +41,13 @@ export function requestEmail(change: boolean) {
     const input = requestInput.safeParse(await readBody(event));
     if (!input.success) fail(400, "invalid");
     const { email, locale } = input.data;
-    const challenge = await issueEmailChallenge(database(), secret, email, owner);
+    const challenge = await issueEmailChallenge(
+      database(),
+      secret,
+      email,
+      owner,
+      trackReturnTo(input.data.returnTo),
+    );
     if (!challenge) fail(429, "limited");
     try {
       // Use the configured public origin for every deliverable email.
@@ -76,6 +84,7 @@ export function verifyEmail(change: boolean) {
       const pending = !session.user ? pendingRequest(session) : undefined;
       await replaceUserSession(event, { user: result.user, secure: { oauthPending: pending } });
       if (pending) return { ok: true, consent: consentPath(pending.id) };
+      return { ok: true, returnTo: trackReturnTo(result.returnTo) };
     }
     return { ok: true };
   });

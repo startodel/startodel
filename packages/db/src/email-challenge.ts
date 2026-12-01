@@ -41,6 +41,7 @@ export function issueEmailChallenge(
   secret: string,
   address: string,
   owner: string | null,
+  returnTo?: string,
 ) {
   const email = normalizeEmail(address);
   return db.transaction(async (tx) => {
@@ -62,6 +63,7 @@ export function issueEmailChallenge(
       email,
       purpose: owner ? "change_email" : "sign_in",
       userId: owner,
+      returnTo: owner ? null : returnTo,
       codeHash: digest(secret, id + ":code", code),
       tokenHash: token && digest(secret, id + ":token", token),
     });
@@ -110,7 +112,12 @@ export function verifyEmailChallenge(
       .set({ consumedAt: new Date() })
       .where(eq(emailChallenges.id, id));
     await lockIdentity(tx, "email:" + challenge.email);
-    if (!owner) return { status: "ok", user: await accountForEmail(tx, challenge.email) } as const;
+    if (!owner)
+      return {
+        status: "ok",
+        user: await accountForEmail(tx, challenge.email),
+        returnTo: challenge.returnTo,
+      } as const;
     const [used] = await tx
       .select({ id: users.id })
       .from(users)

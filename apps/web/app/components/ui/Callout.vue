@@ -22,6 +22,7 @@ const { t } = useI18n();
   --_tone: var(--s-verdigris);
   --_soft: var(--s-verdigris-soft);
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   padding: var(--s-4) var(--s-5);
   border-left: 3px solid var(--_tone);

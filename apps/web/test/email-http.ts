@@ -25,10 +25,10 @@ export function emailHttpTests(
   githubSignIn: (login: string) => Promise<string>,
 ) {
   const post = (path: string, body: unknown, cookie = "") => request(path, cookie, "POST", body);
-  const issue = (email: string, locale = "en", cookie = "") =>
+  const issue = (email: string, locale = "en", cookie = "", returnTo?: string) =>
     post(
       cookie ? "/api/sign-in/email/request" : "/api/auth/email/request",
-      { email, locale },
+      { email, locale, returnTo },
       cookie,
     );
   const verify = (id: string, code: string, cookie = "") =>
@@ -39,8 +39,8 @@ export function emailHttpTests(
       .getSetCookie()
       .find((c) => c.startsWith("nuxt-auth-session="))!
       .split(";")[0]!;
-  const result = async (email: string, locale = "en", owner = "") => {
-    const response = await issue(email, locale, owner);
+  const result = async (email: string, locale = "en", owner = "", returnTo?: string) => {
+    const response = await issue(email, locale, owner, returnTo);
     expect(response.status).toBe(200);
     const { id } = await response.json();
     await expect.poll(() => env().mail.has(email)).toBe(true);
@@ -181,13 +181,15 @@ export function emailHttpTests(
   test("the built server sends localized multipart content and either proof opens the same Session", async () => {
     const email = newAddress();
     try {
-      const first = await result(email);
+      const returnTo = "/t/sql?start=1";
+      const first = await result(email, "en", "", returnTo);
       expect(first.mail.subject).toBe(en.mail.subject.replace("{code}", first.code));
       const response = await verify(first.id, first.code);
       expect(response.status).toBe(200);
+      expect((await response.json()).returnTo).toBe(returnTo);
       const a = session(response);
       const me = await (await request("/api/me", a)).json();
-      const second = await result(email, "ru");
+      const second = await result(email, "ru", "", "/ru" + returnTo);
       expect(second.mail.subject).toBe(ru.mail.subject.replace("{code}", second.code));
       const url = new URL(second.mail.text.match(/https:\/\/\S+/)![0]);
       expect(url.origin).toBe(env().publicOrigin);
@@ -197,6 +199,7 @@ export function emailHttpTests(
       const token = url.hash.split(".")[1];
       const linked = await post("/api/auth/email/verify", { id: second.id, token });
       expect(linked.status).toBe(200);
+      expect((await linked.json()).returnTo).toBe("/ru" + returnTo);
       expect((await (await request("/api/me", session(linked))).json()).user.id).toBe(me.user.id);
       expect((await verify(second.id, second.code)).status).toBe(400);
       expect(await (await request("/api/sign-in", a)).json()).toEqual({

@@ -1,3 +1,4 @@
+import { chromePath, chromium } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
@@ -973,6 +974,74 @@ export function publicHttpTests(
       }
     }
   });
+  test.runIf(!!chromePath())(
+    "Start track resumes after sign-in and onboarding and opens the learner's Lesson",
+    async () => {
+      const { owner, recipient, track, lesson, page: path, origin, b } = await curriculum();
+      await owner.setTrackVisibility(track.id, true, true);
+      const intent = path + "?start=1";
+      const guest = await requestPage(intent);
+      expect(guest.status).toBe(302);
+      const signIn = new URL(guest.headers.get("location")!, origin);
+      expect(signIn.pathname).toBe("/signin");
+      expect(signIn.searchParams.get("returnTo")).toBe(intent);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const visit = async (target: string) => {
+          await page.goto(origin + target);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        };
+        await visit(path);
+        await page.getByRole("link", { name: en.public.startTrack }).click();
+        await page.waitForURL((url) => url.pathname === "/signin");
+        expect(new URL(page.url()).searchParams.get("returnTo")).toBe(intent);
+        const github = await page.getByRole("link", { name: en.login.signIn }).getAttribute("href");
+        const start = await page.request.get(origin + github, { maxRedirects: 0 });
+        const state = new URL(start.headers().location!).searchParams.get("state")!;
+        const callback = await page.request.get(
+          origin + "/auth/github?" + new URLSearchParams({ code: "forker", state }),
+          { maxRedirects: 0 },
+        );
+        expect(callback.headers().location).toBe(intent);
+        await visit(callback.headers().location!);
+        expect(new URL(page.url()).pathname).toBe("/onboarding");
+        await page.getByText(en.onboarding.internals, { exact: true }).click();
+        await page.getByText(en.skill.typescript, { exact: true }).click();
+        await page.getByRole("radio", { name: en.onboarding.levelSenior }).click();
+        await page.getByRole("button", { name: en.onboarding.forward, exact: true }).click();
+        await page.getByRole("link", { name: en.agent.skip }).click();
+        await page.waitForURL((url) => url.pathname.startsWith("/lessons/"));
+        const [copy] = await recipient.listTracks();
+        const copiedTopic = await recipient.getTopicBySlug("public-topic");
+        const [first] = await recipient.listLessonSummaries(copiedTopic!.id);
+        expect(first!.id).not.toBe(lesson.id);
+        const expected = "/lessons/" + first!.id;
+        expect(new URL(page.url()).pathname).toBe(expected);
+        expect(new URL(page.url()).searchParams.get("track")).toBe(copy!.slug);
+
+        await recipient.markLessonRead(first!.id);
+        await recipient.setMastery(copiedTopic!.id, 2, "Ready to continue");
+        const nextTopic = await recipient.getTopicBySlug("reuse");
+        const [next] = await recipient.listLessonSummaries(nextTopic!.id);
+        await visit(path);
+        await page.getByRole("link", { name: en.public.openFork }).click();
+        await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
+        expect(await recipient.listTracks()).toHaveLength(1);
+
+        // Start again as an onboarded learner who has removed their copy.
+        await recipient.deleteTrack(copy!.id);
+        await visit(path);
+        await page.getByRole("button", { name: en.public.startTrack }).click();
+        await page.waitForURL((url) => url.pathname === expected);
+        expect(await (await request("/api/tracks", b)).json()).toHaveLength(1);
+      } finally {
+        await browser.close();
+      }
+    },
+    45_000,
+  );
+
   test("Forks preserve source content, reuse owned Topics and list only Public Forks", async () => {
     const {
       db,
@@ -1052,8 +1121,11 @@ export function publicHttpTests(
       track: { ...beforeSource!.track, forkCount: 1 },
     });
     expect(await (await request(api)).json()).toMatchObject({ forkCount: 1, forks: [] });
-    const second = await (await fork(b)).json();
-    expect(second.slug).toBe(track.slug + "-2");
+    const repeated = await fork(b);
+    expect(repeated.status).toBe(200);
+    expect((await repeated.json()).id).toBe(copy.id);
+    expect(await recipient.listTracks()).toHaveLength(1);
+    expect(copy.lessonId).toBe(copiedLesson!.id);
     expect((await recipient.listLessonsForTopic(copiedTopic.id))?.length).toBe(1);
     const blocked = await request("/api/tracks/" + copy.id + "/visibility", b, "PATCH", {
       public: true,
@@ -1084,7 +1156,7 @@ export function publicHttpTests(
       source: { login: "publisher", slug: track.slug },
     });
     await recipient.setTrackVisibility(copy.id, false);
-    expect(await (await request(api)).json()).toMatchObject({ forkCount: 2, forks: [] });
+    expect(await (await request(api)).json()).toMatchObject({ forkCount: 1, forks: [] });
     const sitemap = () => request("/sitemap.xml").then((r) => r.text());
     const published = await sitemap();
     for (const path of [page, page + "/lessons/" + lesson.id]) {
@@ -1119,19 +1191,19 @@ export function publicHttpTests(
     });
   });
   test("the first page contains four Public Forks and excludes private Forks from pagination", async () => {
-    const { owner, recipient, track, fork, b, api, page } = await curriculum();
+    const { owner, recipient, track, api, page } = await curriculum();
     await owner.setTrackVisibility(track.id, true, true);
     const html = () => request(page).then((r) => r.text());
-    for (let i = 0; i < 6; i++) {
-      const copy = await (await fork(b)).json();
-      if (i >= 4) continue;
-      await recipient.updateTrack(copy.id, { slug: "public-fork-" + i });
-      await recipient.setTrackVisibility(copy.id, true, true);
+    // Existing installations can have multiple copies from before Forks became idempotent.
+    const source = { id: track.id, slug: track.slug, login: "publisher" };
+    const first = await recipient.createTrack("Public fork 0", source);
+    await recipient.setTrackVisibility(first.id, true, true);
+    for (let i = 1; i < 7; i++) {
+      if (i === 6) expect(await html()).not.toContain('class="s-pagination"');
+      const copy = await recipient.createTrack("Public fork " + i, source);
+      if (i < 4 || i === 6) await recipient.setTrackVisibility(copy.id, true, true);
     }
-    expect(await html()).not.toContain('class="s-pagination"');
-    const next = await (await fork(b)).json();
-    await recipient.updateTrack(next.id, { slug: "next-public-fork" });
-    await recipient.setTrackVisibility(next.id, true, true);
+    expect((await recipient.forkTrack(source.login, source.slug))?.id).toBe(first.id);
     const trackData = await (await request(api)).json();
     expect(trackData.forkCount).toBe(7);
     expect(trackData.forks).toHaveLength(5);

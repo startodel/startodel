@@ -1,6 +1,6 @@
 import { createError, defineHandler, readBody, setResponseStatus } from "nuxt/server";
 import { z } from "zod";
-import { TrackSlug } from "@startodel/core";
+import { studyOrder, TrackSlug } from "@startodel/core";
 import { userData } from "../../lib/database";
 import { found } from "../../utils/input";
 export default defineHandler(async (event) => {
@@ -11,9 +11,18 @@ export default defineHandler(async (event) => {
   if (!input.success)
     throw createError({ status: 400, message: "Expected a login and Track Slug" });
   try {
-    const copy = found(await own.forkTrack(input.data.login, input.data.slug));
-    setResponseStatus(event, 201);
-    return copy;
+    const { created, ...copy } = found(await own.forkTrack(input.data.login, input.data.slug));
+    const graph = found(await own.getTrackGraph(copy.id));
+    let lessonId = graph.nextLesson?.id;
+    if (created) {
+      const first = studyOrder(
+        graph.topics,
+        graph.edges.map((e) => ({ from: e.fromTopicId, to: e.toTopicId })),
+      ).find((topic) => topic.lessonCount > 0);
+      lessonId = first && (await own.listLessonSummaries(first.id))[0]?.id;
+    }
+    setResponseStatus(event, created ? 201 : 200);
+    return { ...copy, lessonId };
   } catch (error) {
     if (error instanceof RangeError) throw createError({ status: 400, message: error.message });
     throw error;

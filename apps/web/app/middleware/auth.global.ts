@@ -1,4 +1,5 @@
 import { isUuid, TrackSlug, type Track } from "@startodel/core";
+import { trackReturnTo } from "../../shared/return-to";
 import { isPublicPage } from "../../shared/public-pages";
 import {
   basePath,
@@ -24,10 +25,17 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (path === "/" && loggedIn.value) return redirectEntry("/dashboard");
   if (to.path === "/" && locale === "ru") return redirectEntry("/");
   if (path === "/signin/link") return;
-  if (path === "/signin") return loggedIn.value ? redirectEntry("/dashboard") : undefined;
+  if (path === "/signin") {
+    if (!loggedIn.value) return;
+    if (to.query.returnTo === undefined) return redirectEntry("/dashboard");
+    return navigateTo(trackReturnTo(to.query.returnTo) ?? target("/dashboard"));
+  }
   if (isPublicPage(to.path)) {
     // Keep the sealed Session's contents out of public hydration payloads.
-    if (import.meta.server) session.value = null;
+    if (import.meta.server) {
+      useRequestEvent()!.context.publicSignedIn = loggedIn.value;
+      session.value = null;
+    }
     return;
   }
   // The design showcase holds no learner data. It is served only in development or behind a flag.
