@@ -7,7 +7,7 @@ export default defineNitroErrorHandler(async (error, event) => {
   if (error.statusCode !== 404) return;
   const path = getRequestURL(event).pathname;
   const json = path.startsWith("/api/public/") || path.startsWith("/og/");
-  if (!json && !event.context.unmatchedPage && !basePath(path).startsWith("/u/")) return;
+  if (!json && !event.context.unmatchedPage && !/^\/(u|t)\//.test(basePath(path))) return;
   const lang = pageLocale(path);
   const { brand, common, legal } = lang === "en" ? en : ru;
   const body = json

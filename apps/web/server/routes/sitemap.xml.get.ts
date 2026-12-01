@@ -1,8 +1,11 @@
 import { publicOAuthCallback } from "../../shared/oauth-callback";
-import { lessonAlternateLanguages, lessonSearchLanguages } from "@startodel/core";
 import { defineHandler, useRuntimeConfig } from "nuxt/server";
 import { alternateUrls } from "../../shared/locale";
-import { lessonOriginalUrlLanguage, sitemapLanguageEntries } from "../../shared/public-language";
+import {
+  publicLessonLanguages,
+  publicTrackPath,
+  sitemapLanguageEntries,
+} from "../../shared/public-language";
 import { publicData } from "../lib/public-reader";
 import { escapeXml } from "../lib/xml";
 
@@ -19,8 +22,6 @@ export default defineHandler(async (event) => {
     path: string;
     lastmod?: string;
     languages: string[];
-    alternates: string[];
-    primary: string;
   }[] = [];
   for (const row of await publicData().sitemap()) {
     const profile = "/u/" + encodeURIComponent(row.login);
@@ -29,38 +30,18 @@ export default defineHandler(async (event) => {
     for (const track of row.tracks) {
       const date = track.updatedAt.toISOString();
       if (row.profileEnabled && (profileUpdated ?? "") < date) profileUpdated = date;
-      const trackPath = profile + "/" + encodeURIComponent(track.slug);
+      const trackPath = publicTrackPath(track.slug);
       content.push({
         path: trackPath,
         lastmod: date,
         languages: track.visibleLanguages,
-        alternates: track.visibleLanguages,
-        primary: track.language,
       });
       for (const lesson of track.lessons) {
         const lessonPath = trackPath + "/lessons/" + encodeURIComponent(lesson.id);
         content.push({
           path: lessonPath,
           lastmod: lesson.updatedAt.toISOString(),
-          languages: lessonSearchLanguages(
-            lesson.originalLanguage,
-            lesson.translationLanguages,
-            track.visibleLanguages,
-          ).map((language) =>
-            language === lesson.originalLanguage
-              ? lessonOriginalUrlLanguage(
-                  lesson.originalLanguage,
-                  track.language,
-                  track.availableLanguages,
-                )
-              : language,
-          ),
-          alternates: lessonAlternateLanguages(
-            lesson.originalLanguage,
-            lesson.translationLanguages,
-            track.visibleLanguages,
-          ),
-          primary: track.language,
+          languages: publicLessonLanguages(lesson, track.visibleLanguages),
         });
       }
     }
@@ -89,12 +70,7 @@ export default defineHandler(async (event) => {
     return [alternates.en, alternates.ru].map((url) => entry(url, lastmod, links)).join("");
   });
   for (const item of content) {
-    for (const localized of sitemapLanguageEntries(
-      item.path,
-      item.languages,
-      item.alternates,
-      item.primary,
-    )) {
+    for (const localized of sitemapLanguageEntries(item.path, item.languages)) {
       urls.push(entry(origin + localized.path, item.lastmod, linksFor(localized.alternates)));
     }
   }

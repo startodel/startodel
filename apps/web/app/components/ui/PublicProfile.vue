@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { publicContentLink } from "../../../shared/public-language";
+import { publicReadingLocale, publicContentLink } from "../../../shared/public-language";
 import type { PublicProfile } from "@startodel/core";
 type ProfileView = Omit<PublicProfile, "tracks"> & {
   tracks: (Omit<PublicProfile["tracks"][number], "updatedAt" | "createdAt"> & {
@@ -14,8 +14,15 @@ const forkTotal = computed(() =>
 const { language, options, filtered } = useTrackLanguageFilter(() => props.data.tracks);
 const hostName = (url: string) => new URL(url).hostname;
 function cardLink(track: { slug: string; language: string; visibleLanguages?: readonly string[] }) {
-  const chosen = track.visibleLanguages?.includes(language.value) ? language.value : track.language;
-  return publicContentLink(props.trackPath(track.slug), chosen, track.language);
+  const visible = track.visibleLanguages ??
+    props.data.tracks.find((item) => item.slug === track.slug)?.visibleLanguages ?? [
+      track.language,
+    ];
+  const locale = publicReadingLocale(
+    visible,
+    language.value === "*" ? track.language : language.value,
+  );
+  return locale ? publicContentLink(props.trackPath(track.slug), locale) : undefined;
 }
 </script>
 <template>
@@ -73,7 +80,10 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
       <UiSectionHeading :title="$t('publicProfile.progress')" />
       <article v-for="track in data.learningProgress" :key="track.slug" class="profile__progress">
         <h3>
-          <NuxtLinkLocale class="s-link" v-bind="cardLink(track)">{{ track.title }}</NuxtLinkLocale>
+          <NuxtLinkLocale v-if="cardLink(track)" class="s-link" v-bind="cardLink(track)">{{
+            track.title
+          }}</NuxtLinkLocale>
+          <span v-else>{{ track.title }}</span>
         </h3>
         <UiMasteryHistogram :counts="track.counts" />
       </article>

@@ -320,7 +320,7 @@ test("a language is visible once the Track text and every Topic title are transl
 });
 
 test.each(["en", "ru", "pt-br"])(
-  "unprefixed URLs read the %s original and prefixed URLs request that language",
+  "public reads default to the %s original unless a language is requested",
   (primary) => {
     expect(publicReadingLanguage(undefined, primary)).toBe(primary);
     expect(publicReadingLanguage("en", primary)).toBe("en");

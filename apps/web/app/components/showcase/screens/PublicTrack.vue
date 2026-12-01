@@ -11,12 +11,9 @@ const track = samplePublicTrack;
 const viewer = computed(() =>
   props.state === "owner" ? "owner" : props.state === "learner" ? "learner" : "guest",
 );
-const topics = publicTrackTopics(
-  indexTag,
-  sampleSyllabus,
-  sampleEdges,
-  () => screenPath("lesson") + "?state=public",
-);
+const topics = publicTrackTopics(indexTag, sampleSyllabus, sampleEdges, () => ({
+  to: screenPath("lesson") + "?state=public",
+}));
 const description = splitTrackDescription(track.description);
 const displayDate = useDisplayDate();
 const localePath = useLocalePath();

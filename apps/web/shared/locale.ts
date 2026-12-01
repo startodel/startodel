@@ -5,11 +5,6 @@ export const languageCookie = "startodel_language";
 export function pageLocale(path: string): UiLocale {
   return /^\/ru(?:\/|$)/.test(path) ? "ru" : "en";
 }
-/** An unprefixed content URL reads the Track's Primary Language. */
-export function publicUrlLanguage(path: string): UiLocale | undefined {
-  if (path.startsWith("/en/")) return "en";
-  if (path.startsWith("/ru/")) return "ru";
-}
 export function basePath(path: string) {
   return path.replace(/^\/(?:ru|en)(?:\/+|$)/, "/");
 }

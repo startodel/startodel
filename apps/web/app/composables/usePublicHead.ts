@@ -35,10 +35,9 @@ export function usePublicHead(
   const image =
     origin +
     "/og" +
-    (path.startsWith("/u/") ? path : "/site") +
+    (content || path.startsWith("/u/") ? path : "/site") +
     ".png?lang=" +
-    locale.value +
-    (content && useRoute().path.startsWith("/en/") ? "&translation=en" : "");
+    locale.value;
   const schema = structuredData?.(pageUrl);
   const shown = content?.shownLanguage;
   useHead({

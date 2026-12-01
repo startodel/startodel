@@ -217,6 +217,7 @@ export interface PublicTrack extends PublicTrackSummary {
   }[];
 }
 export interface PublicLesson extends PublicLessonSummary {
+  login: string;
   topic: string;
   profileEnabled: boolean;
   topicTitle: string;

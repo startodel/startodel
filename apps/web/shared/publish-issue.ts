@@ -3,6 +3,7 @@ import { z } from "zod";
 
 export const PublishIssue = z.object({
   code: z.enum([
+    "public_slug_conflict",
     "cycle",
     "unknown_slug",
     "topic_without_lessons",

@@ -63,21 +63,22 @@ export function learningMcpTests(
       ]);
     });
 
-    test("accounts sharing a GitHub login publish at distinct stable handles", async () => {
+    test("accounts sharing a GitHub login can share a private slug and must choose distinct public slugs", async () => {
       const login = randomUUID();
       const former = await connect(login);
       const track = await former.call("create_track", { title: "Same slug" });
       await forUser(environment().db, former.user.id).setTrackVisibility(track.id, true, true);
       const current = await connect(login);
       const other = await current.call("create_track", { title: "Same slug" });
-      await forUser(environment().db, current.user.id).setTrackVisibility(other.id, true, true);
       const ref = { slug: track.slug };
-      const privateLink = await former.call("get_track", ref);
-      expect(privateLink.id).toBe(track.id);
-      expect(privateLink.publicUrl).toBe(environment().publicOrigin + "/u/" + login + "/same-slug");
-      expect(await current.call("get_track", ref)).toMatchObject({
-        id: other.id,
-        publicUrl: environment().publicOrigin + "/u/" + login + "-2/same-slug",
+      expect((await former.call("get_track", ref)).publicUrl).toBe(
+        environment().publicOrigin + "/t/same-slug",
+      );
+      expect(await current.call("get_track", ref)).not.toHaveProperty("publicUrl");
+      expect(
+        await current.call("set_track_visibility", { trackId: other.id, public: true }, true),
+      ).toEqual({
+        error: `Public Track slug "same-slug" is already used by @${login}`,
       });
     });
 

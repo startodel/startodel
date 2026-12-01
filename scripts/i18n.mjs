@@ -47,6 +47,7 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 // Runtime enums used by the learner UI. Enumerating values also catches missing translations.
 const families = {
   "visibility.issues.": [
+    "public_slug_conflict",
     "cycle",
     "unknown_slug",
     "topic_without_lessons",

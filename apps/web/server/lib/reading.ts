@@ -1,3 +1,8 @@
+import {
+  publicReadingLocale,
+  publicContentLink,
+  publicTrackPath,
+} from "../../shared/public-language";
 import type { forUser } from "@startodel/db";
 import {
   blockShownLanguage,
@@ -12,6 +17,30 @@ import { parseCookies, type RequestEvent } from "nuxt/server";
 import { languageCookie } from "../../shared/locale";
 
 export type UserData = ReturnType<typeof forUser>;
+
+/** Resolve a share link using the same Visible Languages as the public reader. */
+export async function ownerPublicTrackLink(
+  data: UserData,
+  track: {
+    id: string;
+    slug: string;
+    public: boolean;
+    language: string;
+    availableLanguages: string[];
+  },
+  requested = track.language,
+) {
+  if (!track.public) return;
+  let visible = [track.language];
+  if (
+    track.availableLanguages.length > 1 &&
+    (requested !== track.language || !publicReadingLocale(visible, requested))
+  ) {
+    visible = (await data.getTranslationStatus(track.id))?.visibleLanguages ?? visible;
+  }
+  const locale = publicReadingLocale(visible, requested);
+  if (locale) return publicContentLink(publicTrackPath(track.slug), locale);
+}
 
 type TextRow = { id: string; language: string; revision: number };
 
@@ -72,6 +101,7 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
   return {
     ...graph,
     readingLanguage,
+    publicLink: await ownerPublicTrackLink(data, graph.track, readingLanguage),
     track: track!,
     topics: withLang(topics, readingLanguage),
     suggestedNextTopics: withLang(suggested, readingLanguage),

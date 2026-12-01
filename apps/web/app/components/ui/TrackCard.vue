@@ -3,7 +3,7 @@ import type { LinkTarget } from "../../ui-types/nav";
 /** A Public Track in a list: on a Public Profile or among the Forks of a Track. */
 defineProps<{
   title: string;
-  to: LinkTarget;
+  to?: LinkTarget;
   description?: string | null;
   /** Shown when the list mixes Owners, such as a list of Forks. */
   owner?: { login: string; name?: string | null; avatarUrl?: string | null; to?: LinkTarget };
@@ -27,9 +27,10 @@ const countArgs = useCountArgs();
       <span v-else>@{{ owner.login }}</span>
     </p>
     <h3 class="s-trackcard__title">
-      <NuxtLinkLocale :to="to" :locale="locale" class="s-trackcard__link">{{
+      <NuxtLinkLocale v-if="to" :to="to" :locale="locale" class="s-trackcard__link">{{
         title
       }}</NuxtLinkLocale>
+      <span v-else>{{ title }}</span>
     </h3>
     <p v-if="description" class="s-trackcard__text">{{ description }}</p>
     <p
