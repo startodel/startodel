@@ -145,6 +145,8 @@ export async function forkTranslations(tx: Transaction, trackId: string) {
     .select({
       id: topics.id,
       slug: topics.slug,
+      title: topics.title,
+      summary: topics.summary,
       language: topics.language,
       revision: topics.revision,
     })

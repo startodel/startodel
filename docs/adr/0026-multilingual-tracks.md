@@ -107,7 +107,7 @@ The agent guide says: suggest other languages when building a Track, translate w
 
 ### Forks
 
-A Fork copies the Track's Available Languages and Track Translation, and the Topic and Lesson Translations of every Topic and Lesson it copies, with their recorded revisions and the originals' revisions. A Topic reused by slug in the recipient's catalog keeps the recipient's text and Translations, as in ADR 0015.
+A Fork copies the Track's Available Languages and Track Translation, and the Topic and Lesson Translations of every Topic and Lesson it copies, with their recorded revisions and the originals' revisions. Each new Topic takes its title and summary from the source Topic in its Original Language, including when the public page shows a Translation into the Track's Primary Language. A Topic reused by slug in the recipient's catalog keeps the recipient's text and Translations, as in ADR 0015.
 
 ### Data model sketch
 
