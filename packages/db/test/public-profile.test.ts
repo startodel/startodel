@@ -25,13 +25,17 @@ test("the heatmap counts dated observations once, in UTC, within the selected vi
   );
   for (const track of [first!, second!]) {
     await own.attachTopics(track.id, [topic.slug]);
-    await own.setTrackVisibility(track.id, true, true);
   }
   await own.attachTopics(privateTrack!.id, [hidden.slug]);
   for (const member of [topic, hidden]) {
-    const lesson = (await own.createLesson({ topicId: member.id, title: "Read" }))!;
+    const lesson = (await own.createLesson({
+      topicId: member.id,
+      title: "Read",
+      blocks: [{ type: "theory", markdown: "Read the example." }],
+    }))!;
     await own.markLessonRead(lesson.id);
   }
+  for (const track of [first!, second!]) await own.setTrackVisibility(track.id, true, true);
   const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   await db.$client.query("update lesson_progress set read_at=$1 where user_id=$2", [
     yesterday + "T23:30:00-02:00",

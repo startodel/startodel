@@ -1,0 +1,42 @@
+import type { TrackCheckIssue } from "@startodel/core";
+import { z } from "zod";
+
+export const PublishIssue = z.object({
+  code: z.enum([
+    "cycle",
+    "unknown_slug",
+    "topic_without_lessons",
+    "lesson_without_blocks",
+    "quiz_empty",
+    "quiz_too_few_options",
+    "quiz_correct_index",
+    "quiz_duplicate_options",
+    "invalid_content",
+  ]),
+  params: z.record(z.string(), z.union([z.string(), z.number()])),
+});
+export type PublishIssue = z.infer<typeof PublishIssue>;
+
+export function publishIssue(issue: TrackCheckIssue): PublishIssue {
+  const { code, slugs, blockId, lessonId, questionIndex } = issue;
+  const topic = slugs[0] ?? "";
+  switch (code) {
+    case "cycle":
+      return { code, params: { path: slugs.join(" → ") } };
+    case "unknown_slug":
+    case "topic_without_lessons":
+      return { code, params: { topic } };
+    case "lesson_without_blocks":
+      return { code, params: { topic, lesson: lessonId! } };
+    case "quiz_too_few_options":
+    case "quiz_correct_index":
+    case "quiz_duplicate_options": {
+      const params = { topic, lesson: lessonId!, block: blockId! };
+      return questionIndex === undefined
+        ? { code: "quiz_empty", params }
+        : { code, params: { ...params, question: questionIndex + 1 } };
+    }
+    default:
+      return { code: "invalid_content", params: {} };
+  }
+}

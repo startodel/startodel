@@ -307,8 +307,11 @@ function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
 
 // The preview is built inside the write transaction, then the transaction rolls back.
 class LessonPreview extends Error {
-  constructor(readonly preview: unknown) {
+  readonly preview: unknown;
+
+  constructor(preview: unknown) {
     super("Lesson preview");
+    this.preview = preview;
   }
 }
 
@@ -798,10 +801,13 @@ export function lessonsForUser(db: Connection, userId: string) {
         if (destinationId === lesson.topicId) {
           const next = placeLessonId(sourceIds, id, afterLessonId);
           if (!next) return undefined;
-          const position = next.indexOf(id);
-          if (next.some((lessonId, index) => lessonId !== sourceIds[index]))
-            await writeLessonPositions(tx, userId, next);
-          return { ...lesson, position };
+          if (next.every((lessonId, index) => lessonId === sourceIds[index])) return lesson;
+          await writeLessonPositions(tx, userId, next);
+          const [stored] = await tx
+            .select()
+            .from(lessons)
+            .where(ownedId(lessons, userId, id));
+          return stored;
         }
         const destination = lockedTopics.get(destinationId);
         if (!destination) return undefined;

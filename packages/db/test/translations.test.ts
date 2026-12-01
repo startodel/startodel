@@ -1,7 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
+import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { lessonTranslations, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -229,6 +229,7 @@ describe.skipIf(!url)("translations", () => {
     });
     await alice.updateTopic(topic.id, { language: "en", title: "Loops", summary: "How to stop." });
     await alice.attachTopicToTrack(track.id, topic.id, 0);
+    await alice.createLesson({ topicId: topic.id, title: "Цикл", blocks: [code] });
     await alice.setTrackVisibility(track.id, true, true);
 
     await bob.forkTrack(handle, track.slug);
@@ -324,6 +325,47 @@ describe.skipIf(!url)("translations", () => {
       .from(lessonTranslations)
       .where(inArray(lessonTranslations.lessonId, [lesson.id]));
     expect(rows).toEqual([{ userId: owners[0] }]);
+  });
+
+  test("translation reports and sitemap group shared Lessons by entity and Track availability", async () => {
+    const topic = await alice.upsertTopic({ slug: "shared", title: "Shared", language: "en" });
+    const translated = (await alice.createLesson({
+      topicId: topic.id,
+      title: "First",
+      blocks: [quiz],
+    }))!;
+    const original = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Second",
+      blocks: [code],
+    }))!;
+    await alice.updateLesson(translated.id, { title: "Первый" }, "ru");
+    const tracks = [];
+    for (const languages of [["en", "ru"], ["en"]]) {
+      const track = await alice.createTrack({
+        title: "Shared course",
+        language: "en",
+        availableLanguages: languages,
+      });
+      await alice.attachTopics(track.id, [topic.slug]);
+      await alice.setTrackVisibility(track.id, true, true);
+      tracks.push(track);
+    }
+    const report = await alice.getTranslationStatus(tracks[0]!.id, "ru");
+    expect(report?.lessons).toMatchObject([
+      { id: translated.id, languages: [{ status: "up_to_date" }] },
+      { id: original.id, languages: [{ status: "missing" }] },
+    ]);
+    const entry = (await publicReader(db).sitemap()).find((profile) => profile.login === handle);
+    for (const track of tracks) {
+      expect(entry?.tracks.find((row) => row.slug === track.slug)?.lessons).toMatchObject([
+        {
+          id: translated.id,
+          translationLanguages: track.availableLanguages.includes("ru") ? ["ru"] : [],
+        },
+        { id: original.id, translationLanguages: [] },
+      ]);
+    }
   });
 
   test("the Reading Language is remembered per Track and leaves the learning record alone", async () => {

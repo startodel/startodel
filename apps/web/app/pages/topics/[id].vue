@@ -2,7 +2,7 @@
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
 const route = useRoute();
-await rememberReadingLanguageFromQuery();
+await rememberReadingLanguageFromQuery(() => refresh());
 const trackRef = computed(() =>
   typeof route.query.track === "string" ? route.query.track : undefined,
 );

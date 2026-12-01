@@ -237,33 +237,40 @@ function normalizeQuestion(text: string) {
     .trim();
 }
 
-/** Exact normalized match, or a long prompt whose character bigrams overlap by at least 0.9. */
-function nearDuplicate(left: string, right: string) {
-  if (left === right) return true;
-  if (
-    left.length < QUIZ_NEAR_DUPLICATE_MIN_LENGTH ||
-    right.length < QUIZ_NEAR_DUPLICATE_MIN_LENGTH ||
-    left.length < 2 ||
-    right.length < 2
-  )
-    return false;
-  const counts = new Map<string, number>();
-  for (let index = 0; index < left.length - 1; index++) {
-    const gram = left.slice(index, index + 2);
-    counts.set(gram, (counts.get(gram) ?? 0) + 1);
+function fingerprint(prompt: string) {
+  const grams = new Map<string, number>();
+  if (prompt.length < QUIZ_NEAR_DUPLICATE_MIN_LENGTH) return { grams, keys: [prompt] };
+  const total = prompt.length - 1;
+  for (let i = 0; i < total; i++) {
+    const gram = prompt.slice(i, i + 2);
+    grams.set(gram, (grams.get(gram) ?? 0) + 1);
   }
-  let overlap = 0;
-  const used = new Map<string, number>();
-  for (let index = 0; index < right.length - 1; index++) {
-    const gram = right.slice(index, index + 2);
-    const seen = used.get(gram) ?? 0;
-    if (seen < (counts.get(gram) ?? 0)) {
-      overlap += 1;
-      used.set(gram, seen + 1);
-    }
+  // Dice >= 0.9 requires at least 9/11 of either multiset to overlap (even if
+  // the smaller one is entirely shared). Sort both by the same order: their
+  // first shared gram must occur before either remaining suffix is too small.
+  const keys: string[] = [];
+  let remaining = total;
+  for (const gram of [...grams.keys()].sort()) {
+    keys.push(gram);
+    remaining -= grams.get(gram)!;
+    if (11 * remaining < 9 * total) break;
   }
-  const bigrams = left.length - 1 + (right.length - 1);
-  return overlap * 2 * 10 >= bigrams * 9;
+  return { grams, keys };
+}
+
+function nearDuplicate(left: SeenQuestion, right: SeenQuestion) {
+  if (left.normalized === right.normalized) return true;
+  if (!left.grams.size || !right.grams.size) return false;
+  const leftSize = left.normalized.length - 1;
+  const rightSize = right.normalized.length - 1;
+  const required = Math.ceil((9 * (leftSize + rightSize)) / 20);
+  if (Math.min(leftSize, rightSize) < required) return false;
+  let misses = 0;
+  for (const [gram, count] of left.grams) {
+    misses += Math.max(0, count - (right.grams.get(gram) ?? 0));
+    if (leftSize - misses < required) return false;
+  }
+  return true;
 }
 
 function hasQuiz(blocks: unknown[] | undefined) {
@@ -499,6 +506,8 @@ interface SeenQuestion {
   blockId: string;
   questionIndex: number;
   normalized: string;
+  grams: Map<string, number>;
+  keys: string[];
 }
 
 function questionPlace(
@@ -512,14 +521,28 @@ function questionPlace(
 
 function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
   const issues: Draft[] = [];
+  const byKey = new Map<string, number[]>();
   for (const [index, question] of seen.entries()) {
-    const earlier = seen
-      .slice(0, index)
-      .find(
-        (item) =>
-          item.lesson.id !== question.lesson.id &&
-          nearDuplicate(item.normalized, question.normalized),
-      );
+    const candidates = new Set<number>();
+    for (const key of question.keys) {
+      const previous = byKey.get(key);
+      if (previous) {
+        for (const other of previous) candidates.add(other);
+        previous.push(index);
+      } else {
+        byKey.set(key, [index]);
+      }
+    }
+    let earliest = index;
+    for (const other of candidates) {
+      if (
+        other < earliest &&
+        seen[other]!.lesson.id !== question.lesson.id &&
+        nearDuplicate(seen[other]!, question)
+      )
+        earliest = other;
+    }
+    const earlier = earliest < index ? seen[earliest] : undefined;
     if (!earlier) continue;
     const verb = earlier.normalized === question.normalized ? "repeats" : "nearly repeats";
     issues.push(
@@ -626,6 +649,7 @@ function contentIssues(input: {
             blockId,
             questionIndex,
             normalized,
+            ...fingerprint(normalized),
           });
         }
       }
@@ -817,4 +841,13 @@ export function trackPublishBlockedMessage(issues: readonly TrackCheckIssue[]) {
     .filter((issue) => issue.severity === "error")
     .map((issue) => `- ${issue.message}`);
   return `This Track cannot be published until these errors are fixed:\n${lines.join("\n")}`;
+}
+
+export class TrackPublishError extends RangeError {
+  readonly issues: TrackCheckIssue[];
+
+  constructor(issues: TrackCheckIssue[]) {
+    super(trackPublishBlockedMessage(issues));
+    this.issues = issues;
+  }
 }

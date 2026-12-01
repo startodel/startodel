@@ -151,11 +151,16 @@ export async function readPublicTracks(
         .where(inArray(lessonTranslations.lessonId, lessonIds))
     : [];
 
+  const translationsByTrack = Map.groupBy(trackTranslationRows, (row) => row.trackId);
+  const topicsByTrack = Map.groupBy(topicRows, (row) => row.trackId);
+  const translationsByTopic = Map.groupBy(topicTranslationRows, (row) => row.topicId);
+  const lessonsByTopic = Map.groupBy(lessonRows, (row) => row.topicId);
+  const translationsByLesson = Map.groupBy(lessonTranslationRows, (row) => row.lessonId);
   for (const track of trackRows) {
-    const trackTranslationsForTrack = trackTranslationRows.filter(
-      (row) => row.trackId === track.id && track.availableLanguages.includes(row.language),
+    const trackTranslationsForTrack = (translationsByTrack.get(track.id) ?? []).filter((row) =>
+      track.availableLanguages.includes(row.language),
     );
-    const topicsForTrack = topicRows.filter((topic) => topic.trackId === track.id);
+    const topicsForTrack = topicsByTrack.get(track.id) ?? [];
     const reading = readingLanguage(track.language, request);
     const trackStatus = translationStatus(
       track.language,
@@ -166,8 +171,8 @@ export async function readPublicTracks(
     const trackTranslation = trackTranslationsForTrack.find((row) => row.language === reading);
     const useTrackText = trackStatus === "up_to_date" || trackStatus === "stale";
     const presentedTopics = topicsForTrack.map((topic) => {
-      const translations = topicTranslationRows.filter(
-        (row) => row.topicId === topic.id && track.availableLanguages.includes(row.language),
+      const translations = (translationsByTopic.get(topic.id) ?? []).filter((row) =>
+        track.availableLanguages.includes(row.language),
       );
       const status = translationStatus(
         topic.language,
@@ -177,30 +182,28 @@ export async function readPublicTracks(
       );
       const translation = translations.find((row) => row.language === reading);
       const useText = status === "up_to_date" || status === "stale";
-      const topicLessons = lessonRows
-        .filter((lesson) => lesson.topicId === topic.id)
-        .map((lesson) => {
-          const rows = lessonTranslationRows.filter(
-            (row) => row.lessonId === lesson.id && track.availableLanguages.includes(row.language),
-          );
-          const lessonStatus = translationStatus(
-            lesson.language,
-            reading,
-            rows.find((row) => row.language === reading)?.sourceRevision,
-            lesson.revision,
-          );
-          const lessonTranslation = rows.find((row) => row.language === reading);
-          const useLesson = lessonStatus === "up_to_date" || lessonStatus === "stale";
-          return {
-            id: lesson.id,
-            title: useLesson ? (lessonTranslation?.title ?? lesson.title) : lesson.title,
-            summary: useLesson ? (lessonTranslation?.summary ?? lesson.summary) : lesson.summary,
-            originalLanguage: lesson.language,
-            translation: lessonStatus,
-            translationLanguages: rows.map((row) => row.language),
-            updatedAt: lesson.updatedAt,
-          };
-        });
+      const topicLessons = (lessonsByTopic.get(topic.id) ?? []).map((lesson) => {
+        const rows = (translationsByLesson.get(lesson.id) ?? []).filter((row) =>
+          track.availableLanguages.includes(row.language),
+        );
+        const lessonStatus = translationStatus(
+          lesson.language,
+          reading,
+          rows.find((row) => row.language === reading)?.sourceRevision,
+          lesson.revision,
+        );
+        const lessonTranslation = rows.find((row) => row.language === reading);
+        const useLesson = lessonStatus === "up_to_date" || lessonStatus === "stale";
+        return {
+          id: lesson.id,
+          title: useLesson ? (lessonTranslation?.title ?? lesson.title) : lesson.title,
+          summary: useLesson ? (lessonTranslation?.summary ?? lesson.summary) : lesson.summary,
+          originalLanguage: lesson.language,
+          translation: lessonStatus,
+          translationLanguages: rows.map((row) => row.language),
+          updatedAt: lesson.updatedAt,
+        };
+      });
       return {
         id: topic.id,
         slug: topic.slug,
@@ -219,7 +222,7 @@ export async function readPublicTracks(
         trackTranslations: trackTranslationsForTrack,
         topics: topicsForTrack.map((topic) => ({
           language: topic.language,
-          translations: topicTranslationRows.filter((row) => row.topicId === topic.id),
+          translations: translationsByTopic.get(topic.id) ?? [],
         })),
       }),
       availableLanguages: track.availableLanguages,

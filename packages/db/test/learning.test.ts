@@ -97,9 +97,15 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const lesson = (await alice.createLesson({
       topicId: timers.id,
       title: "Delay",
+      blocks: [{ type: "theory", markdown: "Timers wait." }],
       position: 42,
     }))!;
-    await alice.createLesson({ topicId: timers.id, title: "Registration", position: 10 });
+    await alice.createLesson({
+      topicId: timers.id,
+      title: "Registration",
+      blocks: [{ type: "theory", markdown: "Register the timer." }],
+      position: 10,
+    });
     expect((await alice.getLessonDetails(lesson.id))?.tracks).toEqual([]);
     await alice.attachTopicToTrack(first.id, timers.id, 10);
     await alice.attachTopicToTrack(first.id, tasks.id, 20);
@@ -112,6 +118,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
     expect(await bob.getLessonDetails(lesson.id)).toBeUndefined();
     expect(await bob.openTopic(timers.id)).toBeUndefined();
+    await alice.createLesson({
+      topicId: tasks.id,
+      title: "Tasks",
+      blocks: [{ type: "theory", markdown: "Queue a task." }],
+    });
     await alice.setTrackVisibility(first.id, true, true);
     const preview = await publicReader(db).lesson(handle, first.slug, lesson.id);
     expect(preview).toMatchObject({ topicTitle: "Timers", topicOrdinal: 2, lessonOrdinal: 2 });
@@ -204,6 +215,31 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("publishing waits for an uncommitted Lesson deletion and rechecks the stored content", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "queue", title: "Queue" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Jobs",
+      blocks: [{ type: "theory", markdown: "Each job runs in order." }],
+    }))!;
+    await db.transaction(async (deleting) => {
+      await forUser(deleting, owners[0]!).deleteLesson(lesson.id);
+      await expect(
+        db.transaction(async (publishing) => {
+          await publishing.execute(sql`set local lock_timeout = '250ms'`);
+          await forUser(publishing, owners[0]!).setTrackVisibility(track.id, true, true);
+        }),
+      ).rejects.toMatchObject({ cause: { code: "55P03" } });
+    });
+    await expect(alice.setTrackVisibility(track.id, true, true)).rejects.toThrow(
+      "Topic queue has no Lessons",
+    );
+    expect(await alice.getTrack(track.id)).toMatchObject({ public: false });
+    expect(await alice.termsAcceptance()).toMatchObject({ version: null });
+  });
+
   test("Terms Acceptance belongs to the Owner and is required for each new terms version", async () => {
     const track = await alice.createTrack("Visibility");
     expect(await bob.setTrackVisibility(track.id, true, true)).toBeUndefined();
@@ -229,7 +265,12 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await bob.updateProfile({ preferredLanguage: "ru" });
     const topic = await alice.upsertTopic({ slug: "runtime", title: "Source topic" });
     await alice.attachTopicToTrack(track.id, topic.id, 3);
-    await alice.createLesson({ topicId: topic.id, title: "Study", position: 7 });
+    await alice.createLesson({
+      topicId: topic.id,
+      title: "Study",
+      blocks: [{ type: "theory", markdown: "Study the runtime." }],
+      position: 7,
+    });
     await alice.setTrackVisibility(track.id, true, true);
     const existing = await bob.upsertTopic({ slug: "runtime", title: "My topic" });
     const forks = await Promise.all([
@@ -648,6 +689,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
     const movedDown = (await alice.moveLesson(second.id, third.id))!;
     expect(movedDown.id).toBe(second.id);
+    expect(movedDown.updatedAt).toEqual((await alice.getLesson(second.id))?.updatedAt);
     expect(await alice.listLessonSummaries(topic.id)).toMatchObject([
       { id: first.id, position: 0 },
       { id: third.id, position: 1 },

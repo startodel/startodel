@@ -509,6 +509,17 @@
     "reviewFirst": "Review {n} Topic first | Review {n} Topics first"
   },
   "visibility": {
+    "issues": {
+      "cycle": "The Topics form a cycle: {path}.",
+      "unknown_slug": "Unknown Topic {topic}.",
+      "topic_without_lessons": "Topic {topic} has no Lessons.",
+      "lesson_without_blocks": "Lesson {lesson} in Topic {topic} has no Blocks.",
+      "quiz_empty": "Quiz {block} in Lesson {lesson} has no questions.",
+      "quiz_too_few_options": "Question {question} in Quiz {block} of Lesson {lesson} needs at least two options.",
+      "quiz_correct_index": "Choose a valid correct answer for question {question} in Quiz {block} of Lesson {lesson}.",
+      "quiz_duplicate_options": "Question {question} in Quiz {block} of Lesson {lesson} has duplicate options.",
+      "invalid_content": "Review the Track content before publishing."
+    },
     "public": "Visibility · Public",
     "private": "Visibility · Private",
     "unpublish": "Make private",

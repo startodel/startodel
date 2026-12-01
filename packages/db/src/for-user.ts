@@ -34,7 +34,7 @@ export function forUser(db: Connection, userId: string) {
   }
 
   const catalog = catalogForUser(db, userId);
-  const checks = trackChecks(db, userId, (ref) => catalog.getTrackGraph(ref));
+  const checks = trackChecks(db, userId);
   const lessons = lessonsForUser(db, userId);
   const mastery = masteryForUser(db, userId);
   return {

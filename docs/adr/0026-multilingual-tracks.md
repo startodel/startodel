@@ -138,3 +138,5 @@ Every original write now bumps a revision, so a small fix marks Translations sta
 - **A slug per language.** Better-looking localized URLs. Rejected: more slugs to allocate and keep unique, harder redirects, and the UI locale prefix already says the language.
 - **A translate button in the app.** Rejected: the app would call a model, which the product avoids today. A server-side model is a separate paid option on the roadmap. The learner's own agent already writes content through MCP and can translate with the same context.
 - **Per-Block staleness.** More precise. Deferred: per-entity revisions are simpler, and stable Block ids allow it later.
+
+When the number of Quiz questions changes, readers show the original questions. When only an option count changes, readers show the original prompt, options and feedback for that question.

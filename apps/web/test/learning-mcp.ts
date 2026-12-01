@@ -1263,7 +1263,11 @@ export function learningMcpTests(
       expect(blocked.error).not.toContain("topic_lesson_count");
       expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
 
-      await forUser(db, user.id).setTrackVisibility(track.id, true, true);
+      // Model content that became invalid after publication.
+      await db.$client.query("update tracks set public = true where id = $1 and user_id = $2", [
+        track.id,
+        user.id,
+      ]);
       expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
         {
           public: true,
@@ -2926,6 +2930,33 @@ export function learningMcpTests(
       ).toBe(0);
     });
 
+    test("non-UI original language reads empty and mixed related collections", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Portugues", language: "pt-br" });
+      await call("upsert_topics", {
+        topics: [
+          { slug: "origem", title: "Origem", language: "pt-br" },
+          { slug: "related", title: "Related", language: "en" },
+        ],
+      });
+      const ref = { slug: "origem", language: "pt-br" };
+      expect(await call("get_topic", ref)).toMatchObject({
+        topic: { translation: "original" },
+        prerequisites: [],
+        lessons: [],
+      });
+      expect(await call("list_lessons", ref)).toEqual([]);
+      await call("add_edges", { edges: [{ from: "related", to: "origem" }] });
+      expect((await call("get_topic", ref)).prerequisites).toMatchObject([
+        { title: "Related", translation: "missing" },
+      ]);
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["related"] });
+      expect(
+        (await call("get_track_graph", { trackId: track.id, language: "pt-br" })).topics,
+      ).toMatchObject([{ translation: "missing" }]);
+      expect((await call("get_topic", { ...ref, language: "fr" }, true)).error).toMatch(/ru or en/);
+    });
+
     test("get_track_content returns Topics in teaching order and pages by Topic", async () => {
       const { call, client } = await connect();
       const other = await connect();
@@ -3120,6 +3151,17 @@ export function learningMcpTests(
         error: "Not found",
       });
       expect(await call("get_track_content", { track: "timer-track" })).toEqual(full);
+      await call("add_edges", { edges: [{ from: "beta", to: "gamma" }] });
+      const selection = { trackId: track.id, topicSlugs: ["gamma", "beta"], limit: 1 };
+      const prerequisite = await call("get_track_content", selection);
+      expect(prerequisite.topics[0].slug).toBe("beta");
+      expect(prerequisite.nextCursor).toBe(ids.gamma);
+      const dependent = await call("get_track_content", {
+        ...selection,
+        cursor: prerequisite.nextCursor,
+      });
+      expect(dependent.topics[0].slug).toBe("gamma");
+      expect(dependent).not.toHaveProperty("nextCursor");
     });
   });
 }

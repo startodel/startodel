@@ -1,5 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  TrackPublishError,
   ProfilePatch,
   TrackLanguage,
   TrackLookup,
@@ -7,7 +8,6 @@ import {
   TrackSources,
   TranslationLanguage,
 } from "@startodel/core";
-import { publishingErrors } from "../utils/publish-track";
 import { z } from "zod";
 import { privateTrackPath } from "../../shared/locale";
 import { serverIcons } from "../../shared/server-icons";
@@ -132,13 +132,10 @@ export function createToolServer(data: UserData, origin: string) {
     "Never publish or unpublish unless the user explicitly asked in this conversation. Publishing requires current Terms Acceptance in the Startodel app. It runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing. A Track that is already public stays public.",
     z.strictObject({ trackId: id, public: z.boolean() }),
     async ({ trackId, public: visible }) => {
-      if (visible) {
-        const blocked = await publishingErrors(data, trackId);
-        if (blocked) throw new RangeError(blocked.message);
-      }
       try {
         return await data.setTrackVisibility(trackId, visible);
       } catch (error) {
+        if (error instanceof TrackPublishError) throw error;
         if (error instanceof RangeError) {
           const track = await data.getTrack(trackId);
           if (!track) return;

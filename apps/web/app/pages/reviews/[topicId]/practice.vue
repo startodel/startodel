@@ -2,7 +2,7 @@
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
 const route = useRoute();
-await rememberReadingLanguageFromQuery();
+await rememberReadingLanguageFromQuery(() => refresh());
 const id = String(route.params.topicId);
 const trackRef = typeof route.query.track === "string" ? route.query.track : undefined;
 const url = `/api/reviews/${id}/practice` as const;

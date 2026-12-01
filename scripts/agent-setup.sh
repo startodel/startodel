@@ -82,51 +82,7 @@ install_postgres() {
   sudo apt-get install -y "postgresql-${pg_version}"
 }
 
-cluster_status() {
-  pg_lsclusters --no-header 2>/dev/null | awk -v version="$pg_version" '$1 == version && $2 == "main" { print $4; exit }'
-}
-
-start_postgres() {
-  if ! command -v pg_lsclusters >/dev/null 2>&1; then
-    echo "PostgreSQL client tools are not installed. Run scripts/agent-setup.sh without --services." >&2
-    exit 1
-  fi
-  local status
-  status=$(cluster_status || true)
-  if [[ -z "$status" ]]; then
-    sudo pg_createcluster "$pg_version" main
-    status=$(cluster_status || true)
-  fi
-  # policy-rc.d can deny service starts. pg_ctlcluster calls pg_ctl directly.
-  if [[ "$status" != "online" ]]; then
-    sudo pg_ctlcluster "$pg_version" main start
-  fi
-  local attempt
-  for attempt in $(seq 1 50); do
-    if pg_isready -q -h 127.0.0.1 -p 5432; then
-      return
-    fi
-    sleep 0.2
-  done
-  echo "PostgreSQL ${pg_version} did not accept connections on 127.0.0.1:5432" >&2
-  exit 1
-}
-
-database_exists() {
-  sudo -u postgres psql -tAc "select 1 from pg_database where datname='${1}'" | grep -q 1
-}
-
-ensure_databases() {
-  if ! sudo -u postgres psql -tAc "select 1 from pg_roles where rolname='startodel'" | grep -q 1; then
-    sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create role startodel login password 'startodel'"
-  fi
-  local name
-  for name in startodel startodel_test; do
-    if ! database_exists "$name"; then
-      sudo -u postgres psql -v ON_ERROR_STOP=1 -c "create database ${name} owner startodel"
-    fi
-  done
-}
+. "$root/scripts/postgres-cluster.sh"
 
 write_env() {
   local tmp
@@ -140,9 +96,8 @@ fi
 export PATH
 export COREPACK_HOME=/usr/local/share/corepack
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-export DATABASE_URL="postgresql://startodel:startodel@127.0.0.1:5432/startodel"
-export DATABASE_URL_TEST="postgresql://startodel:startodel@127.0.0.1:5432/startodel_test"
 EOF
+  database_exports >>"$tmp"
   sudo cp "$tmp" "$env_file"
   sudo chmod 644 "$env_file"
   rm -f "$tmp"

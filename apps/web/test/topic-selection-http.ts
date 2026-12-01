@@ -12,10 +12,15 @@ type Request = (
 
 const web = createRequire(new URL("../package.json", import.meta.url));
 
+const { chromium }: typeof import("playwright") = web("playwright");
+
 function chromePath() {
-  return [process.env.CHROME, "/usr/bin/google-chrome", "/usr/bin/chromium"].find(
-    (path) => path && existsSync(path),
-  );
+  return [
+    process.env.CHROME,
+    "/usr/bin/google-chrome",
+    "/usr/bin/chromium",
+    chromium.executablePath(),
+  ].find((path) => path && existsSync(path));
 }
 
 function buttons(html: string, title: string) {
@@ -65,6 +70,83 @@ export function topicSelectionHttpTests(
   });
 
   test.runIf(!!chromePath())(
+    "a hydrated Read the original click persists the Reading Language and refreshes the Track",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const data = forUser(env().db, user.id);
+      await data.updateProfile({ onboardedAt: new Date() });
+      const track = await data.createTrack({
+        title: "Циклы",
+        language: "ru",
+        availableLanguages: ["ru", "en"],
+      });
+      await data.updateTrack(track.id, { translation: { language: "en", title: "Loops" } });
+      await data.updateTrack(track.id, { title: "Циклы и условия" });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page.context().addCookies([
+          {
+            url: env().origin,
+            name: cookie.slice(0, separator),
+            value: cookie.slice(separator + 1),
+          },
+        ]);
+        await page.goto(env().origin + "/tracks/" + track.slug);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await page.getByRole("heading", { name: "Loops", exact: true }).waitFor();
+        await page.getByRole("link", { name: "Read the original" }).click();
+        await page
+          .getByRole("heading", { name: "Циклы и условия", exact: true })
+          .waitFor({ timeout: 5000 });
+        expect(new URL(page.url()).searchParams.has("language")).toBe(false);
+        expect((await data.getTrack(track.id))?.readingLanguage).toBe("ru");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "the Russian publishing dialog localizes blocking issues",
+    async () => {
+      const cookie = await signIn("topic-query");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const data = forUser(env().db, user.id);
+      await data.updateProfile({ onboardedAt: new Date() });
+      const track = await data.createTrack("Публикация");
+      const topic = await data.upsertTopic({ slug: "empty", title: "Тема" });
+      await data.attachTopics(track.id, [topic.slug]);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const separator = cookie.indexOf("=");
+        await page.context().addCookies([
+          {
+            url: env().origin,
+            name: cookie.slice(0, separator),
+            value: cookie.slice(separator + 1),
+          },
+        ]);
+        await page.goto(env().origin + "/ru/tracks/" + track.slug + "?visibility=edit");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const dialog = page.getByRole("dialog");
+        await dialog.getByRole("checkbox").check();
+        await dialog.getByRole("button", { name: "Опубликовать", exact: true }).click();
+        await dialog
+          .getByText("В теме empty нет уроков.", { exact: true })
+          .waitFor({ timeout: 5000 });
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
     "the Track board and list keep the picked Topic in ?topic= after reload",
     async () => {
       const cookie = await signIn("topic-query");
@@ -76,7 +158,6 @@ export function topicSelectionHttpTests(
       const beta = await data.upsertTopic({ slug: "selection/beta", title: "Beta relay" });
       await data.attachTopicToTrack(track.id, alpha.id, 0);
       await data.attachTopicToTrack(track.id, beta.id, 1);
-      const { chromium } = await import(web.resolve("playwright"));
       const browser = await chromium.launch({ executablePath: chromePath() });
       const errors: string[] = [];
       try {

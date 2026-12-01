@@ -24,11 +24,11 @@ Block titles and explanations, Exercise prompts and hints, both sides of a Compa
 
 `lesson_text_too_long` warns when prose exceeds 6,000 characters. `lesson_code_too_long` warns when code exceeds 6,000 characters. Either warning leaves `ok` true. `failOnWarning` rejects a write that exceeds either limit, using that warning text. A Lesson can carry a long commented example without spending the prose limit, and a long explanation still spends the prose limit.
 
-Making a Track public runs `checkTrack` on the stored graph, Lessons and description. The HTTP handler and `set_track_visibility` refuse the change when `ok` is false and return the error messages. Warnings do not block. A Track that is already public is left public, including when `set_track_visibility` is called again with `public: true`. The check does not judge whether a prerequisite or a sentence is the right one.
+Making a Track public runs `checkTrack` on the stored graph, Lessons and description. The Session handler and `set_track_visibility` share one database transaction that locks the Track, its memberships, member Topics and their Lessons through validation and the visibility change. Both refuse the change when `ok` is false and return the error messages. Warnings do not block. A Track that is already public is left public, including when `set_track_visibility` is called again with `public: true`. The check does not judge whether a prerequisite or a sentence is the right one.
 
 ## Consequences
 
-Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Issue messages are English, as with other Tool errors. The interface shows those messages under a translated heading.
+Call `check_track` after building or editing a Track, and again before publishing. During the roadmap, Topics with no Lessons are expected errors until Lessons are written. Fix every error before publishing. Fix every warning or justify it. Graph cycles are still rejected on write by [ADR 0023](0023-track-graph-checks.md). Tools return English issue messages. The Session API also returns issue codes and parameters, which the publishing dialog formats in the active interface language.
 
 ## Amendment — Topic Lesson count
 

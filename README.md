@@ -22,7 +22,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 
 - **Sign-in** with email (a one-time code or link) or GitHub, on one page.
 - **Onboarding** in three questions, then a **Connect your agent** step with instructions for ChatGPT, Claude, Grok Bot and other agents.
-- **MCP server** at [`https://startodel.com/mcp`](https://startodel.com/mcp) with 38 Tools for Tracks, Topics, Lessons, progress, reviews and Grills. Agents connect with OAuth, or with a personal MCP Token. Every Tool acts only on its owner's data.
+- **MCP server** at [`https://startodel.com/mcp`](https://startodel.com/mcp) with Tools for Tracks, Topics, Lessons, progress, reviews and Grills. Agents connect with OAuth, or with a personal MCP Token. Every Tool acts only on its owner's data.
 - **Agent guide and skills.** `get_guide` reads your learning state and suggests the next step. Five ready [agent skills](packages/skills/README.md) cover onboarding, building a Track, building a Track from a repository, Grills and reviews.
 - **Signal**, the design system. Every product page is built from the same components as its specimen in the [showcase](https://startodel.com/design). Interface for upcoming features is already drawn at [/design/planned](https://startodel.com/design/planned).
 

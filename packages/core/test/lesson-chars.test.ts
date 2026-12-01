@@ -148,3 +148,16 @@ test("a patch rejects an empty set, a missing path, id, type and an index that i
   );
   expect(block).toEqual({ type: "theory", id: "note", markdown: "Hello" });
 });
+
+test("Quiz patches preserve question and option counts across ancestor replacements", () => {
+  const shorter = { ...quiz.questions[1], options: ["a", "b"] };
+  for (const set of [
+    { questions: [quiz.questions[0]] },
+    { questions: [quiz.questions[0], shorter] },
+    { "questions[1]": shorter },
+    { "questions[1].options": shorter.options },
+  ]) {
+    expect(() => applyBlockPatch(quiz, BlockPatchSet.parse(set))).toThrow(/use.*update/i);
+  }
+  expect(applyBlockPatch(quiz, BlockPatchSet.parse({ questions: quiz.questions }))).toEqual(quiz);
+});

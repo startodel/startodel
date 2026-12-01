@@ -97,6 +97,9 @@ test("the capturing transport does not announce an SMTP client name", async () =
 test.each([
   ["explicit name", "mail.example", "no-reply@startodel.com", "mail.example"],
   ["trimmed explicit name", "  mail.example  ", "ignored@other.test", "mail.example"],
+  ["malformed explicit name", "bad name", "no-reply@startodel.com", "startodel.com"],
+  ["invalid override and sender", "bad_name", "invalid", undefined],
+  ["mixed case override", "MAIL.Example.", "ignored@other.test", "mail.example"],
   ["blank explicit name", "", "no-reply@startodel.com", "startodel.com"],
   ["whitespace explicit name", "   ", "no-reply@startodel.com", "startodel.com"],
   ["bare sender", undefined, "no-reply@startodel.com", "startodel.com"],

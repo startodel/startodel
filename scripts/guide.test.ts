@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { mkdtemp, cp, appendFile, rm } from "node:fs/promises";
+import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkGuide, buildGuide } from "./guide.mjs";
 import guide from "../apps/web/server/mcp/guide.generated.json";
@@ -321,4 +321,11 @@ test("free-text assessment uses the learner's level, quoted evidence and the Mas
     expect(body).toMatch(/quote.*answer/i);
   }
   expect(workflow("rules")).toMatch(/Mastery 3.*mechanism.*4.*internals/i);
+});
+
+test("the README describes MCP capabilities without a fixed Tool count", async () => {
+  const readme = await readFile(new URL("../README.md", import.meta.url), "utf8");
+  const description = readme.split("\n").find((line) => line.startsWith("- **MCP server**"));
+  expect(description).toContain("Tools");
+  expect(description).not.toMatch(/\b\d+ (?:MCP )?Tools\b/i);
 });
