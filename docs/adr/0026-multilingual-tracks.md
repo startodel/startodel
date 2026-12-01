@@ -65,7 +65,7 @@ Lesson Progress, Mastery, Quiz Attempts, ReviewItems and soft-lock opens stay ke
 The **Reading Language** is the language a Track's content is shown in.
 
 - Signed-in Owner on a private Track: the remembered choice for that Track, otherwise the UI language if it is in Available Languages, otherwise the Primary Language. A language switcher on the Track lists Available Languages and remembers the choice per Track. A private Lesson page uses the Reading Language of the Track it was opened from, otherwise the same default.
-- Public pages use the language of the URL, as below. Public reads apply stored Translations only for the Track's Available Languages. Before the Owner adds a language and after the Owner removes it, its URL shows each entity's original text. The switcher links to the other language's URL.
+- Public pages use the language of the URL, as below. Public reads apply stored Translations only for the Track's Available Languages. The switcher links to the other language's URL.
 
 When the Lesson, Topic or Track text has no Translation in the Reading Language, the reader shows the original with a "not translated yet" banner. When the Translation is stale, the reader shows it with an "original updated" banner that links to the original. HTML `lang`, Open Graph and structured data describe the language actually shown.
 
@@ -73,18 +73,14 @@ When the Lesson, Topic or Track text has no Translation in the Reading Language,
 
 A language is a **Visible Language** of a Track when it is in Available Languages and the Track's title and description and every member Topic's title have a Translation, or are originally in that language. The Primary Language is always visible. Only Visible Languages appear in the switcher on public pages, hreflang alternates, the sitemap, and any public list or filter by language. A language in Available Languages that is not yet visible is still selectable by the Owner on the private Track.
 
-### Public URLs
+### Public URLs (amended 2026-12-01)
 
-Public Track and public Lesson URLs follow the UI locale. `/u/<handle>/<slug>` is English and `/ru/u/<handle>/<slug>` is Russian. Lessons follow the same pattern under the Track. The Track Slug is one for all languages. A Primary Language that is not a UI locale, such as `pt-br`, uses the unprefixed path for its original.
+The unprefixed Public Track URL `/u/<handle>/<slug>` always selects the Primary Language. A Translation adds its language prefix to the same slug. For a `pt-br` or Russian original, the English Translation is at `/en/u/<handle>/<slug>`. For an English original, Russian stays at `/ru/u/<handle>/<slug>`. Public Lessons follow the Track's routing. This preserves original bookmarks when the Owner adds or removes a language and resolves the English URL collision in [#128](https://github.com/startodel/startodel/pull/128) and [#146](https://github.com/startodel/startodel/pull/146).
 
-- Each Visible Language's Track page is self-canonical and lists hreflang alternates for every Visible Language plus `x-default`. `x-default` is the English URL when English is visible, otherwise the Primary Language URL.
-- A Lesson page in a Visible Language is self-canonical and indexed when the Lesson is originally in that language or has a Translation, including a Stale Translation. Its hreflang alternates list only the languages where that Lesson is available.
-- A Lesson page in a language where that Lesson has no Translation shows the original with the banner. Its canonical points to the Lesson's original-language URL, and it is left out of the sitemap and alternates. We use canonical instead of `noindex` so link signals flow to the page that has the text.
-- A Track page in a language that is not visible renders, with the banner where needed, and is canonical to the Primary Language URL.
-- The sitemap lists each Visible Language URL of a Public Track and each indexable Lesson URL, with `xhtml:link` alternates.
-- A Track with one Visible Language has no alternates. Its canonical is the URL of its language. For an English Track that is today's unprefixed URL. For a Russian Track the canonical moves from the unprefixed URL to `/ru/u/<handle>/<slug>`.
-
-This replaces the sentence in the ADR 0016 amendment that gives every Public Track an unprefixed canonical with no language alternates. The rest of ADR 0016 stands: UI routes, the language cookie, and authored content shown in its original language when no Translation exists.
+- Existing `/ru` links to Russian originals still render and point their canonical at the unprefixed URL. Redundant `/en` links to English originals and requests for an unavailable English Translation redirect to the unprefixed URL. Public reads apply Translations only for Available Languages.
+- The switcher and language filters link to the selected Visible Language. An unfiltered list links to the Primary Language.
+- Each Visible Language is self-canonical. A non-visible Track page points its canonical at the original. Hreflang alternates link all Visible Languages, with `x-default` pointing to English when visible, otherwise the Primary Language.
+- Lessons with a missing Translation render the original and point their canonical at its URL. Lesson alternates include only Visible Languages with original or translated text, including Stale Translations. The sitemap lists each canonical Track and Lesson URL once with the same alternates. A single language has no alternates. When English is unavailable, a reused English Lesson shown as fallback stays discoverable at the unprefixed URL.
 
 ### Checks
 
@@ -124,13 +120,13 @@ Translation tables use composite Owner foreign keys with cascade delete, as in [
 
 ### Migration
 
-Existing content becomes the original. `available_languages` is set to `{language}` for each Track. A Topic takes the Primary Language of its earliest-created Track, otherwise the title rule of ADR 0016. A Lesson takes its Topic's language. Revisions start at 1. No Translation rows are created. Existing Russian Public Tracks move their canonical to the `/ru` URL, and the unprefixed URL becomes canonical to it.
+Existing content becomes the original. `available_languages` is set to `{language}` for each Track. A Topic takes the Primary Language of its earliest-created Track, otherwise the title rule of ADR 0016. A Lesson takes its Topic's language. Revisions start at 1. No Translation rows are created. Existing unprefixed links continue to serve the original.
 
 ## Consequences
 
 An author keeps one Track, one Topic Graph and one learning record for every language. Agents translate and refresh, and `check_track` shows what is missing or stale. Search engines see language versions of one Track linked by hreflang. Untranslated Lessons do not compete with their originals.
 
-Every original write now bumps a revision, so a small fix marks Translations stale until an agent refreshes them. Readers can see a mix of languages in one Track while Translations are missing. The reader and public projections join a Translation for every Track, Topic and Lesson read. Russian Public Tracks change canonical URL once.
+Every original write now bumps a revision, so a small fix marks Translations stale until an agent refreshes them. Readers can see a mix of languages in one Track while Translations are missing. The reader and public projections join a Translation for every Track, Topic and Lesson read.
 
 ## Alternatives considered
 

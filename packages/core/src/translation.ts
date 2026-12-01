@@ -95,17 +95,12 @@ export function blockShownLanguage(
   return translated ? readingLanguage : originalLanguage;
 }
 
-const uiLocale = new Set(["en", "ru"]);
-
-/**
- * The language a public URL asks to read.
- * `/ru` asks for Russian. The unprefixed URL asks for English, or for the Primary Language
- * when that language is not a UI locale.
- */
-export function publicReadingLanguage(urlLocale: "en" | "ru", primaryLanguage: string): string {
-  if (urlLocale === "ru") return "ru";
-  if (!uiLocale.has(primaryLanguage)) return primaryLanguage;
-  return "en";
+/** An unprefixed public URL reads the Track's Primary Language. */
+export function publicReadingLanguage(
+  urlLocale: TranslationLanguage | undefined,
+  primaryLanguage: string,
+): string {
+  return urlLocale ?? primaryLanguage;
 }
 
 function unique(languages: readonly string[]) {

@@ -32,7 +32,12 @@ export function usePublicHead(
     origin + (content ? target : localizedPath(target, locale.value));
   const url = content ? origin + content.canonicalPath : pageUrl(path);
   const image =
-    origin + "/og" + (path.startsWith("/u/") ? path : "/site") + ".png?lang=" + locale.value;
+    origin +
+    "/og" +
+    (path.startsWith("/u/") ? path : "/site") +
+    ".png?lang=" +
+    locale.value +
+    (content && useRoute().path.startsWith("/en/") ? "&translation=en" : "");
   const schema = structuredData?.(pageUrl);
   const shown = content?.shownLanguage;
   useHead({

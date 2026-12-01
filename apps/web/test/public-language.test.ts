@@ -26,38 +26,50 @@ test("a Track with English and Russian is self-canonical on both URLs", () => {
   expect(english.alternates.find((link) => link.hreflang === "x-default")?.path).toBe(path);
   expect(publicLanguageLinks(path, ["en", "ru"], "en")).toEqual([
     { code: "en", to: path, locale: "en" },
-    { code: "ru", to: path, locale: "ru" },
+    { code: "ru", to: "/ru" + path, locale: "ru" },
   ]);
 });
 
-test("a Russian-only Track is canonical on /ru, including from the unprefixed URL", () => {
-  const shared = {
-    path,
-    primaryLanguage: "ru",
-    visibleLanguages: ["ru"],
-    shownLanguage: "ru",
-  };
-  expect(trackPublicSeo({ ...shared, readingLanguage: "ru" })).toMatchObject({
-    canonicalPath: "/ru" + path,
-    indexable: true,
-    alternates: [],
-  });
-  expect(trackPublicSeo({ ...shared, readingLanguage: "en" })).toMatchObject({
-    canonicalPath: "/ru" + path,
-    indexable: false,
-    alternates: [],
-  });
-  expect(publicLanguageLinks(path, ["ru"], "ru")).toEqual([]);
-  expect(sitemapLanguageEntries(path, ["ru"], ["ru"], "ru")).toEqual([
-    { path: "/ru" + path, alternates: [] },
-  ]);
-});
+test.each(["pt-br", "ru"])(
+  "the %s original and its English Translation have distinct URLs",
+  (primary) => {
+    const visibleLanguages = [primary, "en"];
+    const alternates = [
+      { hreflang: primary, path },
+      { hreflang: "en", path: "/en" + path },
+      { hreflang: "x-default", path: "/en" + path },
+    ];
+    for (const [readingLanguage, canonicalPath] of [
+      [primary, path],
+      ["en", "/en" + path],
+    ]) {
+      expect(
+        trackPublicSeo({
+          path,
+          primaryLanguage: primary,
+          visibleLanguages,
+          readingLanguage,
+          shownLanguage: readingLanguage,
+        }),
+      ).toMatchObject({
+        canonicalPath,
+        indexable: true,
+        alternates,
+      });
+    }
+    expect(sitemapLanguageEntries(path, visibleLanguages, visibleLanguages, primary)).toEqual([
+      { path, alternates },
+      { path: "/en" + path, alternates },
+    ]);
+  },
+);
 
 test("an untranslated Lesson points at its original URL and a stale one stays canonical", () => {
   const shared = {
     path: lesson,
     primaryLanguage: "en",
     originalLanguage: "en",
+    availableLanguages: ["en", "ru"],
     visibleLanguages: ["en", "ru"],
     shownLanguage: "en",
   };
@@ -77,5 +89,5 @@ test("an untranslated Lesson points at its original URL and a stale one stays ca
   expect(stale.indexable).toBe(true);
   expect(stale.canonicalPath).toBe("/ru" + lesson);
   expect(stale.alternates.map((link) => link.hreflang)).toEqual(["en", "ru", "x-default"]);
-  expect(publicContentPath(lesson, "pt-br")).toBe(lesson);
+  expect(publicContentPath(lesson, "pt-br", "pt-br")).toBe(lesson);
 });

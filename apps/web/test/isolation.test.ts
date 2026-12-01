@@ -800,6 +800,17 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           "/database-design",
       });
       expect(await call("list_tracks")).toContainEqual(published);
+      const english = { id: own.id, language: "en" };
+      expect((await call("get_track", english)).publicUrl).toBe(published.publicUrl);
+      const translated = await call("update_track", {
+        id: own.id,
+        availableLanguages: ["fr", "en"],
+        translation: { language: "en", title: "Translated design" },
+      });
+      const englishUrl = published.publicUrl.replace("/u/", "/en/u/");
+      expect(translated.publicUrl).toBe(englishUrl);
+      expect((await call("get_track", english)).publicUrl).toBe(englishUrl);
+      expect((await call("get_track", { id: own.id })).publicUrl).toBe(published.publicUrl);
       for (const visible of [false, true, false])
         expect(
           await call("set_track_visibility", { ...visibility, public: visible }),

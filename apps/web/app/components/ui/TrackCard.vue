@@ -12,7 +12,7 @@ defineProps<{
   lessons?: number;
   forks?: number;
   updated?: string;
-  /** Interface locale of the link. A Russian Public Track stays on `/ru` from an English list. */
+  /** Interface locale for the selected public content URL. */
   locale?: "en" | "ru";
 }>();
 const countArgs = useCountArgs();

@@ -844,7 +844,7 @@ export function publicHttpTests(
       { type: "quiz", id: "q", questions: [{ prompt: "Pick one", options: ["First", "Second"] }] },
       { type: "exercise", id: "e", prompt: "Implement it", hints: ["Start small"] },
     ]);
-    for (const prefix of ["/api/public", "/u", "/ru/u"]) {
+    for (const prefix of ["/api/public", "/u", "/ru/u", "/en/u"]) {
       expect((await request(prefix + path + "/lessons/" + privateLesson.id)).status).toBe(404);
       const missing = await request(prefix + "/publisher/missing"),
         inaccessible = await request(prefix + "/publisher/" + hidden.slug);
@@ -853,7 +853,7 @@ export function publicHttpTests(
       const body = await missing.text();
       expect(await inaccessible.text()).toBe(body);
       if (prefix !== "/api/public") {
-        const english = prefix === "/u";
+        const english = prefix !== "/ru/u";
         const {
           common: { notFound: title },
           brand,
@@ -1092,6 +1092,87 @@ export function publicHttpTests(
     expect(robots).toContain("Sitemap: https://startodel.example/sitemap.xml");
   });
 
+  test("a Portuguese Track keeps its original links when English becomes available", async () => {
+    const { owner, track, topic, page } = await curriculum();
+    const lesson = (await owner.createLesson({
+      topicId: topic.id,
+      language: "pt-br",
+      title: "Original Lesson",
+      blocks: [{ id: "body", type: "theory", markdown: "Original paragraph" }],
+    }))!;
+    await owner.updateTrack(track.id, {
+      translation: {
+        language: "en",
+        title: "Translated Track",
+        description: "Translated overview",
+      },
+    });
+
+    await owner.updateLesson(
+      lesson.id,
+      {
+        title: "Translated Lesson",
+        blocks: [{ id: "body", type: "theory", markdown: "Translated paragraph" }],
+      },
+      "en",
+    );
+    await owner.setTrackVisibility(track.id, true, true);
+    const lessonPath = page + "/lessons/" + lesson.id;
+    async function expectRedirects() {
+      for (const path of [page, lessonPath]) {
+        const response = await requestPage("/en" + path + "?ref=old");
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(path + "?ref=old");
+      }
+      expect(await (await request("/sitemap.xml")).text()).not.toContain("/en" + page);
+    }
+    await expectRedirects();
+    await owner.updateTrack(track.id, { availableLanguages: ["pt-br", "en"] });
+    const origin = "https://startodel.example";
+    const sitemap = await (await request("/sitemap.xml")).text();
+    for (const [path, original, translation] of [
+      [page, track.title, "Translated Track"],
+      [lessonPath, lesson.title, "Translated Lesson"],
+    ] as const) {
+      for (const [prefix, title, language] of [
+        ["", original, "pt-br"],
+        ["/en", translation, "en"],
+      ]) {
+        const response = await requestPage(prefix + path);
+        expect(response.status).toBe(200);
+        expectPublicHtml(response);
+        const html = await response.text();
+        expect(html).toMatch(new RegExp("<h1[^>]*>" + title + "</h1>"));
+        expect(html).toMatch(new RegExp('<html[^>]* lang="' + language + '"'));
+        const url = origin + prefix + path;
+        expect(html.match(/<link[^>]*rel="canonical"[^>]*>/g)).toEqual([
+          expect.stringContaining('href="' + url + '"'),
+        ]);
+        const entries = sitemap
+          .match(/<url>.*?<\/url>/g)!
+          .filter((entry) => entry.includes("<loc>" + url + "</loc>"));
+        expect(entries).toHaveLength(1);
+        for (const [lang, dest] of [
+          ["pt-br", path],
+          ["en", "/en" + path],
+          ["x-default", "/en" + path],
+        ]) {
+          expect(html.match(new RegExp('<link[^>]*hreflang="' + lang + '"[^>]*>'))?.[0]).toContain(
+            origin + dest + '"',
+          );
+          expect(entries[0]).toContain('hreflang="' + lang + '" href="' + origin + dest + '"');
+          if (lang !== "x-default")
+            expect(html.match(new RegExp('<a[^>]*hreflang="' + lang + '"[^>]*>'))?.[0]).toContain(
+              'href="' + dest + '"',
+            );
+        }
+        expect(html).toContain('href="' + prefix + (path === page ? lessonPath : page) + '"');
+      }
+    }
+    await owner.updateTrack(track.id, { availableLanguages: ["pt-br"] });
+    await expectRedirects();
+  });
+
   test("public Tracks use one slug per Visible Language, with canonical and sitemap to match", async () => {
     const { owner } = await curriculum();
     const bilingual = await owner.createTrack({
@@ -1182,6 +1263,11 @@ export function publicHttpTests(
     await expectUnofferedRussian();
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     const enPage = await requestPage(trackPath);
+    for (const path of [trackPath, stalePath]) {
+      const redundant = await requestPage("/en" + path + "?ref=old");
+      expect(redundant.status).toBe(301);
+      expect(redundant.headers.get("location")).toBe(path + "?ref=old");
+    }
     const ruPage = await requestPage(ruTrack);
     expectPublicHtml(enPage);
     expectPublicHtml(ruPage);
@@ -1228,11 +1314,11 @@ export function publicHttpTests(
     expectPublicHtml(onlyRuPage);
     const onlyEnHtml = await onlyEn.text();
     const onlyRuHtml = await onlyRuPage.text();
-    expect(canonical(onlyEnHtml)).toContain('href="' + origin + onlyRu + '"');
-    expect(canonical(onlyRuHtml)).toContain('href="' + origin + onlyRu + '"');
+    expect(canonical(onlyEnHtml)).toContain('href="' + origin + onlyPath + '"');
+    expect(canonical(onlyRuHtml)).toContain('href="' + origin + onlyPath + '"');
     expect(onlyEnHtml).not.toMatch(/<link[^>]*\bhreflang=/);
     expect(onlyRuHtml).not.toMatch(/<link[^>]*\bhreflang=/);
-    expect(onlyEnHtml).toContain(en.reading.missing);
+    expect(onlyEnHtml).not.toContain(en.reading.missing);
     expect(onlyEnHtml).toContain("Только русский");
     expect(onlyRuHtml).not.toContain('class="s-lang"');
     expect(onlyEnHtml).toMatch(/<html[^>]* lang="ru"/);
@@ -1246,10 +1332,10 @@ export function publicHttpTests(
     expect(locs).toContain("<loc>" + origin + "/ru" + stalePath + "</loc>");
     expect(locs).not.toContain("<loc>" + origin + "/ru" + missingPath + "</loc>");
     expect(locs).toContain("<loc>" + origin + missingPath + "</loc>");
-    expect(locs).toContain("<loc>" + origin + onlyRu + "</loc>");
-    expect(locs).not.toContain("<loc>" + origin + onlyPath + "</loc>");
-    expect(locs).toContain("<loc>" + origin + onlyRu + "/lessons/" + ruLesson.id + "</loc>");
-    expect(locs).not.toContain("<loc>" + origin + onlyPath + "/lessons/" + ruLesson.id + "</loc>");
+    expect(locs).toContain("<loc>" + origin + onlyPath + "</loc>");
+    expect(locs).not.toContain("<loc>" + origin + onlyRu + "</loc>");
+    expect(locs).toContain("<loc>" + origin + onlyPath + "/lessons/" + ruLesson.id + "</loc>");
+    expect(locs).not.toContain("<loc>" + origin + onlyRu + "/lessons/" + ruLesson.id + "</loc>");
     const trackEntry = sitemap
       .match(/<url>[\s\S]*?<\/url>/g)!
       .find((entry) => entry.includes("<loc>" + origin + trackPath + "</loc>"))!;
@@ -1258,7 +1344,7 @@ export function publicHttpTests(
     expect(trackEntry).toContain('hreflang="x-default" href="' + origin + trackPath + '"');
     const onlyEntry = sitemap
       .match(/<url>[\s\S]*?<\/url>/g)!
-      .find((entry) => entry.includes("<loc>" + origin + onlyRu + "</loc>"))!;
+      .find((entry) => entry.includes("<loc>" + origin + onlyPath + "</loc>"))!;
     expect(onlyEntry).not.toContain("hreflang");
 
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en"] });

@@ -27,7 +27,7 @@ export interface PublicFork {
   visibleLanguages?: readonly string[];
   /** When the Fork was created, in words. */
   updated: string;
-  to: LinkTarget;
+  to: string;
   /** The Owner's name, when the list has it. */
   name?: string | null;
   /** The Owner's Public Profile, while it is enabled. */
