@@ -81,6 +81,7 @@ export const emailChallenges = pgTable(
     userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
     codeHash: text("code_hash").notNull(),
     tokenHash: text("token_hash"),
+    returnTo: text("return_to"),
     attempts: smallint("attempts").notNull().default(0),
     createdAt: time("created_at").notNull().defaultNow(),
     expiresAt: time("expires_at")

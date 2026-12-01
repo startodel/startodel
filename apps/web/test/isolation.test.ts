@@ -142,6 +142,32 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
   });
 
+  test("Google sign-in resumes only the Track start intent saved with its state", async () => {
+    const returnTo = "/ru/t/sql?start=1";
+    for (const [requested, expected] of [
+      [returnTo, returnTo],
+      ["//example.test", "/dashboard"],
+    ] as const) {
+      const start = await request("/auth/google?" + new URLSearchParams({ returnTo: requested }));
+      const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+      const cookies = start.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      const callback = await request(
+        "/auth/google?" +
+          new URLSearchParams({
+            code: "learner",
+            state,
+            returnTo: "/t/other?start=1",
+          }),
+        cookies,
+      );
+      expect(callback.status).toBe(302);
+      expect(callback.headers.get("location")).toBe(expected);
+    }
+  });
+
   test("health is public while Profile, Tracks and new API routes require a Session", async () => {
     expect(await (await fetch(origin + "/api/health")).json()).toEqual({ ok: true, db: "up" });
     for (const path of ["/api/profile", "/api/tracks", "/api/new-route", "/api/health/private"]) {

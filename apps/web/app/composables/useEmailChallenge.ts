@@ -1,27 +1,34 @@
+import { trackReturnTo } from "../../shared/return-to";
 export type EmailActions = {
   request: (email: string) => Promise<{ id: string }>;
   verify: (id: string, code: string) => Promise<unknown>;
 };
 
 export function useEmailActions(change = false) {
-  const destination = ref("/dashboard");
+  const route = useRoute();
+  const path = useLocalePath();
+  const destination = ref(path("/dashboard"));
   const { locale } = useI18n();
   return {
     destination,
     request: (email: string) =>
       $fetch(change ? "/api/sign-in/email/request" : "/api/auth/email/request", {
         method: "POST",
-        body: { email, locale: locale.value },
+        body: {
+          email,
+          locale: locale.value,
+          returnTo: change ? undefined : trackReturnTo(route.query.returnTo),
+        },
       }),
     verify: async (id: string, code: string) => {
-      const result = await $fetch<{ consent?: string }>(
+      const result = await $fetch<{ consent?: string; returnTo?: string }>(
         change ? "/api/sign-in/email/verify" : "/api/auth/email/verify",
         {
           method: "POST",
           body: { id, code },
         },
       );
-      destination.value = result.consent ?? "/dashboard";
+      destination.value = trackReturnTo(result.returnTo) ?? path(result.consent ?? "/dashboard");
     },
   };
 }

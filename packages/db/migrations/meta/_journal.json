@@ -134,6 +134,13 @@
       "when": 1796150721788,
       "tag": "0018_public_track_slugs",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1796155886927,
+      "tag": "0019_email_challenge_return_to",
+      "breakpoints": true
     }
   ]
 }

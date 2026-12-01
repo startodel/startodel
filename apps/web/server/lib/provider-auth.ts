@@ -1,3 +1,4 @@
+import { trackReturnTo } from "../../shared/return-to";
 import { createError, defineHandler, getQuery, sendRedirect, type RequestEvent } from "nuxt/server";
 import { SignInConflict, type GitHubIdentity, type GoogleIdentity } from "@startodel/db";
 import { requireUser } from "../utils/require-user";
@@ -17,6 +18,17 @@ function linkOwner(
   return state && state === session.secure?.[`${provider}LinkState`] ? session.user?.id : undefined;
 }
 
+function pendingReturn(event: RequestEvent, session: Awaited<ReturnType<typeof getUserSession>>) {
+  const intent = session.secure?.providerReturn;
+  if (intent && intent.state === getQuery(event).state && intent.expires > Date.now())
+    return trackReturnTo(intent.path);
+}
+
+function redirectState(event: RequestEvent) {
+  const location = event.res.headers.get("location");
+  return location && new URL(location, event.req.url).searchParams.get("state");
+}
+
 export async function finishProviderSignIn(
   event: RequestEvent,
   provider: Provider,
@@ -24,25 +36,35 @@ export async function finishProviderSignIn(
 ) {
   const session = await getUserSession(event);
   const owner = linkOwner(event, provider, session);
+  const returnTo = !owner ? pendingReturn(event, session) : undefined;
   try {
     const account = await signIn(await profile(), owner);
     const pending = !owner && !session.user ? pendingRequest(session) : undefined;
     await replaceUserSession(event, { user: account, secure: { oauthPending: pending } });
-    return sendRedirect(
-      event,
-      localized(event, owner ? "/settings" : pending ? consentPath(pending.id) : "/dashboard"),
-    );
+    const destination = owner
+      ? localized(event, "/settings")
+      : pending
+        ? localized(event, consentPath(pending.id))
+        : (returnTo ?? localized(event, "/dashboard"));
+    return sendRedirect(event, destination);
   } catch (error) {
-    return sendRedirect(
-      event,
-      localized(event, owner ? "/settings" : "/signin") +
-        (error instanceof SignInConflict ? "?error=conflict" : "?error=oauth"),
-    );
+    const query = new URLSearchParams({
+      error: error instanceof SignInConflict ? "conflict" : "oauth",
+    });
+    if (returnTo) query.set("returnTo", returnTo);
+    return sendRedirect(event, localized(event, owner ? "/settings" : "/signin") + "?" + query);
   }
 }
 
 export async function providerError(event: RequestEvent, provider: Provider) {
-  const owner = linkOwner(event, provider, await getUserSession(event));
+  const session = await getUserSession(event);
+  const owner = linkOwner(event, provider, session);
+  const returnTo = !owner && pendingReturn(event, session);
+  if (returnTo)
+    return sendRedirect(
+      event,
+      localized(event, "/signin") + "?" + new URLSearchParams({ error: "oauth", returnTo }),
+    );
   return sendRedirect(event, localized(event, owner ? "/settings" : "/") + "?error=oauth");
 }
 
@@ -51,7 +73,17 @@ export function providerRoute(provider: Provider, oauth: AuthHandler) {
     if (event.req.method === "GET") {
       if (getQuery(event).error) return providerError(event, provider);
       try {
-        return await oauth(event);
+        const query = getQuery(event);
+        const returnTo = !query.code && !query.state && trackReturnTo(query.returnTo);
+        const redirect = await oauth(event);
+        const state = returnTo && redirectState(event);
+        if (state && returnTo)
+          await setUserSession(event, {
+            secure: {
+              providerReturn: { state, path: returnTo, expires: Date.now() + 15 * 60_000 },
+            },
+          });
+        return redirect;
       } catch {
         return providerError(event, provider);
       }
@@ -62,8 +94,7 @@ export function providerRoute(provider: Provider, oauth: AuthHandler) {
     if (event.req.headers.get("origin") !== origin || new URL(event.req.url).search)
       throw createError({ status: 403 });
     const redirect = await oauth(event);
-    const location = event.res.headers.get("location");
-    const state = location && new URL(location, origin).searchParams.get("state");
+    const state = redirectState(event);
     if (state) await setUserSession(event, { secure: { [`${provider}LinkState`]: state } });
     return redirect;
   });

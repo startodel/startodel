@@ -8,6 +8,7 @@ const props = defineProps<{
   linkState?: "pending" | "error";
   message?: string;
   specimen?: boolean;
+  returnTo?: string;
   providers?: { github: boolean; google: boolean };
 }>();
 defineEmits<{ verified: [] }>();
@@ -46,9 +47,9 @@ const title = computed(() =>
       <div v-if="!providers || providers.github || providers.google" class="s-signin__or">
         <span>{{ t("signin.or") }}</span>
       </div>
-      <UiProviderSignIn :providers="providers" :specimen="specimen" />
+      <UiProviderSignIn :providers="providers" :specimen="specimen" :return-to="returnTo" />
     </UiEmailChallenge>
-    <UiProviderSignIn v-else :providers="providers" :specimen="specimen" />
+    <UiProviderSignIn v-else :providers="providers" :specimen="specimen" :return-to="returnTo" />
     <div v-if="!linkState && step === 'email'" class="s-signin__notes">
       <p v-if="!actions">{{ t("signin.unavailable") }}</p>
       <p>{{ t("signin.newAccount") }}</p>
