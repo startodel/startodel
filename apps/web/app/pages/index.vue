@@ -4,7 +4,8 @@ const { t } = useI18n();
 const rememberLanguage = useSignInLanguage();
 usePublicHead(t("home.title"), t("home.description"), "/");
 const route = useRoute();
+const { data: track } = await useFeaturedTrack();
 </script>
 <template>
-  <UiLanding :error="route.query.error !== undefined" @sign-in="rememberLanguage" />
+  <UiLanding :track="track" :error="route.query.error !== undefined" @sign-in="rememberLanguage" />
 </template>

@@ -39,7 +39,7 @@ export const screens: ScreenInfo[] = [
     title: "Landing",
     group: "Public",
     route: "/",
-    note: "The public homepage with a sample Track, working Lesson and Exercise examples, a Grill and Reviews.",
+    note: "The public homepage with the public Node.js Track, working Lesson and Exercise examples, a Grill and Reviews.",
     states: [
       { id: "visitor", label: "Visitor" },
       { id: "error", label: "Sign-in failed" },

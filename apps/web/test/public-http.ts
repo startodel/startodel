@@ -494,6 +494,42 @@ export function publicHttpTests(
       expectIconLinks(html);
     }
   });
+  test("the homepage shows the featured public curriculum and its prerequisites to guests", async () => {
+    const { owner, track, topic, kept } = await curriculum();
+    const slug = "nodejs-backend-event-loop-streams";
+    await owner.updateTrack(track.id, { slug, language: "ru", title: "Node.js runtime" });
+
+    async function hero(path: string) {
+      const res = await requestPage(path);
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      return html.match(/<section\b[^>]*\bid="home"[^>]*>[\s\S]*?<\/section>/)![0];
+    }
+
+    expect(await hero("/")).not.toContain("<figure");
+    await owner.setTrackVisibility(track.id, true, true);
+    expect(await hero("/")).not.toContain("<figure");
+    await owner.updatePublicProfile({ handle: "hmbanan666" });
+    for (const [prefix, copy] of [
+      ["", en],
+      ["/ru", ru],
+    ] as const) {
+      const html = await hero(prefix || "/");
+      const links = [...html.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)]
+        .filter(([, attrs]) => attrs.includes('href="' + prefix + "/t/" + slug + '"'))
+        .map(([, , body]) => body.replace(/<[^>]+>/g, "").trim());
+      expect(links).toEqual(["Node.js runtime", copy.next.openTrack]);
+      expect(html).toContain(prefix ? "2 темы" : "2 Topics");
+      if (!prefix) expect(html).toContain("Russian");
+      expect(html).toContain(topic.title);
+      expect(html).toContain(kept.title);
+      expect(html).not.toContain("Hidden-topic-sentinel");
+      expect(html.match(/class="s-trace"/g)).toHaveLength(1);
+      expect(html).not.toMatch(/is-(ready|complete|blocked)|class="s-mastery/);
+    }
+    await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
+    expect(await hero("/")).toContain("Revised runtime topic");
+  });
   test("the favicon is served in ICO and SVG formats", async () => {
     const ico = await request("/favicon.ico");
     expect(ico.status).toBe(200);
