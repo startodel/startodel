@@ -39,6 +39,7 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       caption:
         "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
     },
+    { id: "worker", type: "code", language: "js", code: "await worker.start();" },
   ];
   const lesson = await owner.createLesson({
     topicId: topic.id,
@@ -59,6 +60,13 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
         await visit(path);
+        await page.evaluate(() => document.fonts.ready);
+        const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
+        for (const id of ["publish", "ack", "delivery"]) {
+          const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
+          assert.equal(body.x, rail.x, id + " starts on the Code Block rail");
+          assert.equal(body.width, rail.width, id + " fits the Code Block rail");
+        }
         const diagram = page.locator(".s-diagram");
         await diagram.scrollIntoViewIfNeeded();
         const drawing = diagram.locator("img");
@@ -103,8 +111,11 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
           ((locale === "en" && width === 1440) || (locale === "ru" && width === 390))
         ) {
           await page.mouse.move(0, 0);
+          await diagram.evaluate((el) =>
+            el.scrollIntoView({ block: "center", behavior: "instant" }),
+          );
           await shot(`lesson-diagram-${locale === "en" ? "light" : "dark"}-${width}`, {
-            locator: page.locator("#lesson-block-delivery"),
+            fullPage: false,
           });
         }
         const sourceUrl = await drawing.getAttribute("src");
@@ -153,11 +164,11 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         if (width === 1440) assert.ok(right.x >= left.x + left.width - 1, "wide split view");
         else {
           assert.ok(right.y >= left.y + left.height - 1, "narrow stacked view");
-          assert.ok(
-            await pre.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
-            "long code wraps on mobile",
-          );
         }
+        assert.ok(
+          await pre.evaluate((el) => el.scrollWidth > el.clientWidth),
+          "wide code scrolls inside its pane",
+        );
         await checkLine();
         await diff.locator(".s-segmented__option").last().click();
         await checkLine();
@@ -175,15 +186,25 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
       if (cascade) await checkCascade(page, path);
     }
   }
+  const identifier = "invoice_reference_".repeat(10);
   const invalid = await owner.createLesson({
     topicId: topic.id,
     title: "Incomplete drawing",
-    blocks: [{ ...blocks[2], source: "flowchart LR\n  Queue --> [" }],
+    blocks: [
+      { ...blocks[2], source: "flowchart LR\n  Queue --> [", caption: identifier },
+      { ...blocks[0], explanation: identifier },
+    ],
   });
   await visit(profilePath + "/" + track.slug + "/lessons/" + invalid.id);
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
   await failed.getByText("Queue --> [", { exact: false }).waitFor();
-  assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [blocks[2].caption]);
+  assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [identifier]);
+  for (const selector of [cardCaption, ".s-diff .s-prose"]) {
+    assert.ok(
+      await page.locator(selector).evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      "long words stay inside the rail in " + selector,
+    );
+  }
   assert.equal(await failed.locator(".s-diagram__expand").count(), 0);
 }

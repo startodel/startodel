@@ -15,10 +15,13 @@ const narrowUnified = ref<"split" | "unified">("unified");
     <ShowcaseSpecimen
       id="specimen-diff-split"
       label="Diff · before and after"
-      note="Each side shows its version whole. Changed lines carry an edge and a sign"
+      note="Long code lines scroll inside each pane on the Lesson rail"
       layout="stack"
+      style="container: s-main / inline-size"
     >
-      <UiLessonDiff v-model:view="refactorView" language="typescript" v-bind="diff.refactor" />
+      <UiLessonBlock :index="1" :kind="$t('block.comparison')" icon="diff">
+        <UiLessonDiff v-model:view="refactorView" language="typescript" v-bind="diff.refactor" />
+      </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-diff-verdict"

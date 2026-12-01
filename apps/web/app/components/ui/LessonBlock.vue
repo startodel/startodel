@@ -73,9 +73,6 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   min-width: 0;
   max-width: var(--s-read-measure);
 }
-.s-block__body:has(.s-diff, .s-diagram) {
-  max-width: none;
-}
 @container s-main (max-width: 46rem) {
   .s-block {
     grid-template-columns: minmax(0, 1fr);

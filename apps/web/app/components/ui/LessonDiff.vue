@@ -301,15 +301,6 @@ const panes = computed(() => {
   min-height: 1lh;
   background: var(--s-code-bg);
 }
-@container s-diff (max-width: 31.99rem) {
-  .s-diff__code {
-    width: auto;
-  }
-  .s-diff__text {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-}
 /* The gutter stays in view while a long line scrolls under it. */
 .s-diff__line::before {
   content: "";

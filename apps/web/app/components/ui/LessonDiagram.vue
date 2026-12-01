@@ -105,6 +105,7 @@ const id = useId();
 .s-root .s-diagram__bar,
 .s-root .s-diagram__caption {
   padding-inline: var(--s-3) var(--s-2);
+  overflow-wrap: anywhere;
 }
 .s-root .s-diagram__bar {
   display: flex;
