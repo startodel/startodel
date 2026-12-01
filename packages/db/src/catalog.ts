@@ -50,6 +50,7 @@ import {
   topics,
   tracks,
   trackTopics,
+  users,
 } from "./schema.ts";
 
 const edgeSource = alias(topics, "edge_source");
@@ -222,6 +223,12 @@ export function catalogForUser(db: Connection, userId: string) {
     return match?.id;
   }
   async function rejectIntroducedCycle(tx: Transaction, proposed: { from: string; to: string }[]) {
+    // Both edge writers hold the Owner row through commit. Writing a row version also
+    // makes a repeatable-read Fork retry if its snapshot missed a committed writer.
+    await tx
+      .update(users)
+      .set({ updatedAt: sql`${users.updatedAt}` })
+      .where(eq(users.id, userId));
     const existing = await tx
       .select({ from: edgeSource.slug, to: edgeDest.slug })
       .from(topicEdges)
@@ -544,7 +551,8 @@ export function catalogForUser(db: Connection, userId: string) {
           const endpoints = await tx
             .select({ id: topics.id, slug: topics.slug })
             .from(topics)
-            .where(and(eq(topics.userId, userId), inArray(topics.id, [fromTopicId, toTopicId])));
+            .where(and(eq(topics.userId, userId), inArray(topics.id, [fromTopicId, toTopicId])))
+            .for("key share");
           const slug = new Map(endpoints.map((row) => [row.id, row.slug]));
           await rejectIntroducedCycle(tx, [
             { from: slug.get(fromTopicId)!, to: slug.get(toTopicId)! },

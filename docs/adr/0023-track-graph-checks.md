@@ -16,6 +16,8 @@ Errors are a directed cycle, with its path, and a proposed TopicEdge whose slug 
 
 `add_edges` and `addEdge` use the same cycle finder. A write that would introduce a directed cycle in the Owner's Topic Catalog is rejected with the cycle path, and none of that write is stored. Repeating a TopicEdge that is already stored stays idempotent.
 
+Both writers update the Owner row before reading the graph and hold its lock through insertion and commit. The next writer checks the committed edges. A repeatable-read Fork whose snapshot predates that update retries with a fresh snapshot.
+
 ## Consequences
 
 Call `check_track` after building or editing a Track, then fix every warning or justify it. [ADR 0025](0025-track-content-checks.md) adds Lesson and description issues to the same list and blocks publishing while any issue is an error. A Fork that would copy a cycle into the recipient's Topic Catalog fails with the same error. A cycle stored before this rule remains until a later write would extend it. The Tools still do not decide whether a prerequisite is the right concept.
