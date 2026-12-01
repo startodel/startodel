@@ -1575,6 +1575,52 @@ export function learningMcpTests(
       ).toMatchObject({ lessonId: first.id });
     });
 
+    test("Lesson edits enforce the revision from a content read for writes and previews", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Revisions" });
+      await call("upsert_topics", { topics: [{ slug: "writes", title: "Writes" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["writes"] });
+      const block = { type: "theory", id: "body", markdown: "Original text" };
+      const lesson = await call("create_lesson", {
+        topic: "writes",
+        title: "Original",
+        blocks: [block],
+      });
+      const read = async () =>
+        (await call("get_track_content", { trackId: track.id })).topics[0].lessons[0];
+      const first = await read();
+      const args = { lessonId: lesson.id, expectedRevision: first.revision, title: "Revised" };
+      expect(await call("update_lesson", { ...args, dryRun: true })).toMatchObject({
+        title: "Revised",
+        dryRun: true,
+        revision: first.revision,
+        updatedAt: first.updatedAt,
+      });
+      expect(await read()).toEqual(first);
+      await call("update_lesson", args);
+      const revised = await read();
+      const edits = [
+        ["update_lesson", { title: "Stale" }],
+        ["edit_lesson_blocks", { ops: [{ op: "delete", blockId: "body" }] }],
+        ["update_lesson_block", { blockId: "body", block, language: "en" }],
+        ["update_lesson_block", { blockId: "body", block, language: "ru" }],
+        ["insert_lesson_block", { block: { type: "theory", markdown: "Stale" } }],
+        ["move_lesson_block", { blockId: "body" }],
+        ["delete_lesson_block", { blockId: "body" }],
+      ] as const;
+      for (const [tool, edit] of edits) {
+        for (const dryRun of [false, true]) {
+          const stale = await call(
+            tool,
+            { ...edit, lessonId: lesson.id, expectedRevision: first.revision, dryRun },
+            true,
+          );
+          expect(stale).toEqual({ error: `Lesson ${lesson.id} is at revision 2, expected 1` });
+        }
+      }
+      expect(await read()).toEqual(revised);
+    });
+
     test("edit_lesson_blocks applies every op or leaves the Lesson unchanged", async () => {
       const { call, client } = await connect();
       const other = await connect();
@@ -2286,6 +2332,7 @@ export function learningMcpTests(
           ["get_track_graph", { trackId }],
           ["get_track_graph", { track: trackId }],
           ["get_track_graph", { track: foreign ? track.slug : "absent" }],
+          ["search_track_content", { trackId, query: "text" }],
           ["get_track_content", { trackId }],
           ["get_track_content", { track: trackId }],
           ["get_track_content", { track: foreign ? track.slug : "absent" }],
@@ -2420,6 +2467,7 @@ export function learningMcpTests(
         ["get_track_content", { trackId: id, topicSlugs: [] }],
         ["get_track_content", { trackId: id, blockTypes: ["quiz", "quiz"] }],
         ["get_track_content", { trackId: id, cursor: "next" }],
+        ["search_track_content", { trackId: id, query: "a".repeat(257), regex: true }],
         ["get_track_content", { trackId: id, blockTypes: ["not-a-block"] }],
         ["check_track", {}],
         ["check_track", { trackId: id, track: "ambiguous" }],
@@ -2957,6 +3005,123 @@ export function learningMcpTests(
       expect((await call("get_topic", { ...ref, language: "fr" }, true)).error).toMatch(/ru or en/);
     });
 
+    test("search_track_content pages editable matches and checks the requested Track and language", async () => {
+      const { call, user } = await connect();
+      const other = await connect();
+      const track = await call("create_track", { title: "Search", language: "en" });
+      const ids = await call("upsert_topics", {
+        topics: [
+          { slug: "first", title: "First" },
+          { slug: "second", title: "Second" },
+        ],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["first", "second"] });
+      await call("create_lesson", {
+        topic: "first",
+        title: "Overview",
+        blocks: [{ type: "theory", markdown: "Introduction" }],
+      });
+      const quiz = {
+        id: "q",
+        type: "quiz",
+        questions: [{ prompt: "Choose", options: ["Try A.b and a.b", "axb"], correctIndex: 0 }],
+      };
+      const lesson = await call("create_lesson", {
+        topic: "second",
+        title: "Quiz",
+        blocks: [quiz, { id: "src", type: "code", language: "js", code: "a.b" }],
+      });
+      const args = { track: track.slug, query: "a.b", limit: 1 };
+      const first = await call("search_track_content", args);
+      expect(first).toMatchObject({ matches: [], nextCursor: ids.second });
+      const page = await call("search_track_content", {
+        ...args,
+        cursor: first.nextCursor,
+        fields: ["text"],
+      });
+      const location = {
+        topicSlug: "second",
+        lessonId: lesson.id,
+        blockId: "q",
+        blockType: "quiz",
+        patchPath: "questions[0].options[0]",
+        snippet: "Try A.b and a.b",
+      };
+      expect(page.matches).toEqual([
+        { ...location, offset: 4 },
+        { ...location, offset: 12 },
+      ]);
+      expect(page).not.toHaveProperty("nextCursor");
+      const code = await call("search_track_content", {
+        trackId: track.id,
+        query: "A[.]B",
+        regex: true,
+        fields: ["code"],
+      });
+      expect(code.matches).toMatchObject([{ blockId: "src", patchPath: "code", offset: 0 }]);
+      const exact = await call("search_track_content", {
+        trackId: track.id,
+        query: "a.b",
+        caseSensitive: true,
+        blockTypes: ["quiz"],
+      });
+      expect(exact.matches).toMatchObject([{ offset: 12 }]);
+
+      const edit = {
+        lessonId: lesson.id,
+        expectedRevision: lesson.revision,
+        ops: [
+          {
+            op: "patch",
+            blockId: "q",
+            replace: { path: location.patchPath, find: "a.b", with: "New" },
+          },
+        ],
+      };
+      await call("edit_lesson_blocks", edit);
+      expect(await call("edit_lesson_blocks", { ...edit, dryRun: true }, true)).toEqual({
+        error: `Lesson ${lesson.id} is at revision 2, expected 1`,
+      });
+      await call("edit_lesson_blocks", {
+        lessonId: lesson.id,
+        language: "ru",
+        ops: [{ op: "patch", blockId: "q", set: { "questions[0].prompt": "Translated prompt" } }],
+      });
+      const translated = { trackId: track.id, language: "ru", query: "Translated" };
+      expect(await call("search_track_content", translated, true)).toEqual({
+        error: "Language is not an Available Language of this Track",
+      });
+      await call("update_track", { id: track.id, availableLanguages: ["en", "ru"] });
+      expect((await call("search_track_content", translated)).matches).toMatchObject([
+        { patchPath: "questions[0].prompt" },
+      ]);
+      await forUser(environment().db, user.id).setTrackVisibility(track.id, true, true);
+      expect(await other.call("search_track_content", translated, true)).toEqual({
+        error: "Not found",
+      });
+    });
+
+    test("dense search pages resume at the next occurrence in the same field", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Many matches" });
+      await call("upsert_topics", { topics: [{ slug: "dense", title: "Dense" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["dense"] });
+      await call("create_lesson", {
+        topic: "dense",
+        title: "Repetition",
+        blocks: [{ type: "theory", id: "repeat", markdown: "aa".repeat(10_001) }],
+      });
+      const args = { trackId: track.id, query: "aa", limit: 1 };
+      const first = await call("search_track_content", args);
+      expect(first.matches).toHaveLength(10_000);
+      expect(first.matches.at(-1).offset).toBe(19_998);
+      const last = await call("search_track_content", { ...args, cursor: first.nextCursor });
+      expect(last.matches).toMatchObject([
+        { blockId: "repeat", patchPath: "markdown", offset: 20_000 },
+      ]);
+      expect(last).not.toHaveProperty("nextCursor");
+    });
+
     test("get_track_content returns Topics in teaching order and pages by Topic", async () => {
       const { call, client } = await connect();
       const other = await connect();
@@ -2998,7 +3163,7 @@ export function learningMcpTests(
         title: "Follow-up",
         blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
       });
-      await call("create_lesson", {
+      const betaLesson = await call("create_lesson", {
         topic: "beta",
         title: "Notes",
         blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
@@ -3026,6 +3191,8 @@ export function learningMcpTests(
             lessons: [
               {
                 id: gammaLesson.id,
+                revision: gammaLesson.revision,
+                updatedAt: gammaLesson.updatedAt,
                 title: "Prediction",
                 position: 0,
                 textChars: 26,
@@ -3044,6 +3211,8 @@ export function learningMcpTests(
             lessons: [
               {
                 id: first.id,
+                revision: first.revision,
+                updatedAt: first.updatedAt,
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
@@ -3052,6 +3221,8 @@ export function learningMcpTests(
               },
               {
                 id: second.id,
+                revision: second.revision,
+                updatedAt: second.updatedAt,
                 title: "Follow-up",
                 position: 1,
                 textChars: 29,
@@ -3069,7 +3240,9 @@ export function learningMcpTests(
             position: 2,
             lessons: [
               {
-                id: expect.any(String),
+                id: betaLesson.id,
+                revision: betaLesson.revision,
+                updatedAt: betaLesson.updatedAt,
                 title: "Notes",
                 position: 0,
                 textChars: 17,
@@ -3085,6 +3258,25 @@ export function learningMcpTests(
       expect(JSON.stringify(full)).not.toMatch(/userId|readAt|charCount|"url"/);
       expect(full.topics[0].lessons[0].blocks[0].questions[0].correctIndex).toBe(1);
       expect(await call("get_track_content", { trackId: track.id })).toEqual(full);
+      const compact = await call("get_track_content", {
+        track: track.slug,
+        cursor: ids.alpha,
+        limit: 1,
+        blockTypes: ["code", "quiz", "exercise"],
+        exclude: ["solutions"],
+        format: "markdown",
+      });
+      const document = compact.topics[0].lessons[0];
+      expect(compact.nextCursor).toBe(ids.beta);
+      expect(document).toMatchObject({
+        ...orderCounts,
+        revision: first.revision,
+        updatedAt: first.updatedAt,
+      });
+      expect(document).not.toHaveProperty("blocks");
+      expect(document.markdown).toContain("{#check}");
+      expect(document.markdown).toContain("```js\nsetTimeout(fn)\n```");
+      expect(document.markdown).not.toMatch(/fn\(\)|\[x\]|\{#idea\}/);
       const quizzes = await call("get_track_content", {
         track: track.id,
         blockTypes: ["quiz"],
@@ -3096,6 +3288,8 @@ export function learningMcpTests(
       expect(quizzes.topics[1].lessons).toEqual([
         {
           id: first.id,
+          revision: first.revision,
+          updatedAt: first.updatedAt,
           title: "Order",
           position: 0,
           summary: "Timer versus the current task.",

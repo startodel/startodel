@@ -715,6 +715,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "record_quiz_result",
         "record_review_result",
         "remove_edge",
+        "search_track_content",
         "set_mastery",
         "set_track_visibility",
         "start_grill",

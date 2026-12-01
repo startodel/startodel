@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   applyBlockPatch,
+  applyBlockReplacement,
   Block,
   BlockPatchSet,
   blockCharChange,
@@ -160,4 +161,13 @@ test("Quiz patches preserve question and option counts across ancestor replaceme
     expect(() => applyBlockPatch(quiz, BlockPatchSet.parse(set))).toThrow(/use.*update/i);
   }
   expect(applyBlockPatch(quiz, BlockPatchSet.parse({ questions: quiz.questions }))).toEqual(quiz);
+});
+
+test("a replacement count of zero asserts that the literal is absent", () => {
+  const block = { type: "theory", id: "body", markdown: "Current wording" };
+  const replace = { path: "markdown", find: "old", with: "", count: 0 };
+  expect(applyBlockReplacement(block, replace)).toEqual(block);
+  expect(() => applyBlockReplacement(block, { ...replace, find: "Current" })).toThrow(
+    /1 occurrence, expected 0/,
+  );
 });

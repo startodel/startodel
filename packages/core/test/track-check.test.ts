@@ -851,3 +851,58 @@ test("duplicate warnings keep the earliest eligible question and the inclusive b
   expect(duplicates[1]?.message).toContain("nearly repeats");
   expect(duplicates[1]?.message).toContain("(item-0)");
 });
+
+test("Exercise warnings locate short prompts, copied solutions and missing fences", () => {
+  const blocks = [
+    {
+      type: "exercise",
+      id: "plain",
+      prompt: " Go ",
+      language: "Ada",
+      starterCode: " pass",
+      solution: "pass ",
+    },
+    {
+      type: "exercise",
+      id: "fenced",
+      prompt: "Implement the next step.",
+      language: "ts",
+      starterCode: "run()",
+      solution: "Example:\n\n~~~ts\nrun()\n~~~",
+    },
+    {
+      type: "exercise",
+      id: "prose",
+      prompt: "Explain the result.",
+      language: "text",
+      solution: "A short essay.",
+    },
+    {
+      type: "exercise",
+      id: "distinct",
+      prompt: "Implement the next step.",
+      language: "python",
+      starterCode: "raise NotImplementedError",
+      solution: "```py\nreturn 1\n```",
+    },
+  ];
+  const checked = report([lesson(blocks)]);
+  expect(checked.ok).toBe(true);
+  const warnings = checked.issues.filter((issue) => issue.code.startsWith("exercise_"));
+  expect(warnings.map(({ code, blockId, patchPath }) => [code, blockId, patchPath])).toEqual([
+    ["exercise_empty_prompt", "plain", "prompt"],
+    ["exercise_solution_without_code", "plain", "solution"],
+    ["exercise_starter_equals_solution", "plain", "starterCode"],
+    ["exercise_starter_equals_solution", "fenced", "starterCode"],
+  ]);
+  expect(
+    warnings.every((issue) => issue.lessonId === lessonId && issue.severity === "warning"),
+  ).toBe(true);
+  const strict = report([lesson(blocks)], { checkStarterTodo: true });
+  expect(
+    strict.issues.filter((issue) => issue.code === "exercise_starter_without_todo"),
+  ).toMatchObject([
+    { blockId: "plain", patchPath: "starterCode" },
+    { blockId: "fenced", patchPath: "starterCode" },
+  ]);
+});

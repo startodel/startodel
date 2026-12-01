@@ -1,0 +1,210 @@
+import {
+  MAX_LESSON_BLOCKS,
+  MAX_LESSON_CODE_BLOCKS,
+  MAX_LESSON_CODE_LENGTH,
+  MAX_LESSON_TEXT_LENGTH,
+  TopicSlug,
+  TrackLanguage,
+  lessonSizeMetrics,
+  studyOrder,
+} from "@startodel/core";
+import { z } from "zod";
+import { id, limit, resolveTrack, trackRef, type Register, type UserData } from "./register";
+import { fieldGroups, projectLessonContent } from "./content-projection";
+import { searchBlocks } from "./content-search";
+
+const blockType = z.enum([
+  "theory",
+  "code",
+  "comparison",
+  "diagram",
+  "callout",
+  "link",
+  "video",
+  "quiz",
+  "exercise",
+]);
+const trackPage = z
+  .strictObject({
+    trackId: id.optional(),
+    track: trackRef.optional(),
+    blockTypes: z
+      .array(blockType)
+      .min(1)
+      .max(9)
+      .refine((types) => new Set(types).size === types.length, "Expected unique block types")
+      .optional(),
+    cursor: id.optional(),
+    limit: limit.optional(),
+  })
+  .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track");
+
+// A normal page starts at a Topic. A dense Topic can continue at a match in a field.
+function searchPosition(cursor?: string) {
+  if (cursor === undefined || id.safeParse(cursor).success) return { topicId: cursor };
+  const position = z
+    .tuple([
+      id,
+      id,
+      z.string().min(1).max(64),
+      z.string().min(1).max(200),
+      z.string().regex(/^\d{1,8}$/),
+    ])
+    .safeParse(cursor.split(":"));
+  if (!position.success) throw new RangeError("Unknown cursor.");
+  const [topicId, lessonId, blockId, patchPath, offset] = position.data;
+  return { topicId, match: { lessonId, blockId, patchPath, offset: Number(offset) } };
+}
+
+export function registerTrackContent(register: Register, data: UserData) {
+  async function loadPage({
+    trackId,
+    track,
+    cursor,
+    limit: pageSize,
+    topicSlugs,
+    language,
+  }: z.infer<typeof trackPage> & { topicSlugs?: string[]; language?: string }) {
+    const graph = track
+      ? await resolveTrack(track, (key) => data.getTrackGraph(key))
+      : await data.getTrackGraph(trackId!);
+    if (!graph) return;
+    if (language && !graph.track.availableLanguages.includes(language))
+      throw new RangeError("Language is not an Available Language of this Track");
+    if (topicSlugs) {
+      const known = new Set(graph.topics.map((topic) => topic.slug));
+      const missing = topicSlugs.filter((slug) => !known.has(slug));
+      if (missing.length) throw new RangeError("Unknown Topic slugs: " + missing.join(", "));
+    }
+    const ordered = studyOrder(
+      graph.topics,
+      graph.edges.map((edge) => ({
+        from: edge.fromTopicId,
+        to: edge.toTopicId,
+      })),
+    );
+    const selected = topicSlugs
+      ? ordered.filter((topic) => topicSlugs.includes(topic.slug))
+      : ordered;
+    let start = 0;
+    if (cursor) {
+      start = selected.findIndex((topic) => topic.id === cursor);
+      if (start < 0) throw new RangeError("Unknown cursor.");
+    }
+    const end =
+      pageSize === undefined ? selected.length : Math.min(selected.length, start + pageSize);
+    const page = selected.slice(start, end);
+    const originals = await data.listLessonContent(page.map((topic) => topic.id));
+    const rows = language ? await data.presentLessons(originals, language) : originals;
+    const byTopic = Map.groupBy(rows, (row) => row.topicId);
+    return { track: graph.track, page, byTopic, nextCursor: selected[end]?.id };
+  }
+  register(
+    "get_track_content",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    trackPage.safeExtend({
+      exclude: z.array(z.enum(fieldGroups)).max(fieldGroups.length).optional(),
+      format: z.enum(["json", "markdown"]).optional(),
+      topicSlugs: z
+        .array(TopicSlug)
+        .min(1)
+        .max(100)
+        .refine((slugs) => new Set(slugs).size === slugs.length, "Expected unique slugs")
+        .optional(),
+    }),
+    async (args) => {
+      const loaded = await loadPage(args);
+      if (!loaded) return;
+      const { track, page, byTopic, nextCursor } = loaded;
+      const types = args.blockTypes;
+      const topics = page.flatMap((topic) => {
+        const lessons = (byTopic.get(topic.id) ?? []).flatMap((row) => {
+          const blocks = types
+            ? row.blocks.filter((block) => types.includes(block.type))
+            : row.blocks;
+          if (types && blocks.length === 0) return [];
+          const metrics = lessonSizeMetrics(row.blocks);
+          return [
+            {
+              id: row.id,
+              title: row.title,
+              position: row.position,
+              revision: row.revision,
+              updatedAt: row.updatedAt,
+              ...(row.summary ? { summary: row.summary } : {}),
+              textChars: metrics.textChars,
+              codeChars: metrics.codeChars,
+              blockCount: metrics.blocks,
+              codeBlockCount: metrics.codeBlocks,
+              ...projectLessonContent(row, blocks, args),
+            },
+          ];
+        });
+        if (types && lessons.length === 0) return [];
+        return [
+          {
+            id: topic.id,
+            slug: topic.slug,
+            title: topic.title,
+            position: topic.position,
+            lessons,
+          },
+        ];
+      });
+      return {
+        id: track.id,
+        slug: track.slug,
+        title: track.title,
+        limits: {
+          textChars: MAX_LESSON_TEXT_LENGTH,
+          codeChars: MAX_LESSON_CODE_LENGTH,
+          blockCount: MAX_LESSON_BLOCKS,
+          codeBlockCount: MAX_LESSON_CODE_BLOCKS,
+        },
+        topics,
+        ...(nextCursor ? { nextCursor } : {}),
+      };
+    },
+  );
+  register(
+    "search_track_content",
+    "Find occurrences in the Blocks of a Track you own, including its Quiz answers and Exercise solutions. Pass track or trackId and query. Matching is literal and case-insensitive by default. Set caseSensitive for exact case or regex for a Unicode regular expression (up to 256 characters, 100 ms per page). Empty matches are skipped. Use fields (text, code) or blockTypes to narrow the search. Field groups follow the Lesson character counters. Pass language to search an Available Language with original text as fallback. Each match includes lessonId, topicSlug, blockId, blockType, patchPath, snippet and a zero-based UTF-16 offset in the field. Page by Topic with limit and cursor exactly as in get_track_content. Pages with over 10000 matches also return nextCursor to continue within a Topic. Read-only.",
+    trackPage
+      .safeExtend({
+        cursor: z.string().min(1).max(512).optional(),
+        query: z.string().min(1).max(50_000),
+        regex: z.boolean().optional(),
+        caseSensitive: z.boolean().optional(),
+        fields: z
+          .array(z.enum(["text", "code"]))
+          .min(1)
+          .max(2)
+          .optional(),
+        language: TrackLanguage.optional(),
+      })
+      .refine(
+        (args) => !args.regex || args.query.length <= 256,
+        "Regex query exceeds 256 characters",
+      ),
+    async (args) => {
+      const start = searchPosition(args.cursor);
+      const loaded = await loadPage({ ...args, cursor: start.topicId });
+      if (!loaded) return;
+      const { page, byTopic, nextCursor } = loaded;
+      const result = searchBlocks(
+        page.flatMap((topic) =>
+          (byTopic.get(topic.id) ?? []).map((lesson) => ({
+            topicId: topic.id,
+            topicSlug: topic.slug,
+            lessonId: lesson.id,
+            blocks: lesson.blocks,
+          })),
+        ),
+        args,
+        start.match,
+      );
+      return { matches: result.matches, nextCursor: result.nextCursor ?? nextCursor };
+    },
+    { readOnlyHint: true },
+  );
+}

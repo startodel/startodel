@@ -7,6 +7,7 @@ export type UserData = ReturnType<typeof forUser>;
 export const id = z.guid();
 export const trackRef = z.union([id, TrackSlug]);
 export const topicRef = z.union([id, TopicSlug]).describe("Topic Slug or ID in your Topic Catalog");
+export const expectedRevision = z.int().positive().optional();
 export const lessonLookup = z
   .strictObject({ id: id.optional(), lessonId: id.optional() })
   .refine((ref) => !!ref.id !== !!ref.lessonId, "Supply exactly one id or lessonId");
@@ -74,10 +75,11 @@ export function registerTools(server: McpServer) {
     description: string,
     inputSchema: z.ZodObject<Shape, z.core.$strict>,
     run: (args: z.output<typeof inputSchema>) => PromiseLike<ToolValue | undefined>,
+    annotations?: { readOnlyHint: boolean },
   ) {
     server.registerTool<never, typeof inputSchema>(
       name,
-      { description, inputSchema },
+      { description, inputSchema, annotations },
       async (args) => {
         try {
           const value = await run(args);

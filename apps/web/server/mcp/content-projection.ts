@@ -1,0 +1,132 @@
+import type { Block } from "@startodel/core";
+
+export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
+type FieldGroup = (typeof fieldGroups)[number];
+
+function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
+  switch (block.type) {
+    case "code":
+      return exclude.includes("code") ? { ...block, code: undefined } : block;
+    case "comparison":
+      return exclude.includes("code") && block.language !== "text"
+        ? { ...block, before: undefined, after: undefined }
+        : block;
+    case "diagram":
+      return exclude.includes("code") ? { ...block, source: undefined } : block;
+    case "link":
+    case "video":
+      return exclude.includes("links") ? { ...block, url: undefined } : block;
+    case "exercise":
+      return {
+        ...block,
+        solution: exclude.includes("solutions") ? undefined : block.solution,
+        starterCode: exclude.includes("starterCode") ? undefined : block.starterCode,
+      };
+    case "quiz":
+      return exclude.includes("solutions")
+        ? {
+            ...block,
+            questions: block.questions.map(({ prompt, options }) => ({
+              prompt,
+              options,
+              correctIndex: undefined,
+              explanation: undefined,
+            })),
+          }
+        : block;
+    default:
+      return block;
+  }
+}
+
+function fenced(source: string | undefined, language = "") {
+  if (source === undefined) return;
+  let length = 3;
+  for (const match of source.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
+  const marker = "`".repeat(length);
+  const info = /^[\w+#.-]+$/.test(language) ? language : "";
+  return `${marker}${info}\n${source}\n${marker}`;
+}
+
+function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
+  const name = block.type[0]!.toUpperCase() + block.type.slice(1);
+  const title = block.title?.replace(/\s+/g, " ").trim();
+  const parts: (string | undefined)[] = [`## ${name}${title ? " — " + title : ""} {#${block.id}}`];
+  switch (block.type) {
+    case "callout":
+      parts.push(`**${block.variant}**`, block.markdown);
+      break;
+    case "theory":
+      parts.push(block.markdown);
+      break;
+    case "code":
+      parts.push(fenced(block.code, block.language), block.explanation);
+      break;
+    case "diagram":
+      parts.push(fenced(block.source, "mermaid"), block.caption);
+      break;
+    case "comparison": {
+      const [left, right] = block.labels === "bad-good" ? ["Bad", "Good"] : ["Before", "After"];
+      for (const [label, value] of [
+        [left, block.before],
+        [right, block.after],
+      ] as const) {
+        if (value !== undefined)
+          parts.push(
+            `**${label}**`,
+            block.language === "text" ? value : fenced(value, block.language),
+          );
+      }
+      parts.push(block.explanation);
+      break;
+    }
+    case "link":
+    case "video":
+      parts.push(block.url, block.note);
+      break;
+    case "quiz":
+      for (const [i, question] of block.questions.entries()) {
+        const indent = " ".repeat(String(i + 1).length + 2);
+        const lines = [`${i + 1}. ${question.prompt.replaceAll("\n", "\n" + indent)}`];
+        for (const [j, option] of question.options.entries()) {
+          const answer =
+            question.correctIndex === undefined
+              ? ""
+              : j === question.correctIndex
+                ? "[x] "
+                : "[ ] ";
+          lines.push(`${indent}- ${answer}${option.replaceAll("\n", "\n" + indent + "  ")}`);
+        }
+        if (question.explanation)
+          lines.push("", indent + question.explanation.replaceAll("\n", "\n" + indent));
+        parts.push(lines.join("\n"));
+      }
+      break;
+    case "exercise":
+      parts.push(block.prompt);
+      if (block.starterCode !== undefined)
+        parts.push("**Starter code**", fenced(block.starterCode, block.language));
+      if (block.hints?.length) parts.push("**Hints**", ...block.hints);
+      if (block.solution) parts.push("**Solution**", block.solution);
+      break;
+  }
+  return parts.filter(Boolean).join("\n\n");
+}
+
+export function projectLessonContent(
+  lesson: { title: string; summary: string | null },
+  blocks: Block[],
+  options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
+) {
+  const { exclude } = options;
+  const projected = exclude?.length ? blocks.map((block) => projectBlock(block, exclude)) : blocks;
+  if (options.format === "markdown") {
+    const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();
+    return {
+      markdown: [heading, lesson.summary, ...projected.map(blockMarkdown)]
+        .filter(Boolean)
+        .join("\n\n"),
+    };
+  }
+  return { blocks: projected };
+}

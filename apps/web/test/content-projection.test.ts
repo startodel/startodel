@@ -1,0 +1,135 @@
+import { expect, test } from "vite-plus/test";
+import type { LessonBlocks } from "@startodel/core";
+import { projectLessonContent } from "../server/mcp/content-projection";
+
+const lesson = { title: "Runtime", summary: "Review the example." };
+const blocks: LessonBlocks = [
+  { type: "theory", id: "why", markdown: "Observe the output." },
+  { type: "callout", id: "note", variant: "gotcha", markdown: "Read twice." },
+  {
+    type: "code",
+    id: "src",
+    title: "source.js",
+    language: "js",
+    code: "// ```",
+    explanation: "Wait one turn.",
+  },
+  {
+    type: "comparison",
+    id: "diff",
+    labels: "bad-good",
+    language: "js",
+    before: "a()",
+    after: "b()",
+  },
+  {
+    type: "comparison",
+    id: "words",
+    labels: "before-after",
+    language: "text",
+    before: "Before prose",
+    after: "After prose",
+  },
+  {
+    type: "diagram",
+    id: "flow",
+    title: "Order",
+    source: "graph LR\nA-->B",
+    caption: "A precedes B.",
+  },
+  {
+    type: "link",
+    id: "ref",
+    title: "Reference",
+    url: "https://example.com",
+    note: "Read section two.",
+  },
+  { type: "video", id: "clip", title: "Watch", url: "https://youtu.be/abcdef12345" },
+  {
+    type: "quiz",
+    id: "quiz",
+    questions: [
+      {
+        prompt: "Choose one.",
+        options: ["Alpha", "Beta"],
+        correctIndex: 1,
+        explanation: "Feedback.",
+      },
+    ],
+  },
+  {
+    type: "exercise",
+    id: "try",
+    prompt: "Run the example.",
+    starterCode: "start()",
+    language: "js",
+    solution: "finish()",
+    hints: ["Use a timer."],
+  },
+];
+
+test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => {
+  const view = projectLessonContent(lesson, blocks, { format: "markdown" });
+  expect(view).not.toHaveProperty("blocks");
+  const document = view.markdown!;
+  expect(document).toContain("# Runtime\n\nReview the example.");
+  expect([...document.matchAll(/^## .+ \{#([^}]+)\}$/gm)].map((match) => match[1])).toEqual(
+    blocks.map((block) => block.id),
+  );
+  expect(document).toContain("````js\n// ```\n````");
+  expect(document).toContain("```mermaid\ngraph LR\nA-->B\n```");
+  expect(document).toContain("1. Choose one.\n   - [ ] Alpha\n   - [x] Beta");
+  for (const text of [
+    "Read twice.",
+    "Wait one turn.",
+    "a()",
+    "b()",
+    "Before prose",
+    "https://example.com",
+    "Feedback.",
+    "start()",
+    "finish()",
+    "Use a timer.",
+  ])
+    expect(document).toContain(text);
+});
+
+test("exclusions drop the same field groups from both content formats", () => {
+  for (const format of ["json", "markdown"] as const) {
+    const view = projectLessonContent(lesson, blocks, {
+      format,
+      exclude: ["solutions", "starterCode", "code", "links"],
+    });
+    const text = JSON.stringify(view);
+    for (const removed of [
+      "correctIndex",
+      "[x]",
+      "Feedback.",
+      "finish()",
+      "start()",
+      "// ```",
+      "a()",
+      "b()",
+      "A-->B",
+      "https://",
+    ])
+      expect(text).not.toContain(removed);
+    for (const kept of [
+      "Reference",
+      "Read section two.",
+      "Before prose",
+      "After prose",
+      "A precedes B.",
+      "Choose one.",
+      "Beta",
+      "Use a timer.",
+    ])
+      expect(text).toContain(kept);
+  }
+  expect(
+    projectLessonContent(lesson, blocks, { exclude: ["starterCode"] }).blocks?.at(-1),
+  ).toMatchObject({ solution: "finish()" });
+  expect(
+    projectLessonContent(lesson, blocks, { exclude: ["solutions"] }).blocks?.at(-1),
+  ).toMatchObject({ starterCode: "start()" });
+});
