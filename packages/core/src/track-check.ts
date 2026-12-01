@@ -101,7 +101,9 @@ export interface TrackCheckTranslations {
  */
 export const QUIZ_CORRECT_LENGTH_NUMERATOR = 13;
 export const QUIZ_CORRECT_LENGTH_DENOMINATOR = 10;
-export const QUIZ_CORRECT_LENGTH_MIN_EXTRA = 8;
+export const QUIZ_CORRECT_LENGTH_MIN_EXTRA = 15;
+/** At least one trimmed option must reach this length for a length warning. */
+export const QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH = 30;
 
 /**
  * Across a Track, one correctIndex is mildly skewed when it holds more than
@@ -463,6 +465,7 @@ function quizIssues(
       const distractors = lengths.length - 1;
       const longer =
         distractors > 0 &&
+        lengths.some((length) => length >= QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH) &&
         correctLength * QUIZ_CORRECT_LENGTH_DENOMINATOR * distractors >
           distractorSum * QUIZ_CORRECT_LENGTH_NUMERATOR &&
         correctLength * distractors >= distractorSum + QUIZ_CORRECT_LENGTH_MIN_EXTRA * distractors;

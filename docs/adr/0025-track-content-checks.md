@@ -38,7 +38,7 @@ Call `check_track` after building or editing a Track, and again before publishin
 
 `check_track` adds non-blocking warnings for Quiz answers a learner can guess without reading the Lesson. `ok` stays true when these are the only issues. Publishing still blocks only on errors.
 
-`quiz_correct_longer` warns when the correct option, after trimming, is strictly longer than 1.3 times the average trimmed distractor and at least 8 characters longer than that average. The message names the Lesson, Block, question number and both lengths.
+`quiz_correct_longer` warns when the correct option, after trimming, is strictly longer than 1.3 times the average trimmed distractor and at least 15 characters longer than that average. At least one trimmed option must reach 30 characters. The message names the Lesson, Block, question number and both lengths.
 
 `answer_skew_track` still warns when at least 4 in-range answers put at least three quarters on one `correctIndex`. It also warns when at least 10 in-range answers put more than 40% on one index and that share beats an even split of the widest question in the count. A two-option Quiz is even at one half, so a fair split does not warn. `answer_skew_lesson` stays at three quarters of at least 4 answers.
 
