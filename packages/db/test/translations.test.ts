@@ -239,7 +239,7 @@ describe.skipIf(!url)("translations", () => {
       "ru",
     );
     await alice.setTrackVisibility(track.id, true, true);
-    const bad = { ...quiz, questions: [{ ...quiz.questions[0]!, prompt: "See ```js" }] };
+    const bad = { ...quiz, questions: [{ ...quiz.questions[0]!, prompt: "See [example](url)" }] };
     await db
       .update(lessons)
       .set({ blocks: [bad] })
@@ -277,7 +277,7 @@ describe.skipIf(!url)("translations", () => {
           blockId: quiz.id,
           replace: {
             path: "questions[0].prompt",
-            find: "See ```js",
+            find: "See [example](url)",
             with: "Какой результат?",
           },
         },

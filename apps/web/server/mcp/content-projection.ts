@@ -19,6 +19,7 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
     case "exercise":
       return {
         ...block,
+        kind: block.kind ?? "write",
         solution: exclude.includes("solutions") ? undefined : block.solution,
         starterCode: exclude.includes("starterCode") ? undefined : block.starterCode,
       };
@@ -106,7 +107,7 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       }
       break;
     case "exercise":
-      parts.push(block.prompt);
+      parts.push(`**Kind**: ${block.kind}`, block.prompt);
       if (block.starterCode !== undefined)
         parts.push("**Starter code**", fenced(block.starterCode, block.language));
       if (block.hints?.length) parts.push("**Hints**", ...block.hints);
@@ -121,8 +122,8 @@ export function projectLessonContent(
   blocks: Block[],
   options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
 ) {
-  const { exclude } = options;
-  const projected = exclude?.length ? blocks.map((block) => projectBlock(block, exclude)) : blocks;
+  const { exclude = [] } = options;
+  const projected = blocks.map((block) => projectBlock(block, exclude));
   if (options.format === "markdown") {
     const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();
     return {

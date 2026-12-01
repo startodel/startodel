@@ -155,6 +155,32 @@ test("translated Quiz prose inherits the current original snippet in private and
   ).toThrow(/cannot change code/i);
 });
 
+test("Exercise Translations inherit the original kind even when it changes", () => {
+  const block = {
+    type: "exercise" as const,
+    id: "output",
+    prompt: "Predict the output.",
+    solution: "42",
+  };
+  const predict = { ...block, kind: "predict" as const };
+  const input = { prompt: "What prints first?" };
+  const overlay = validateBlockTranslation(predict, { ...input, kind: "predict" });
+  expect(overlay).toEqual({ type: "exercise", ...input });
+  expect(validateBlockTranslation(block, { ...input, kind: "write" })).toEqual(overlay);
+  expect(() => validateBlockTranslation(predict, { ...input, kind: "write" })).toThrow(
+    /cannot change kind/,
+  );
+  const updated = { ...block, kind: "explain" as const };
+  expect(applyLessonTranslation([updated], { output: overlay })[0]).toMatchObject({
+    ...input,
+    kind: "explain",
+  });
+  expect(overlayPublicBlocks([publicBlock(updated)], { output: overlay })[0]).toMatchObject({
+    ...input,
+    kind: "explain",
+  });
+});
+
 test("a Quiz translation with a different option count or an unknown Block id is rejected", () => {
   expect(() =>
     validateBlockTranslation(quiz, {

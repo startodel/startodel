@@ -36,7 +36,7 @@ type PublishLesson = (
 
 const limits = `${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code or ${MAX_LESSON_CODE_BLOCKS} Code Blocks`;
 export const quizWriting =
-  'For “What will this print?”, put {"language":"js","source":"console.log(42)"} in questions[i].code. Use inline backticks for short identifiers in the prompt or options. Code fences in either field and multiline options are rejected. Translate the prompt and options. The snippet inherits the original language and source.';
+  'For “What will this print?”, put {"language":"js","source":"console.log(42)"} in questions[i].code. Prompts and options are single-line inline text: `code`, **bold**, *italic* or _italic_. Links, images, leading list markers, headings, blockquotes, HTML tags, fences and line breaks are rejected. Translate the prompt and options. The snippet inherits the original language and source.';
 export const lessonCodeFields =
   "Code Block source (including comments), Quiz questions[i].code.source, Exercise starterCode and solution, and Comparison before and after when language differs from text";
 const preview = `${quizWriting} Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title and explanation stay in textChars. Pass failOnWarning true to reject a real write that would exceed ${limits}.`;

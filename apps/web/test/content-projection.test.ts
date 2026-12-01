@@ -137,3 +137,24 @@ test("exclusions drop the same field groups from both content formats", () => {
     projectLessonContent(lesson, blocks, { exclude: ["solutions"] }).blocks?.at(-1),
   ).toMatchObject({ starterCode: "start()" });
 });
+
+test("Track content includes the effective Exercise kind in JSON and Markdown", () => {
+  const exercise = {
+    type: "exercise" as const,
+    id: "predict",
+    prompt: "What prints first?",
+    solution: "42",
+  };
+  for (const kind of [undefined, "predict", "explain"] as const) {
+    const blocks = [{ ...exercise, ...(kind && { kind }) }];
+    for (const exclude of [undefined, ["solutions"] as const]) {
+      const options = { exclude: exclude ? [...exclude] : undefined };
+      expect(projectLessonContent(lesson, blocks, options).blocks).toMatchObject([
+        { kind: kind ?? "write" },
+      ]);
+      expect(
+        projectLessonContent(lesson, blocks, { ...options, format: "markdown" }).markdown,
+      ).toContain(`**Kind**: ${kind ?? "write"}`);
+    }
+  }
+});

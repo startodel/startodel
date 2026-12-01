@@ -1,3 +1,5 @@
+import { h } from "vue";
+import { renderToString } from "vue/server-renderer";
 import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
@@ -5,7 +7,7 @@ import { editorLanguage } from "../app/utils/exercise-editor";
 import { publicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps } from "../app/utils/practice-quiz";
-import { renderExercisePrompt, renderMarkdown } from "../app/utils/markdown";
+import { renderExercisePrompt, inlineTextNodes, renderMarkdown } from "../app/utils/markdown";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
@@ -27,6 +29,18 @@ test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
   ])
     expect(httpUrl(url)).toBeUndefined();
 });
+test("Quiz inline text renders emphasis and code while escaping author HTML", async () => {
+  const render = (text: string) => renderToString(h("span", inlineTextNodes(text)));
+  expect(await render("Emphasize **not**, *first* and _last_.")).toBe(
+    "<span>Emphasize <strong>not</strong>, <em>first</em> and <em>last</em>.</span>",
+  );
+  expect(await render("**Use `<b>*name*</b>`** <img src=x>")).toBe(
+    "<span><strong>Use <code>&lt;b&gt;*name*&lt;/b&gt;</code></strong> &lt;img src=x&gt;</span>",
+  );
+  expect(await render("__word__ or ``word``")).toBe("<span>__word__ or ``word``</span>");
+  expect(await render("my_snake_case [docs](url)")).toBe("<span>my_snake_case [docs](url)</span>");
+});
+
 test("an Exercise lifts its first fenced starter into the editor and keeps the surrounding Markdown", () => {
   const prompt = [
     "Edit the [handler][docs].",

@@ -622,6 +622,7 @@ function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boole
       patchPath: "prompt",
       message: `Write an Exercise prompt of at least ${MIN_EXERCISE_PROMPT_LENGTH} characters.`,
     });
+  if ((block.kind ?? "write") !== "write") return issues;
   const solution = typeof block.solution === "string" ? block.solution.trim() : "";
   const fences = /`{3}|~{3}/.test(solution)
     ? (markdown ??= new MarkdownIt())
