@@ -69,70 +69,72 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
     return value as Record<string, unknown>;
 }
 
-function addText(total: LessonCharCounts, value: unknown) {
-  if (typeof value === "string") total.textChars += value.length;
-}
-
-function addCode(total: LessonCharCounts, value: unknown) {
-  if (typeof value === "string") total.codeChars += value.length;
-}
-
-/**
- * Count Code Block source, Exercise starterCode and solution, and both sides of
- * a code Comparison as code. A Comparison with language "text", diagram source,
- * titles, explanations and Markdown fences inside prose count as text.
- * Ids, URLs and language labels are omitted.
+/** Visit counted fields in reading order, with paths accepted by Block patches.
+ * Stored content can predate validation, so ignore missing or non-string fields.
  */
+export function visitBlockFields(
+  block: unknown,
+  visit: (path: string, value: string, group: "text" | "code") => void,
+) {
+  const row = asRecord(block);
+  if (!row) return;
+  function field(path: string, value: unknown, group: "text" | "code" = "text") {
+    if (typeof value === "string") visit(path, value, group);
+  }
+  field("title", row.title);
+  switch (row.type) {
+    case "theory":
+    case "callout":
+      field("markdown", row.markdown);
+      break;
+    case "code":
+      field("code", row.code, "code");
+      field("explanation", row.explanation);
+      break;
+    case "comparison": {
+      const group = row.language === "text" ? "text" : "code";
+      field("before", row.before, group);
+      field("after", row.after, group);
+      field("explanation", row.explanation);
+      break;
+    }
+    case "diagram":
+      field("caption", row.caption);
+      field("source", row.source);
+      break;
+    case "link":
+    case "video":
+      field("note", row.note);
+      break;
+    case "quiz":
+      if (!Array.isArray(row.questions)) break;
+      for (const [i, item] of row.questions.entries()) {
+        const question = asRecord(item);
+        if (!question) continue;
+        field(`questions[${i}].prompt`, question.prompt);
+        if (Array.isArray(question.options))
+          for (const [j, option] of question.options.entries())
+            field(`questions[${i}].options[${j}]`, option);
+        field(`questions[${i}].explanation`, question.explanation);
+      }
+      break;
+    case "exercise":
+      field("prompt", row.prompt);
+      field("starterCode", row.starterCode, "code");
+      if (Array.isArray(row.hints))
+        for (const [i, hint] of row.hints.entries()) field(`hints[${i}]`, hint);
+      field("solution", row.solution, "code");
+      break;
+  }
+}
+
 export function lessonCharCounts(blocks: unknown): LessonCharCounts {
   const total: LessonCharCounts = { textChars: 0, codeChars: 0 };
-  if (!Array.isArray(blocks)) return total;
-  for (const block of blocks) {
-    const record = asRecord(block);
-    if (!record) continue;
-    addText(total, record.title);
-    switch (record.type) {
-      case "theory":
-      case "callout":
-        addText(total, record.markdown);
-        break;
-      case "code":
-        addCode(total, record.code);
-        addText(total, record.explanation);
-        break;
-      case "comparison": {
-        const addSide = record.language === "text" ? addText : addCode;
-        addSide(total, record.before);
-        addSide(total, record.after);
-        addText(total, record.explanation);
-        break;
-      }
-      case "diagram":
-        addText(total, record.caption);
-        addText(total, record.source);
-        break;
-      case "link":
-      case "video":
-        addText(total, record.note);
-        break;
-      case "quiz":
-        if (!Array.isArray(record.questions)) break;
-        for (const question of record.questions) {
-          const row = asRecord(question);
-          if (!row) continue;
-          addText(total, row.prompt);
-          addText(total, row.explanation);
-          if (Array.isArray(row.options)) for (const option of row.options) addText(total, option);
-        }
-        break;
-      case "exercise":
-        addText(total, record.prompt);
-        addCode(total, record.solution);
-        addCode(total, record.starterCode);
-        if (Array.isArray(record.hints)) for (const hint of record.hints) addText(total, hint);
-        break;
-      default:
-        break;
-    }
+  if (Array.isArray(blocks)) {
+    for (const block of blocks)
+      visitBlockFields(block, (_path, value, group) => {
+        total[group === "text" ? "textChars" : "codeChars"] += value.length;
+      });
   }
   return total;
 }

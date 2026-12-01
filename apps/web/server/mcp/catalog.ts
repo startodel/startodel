@@ -15,10 +15,10 @@ import {
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
-  studyOrder,
   assertRequestedLanguage,
 } from "@startodel/core";
 import { z } from "zod";
+import { registerTrackContent } from "./track-content";
 import { lessonWarnings } from "./lesson-warnings";
 import { lessonCodeFields, registerLessonBlocks } from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
@@ -28,7 +28,6 @@ import {
   expectedRevision,
   id,
   lessonLookup,
-  limit,
   resolveTopic,
   resolveTrack,
   trackRef,
@@ -473,123 +472,6 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       );
     },
   );
-  const blockType = z.enum([
-    "theory",
-    "code",
-    "comparison",
-    "diagram",
-    "callout",
-    "link",
-    "video",
-    "quiz",
-    "exercise",
-  ]);
-  register(
-    "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts cover all stored Blocks even when blockTypes filters the returned Blocks. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. Another Owner's Track is not found. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
-    z
-      .strictObject({
-        trackId: id.optional(),
-        track: trackRef.optional(),
-        topicSlugs: z
-          .array(TopicSlug)
-          .min(1)
-          .max(100)
-          .refine((slugs) => new Set(slugs).size === slugs.length, "Expected unique slugs")
-          .optional(),
-        blockTypes: z
-          .array(blockType)
-          .min(1)
-          .max(9)
-          .refine((types) => new Set(types).size === types.length, "Expected unique block types")
-          .optional(),
-        cursor: id.optional(),
-        limit: limit.optional(),
-      })
-      .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track"),
-    async ({ trackId, track, topicSlugs, blockTypes, cursor, limit: pageSize }) => {
-      const graph = track
-        ? await resolveTrack(track, (key) => data.getTrackGraph(key))
-        : await data.getTrackGraph(trackId!);
-      if (!graph) return;
-      if (topicSlugs) {
-        const known = new Set(graph.topics.map((topic) => topic.slug));
-        const missing = topicSlugs.filter((slug) => !known.has(slug));
-        if (missing.length) throw new RangeError("Unknown Topic slugs: " + missing.join(", "));
-      }
-      const ordered = studyOrder(
-        graph.topics,
-        graph.edges.map((edge) => ({
-          from: edge.fromTopicId,
-          to: edge.toTopicId,
-        })),
-      );
-      const selected = topicSlugs
-        ? ordered.filter((topic) => topicSlugs.includes(topic.slug))
-        : ordered;
-      let start = 0;
-      if (cursor) {
-        start = selected.findIndex((topic) => topic.id === cursor);
-        if (start < 0) throw new RangeError("Unknown cursor.");
-      }
-      const end =
-        pageSize === undefined ? selected.length : Math.min(selected.length, start + pageSize);
-      const page = selected.slice(start, end);
-      const rows = await data.listLessonContent(page.map((topic) => topic.id));
-      const byTopic = new Map<string, typeof rows>();
-      for (const row of rows) {
-        const list = byTopic.get(row.topicId) ?? [];
-        list.push(row);
-        byTopic.set(row.topicId, list);
-      }
-      const types = blockTypes ? new Set<string>(blockTypes) : undefined;
-      const topics = page.flatMap((topic) => {
-        const lessons = (byTopic.get(topic.id) ?? []).flatMap((row) => {
-          const blocks = types ? row.blocks.filter((block) => types.has(block.type)) : row.blocks;
-          if (types && blocks.length === 0) return [];
-          const metrics = lessonSizeMetrics(row.blocks);
-          return [
-            {
-              id: row.id,
-              title: row.title,
-              position: row.position,
-              revision: row.revision,
-              updatedAt: row.updatedAt,
-              ...(row.summary ? { summary: row.summary } : {}),
-              textChars: metrics.textChars,
-              codeChars: metrics.codeChars,
-              blockCount: metrics.blocks,
-              codeBlockCount: metrics.codeBlocks,
-              blocks,
-            },
-          ];
-        });
-        if (types && lessons.length === 0) return [];
-        return [
-          {
-            id: topic.id,
-            slug: topic.slug,
-            title: topic.title,
-            position: topic.position,
-            lessons,
-          },
-        ];
-      });
-      const next = selected[end];
-      return {
-        id: graph.track.id,
-        slug: graph.track.slug,
-        title: graph.track.title,
-        limits: {
-          textChars: MAX_LESSON_TEXT_LENGTH,
-          codeChars: MAX_LESSON_CODE_LENGTH,
-          blockCount: MAX_LESSON_BLOCKS,
-          codeBlockCount: MAX_LESSON_CODE_BLOCKS,
-        },
-        topics,
-        ...(next ? { nextCursor: next.id } : {}),
-      };
-    },
-  );
+  registerTrackContent(register, data);
   registerLessonBlocks(register, data, writtenLesson, publishLesson);
 }

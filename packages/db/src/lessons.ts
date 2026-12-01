@@ -956,6 +956,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           id: lessons.id,
           topicId: lessons.topicId,
           title: lessons.title,
+          language: lessons.language,
           summary: lessons.summary,
           position: lessons.position,
           revision: lessons.revision,

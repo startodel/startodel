@@ -75,10 +75,11 @@ export function registerTools(server: McpServer) {
     description: string,
     inputSchema: z.ZodObject<Shape, z.core.$strict>,
     run: (args: z.output<typeof inputSchema>) => PromiseLike<ToolValue | undefined>,
+    annotations?: { readOnlyHint: boolean },
   ) {
     server.registerTool<never, typeof inputSchema>(
       name,
-      { description, inputSchema },
+      { description, inputSchema, annotations },
       async (args) => {
         try {
           const value = await run(args);
