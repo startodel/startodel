@@ -1,42 +1,26 @@
 <script setup lang="ts">
-import { COMPLETE_LEVEL } from "@startodel/core";
+import type { FeaturedTrack } from "../../../composables/useFeaturedTrack";
 import type { LinkTarget } from "../../../ui-types/nav";
-defineProps<{ error?: boolean; signInTo?: LinkTarget; howTo?: LinkTarget }>();
+import { publicBoardTopics } from "../../../utils/public-track";
+import { publicTrackPath } from "../../../../shared/public-language";
+
+const props = defineProps<{
+  track?: FeaturedTrack | null;
+  error?: boolean;
+  signInTo?: LinkTarget;
+  howTo?: LinkTarget;
+}>();
 defineEmits<{ signIn: [] }>();
 const indexTag = useIndexTag();
-const { t } = useI18n();
-
-const topics = computed(() => [
-  { id: "plans", tag: indexTag("topic", 1), title: t("home.graph.plans"), level: 4 },
-  { id: "statistics", tag: indexTag("topic", 2), title: t("home.graph.statistics"), level: 3 },
-  { id: "estimates", tag: indexTag("topic", 3), title: t("home.graph.estimates"), level: 3 },
-  { id: "joins", tag: indexTag("topic", 4), title: t("home.graph.joins"), level: 2 },
-  { id: "hash", tag: indexTag("topic", 5), title: t("home.graph.hash"), level: 2 },
-  { id: "memory", tag: indexTag("topic", 6), title: t("home.graph.memory"), level: 1 },
-  { id: "parallel", tag: indexTag("topic", 7), title: t("home.graph.parallel"), level: 0 },
-  { id: "indexes", tag: indexTag("topic", 8), title: t("home.graph.indexes"), level: 2 },
-  { id: "scans", tag: indexTag("topic", 9), title: t("home.graph.scans"), level: 0 },
-  { id: "cost", tag: indexTag("topic", 10), title: t("home.graph.cost"), level: 1 },
-  { id: "parameters", tag: indexTag("topic", 11), title: t("home.graph.parameters"), level: 0 },
-  { id: "analysis", tag: indexTag("topic", 12), title: t("home.graph.analysis"), level: 0 },
-]);
-const edges = [
-  { from: "plans", to: "statistics" },
-  { from: "plans", to: "indexes" },
-  { from: "plans", to: "cost" },
-  { from: "statistics", to: "estimates" },
-  { from: "statistics", to: "joins" },
-  { from: "statistics", to: "parallel" },
-  { from: "estimates", to: "hash" },
-  { from: "joins", to: "memory" },
-  { from: "hash", to: "memory" },
-  { from: "indexes", to: "scans" },
-  { from: "cost", to: "parameters" },
-  { from: "scans", to: "analysis" },
-  { from: "parameters", to: "analysis" },
-];
-const topicsAtThreshold = computed(
-  () => topics.value.filter((topic) => topic.level >= COMPLETE_LEVEL).length,
+const countArgs = useCountArgs();
+const { locale } = useI18n();
+const topics = computed(() =>
+  props.track ? publicBoardTopics(indexTag, props.track.topics, props.track.edges) : [],
+);
+const languageName = computed(() =>
+  props.track && props.track.language !== locale.value
+    ? new Intl.DisplayNames(locale.value, { type: "language" }).of(props.track.language)
+    : undefined,
 );
 </script>
 <template>
@@ -66,32 +50,42 @@ const topicsAtThreshold = computed(
         </div>
         <p class="hero__note">{{ $t("home.hero.note") }}</p>
       </div>
-      <figure class="hero__board">
+      <figure v-if="track" class="hero__board">
         <figcaption class="hero__plate">
-          <span>{{ $t("home.graph.plate") }}</span>
-          <span
-            ><i aria-hidden="true" />{{
-              $t("home.graph.count", {
-                level: $n(COMPLETE_LEVEL),
-                count: $n(topicsAtThreshold),
-                total: $n(topics.length),
-              })
-            }}</span
-          >
+          <div class="s-stack">
+            <h2 class="s-label">{{ $t("home.readyMade.title") }}</h2>
+            <NuxtLinkLocale
+              class="s-link"
+              :to="publicTrackPath(track.slug)"
+              :lang="track.language"
+              >{{ track.title }}</NuxtLinkLocale
+            >
+            <span class="s-cluster">
+              <UiBadge v-if="languageName" variant="outline" :title="$t('trackLanguage.label')">{{
+                languageName
+              }}</UiBadge>
+              {{ $t("count.topics", countArgs(topics.length)) }}
+            </span>
+          </div>
+          <div class="s-stack">
+            <p>{{ $t("home.readyMade.study") }}</p>
+            <p>{{ $t("home.readyMade.agent") }}</p>
+            <UiButton size="sm" icon-right="arrow-right" :to="publicTrackPath(track.slug)">{{
+              $t("next.openTrack")
+            }}</UiButton>
+          </div>
         </figcaption>
         <UiTrackMap
+          v-if="topics.length"
           class="s-grid hero__map"
           :topics="topics"
-          :edges="edges"
-          :label="$t('home.graph.map')"
+          :edges="track.edges"
+          :label="$t('home.graph.map', { title: track.title })"
+          outline
         />
-        <p class="hero__legend">
-          <UiMastery :level="2" show="bars" />
-          <span
-            >{{ $t("home.graph.levels") }}
-            {{ $t("home.graph.ready", { ready: $t("topicState.ready") }) }}
-            <span class="hero__pan">{{ $t("home.graph.pan") }}</span></span
-          >
+        <p v-if="topics.length" class="hero__legend">
+          {{ $t("home.graph.prerequisites") }}
+          <span class="hero__pan">{{ $t("home.graph.pan") }}</span>
         </p>
       </figure>
     </div>
@@ -145,29 +139,21 @@ const topicsAtThreshold = computed(
   overflow: hidden;
 }
 .hero__plate {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: var(--s-1) var(--s-4);
-  padding: var(--s-3) var(--s-4);
+  display: grid;
+  gap: var(--s-4) var(--s-8);
+  padding: var(--s-4);
   border-bottom: 1px solid var(--s-line);
   background: var(--s-surface);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font-size: var(--s-text-sm);
+  color: var(--s-ink-2);
 }
-.hero__plate span {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
+.hero__plate .s-stack {
+  --s-gap: var(--s-2);
+  justify-items: start;
 }
-.hero__plate i {
-  width: var(--s-2);
-  height: var(--s-2);
-  border-radius: 50%;
-  background: var(--s-copper-fill);
+.hero__plate .s-link {
+  font-size: var(--s-text-md);
+  font-weight: 600;
 }
 .hero__board .hero__map {
   padding: var(--s-2);
@@ -182,9 +168,6 @@ const topicsAtThreshold = computed(
   color: var(--s-ink-2);
 }
 .hero__legend {
-  display: flex;
-  align-items: baseline;
-  gap: var(--s-3);
   padding: var(--s-3) var(--s-4);
   background: var(--s-surface);
   border-top: 1px solid var(--s-line);
@@ -192,6 +175,9 @@ const topicsAtThreshold = computed(
   color: var(--s-ink-2);
 }
 @container s-main (min-width: 48rem) {
+  .hero__plate {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
   .hero__pan {
     display: none;
   }

@@ -138,28 +138,18 @@
       "kicker": "For experienced developers",
       "heading": "Your agent builds the course. Startodel helps you learn it.",
       "agent": "Connect your agent. This is an AI assistant you already use, such as Claude or ChatGPT, that can call outside tools.",
-      "track": "There are no ready-made courses here. Your agent builds a Track for one goal. It’s a plan made of Topics with Lessons, Quizzes and Exercises. Links between Topics show what to learn first.",
+      "track": "Your agent builds a Track for one goal. It’s a plan made of Topics with Lessons, Quizzes and Exercises. Links between Topics show what to learn first.",
       "progress": "Startodel keeps the Track, records what you know about each Topic and tells you when to revisit it.",
       "note": "Free. Sign in with an email code or link, GitHub or Google."
     },
+    "readyMade": {
+      "title": "Ready-made Track",
+      "study": "Open the Track and read the Lessons without signing in. To take the Quizzes without an agent, sign in and fork the Track.",
+      "agent": "In a Grill, you answer the agent’s questions in your own words. You also need an agent to review your Exercise answers and assess Mastery at levels 3 and 4."
+    },
     "graph": {
-      "plate": "Sample track · PostgreSQL query planning",
-      "count": "Level {level} or higher: {count} of {total}",
-      "levels": "The bars show Mastery, your level in a Topic from 0 to 4.",
-      "ready": "“{ready}” means you can study the Topic now. A lock means you have a prerequisite to finish first.",
-      "map": "Example PostgreSQL Track Graph showing Topic prerequisites and Mastery.",
-      "plans": "Query plans",
-      "statistics": "Statistics",
-      "estimates": "Row estimates",
-      "joins": "Join strategies",
-      "hash": "Hash joins",
-      "memory": "Query memory",
-      "parallel": "Parallel plans",
-      "indexes": "Indexes",
-      "scans": "Index scans",
-      "cost": "Plan costs",
-      "parameters": "Parameterized plans",
-      "analysis": "Plan analysis",
+      "map": "Topic prerequisites for {title}",
+      "prerequisites": "Links run from a prerequisite on the left to the Topic that needs it on the right.",
       "pan": "Scroll the graph sideways to see the other Topics."
     },
     "how": {
@@ -177,7 +167,7 @@
       "title": "What goes into a Track",
       "intro": "Describe your goal in your own words. You can add up to 20 documentation links and one GitHub repository.",
       "check": "Startodel checks for errors before publication. For example, a Track can’t be published if prerequisites form a loop, a Topic has no Lessons, a Lesson is empty or a Quiz question repeats an option.",
-      "example": "Sources for the query planning Track",
+      "example": "Sources for PostgreSQL query planning",
       "explain": "How to read EXPLAIN output",
       "statistics": "How the planner uses statistics",
       "repo": "PostgreSQL source repository"
@@ -200,6 +190,7 @@
       "solution": "Pass both promises to `Promise.all`. Results come back in the same order as the promises."
     },
     "grill": {
+      "topic": "Query plans",
       "title": "Grill",
       "intro": "A Grill usually has about {count} questions. You answer in your own words and your agent judges each answer. Weak Topics and those due for Review come first.",
       "verdicts": "Possible verdicts",
@@ -258,7 +249,6 @@
       "stack": "You’re learning a new stack at work.",
       "repo": "You’re finding your way around someone else’s repository.",
       "depth": "You want to understand how something works internally.",
-      "course": "You want a ready-made beginner’s course without an agent.",
       "certificate": "You need a certificate when you finish."
     },
     "open": {
@@ -280,7 +270,7 @@
       "privacy": "Can anyone see my progress?",
       "privacyText": "Your answers and individual Topic levels are private within a Track. Your Public Profile can show an activity calendar and summary progress for Public Tracks.",
       "solo": "Can I study without an agent?",
-      "soloText": "You can read Public Tracks. To build your own Track with new Lessons or get feedback on a free-text answer, you need an agent.",
+      "soloText": "Yes. You can read Lessons on a Public Track. Sign in and fork it to take the Quizzes. Grills, Exercise feedback and Mastery levels 3 and 4 require an agent. You also need one to build your own Track.",
       "language": "Which languages are available?",
       "languageText": "The interface is available in Russian and English. You can add a Track translation in either language.",
       "disconnect": "How do I disconnect my agent?",

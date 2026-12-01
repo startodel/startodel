@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
+import type { FeaturedTrack } from "../../composables/useFeaturedTrack";
 withDefaults(
   defineProps<{
+    track?: FeaturedTrack | null;
     /** The last sign-in attempt failed. */
     error?: boolean;
     signInTo?: LinkTarget;
@@ -14,6 +16,7 @@ defineEmits<{ signIn: [] }>();
 <template>
   <div class="landing">
     <UiLandingHero
+      :track="track"
       :error="error"
       :sign-in-to="signInTo"
       :how-to="howTo"

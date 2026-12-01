@@ -40,7 +40,7 @@ export async function checkHomepage({ page, context, visit, origin, directory })
     for (const [section, expected] of [
       ["#agents", [5, 5]],
       ["#public", [3]],
-      ["#audience", [4, 2]],
+      ["#audience", [4, 1]],
     ]) {
       const lists = await page.locator(section).getByRole("list").all();
       assert.deepEqual(

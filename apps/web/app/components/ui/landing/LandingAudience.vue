@@ -10,7 +10,6 @@
     </template>
     <h3 class="s-title">{{ $t("home.audience.other") }}</h3>
     <ul class="home-list">
-      <li>{{ $t("home.audience.course") }}</li>
       <li>{{ $t("home.audience.certificate") }}</li>
     </ul>
   </UiLandingBand>

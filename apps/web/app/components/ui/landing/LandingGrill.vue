@@ -13,7 +13,7 @@ import { DEFAULT_GRILL_SIZE } from "@startodel/core";
     <UiGrillQuestion
       :number="1"
       :total="DEFAULT_GRILL_SIZE"
-      :topic="{ title: $t('home.graph.plans') }"
+      :topic="{ title: $t('home.grill.topic') }"
       :prompt="$t('home.grill.question')"
     >
       <UiGrillJudgment
