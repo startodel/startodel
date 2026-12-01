@@ -92,14 +92,14 @@ const id = useId();
 .s-root .s-diagram {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-2);
+  gap: var(--s-3);
   min-width: 0;
 }
 .s-root .s-diagram__plate {
   min-width: 0;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-bg);
+  background: var(--s-surface);
   overflow: hidden;
 }
 .s-root .s-diagram__bar,

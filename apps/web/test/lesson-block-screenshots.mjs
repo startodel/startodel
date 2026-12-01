@@ -71,9 +71,42 @@ export async function checkLessonBlocks({ page, owner, profilePath, visit, shot,
         const toggle = diagram.getByRole("button", {
           name: locale === "ru" ? "Показать исходник" : "Show source",
         });
+        const surfaces = await toggle.evaluate((button) => {
+          const collapsible = button.parentElement;
+          const figure = collapsible.previousElementSibling;
+          const fills = [];
+          for (let el = figure.parentElement; el && !el.matches(".s-block"); el = el.parentElement)
+            fills.push(getComputedStyle(el).backgroundColor);
+          return {
+            fills,
+            gap: collapsible.getBoundingClientRect().top - figure.getBoundingClientRect().bottom,
+            card: getComputedStyle(figure).backgroundColor,
+            caption: getComputedStyle(figure.lastElementChild).backgroundColor,
+            header: getComputedStyle(figure.firstElementChild).backgroundColor,
+          };
+        });
+        assert.ok(
+          surfaces.fills.every((fill) => fill === "rgba(0, 0, 0, 0)"),
+          "only the Diagram card and the source control paint surfaces: " + surfaces.fills,
+        );
+        assert.ok(surfaces.gap > 0, "the source control sits below the card");
+        assert.equal(surfaces.card, surfaces.header, "card shares the header surface");
+        assert.ok(
+          [surfaces.card, "rgba(0, 0, 0, 0)"].includes(surfaces.caption),
+          "caption uses the card surface",
+        );
         await toggle.click();
         assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
         await toggle.click();
+        if (
+          reader === "public" &&
+          ((locale === "en" && width === 1440) || (locale === "ru" && width === 390))
+        ) {
+          await page.mouse.move(0, 0);
+          await shot(`lesson-diagram-${locale === "en" ? "light" : "dark"}-${width}`, {
+            locator: page.locator("#lesson-block-delivery"),
+          });
+        }
         const sourceUrl = await drawing.getAttribute("src");
         await diagram.locator(".s-diagram__expand").click();
         const enlarged = page.getByRole("dialog").locator("img");
