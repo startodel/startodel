@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { trackReturnTo } from "../../../shared/return-to";
 import type { QuestionnaireAnswers } from "../../components/ui/Questionnaire.vue";
 definePageMeta({ layout: "focus" });
+const route = useRoute();
 const localePath = useLocalePath();
 const { t, n } = useI18n();
 useHead({ title: t("onboarding.title") });
@@ -26,7 +28,17 @@ async function submit(answers: QuestionnaireAnswers) {
         }),
       },
     });
-    await navigateTo(localePath(edit ? "/settings" : "/onboarding/connect"));
+    const returnTo = trackReturnTo(route.query.returnTo);
+    await navigateTo(
+      localePath(
+        edit
+          ? "/settings"
+          : {
+              path: "/onboarding/connect",
+              query: { returnTo },
+            },
+      ),
+    );
   } catch {
     message.value = t("onboarding.error");
   } finally {

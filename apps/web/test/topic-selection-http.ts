@@ -1,5 +1,4 @@
-import { existsSync } from "node:fs";
-import { createRequire } from "node:module";
+import { chromePath, chromium } from "./browser";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 
@@ -9,19 +8,6 @@ type Request = (
   method?: string,
   body?: unknown,
 ) => Promise<Response>;
-
-const web = createRequire(new URL("../package.json", import.meta.url));
-
-const { chromium }: typeof import("playwright") = web("playwright");
-
-function chromePath() {
-  return [
-    process.env.CHROME,
-    "/usr/bin/google-chrome",
-    "/usr/bin/chromium",
-    chromium.executablePath(),
-  ].find((path) => path && existsSync(path));
-}
 
 function buttons(html: string, title: string) {
   return (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).filter((button) =>

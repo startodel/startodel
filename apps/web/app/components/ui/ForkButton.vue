@@ -19,7 +19,7 @@ const countArgs = useCountArgs();
 </script>
 <template>
   <span class="s-fork">
-    <UiButton v-if="forked" :to="forked" icon="check" class="s-fork__button">{{
+    <UiButton v-if="forked" variant="primary" :to="forked" icon="check" class="s-fork__button">{{
       $t("public.openFork")
     }}</UiButton>
     <UiButton
@@ -31,7 +31,7 @@ const countArgs = useCountArgs();
       :disabled="disabled"
       @click="$emit('fork')"
     >
-      {{ $t("public.fork") }}
+      {{ $t("public.startTrack") }}
     </UiButton>
     <component
       :is="countTo ? NuxtLinkLocale : 'span'"

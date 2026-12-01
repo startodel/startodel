@@ -54,6 +54,7 @@ export const screens: ScreenInfo[] = [
     states: [
       { id: "visitor", label: "Guest" },
       { id: "learner", label: "Signed-in learner" },
+      { id: "forked", label: "Existing Fork" },
       { id: "owner", label: "Owner" },
       { id: "stale", label: "Translation out of date" },
     ],

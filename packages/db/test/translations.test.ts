@@ -376,10 +376,11 @@ describe.skipIf(!url)("translations", () => {
       title: "Мои циклы",
     });
     expect((await bob.listLessonsForTopic(copiedTopic.id))!).toHaveLength(1);
+    expect(second.id).toBe(copy.id);
     const secondTrack = (await bob.getTrack(second.id))!;
     expect(await bob.presentTrack(secondTrack, "en")).toMatchObject({
       title: "Loops",
-      translation: "stale",
+      translation: "up_to_date",
     });
   });
 

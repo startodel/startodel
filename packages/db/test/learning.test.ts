@@ -415,9 +415,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       bob.forkTrack(handle, track.slug),
     ]);
     expect(forks.map((fork) => fork?.language)).toEqual(["pt-br", "pt-br"]);
-    expect(new Set(forks.map((fork) => fork?.slug))).toEqual(
-      new Set([track.slug, track.slug + "-2"]),
-    );
+    expect(forks[1]?.id).toBe(forks[0]?.id);
+    expect(await bob.listTracks()).toHaveLength(1);
     expect(await bob.getTopicBySlug("runtime")).toEqual(existing);
     expect(await bob.listLessonsForTopic(existing.id)).toMatchObject([
       { title: "Study", position: 7 },

@@ -1,6 +1,7 @@
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
+import { forkSource } from "./public.ts";
 import { forkTrack } from "./fork.ts";
 import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
@@ -33,6 +34,15 @@ export function forUser(db: Connection, userId: string) {
     return track;
   }
 
+  async function getFork(sourceId: string) {
+    const [copy] = await db
+      .select()
+      .from(tracks)
+      .where(and(ownTracks, eq(tracks.forkedFromTrackId, sourceId)))
+      .orderBy(tracks.createdAt, tracks.id)
+      .limit(1);
+    return copy;
+  }
   const catalog = catalogForUser(db, userId);
   const checks = trackChecks(db, userId);
   const lessons = lessonsForUser(db, userId);
@@ -40,6 +50,18 @@ export function forUser(db: Connection, userId: string) {
   return {
     ...signInMethods(db, userId),
     forkTrack: (login: string, slug: string) => forkTrack(db, userId, login, slug),
+    getFork,
+    async publicTrackViewer(slug: string) {
+      const [source] = await forkSource(db, undefined, slug, userId);
+      if (!source) return undefined;
+      if (source.isOwner) return { role: "owner" as const, fork: null };
+      const copy = await getFork(source.id);
+      const graph = copy ? await catalog.getTrackGraph(copy.id) : undefined;
+      return {
+        role: "learner" as const,
+        fork: graph ? { slug: graph.track.slug, lessonId: graph.nextLesson?.id } : null,
+      };
+    },
     ...catalog,
     ...translationsForUser(db, userId),
     ...readingForUser(db, userId),

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { trackReturnTo } from "../../shared/return-to";
 const { user } = useUserSession();
 const router = useRouter();
 const connect = computed(() => router.currentRoute.value.meta.connect === true);
@@ -13,9 +14,13 @@ const logout = useLogout();
       @logout="logout"
     >
       <template v-if="connect || !user" #actions>
-        <UiButton v-if="connect" variant="ghost" size="sm" to="/dashboard">{{
-          $t("agent.skip")
-        }}</UiButton>
+        <UiButton
+          v-if="connect"
+          variant="ghost"
+          size="sm"
+          :to="trackReturnTo(router.currentRoute.value.query.returnTo) ?? '/dashboard'"
+          >{{ $t("agent.skip") }}</UiButton
+        >
         <UiLanguageSwitcher v-else />
       </template>
       <slot />

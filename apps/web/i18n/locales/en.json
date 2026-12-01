@@ -347,8 +347,6 @@
     "tracks": "Public Tracks",
     "noTracks": "No Public Tracks yet.",
     "created": "Created {created} · Updated {updated}",
-    "fork": "Fork",
-    "loginFork": "Sign in to fork",
     "forks": "Public Forks",
     "from": "Forked from",
     "by": "Public Track by {author}",
@@ -358,7 +356,7 @@
     "trackTitle": "{title} · Public Track",
     "profileTitle": "{name} · Public Profile",
     "lessonTitle": "{title} · Lesson",
-    "openFork": "Open your Fork",
+    "openFork": "Open your track",
     "sourceGone": "The source is no longer public",
     "totalForks": "Forks of these Tracks",
     "noForks": "No Public Forks yet.",
@@ -366,9 +364,10 @@
     "syllabus": "Course syllabus",
     "author": "Author",
     "inspect": "Select a Topic to preview it",
-    "forkHint": "A Fork is your own private copy of this Track.",
+    "forkHint": "You get a private copy of this track where your progress is saved.",
     "workspace": "Open in your workspace",
-    "visibility": "Change visibility"
+    "visibility": "Change visibility",
+    "startTrack": "Start track"
   },
   "topic": {
     "lessons": "Topic Lessons",

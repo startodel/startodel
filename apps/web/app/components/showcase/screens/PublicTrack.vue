@@ -9,7 +9,11 @@ const indexTag = useIndexTag();
 const props = defineProps<{ state?: string }>();
 const track = samplePublicTrack;
 const viewer = computed(() =>
-  props.state === "owner" ? "owner" : props.state === "learner" ? "learner" : "guest",
+  props.state === "owner"
+    ? "owner"
+    : ["learner", "forked"].includes(props.state ?? "")
+      ? "learner"
+      : "guest",
 );
 const topics = publicTrackTopics(indexTag, sampleSyllabus, sampleEdges, () => ({
   to: screenPath("lesson") + "?state=public",
@@ -33,7 +37,7 @@ function fork() {
   forking.value = true;
   setTimeout(() => {
     forking.value = false;
-    navigateTo(localePath(screenPath("track")));
+    navigateTo(localePath(screenPath("lesson")));
   }, 700);
 }
 </script>
@@ -59,10 +63,12 @@ function fork() {
       :forked-from="{ ...track.forkedFrom, to: screenPath('public-track') }"
       :viewer="viewer"
       :forking="forking"
+      :forked="state === 'forked' ? screenPath('lesson') : undefined"
+      content-language="en"
       :forks="forks"
       :workspace-to="screenPath('track')"
       :visibility-to="{ path: screenPath('track'), query: { state: 'publish' } }"
-      :sign-in-to="screenPath('landing')"
+      :sign-in-to="screenPath('signin')"
       :forks-to="{ path: screenPath('public-track'), hash: '#forks' }"
       :languages="languages"
       reading-language="en"

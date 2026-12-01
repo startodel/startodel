@@ -40,7 +40,9 @@ const props = withDefaults(
     /** Where the Owner changes the visibility. */
     visibilityTo: LinkTarget;
     /** Where a guest signs in to create a Fork. */
-    signInTo?: LinkTarget;
+    signInTo: LinkTarget;
+    forked?: LinkTarget;
+    contentLanguage: string;
     /** The list of Public Forks on this page. */
     forksTo: LinkTarget;
     /** Visible Languages, each linking to this Track in that language. */
@@ -50,7 +52,7 @@ const props = withDefaults(
     /** Shown when the Track or a Topic falls back, or when a Translation is stale. */
     translation?: TranslationNotice;
   }>(),
-  { signInTo: "/", languages: () => [] },
+  { languages: () => [] },
 );
 defineEmits<{ fork: [] }>();
 const countArgs = useCountArgs();
@@ -103,6 +105,7 @@ function forkLink(fork: PublicFork) {
           :slug="forkedFrom.slug"
           :to="forkedFrom.to"
         />
+        <UiTrackLanguageBadge :language="contentLanguage" show-name />
         <UiBadge icon="track">{{ $t("count.topics", countArgs(topics.length)) }}</UiBadge>
         <UiBadge icon="lesson">{{ $t("count.lessons", countArgs(lessonCount)) }}</UiBadge>
         <UiBadge icon="fork">{{ $t("count.forks", countArgs(forkCount)) }}</UiBadge>
@@ -120,18 +123,19 @@ function forkLink(fork: PublicFork) {
           v-else-if="viewer === 'learner'"
           :count="forkCount"
           :busy="forking"
+          :forked="forked"
           :count-to="forksTo"
           @fork="$emit('fork')"
         />
         <UiButton v-else variant="primary" icon="fork" :to="signInTo">{{
-          $t("public.loginFork")
+          $t("public.startTrack")
         }}</UiButton>
         <UiButton icon="link" @click="copy(publicUrl)">{{ $t("visibility.copy") }}</UiButton>
         <template v-if="viewer === 'owner'">
           <UiButton icon="lock" :to="visibilityTo">{{ $t("public.visibility") }}</UiButton>
           <UiBadge tone="verdigris" icon="globe">{{ $t("visibility.public") }}</UiBadge>
         </template>
-        <p v-else class="s-muted">{{ $t("public.forkHint") }}</p>
+        <p v-else-if="!forked" class="s-muted">{{ $t("public.forkHint") }}</p>
         <span role="status">{{
           copyState === "copied" ? $t("common.copied") : copyState === "failed" ? publicUrl : ""
         }}</span>

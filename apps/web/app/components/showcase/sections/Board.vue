@@ -266,7 +266,7 @@ function saveLanguage(tag: string) {
       note="A badge where the Track is read, an editor where its owner can correct the tag"
     >
       <UiTrackLanguageBadge language="en" />
-      <UiTrackLanguageBadge language="ru" />
+      <UiTrackLanguageBadge language="ru" show-name />
       <UiTrackLanguageBadge language="pt-BR" />
       <span class="gap" />
       <UiTrackLanguageEditor :language="savedLanguage" :save="saveLanguage" />

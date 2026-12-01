@@ -1,6 +1,9 @@
 <script setup lang="ts">
+import { trackReturnTo } from "../../../shared/return-to";
 import { connectedAgents, pollsForAnotherAgent } from "../../utils/connect-agents";
 definePageMeta({ layout: "focus", connect: true });
+const route = useRoute();
+const returnTo = computed(() => trackReturnTo(route.query.returnTo));
 const { t, n } = useI18n();
 useHead({ title: t("agent.connect") });
 const { tokens, refresh, status, name, endpoint, issued, busy, message, createToken } =
@@ -50,7 +53,8 @@ onBeforeUnmount(() => {
       :endpoint="endpoint ?? ''"
       :agents="agents"
       :prompt="prompt"
-      next="/dashboard"
+      :next="returnTo ?? '/dashboard'"
+      :next-label="returnTo ? t('public.startTrack') : undefined"
       :issued="issued"
       :token-busy="busy"
       :token-error="message"

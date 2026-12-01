@@ -16,6 +16,7 @@ const props = withDefaults(
     prompt: string;
     /** Where the learner goes next. */
     next: LinkTarget;
+    nextLabel?: string;
     /** The personal MCP Token, shown once after it is issued. */
     issued?: { token: string };
     tokenBusy?: boolean;
@@ -86,7 +87,7 @@ const tokenConfig = computed(() =>
       </template>
       <div class="s-cluster">
         <UiButton variant="primary" size="lg" :to="next" icon-right="arrow-right">{{
-          t("agent.done")
+          nextLabel ?? t("agent.done")
         }}</UiButton>
         <UiButton v-if="!adding" size="lg" icon="plug" @click="adding = true">{{
           t("agent.another")
