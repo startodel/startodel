@@ -739,7 +739,7 @@ export function publicHttpTests(
       expect(await signedInApi.json()).toEqual(data);
       const json = JSON.stringify(data);
       expect(json).not.toMatch(
-        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion)"\s*:/,
+        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion|publishedTermsVersion|published_terms_version)"\s*:/,
       );
       const profile = suffix === "/publisher";
       const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
@@ -751,6 +751,8 @@ export function publicHttpTests(
           else expectPublicHtml(response);
           const html = await response.text();
           for (const value of [
+            "publishedTermsVersion",
+            "published_terms_version",
             "Hidden-",
             author.id,
             reader.id,
@@ -1009,6 +1011,17 @@ export function publicHttpTests(
         await page.getByText(en.onboarding.internals, { exact: true }).click();
         await page.getByText(en.skill.typescript, { exact: true }).click();
         await page.getByRole("radio", { name: en.onboarding.levelSenior }).click();
+        const terms = page.getByRole("checkbox", { name: /Publishing rules/ });
+        const privacy = page.getByRole("checkbox", { name: /personal data/ });
+        expect(await terms.isChecked()).toBe(false);
+        expect(await privacy.isChecked()).toBe(false);
+        for (const path of ["/terms", "/rules", "/privacy"]) {
+          expect(await page.locator(`form a[href="${path}"]`).getAttribute("target")).toBe(
+            "_blank",
+          );
+        }
+        await terms.check();
+        await privacy.check();
         await page.getByRole("button", { name: en.onboarding.forward, exact: true }).click();
         await page.getByRole("link", { name: en.agent.skip }).click();
         await page.waitForURL((url) => url.pathname.startsWith("/lessons/"));
@@ -1019,6 +1032,10 @@ export function publicHttpTests(
         const expected = "/lessons/" + first!.id;
         expect(new URL(page.url()).pathname).toBe(expected);
         expect(new URL(page.url()).searchParams.get("track")).toBe(copy!.slug);
+
+        await visit("/onboarding");
+        expect(await terms.count()).toBe(0);
+        expect(await privacy.count()).toBe(0);
 
         await recipient.markLessonRead(first!.id);
         await recipient.setMastery(copiedTopic!.id, 2, "Ready to continue");
@@ -1240,6 +1257,12 @@ export function publicHttpTests(
         expect(html).toContain('lang="' + lang + '"');
         for (const legal of ["terms", "rules"])
           expect(html).toContain('href="' + prefix + "/" + legal + '"');
+        const footer =
+          html.match(/<footer\b[^>]*class="s-footer"[^>]*>([\s\S]*?)<\/footer>/)?.[1] ?? "";
+        const messages = lang === "ru" ? ru : en;
+        expect(footer).toContain(messages.legal.operator);
+        expect(footer).toContain(messages.ui.licence);
+        expect(footer).toContain('href="mailto:abuse@startodel.com"');
         expect(html).not.toContain("PENDING LEGAL REVIEW");
       }
     }
@@ -1428,6 +1451,28 @@ export function publicHttpTests(
     expectPublicHtml(ruPage);
     const enHtml = await enPage.text();
     const ruHtml = await ruPage.text();
+    for (const [prefix, messages, trackHtml] of [
+      ["", en, enHtml],
+      ["/ru", ru, ruHtml],
+    ] as const) {
+      const lessonHtml = await (await requestPage(prefix + stalePath)).text();
+      for (const [html, path] of [
+        [trackHtml, trackPath],
+        [lessonHtml, stalePath],
+      ] as const) {
+        const url = origin + prefix + path;
+        expect(html).toContain(messages.public.authorNotice.replace("{author}", "@publisher"));
+        const notice =
+          html.match(/<aside\b[^>]*class="s-author-notice"[^>]*>([\s\S]*?)<\/aside>/)?.[1] ?? "";
+        expect(notice).toContain('href="' + prefix + '/rules"');
+        const href = notice.match(/href="(mailto:abuse@startodel\.com\?[^"]+)"/)?.[1] ?? "";
+        expect(href).toContain(encodeURIComponent(url));
+        const parameters = new URL(href.replaceAll("&amp;", "&")).searchParams;
+        expect(parameters.get("subject")).toBe(messages.public.reportSubject.replace("{url}", url));
+        expect(parameters.get("body")).toBe(messages.public.reportBody.replace("{url}", url));
+        expect(notice).toContain(messages.public.report);
+      }
+    }
     expect(enHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
     expect(ruHtml).toMatch(/<h1\b[^>]*>Публичная программа<\/h1>/);
     expect(ruHtml).toContain("Видимая тема");

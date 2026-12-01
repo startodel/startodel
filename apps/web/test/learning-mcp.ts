@@ -5,7 +5,6 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import {
-  LEGAL_TERMS_VERSION,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -15,6 +14,7 @@ import {
   lessonCharCounts,
   lessonTextLength,
 } from "@startodel/core";
+import legal from "../app/utils/legal.generated.json";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { afterEach, describe, expect, test } from "vite-plus/test";
@@ -55,6 +55,12 @@ export function learningMcpTests(
         return value;
       }
       return { client, call, user };
+    }
+    function finishOnboarding(userId: string) {
+      return forUser(environment().db, userId).saveQuestionnaire(
+        { stack: ["TypeScript"], goals: ["Explain timers"], experience: "junior" },
+        { privacyVersion: legal.privacy.en.version },
+      );
     }
     afterEach(async () => {
       await Promise.all(clients.splice(0).map((client) => client.close()));
@@ -567,9 +573,15 @@ export function learningMcpTests(
         await call("update_profile", {
           goals: ["Explain timers"],
           notes: "Short sessions",
-          markOnboarded: true,
         }),
-      ).toMatchObject({ stack: ["TypeScript"], onboardedAt: expect.any(String) });
+      ).toMatchObject({ stack: ["TypeScript"], onboardedAt: null });
+      expect(await call("update_profile", { markOnboarded: true }, true)).toEqual({
+        error: "Ask the learner to finish onboarding in the Startodel app.",
+      });
+      await finishOnboarding(user.id);
+      expect(await call("update_profile", { markOnboarded: true })).toMatchObject({
+        onboardedAt: expect.any(String),
+      });
       await step("build-track-technology");
       const sources = {
         repo: "https://github.com/nodejs/node",
@@ -842,7 +854,7 @@ export function learningMcpTests(
 
     test("a Track guide separates the next Lesson batch from study, Reviews and GrillSessions", async () => {
       const { call, user } = await connect();
-      await call("update_profile", { markOnboarded: true });
+      await finishOnboarding(user.id);
       const old = await call("create_track", { title: "Old" });
       const course = await call("create_track", { title: "New" });
       const ids = await call("upsert_topics", {
@@ -986,8 +998,8 @@ export function learningMcpTests(
     });
 
     test("a new unread Lesson reopens study in a previously completed Topic", async () => {
-      const { call } = await connect();
-      await call("update_profile", { markOnboarded: true });
+      const { call, user } = await connect();
+      await finishOnboarding(user.id);
       const track = await call("create_track", { title: "Runtime" });
       const { tasks: topicId } = await call("upsert_topics", {
         topics: [{ slug: "tasks", title: "Tasks" }],
@@ -1374,10 +1386,7 @@ export function learningMcpTests(
     test("check_track reports content issues and publishing is blocked until errors are fixed", async () => {
       const { call, user } = await connect();
       const db = environment().db;
-      await db.$client.query(
-        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
-        [LEGAL_TERMS_VERSION, user.id],
-      );
+      await finishOnboarding(user.id);
       const track = await call("create_track", {
         title: "Streams",
         slug: "stream-checks",
@@ -2321,11 +2330,7 @@ export function learningMcpTests(
 
     test("a Topic Lesson-count warning does not block publishing", async () => {
       const { call, user } = await connect();
-      const db = environment().db;
-      await db.$client.query(
-        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
-        [LEGAL_TERMS_VERSION, user.id],
-      );
+      await finishOnboarding(user.id);
       const track = await call("create_track", {
         title: "Pace",
         description: "Learn how one timer runs after the current task.",
@@ -2416,7 +2421,7 @@ export function learningMcpTests(
         ],
       });
       const track = await b.call("create_track", { title: "Private Track" });
-      await b.call("update_profile", { stack: ["Private"], markOnboarded: true });
+      await b.call("update_profile", { stack: ["Private"] });
       await b.call("attach_topics_to_track", { trackId: track.id, slugs: ["shared", "private"] });
       await b.call("add_edges", { edges: [{ from: "shared", to: "private" }] });
       const blocks = [
@@ -2944,10 +2949,7 @@ export function learningMcpTests(
       const { call, client, user } = await connect();
       const other = await connect();
       const db = environment().db;
-      await db.$client.query(
-        "update users set accepted_terms_version = $1, accepted_terms_at = now() where id = $2",
-        [LEGAL_TERMS_VERSION, user.id],
-      );
+      await finishOnboarding(user.id);
       const tool = (await client.listTools()).tools.find(
         (item) => item.name === "get_translation_status",
       );

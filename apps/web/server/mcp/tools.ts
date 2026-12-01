@@ -43,10 +43,13 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "update_profile",
-    "Save confirmed questionnaire answers. Set preferredLanguage to ru or en, or null to clear it. Supplied lists replace their contents. Set markOnboarded when complete. Returns the updated Profile.",
+    "Save confirmed questionnaire answers. Set preferredLanguage to ru or en, or null to clear it. Supplied lists replace their contents. Only the learner can complete first onboarding in the app. Returns the updated Profile.",
     ProfilePatch.omit({ onboardedAt: true }).extend({ markOnboarded: z.boolean().optional() }),
-    ({ markOnboarded, ...patch }) =>
-      data.updateProfile({ ...patch, ...(markOnboarded ? { onboardedAt: new Date() } : {}) }),
+    async ({ markOnboarded, ...patch }) => {
+      if (markOnboarded && !(await data.getProfile())?.onboardedAt)
+        throw new RangeError("Ask the learner to finish onboarding in the Startodel app.");
+      return data.updateProfile(patch);
+    },
   );
   type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>> & {
     translation?: string;

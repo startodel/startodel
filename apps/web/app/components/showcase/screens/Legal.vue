@@ -1,13 +1,15 @@
 <script setup lang="ts">
-import { sampleLegal } from "../sample";
+import documents from "../../../utils/legal.generated.json";
+const { locale } = useI18n();
+const rules = computed(() => documents.rules[locale.value]);
 </script>
 <template>
   <ShowcaseSite>
     <UiLegalDocument
-      :title="sampleLegal.title"
-      :markdown="sampleLegal.body"
-      :version="sampleLegal.version"
-      :updated="sampleLegal.updated"
+      :title="rules.title"
+      :markdown="rules.body"
+      :version="rules.version"
+      :updated="rules.updated"
     />
   </ShowcaseSite>
 </template>

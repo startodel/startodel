@@ -16,7 +16,10 @@ withDefaults(
     <div class="s-footer__inner">
       <div class="s-footer__about">
         <UiLogo variant="mark" :size="20" />
-        <p>{{ note ?? $t("ui.licence") }}</p>
+        <div>
+          <p>{{ note ?? $t("ui.licence") }}</p>
+          <p class="s-muted">{{ $t("legal.operator") }}</p>
+        </div>
       </div>
       <nav v-if="links.length" class="s-footer__links" :aria-label="$t('nav.footer')">
         <template v-for="l in links" :key="l.label">

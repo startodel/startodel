@@ -247,6 +247,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackCanvas: "UiTrackBoard",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
+    UiTermsCheckbox: "UiQuestionnaire",
+    UiAuthorNotice: "UiPublicTrack",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",
     UiTranslationBanner: "UiLessonReader",
@@ -607,7 +609,7 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   expect(sourceOf("components/ui/TopicOverview.vue")).toContain("<UiTopicDetails");
   const dialog = sourceOf("components/ui/TrackVisibility.vue");
   expect(dialog).toContain("<UiModal");
-  expect(dialog).toContain('keypath="visibility.agree"');
+  expect(dialog).toContain("<UiTermsCheckbox");
 });
 
 test("both Lesson pages and the specimen render one reader with the same Blocks", () => {

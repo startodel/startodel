@@ -2,6 +2,8 @@
 import type { ProfileQuestionnaire } from "@startodel/core";
 type Grade = NonNullable<ProfileQuestionnaire["experience"]>;
 export type QuestionnaireAnswers = {
+  acceptTerms?: boolean;
+  acceptPrivacy?: boolean;
   stack: string[];
   goals: string[];
   experience: Grade;
@@ -33,6 +35,9 @@ const grade = ref<Grade | undefined>(props.initial?.experience ?? undefined);
 const notes = ref(props.initial?.notes ?? "");
 const years = ref(props.initial?.yearsOfExperience?.toString() ?? "");
 const more = ref(Boolean(notes.value || years.value));
+const acceptTerms = ref(false);
+const acceptPrivacy = ref(false);
+const canSubmit = computed(() => props.edit || (acceptTerms.value && acceptPrivacy.value));
 const tried = ref(Boolean(props.checked));
 const summary = useTemplateRef("summary");
 const goalOptions = computed(() =>
@@ -76,7 +81,7 @@ const errors = computed(() =>
 const shown = computed(() => (tried.value ? errors.value : []));
 const errorOf = (field: string) => shown.value.find((e) => e.field === field)?.message;
 async function submit() {
-  if (props.busy) return;
+  if (props.busy || !canSubmit.value) return;
   tried.value = true;
   if (errors.value.length || !grade.value) {
     if (invalidYears.value) more.value = true;
@@ -85,6 +90,7 @@ async function submit() {
     return;
   }
   emit("submit", {
+    ...(!props.edit && { acceptTerms: acceptTerms.value, acceptPrivacy: acceptPrivacy.value }),
     stack: stack.value,
     goals: goals.value,
     experience: grade.value,
@@ -169,6 +175,22 @@ async function submit() {
         </UiField>
       </div>
     </UiCollapsible>
+    <div v-if="!edit" class="s-stack">
+      <UiTermsCheckbox v-model="acceptTerms" />
+      <UiCheckbox v-model="acceptPrivacy" required>
+        <i18n-t keypath="onboarding.privacyConsent" scope="global">
+          <template #privacy>
+            <NuxtLinkLocale
+              to="/privacy"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="s-link"
+              >{{ t("legal.privacy") }}</NuxtLinkLocale
+            >
+          </template>
+        </i18n-t>
+      </UiCheckbox>
+    </div>
     <UiNotice v-if="error" tone="danger" :title="error" />
     <div class="s-questionnaire__foot">
       <UiButton
@@ -177,6 +199,7 @@ async function submit() {
         size="lg"
         :icon-right="edit ? undefined : 'arrow-right'"
         :loading="busy"
+        :disabled="!canSubmit"
         >{{ edit ? t("onboarding.save") : t("onboarding.forward") }}</UiButton
       >
     </div>

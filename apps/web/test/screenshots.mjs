@@ -389,7 +389,23 @@ async function exercise() {
     resolve(repo, "docs/agent-guide/references/browser-tasks.md"),
     "utf8",
   );
-  const blocks = JSON.parse(guide.split("```json\n")[1].split("\n```")[0]);
+  const examples = JSON.parse(guide.split("```json\n")[1].split("\n```")[0]);
+  // The walkthrough exercises these Blocks in order and answers one question per Quiz.
+  const blocks = [
+    "tasks",
+    "order",
+    "prediction",
+    "order-trace",
+    "latency",
+    "docs",
+    "talk",
+    "timers",
+    "trace",
+  ].map((id) => {
+    const block = examples.find((example) => example.id === id);
+    assert.ok(block, "Missing walkthrough Block: " + id);
+    return block.type === "quiz" ? { ...block, questions: block.questions.slice(0, 1) } : block;
+  });
   // Exercise the outline fallback for an older Theory Block alongside authored titles.
   delete blocks.find((b) => b.id === "order-trace").title;
   blocks.splice(
@@ -1307,10 +1323,8 @@ async function exercise() {
     await page.getByRole("menuitem", { name: "Make public" }).click();
     await page.getByRole("dialog").waitFor();
     await shot("pr11-publish-dialog");
-    assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isDisabled());
-    await page
-      .getByRole("checkbox", { name: "I agree to the Publishing rules and Terms of Use" })
-      .check();
+    assert.equal(await page.getByRole("dialog").getByRole("checkbox").count(), 0);
+    assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isEnabled());
     await page.getByRole("button", { name: "Publish", exact: true }).click();
     const permalink = publicOrigin + "/t/" + track.slug;
     await page.getByRole("link", { name: permalink, exact: true }).waitFor();
@@ -1337,7 +1351,12 @@ async function exercise() {
     await page.getByRole("link", { name: track.title }).click();
     await page.locator(".s-map .s-trace").first().waitFor();
     await page.getByRole("link", { name: "Start track" }).waitFor();
-    await shot("pr11-public-track");
+    for (const width of [390, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      await page.locator(".s-author-notice").getByRole("link", { name: "Report" }).waitFor();
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await shot("pr11-public-track-" + width);
+    }
     await page
       .locator(".s-map")
       .getByRole("button", { name: /Tasks and timers/ })

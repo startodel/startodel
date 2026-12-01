@@ -401,7 +401,27 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const track = await alice.createTrack("Visibility");
     expect(await bob.setTrackVisibility(track.id, true, true)).toBeUndefined();
     await expect(alice.setTrackVisibility(track.id, true)).rejects.toThrow("Publishing rules");
+    const history = async () =>
+      (
+        await db.$client.query(
+          "select document, version, accepted_at, source from terms_acceptances where user_id=$1 order by id",
+          [owners[0]],
+        )
+      ).rows;
+    const publishedVersion = async () =>
+      (await db.$client.query("select published_terms_version from tracks where id=$1", [track.id]))
+        .rows[0].published_terms_version;
+    expect(await history()).toEqual([]);
     expect(await alice.setTrackVisibility(track.id, true, true)).toMatchObject({ public: true });
+    expect(await publishedVersion()).toBe(LEGAL_TERMS_VERSION);
+    const first = {
+      document: "terms",
+      version: LEGAL_TERMS_VERSION,
+      accepted_at: (await alice.termsAcceptance())!.at,
+      source: "publish",
+    };
+    await alice.setTrackVisibility(track.id, true);
+    expect(await history()).toEqual([first]);
     expect(await alice.termsAcceptance()).toEqual({
       version: LEGAL_TERMS_VERSION,
       at: expect.any(Date),
@@ -410,11 +430,52 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       owners[0],
     ]);
     expect(await alice.setTrackVisibility(track.id, false)).toMatchObject({ public: false });
+    expect(await publishedVersion()).toBeNull();
     await expect(alice.setTrackVisibility(track.id, true)).rejects.toThrow("Publishing rules");
     expect(await alice.getTrack(track.id)).toMatchObject({ public: false });
     expect(await alice.setTrackVisibility(track.id, true, true)).toMatchObject({ public: true });
     expect(await alice.termsAcceptance()).toMatchObject({ version: LEGAL_TERMS_VERSION });
+    expect(await history()).toEqual([
+      first,
+      { ...first, accepted_at: (await alice.termsAcceptance())!.at },
+    ]);
     expect(await bob.termsAcceptance()).toEqual({ version: null, at: null });
+  });
+
+  test("overlapping onboarding and publication keep the latest terms time in the cache", async () => {
+    const track = await alice.createTrack("Consent ordering");
+    const userId = owners[0]!;
+    await db.transaction(async (onboarding) => {
+      const {
+        rows: [connection],
+      } = await onboarding.execute<{ pid: number }>(sql`select pg_backend_pid() as pid`);
+      const { saved } = await db.transaction(async (publishing) => {
+        await publishing.execute(sql`select id from users where id=${userId} for no key update`);
+        const saved = forUser(onboarding, userId).saveQuestionnaire(
+          { stack: ["SQL"], goals: ["Learn"], experience: "junior" },
+          { privacyVersion: "privacy-test" },
+        );
+        await vi.waitFor(async () => {
+          const {
+            rows: [state],
+          } = await publishing.execute<{ waiting: boolean }>(
+            sql`select pg_backend_pid() = any(pg_blocking_pids(${connection!.pid})) as waiting`,
+          );
+          expect(state?.waiting).toBe(true);
+        });
+        await forUser(publishing, userId).setTrackVisibility(track.id, true, true);
+        return { saved };
+      });
+      await saved;
+    });
+    const {
+      rows: [history],
+    } = await db.$client.query(
+      "select max(accepted_at) as latest, count(*)::int as count from terms_acceptances where user_id=$1 and document='terms'",
+      [userId],
+    );
+    expect(history.count).toBe(2);
+    expect((await alice.termsAcceptance())?.at).toEqual(history.latest);
   });
 
   test("concurrent Forks preserve an existing empty Topic and copy its Lessons only once", async () => {

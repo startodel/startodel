@@ -32,20 +32,7 @@ const ready = computed(() => !!(props.published || props.accepted || agree.value
         <li><UiIcon name="fork" :size="14" />{{ $t("visibility.copies") }}</li>
       </ul>
       <p v-if="accepted">{{ $t("visibility.accepted", { date: displayDate(accepted) }) }}</p>
-      <UiCheckbox v-else v-model="agree" required>
-        <i18n-t keypath="visibility.agree" scope="global">
-          <template #rules
-            ><NuxtLinkLocale to="/rules" target="_blank" rel="noopener noreferrer" class="s-link">{{
-              $t("visibility.rules")
-            }}</NuxtLinkLocale></template
-          >
-          <template #terms
-            ><NuxtLinkLocale to="/terms" target="_blank" rel="noopener noreferrer" class="s-link">{{
-              $t("visibility.terms")
-            }}</NuxtLinkLocale></template
-          >
-        </i18n-t>
-      </UiCheckbox>
+      <UiTermsCheckbox v-else v-model="agree" />
     </template>
     <UiNotice
       v-if="failed"

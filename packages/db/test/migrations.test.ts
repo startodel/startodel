@@ -28,6 +28,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "quiz_attempts",
       "review_items",
       "review_results",
+      "terms_acceptances",
       "topic_edges",
       "topic_mastery",
       "topic_opens",
@@ -193,6 +194,37 @@ test.skipIf(!url)(
       expect(
         (await client.query("select user_id from tracks where title='Existing' limit 1")).rows,
       ).toEqual([{ user_id: before.account.id }]);
+      await apply("0018_public_track_slugs");
+      await apply("0019_email_challenge_return_to");
+      const acceptedAt = new Date("2026-10-01T10:12:34Z");
+      await client.query(
+        "update users set accepted_terms_version='old', accepted_terms_at=$1 where id=$2",
+        [acceptedAt, before.account.id],
+      );
+      await client.query("update tracks set public=true where slug='existing'");
+      await apply("0020_terms_acceptances");
+      expect(
+        (
+          await client.query(
+            "select user_id, document, version, accepted_at, source from terms_acceptances",
+          )
+        ).rows,
+      ).toEqual([
+        {
+          user_id: before.account.id,
+          document: "terms",
+          version: "old",
+          accepted_at: acceptedAt,
+          source: "backfill",
+        },
+      ]);
+      expect(
+        (
+          await client.query(
+            "select slug, public, published_terms_version from tracks where published_terms_version is not null",
+          )
+        ).rows,
+      ).toEqual([{ slug: "existing", public: true, published_terms_version: "old" }]);
     } finally {
       try {
         await client.query("rollback");

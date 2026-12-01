@@ -69,7 +69,7 @@ const chips = ref(["TypeScript", "Vue", "PostgreSQL"]);
         <UiInput model-value="postgres-internals" mono />
       </UiField>
       <UiField label="Read only" hint="Can be selected and copied.">
-        <UiInput model-value="https://startodel.ru/mcp" mono readonly />
+        <UiInput model-value="https://startodel.com/mcp" mono readonly />
       </UiField>
       <UiField label="Disabled" hint="Set by GitHub.">
         <UiInput model-value="alice" disabled />
@@ -112,7 +112,7 @@ const chips = ref(["TypeScript", "Vue", "PostgreSQL"]);
       layout="grid"
     >
       <UiField label="Server URL">
-        <UiInput model-value="https://startodel.ru/mcp" icon="link" mono readonly>
+        <UiInput model-value="https://startodel.com/mcp" icon="link" mono readonly>
           <template #trailing>
             <UiButton size="sm" variant="ghost" icon="copy" label="Copy" />
           </template>

@@ -1,4 +1,5 @@
-import { and, eq, getTableColumns, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
+import { ownerTrackColumns } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import { topics, trackTopics, tracks } from "./schema.ts";
 
@@ -6,7 +7,7 @@ import { topics, trackTopics, tracks } from "./schema.ts";
 export function readingForUser(db: Connection, userId: string) {
   function tracksForTopic(topicId: string) {
     return db
-      .select(getTableColumns(tracks))
+      .select(ownerTrackColumns)
       .from(trackTopics)
       .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
       .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)))
@@ -32,7 +33,7 @@ export function readingForUser(db: Connection, userId: string) {
     tracksByIds(ids: string[]) {
       if (!ids.length) return Promise.resolve([]);
       return db
-        .select()
+        .select(ownerTrackColumns)
         .from(tracks)
         .where(and(eq(tracks.userId, userId), inArray(tracks.id, ids)));
     },

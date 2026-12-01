@@ -182,6 +182,8 @@ const steps = [
       <UiFooter
         :links="[
           { label: 'Terms of Use', to: { hash: '#navigation' } },
+          { label: $t('legal.contact'), href: legalContactHref },
+          { label: $t('legal.privacy'), to: '/privacy' },
           { label: 'Publishing rules', to: { hash: '#navigation' } },
           { label: 'Source', href: 'https://github.com/startodel/startodel' },
         ]"

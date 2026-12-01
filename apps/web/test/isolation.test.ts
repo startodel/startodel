@@ -7,6 +7,8 @@ import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { createDatabase, forUser } from "@startodel/db";
+import { LEGAL_TERMS_VERSION } from "@startodel/core";
+import legal from "../app/utils/legal.generated.json";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { oauthHttpTests } from "./oauth-http";
@@ -418,7 +420,50 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           .status,
       ).toBe(400);
     }
-    expect((await request("/api/profile/questionnaire", a, "PUT", questionnaire)).status).toBe(200);
+    const save = (choices: Record<string, unknown>) =>
+      request("/api/profile/questionnaire", a, "PUT", { ...questionnaire, ...choices });
+    const { userId } = await (await request("/api/profile", a)).json();
+    const history = async () =>
+      (
+        await db.$client.query(
+          "select document, version, source, accepted_at from terms_acceptances where user_id=$1 order by document",
+          [userId],
+        )
+      ).rows;
+    for (const choices of [
+      {},
+      { acceptTerms: true },
+      { acceptPrivacy: true },
+      { acceptTerms: true, acceptPrivacy: false },
+    ])
+      expect((await save(choices)).status).toBe(400);
+    expect(await history()).toEqual([]);
+    expect((await forUser(db, userId).getProfile())?.onboardedAt).toBeNull();
+    const results = await Promise.all([
+      save({ acceptTerms: true, acceptPrivacy: true }),
+      save({ acceptTerms: true, acceptPrivacy: true }),
+    ]);
+    expect(results.map((r) => r.status)).toEqual([200, 200]);
+    const acceptance = await forUser(db, userId).termsAcceptance();
+    expect(acceptance).toEqual({ version: LEGAL_TERMS_VERSION, at: expect.any(Date) });
+    const expected = [
+      {
+        document: "privacy",
+        version: legal.privacy.ru.version,
+        accepted_at: acceptance!.at,
+        source: "onboarding",
+      },
+      {
+        document: "terms",
+        version: LEGAL_TERMS_VERSION,
+        accepted_at: acceptance!.at,
+        source: "onboarding",
+      },
+    ];
+    expect(await history()).toEqual(expected);
+    const edited = await save({ goals: ["Learn"] });
+    expect(edited.status).toBe(200);
+    expect(await history()).toEqual(expected);
     expect(await bob.getProfile()).toEqual(before);
     expect(await (await request("/api/me", a)).json()).toMatchObject({
       onboarded: true,
@@ -530,6 +575,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       revokedAt: null,
     });
     await request("/api/profile/questionnaire", a, "PUT", {
+      acceptTerms: true,
+      acceptPrivacy: true,
       stack: ["TypeScript"],
       goals: ["testing"],
       experience: "senior",
@@ -683,7 +730,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   });
 
   test("the SDK client discovers the learning Tools and the Bearer Owner scopes every Profile and Track operation", async () => {
-    const a = await signIn("alice");
+    const a = await signIn("sdk-owner");
     const b = await signIn("bob");
     const profileA = await (await request("/api/profile", a)).json();
     const profileB = await (await request("/api/profile", b)).json();
@@ -769,7 +816,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       }
       expect(await call("get_profile")).toEqual({
         ...profileA,
-        login: "alice",
+        login: "sdk-owner",
         preferredLanguage: null,
       });
       const updated = await call("update_profile", { goals: ["Transactions"] });

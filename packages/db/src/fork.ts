@@ -9,7 +9,9 @@ export async function forkTrack(
   userId: string,
   login: string,
   slug: string,
-): Promise<(typeof tracks.$inferSelect & { created: boolean }) | undefined> {
+): Promise<
+  (Omit<typeof tracks.$inferSelect, "publishedTermsVersion"> & { created: boolean }) | undefined
+> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await db.transaction(

@@ -1,37 +1,62 @@
 ---
 title: Privacy Policy
-version: 2026-12-01
-updated: 2026-12-01
+version: 2026-12-02
+updated: 2026-12-02
 ---
 
-## Who runs Startodel
+## Operator
 
-Nick Kosarev operates the hosted Startodel service. If you use a self-hosted installation, contact the person who runs that installation about its storage and privacy practices.
+Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 319112100033557, operates the cloud service at https://startodel.com and processes its personal data. Send privacy questions and data requests to abuse@startodel.com. For a self-hosted instance, contact its operator.
 
-## Signing in
+## Personal data we process
 
-If you use Google or GitHub, Startodel receives an account identifier, name, avatar URL and, when available, an email address. We use the provider identifier to recognize your account on later visits. A verified email address lets you use more than one way to sign in to the same account. If you sign in by email alone, we ask for your address and send a one-time code and link.
+- For GitHub or Google sign-in: the provider account identifier, name, avatar URL and email address if provided.
+- For email sign-in: your address and records of one-time codes and sign-in links. We store digests to verify the codes and links.
+- Your Profile and Onboarding Questionnaire answers.
+- Tracks, Topics, Lessons and sources you create, your answers, progress and review history.
+- Data you choose to show on your Public Profile.
+- Acceptance records: the document, version, time and source of the record.
+- Technical Session and security records. We use keyed digests of the IP address only to limit repeated requests: sign-in attempts, email address changes and MCP app registrations.
+- Connected MCP apps, authorizations and tokens, including token digests and last use.
 
-## Your learning data
+## Purposes and legal bases
 
-Startodel stores your Profile, Tracks, Topics, Lessons and other content you create, along with your answers, progress and review history. We use these records to show your work and schedule reviews. Publishing a Track makes it available to readers and lets them fork it. In Settings you can choose what appears on your Public Profile.
+We process personal data with your consent when you create your account and complete onboarding. You give separate consent to personal data processing in the questionnaire. Other bases are performance of our agreement with you and legal obligations. Where the law applicable to you allows it, we also rely on the operator's legitimate interest in security and enforcement.
 
-## Cookies and browser storage
+We use the data to provide your account and the service, show your public work, schedule reviews, secure the service and prevent abuse, handle complaints and legal requests, and prove your acceptance of the terms.
 
-A sealed Session cookie keeps you signed in. A short-lived cookie connects a provider’s sign-in response to the browser that started it. Other cookies remember your language, theme and motion preferences. The Exercise editor can save a draft in your browser. We do not sell personal data or use advertising trackers.
+## What is public
 
-## Storage and service providers
+Anyone can see a Public Track's author, description, sources, member Topics and Lessons. An enabled Public Profile shows the login, name, avatar, Public Tracks and any personal details and learning activity you choose to share.
 
-Account and learning records are stored in the hosted service’s PostgreSQL database. The hosting provider supplies the infrastructure. Google or GitHub handles authentication when you choose that provider. Our email delivery service receives the destination address and sign-in message to deliver it over SMTP. Startodel uses a keyed digest of the requesting IP address to limit repeated authentication requests.
+Other people and search engines can copy and index public material. Unpublishing closes the public Track page. Existing Forks stay with their owners.
 
-## Apps you connect
+## Who receives data
 
-When you authorize an MCP app, it can read and change your learning data. Startodel records the OAuth client, your authorization, token digests and activity such as the last use of a connection. Manually issued MCP Tokens are also stored as digests. You can disconnect an app or revoke a token in Settings. A disconnected app may still hold data it previously received.
+GitHub and Google take part in sign-in only if you choose them. They act under their own policies and may process data in other countries. An email delivery provider receives your address and the sign-in message. Infrastructure and hosting providers process data to run the service.
 
-## Retention and deletion
+MCP apps you authorize receive the data you let them read. After you disconnect an app, we do not control copies it has kept. We do not sell personal data or use advertising trackers. We may disclose data when the law requires it.
 
-We keep your account and learning records while you use the service. Email codes and sign-in links expire after 15 minutes. You can delete individual Tracks and remove public access by unpublishing a Track. To delete your account and its data, ask the operator for a private follow-up through [the project’s issue tracker](https://github.com/startodel/startodel/issues/new). Keep your email, tokens and private learning content out of the public issue. The operator will need to confirm which account you own. Deleting your account removes its learning records and connections. Forks and copies already made by other users may remain.
+## Cookies and local storage
+
+A sealed Session cookie keeps you signed in. A short-lived cookie connects a sign-in provider's response to the browser that started sign-in. Other cookies remember your language, theme and motion preferences. The Exercise editor can save a draft in your browser. We use no advertising or analytics tracking cookies.
+
+## Retention
+
+We keep account and learning records while the account exists. Email codes and sign-in links expire after 15 minutes. We keep acceptance records as long as needed to prove acceptance and to protect the operator's rights. Security digests are short-lived and kept only as long as needed for their purpose.
+
+After account deletion other users may retain Forks they already made. Copies in backups may remain for a limited time until the backups rotate out.
+
+## Your rights and requests
+
+To the extent your local law grants these rights, you can access your data, get a copy, request correction, deletion or restriction of processing, object to processing, withdraw consent and complain to the supervisory authority.
+
+To make a request, including account deletion, email abuse@startodel.com from your account email or prove that you control the account. Startodel will answer within the time the law requires. If you withdraw consent, it may no longer be possible to provide your account.
+
+## Children
+
+You must be at least 14 to use the service. If you are under 18, a parent or guardian's consent is required where local law requires it.
 
 ## Changes and contact
 
-We publish changes on this page and update the date above. For a privacy question or data request, contact Nick Kosarev through [the project’s issue tracker](https://github.com/startodel/startodel/issues/new).
+We publish changes on this page and give the date of the version. Send privacy questions and data requests to abuse@startodel.com.

@@ -19,6 +19,8 @@ async function submit(answers: QuestionnaireAnswers) {
     await $fetch("/api/profile/questionnaire", {
       method: "PUT",
       body: {
+        acceptTerms: answers.acceptTerms,
+        acceptPrivacy: answers.acceptPrivacy,
         stack: answers.stack,
         goals: answers.goals,
         experience: answers.experience,

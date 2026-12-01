@@ -1,8 +1,9 @@
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
-import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
+import { ownerTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { forkSource } from "./public.ts";
 import { forkTrack } from "./fork.ts";
+import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
@@ -19,16 +20,25 @@ import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
 import { and, eq, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { grillSessions, profiles, tracks, users } from "./schema.ts";
+import { grillSessions, profiles, termsAcceptances, tracks, users } from "./schema.ts";
 
 export function forUser(db: Connection, userId: string) {
   const ownProfile = eq(profiles.userId, userId);
   const ownTracks = eq(tracks.userId, userId);
   const ownTrack = (id: string) => and(ownTracks, eq(tracks.id, id));
 
+  async function updateProfile(connection: Connection, patch: ProfilePatch) {
+    const [profile] = await connection
+      .update(profiles)
+      .set({ ...ProfilePatch.parse(patch), updatedAt: new Date() })
+      .where(ownProfile)
+      .returning();
+    return profile;
+  }
+
   async function getTrack(key: CatalogKey) {
     const [track] = await db
-      .select()
+      .select(ownerTrackColumns)
       .from(tracks)
       .where(ownedCatalogRow(tracks, userId, key));
     return track;
@@ -36,7 +46,7 @@ export function forUser(db: Connection, userId: string) {
 
   async function getFork(sourceId: string) {
     const [copy] = await db
-      .select()
+      .select(ownerTrackColumns)
       .from(tracks)
       .where(and(ownTracks, eq(tracks.forkedFromTrackId, sourceId)))
       .orderBy(tracks.createdAt, tracks.id)
@@ -111,19 +121,45 @@ export function forUser(db: Connection, userId: string) {
       const [profile] = await db.select().from(profiles).where(ownProfile);
       return profile;
     },
-    async updateProfile(input: string[] | ProfilePatch) {
-      const [profile] = await db
-        .update(profiles)
-        .set({
-          ...ProfilePatch.parse(Array.isArray(input) ? { goals: input } : input),
-          updatedAt: new Date(),
-        })
-        .where(ownProfile)
-        .returning();
-      return profile;
+    updateProfile(input: string[] | ProfilePatch) {
+      return updateProfile(db, Array.isArray(input) ? { goals: input } : input);
+    },
+    saveQuestionnaire(
+      answers: Pick<ProfilePatch, "stack" | "goals" | "experience" | "notes" | "yearsOfExperience">,
+      acceptance?: { privacyVersion: string },
+    ) {
+      return db.transaction(async (tx) => {
+        // Serialize the acceptance timestamp with publishing and the first Profile update.
+        const [profile] = await tx
+          .select({ onboardedAt: profiles.onboardedAt })
+          .from(users)
+          .innerJoin(profiles, eq(profiles.userId, users.id))
+          .where(ownProfile)
+          .for("no key update");
+        if (!profile) return;
+        if (profile.onboardedAt) return updateProfile(tx, answers);
+        if (!acceptance)
+          throw new RangeError(
+            "Accept the Terms of Use and consent to personal data processing to complete onboarding.",
+          );
+        const acceptedAt = new Date();
+        await recordTermsAcceptance(tx, userId, "onboarding", acceptedAt);
+        await tx.insert(termsAcceptances).values({
+          userId,
+          document: "privacy",
+          version: acceptance.privacyVersion,
+          source: "onboarding",
+          acceptedAt,
+        });
+        return updateProfile(tx, { ...answers, onboardedAt: acceptedAt });
+      });
     },
     listTracks() {
-      return db.select().from(tracks).where(ownTracks).orderBy(tracks.createdAt, tracks.id);
+      return db
+        .select(ownerTrackColumns)
+        .from(tracks)
+        .where(ownTracks)
+        .orderBy(tracks.createdAt, tracks.id);
     },
     getTrack,
     getTrackBySlug: (slug: string) => getTrack({ slug }),

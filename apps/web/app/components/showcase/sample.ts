@@ -999,30 +999,3 @@ export const sampleGrills = [
     createdAt: "2026-11-09T12:00:00Z",
   },
 ] as const;
-
-export const sampleLegal = {
-  title: "Publishing rules",
-  version: "2026-11-01",
-  updated: "1 November 2026",
-  body: `These rules apply to every Public Track. By publishing you confirm that you have read them.
-
-## What you may publish
-
-Publish lawful learning materials. Share copyrighted work only when you hold the necessary rights. Keep other people’s personal data out of titles, sources and Lessons. Spam and advertising are prohibited.
-
-## Who can read a Public Track
-
-Anyone with the link can read a Public Track, including the Lessons of every member Topic. Your Mastery, your reviews and your GrillSessions stay private.
-
-## Forks
-
-Any signed-in learner can create a Fork. A Fork is a one-time copy. Later changes to your Track do not reach it, and unpublishing your Track does not remove it.
-
-## Moderation and reports
-
-The platform moderates published material. The operator may remove content and restrict publishing. To report a problem, [open an issue](https://github.com/startodel/startodel/issues/new) with the Public Track URL and a brief description.
-
-## Changes to these rules
-
-When the rules change, you accept the new version before you publish again. Tracks that are already public stay public.`,
-};

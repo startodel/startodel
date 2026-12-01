@@ -26,7 +26,13 @@ export async function checkSignIn({
   try {
     await signIn("email-link");
     const saved = await context.request.put(origin + "/api/profile/questionnaire", {
-      data: { experience: "middle", stack: ["SQL"], goals: ["Learn SQL"] },
+      data: {
+        acceptTerms: true,
+        acceptPrivacy: true,
+        experience: "middle",
+        stack: ["SQL"],
+        goals: ["Learn SQL"],
+      },
     });
     assert.equal(saved.status(), 200);
     for (const locale of ["en", "ru"]) {
