@@ -25,7 +25,7 @@ Publish lawful learning material that you wrote or may legally share. Credit you
 
 ## Author responsibility
 
-The author alone is responsible for a Public Track and for Forks they publish. Startodel does not pre-moderate or routinely review material before or after publication. Publication is not an endorsement by the operator.
+The author alone is responsible for a Public Track and for Forks they publish. Hosting a Track does not include editorial review by Startodel before or after publication. Startodel does not pre-moderate material. Publication is not an endorsement by the operator.
 
 ## Enforcement
 

@@ -16,7 +16,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
 - **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Others can read it and fork it into their own catalog. Your Public Profile at `/u/<login>` lists your published Tracks. Progress and questionnaire answers stay private.
-- **Yours to run.** MIT licensed, a single Docker image plus PostgreSQL. The interface is in English and Russian.
+- **Yours to run.** The source code is MIT licensed. Self-host with one Docker image and PostgreSQL. The interface is in English and Russian.
 
 ## What's inside
 
@@ -118,4 +118,4 @@ Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING
 
 ## License
 
-[MIT](LICENSE) © Nick Kosarev
+The Startodel source code is [MIT licensed](LICENSE) © Nick Kosarev. Tracks and other user content belong to their authors. See the [Terms of Use](docs/legal/terms.en.md) for the permissions that come with publishing and forking a Track. Send complaints, legal notices and privacy requests to abuse@startodel.com.

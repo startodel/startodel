@@ -6,4 +6,12 @@ The cloud Terms of Use and Publishing rules share one version across both langua
 
 The Privacy Policy has its own version, equal to its update date in both languages. First onboarding records two separate choices: Terms Acceptance (Terms of Use and Publishing rules together) and consent to processing under the Privacy Policy. The sign-in notice alone creates no acceptance record. Editing an existing questionnaire does not renew either choice.
 
-Each acceptance appends the document, version, timestamp and source to the Owner's history. Onboarding records both documents. Explicit acceptance during publication records only the terms. The latest terms version and time on the account are a cache written in the same transaction. The migration imports the previous cache as a terms record marked `backfill`; it cannot establish prior privacy consent. Each newly public Track records the terms version in force when published. Unpublishing clears that internal value.
+Each acceptance appends the document, version, timestamp and source to the Owner's history. Onboarding records both documents. Explicit acceptance during publication records only the terms. The latest terms version and time on the account are a cache written in the same transaction. The migration imports the previous cache as a terms record marked `backfill`. It cannot establish prior privacy consent. Each newly public Track records the terms version in force when published. Unpublishing clears that internal value.
+
+## Questions for legal review
+
+- Do the intermediary description, notice requirements and discretionary enforcement clauses reflect the operator's duties under Article 1253.1?
+- Are the author indemnity, warranty and liability clauses enforceable for the intended users, including consumers and minors? Check the age threshold, consent and choice of court.
+- Do the hosting license, provider sublicenses, attribution and survival of existing Forks give each party the rights it needs after unpublishing or account deletion?
+- Are the separate privacy consent, processing bases and provider disclosures sufficient? Check the retention of proof, deletion by email and the account-deletion cascade.
+- Check how revised terms take effect for existing Public Tracks and how any notice period should be communicated.

@@ -20,6 +20,10 @@ for (const name of ["rules", "terms", "privacy"]) {
     docs[name][lang] = { title, version, updated, body };
   }
 }
+for (const [name, { en, ru }] of Object.entries(docs)) {
+  if (en.version !== ru.version || en.updated !== ru.updated)
+    throw new Error("Legal translations have different dates or versions: " + name);
+}
 const output = "apps/web/app/utils/legal.generated.json";
 const content = JSON.stringify(docs, null, 2) + "\n";
 if (process.argv.includes("--check")) {

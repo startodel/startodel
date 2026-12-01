@@ -22,6 +22,8 @@ Fork a Public Track into another Owner’s catalog in one repeatable-read transa
 
 Publishing requires Terms Acceptance for the current version. The Session operation updates the owned Track and, when explicitly requested, records the terms version and acceptance time in one transaction. MCP can check acceptance and unpublish. Only the learner can accept in the app. The English and Russian legal documents share a version checked at build time.
 
+[ADR 0030](0030-terms-acceptance-history-and-published-terms-version.md) extends Terms Acceptance with onboarding consent, history and the internal version at publication.
+
 ## Consequences
 
 Publishing a Track makes future edits to its member Topics’ Lessons visible too. Unpublishing closes public reads at the origin immediately. Cached previews and anonymous pages can remain visible until their cache windows expire. Existing Forks have independent content, and rights to existing copies survive under the published terms. Updating legal documents requires a version bump and acceptance before the next publication. Self-hosted operators govern their own instances.

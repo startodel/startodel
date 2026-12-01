@@ -16,7 +16,7 @@ Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 31
 - Tracks, Topics, Lessons and sources you create, your answers, progress and review history.
 - Data you choose to show on your Public Profile.
 - Acceptance records: the document, version, time and source of the record.
-- Technical Session and security records. A keyed digest of the IP address is used only to limit repeated sign-in attempts.
+- Technical Session and security records. We use keyed digests of the IP address only to limit repeated requests: sign-in attempts, email address changes and MCP app registrations.
 - Connected MCP apps, authorizations and tokens, including token digests and last use.
 
 ## Purposes and legal bases
