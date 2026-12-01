@@ -453,3 +453,37 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url)(
+  "Mastery backfill enrolls missing Topics once and preserves existing schedules",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create schema review_upgrade");
+      await client.query("set local search_path to review_upgrade");
+      await client.query(`create table topic_mastery(user_id int, topic_id int, level int);
+      create table review_items(user_id int, topic_id int, box int, due_at timestamptz, unique(user_id,topic_id));
+      insert into topic_mastery values (1,1,1),(1,2,2),(2,2,4);
+      insert into review_items values (2,2,3,'2030-01-01Z')`);
+      const migration = await readFile(
+        new URL("../migrations/0021_mastery_review_items.sql", import.meta.url),
+        "utf8",
+      );
+      const schedule = () => client.query("select * from review_items order by user_id, topic_id");
+      await client.query(migration);
+      const once = (await schedule()).rows;
+      expect(once).toEqual([
+        { user_id: 1, topic_id: 2, box: 0, due_at: expect.any(Date) },
+        { user_id: 2, topic_id: 2, box: 3, due_at: new Date("2030-01-01Z") },
+      ]);
+      await client.query(migration);
+      expect((await schedule()).rows).toEqual(once);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);

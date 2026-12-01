@@ -48,6 +48,35 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
+    const topic = await alice.upsertTopic({ slug: "timers", title: "Timers" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Timers",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    await alice.markLessonRead(lesson.id);
+    expect(await alice.getPractice(topic.id)).toBeUndefined();
+    const before = Date.now();
+    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
+    const reviews = (await alice.listReviews()).upcoming;
+    expect(reviews).toMatchObject([{ topicId: topic.id, box: 0, lastResult: null }]);
+    expect(reviews[0]!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000 - 10);
+    expect(reviews[0]!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 86400000);
+    expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);
+    await alice.recordReviewResult(topic.id, "strong");
+    const scheduled = (await alice.listReviews()).upcoming;
+    expect(scheduled).toMatchObject([{ box: 1 }]);
+    for (const level of [2, 3, 2] as const) await alice.setMastery(topic.id, level);
+    expect((await alice.listReviews()).upcoming).toEqual(scheduled);
+  });
+
   test("Track authoring counts every member and limits empty Topics in membership order", async () => {
     const track = await alice.createTrack({ title: "Runtime" });
     const slugs = ["last", "ready", "first", "middle", "timers", "queues", "tasks"];
@@ -1505,7 +1534,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.setMastery(c.id, 3);
     for (const t of [a, b, outside]) await alice.recordReviewResult(t.id, "weak");
     await db.$client.query(
-      "update review_items set due_at = case when topic_id = $2 then '2020-01-01'::timestamptz else '2021-01-01'::timestamptz end where user_id = $1",
+      "update review_items set due_at = case when topic_id = $2 then '2020-01-01'::timestamptz else '2021-01-01'::timestamptz end where user_id = $1 and last_reviewed_at is not null",
       [owners[0], b.id],
     );
     expect((await alice.listDueReviews(new Date(), 1)).map((r) => r.topicId)).toEqual([b.id]);
