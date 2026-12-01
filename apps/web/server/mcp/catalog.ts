@@ -1,5 +1,6 @@
 import { ownerPublicTrackLink } from "../lib/reading";
 import {
+  FlagStatus,
   LESSON_QUIZ_QUESTION_COUNT,
   LESSON_TARGET_MINUTES,
   LessonBlockPayloads,
@@ -41,6 +42,23 @@ import {
 } from "./register";
 
 export function registerCatalog(register: Register, data: UserData, origin: string) {
+  register(
+    "list_flags",
+    "Read feedback on your Tracks. Filter by Track slug or ID and status (open by default). For feedback from a Fork, Lesson and Block references point to your own content. Read open flags before helping a learner study their Fork.",
+    z.strictObject({ track: trackRef.optional(), status: FlagStatus.optional() }),
+    async ({ track, status }) => {
+      const owned = track ? await resolveTrack(track, data.getTrack) : undefined;
+      if (track && !owned) return;
+      return data.listFlags(status, owned?.id);
+    },
+    { readOnlyHint: true },
+  );
+  register(
+    "resolve_flag",
+    "Mark feedback on your Track resolved once you have addressed it. Tell the author what changed.",
+    z.strictObject({ id }),
+    ({ id }) => data.setFlagStatus(id, "resolved"),
+  );
   const topicInput = z.strictObject({
     slug: TopicSlug,
     title,

@@ -435,6 +435,7 @@ export function learningMcpTests(
         "get_track_graph",
         "get_translation_status",
         "list_due_reviews",
+        "list_flags",
         "list_grills",
         "list_lessons",
         "list_topics",

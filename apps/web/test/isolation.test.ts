@@ -18,6 +18,7 @@ import { localGitHub } from "./github";
 import { publicHttpTests } from "./public-http";
 import { lessonLockHttpTests } from "./lesson-lock-http";
 import { readingHttpTests } from "./reading-http";
+import { flagHttpTests } from "./flag-http";
 import { practiceHttpTests } from "./practice-http";
 import { topicSelectionHttpTests } from "./topic-selection-http";
 import { learningMcpTests } from "./learning-mcp";
@@ -50,6 +51,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     request,
     signIn,
   );
+  flagHttpTests(() => db, request, signIn, rpc);
   publicHttpTests(() => ({ db, origin }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn);
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
@@ -786,6 +788,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "insert_lesson_block",
         "judge_grill_answer",
         "list_due_reviews",
+        "list_flags",
         "list_grills",
         "list_lessons",
         "list_topics",
@@ -796,6 +799,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "record_quiz_result",
         "record_review_result",
         "remove_edge",
+        "resolve_flag",
         "search_track_content",
         "set_mastery",
         "set_track_visibility",
