@@ -1,8 +1,9 @@
 import { randomInt } from "node:crypto";
 import { PublicHandle } from "@startodel/core";
-import { and, eq, isNotNull, or, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import type { Connection, Database } from "./index.ts";
-import { profiles, users } from "./schema.ts";
+import { profiles, providerIdentities, users } from "./schema.ts";
 
 export const sessionFields = {
   id: users.id,
@@ -24,10 +25,25 @@ export type GitHubIdentity = {
   verifiedPrimaryEmail?: string;
 };
 
-type AccountInput = Pick<
-  typeof users.$inferInsert,
-  "githubId" | "email" | "name" | "avatarUrl" | "login"
->;
+export type GoogleIdentity = {
+  sub: string;
+  email?: string;
+  emailVerified: boolean;
+  name: string | null;
+  avatarUrl: string | null;
+};
+
+type Provider = typeof providerIdentities.$inferSelect.provider;
+type AccountInput = Pick<typeof users.$inferInsert, "email" | "name" | "avatarUrl">;
+
+function handleBase(value: string) {
+  const local = value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .slice(0, 40)
+    .replace(/^-|-$/g, "");
+  return PublicHandle.safeParse(local).success ? local : "learner";
+}
 
 async function ensureProfile(
   tx: Connection,
@@ -40,17 +56,23 @@ async function ensureProfile(
   return user;
 }
 
-async function createUser(tx: Connection, input: AccountInput, base: string) {
+async function createUser(
+  tx: Connection,
+  input: AccountInput,
+  base: string,
+  method: Provider | "email",
+  githubLogin?: string,
+) {
   for (let n = 1; ; n++) {
-    const suffix =
-      n === 1 ? "" : input.githubId != null ? "-" + n : String(randomInt(1000, 1000000));
+    const suffix = n === 1 ? "" : method === "email" ? String(randomInt(1000, 1000000)) : "-" + n;
     const handle = base.slice(0, 40 - suffix.length).replace(/-$/, "") + suffix;
     const [user] = await tx
       .insert(users)
       .values({
         ...input,
         handle,
-        ...(input.githubId == null && { login: handle, name: handle }),
+        login: githubLogin ?? handle,
+        name: method === "email" ? handle : input.name,
       })
       .onConflictDoNothing({ target: users.handle })
       .returning(sessionFields);
@@ -66,93 +88,187 @@ export async function accountForEmail(tx: Connection, email: string) {
     .where(eq(users.email, email))
     .for("update");
   if (existing) return ensureProfile(tx, existing);
-  const local = email
-    .split("@")[0]!
-    .replace(/[^a-z0-9]+/g, "-")
-    .slice(0, 40)
-    .replace(/^-|-$/g, "");
-  const base = PublicHandle.safeParse(local).success ? local : "learner";
-  return createUser(tx, { email, login: base }, base);
+  return createUser(tx, { email }, handleBase(email.split("@")[0]!), "email");
 }
 
 export class SignInConflict extends Error {}
 
+type ProviderAccount = {
+  provider: Provider;
+  subject: string;
+  label?: string;
+  base: string;
+  verifiedEmail?: string;
+  name: string | null;
+  avatarUrl: string | null;
+};
+
 export function signInWithGitHub(db: Database, identity: GitHubIdentity, linkOwner?: string) {
-  const { githubId, login, name, avatarUrl } = identity;
-  const email = identity.verifiedPrimaryEmail && normalizeEmail(identity.verifiedPrimaryEmail);
+  const { githubId, login, name, avatarUrl, verifiedPrimaryEmail } = identity;
+  const base = login.toLowerCase();
+  return signInWithProvider(
+    db,
+    {
+      provider: "github",
+      subject: String(githubId),
+      label: login,
+      base: PublicHandle.safeParse(base).success ? base : "learner",
+      verifiedEmail: verifiedPrimaryEmail,
+      name,
+      avatarUrl,
+    },
+    linkOwner,
+  );
+}
+
+export function signInWithGoogle(db: Database, identity: GoogleIdentity, linkOwner?: string) {
+  const { sub, email, emailVerified, name, avatarUrl } = identity;
+  if (!sub) throw new Error("Missing Google subject");
+  const verifiedEmail = emailVerified === true ? email : undefined;
+  return signInWithProvider(
+    db,
+    {
+      provider: "google",
+      subject: sub,
+      label: verifiedEmail || name || undefined,
+      base: handleBase(email?.split("@")[0] || name || "learner"),
+      verifiedEmail,
+      name,
+      avatarUrl,
+    },
+    linkOwner,
+  );
+}
+
+function signInWithProvider(db: Database, identity: ProviderAccount, linkOwner?: string) {
+  const { provider, subject, label, base, name, avatarUrl } = identity;
+  const email = identity.verifiedEmail && normalizeEmail(identity.verifiedEmail);
+  const githubLogin = provider === "github" ? label : undefined;
   return db.transaction(async (tx) => {
-    await lockIdentity(tx, "github:" + githubId);
+    await lockIdentity(tx, provider + ":" + subject);
     if (email) await lockIdentity(tx, "email:" + email);
-    const accounts = await tx
+    const [bound] = await tx
       .select()
-      .from(users)
+      .from(providerIdentities)
       .where(
-        or(
-          eq(users.githubId, githubId),
-          email ? eq(users.email, email) : undefined,
-          linkOwner ? eq(users.id, linkOwner) : undefined,
-        ),
-      )
-      .orderBy(users.id)
-      .for("update");
-    const github = accounts.find((account) => account.githubId === githubId);
-    const address = email ? accounts.find((account) => account.email === email) : undefined;
-    const owner = linkOwner ? accounts.find((account) => account.id === linkOwner) : undefined;
-    if (github && !github.email && address && github.id !== address.id) throw new SignInConflict();
+        and(eq(providerIdentities.provider, provider), eq(providerIdentities.subject, subject)),
+      );
+    const accounts =
+      bound || email || linkOwner
+        ? await tx
+            .select()
+            .from(users)
+            .where(
+              or(
+                bound && eq(users.id, bound.userId),
+                email ? eq(users.email, email) : undefined,
+                linkOwner ? eq(users.id, linkOwner) : undefined,
+              ),
+            )
+            .orderBy(users.id)
+            .for("update")
+        : [];
+    const address = email ? accounts.find((u) => u.email === email) : undefined;
+    const owner = accounts.find((u) => u.id === linkOwner);
+    const known = accounts.find((u) => u.id === bound?.userId);
+    if (known && !known.email && address && known.id !== address.id) throw new SignInConflict();
     if (
       linkOwner &&
-      (!owner ||
-        (owner.githubId !== null && owner.githubId !== githubId) ||
-        (github && github.id !== linkOwner) ||
-        (address && address.id !== linkOwner))
+      (!owner || (known && known.id !== linkOwner) || (address && address.id !== linkOwner))
     )
       throw new SignInConflict();
-    // A provider ID already bound to a User always returns to that same UUID.
-    const existing = github ?? owner ?? address;
+
+    const existing = known ?? owner ?? address;
+    let user;
     if (existing) {
-      if (existing.githubId !== null && existing.githubId !== githubId) throw new SignInConflict();
-      const [user] = await tx
+      const [connected] = await tx
+        .select()
+        .from(providerIdentities)
+        .where(
+          and(
+            eq(providerIdentities.userId, existing.id),
+            eq(providerIdentities.provider, provider),
+          ),
+        );
+      if (connected && connected.subject !== subject) throw new SignInConflict();
+      const [updated] = await tx
         .update(users)
         .set({
-          githubId,
-          login,
-          name,
-          avatarUrl,
-          ...(!existing.email && email && (!address || address.id === existing.id) && { email }),
+          ...(githubLogin && { login: githubLogin, name, avatarUrl }),
+          ...(!existing.email && email && { email }),
           updatedAt: new Date(),
         })
         .where(eq(users.id, existing.id))
         .returning(sessionFields);
-      return ensureProfile(tx, user!);
+      user = await ensureProfile(tx, updated!);
+    } else {
+      user = await createUser(
+        tx,
+        { email: email || null, name, avatarUrl },
+        base,
+        provider,
+        githubLogin,
+      );
     }
-    const base = PublicHandle.safeParse(login.toLowerCase()).success
-      ? login.toLowerCase()
-      : "learner";
-    return createUser(tx, { githubId, login, name, avatarUrl, email: email || null }, base);
+    const display = label || user.login;
+    await tx
+      .insert(providerIdentities)
+      .values({ provider, subject, userId: user.id, label: display })
+      .onConflictDoUpdate({
+        target: [providerIdentities.provider, providerIdentities.subject],
+        set: { label: display },
+      });
+    return user;
   });
 }
 
 export function signInMethods(db: Connection, userId: string) {
   return {
     async getSignInMethods() {
+      const github = alias(providerIdentities, "github");
+      const google = alias(providerIdentities, "google");
       const [row] = await db
-        .select({
-          email: users.email,
-          github: sql<
-            string | null
-          >`case when ${users.githubId} is not null then ${users.login} end`,
-        })
+        .select({ email: users.email, github: github.label, google: google.label })
         .from(users)
+        .leftJoin(github, and(eq(github.userId, users.id), eq(github.provider, "github")))
+        .leftJoin(google, and(eq(google.userId, users.id), eq(google.provider, "google")))
         .where(eq(users.id, userId));
       return row;
     },
-    async unlinkGitHub() {
-      const [user] = await db
-        .update(users)
-        .set({ githubId: null, login: users.handle, avatarUrl: null, updatedAt: new Date() })
-        .where(and(eq(users.id, userId), isNotNull(users.email)))
-        .returning(sessionFields);
-      return user;
+    async unlinkProvider(provider: Provider, available: Record<Provider | "email", boolean>) {
+      return db.transaction(async (tx) => {
+        const owned = eq(providerIdentities.userId, userId);
+        const method = and(owned, eq(providerIdentities.provider, provider));
+        const [target] = await tx.select().from(providerIdentities).where(method);
+        // Match sign-in lock order. Serialize different removals on the User as well.
+        if (target) await lockIdentity(tx, provider + ":" + target.subject);
+        const [owner] = await tx
+          .select({ ...sessionFields, email: users.email, handle: users.handle })
+          .from(users)
+          .where(eq(users.id, userId))
+          .for("update");
+        if (!owner) return;
+        const { email, handle, ...session } = owner;
+        const methods = await tx.select().from(providerIdentities).where(owned);
+        const current = methods.find((m) => m.provider === provider);
+        // A retry after disconnection leaves any newer connection intact.
+        if (!target || current?.subject !== target.subject) return session;
+        if (
+          !(available.email && email) &&
+          !methods.some((m) => m.provider !== provider && available[m.provider])
+        )
+          return;
+        await tx.delete(providerIdentities).where(method);
+        const [user] = await tx
+          .update(users)
+          .set({
+            ...(provider === "github" && { login: handle, avatarUrl: null }),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, userId))
+          .returning(sessionFields);
+        return user;
+      });
     },
   };
 }

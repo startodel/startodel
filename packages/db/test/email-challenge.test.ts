@@ -85,7 +85,13 @@ test.skipIf(!url)(
     };
     try {
       const git = await signInWithGitHub(db, identity);
-      expect(await forUser(db, git.id).unlinkGitHub()).toBeUndefined();
+      expect(
+        await forUser(db, git.id).unlinkProvider("github", {
+          email: true,
+          github: true,
+          google: true,
+        }),
+      ).toBeUndefined();
       const first = await issueEmailChallenge(db, secret, emails[0]!, null);
       const result = await verifyEmailChallenge(db, secret, first!.id, { code: first!.code }, null);
       if (result.status !== "ok") throw new Error(result.status);
@@ -112,10 +118,16 @@ test.skipIf(!url)(
         (await verifyEmailChallenge(db, secret, change!.id, { code: change!.code }, git.id)).status,
       ).toBe("conflict");
       expect(await forUser(db, git.id).getSignInMethods()).toMatchObject({ email: emails[1] });
-      expect(await forUser(db, git.id).unlinkGitHub()).toMatchObject({ id: git.id });
+      expect(
+        await forUser(db, git.id).unlinkProvider("github", {
+          email: true,
+          github: true,
+          google: true,
+        }),
+      ).toMatchObject({ id: git.id });
     } finally {
       await db.$client.query(
-        "delete from users where email=any($1) or github_id=any($2::bigint[])",
+        "delete from users where email=any($1) or id in (select user_id from provider_identities where provider='github' and subject=any($2))",
         [emails, [identity.githubId, identity.githubId - 1n]],
       );
       await db.$client.query("delete from email_challenges where email=any($1)", [emails]);
