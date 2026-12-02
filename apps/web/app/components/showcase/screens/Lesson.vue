@@ -25,7 +25,13 @@ const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
 >;
 const parentScreen = screenPath(props.state === "public" ? "public-track" : "track");
 const crumbs = lessonCrumbs(
-  { label: lesson.topic.title, to: { path: parentScreen, hash: "#topic-" + lesson.topic.id } },
+  {
+    label: lesson.topic.title,
+    to:
+      props.state === "public"
+        ? { path: parentScreen, hash: "#topic-" + lesson.topic.id }
+        : { path: parentScreen, query: { state: "topic" } },
+  },
   { label: sampleTrack.title, to: parentScreen },
 );
 

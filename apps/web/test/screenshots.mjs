@@ -1588,9 +1588,9 @@ async function exercise() {
       "Microtasks",
       "Rendering opportunities",
     ]);
-    for (const [item, slug] of [
-      [lesson, "tasks"],
-      [paintLesson, "rendering"],
+    for (const { item, slug } of [
+      { item: lesson, slug: "tasks" },
+      { item: paintLesson, slug: "rendering" },
     ]) {
       await rendered.locator("#topic-" + slug + " summary").click();
       const link = rendered.getByRole("link", { name: new RegExp(item.title) });
