@@ -20,7 +20,13 @@ export function publicBoardTopics<T extends Pick<PublicTopic, "slug" | "title">>
     topics.map((topic) => ({ ...topic, id: topic.slug })),
     edges,
   );
-  return ordered.map((topic, index) => ({ ...topic, tag: indexTag("topic", index + 1), level: 0 }));
+  return ordered.map((topic, index) => ({
+    ...topic,
+    tag: indexTag("topic", index + 1),
+    level: 0,
+    lessonCount: 0,
+    readCount: 0,
+  }));
 }
 
 /** Study time and practice of several Lessons together. Lessons without an estimate add nothing. */

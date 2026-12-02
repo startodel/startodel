@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackLanguage } from "@startodel/core";
+import { isTopicComplete, type TrackLanguage } from "@startodel/core";
 import {
   sampleBoardTopics,
   sampleEdges,
@@ -9,13 +9,16 @@ import {
 } from "../sample";
 const props = defineProps<{ state?: string }>();
 const indexTag = useIndexTag();
-const topics = sampleBoardTopics(indexTag).map(({ id, tag, title, level, lessons, read }) => ({
-  id,
-  tag,
-  title,
-  level,
-  hasUnreadLessons: read < lessons,
-}));
+const sample = sampleBoardTopics(indexTag);
+const topics = computed(() => {
+  if (props.state === "finished") return sample.filter(isTopicComplete);
+  if (props.state === "awaiting") return sample.filter((topic) => topic.id === "t11");
+  return sample;
+});
+const edges = computed(() => {
+  const members = new Set(topics.value.map((t) => t.id));
+  return sampleEdges.filter((e) => members.has(e.from) && members.has(e.to));
+});
 const selected = useTrackTopicSelection(topics, "t04");
 const details = computed(() => sampleTopicDetails(selected.value));
 const language = ref<TrackLanguage>("en");
@@ -71,9 +74,15 @@ const lessonTo = () => screenPath("lesson");
       v-model:selected="selected"
       :track="track"
       :topics="topics"
-      :edges="sampleEdges"
+      :edges="edges"
       :details="details"
-      :next="{ to: screenPath('lesson'), started: true }"
+      :next-action="
+        state === 'finished'
+          ? { kind: 'finished' }
+          : state === 'awaiting'
+            ? { kind: 'awaiting_author' }
+            : { kind: 'lesson', lessonId: 'next', started: true }
+      "
       :public-link="{ to: screenPath('public-track'), url: publicUrl }"
       :save-language="
         (tag) => {

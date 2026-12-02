@@ -52,7 +52,7 @@ export const sampleNavTracks: NavTrack[] = [
   { id: "go", title: "Go concurrency", language: "ru", to: screenPath("track"), percent: 0 },
 ];
 
-interface SampleTopic extends Omit<BoardTopic, "tag"> {
+interface SampleTopic extends Omit<BoardTopic, "tag" | "lessonCount" | "readCount"> {
   slug: string;
   lessons: number;
   read: number;
@@ -196,7 +196,12 @@ const sampleTopics: SampleTopic[] = [
 ];
 
 export function sampleBoardTopics(indexTag: IndexTag) {
-  return sampleTopics.map((topic, i) => ({ ...topic, tag: indexTag("topic", i + 1) }));
+  return sampleTopics.map((topic, i) => ({
+    ...topic,
+    lessonCount: topic.lessons,
+    readCount: topic.read,
+    tag: indexTag("topic", i + 1),
+  }));
 }
 
 export const sampleEdges: BoardEdge[] = [
@@ -758,9 +763,9 @@ export const sampleProfile = {
 
 export const sampleCode = `type Verdict = "strong" | "partial" | "weak";
 
-// A Topic is complete at Mastery 2 or higher.
-export function isComplete(level: number): boolean {
-  return level >= 2;
+// Count a Topic after reading its Lessons.
+export function isComplete(lessons: number, read: number): boolean {
+  return lessons > 0 && read === lessons;
 }
 
 const order: string[] = [];

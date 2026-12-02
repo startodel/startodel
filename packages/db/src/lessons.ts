@@ -1,3 +1,4 @@
+import { topicCompletedSql, trackStudyTopics, unmetLessonSources } from "./catalog.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
@@ -14,6 +15,7 @@ import {
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
   lessonMastery,
+  trackNextAction,
   lessonSizeWarnings,
   prepareLessonBlocks,
   parseLessonWrite,
@@ -26,7 +28,7 @@ import {
   type LessonTranslationBlocks,
 } from "@startodel/core";
 import { presentLessons, saveLessonTranslation } from "./translations.ts";
-import { and, count, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import {
@@ -242,32 +244,9 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
     .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)));
   const trackIds = memberships.map((row) => row.id);
   if (!trackIds.length) return [];
-  const members = await db
-    .select({
-      trackId: trackTopics.trackId,
-      position: trackTopics.position,
-      id: topics.id,
-      title: topics.title,
-      level: sql<number>`coalesce(${topicMastery.level},0)`,
-      lessonCount: count(lessons.id),
-      readCount: count(lessonProgress.readAt),
-    })
-    .from(trackTopics)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
-    .leftJoin(
-      topicMastery,
-      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
-    )
-    .leftJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, topics.id)))
-    .leftJoin(
-      lessonProgress,
-      and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
-    )
-    .where(and(eq(trackTopics.userId, userId), inArray(trackTopics.trackId, trackIds)))
-    .groupBy(trackTopics.trackId, trackTopics.position, topics.id, topics.title, topicMastery.level)
-    .orderBy(trackTopics.trackId, trackTopics.position, topics.id);
-  const topicIds = [...new Set(members.map((row) => row.id))];
-  const [edgeRows, lessonRows] = await Promise.all([
+  const members = await trackStudyTopics(db, userId, trackIds);
+  const topicIds = [...new Set(members.map((row) => row.topic.id))];
+  const [edgeRows, unmet] = await Promise.all([
     db
       .select({ from: topicEdges.fromTopicId, to: topicEdges.toTopicId })
       .from(topicEdges)
@@ -278,15 +257,8 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
           inArray(topicEdges.toTopicId, topicIds),
         ),
       ),
-    db
-      .select({ topicId: lessons.topicId, id: lessons.id })
-      .from(lessons)
-      .where(and(eq(lessons.userId, userId), inArray(lessons.topicId, topicIds)))
-      .orderBy(lessons.topicId, lessons.position, lessons.id),
+    unmetLessonSources(db, userId, topicId),
   ]);
-  const firstLesson = new Map<string, string>();
-  for (const row of lessonRows)
-    if (!firstLesson.has(row.topicId)) firstLesson.set(row.topicId, row.id);
   const byTrack = new Map<string, typeof members>();
   for (const row of members) {
     const list = byTrack.get(row.trackId) ?? [];
@@ -296,16 +268,20 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
   return trackIds.flatMap((trackId) => {
     const rows = byTrack.get(trackId);
     if (!rows) return [];
-    const ids = new Set(rows.map((row) => row.id));
+    const ids = new Set(rows.map((row) => row.topic.id));
     return [
       {
         trackId,
-        topics: rows.map((row) => ({
-          id: row.id,
-          title: row.title,
-          level: Number(row.level),
-          hasUnreadLessons: Number(row.readCount) < Number(row.lessonCount),
-          lessonId: firstLesson.get(row.id) ?? null,
+        nextAction: trackNextAction(rows),
+        externalPrerequisites: unmet.filter((source) => !ids.has(source.id)),
+        topics: rows.map(({ topic, level, lessonCount, readCount, blocked, firstUnreadId }) => ({
+          id: topic.id,
+          title: topic.title,
+          level,
+          lessonCount,
+          readCount,
+          blocked,
+          lessonId: firstUnreadId,
         })),
         edges: edgeRows
           .filter((edge) => ids.has(edge.from) && ids.has(edge.to))
@@ -929,6 +905,19 @@ export function lessonsForUser(db: Connection, userId: string) {
         return { ...lesson, topicSlug: topic.slug };
       });
     },
+    latestQuizAttempts(lessonId: string) {
+      return db
+        .selectDistinctOn([quizAttempts.blockId], {
+          lessonId: quizAttempts.lessonId,
+          blockId: quizAttempts.blockId,
+          answers: quizAttempts.answers,
+          correct: quizAttempts.correct,
+          total: quizAttempts.total,
+        })
+        .from(quizAttempts)
+        .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.lessonId, lessonId)))
+        .orderBy(quizAttempts.blockId, desc(quizAttempts.createdAt), desc(quizAttempts.id));
+    },
     async getLesson(id: string) {
       return (
         await db
@@ -942,6 +931,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         .select({
           lesson: lessons,
           topic: { id: topics.id, title: topics.title },
+          topicComplete: sql<boolean>`${topicCompletedSql(db, userId, topics.id)}`,
           readAt: lessonProgress.readAt,
           mastery: sql<number>`coalesce(${topicMastery.level},0)`,
         })

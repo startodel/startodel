@@ -72,34 +72,26 @@ const notice = computed(() => {
 const dismissed = ref(false);
 const opening = ref(false);
 const openError = ref(false);
+const graph = computed(() => data.value?.graphs.find((item) => item.trackId === track.value?.id));
 const lock = computed(() => {
   const details = data.value;
   const member = track.value;
-  if (!details || !member) return;
-  const graph = details.graphs.find((item) => item.trackId === member.id);
-  if (!graph) return;
-  const unmet = lessonLock(
-    details.topic.id,
-    graph.topics.map((topic) => ({ ...topic, tag: "" })),
-    graph.edges,
-    dismissed.value || details.opened,
-  );
-  const first = unmet?.[0];
-  if (!first) return;
-  const source = graph.topics.find((topic) => topic.id === first.id);
-  const topicTo = (id: string) => ({
-    path: privateTrackPath(member.slug),
-    query: { topic: id },
-  });
-  return {
-    topics: unmet.map((topic) => ({
+  const current = graph.value;
+  if (!details || !member || !current || details.topicComplete || dismissed.value || details.opened)
+    return;
+  const internal = lessonLock(details.topic.id, current.topics, current.edges, false) ?? [];
+  const unmet = [
+    ...internal.map((topic) => ({
       ...topic,
-      to: topicTo(topic.id),
-      lang: graph.topics.find((item) => item.id === topic.id)?.lang,
+      to: { path: privateTrackPath(member.slug), query: { topic: topic.id } },
     })),
-    continueTo: source?.lessonId
-      ? { path: "/lessons/" + source.lessonId, query: { track: member.slug } }
-      : topicTo(first.id),
+    ...current.externalPrerequisites.map((topic) => ({ ...topic, to: "/topics/" + topic.id })),
+  ];
+  const first = unmet[0];
+  if (!first) return;
+  return {
+    topics: unmet,
+    continueTo: first.lessonId ? lessonLink(first.lessonId) : first.to,
     continueTitle: first.title,
     opening: opening.value,
     failed: openError.value,
@@ -122,30 +114,61 @@ async function openAnyway() {
 const marking = ref(false);
 const readError = ref(false);
 const localePath = useLocalePath();
+const completedHere = ref(false);
+const unlocked = ref<string[]>([]);
+const completion = computed(() => {
+  const details = data.value;
+  if (!details?.readAt || !details.topicComplete || (details.next && !completedHere.value)) return;
+  const action = graph.value?.nextAction;
+  const member = track.value;
+  return {
+    unlocked: unlocked.value,
+    next:
+      action?.kind === "lesson"
+        ? { label: t("track.continue"), to: lessonLink(action.lessonId) }
+        : member
+          ? { label: t("next.openTrack"), to: privateTrackPath(member.slug) }
+          : { label: t("lesson.toTopic"), to: "/topics/" + details.topic.id },
+  };
+});
 async function read() {
   const details = data.value;
   if (!details || marking.value || details.readAt) return;
   marking.value = true;
   readError.value = false;
   try {
-    const progress = await $fetch(`${url}/read`, { method: "POST" });
-    details.readAt = progress.readAt;
-    details.mastery = Math.max(details.mastery, progress.mastery);
-    await refreshDashboard();
+    const before = graph.value;
+    await $fetch(`${url}/read`, { method: "POST" });
+    await Promise.all([refresh(), refreshDashboard()]);
+    const after = graph.value;
+    completedHere.value = !!data.value?.topicComplete;
+    if (before && after && completedHere.value) {
+      const dependents = new Set(
+        before.edges.filter((e) => e.from === details.topic.id).map((e) => e.to),
+      );
+      const blocked = new Set(before.topics.filter((t) => t.blocked).map((t) => t.id));
+      unlocked.value = after.topics
+        .filter((t) => dependents.has(t.id) && blocked.has(t.id) && !t.blocked)
+        .map((t) => t.title);
+    }
   } catch {
     readError.value = true;
   } finally {
     marking.value = false;
   }
 }
-/** The main button at the end marks the Lesson read, then leaves. If marking fails it stays. */
+/** Show the completion notice before continuing into another Topic. */
 async function advance(to: LinkTarget) {
   await read();
-  if (data.value?.readAt) await navigateTo(localePath(to));
+  if (data.value?.readAt && !completion.value) await navigateTo(localePath(to));
 }
 
 const answers = reactive<Record<string, (number | undefined)[]>>(Object.create(null));
-const results = reactive(new Map<string, QuizResult>());
+const results = reactive(
+  new Map<string, QuizResult>(
+    data.value?.quizAttempts.map(({ blockId, correct, total }) => [blockId, { correct, total }]),
+  ),
+);
 const solutions = reactive(new Map<string, string>());
 const pending = reactive(new Set<string>());
 const failed = reactive(new Set<string>());
@@ -162,7 +185,7 @@ async function submit(id: string) {
     });
     results.set(id, scored);
     details.mastery = Math.max(details.mastery, scored.mastery);
-    await refreshDashboard();
+    await Promise.all([refresh(), refreshDashboard()]);
   } catch {
     failed.add(id);
   } finally {
@@ -232,15 +255,21 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
       a.id === previous.id ? result.attempt : a,
     );
     details.mastery = Math.max(details.mastery, result.mastery);
-    await refreshDashboard();
+    await Promise.all([refresh(), refreshDashboard()]);
   } catch {
     saveFailed.add(id);
   } finally {
     saving.delete(id);
   }
 }
-const done = (id: string) =>
-  results.get(id)?.perQuestion.every(Boolean) || attempts.value.get(id)?.assessment === "got-it";
+const done = (id: string) => {
+  const result = results.get(id);
+  return (
+    (result &&
+      (result.perQuestion ? result.perQuestion.every(Boolean) : result.correct === result.total)) ||
+    attempts.value.get(id)?.assessment === "got-it"
+  );
+};
 const neighbour = (lesson: { id: string; title: string } | null | undefined, step: number) =>
   lesson && data.value
     ? {
@@ -316,6 +345,7 @@ const feedback = useLessonFeedback(
     <template #end>
       <UiLessonEnd
         :read="!!data.readAt"
+        :completion="completion"
         :failed="readError"
         :marking="marking"
         :previous="neighbour(data.previous, -1)"

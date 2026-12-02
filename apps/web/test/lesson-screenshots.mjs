@@ -173,3 +173,68 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     }
   }
 }
+
+export async function checkTopicCompletion({ page, owner, visit, shot }) {
+  await owner.updateProfile({ onboardedAt: new Date() });
+  const track = await owner.createTrack({ title: "Как устроена очередь событий", language: "ru" });
+  const [delivery, events] = await owner.upsertTopics([
+    { slug: "delivery", title: "Доставка сообщений" },
+    { slug: "events", title: "Очередь событий" },
+  ]);
+  await owner.attachTopics(track.id, [events.slug, delivery.slug]);
+  await owner.addEdge(events.id, delivery.id);
+  const lesson = await owner.createLesson({
+    topicId: events.id,
+    title: "Порядок событий",
+    blocks: [
+      { type: "theory", markdown: "Задачи в очереди выполняются в порядке поступления." },
+      {
+        id: "q",
+        type: "quiz",
+        questions: [
+          {
+            prompt: "Какой элемент появится первым?",
+            options: ["Первый добавленный", "Последний добавленный"],
+            correctIndex: 0,
+          },
+          { prompt: "Как обозначают этот порядок?", options: ["FIFO", "LIFO"], correctIndex: 0 },
+          {
+            prompt: "Куда добавляется новое событие?",
+            options: ["В конец", "В начало"],
+            correctIndex: 0,
+          },
+        ],
+      },
+    ],
+  });
+  const next = await owner.createLesson({
+    topicId: delivery.id,
+    title: "Получение сообщения",
+    blocks: [{ type: "theory", markdown: "Получатель обрабатывает сообщения из очереди." }],
+  });
+  await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 1], "ui");
+  const lessonPath = (id) => "/ru/lessons/" + id + "?track=" + track.slug;
+  await visit(lessonPath(lesson.id));
+  const quiz = page.locator(".s-quiz");
+  await quiz.getByRole("button", { name: "Пройти ещё раз" }).waitFor();
+  assert.match(await quiz.locator(".s-quiz__score").innerText(), /2.*3/);
+  const footer = page.locator(".lesson-end");
+  await footer.locator("button.s-button--primary").click();
+  await page.getByText("Открыта: " + delivery.title, { exact: true }).waitFor();
+  await footer.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+  await shot("lesson-topic-completed", { fullPage: false });
+  assert.equal(
+    await footer.getByRole("link", { name: "Продолжить" }).getAttribute("href"),
+    lessonPath(next.id),
+  );
+  await visit("/ru/tracks/" + track.slug);
+  const go = page.getByRole("link", { name: "Продолжить", exact: true });
+  assert.equal(await go.getAttribute("href"), lessonPath(next.id));
+  await shot("track-header-topic-unlocked", { fullPage: false });
+  await go.click();
+  await footer.locator("button.s-button--primary").click();
+  await page.getByText("Тема пройдена", { exact: true }).waitFor();
+  await footer.locator("a.s-button--primary").click();
+  await page.getByText("Трек пройден", { exact: true }).first().waitFor();
+  await shot("track-header-finished", { fullPage: false });
+}

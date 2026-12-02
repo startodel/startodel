@@ -1,33 +1,70 @@
-import { COMPLETE_LEVEL } from "./review.ts";
 import { studyOrder } from "./study-order.ts";
 
-/**
- * A Topic is blocked while any incoming TopicEdge has a source below Mastery 2.
- * A source missing from the level lookup counts as 0, the same way the Track board does.
- */
-export function isTopicBlocked(
-  topicId: string,
-  levelOf: (id: string) => number | undefined,
-  edges: readonly { from: string; to: string }[],
-): boolean {
-  return edges.some((edge) => edge.to === topicId && (levelOf(edge.from) ?? 0) < COMPLETE_LEVEL);
+export interface TopicReading {
+  lessonCount: number;
+  readCount: number;
 }
 
-/**
- * Incoming sources below Mastery 2 that belong to `topics`, prerequisites first.
- * Ties keep the given order. A source the list does not contain still blocks the Topic
- * through {@link isTopicBlocked}, and is left out here because there is nothing to link.
- */
-export function unmetPrerequisites<T extends { id: string; level: number }>(
+export function isTopicComplete({ lessonCount, readCount }: TopicReading) {
+  return lessonCount > 0 && readCount === lessonCount;
+}
+
+export const PREREQUISITE_MASTERY_LEVEL = 2;
+
+/** Reading completes a prerequisite. Earned Mastery also unlocks its dependents,
+ * including when the Topic is empty or gains a new Lesson. See ADR 0035. */
+export function satisfiesPrerequisite(topic: TopicReading & { level: number }) {
+  return isTopicComplete(topic) || topic.level >= PREREQUISITE_MASTERY_LEVEL;
+}
+
+export function isTopicBlocked(
+  topicId: string,
+  topicOf: (id: string) => (TopicReading & { level: number }) | undefined,
+  edges: readonly { from: string; to: string }[],
+): boolean {
+  return edges.some((edge) => {
+    if (edge.to !== topicId) return false;
+    const source = topicOf(edge.from);
+    return !source || !satisfiesPrerequisite(source);
+  });
+}
+
+/** Known, unmet prerequisites in study order. */
+export function unmetPrerequisites<T extends TopicReading & { id: string; level: number }>(
   topicId: string,
   topics: readonly T[],
   edges: readonly { from: string; to: string }[],
 ): T[] {
-  const level = new Map(topics.map((topic) => [topic.id, topic.level]));
-  const incoming = new Set<string>();
-  for (const edge of edges) {
-    if (edge.to !== topicId || edge.from === topicId || !level.has(edge.from)) continue;
-    if (level.get(edge.from)! < COMPLETE_LEVEL) incoming.add(edge.from);
-  }
-  return studyOrder([...topics], edges).filter((topic) => incoming.has(topic.id));
+  const sources = new Set(
+    edges.filter((e) => e.to === topicId && e.from !== topicId).map((e) => e.from),
+  );
+  return studyOrder([...topics], edges).filter(
+    (t) => sources.has(t.id) && !satisfiesPrerequisite(t),
+  );
+}
+
+export type TrackNextAction =
+  | { kind: "lesson"; lessonId: string; started: boolean }
+  | { kind: "finished" }
+  | { kind: "awaiting_author" };
+
+export function trackNextAction(
+  topics: readonly (TopicReading & {
+    level: number;
+    blocked: boolean;
+    firstUnreadId: string | null;
+  })[],
+): TrackNextAction {
+  const unfinished = topics.filter((topic) => !isTopicComplete(topic));
+  if (topics.length && !unfinished.length) return { kind: "finished" };
+  const next = unfinished.find(
+    (topic) => !topic.blocked && (topic.lessonCount > 0 || !satisfiesPrerequisite(topic)),
+  );
+  return next?.firstUnreadId
+    ? {
+        kind: "lesson",
+        lessonId: next.firstUnreadId,
+        started: topics.some((topic) => topic.readCount > 0),
+      }
+    : { kind: "awaiting_author" };
 }

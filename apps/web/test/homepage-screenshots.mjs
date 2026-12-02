@@ -171,7 +171,7 @@ export async function checkHomepage({ browser, origin, directory }) {
           await diagram.getByRole("button", { name: copy.ui.expand }).click();
           await page.getByRole("dialog").locator("img").waitFor();
           await page.keyboard.press("Escape");
-          // A wrong answer changes nothing. The right one raises the Topic through the whole Track.
+          // Reading already opened Pipelines. The Quiz changes Mastery and Review.
           const live = () => page.locator("#track .s-exhibit.is-live").count();
           const quiz = page.locator("#practice form");
           await quiz.getByRole("radio").first().check();
@@ -179,10 +179,10 @@ export async function checkHomepage({ browser, origin, directory }) {
           await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
           assert.equal(
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
-            2,
+            0,
           );
-          assert.equal(await live(), 0);
-          await page.locator("#mastery").getByText(copy.home.mastery.waiting).waitFor();
+          assert.equal(await live(), 1);
+          await page.locator("#mastery").getByText(copy.home.mastery.beforeQuiz).waitFor();
           await quiz.getByRole("button", { name: copy.quiz.retry }).click();
           await quiz.getByRole("radio").nth(1).check();
           await quiz.getByRole("button", { name: copy.quiz.submit }).click();

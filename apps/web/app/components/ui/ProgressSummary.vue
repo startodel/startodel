@@ -6,7 +6,9 @@ const countArgs = useCountArgs();
 const totals = computed(() =>
   props.data.perTopic.reduce(
     (sum, topic) => ({
-      complete: sum.complete + Number(isTopicComplete(topic.level, topic.read < topic.lessons)),
+      complete:
+        sum.complete +
+        Number(isTopicComplete({ lessonCount: topic.lessons, readCount: topic.read })),
       read: sum.read + topic.read,
       lessons: sum.lessons + topic.lessons,
     }),

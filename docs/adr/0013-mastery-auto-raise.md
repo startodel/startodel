@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0035](0035-unlock-on-completion.md) supersedes the use of Mastery to determine Topic and Track completion and prerequisite unlocking.
 
 ## Context
 

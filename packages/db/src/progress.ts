@@ -1,9 +1,14 @@
 import { hasOAuthConnection } from "./oauth.ts";
-import { catalogForUser, nextStudyTopic, topicReading } from "./catalog.ts";
+import {
+  catalogForUser,
+  nextStudyTopic,
+  nextUnwrittenTopic,
+  topicCompletedSql,
+} from "./catalog.ts";
 import { reviewsThrough } from "./practice.ts";
 import { topicActivity } from "./activity.ts";
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, notExists, sql } from "drizzle-orm";
-import { COMPLETE_LEVEL, type MasteryLevel } from "@startodel/core";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import type { MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
@@ -120,6 +125,8 @@ export function progressForUser(db: Connection, userId: string) {
           href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" : "/reviews",
         } as const;
     }
+    const unwritten = await nextUnwrittenTopic(tx, userId);
+    if (unwritten) return { kind: "awaiting_author", topic: unwritten } as const;
     return { kind: "plan" } as const;
   }
   async function continueTrack(tx: Transaction) {
@@ -153,11 +160,12 @@ export function progressForUser(db: Connection, userId: string) {
       slug: graph.track.slug,
       done: graph.topics.reduce((n, topic) => n + topic.readCount, 0),
       total: graph.topics.reduce((n, topic) => n + topic.lessonCount, 0),
-      lessonId: graph.nextLesson?.id ?? null,
+      nextAction: graph.nextAction,
+      lessonId: graph.nextAction.kind === "lesson" ? graph.nextAction.lessonId : null,
     };
   }
   async function dashboard(tx: Transaction, now = new Date()) {
-    const fullyRead = notExists(topicReading(tx, userId, trackTopics.topicId, true));
+    const completed = topicCompletedSql(tx, userId, trackTopics.topicId);
     const perTrack = await tx
       .select({
         trackId: tracks.id,
@@ -166,19 +174,12 @@ export function progressForUser(db: Connection, userId: string) {
         title: tracks.title,
         updatedAt: tracks.updatedAt,
         total: count(trackTopics.topicId),
-        completed:
-          sql<number>`count(*) filter (where ${topicMastery.level} >= ${COMPLETE_LEVEL} and ${fullyRead})`.mapWith(
-            Number,
-          ),
+        completed: sql<number>`count(*) filter (where ${completed})`.mapWith(Number),
       })
       .from(tracks)
       .leftJoin(
         trackTopics,
         and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)),
-      )
-      .leftJoin(
-        topicMastery,
-        and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, trackTopics.topicId)),
       )
       .where(eq(tracks.userId, userId))
       .groupBy(tracks.id)

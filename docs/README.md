@@ -40,3 +40,4 @@
 - [ADR 0032. Route Lesson feedback through copied content](adr/0032-lesson-feedback-flags.md)
 - [ADR 0033. Build story pages from chapters, facts and exhibits](adr/0033-story-pages.md)
 - [ADR 0034. Tell a Public Track as a story with one action](adr/0034-public-track-story.md)
+- [ADR 0035. Unlock Topics on completion](adr/0035-unlock-on-completion.md)

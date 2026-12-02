@@ -64,8 +64,8 @@ export async function nextStep(
       id: "agent-workflow",
       why: "Ready to study: " + suggestions.map((t) => `${t.title} (${t.slug})`).join(", "),
       suggestions,
-      topicId: study.hasUnreadLesson ? study.id : undefined,
-      lessonId: study.hasUnreadLesson ? study.firstLessonId : undefined,
+      topicId: study.id,
+      lessonId: study.firstLessonId,
     };
   return {
     state,

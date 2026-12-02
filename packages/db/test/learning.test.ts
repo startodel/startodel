@@ -4,6 +4,8 @@ import {
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  satisfiesPrerequisite,
+  isTopicComplete,
   lessonCharChange,
   lessonCharCounts,
   type LessonBlocks,
@@ -111,6 +113,29 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       { trackId: null },
       { trackId: null },
     ]);
+  });
+
+  test("Lesson Quiz history returns only the Owner's latest recorded score and answers per Block", async () => {
+    const topic = await alice.upsertTopic({ slug: "history", title: "History" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Recall",
+      blocks: ["a", "b"].map((id) => ({
+        id,
+        type: "quiz",
+        questions: [
+          { prompt: "Which?", options: ["A", "B"], correctIndex: 0, explanation: "First." },
+        ],
+      })),
+    }))!;
+    await alice.recordQuizAttempt(lesson.id, "a", [0], "ui");
+    await alice.recordQuizAttempt(lesson.id, "b", [0], "ui");
+    await alice.recordQuizAttempt(lesson.id, "a", [1], "ui");
+    expect(await alice.latestQuizAttempts(lesson.id)).toEqual([
+      { lessonId: lesson.id, blockId: "a", answers: [1], correct: 0, total: 1 },
+      { lessonId: lesson.id, blockId: "b", answers: [0], correct: 1, total: 1 },
+    ]);
+    expect(await bob.latestQuizAttempts(lesson.id)).toEqual([]);
   });
 
   test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
@@ -256,6 +281,184 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
   });
 
+  test("reading all three Lessons unlocks the next Topic with a 2/3 latest Quiz Attempt", async () => {
+    await bob.updateProfile({ onboardedAt: new Date() });
+    const source = await alice.createTrack("Queues");
+    const first = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const second = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    await alice.attachTopics(source.id, [first.slug, second.slug]);
+    await alice.addEdge(first.id, second.id);
+    await alice.createLesson({
+      topicId: second.id,
+      title: "Delivery",
+      blocks: [{ type: "theory", markdown: "Deliver a message." }],
+    });
+    for (let position = 1; position <= 3; position++) {
+      await alice.createLesson({
+        topicId: first.id,
+        title: "Events " + position,
+        position,
+        blocks: [
+          {
+            type: "quiz",
+            id: "q",
+            questions: ["A", "B", "C"].map((prompt) => ({
+              prompt,
+              options: ["True", "False"],
+              correctIndex: 0,
+            })),
+          },
+        ],
+      });
+    }
+    await alice.setTrackVisibility(source.id, true, true);
+    const track = (await bob.forkTrack(handle, source.slug))!;
+    const events = (await bob.getTopicBySlug(first.slug))!;
+    const queues = (await bob.getTopicBySlug(second.slug))!;
+    const quizzes = await bob.listLessonSummaries(events.id);
+    const [next] = await bob.listLessonSummaries(queues.id);
+    expect(quizzes).toHaveLength(3);
+    for (const [index, lesson] of quizzes.entries()) {
+      await bob.recordQuizAttempt(lesson.id, "q", index === 1 ? [0, 0, 1] : [0, 0, 0], "ui");
+      await bob.markLessonRead(lesson.id);
+    }
+    const graph = await bob.getTrackGraph(track.id);
+    expect(graph?.topics[0]).toMatchObject({ level: 1, readCount: 3 });
+    expect(graph?.suggestedNextTopics.map((topic) => topic.id)).toEqual([queues.id]);
+    expect(graph?.nextAction).toEqual({ kind: "lesson", lessonId: next!.id, started: true });
+    expect(await bob.getDashboard()).toMatchObject({
+      nextStep: { kind: "study", topic: { id: queues.id, firstLessonId: next!.id } },
+      tracks: [{ completed: 1 }],
+      continueTrack: { nextAction: graph?.nextAction, lessonId: next!.id },
+    });
+    expect(await bob.suggestedTopics(10, track.id)).toMatchObject([
+      { id: queues.id, firstLessonId: next!.id },
+    ]);
+    expect(await alice.getTrackGraph(track.id)).toBeUndefined();
+  });
+
+  test("the SQL and Track board agree across reading, Quiz and Mastery states", async () => {
+    const track = await alice.createTrack("Readiness");
+    const dependent = await alice.upsertTopic({ slug: "next", title: "Next" });
+    await alice.attachTopics(track.id, [dependent.slug]);
+    const next = (await alice.createLesson({ topicId: dependent.id, title: "Next" }))!;
+    for (const withQuiz of [false, true]) {
+      const source = await alice.upsertTopic({
+        slug: withQuiz ? "quiz" : "theory",
+        title: "Source",
+      });
+      const sourceTrack = await alice.createTrack(source.slug);
+      await alice.attachTopics(sourceTrack.id, [source.slug]);
+      await alice.addEdge(source.id, dependent.id);
+      for (const [lessonCount, readCount] of [
+        [0, 0],
+        [2, 1],
+        [2, 2],
+      ] as const) {
+        if (lessonCount && readCount === 1) {
+          const input = {
+            topicId: source.id,
+            title: "Read",
+            blocks: withQuiz
+              ? [
+                  {
+                    type: "quiz" as const,
+                    id: "q",
+                    questions: [{ prompt: "Which?", options: ["A", "B"], correctIndex: 0 }],
+                  },
+                ]
+              : [],
+          };
+          const read = (await alice.createLesson(input))!;
+          await alice.createLesson({ ...input, title: "Unread" });
+          await alice.markLessonRead(read.id);
+        } else if (readCount === 2) {
+          const unread = (await alice.listLessonRows(source.id)).find((row) => !row.readAt)!;
+          await alice.markLessonRead(unread.lesson.id);
+        }
+        for (const level of [0, 1, 2, 4] as const) {
+          await alice.setMastery(source.id, level);
+          const reading = { level, lessonCount, readCount };
+          const graph = (await alice.getTrackGraph(track.id))!;
+          const ready = graph.suggestedNextTopics.some((t) => t.id === dependent.id);
+          expect(ready).toBe(satisfiesPrerequisite(reading));
+          expect(ready).toBe(readCount === 2 || level >= 2);
+          expect(graph.nextLesson?.id === next.id).toBe(ready);
+          const progress = await alice.getProgress();
+          expect(progress.perTrack.find((t) => t.trackId === sourceTrack.id)?.completed).toBe(
+            Number(isTopicComplete(reading)),
+          );
+        }
+      }
+      await alice.removeEdge(source.id, dependent.id);
+    }
+    expect(await bob.suggestedTopics(10, track.id)).toEqual([]);
+  });
+
+  test("Track actions remain available across small DAGs and progress states", async () => {
+    for (let mask = 0; mask < 8; mask++) {
+      const track = await alice.createTrack("DAG " + mask);
+      const topics = await alice.upsertTopics(
+        ["a", "b", "c"].map((key) => ({ slug: key + mask, title: key })),
+      );
+      await alice.attachTopics(
+        track.id,
+        topics.map((t) => t.slug),
+      );
+      const edges = [
+        [0, 1],
+        [1, 2],
+        [0, 2],
+      ].flatMap(([from, to], i) =>
+        mask & (1 << i) ? [{ from: topics[from!]!.slug, to: topics[to!]!.slug }] : [],
+      );
+      if (edges.length) await alice.addEdges(edges);
+      const graph = async () => (await alice.getTrackGraph(track.id))!;
+      expect((await graph()).nextAction).toEqual({ kind: "awaiting_author" });
+      for (const topic of topics)
+        await alice.createLesson({ topicId: topic.id, title: topic.title });
+      for (const topic of topics) {
+        const [lesson] = await alice.listLessonSummaries(topic.id);
+        expect((await graph()).nextAction).toMatchObject({ kind: "lesson", lessonId: lesson!.id });
+        await alice.markLessonRead(lesson!.id);
+      }
+      expect((await graph()).nextAction).toEqual({ kind: "finished" });
+    }
+  });
+
+  test("both read prerequisites unlock a dependent even with an unassessed Exercise", async () => {
+    const track = await alice.createTrack("Prerequisites");
+    const [a, b, c] = await alice.upsertTopics(
+      ["a", "b", "c"].map((slug) => ({ slug, title: slug })),
+    );
+    await alice.attachTopics(track.id, ["a", "b", "c"]);
+    await alice.addEdges([
+      { from: "a", to: "c" },
+      { from: "b", to: "c" },
+    ]);
+    const first = (await alice.createLesson({ topicId: a!.id, title: "Read" }))!;
+    const second = (await alice.createLesson({
+      topicId: b!.id,
+      title: "Try",
+      blocks: [{ id: "ex", type: "exercise", prompt: "Predict the output", solution: "One" }],
+    }))!;
+    const last = (await alice.createLesson({ topicId: c!.id, title: "Next" }))!;
+    await alice.saveExerciseAttempt(second.id, "ex", "Two");
+    await alice.markLessonRead(first.id);
+    expect((await alice.getTrackGraph(track.id))?.suggestedNextTopics.map((t) => t.id)).toEqual([
+      b!.id,
+    ]);
+    await alice.markLessonRead(second.id);
+    await alice.setMastery(a!.id, 0);
+    expect((await alice.getTrackGraph(track.id))?.nextAction).toEqual({
+      kind: "lesson",
+      lessonId: last.id,
+      started: true,
+    });
+    await alice.markLessonRead(last.id);
+    expect((await alice.getTrackGraph(track.id))?.nextAction).toEqual({ kind: "finished" });
+  });
+
   test("Track learning starts and continues with the first unread Lesson in Track order", async () => {
     const track = await alice.createTrack("Runtime");
     const other = await alice.createTrack("Scheduling");
@@ -285,7 +488,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const clocks = await alice.upsertTopic({ slug: "clocks", title: "Clocks" });
     const timers = await alice.upsertTopic({ slug: "timers", title: "Timers" });
     await alice.attachTopics(track.id, ["timers"]);
-    expect(await next()).toBeNull();
+    expect((await alice.getTrackGraph(track.id))?.nextAction).toEqual({ kind: "awaiting_author" });
     const lesson = (await alice.createLesson({ topicId: timers.id, title: "Timer delay" }))!;
     await alice.addEdge(clocks.id, timers.id);
     expect(await next()).toBeNull();
@@ -295,6 +498,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await next()).toEqual({ id: lesson.id, started: false });
     await alice.markLessonRead(lesson.id);
     expect(await next()).toBeNull();
+  });
+
+  test("an empty prerequisite with earned Mastery permits study but still needs authored Lessons to finish", async () => {
+    const track = await alice.createTrack("Queues");
+    const prerequisite = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const dependent = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    await alice.attachTopics(track.id, [prerequisite.slug, dependent.slug]);
+    await alice.addEdge(prerequisite.id, dependent.id);
+    const lesson = (await alice.createLesson({ topicId: dependent.id, title: "Delivery" }))!;
+    const graph = () => alice.getTrackGraph(track.id);
+    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    await alice.setMastery(prerequisite.id, 2);
+    expect((await graph())?.nextAction).toEqual({
+      kind: "lesson",
+      lessonId: lesson.id,
+      started: false,
+    });
+    await alice.markLessonRead(lesson.id);
+    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    expect((await alice.getProgress()).perTrack).toMatchObject([{ completed: 1, total: 2 }]);
   });
 
   test("Lesson navigation ranks memberships, prerequisites and sparse Lesson positions", async () => {
@@ -354,7 +577,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }))!;
     const blocked = await alice.getLessonDetails(lesson.id);
     expect(blocked?.opened).toBe(false);
-    expect(blocked?.graphs).toEqual([
+    expect(blocked?.graphs).toMatchObject([
       {
         trackId: track.id,
         topics: [
@@ -362,14 +585,16 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
             id: clocks.id,
             title: "Clocks",
             level: 0,
-            hasUnreadLessons: true,
+            lessonCount: 1,
+            readCount: 0,
             lessonId: clockLesson.id,
           },
           {
             id: timers.id,
             title: "Timers",
             level: 0,
-            hasUnreadLessons: true,
+            lessonCount: 1,
+            readCount: 0,
             lessonId: lesson.id,
           },
         ],
@@ -1759,6 +1984,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await opens()).rows).toEqual([{ topic_id: timers.id }]);
     await alice.setMastery(clocks.id, 2);
     await alice.moveLesson(lesson.id, undefined, undefined, timers.id);
+    expect((await alice.getTrackGraph(track.id))?.nextAction).toEqual({ kind: "awaiting_author" });
+    await alice.attachTopics(track.id, ["timers", "queues"]);
     expect((await alice.getTrackGraph(track.id))?.nextLesson).toEqual({
       id: lesson.id,
       started: false,

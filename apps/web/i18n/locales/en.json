@@ -172,8 +172,7 @@
       "encoding": "Text encoding",
       "pipeline": "Pipelines",
       "try": "Try the Lesson",
-      "map": "Buffers unlocks text encoding. Study backpressure to unlock pipelines.",
-      "openMap": "Backpressure has reached Mastery 2. Pipelines is ready to study."
+      "map": "The Lessons on buffers and backpressure are read. Pipelines is ready to study."
     },
     "problem": {
       "kicker": "Problem",
@@ -212,7 +211,7 @@
     },
     "graph": {
       "title": "Track Graph",
-      "text": "Topics and their prerequisites. A Topic opens when the ones before it reach Mastery 2."
+      "text": "Read every Lesson in each prerequisite Topic to unlock the next Topic."
     },
     "lesson": {
       "title": "Lesson",
@@ -243,11 +242,11 @@
     "mastery": {
       "title": "Mastery",
       "text": "Five levels for every Topic. They show what you can do with it, not only that you read it.",
-      "waiting": "Backpressure is at Mastery 1. Pass the Quiz to reach 2.",
-      "raised": "Backpressure has reached Mastery 2. Pipelines is ready to study.",
+      "raised": "The Quiz raised Backpressure to Mastery 2.",
       "read": "Read every Lesson",
       "apply": "Pass every Quiz",
-      "grill": "Your agent confirms it in a Grill"
+      "grill": "Your agent confirms it in a Grill",
+      "beforeQuiz": "Backpressure is at Mastery 1. All its Lessons are read."
     },
     "reviews": {
       "title": "Review",
@@ -318,7 +317,7 @@
   "progress": {
     "load": "Could not load your progress.",
     "levels": "Mastery across Topics",
-    "threshold": "A Topic is complete at Mastery 2 or higher once every Lesson is read.",
+    "threshold": "A Topic is complete when it has at least one Lesson and every Lesson is marked read.",
     "noTracks": "No Tracks yet.",
     "noTopics": "No Topics yet.",
     "topic": "Topic",
@@ -327,12 +326,12 @@
     "history": "Recent activity",
     "emptyHistory": "No learning activity yet.",
     "share": "{percent}% of Topics",
-    "completedTopics": "Topics live",
+    "completedTopics": "Topics completed",
     "recentVerdicts": "Verdicts · last 30 days",
     "answers": "Grill answers",
     "subtitle": "Mastery across every Track, and what you did to get there.",
-    "levelHint": "Mastery 2 or higher",
-    "masteredOf": "{n} of {total} mastered",
+    "levelHint": "How completion works",
+    "masteredOf": "{n} of {total} Topics completed",
     "strong": "{n} strong",
     "partial": "{n} partial",
     "weak": "{n} weak",
@@ -347,7 +346,7 @@
     "activity": "Activity"
   },
   "track": {
-    "startLearning": "Start learning",
+    "startLearning": "Start",
     "continue": "Continue",
     "actions": "Track actions",
     "topics": "Topics",
@@ -357,7 +356,9 @@
     "order": "Topics in Track order",
     "details": "Topic details",
     "select": "Select a Topic to see its Lessons and prerequisites.",
-    "mastered": "Mastered: {done} of {total}"
+    "mastered": "{done} of {total} Topics complete",
+    "awaitingAuthor": "Awaiting author",
+    "awaitingExplanation": "There is no next Lesson available in this Track yet. Check the prerequisites or ask the author to add a Lesson."
   },
   "public": {
     "tracks": "Public Tracks",
@@ -460,7 +461,7 @@
     "read": "Marked as read",
     "mark": "Mark as read",
     "markHint": "This Lesson will be marked read",
-    "finish": "Done, back to Topic",
+    "finish": "Finish Lesson",
     "toTopic": "Back to Topic",
     "readError": "Could not save your read state. Try again.",
     "forkPractice": "Fork this track to practice",
@@ -483,10 +484,12 @@
     "videoLazy": "YouTube · loads when you press play",
     "videoOff": "This video link cannot be embedded",
     "lockTitle": "Other topics come first",
-    "lockLead": "This topic stays locked until the topics before it are done.",
+    "lockLead": "Read the Lessons in these prerequisite Topics first.",
     "lockContinue": "Start with {title}",
     "lockOpen": "Open anyway",
-    "lockError": "Could not remember that choice. Try again."
+    "lockError": "Could not remember that choice. Try again.",
+    "topicComplete": "Topic completed",
+    "unlocked": "Unlocked: {title}"
   },
   "review": {
     "load": "Could not load your reviews.",
@@ -684,7 +687,6 @@
     "grill": "Grill",
     "reviewKind": "Review",
     "lessonReady": "Your Lesson is ready to study.",
-    "reread": "You’ve read every Lesson in this Topic. Revisit the first one to practise.",
     "noLessons": "The prerequisites are complete. Ask your agent to write the first Lesson for this Topic.",
     "openLesson": "Open lesson",
     "openTrack": "Open track",
@@ -940,7 +942,7 @@
     "another": "Choose another file"
   },
   "topicState": {
-    "complete": "live",
+    "complete": "completed",
     "ready": "ready",
     "blocked": "blocked"
   },
@@ -957,8 +959,8 @@
     "fit": "Fit the board",
     "overview": "Board overview",
     "legend": "Legend",
-    "masteredOf": "Topics: {n} of {total} mastered",
-    "mastered": "Mastered",
+    "masteredOf": "Topics completed: {n} of {total}",
+    "mastered": "Completed",
     "available": "Available",
     "locked": "Locked"
   },

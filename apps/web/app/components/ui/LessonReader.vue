@@ -29,7 +29,7 @@ const props = defineProps<{
   languages?: PublicLanguageLink[];
   /** The Reading Language of this page, marked in the public switcher. */
   readingLanguage?: string;
-  /** Prerequisites still below Mastery 2. While set, the Blocks stay behind the notice. */
+  /** Prerequisites with unfinished reading. While set, the Blocks stay behind the notice. */
   lock?: {
     topics: { id: string; title: string; to: LinkTarget; lang?: string }[];
     continueTo: LinkTarget;

@@ -10,15 +10,17 @@ import {
   traceHop,
 } from "../app/ui-types/board";
 
-const topic = (id: string, level: number): BoardTopic => ({
+const topic = (id: string, level: number, readCount = 0): BoardTopic => ({
   id,
   tag: id.toUpperCase(),
   title: id,
   level,
+  lessonCount: 2,
+  readCount,
 });
 
 // a → b → d, a → c → d, d → e. a is complete, b is complete, c is not.
-const topics = [topic("a", 3), topic("b", 2), topic("c", 1), topic("d", 0), topic("e", 0)];
+const topics = [topic("a", 1, 2), topic("b", 2, 2), topic("c", 1), topic("d", 0), topic("e", 0)];
 const edges: BoardEdge[] = [
   { from: "a", to: "b" },
   { from: "a", to: "c" },
@@ -27,7 +29,7 @@ const edges: BoardEdge[] = [
   { from: "d", to: "e" },
 ];
 
-test("a Topic is complete at Mastery 2, blocked by any prerequisite below it, ready otherwise", () => {
+test("all Lessons read completes a Topic and unlocks dependents at any Mastery", () => {
   expect(Object.fromEntries(topicStates(topics, edges))).toEqual({
     a: "complete",
     b: "complete",
@@ -38,15 +40,12 @@ test("a Topic is complete at Mastery 2, blocked by any prerequisite below it, re
 });
 
 test("a complete Topic stays complete when a prerequisite falls behind", () => {
-  const states = topicStates([topic("a", 0), topic("b", 4)], [{ from: "a", to: "b" }]);
+  const states = topicStates([topic("a", 0), topic("b", 4, 2)], [{ from: "a", to: "b" }]);
   expect(states.get("b")).toBe("complete");
 });
 
 test("an unread Lesson reopens a mastered Topic while its dependents stay unlocked", () => {
-  const states = topicStates(
-    [{ ...topic("a", 3), hasUnreadLessons: true }, topic("b", 0)],
-    [{ from: "a", to: "b" }],
-  );
+  const states = topicStates([topic("a", 3, 1), topic("b", 0)], [{ from: "a", to: "b" }]);
   expect(Object.fromEntries(states)).toEqual({ a: "ready", b: "ready" });
 });
 

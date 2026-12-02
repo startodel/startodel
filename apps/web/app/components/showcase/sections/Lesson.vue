@@ -213,6 +213,10 @@ const prompt =
       />
       <UiLessonEnd
         read
+        :completion="{
+          unlocked: ['Microtasks'],
+          next: { label: $t('track.continue'), to: { hash: '#lesson' } },
+        }"
         :previous="{
           label: indexTag('lesson', 1) + ' Tasks and timers',
           to: { hash: '#lesson' },

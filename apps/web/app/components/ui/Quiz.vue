@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import type { PublicQuizQuestion } from "@startodel/core";
-export interface QuizResult {
-  /** Whether each answer was correct, by question. */
-  perQuestion: boolean[];
-  feedback?: { correctIndex: number; explanation?: string }[];
-}
+export type QuizResult =
+  | {
+      /** Whether each answer was correct, by question. */
+      perQuestion: boolean[];
+      feedback?: { correctIndex: number; explanation?: string }[];
+    }
+  | { correct: number; total: number; perQuestion?: undefined; feedback?: undefined };
 /**
  * A Quiz. The learner picks one option per question and submits once. The correct option and
  * the explanation arrive with the result: they are never part of the questions.
@@ -34,7 +36,11 @@ defineEmits<{ submit: []; retry: [] }>();
 const answered = computed(
   () => props.questions.filter((_, i) => answers.value[i] !== undefined).length,
 );
-const correct = computed(() => props.result?.perQuestion.filter(Boolean).length ?? 0);
+const correct = computed(() =>
+  props.result?.perQuestion
+    ? props.result.perQuestion.filter(Boolean).length
+    : (props.result?.correct ?? 0),
+);
 const pick = (question: number, option: number) => {
   const next = [...answers.value];
   next[question] = option;
@@ -42,7 +48,7 @@ const pick = (question: number, option: number) => {
 };
 const letter = (index: number) => String.fromCharCode(65 + index);
 function optionState(question: number, option: number) {
-  if (!props.result) return answers.value[question] === option ? "picked" : "idle";
+  if (!props.result?.perQuestion) return answers.value[question] === option ? "picked" : "idle";
   const right = props.result.feedback?.[question]?.correctIndex === option;
   if (right || (props.result.perQuestion[question] && answers.value[question] === option))
     return "correct";
@@ -67,7 +73,7 @@ function optionState(question: number, option: number) {
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item">
       <fieldset
         class="s-quiz__question"
-        :class="result && (result.perQuestion[i] ? 'is-correct' : 'is-wrong')"
+        :class="result?.perQuestion && (result.perQuestion[i] ? 'is-correct' : 'is-wrong')"
       >
         <legend class="s-quiz__prompt">
           <span class="s-quiz__number">{{ String(startAt + i).padStart(2, "0") }}</span>
@@ -101,7 +107,7 @@ function optionState(question: number, option: number) {
             >
           </label>
         </div>
-        <div v-if="result" class="s-quiz__feedback">
+        <div v-if="result?.perQuestion" class="s-quiz__feedback">
           <p class="s-quiz__outcome">
             <UiVerdict :verdict="result.perQuestion[i] ? 'strong' : 'weak'" glyph-only size="sm" />
             {{ result.perQuestion[i] ? $t("quiz.right") : $t("quiz.wrong") }}
@@ -117,7 +123,12 @@ function optionState(question: number, option: number) {
     <footer class="s-quiz__foot">
       <template v-if="result">
         <p class="s-quiz__score" role="status">
-          <strong>{{ $t("quiz.score", { correct, total: questions.length }) }}</strong>
+          <strong>{{
+            $t("quiz.score", {
+              correct,
+              total: result.perQuestion ? questions.length : result.total,
+            })
+          }}</strong>
         </p>
         <slot name="result" />
         <UiButton variant="ghost" size="sm" icon="review" @click="$emit('retry')">{{

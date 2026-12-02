@@ -71,6 +71,7 @@ export function practiceHttpTests(
       done: 1,
       total: 2,
       lessonId: two.id,
+      nextAction: { kind: "lesson", lessonId: two.id, started: true },
     });
     const page = await (await request("/dashboard", cookie)).text();
     expect(page).toContain('href="/lessons/' + two.id + "?track=" + first.slug + '"');
@@ -321,14 +322,14 @@ export function practiceHttpTests(
     const other = await data.upsertTopic({ slug: "vue/refs", title: "Refs" });
     await data.attachTopicToTrack(track.id, other.id, 1);
     expect(await dashboardStep(cookie)).toMatchObject({
-      kind: "study",
-      topic: { id: topic.id, trackId: track.id, firstLessonId: null },
+      kind: "awaiting_author",
+      topic: { id: topic.id, trackId: track.id },
     });
     for (const [prefix, messages] of dashboardLocales) {
       const card = await dashboardHero(
         cookie,
         prefix,
-        messages.next.study,
+        messages.track.awaitingAuthor,
         topic.title,
         "/tracks/" + track.slug,
       );
@@ -355,7 +356,7 @@ export function practiceHttpTests(
         prefix,
         messages.next.study,
         topic.title,
-        "/lessons/" + unread.id,
+        "/lessons/" + unread.id + "?track=" + track.slug,
       );
       expect(hero).toContain(messages.next.lessonReady);
       expect(hero).toContain(messages.next.openLesson);
@@ -373,14 +374,12 @@ export function practiceHttpTests(
       },
     });
     await data.markLessonRead(unread.id);
-    const reread = await dashboardHero(
-      cookie,
-      "",
-      en.next.study,
-      topic.title,
-      "/lessons/" + read.id,
-    );
-    expect(reread).toContain(en.next.reread);
+    expect(await dashboardStep(cookie)).toMatchObject({
+      kind: "awaiting_author",
+      topic: { id: other.id },
+    });
+    await data.createLesson({ topicId: other.id, title: "Refs" });
+    expect(await dashboardStep(cookie)).toMatchObject({ kind: "study", topic: { id: other.id } });
   });
 
   test("Next Step opens the due Review or active Grill and offers reviews alongside study", async () => {
@@ -435,12 +434,13 @@ export function practiceHttpTests(
 
     const ready = await data.upsertTopic({ slug: "streams", title: "Streams" });
     await data.attachTopicToTrack(track.id, ready.id, 1);
+    const streamsLesson = (await data.createLesson({ topicId: ready.id, title: "Read streams" }))!;
     const mixed = await dashboardHero(
       cookie,
       "",
       en.next.study,
       ready.title,
-      "/tracks/" + track.slug,
+      "/lessons/" + streamsLesson.id + "?track=" + track.slug,
     );
     expect(mixed).toContain('href="/reviews"');
     expect(mixed).toContain(en.next.reviewFirst.split("|")[0]!.trim().replace("{n}", "1"));

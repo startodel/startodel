@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
-import { COMPLETE_LEVEL } from "../../ui-types/board";
 /**
  * A Track in one row: its title and one cell per Topic, coloured by Mastery. The strip reads
  * like a signal meter, so a learner can compare Tracks at a glance.
@@ -10,19 +9,16 @@ const props = defineProps<{
   title: string;
   /** The Mastery level of every Topic, in Track order. */
   levels: number[];
-  completed?: number;
+  completed: number;
   total?: number;
   note?: string;
   to?: LinkTarget;
 }>();
 const countArgs = useCountArgs();
 const { n, t } = useI18n();
-const complete = computed(
-  () => props.completed ?? props.levels.filter((l) => l >= COMPLETE_LEVEL).length,
-);
 const mastered = computed(() =>
   t("progress.masteredOf", {
-    ...countArgs(complete.value),
+    ...countArgs(props.completed),
     total: n(props.total ?? props.levels.length),
   }),
 );

@@ -9,9 +9,15 @@ export default defineHandler(async (event) => {
   const page = found(
     await presentLessonPage(data, rowId(event), requestTrackRef(event), requestUiLocale(event)),
   );
+  const [exerciseAttempts, quizAttempts] = await Promise.all([
+    data.latestExerciseAttempts(page.lesson.id),
+    data.latestQuizAttempts(page.lesson.id),
+  ]);
+  const quizzes = new Set(page.lesson.blocks.filter((b) => b.type === "quiz").map((b) => b.id));
   return {
     ...page,
-    exerciseAttempts: await data.latestExerciseAttempts(page.lesson.id),
+    exerciseAttempts,
+    quizAttempts: quizAttempts.filter((a) => quizzes.has(a.blockId)),
     solutionBlockIds: page.lesson.blocks.flatMap((block) =>
       block.type === "exercise" && block.solution ? [block.id] : [],
     ),

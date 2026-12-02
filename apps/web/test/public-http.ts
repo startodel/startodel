@@ -1254,13 +1254,13 @@ export function publicHttpTests(
         await menu.waitFor({ state: "detached" });
         await expect.poll(focused).toBe(true);
         await share.click();
-        await menu.waitFor();
+        await item(en.share.copyLink).hover();
         await page.mouse.click(4, 4);
-        await menu.waitFor({ state: "detached" });
+        await menu.waitFor({ state: "hidden" });
+        await expect.poll(focused).toBe(true);
         // The keyboard opens the menu on its first item, which copies the link and says so.
-        await share.focus();
         await page.keyboard.press("Enter");
-        await menu.waitFor();
+        await item(en.share.copyLink).and(page.locator(":focus")).waitFor();
         await page.keyboard.press("Enter");
         await page.locator(".s-toast").filter({ hasText: en.share.linkCopied }).waitFor();
         expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);

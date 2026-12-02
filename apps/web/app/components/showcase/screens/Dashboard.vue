@@ -19,7 +19,7 @@ const reviews = computed(() =>
 // A ready Topic that still needs its first Lesson, so the step carries a prompt for the agent.
 const next = computed<DashboardNext>(() => ({
   title: "Streams and backpressure",
-  kind: t("next.study"),
+  kind: t("track.awaitingAuthor"),
   why: t("next.noLessons"),
   to: screenPath("track"),
   action: t("next.openTrack"),
@@ -53,6 +53,7 @@ const next = computed<DashboardNext>(() => ({
               done: 2,
               total: 6,
               lessonId: 'streams',
+              nextAction: { kind: 'lesson', lessonId: 'streams', started: true },
               to: screenPath('lesson'),
             }
           : undefined

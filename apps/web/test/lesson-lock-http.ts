@@ -85,6 +85,19 @@ export function lessonLockHttpTests(
       en.lesson.lockOpen,
     );
 
+    const external = await data.upsertTopic({ slug: "external", title: "External prerequisite" });
+    const externalLesson = (await data.createLesson({
+      topicId: external.id,
+      title: "Read first",
+    }))!;
+    await data.addEdge(external.id, clocks.id);
+    const externalLock = await visible("/lessons/" + clockLesson.id + "?track=" + track.slug);
+    expect(externalLock).toContain("Start with External prerequisite");
+    expect(externalLock).toContain('href="/topics/' + external.id + '"');
+    await data.markLessonRead(externalLesson.id);
+    expect(await visible("/lessons/" + clockLesson.id + "?track=" + track.slug)).not.toContain(
+      en.lesson.lockOpen,
+    );
     await data.setTrackVisibility(track.id, true, true);
     const shared = await visible("/t/" + track.slug + "/lessons/" + lesson.id, "");
     expect(shared).toContain("Timer delay is not a promise.");

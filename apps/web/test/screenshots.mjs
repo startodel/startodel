@@ -2,7 +2,11 @@ import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
-import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
+import {
+  checkLessonInteractions,
+  checkSidebarProgress,
+  checkTopicCompletion,
+} from "./lesson-screenshots.mjs";
 import { checkConnectAnother } from "./connect-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
@@ -32,6 +36,7 @@ const flows = [
   "--oauth",
   "--progress",
   "--lesson-blocks",
+  "--topic-completion",
   "--lesson-flags",
   "--overlay",
 ];
@@ -186,6 +191,11 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  if (flow === "--topic-completion") {
+    await checkTopicCompletion({ page, owner, visit, shot });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--google-signin") {
     await signIn("consent", "google");
     assert.equal((await (await request.get(origin + "/api/me")).json()).user.id, me.user.id);
@@ -406,6 +416,7 @@ async function exercise() {
     { from: "tasks", to: "rendering" },
     { from: "microtasks", to: "rendering" },
   ]);
+  // Earned Mastery opens the two dependent Topics while this empty Topic remains incomplete.
   await owner.setMastery(by.runtime.id, 3);
   const guide = await readFile(
     resolve(repo, "docs/agent-guide/references/browser-tasks.md"),
@@ -659,7 +670,7 @@ async function exercise() {
     await visit(prefix + "/tracks/" + track.slug);
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate(() => document.fonts.ready);
-    const start = header.getByRole("link", { name: prefix ? "Начать обучение" : "Start learning" });
+    const start = header.getByRole("link", { name: prefix ? "Начать" : "Start" });
     assert.equal(
       await start.getAttribute("href"),
       prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
@@ -718,13 +729,13 @@ async function exercise() {
     assert.ok(upper.y < lower.y && Math.abs(upper.x - lower.x) < 1);
     assert.deepEqual(
       await board.locator(".s-legend__keys li").allTextContents(),
-      prefix ? ["Освоена", "Доступна", "Закрыта"] : ["Mastered", "Available", "Locked"],
+      prefix ? ["Пройдена", "Доступна", "Закрыта"] : ["Completed", "Available", "Locked"],
     );
     assert.equal(
       (await board.locator(".s-legend__readout span").allTextContents()).join(" "),
       prefix
-        ? "Темы: 1 из 4 освоена · 2 доступны · 1 закрыта"
-        : "Topics: 1 of 4 mastered · 2 available · 1 locked",
+        ? "Пройдено тем: 0 из 4 · 3 доступны · 1 закрыта"
+        : "Topics completed: 0 of 4 · 3 available · 1 locked",
     );
     const toggle = board.locator(".s-segmented__option");
     await toggle.filter({ hasText: prefix ? "Список" : "List" }).click();
@@ -780,7 +791,7 @@ async function exercise() {
     enriched = true;
     await route.fulfill({ response, json });
   });
-  await header.getByRole("link", { name: "Start learning" }).click();
+  await header.getByRole("link", { name: "Start" }).click();
   const timersQuiz = page.locator("#lesson-block-timers .s-quiz");
   await timersQuiz.waitFor();
   assert.ok(enriched);
@@ -1557,17 +1568,14 @@ async function exercise() {
     await menu.waitFor({ state: "detached" });
     await focused();
     await share.click();
-    await menu.waitFor();
+    const copyLink = menu.getByRole("menuitem", { name: ru ? "Скопировать ссылку" : "Copy link" });
+    await copyLink.hover();
     await page.mouse.click(4, 4);
-    await menu.waitFor({ state: "detached" });
+    await menu.waitFor({ state: "hidden" });
+    await focused();
     // The keyboard opens the menu on its first item, which copies the link and says so.
-    await share.focus();
     await page.keyboard.press("Enter");
-    await menu.waitFor();
-    assert.equal(
-      await page.evaluate(() => document.activeElement.textContent.trim()),
-      ru ? "Скопировать ссылку" : "Copy link",
-    );
+    await copyLink.and(page.locator(":focus")).waitFor();
     await page.keyboard.press("Enter");
     await toast(ru ? "Ссылка скопирована" : "Link copied");
     assert.equal(await copied(), url);

@@ -657,6 +657,8 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   const overview = sourceOf("components/ui/TrackOverview.vue");
   for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
     expect(overview).toContain("<" + tag);
+  for (const kind of ["lesson", "finished", "awaiting_author"])
+    expect(overview).toContain("nextAction?.kind === '" + kind + "'");
   expect(sourceOf("components/ui/TopicOverview.vue")).toContain("<UiTopicDetails");
   const dialog = sourceOf("components/ui/TrackVisibility.vue");
   expect(dialog).toContain("<UiModal");
@@ -674,10 +676,14 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
   // The main button marks the Lesson read on the way out, so both views must handle it.
   for (const view of [own, specimen]) expect(view).toMatch(/<UiLessonEnd[^>]+@advance=/);
-  expect(own).toMatch(/async function advance[^}]+await read\(\);\s+if \(data\.value\?\.readAt\)/);
+  expect(own).toMatch(
+    /async function advance[^}]+await read\(\);\s+if \(data\.value\?\.readAt && !completion\.value\)/,
+  );
   const end = sourceOf("components/ui/LessonEnd.vue");
   expect(end).toContain("@click=\"press('advance')\"");
   expect(end).toContain('v-if="action.hint"');
+  expect(end).toContain("lesson.topicComplete");
+  expect(end).toContain("lesson.unlocked");
   expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
   const reader = sourceOf("components/ui/LessonReader.vue");
   const examples = sourceOf("components/showcase/sections/LessonBlocks.vue");
