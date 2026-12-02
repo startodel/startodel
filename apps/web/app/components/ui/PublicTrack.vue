@@ -26,8 +26,6 @@ const props = withDefaults(
     topics: ReturnType<typeof publicTrackTopics>;
     edges: BoardEdge[];
     sources: TrackSources;
-    forkCount: number;
-    dates: string;
     /** The Track this one was forked from. It links to the source while the source is public. */
     forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
     /** Who reads the page: the Owner, a signed-in learner or a guest. */
@@ -43,8 +41,6 @@ const props = withDefaults(
     signInTo: LinkTarget;
     forked?: LinkTarget;
     contentLanguage: string;
-    /** The list of Public Forks on this page. */
-    forksTo: LinkTarget;
     /** Visible Languages, each linking to this Track in that language. */
     languages?: PublicLanguageLink[];
     /** The Reading Language of this page, marked in the switcher. */
@@ -56,6 +52,10 @@ const props = withDefaults(
 );
 defineEmits<{ fork: [] }>();
 const countArgs = useCountArgs();
+const { locale } = useI18n();
+const languageName = computed(() =>
+  new Intl.DisplayNames(locale.value, { type: "language" }).of(props.contentLanguage),
+);
 const lessonCount = computed(() =>
   props.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
 );
@@ -91,26 +91,12 @@ function forkLink(fork: PublicFork) {
       </p>
       <h1 class="s-title">{{ title }}</h1>
       <p v-if="description.lead" class="public__lead">{{ description.lead }}</p>
-      <UiLanguageSwitcher
-        v-if="languages.length > 1"
-        variant="inline"
-        :languages="languages"
-        :current="readingLanguage"
-      />
-      <UiTranslationBanner v-if="translation" v-bind="translation" />
-      <div class="s-cluster public__stats">
-        <UiForkedFrom
-          v-if="forkedFrom"
-          :login="forkedFrom.login"
-          :slug="forkedFrom.slug"
-          :to="forkedFrom.to"
-        />
-        <UiTrackLanguageBadge :language="contentLanguage" show-name />
-        <UiBadge icon="track">{{ $t("count.topics", countArgs(topics.length)) }}</UiBadge>
-        <UiBadge icon="lesson">{{ $t("count.lessons", countArgs(lessonCount)) }}</UiBadge>
-        <UiBadge icon="fork">{{ $t("count.forks", countArgs(forkCount)) }}</UiBadge>
-        <span class="s-muted">{{ dates }}</span>
-      </div>
+      <p class="public__stats">
+        <span>{{ languageName }}</span><span aria-hidden="true">·</span>
+        <span>{{ $t("count.topics", countArgs(topics.length)) }}</span
+        ><span aria-hidden="true">·</span>
+        <span>{{ $t("count.lessons", countArgs(lessonCount)) }}</span>
+      </p>
       <div class="s-cluster public__actions">
         <UiButton
           v-if="viewer === 'owner'"
@@ -120,26 +106,25 @@ function forkLink(fork: PublicFork) {
           >{{ $t("public.workspace") }}</UiButton
         >
         <UiForkButton
-          v-else-if="viewer === 'learner'"
-          :count="forkCount"
+          v-else
           :busy="forking"
           :forked="forked"
-          :count-to="forksTo"
+          :sign-in-to="viewer === 'guest' ? signInTo : undefined"
           @fork="$emit('fork')"
         />
-        <UiButton v-else variant="primary" icon="fork" :to="signInTo">{{
-          $t("public.startTrack")
-        }}</UiButton>
-        <UiButton icon="link" @click="copy(publicUrl)">{{ $t("visibility.copy") }}</UiButton>
-        <template v-if="viewer === 'owner'">
-          <UiButton icon="lock" :to="visibilityTo">{{ $t("public.visibility") }}</UiButton>
-          <UiBadge tone="verdigris" icon="globe">{{ $t("visibility.public") }}</UiBadge>
-        </template>
-        <p v-else-if="!forked" class="s-muted">{{ $t("public.forkHint") }}</p>
-        <span role="status">{{
+        <UiTooltip :text="$t('visibility.copy')">
+          <UiButton
+            variant="ghost"
+            :icon="copyState === 'copied' ? 'check' : 'link'"
+            :label="$t('visibility.copy')"
+            @click="copy(publicUrl)"
+          />
+        </UiTooltip>
+        <span class="public__copy-status" role="status">{{
           copyState === "copied" ? $t("common.copied") : copyState === "failed" ? publicUrl : ""
         }}</span>
       </div>
+      <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiNotice v-if="forkFailed" tone="danger" :title="$t('public.forkError')" />
     </header>
 
@@ -212,6 +197,18 @@ function forkLink(fork: PublicFork) {
           </span>
           <UiIcon v-if="profileTo" name="arrow-right" :size="16" />
         </component>
+        <UiForkedFrom v-if="forkedFrom" v-bind="forkedFrom" />
+        <div v-if="viewer === 'owner'">
+          <UiButton variant="ghost" size="sm" icon="lock" :to="visibilityTo">{{
+            $t("public.visibility")
+          }}</UiButton>
+        </div>
+        <UiLanguageSwitcher
+          v-if="languages.length > 1"
+          variant="inline"
+          :languages="languages"
+          :current="readingLanguage"
+        />
         <UiAuthorNotice :login="author.login" :public-url="publicUrl" />
       </section>
       <section id="forks" class="s-stack">
@@ -252,6 +249,7 @@ function forkLink(fork: PublicFork) {
 .public__head,
 .public__preview {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
 }
 .public__owner,
@@ -262,11 +260,16 @@ function forkLink(fork: PublicFork) {
   gap: var(--s-3);
 }
 .public__owner {
-  flex-wrap: wrap;
+  min-width: 0;
   gap: var(--s-2);
   color: var(--s-ink-3);
   font: 500 var(--s-text-sm) / 1.3 var(--s-font-mono);
   font-stretch: 75%;
+}
+.public__owner > :last-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .public__login,
 .public__author {
@@ -279,18 +282,28 @@ a.public__author:hover strong {
   text-underline-offset: 0.2em;
 }
 .public__lead {
-  max-width: var(--s-read-measure);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: var(--s-text-lg);
   color: var(--s-ink-2);
 }
 .public__stats,
-.public__actions,
-.public__requires {
+.public__copy-status {
+  color: var(--s-ink-3);
   font-size: var(--s-text-sm);
 }
+.public__stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-2);
+}
 .public__actions {
-  padding-top: var(--s-3);
-  border-top: 1px solid var(--s-line);
+  padding-top: var(--s-1);
+  gap: var(--s-2);
+}
+.public__footer :deep(.s-lang) {
+  justify-self: start;
 }
 .public__board {
   border: 1px solid var(--s-line-strong);

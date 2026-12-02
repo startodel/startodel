@@ -668,6 +668,15 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
   expect(screen).not.toContain("<slot");
 });
 
+test("the Public Track header keeps counts in text and shares its primary action and copy control", () => {
+  const header = sourceOf("components/ui/PublicTrack.vue").split("</header>")[0]!;
+  expect(header).toContain("<UiForkButton");
+  expect(header).toContain("count.topics");
+  expect(header).toContain("count.lessons");
+  expect(header).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
+  expect(header).toContain(":label=\"$t('visibility.copy')\"");
+});
+
 test("the legal pages and their specimen render the same framed document", () => {
   for (const file of [
     "pages/terms.vue",

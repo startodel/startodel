@@ -1372,7 +1372,7 @@ async function exercise() {
     await shot("pr11-public-profile");
     await page.getByRole("link", { name: track.title }).click();
     await page.locator(".s-map .s-trace").first().waitFor();
-    await page.getByRole("link", { name: "Start track" }).waitFor();
+    await page.getByRole("link", { name: "Start Track" }).waitFor();
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.locator(".s-author-notice").getByRole("link", { name: "Report" }).waitFor();
@@ -1436,7 +1436,7 @@ async function exercise() {
     const recipient = forUser(db, reader.id);
     await recipient.updateProfile({ onboardedAt: new Date() });
     await visit(publicPath);
-    await page.getByRole("button", { name: "Start track", exact: true }).click();
+    await page.getByRole("button", { name: "Start Track", exact: true }).click();
     await page.waitForURL(
       (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
     );
@@ -1458,7 +1458,7 @@ async function exercise() {
     }
     await signIn("bob");
     await visit(publicPath);
-    assert.equal(await page.getByRole("button", { name: "Start track", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Start Track", exact: true }).count(), 0);
     const links = page.locator("#forks .s-trackcard__link");
     const targets = () => links.evaluateAll((items) => items.map((el) => el.href));
     const first = await targets();
@@ -1490,7 +1490,7 @@ async function exercise() {
   const recipient = forUser(db, visitor.id);
   await recipient.updateProfile({ onboardedAt: new Date() });
   await visit(publicPath);
-  await page.getByRole("button", { name: "Start track", exact: true }).click();
+  await page.getByRole("button", { name: "Start Track", exact: true }).click();
   await page.waitForURL(
     (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
   );
@@ -1508,17 +1508,21 @@ async function exercise() {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
     const head = page.locator(".public__head");
-    const badge = head.getByTitle(prefix ? "Язык трека" : "Track language", { exact: true });
-    assert.match(await badge.textContent(), prefix ? /ru · русский/ : /en · English/);
+    const meta = head.locator(".public__stats");
+    assert.deepEqual(
+      await meta.locator("span").allTextContents(),
+      prefix
+        ? ["русский", "·", "4 темы", "·", "4 урока"]
+        : ["English", "·", "4 Topics", "·", "4 Lessons"],
+    );
     assert.equal(await head.locator("h1").innerText(), track.title);
     assert.equal(await head.locator(".public__lead").innerText(), pitch);
     assert.doesNotMatch(await head.innerText(), /Read a browser trace/);
-    assert.match(await head.locator(".public__stats").innerText(), prefix ? /Обновлён/ : /Updated/);
     assert.equal(
       await head.getByRole("button", { name: prefix ? "Показать полностью" : "Show more" }).count(),
       0,
     );
-    const start = head.getByRole("link", { name: prefix ? "Начать трек" : "Start track" });
+    const start = head.getByRole("link", { name: prefix ? "Начать трек" : "Start Track" });
     const signInUrl = new URL(await start.getAttribute("href"), origin);
     assert.equal(signInUrl.pathname, prefix + "/signin");
     assert.equal(signInUrl.searchParams.get("returnTo"), path + "?start=1");

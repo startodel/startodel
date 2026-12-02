@@ -60,14 +60,9 @@ const heatmap = specimenProfile.heatmap;
       label="Fork button"
       note="A Public Track can be forked once"
     >
-      <UiForkButton
-        :count="14 + (forked ? 1 : 0)"
-        :forked="forked ? { hash: '#public' } : undefined"
-        :count-to="{ hash: '#public' }"
-        @fork="forked = true"
-      />
-      <UiForkButton :count="0" busy />
-      <UiForkButton :count="3" disabled />
+      <UiForkButton :forked="forked ? { hash: '#public' } : undefined" @fork="forked = true" />
+      <UiForkButton busy />
+      <UiForkButton disabled />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-stream-overlay"
