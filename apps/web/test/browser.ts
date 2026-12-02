@@ -7,6 +7,7 @@ export const { chromium }: typeof import("playwright") = web("playwright");
 export function chromePath() {
   return [
     process.env.CHROME,
+    "/usr/local/bin/google-chrome",
     "/usr/bin/google-chrome",
     "/usr/bin/chromium",
     chromium.executablePath(),

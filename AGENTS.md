@@ -39,7 +39,7 @@ Run from the workspace root:
 
 - `bash scripts/agent-setup.sh` installs Node.js 26.13.1, pnpm, and PostgreSQL 19, creates the local databases, exports `DATABASE_URL` and `DATABASE_URL_TEST`, and applies migrations. `.cursor/environment.json` runs it for a cloud development machine. `bash scripts/agent-setup.sh --services` only starts PostgreSQL on a later boot. The variables live in `/etc/profile.d/startodel.sh`.
 
-On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Point `DATABASE_URL` and `DATABASE_URL_TEST` at any local PostgreSQL 18 or newer (`uuidv7()` is required; production runs PostgreSQL 19). Run `pnpm db:migrate`. Playwright screenshots need Chromium's system libraries: run `pnpm exec playwright install --with-deps chromium`, or ask the machine owner to install them.
+For manual setup without sudo and Chromium selection, follow [Development machine](CONTRIBUTING.md#development-machine). Use separate databases for the lab (`DATABASE_URL`) and test fixtures (`DATABASE_URL_TEST`).
 
 Screenshots are local review artifacts. Write them under the gitignored `.screenshots/` directory and never commit them or add them with `git add -f`.
 
@@ -47,9 +47,9 @@ Screenshots are local review artifacts. Write them under the gitignored `.screen
 - `pnpm db:generate` generates a migration after a schema change.
 - `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
 - `pnpm db:studio` opens Drizzle Studio for `DATABASE_URL`.
-- `pnpm dev` starts the web app.
+- `pnpm dev` starts the web app against the lab (`DATABASE_URL`).
 - `pnpm check` validates formatting, lint rules, and types.
-- `pnpm test` runs the unit tests.
+- `pnpm test` runs unit tests and, with `DATABASE_URL_TEST` set, builds the app and runs the database and HTTP suites. `pnpm shots` also uses `DATABASE_URL_TEST` and needs a production build.
 - `pnpm build` builds the web app for production.
 - `docker build -t startodel:local .` builds the production image.
 

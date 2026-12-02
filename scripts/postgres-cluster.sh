@@ -49,7 +49,7 @@ ensure_databases() {
     sudo -u postgres psql -p "$pg_port" -X -v ON_ERROR_STOP=1 -c "create role startodel login password 'startodel'"
   fi
   local name
-  for name in startodel startodel_test; do
+  for name in startodel_lab startodel_test; do
     if ! database_exists "$name"; then
       sudo -u postgres psql -p "$pg_port" -X -v ON_ERROR_STOP=1 -c "create database ${name} owner startodel"
     fi
@@ -58,7 +58,7 @@ ensure_databases() {
 
 database_exports() {
   cat <<EOF
-export DATABASE_URL="postgresql://startodel:startodel@127.0.0.1:${pg_port}/startodel"
+export DATABASE_URL="postgresql://startodel:startodel@127.0.0.1:${pg_port}/startodel_lab"
 export DATABASE_URL_TEST="postgresql://startodel:startodel@127.0.0.1:${pg_port}/startodel_test"
 EOF
 }

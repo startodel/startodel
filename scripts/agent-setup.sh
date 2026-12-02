@@ -18,7 +18,7 @@ fi
 # Root, and a successful probe, keep the install path.
 if [[ "$(id -u)" -ne 0 ]] && ! sudo -n true >/dev/null 2>&1; then
   cat <<'EOF'
-On a machine without sudo, do not run scripts/agent-setup.sh. Use Node.js 26.13.1 from .nvmrc and pnpm via Corepack. Point DATABASE_URL and DATABASE_URL_TEST at any local PostgreSQL 18 or newer (uuidv7() is required; production runs PostgreSQL 19). Run pnpm db:migrate. Playwright screenshots need Chromium's system libraries: run "pnpm exec playwright install --with-deps chromium", or ask the machine owner to install them.
+On a machine without sudo, do not run scripts/agent-setup.sh. Use Node.js 26.13.1 from .nvmrc and pnpm via Corepack. Use separate PostgreSQL 18+ databases for DATABASE_URL (lab) and DATABASE_URL_TEST (HTTP tests). Run pnpm db:migrate. Install Playwright Chromium with "pnpm --filter @startodel/web exec playwright install chromium" and ask the machine owner for any missing system libraries.
 EOF
   exit 0
 fi
@@ -117,9 +117,14 @@ if [[ "$services_only" -eq 0 ]]; then
 fi
 
 start_postgres
-if [[ "$services_only" -eq 0 ]]; then
-  ensure_databases
+echo "PostgreSQL ${pg_version} is accepting connections."
+if [[ "$services_only" -eq 1 ]]; then
+  # An existing install may still use the original development database.
+  # Switch its environment only when the full setup has provisioned the lab.
+  exit 0
 fi
+
+ensure_databases
 write_env
 set -a
 # shellcheck disable=SC1090
@@ -127,12 +132,10 @@ set -a
 set +a
 hash -r
 
-if [[ "$services_only" -eq 0 ]]; then
-  cd "$root"
-  pnpm install --frozen-lockfile
-  DATABASE_URL="$DATABASE_URL_TEST" pnpm db:migrate
-  DATABASE_URL="$DATABASE_URL" pnpm db:migrate
-fi
+cd "$root"
+pnpm install --frozen-lockfile
+DATABASE_URL="$DATABASE_URL_TEST" pnpm db:migrate
+pnpm db:migrate
+pnpm --filter @startodel/web exec playwright install --with-deps chromium
 
-echo "PostgreSQL ${pg_version} is accepting connections."
 echo "DATABASE_URL and DATABASE_URL_TEST are exported from ${env_file}."
