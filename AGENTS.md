@@ -47,6 +47,7 @@ Screenshots are local review artifacts. Write them under the gitignored `.screen
 - `pnpm db:generate` generates a migration after a schema change.
 - `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
 - `pnpm db:studio` opens Drizzle Studio for `DATABASE_URL`.
+- `pnpm lab:seed` creates repeatable Russian and English Public Tracks, an author and a learner with a partially completed Fork in `DATABASE_URL`. It prints the routes.
 - `pnpm dev` starts the web app against the lab (`DATABASE_URL`).
 - `pnpm check` validates formatting, lint rules, and types.
 - `pnpm test` runs unit tests and, with `DATABASE_URL_TEST` set, builds the app and runs the database and HTTP suites. `pnpm shots` also uses `DATABASE_URL_TEST` and needs a production build.
