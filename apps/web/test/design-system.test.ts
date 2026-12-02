@@ -249,8 +249,15 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiTermsCheckbox: "UiQuestionnaire",
-    UiReportLink: "UiPublicTrack",
-    UiPublicTopicRow: "UiPublicTrack",
+    // The cover, the chapters and the colophon of a Public Track are visible in its screen.
+    ...Object.fromEntries(
+      vueFiles("components/ui/public-track/").map((file) => [
+        "Ui" + file.split("/").at(-1)!.split(".")[0],
+        "UiPublicTrack",
+      ]),
+    ),
+    UiReportLink: "UiPublicTrackColophon",
+    UiPublicTopicRow: "UiPublicTrackProgramme",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",
     UiTranslationBanner: "UiLessonReader",
@@ -695,23 +702,62 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
     const view = sourceOf(file);
     expect(view, file).toContain("<UiPublicTrack");
     expect(view, file).toContain(':viewer="');
+    expect(view, file).toContain(':peek="');
     expect(view, file).not.toMatch(
       /<template #|<UiForkButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
     );
   }
-  const screen = sourceOf("components/ui/PublicTrack.vue");
-  for (const tag of ["UiForkedFrom", "UiForkButton", "UiTrackCard", "UiPagination"])
-    expect(screen).toContain("<" + tag);
-  expect(screen).not.toContain("<slot");
 });
 
-test("the Public Track header keeps counts in text and shares its primary action and copy control", () => {
-  const header = sourceOf("components/ui/PublicTrack.vue").split("</header>")[0]!;
-  expect(header).toContain("<UiForkButton");
-  expect(header).toContain("count.topics");
-  expect(header).toContain("count.lessons");
-  expect(header).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
-  expect(header).toContain(":label=\"$t('visibility.copy')\"");
+test("the Public Track is one story: a cover, numbered chapters and a colophon", () => {
+  const screen = sourceOf("components/ui/PublicTrack.vue");
+  const part = (name: string) => sourceOf(`components/ui/public-track/PublicTrack${name}.vue`);
+  // What the Track is, its route, a Lesson of it, everything in it, the ask, then the credits.
+  const story = ["Cover", "Route", "Lesson", "Programme", "Start", "Colophon"];
+  const found = story.map((name) => screen.indexOf("<UiPublicTrack" + name));
+  expect(found).not.toContain(-1);
+  expect(found).toEqual([...found].sort((a, b) => a - b));
+  expect(screen).not.toMatch(/<section|<h[1-6]|<slot|<style/);
+  expect(part("Cover")).toMatch(/<template>\s*<UiCover\b/);
+  for (const name of ["Route", "Lesson", "Programme", "Start"]) {
+    expect(part(name), name).toMatch(/<template>\s*<UiChapter\b/);
+    expect(part(name), name).not.toMatch(/<h[12]\b/);
+  }
+  expect(part("Start")).toContain('ground="copper"');
+  // The Track Graph stays, and a Topic pressed on it leads to its place in the programme.
+  expect(part("Route")).toMatch(/<UiTrackMap\b[^>]+\binteractive\b/);
+  expect(part("Route")).toContain(":href=\"'#topic-' + preview.id\"");
+  expect(part("Programme")).toContain(":id=\"'topic-' + topic.id\"");
+  // The Lesson is a sample. Its Quiz stays read-only, so it shows no answers.
+  const quiz = part("Lesson").match(/<UiQuiz\b[^>]+>/)?.[0];
+  expect(quiz).toContain("read-only");
+  expect(quiz).not.toMatch(/:result=|v-bind=/);
+  for (const tag of [
+    "UiForkedFrom",
+    "UiTrackSources",
+    "UiTrackCard",
+    "UiPagination",
+    "UiReportLink",
+  ])
+    expect(part("Colophon")).toContain("<" + tag);
+});
+
+test("the Public Track has one action, in its cover, at the bottom edge and in its last chapter", () => {
+  const screen = sourceOf("components/ui/PublicTrack.vue");
+  expect(screen.match(/<UiPublicTrackAction\b/g)).toHaveLength(3);
+  expect(screen).toMatch(/<UiStickyAction\b[^>]+:open="between"/);
+  // Everything else on the page is a quiet link, so nothing competes with the action.
+  const parts = vueFiles("components/ui/public-track/").map(sourceOf).join("\n");
+  expect([...(screen + parts).matchAll(/variant="primary"/g)]).toHaveLength(1);
+  const action = sourceOf("components/ui/public-track/PublicTrackAction.vue");
+  expect(action).toContain("<UiForkButton");
+  expect(action).toContain("viewer.role === 'owner'");
+  // The cover keeps its facts in readouts and text, and copies the link from an icon.
+  const cover = sourceOf("components/ui/public-track/PublicTrackCover.vue");
+  expect(cover).toContain("<UiStat");
+  expect(cover).toContain("<UiChecklist");
+  expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
+  expect(cover).toContain(":label=\"$t('visibility.copy')\"");
 });
 
 test("the legal pages and their specimen render the same framed document", () => {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { shownLanguage } from "@startodel/core";
+import { publicBlock, shownLanguage } from "@startodel/core";
 import { pageLocale, privateTrackPath } from "../../../../shared/locale";
 import {
   publicLessonLanguages,
@@ -47,6 +47,25 @@ const topics = publicTrackTopics(indexTag, track.topics, track.edges, (id) => {
     urlLanguage,
   );
   if (language) return publicContentLink(path + "/lessons/" + encodeURIComponent(id), language);
+});
+// The story shows how a Lesson works on the opening of the first one. Only the excerpt is kept.
+const firstLesson = topics[0]?.lessons[0];
+const { data: peek } = await useAsyncData("track-peek:" + slug + ":" + urlLanguage, async () => {
+  if (!firstLesson) return null;
+  try {
+    const lesson = await $fetch(
+      `/api/public/catalog/tracks/${encodeURIComponent(slug)}/lessons/${encodeURIComponent(firstLesson.id)}`,
+      { query: { locale: urlLanguage } },
+    );
+    return {
+      id: lesson.id,
+      title: lesson.title,
+      lang: lesson.shownLanguage,
+      blocks: lessonPeek(lesson.blocks.map(publicBlock)),
+    };
+  } catch {
+    return null;
+  }
 });
 const topicStatus = track.topics.map((topic) => topic.translation);
 const original = seo.languages.find((link) => link.code === track.language);
@@ -183,6 +202,14 @@ const forks = track.forks.map((f) => ({
     :topics="topics"
     :edges="track.edges"
     :sources="track.sources"
+    :peek="
+      peek && {
+        ...peek,
+        minutes: firstLesson?.minutes,
+        to: firstLesson?.to,
+        locale: firstLesson?.locale,
+      }
+    "
     :forked-from="forkedFrom"
     :progress="viewer?.progress"
     :viewer="viewer?.role ?? 'guest'"

@@ -1,8 +1,7 @@
 <script setup lang="ts">
-import type { publicTrackTopics } from "../../utils/public-track";
-import type { TopicProgress } from "../../ui-types/track";
+import type { PublicTrackTopic, TopicProgress } from "../../ui-types/track";
 defineProps<{
-  topic: ReturnType<typeof publicTrackTopics>[number];
+  topic: PublicTrackTopic;
   initiallyOpen: boolean;
   progress?: TopicProgress;
 }>();
@@ -29,17 +28,28 @@ const progressId = useId();
         <span :id="titleId" class="public-topic__title">{{ topic.title }}</span>
         <span v-if="topic.summary" class="public-topic__summary">{{ topic.summary }}</span>
       </span>
-      <span
-        v-if="progress"
-        :id="progressId"
-        :title="
-          $t('topic.lessonsRead', { read: $n(progress.readCount), total: $n(progress.lessonCount) })
-        "
-      >
-        <UiMastery :level="progress.level" size="sm" />
-        <span class="s-sr">{{
-          $t("topic.lessonsRead", { read: $n(progress.readCount), total: $n(progress.lessonCount) })
+      <span class="public-topic__meta">
+        <span v-if="topic.effort.minutes" class="public-topic__time">{{
+          $t("lesson.minutes", { n: $n(topic.effort.minutes) })
         }}</span>
+        <span
+          v-if="progress"
+          :id="progressId"
+          :title="
+            $t('topic.lessonsRead', {
+              read: $n(progress.readCount),
+              total: $n(progress.lessonCount),
+            })
+          "
+        >
+          <UiMastery :level="progress.level" size="sm" />
+          <span class="s-sr">{{
+            $t("topic.lessonsRead", {
+              read: $n(progress.readCount),
+              total: $n(progress.lessonCount),
+            })
+          }}</span>
+        </span>
       </span>
       <UiIcon class="public-topic__chevron" name="chevron-right" :size="16" />
     </summary>
@@ -94,6 +104,19 @@ const progressId = useId();
   text-overflow: ellipsis;
   font-size: var(--s-text-sm);
   color: var(--s-ink-3);
+}
+.public-topic__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+}
+.public-topic__time {
+  color: var(--s-ink-3);
+  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
+  font-stretch: 75%;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 .public-topic__chevron {
   grid-column: -2;

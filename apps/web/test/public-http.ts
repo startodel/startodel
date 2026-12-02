@@ -929,7 +929,7 @@ export function publicHttpTests(
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
             const syllabus = main.match(
-              /<ol[^>]*class="public__syllabus"[^>]*>([\s\S]*?)<\/section>/,
+              /<ol[^>]*class="s-public-programme"[^>]*>([\s\S]*?)<\/section>/,
             )?.[1];
             expect(syllabus).toBeDefined();
             expect(syllabus!.match(/<details\b/g)).toHaveLength(2);
@@ -1070,7 +1070,13 @@ export function publicHttpTests(
           await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         };
         await visit(path);
-        await page.getByRole("link", { name: en.public.startTrack }).click();
+        // The cover and the last chapter hold the same action.
+        const actions = page.getByRole("link", { name: en.public.startTrack });
+        expect(await actions.count()).toBe(2);
+        expect(await actions.last().getAttribute("href")).toBe(
+          await actions.first().getAttribute("href"),
+        );
+        await actions.first().click();
         await page.waitForURL((url) => url.pathname === "/signin");
         expect(new URL(page.url()).searchParams.get("returnTo")).toBe(intent);
         const github = await page.getByRole("link", { name: en.login.signIn }).getAttribute("href");
@@ -1154,14 +1160,14 @@ export function publicHttpTests(
         expect(
           await page.locator("#topic-public-topic .s-mastery").getAttribute("aria-label"),
         ).toBe(en.ui.mastery.replace("{level}", "2").replace("{name}", en.mastery.level2));
-        await page.getByRole("link", { name: en.public.openFork }).click();
+        await page.getByRole("link", { name: en.public.openFork }).first().click();
         await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
         expect(await recipient.listTracks()).toHaveLength(1);
 
         // Start again as an onboarded learner who has removed their copy.
         await recipient.deleteTrack(copy!.id);
         await visit(path);
-        await page.getByRole("button", { name: en.public.startTrack }).click();
+        await page.locator("#start").getByRole("button", { name: en.public.startTrack }).click();
         await page.waitForURL((url) => url.pathname === expected);
         expect(await (await request("/api/tracks", b)).json()).toHaveLength(1);
       } finally {
@@ -1575,7 +1581,7 @@ export function publicHttpTests(
         const url = origin + prefix + path;
         const footer =
           html.match(
-            /<footer\b[^>]*class="[^"]*(?:public__footer|lesson__end)[^"]*"[^>]*>([\s\S]*?)<\/footer>/,
+            /<footer\b[^>]*class="[^"]*(?:public__colophon|lesson__end)[^"]*"[^>]*>([\s\S]*?)<\/footer>/,
           )?.[1] ?? "";
         expect(html).not.toContain(
           prefix ? "Startodel не проверяет содержимое" : "Startodel does not review the content",

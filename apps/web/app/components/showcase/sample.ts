@@ -903,7 +903,11 @@ export const sampleSyllabus = [
   slug: sampleTopics[i]!.id,
   title: sampleTopics[i]!.title,
   summary,
-  lessons: lessons.map((title, j) => ({ id: String(j + 1), title })),
+  lessons: lessons.map((title, j) => ({
+    id: sampleTopics[i]!.id + "-" + (j + 1),
+    title,
+    effort: { minutes: 6 + ((i * 3 + j * 2) % 7), questions: 2 + (j % 2), exercises: j ? 0 : 1 },
+  })),
 }));
 
 export const sampleForks = [
