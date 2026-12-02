@@ -29,6 +29,20 @@
     <ShowcaseSpecimen id="specimen-button-block" label="Button · block" layout="stack">
       <UiButton variant="primary" size="lg" icon="github" block>Sign in with GitHub</UiButton>
     </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-share"
+      label="Share"
+      note="A secondary action beside the primary one. The menu copies the link, opens Telegram or X with a short text and the link, or copies that text. A browser with a share sheet gets it as the last item"
+    >
+      <UiButton variant="primary" size="lg" icon-right="arrow-right">Start Track</UiButton>
+      <UiShare
+        size="lg"
+        url="https://startodel.com/t/typescript-internals"
+        title="TypeScript internals"
+        text="A free Track on Startodel: 9 Topics, 31 Lessons, ≈ 4.5 h"
+      />
+      <UiShare url="https://startodel.com/t/typescript-internals" title="TypeScript internals" />
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-kbd" label="Kbd" note="Keys that act on the current view">
       <span class="s-muted">Choose an option</span><UiKbd>1</UiKbd><UiKbd>2</UiKbd><UiKbd>3</UiKbd>
       <span class="s-muted">Submit</span><UiKbd>Ctrl</UiKbd><UiKbd>Enter</UiKbd>

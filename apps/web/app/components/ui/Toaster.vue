@@ -98,8 +98,12 @@ const layer = useLayer();
 .s-root .s-toast__title {
   font-weight: 600;
 }
+/* The text may be something to copy by hand, so it keeps its lines and one press selects it all. */
 .s-root .s-toast__text {
   color: var(--s-ink-2);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  user-select: all;
 }
 .s-root .s-toast__close {
   display: grid;
