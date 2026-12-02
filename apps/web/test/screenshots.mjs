@@ -465,14 +465,14 @@ async function exercise() {
     },
   );
   async function checkLesson(prefix, isPublic) {
-    // The fixture has no starter code. Only the private reader accepts an answer.
+    // Only the private reader accepts an answer. It keeps the one saved earlier in the walk.
     const editor = page.getByRole("textbox", {
       name: prefix ? "Редактор задачи" : "Exercise editor",
     });
     if (isPublic) assert.equal(await editor.count(), 0);
     else {
       await editor.waitFor();
-      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [""]);
+      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), ["My answer"]);
     }
     const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
@@ -1234,11 +1234,9 @@ async function exercise() {
       "/rules",
       profile,
       publicTrack,
-      "/ru" + publicTrack,
       "/design/screens/public-track",
       "/ru/design/screens/public-track",
       publicTrack + "/lessons/" + lesson.id,
-      "/ru" + publicTrack + "/lessons/" + lesson.id,
     ])
       await audit(path);
     // Compare the responsive Landing composition directly with its reference screen.
@@ -1530,6 +1528,8 @@ async function exercise() {
     const path = prefix + publicPath;
     const tag = prefix ? "Т" : "T";
     await visit(path);
+    // The Russian pages exist only now, once the Track has a Russian reading.
+    if (cascade && prefix) await checkCascade(page, path);
     const syllabus = page.getByRole("region", {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
@@ -1625,6 +1625,7 @@ async function exercise() {
     await shot("pr11-" + (prefix ? "ru" : "en") + "-public-syllabus-mobile");
     await page.setViewportSize({ width: 1440, height: 900 });
     await visit(path + "/lessons/" + lesson.id);
+    if (cascade && prefix) await checkCascade(page, path + "/lessons/" + lesson.id);
     await checkLesson(prefix, true);
   }
   await noJs.close();

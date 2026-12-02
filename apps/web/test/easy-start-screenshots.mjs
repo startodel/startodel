@@ -5,7 +5,7 @@ import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
-async function sampleTrack(db, owner, userId, language, { board, lesson }) {
+async function sampleTrack(db, owner, userId, language, { board, lesson, quiz }) {
   // Start with a synthetic Public Track in the screenshot database.
   const [track] = await db
     .insert(tracks)
@@ -26,7 +26,7 @@ async function sampleTrack(db, owner, userId, language, { board, lesson }) {
   await owner.attachTopics(track.id, [topic.slug]);
   await owner.createLesson({
     topicId: topic.id,
-    title: lesson.title,
+    title: lesson.sample,
     language,
     blocks: [
       { type: "theory", markdown: lesson.caption },
@@ -34,10 +34,10 @@ async function sampleTrack(db, owner, userId, language, { board, lesson }) {
         type: "quiz",
         questions: [
           {
-            prompt: lesson.prompt,
-            options: [lesson.again, lesson.wait, lesson.close],
+            prompt: quiz.prompt,
+            options: [quiz.again, quiz.wait, quiz.close],
             correctIndex: 1,
-            explanation: lesson.feedback,
+            explanation: quiz.feedback,
           },
         ],
       },
@@ -137,7 +137,7 @@ export async function checkEasyStart({
         await page.getByRole("button", { name: messages.public.startTrack, exact: true }).click();
         await page.waitForURL((url) => url.pathname.startsWith(prefix + "/lessons/"));
         await page
-          .getByRole("heading", { name: messages.home.lesson.title, exact: true })
+          .getByRole("heading", { name: messages.home.lesson.sample, exact: true })
           .waitFor();
         assert.equal(new URL(page.url()).searchParams.get("track"), slug);
         const account = await (await device.request.get(origin + "/api/me")).json();
