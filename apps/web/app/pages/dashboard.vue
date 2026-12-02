@@ -5,7 +5,15 @@ definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
 const countArgs = useCountArgs();
 const me = useMe();
-const goalLabels = useGoalLabels();
+const agentPromptDismissed = useCookie<boolean>(
+  "startodel-agent-prompt-" + me.value!.profile.userId,
+  {
+    path: "/",
+    sameSite: "lax",
+    maxAge: 31536000,
+  },
+);
+const firstPrompt = useFirstTrackPrompt();
 useHead({ title: t("nav.dashboard") });
 const [
   { data, error, refresh },
@@ -75,11 +83,6 @@ const hero = computed<DashboardNext | undefined>(() => {
       return { title: t("next.plan"), prompt: t("next.planPrompt") };
   }
 });
-const firstPrompt = computed(() => {
-  const profile = me.value?.profile;
-  const goals = profile?.goals.map((goal) => goalLabels.value.get(goal) ?? goal).join(", ");
-  return t("next.buildPrompt", { goals: goals || profile?.stack.join(", ") || t("next.goals") });
-});
 const tracks = computed(() =>
   data.value?.tracks.map((track) => ({
     ...track,
@@ -119,6 +122,12 @@ const tracks = computed(() =>
         ? undefined
         : hero
     "
+    :agent-prompt-to="
+      data?.continueTrack && !data.hasConnectedAgent && !agentPromptDismissed
+        ? '/onboarding/connect'
+        : undefined
+    "
+    @dismiss-agent-prompt="agentPromptDismissed = true"
     :review-first="step?.kind === 'study'"
     :activity="progress?.activity"
     :activity-failed="!!progressError"

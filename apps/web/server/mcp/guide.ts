@@ -34,7 +34,7 @@ function russianReason(step: Awaited<ReturnType<typeof nextStep>>, scoped: boole
     case "first-steps":
       return "Анкета при настройке профиля ещё не заполнена.";
     case "build-track-technology":
-      return "У вас пока нет треков.";
+      return "У вас пока нет треков. Начните публичный трек или расскажите, что хотите изучить.";
     case "review-loop":
       return `Пора повторить темы: ${step.state.dueReviews}.`;
     case "grill-session":

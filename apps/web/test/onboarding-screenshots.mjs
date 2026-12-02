@@ -13,14 +13,6 @@ export async function checkOnboarding({
   directory,
 }) {
   await visit("/dashboard");
-  await page.getByText(messages.onboarding.internals, { exact: true }).click();
-  await page.getByText(messages.skill.typescript, { exact: true }).click();
-  await page.getByLabel(messages.onboarding.technologies).fill("SQL,");
-  await page.getByLabel(messages.onboarding.technologies).press("Enter");
-  await page.getByRole("radio", { name: messages.onboarding.levelSenior }).click();
-  await page.getByRole("button", { name: messages.onboarding.more }).click();
-  await page.getByLabel(messages.onboarding.notes).fill("Browser internals");
-  await page.getByLabel(messages.onboarding.years).fill("8");
   const forward = page.getByRole("button", { name: messages.onboarding.forward, exact: true });
   assert.equal(await forward.isDisabled(), true);
   const terms = page.getByRole("checkbox", { name: /Publishing rules/ });
@@ -29,6 +21,21 @@ export async function checkOnboarding({
   assert.equal(await forward.isDisabled(), true);
   await privacy.check();
   assert.equal(await forward.isEnabled(), true);
+  await forward.click();
+  for (const message of [
+    messages.onboarding.needGoal,
+    messages.onboarding.needStack,
+    messages.onboarding.needGrade,
+  ])
+    await page.getByRole("link", { name: message }).waitFor();
+  await page.getByText(messages.onboarding.internals, { exact: true }).click();
+  await page.getByText(messages.skill.typescript, { exact: true }).click();
+  await page.getByLabel(messages.onboarding.technologies).fill("SQL,");
+  await page.getByLabel(messages.onboarding.technologies).press("Enter");
+  await page.getByRole("radio", { name: messages.onboarding.levelSenior }).click();
+  await page.getByRole("button", { name: messages.onboarding.more }).click();
+  await page.getByLabel(messages.onboarding.notes).fill("Browser internals");
+  await page.getByLabel(messages.onboarding.years).fill("8");
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));

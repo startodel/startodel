@@ -432,20 +432,35 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           [userId],
         )
       ).rows;
+    const startTrack = {
+      returnTo: "/ru/t/sql?start=1",
+      goals: [],
+      stack: [],
+      experience: undefined,
+    };
+    for (const returnTo of [undefined, "/dashboard", "//other.test"]) {
+      expect(
+        (await save({ ...startTrack, returnTo, acceptTerms: true, acceptPrivacy: true })).status,
+      ).toBe(400);
+    }
     for (const choices of [
       {},
       { acceptTerms: true },
       { acceptPrivacy: true },
       { acceptTerms: true, acceptPrivacy: false },
     ])
-      expect((await save(choices)).status).toBe(400);
+      expect((await save({ ...startTrack, ...choices })).status).toBe(400);
     expect(await history()).toEqual([]);
     expect((await forUser(db, userId).getProfile())?.onboardedAt).toBeNull();
     const results = await Promise.all([
-      save({ acceptTerms: true, acceptPrivacy: true }),
-      save({ acceptTerms: true, acceptPrivacy: true }),
+      save({ ...startTrack, acceptTerms: true, acceptPrivacy: true }),
+      save({ ...startTrack, experience: "", acceptTerms: true, acceptPrivacy: true }),
     ]);
     expect(results.map((r) => r.status)).toEqual([200, 200]);
+    expect(await (await request("/api/me", a)).json()).toMatchObject({
+      onboarded: true,
+      profile: { goals: [], stack: [], experience: null, onboardedAt: expect.any(String) },
+    });
     const acceptance = await forUser(db, userId).termsAcceptance();
     expect(acceptance).toEqual({ version: LEGAL_TERMS_VERSION, at: expect.any(Date) });
     const expected = [

@@ -90,6 +90,7 @@ const screens: ScreenInfo[] = [
     states: [
       { id: "empty", label: "Empty" },
       { id: "filled", label: "Filled" },
+      { id: "start-track", label: "Start Track" },
       { id: "errors", label: "Errors" },
       { id: "edit", label: "Editing from Settings" },
     ],

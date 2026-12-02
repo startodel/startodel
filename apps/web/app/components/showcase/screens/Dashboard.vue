@@ -9,6 +9,7 @@ import {
 } from "../sample";
 const props = defineProps<{ state?: string }>();
 const { t } = useI18n();
+const agentPromptDismissed = ref(false);
 const { today } = useReviewSchedule(() => undefined);
 const empty = computed(() => props.state === "empty" || props.state === "waiting");
 const loaded = computed(() => props.state !== "loading");
@@ -56,6 +57,10 @@ const next = computed<DashboardNext>(() => ({
             }
           : undefined
       "
+      :agent-prompt-to="
+        loaded && !empty && !agentPromptDismissed ? screenPath('connect') : undefined
+      "
+      @dismiss-agent-prompt="agentPromptDismissed = true"
       :next="loaded ? next : undefined"
       review-first
       :activity="loaded && !empty ? sampleActivity(today) : undefined"

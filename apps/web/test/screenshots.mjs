@@ -1,3 +1,4 @@
+import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
@@ -27,6 +28,7 @@ const flows = [
   "--google-signin",
   "--signin",
   "--onboarding",
+  "--easy-start",
   "--oauth",
   "--progress",
   "--lesson-blocks",
@@ -43,9 +45,11 @@ for (const flag of flags)
 const [flow] = selected;
 const directory = resolve(
   repo,
-  flow === "--lesson-flags"
-    ? ".screenshots/lesson-flags"
-    : process.env.SCREENSHOT_DIR ||
+  flow === "--easy-start"
+    ? ".screenshots/easy-start"
+    : flow === "--lesson-flags"
+      ? ".screenshots/lesson-flags"
+      : process.env.SCREENSHOT_DIR ||
         (flow === "--home-refresh"
           ? ".screenshots/home-redesign"
           : flow === "--google-signin"
@@ -142,6 +146,20 @@ async function exercise() {
   const me = await (await request.get(origin + "/api/me")).json();
   const profilePath = "/u/" + me.handle;
   const owner = forUser(db, me.user.id);
+  if (flow === "--easy-start") {
+    await checkEasyStart({
+      browser,
+      context,
+      origin,
+      db,
+      owner,
+      userId: me.user.id,
+      signIn,
+      directory,
+      cascade,
+    });
+    return;
+  }
   if (flow === "--lesson-flags") {
     await checkLessonFlags({
       page,

@@ -7,7 +7,7 @@ description: "Connect a learner to Startodel or complete an unfinished Onboardin
 
 # Complete the Onboarding Questionnaire
 
-On connection, call `get_guide`, then `get_profile`. Use `update_profile` to save the learner’s confirmed Onboarding Questionnaire answers.
+On connection, call `get_guide`, then `get_profile`. When `state.onboarded` is true, follow the Next Step even if the answers are empty. The learner can fill them in later from Settings. Use `update_profile` to save the learner’s confirmed Onboarding Questionnaire answers.
 
 1. **Connect.** If the learner needs access, have them issue an MCP Token in Settings and configure their client for Streamable HTTP at the installation’s `/mcp` URL with the Bearer credential in its secret input. Continue when `get_profile` returns the learner’s Profile.
 2. **Fill the gaps.** Compare the saved stack, goals and grade with what you already know about the learner. Ask about a current project when it would clarify the goal. Confirm the language for learning content with the learner. Save a confirmed Russian or English UI preference with `update_profile` (`ru` or `en`), or clear it with `null`. Save partial answers as they arrive. Finish when the learner recognizes the stack, goal and grade in your readback.

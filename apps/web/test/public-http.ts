@@ -1065,9 +1065,15 @@ export function publicHttpTests(
         expect(callback.headers().location).toBe(intent);
         await visit(callback.headers().location!);
         expect(new URL(page.url()).pathname).toBe("/onboarding");
-        await page.getByText(en.onboarding.internals, { exact: true }).click();
-        await page.getByText(en.skill.typescript, { exact: true }).click();
-        await page.getByRole("radio", { name: en.onboarding.levelSenior }).click();
+        const questions = page.getByRole("button", { name: en.onboarding.optionalQuestions });
+        expect(await questions.getAttribute("aria-expanded")).toBe("false");
+        await questions.press("Enter");
+        expect(await page.getByText(en.onboarding.goal, { exact: true }).first().isVisible()).toBe(
+          true,
+        );
+        await questions.press("Enter");
+        const startTrack = page.getByRole("button", { name: en.public.startTrack, exact: true });
+        expect(await startTrack.isDisabled()).toBe(true);
         const terms = page.getByRole("checkbox", { name: /Publishing rules/ });
         const privacy = page.getByRole("checkbox", { name: /personal data/ });
         expect(await terms.isChecked()).toBe(false);
@@ -1078,9 +1084,9 @@ export function publicHttpTests(
           );
         }
         await terms.check();
+        expect(await startTrack.isDisabled()).toBe(true);
         await privacy.check();
-        await page.getByRole("button", { name: en.onboarding.forward, exact: true }).click();
-        await page.getByRole("link", { name: en.agent.skip }).click();
+        await startTrack.click();
         await page.waitForURL((url) => url.pathname.startsWith("/lessons/"));
         const [copy] = await recipient.listTracks();
         const copiedTopic = await recipient.getTopicBySlug("public-topic");
@@ -1090,9 +1096,37 @@ export function publicHttpTests(
         expect(new URL(page.url()).pathname).toBe(expected);
         expect(new URL(page.url()).searchParams.get("track")).toBe(copy!.slug);
 
-        await visit("/onboarding");
+        expect(await recipient.getProfile()).toMatchObject({
+          goals: [],
+          stack: [],
+          experience: null,
+          onboardedAt: expect.any(Date),
+        });
+        expect(await (await request("/api/next-step", b)).json()).toMatchObject({
+          state: { onboarded: true, tracks: 1 },
+          lessonId: first!.id,
+        });
+        await visit("/dashboard");
+        const connect = page.getByRole("link", { name: en.dashboard.connect, exact: true });
+        expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
+        await page.getByRole("button", { name: en.dashboard.hideAgentOffer, exact: true }).click();
+        await visit("/dashboard");
+        expect(await connect.count()).toBe(0);
+        await visit("/settings");
+        expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
+        await page.getByRole("link", { name: en.settings.edit }).click();
         expect(await terms.count()).toBe(0);
         expect(await privacy.count()).toBe(0);
+        await page.getByText(en.onboarding.internals, { exact: true }).click();
+        await page.getByText(en.skill.typescript, { exact: true }).click();
+        await page.getByRole("radio", { name: en.onboarding.levelSenior }).click();
+        await page.getByRole("button", { name: en.onboarding.save, exact: true }).click();
+        await page.waitForURL((url) => url.pathname === "/settings");
+        expect(await recipient.getProfile()).toMatchObject({
+          goals: ["Understand internals"],
+          stack: ["TypeScript"],
+          experience: "senior",
+        });
 
         await recipient.markLessonRead(first!.id);
         await recipient.setMastery(copiedTopic!.id, 2, "Ready to continue");

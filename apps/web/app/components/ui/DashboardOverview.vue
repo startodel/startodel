@@ -23,6 +23,7 @@ const props = withDefaults(
       lessonId: string | null;
       to: LinkTarget;
     };
+    agentPromptTo?: LinkTarget;
     next?: DashboardNext;
     /** Offer the due Reviews as a second action beside a study step. */
     reviewFirst?: boolean;
@@ -35,7 +36,7 @@ const props = withDefaults(
   }>(),
   { reviewsTo: "/reviews", progressTo: "/progress" },
 );
-defineEmits<{ retry: []; retryActivity: []; retryReviews: [] }>();
+defineEmits<{ retry: []; retryActivity: []; retryReviews: []; dismissAgentPrompt: [] }>();
 const countArgs = useCountArgs();
 const displayDate = useDisplayDate();
 const { week, boxes, today } = useReviewSchedule(() => props.reviews);
@@ -121,6 +122,19 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
           >
         </UiNotice>
         <UiTrackRows v-if="tracks?.length" :tracks="tracks" />
+        <UiCard v-if="agentPromptTo" as="section">
+          <div class="s-stack" style="--s-gap: var(--s-3)">
+            <p>{{ $t("dashboard.agentOffer") }}</p>
+            <div class="s-cluster">
+              <UiButton size="sm" icon="plug" :to="agentPromptTo">{{
+                $t("dashboard.connect")
+              }}</UiButton>
+              <UiButton size="sm" variant="ghost" @click="$emit('dismissAgentPrompt')">{{
+                $t("dashboard.hideAgentOffer")
+              }}</UiButton>
+            </div>
+          </div>
+        </UiCard>
         <section v-if="activity?.length" class="s-stack">
           <UiSectionHeading :title="$t('progress.history')" />
           <UiActivityTimeline :items="activity.slice(0, 4)" />
