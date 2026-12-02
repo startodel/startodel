@@ -15,6 +15,8 @@ const props = withDefaults(
     /** Set after submission. While it is set the options are locked. */
     result?: QuizResult;
     readOnly?: boolean;
+    /** What a reader has to do to answer a read-only Quiz. Defaults to creating a Fork. */
+    readOnlyNote?: string;
     disabled?: boolean;
     busy?: boolean;
     /** Shown when the answers could not be recorded. */
@@ -59,7 +61,7 @@ function optionState(question: number, option: number) {
         </li>
       </ol>
     </div>
-    <p class="s-quiz__score">{{ $t("lesson.forkPractice") }}</p>
+    <p class="s-quiz__score">{{ readOnlyNote ?? $t("lesson.forkPractice") }}</p>
   </section>
   <form v-else class="s-quiz" :class="{ 'is-judged': result }" @submit.prevent="$emit('submit')">
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item">
@@ -179,6 +181,11 @@ function optionState(question: number, option: number) {
 .s-quiz__options {
   display: grid;
   gap: var(--s-2);
+}
+/* A read-only option keeps its letter beside the text, however long the text is. */
+.s-quiz__options > .s-cluster {
+  flex-wrap: nowrap;
+  align-items: flex-start;
 }
 .s-quiz__option {
   position: relative;
