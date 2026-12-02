@@ -1234,9 +1234,12 @@ async function exercise() {
           return page.evaluate(() => {
             return {
               board: document.querySelectorAll("#home .s-part").length,
-              steps: [...document.querySelectorAll("#how li")].map((el) => el.textContent.trim()),
+              facts: [...document.querySelectorAll("#problem li, #solution li")].map((el) =>
+                el.textContent.trim(),
+              ),
+              exhibits: [...document.querySelectorAll("#track .s-exhibit")].map((el) => el.id),
               blocks: document.querySelectorAll("#lesson .s-block").length,
-              levels: document.querySelectorAll("#practice ol li").length,
+              levels: document.querySelectorAll("#mastery ol li").length,
               sections: [...document.querySelectorAll(".landing section[id]")]
                 .map((el) => el.id)
                 .filter((id) => id !== "public"),
@@ -1247,7 +1250,8 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
-        assert.equal(product.steps.length, 3);
+        assert.equal(product.facts.length, 8);
+        assert.equal(product.exhibits.length, 5);
         assert.equal(product.blocks, 3);
         assert.equal(product.levels, 5);
         if (process.env.SCREENSHOT_DIR)
@@ -1258,8 +1262,8 @@ async function exercise() {
           });
       }
     }
-    await visit("/en/login?error=oauth#how");
-    await page.waitForURL(origin + "/?error=oauth#how");
+    await visit("/en/login?error=oauth#track");
+    await page.waitForURL(origin + "/?error=oauth#track");
     assert.ok(await page.locator("#home .s-notice").isVisible());
   }
   async function addRussianReading() {

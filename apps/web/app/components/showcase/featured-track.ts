@@ -9,6 +9,7 @@ export const sampleFeaturedTrack = {
     { slug: "streams", title: "Потоки" },
     { slug: "backpressure", title: "Обратное давление" },
   ],
+  lessonCount: 9,
   edges: [
     { from: "event-loop", to: "streams" },
     { from: "streams", to: "backpressure" },

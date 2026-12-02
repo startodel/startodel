@@ -56,23 +56,58 @@ export async function checkHomepage({ browser, origin, directory }) {
           await page.locator("#public h3").waitFor();
           await page.evaluate(() => document.fonts.ready);
           const hero = page.locator("#home");
-          assert.ok(await hero.getByRole("heading", { name: copy.home.hero.heading }).isVisible());
+          const heading = copy.home.hero.agent + " " + copy.home.hero.learner;
+          assert.ok(await hero.getByRole("heading", { level: 1, name: heading }).isVisible());
+          assert.equal(await page.getByRole("heading", { level: 1 }).count(), 1);
+          // The pitch and both actions fit the first screen. The star comes first.
+          const actions = hero.locator(".s-button");
+          assert.deepEqual(
+            await actions.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
+            ["https://github.com/startodel/startodel", prefix + "/signin"],
+          );
           for (const target of [
             hero.getByText(copy.home.hero.entry),
-            hero.getByRole("link", { name: copy.nav.signIn }),
+            hero.getByRole("link", { name: copy.home.github.star }),
+            hero.getByRole("link", { name: copy.home.hero.start }),
           ]) {
             const rect = await target.boundingBox();
             assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
           }
-          assert.equal(await page.locator("#how li").count(), 3);
-          assert.equal(await page.locator("#how svg").count(), 0);
+          // The story: seven numbered chapters in one frame.
+          const chapters = page.locator(".landing .s-chapter");
+          assert.deepEqual(await chapters.evaluateAll((els) => els.map((el) => el.id)), [
+            "problem",
+            "solution",
+            "track",
+            "paths",
+            "public",
+            "open",
+            "start",
+          ]);
+          assert.deepEqual(
+            await page
+              .locator(".s-chapter__index")
+              .evaluateAll((els) => els.map((el) => el.textContent)),
+            ["01", "02", "03", "04", "05", "06", "07"],
+          );
+          assert.equal(await chapters.locator("h2").count(), 7);
+          // Chapters below the fold draw their trace in once, unless motion is reduced.
+          const waiting = () => page.locator(".s-chapter.is-waiting").count();
+          assert.equal((await waiting()) > 0, theme === "light");
+          assert.equal(await page.locator("#problem li").count(), 4);
+          assert.equal(await page.locator("#solution li").count(), 4);
+          assert.deepEqual(
+            await page.locator("#track .s-exhibit").evaluateAll((els) => els.map((el) => el.id)),
+            ["graph", "lesson", "practice", "mastery", "reviews"],
+          );
+          assert.equal(await page.locator("#mastery li").count(), 5);
           assert.equal(await page.locator("#reviews li").count(), 5);
+          assert.equal(await page.locator("#paths .s-step").count(), 6);
+          assert.equal(await page.locator("#open li").count(), 4);
           assert.equal(
             await page.getByRole("link", { name: copy.next.openTrack }).getAttribute("href"),
             prefix + "/t/" + slug,
           );
-          assert.equal(await page.locator("#practice dt").count(), 3);
-          assert.equal(await page.locator("#faq details").count(), 3);
           assert.equal(
             await page.locator(".s-site").getByLabel(copy.ui.theme, { exact: true }).count(),
             0,
@@ -85,8 +120,8 @@ export async function checkHomepage({ browser, origin, directory }) {
             await page.getByRole("link", { name: firstLesson.title }).getAttribute("href"),
             prefix + "/t/" + slug + "/lessons/" + lessonId,
           );
-          const clipped = await hero
-            .locator(".s-part__title")
+          const clipped = await page
+            .locator("#home .s-part__title, #graph .s-part__title")
             .evaluateAll((els) =>
               els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
             );
@@ -100,8 +135,16 @@ export async function checkHomepage({ browser, origin, directory }) {
             .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
           assert.equal(widths.length, 3);
           assert.ok(Math.max(...widths) - Math.min(...widths) < 1);
+          // Walk the page once so every chapter has entered the view.
+          await page.evaluate(async () => {
+            for (let y = 0; y < document.documentElement.scrollHeight; y += innerHeight / 2) {
+              window.scrollTo({ top: y, behavior: "instant" });
+              await new Promise((done) => setTimeout(done, 60));
+            }
+          });
+          assert.equal(await waiting(), 0);
           const overflow = await page
-            .locator(".landing section")
+            .locator(".landing section, .landing .s-exhibit__stage")
             .evaluateAll((els) =>
               els
                 .filter(
@@ -109,7 +152,7 @@ export async function checkHomepage({ browser, origin, directory }) {
                     el.getBoundingClientRect().right > innerWidth + 0.5 ||
                     el.scrollWidth > el.clientWidth + 1,
                 )
-                .map((el) => el.id),
+                .map((el) => el.id || el.className),
             );
           assert.deepEqual(overflow, []);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
@@ -128,23 +171,54 @@ export async function checkHomepage({ browser, origin, directory }) {
           await diagram.getByRole("button", { name: copy.ui.expand }).click();
           await page.getByRole("dialog").locator("img").waitFor();
           await page.keyboard.press("Escape");
-          const quiz = page.locator("#lesson form");
+          // A wrong answer changes nothing. The right one raises the Topic through the whole Track.
+          const live = () => page.locator("#track .s-exhibit.is-live").count();
+          const quiz = page.locator("#practice form");
           await quiz.getByRole("radio").first().check();
           await quiz.getByRole("button", { name: copy.quiz.submit }).click();
           await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
-          assert.equal(await hero.locator(".is-blocked").count(), 1);
+          assert.equal(
+            await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
+            2,
+          );
+          assert.equal(await live(), 0);
+          await page.locator("#mastery").getByText(copy.home.mastery.waiting).waitFor();
           await quiz.getByRole("button", { name: copy.quiz.retry }).click();
           await quiz.getByRole("radio").nth(1).check();
           await quiz.getByRole("button", { name: copy.quiz.submit }).click();
-          await quiz.getByText(copy.home.lesson.nextReview).waitFor();
-          assert.equal(await hero.locator(".is-blocked").count(), 0);
-          await quiz.getByRole("link", { name: copy.home.lesson.nextReview }).click();
-          await page.getByRole("status").getByText(copy.home.reviews.due).waitFor();
-          const details = page.locator("#faq details").last();
-          await details.locator("summary").focus();
-          await page.keyboard.press("Enter");
-          assert.ok(await details.locator("p").isVisible());
+          await quiz.getByRole("link", { name: copy.home.practice.next }).click();
+          assert.equal(
+            await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
+            0,
+          );
+          assert.equal(await live(), 4);
+          await page
+            .locator("#mastery")
+            .getByRole("status")
+            .getByText(copy.home.mastery.raised)
+            .waitFor();
+          assert.equal(
+            await page.locator('#mastery li[aria-current="true"] .s-mastery--l2').count(),
+            1,
+          );
+          await page
+            .locator("#reviews")
+            .getByRole("status")
+            .getByText(copy.home.reviews.due)
+            .waitFor();
+          assert.equal(await page.locator('#reviews li[aria-current="true"]').count(), 1);
+          if (theme === "light" && prefix)
+            await page.screenshot({
+              path: join(directory, `ru-${theme}-${width}-passed.png`),
+              fullPage: true,
+              animations: "disabled",
+            });
           assert.deepEqual(requests, []);
+          // A failed sign-in returns here. The notice takes the width of the hero copy.
+          await page.goto(origin + (prefix || "/") + "?error=oauth");
+          const notice = await hero.locator(".s-notice").boundingBox();
+          const title = await hero.locator("h1").boundingBox();
+          assert.ok(notice && title && notice.width >= title.width);
           assert.deepEqual(errors, []);
           assert.deepEqual(offsiteRequests, []);
           console.log(name);

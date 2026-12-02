@@ -463,13 +463,15 @@ export function publicHttpTests(
       expect(html).toContain(messages.home.description);
       const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
       const headings = [
-        messages.home.hero.heading,
+        messages.home.hero.agent,
+        messages.home.hero.learner,
         messages.home.problem.title,
-        messages.home.how.title,
-        messages.home.lesson.title,
-        messages.home.practice.title,
-        messages.home.reviews.title,
-        messages.home.faq.title,
+        messages.home.solution.title,
+        messages.home.track.title,
+        messages.home.lesson.sample,
+        messages.home.quiz.prompt,
+        messages.home.paths.title,
+        messages.home.open.title,
         messages.home.cta.title,
       ];
       let position = -1;
@@ -479,11 +481,24 @@ export function publicHttpTests(
         position = next;
       }
       expect(rendered).toContain(messages.home.hero.entry);
-      expect(rendered).toContain(messages.home.faq.agentText);
+      expect(rendered).toContain(messages.home.paths.connect);
       expect(rendered).toContain('href="https://www.youtube.com/@kosarev_space"');
       expect(rendered.match(/href="https:\/\/github.com\/startodel\/startodel"/g)).toHaveLength(2);
-      const faq = rendered.match(/<section\b[^>]*\bid="faq"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
-      expect(faq.match(/<details\b/g)).toHaveLength(3);
+      // The body links off the site only to the repository and the channel.
+      const offsite = [...rendered.matchAll(/href="(https?:[^"]*)"/g)].map(([, url]) => url);
+      expect(new Set(offsite)).toEqual(
+        new Set([
+          "https://github.com/startodel/startodel",
+          "https://www.youtube.com/@kosarev_space",
+        ]),
+      );
+      // One page heading, and chapters numbered in order with none skipped.
+      expect(rendered.match(/<h1\b/g)).toHaveLength(1);
+      const chapters = [...rendered.matchAll(/class="s-chapter__index"[^>]*>(\d+)</g)];
+      expect(chapters.length).toBeGreaterThanOrEqual(6);
+      expect(chapters.map(([, index]) => index)).toEqual(
+        chapters.map((_, at) => String(at + 1).padStart(2, "0")),
+      );
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
     }
@@ -556,12 +571,11 @@ export function publicHttpTests(
         await page.goto(env().origin + "/signin");
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await page.locator('a[href="/"]').first().click();
-        await page.locator("#public summary").click();
         const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
         const lastTopic = view.getByText("Topic 9");
         for (const width of [1280, 1440, 1920]) {
           await page.setViewportSize({ width, height: 900 });
-          await page.getByText(en.home.graph.pan).waitFor();
+          await page.getByText(en.home.readyMade.pan).waitFor();
           expect(await view.getAttribute("tabindex")).toBe("0");
           await view.evaluate((el) => {
             el.scrollLeft = 0;

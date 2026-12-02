@@ -7,7 +7,7 @@ defineProps<{ current?: number; mark?: string; label?: string }>();
 const levels = [0, 1, 2, 3, 4];
 </script>
 <template>
-  <ol class="s-ladder" :aria-label="label ?? $t('progress.levels')">
+  <ol class="s-ladder" :aria-label="label ?? $t('mastery.scale')">
     <li
       v-for="level in levels"
       :key="level"

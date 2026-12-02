@@ -11,7 +11,8 @@ export default defineHandler(async (event) => {
   const { pathname, searchParams } = getRequestURL(event);
   const urlLocale = searchParams.get("lang") === "ru" ? "ru" : "en";
   const copy = urlLocale === "ru" ? ru : en;
-  if (pathname === "/og/site.png") return ogImage(copy.home.hero.heading, copy.brand);
+  if (pathname === "/og/site.png")
+    return ogImage(copy.home.hero.agent + " " + copy.home.hero.learner, copy.brand);
 
   const match = /^\/og\/u\/([^/]+?)(?:\/([^/]+?)(?:\/lessons\/([^/]+))?)?\.png$/.exec(pathname);
   const short = /^\/og\/t\/([^/]+?)(?:\/lessons\/([^/]+))?\.png$/.exec(pathname);
