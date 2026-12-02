@@ -207,12 +207,14 @@ export async function checkHomepage({ browser, origin, directory }) {
             .getByText(copy.home.reviews.due)
             .waitFor();
           assert.equal(await page.locator('#reviews li[aria-current="true"]').count(), 1);
-          if (theme === "light" && prefix)
+          if (theme === "light" && prefix) {
+            await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
             await page.screenshot({
               path: join(directory, `ru-${theme}-${width}-passed.png`),
               fullPage: true,
               animations: "disabled",
             });
+          }
           assert.deepEqual(requests, []);
           // A failed sign-in returns here. The notice takes the width of the hero copy.
           await page.goto(origin + (prefix || "/") + "?error=oauth");
