@@ -1,4 +1,5 @@
 import {
+  lessonEffort,
   overlayPublicBlocks,
   publicBlock,
   shownLanguage,
@@ -215,7 +216,7 @@ async function readTrack(
       title: topics.title,
       summary: topics.summary,
       position: trackTopics.position,
-      lesson: lessonSummary,
+      lesson: { ...lessonSummary, blocks: lessons.blocks },
     })
     .from(tracks)
     .innerJoin(trackTopics, eq(trackTopics.trackId, tracks.id))
@@ -242,14 +243,17 @@ async function readTrack(
       members.set(topic.slug, member);
     }
     if (lesson) {
+      // Only the effort leaves the query. The Blocks keep their answers and stay here.
+      const { blocks, ...summary } = lesson;
       const text = topicText.get(topic.slug)?.lessons.find((item) => item.id === lesson.id);
       member.lessons.push({
-        ...lesson,
+        ...summary,
         title: text?.title ?? lesson.title,
         summary: text?.summary ?? lesson.summary,
         originalLanguage: text?.originalLanguage ?? track.language,
         translation: text?.translation ?? "original",
         translationLanguages: text?.translationLanguages ?? [],
+        effort: lessonEffort(blocks),
       });
     }
   }
@@ -324,6 +328,7 @@ async function readLesson(
   const text = topic?.lessons.find((item) => item.id === lesson.id);
   const translation = text?.translation ?? "original";
   let blocks = lesson.blocks.map(publicBlock);
+  const effort = lessonEffort(blocks);
   if (reading && translation !== "original" && translation !== "missing") {
     const content = await lessonTranslationContent(db, lesson.id, reading.readingLanguage);
     if (content) blocks = overlayPublicBlocks(blocks, content.blocks);
@@ -351,6 +356,7 @@ async function readLesson(
     originalLanguage,
     translation,
     translationLanguages: text?.translationLanguages ?? [],
+    effort,
     topicTitle: topic?.title ?? lesson.topicTitle,
     trackTitle: reading?.title ?? lesson.trackTitle,
     readingLanguage,

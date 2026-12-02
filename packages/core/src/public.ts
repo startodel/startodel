@@ -1,5 +1,6 @@
 import type { ProfileLink } from "./public-profile.ts";
 import type { Block, TrackLanguage, TrackSources } from "./content.ts";
+import type { LessonEffort } from "./lesson-effort.ts";
 import { compatibleQuizQuestion } from "./translation.ts";
 import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
 
@@ -186,6 +187,8 @@ export interface PublicLessonSummary {
   translation: TranslationStatus;
   /** Languages, other than the original, that have a Translation row. A stale row is included. */
   translationLanguages: string[];
+  /** Study time and practice, counted from the original Blocks. */
+  effort: LessonEffort;
 }
 export interface PublicTopic {
   slug: string;

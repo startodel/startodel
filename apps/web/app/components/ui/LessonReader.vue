@@ -12,6 +12,8 @@ const props = defineProps<{
   lessonId: string;
   feedback?: LessonFeedback;
   title: string;
+  /** The study time a list already shows for this Lesson. Without it the Blocks are counted. */
+  minutes?: number;
   /** The Track and the Topic, as the trail above the heading. */
   crumbs?: { label: string; to?: LinkTarget }[];
   /** The canonical URL included in an abuse report on a Public Track. */
@@ -67,7 +69,7 @@ const outline = computed(() =>
             :current="readingLanguage"
           />
         </div>
-        <UiLessonHeader :title="title" :minutes="lessonMinutes(blocks)" :lang="lang">
+        <UiLessonHeader :title="title" :minutes="minutes ?? lessonMinutes(blocks)" :lang="lang">
           <template v-if="$slots.meta" #default><slot name="meta" /></template>
         </UiLessonHeader>
       </div>

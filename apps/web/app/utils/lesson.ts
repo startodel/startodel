@@ -1,49 +1,10 @@
-import type { PublicBlock } from "@startodel/core";
+import { lessonEffort, type PublicBlock } from "@startodel/core";
 import type { LinkTarget } from "../ui-types/nav";
 import { markdownOutlinePhrase } from "./markdown";
 
-/** Read 200 words/minute, plus one minute per code example or Quiz question and three per Exercise.
- * Include only learner-visible prose. Round the total up, with a minimum of one minute.
- */
+/** Estimated study time of a Lesson. The public Track API reports the same estimate. */
 export function lessonMinutes(blocks: PublicBlock[]) {
-  let words = 0;
-  let practice = 0;
-  function count(text = "") {
-    words += text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
-  }
-  for (const block of blocks) {
-    switch (block.type) {
-      case "theory":
-      case "callout":
-        count(block.markdown);
-        break;
-      case "link":
-      case "video":
-        count(block.note);
-        break;
-      case "diagram":
-        count(block.caption);
-        break;
-      case "comparison":
-      case "code":
-        count(block.explanation);
-        practice += 1;
-        break;
-      case "quiz":
-        for (const q of block.questions) {
-          count(q.prompt);
-          q.options.forEach(count);
-        }
-        practice += block.questions.length;
-        break;
-      case "exercise":
-        count(block.prompt);
-        block.hints?.forEach(count);
-        practice += 3;
-        break;
-    }
-  }
-  return Math.max(1, Math.ceil(words / 200 + practice));
+  return lessonEffort(blocks).minutes;
 }
 
 function shortPhrase(text: string) {

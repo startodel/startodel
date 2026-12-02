@@ -1008,10 +1008,14 @@ export function publicHttpTests(
           originalLanguage: "en",
           translation: "original",
           translationLanguages: [],
+          // Counted from the Blocks, which stay out of the Track: one question, one Exercise.
+          effort: { minutes: 5, questions: 1, exercises: 1 },
         },
       ],
     });
-    expect((await (await request(api + "/lessons/" + lesson.id)).json()).blocks).toEqual([
+    const publicLesson = await (await request(api + "/lessons/" + lesson.id)).json();
+    expect(publicLesson.effort).toEqual(graph.topics[0].lessons[0].effort);
+    expect(publicLesson.blocks).toEqual([
       { type: "quiz", id: "q", questions: [{ prompt: "Pick one", options: ["First", "Second"] }] },
       { type: "exercise", id: "e", prompt: "Implement it", hints: ["Start small"] },
     ]);
