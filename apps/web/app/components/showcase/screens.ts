@@ -39,10 +39,11 @@ const screens: ScreenInfo[] = [
     title: "Landing",
     group: "Public",
     route: "/",
-    note: "The public homepage with the public Node.js Track, working Lesson and Exercise examples, a Grill and Reviews.",
+    note: "The public homepage with a local Lesson and Quiz, a Track Graph, Reviews and a ready Public Track.",
     states: [
       { id: "visitor", label: "Visitor" },
       { id: "error", label: "Sign-in failed" },
+      { id: "unavailable", label: "Public Track and count unavailable" },
     ],
   },
   {

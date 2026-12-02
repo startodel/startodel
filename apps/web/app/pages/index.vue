@@ -4,8 +4,16 @@ const { t } = useI18n();
 const rememberLanguage = useSignInLanguage();
 usePublicHead(t("home.title"), t("home.description"), "/");
 const route = useRoute();
-const { data: track } = await useFeaturedTrack();
+const [{ data: track }, { data: stars }] = await Promise.all([
+  useFeaturedTrack(),
+  useFetch("/api/github-stars"),
+]);
 </script>
 <template>
-  <UiLanding :track="track" :error="route.query.error !== undefined" @sign-in="rememberLanguage" />
+  <UiLanding
+    :track="track"
+    :stars="stars?.count"
+    :error="route.query.error !== undefined"
+    @sign-in="rememberLanguage"
+  />
 </template>

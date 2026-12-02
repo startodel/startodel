@@ -2,18 +2,8 @@
 const { t } = useI18n();
 const questions = computed(() => [
   [t("home.faq.cost"), t("home.faq.costText")],
-  [t("home.faq.plan"), t("home.faq.planText")],
-  [t("home.faq.author"), t("home.faq.authorText")],
+  [t("home.faq.agent"), t("home.faq.agentText")],
   [t("home.faq.privacy"), t("home.faq.privacyText")],
-  [t("home.faq.solo"), t("home.faq.soloText")],
-  [t("home.faq.language"), t("home.faq.languageText")],
-  [
-    t("home.faq.disconnect"),
-    t("home.faq.disconnectText", {
-      connections: t("oauth.connections"),
-      disconnect: t("oauth.disconnect"),
-    }),
-  ],
 ]);
 </script>
 <template>
@@ -24,7 +14,6 @@ const questions = computed(() => [
         <p>{{ answer }}</p>
       </details>
     </div>
-    <template #footer><slot /></template>
   </UiLandingBand>
 </template>
 <style scoped>

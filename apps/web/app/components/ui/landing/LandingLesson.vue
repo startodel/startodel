@@ -1,18 +1,37 @@
 <script setup lang="ts">
-import { useLessonBlockSamples } from "../../showcase/lesson-block-samples";
+import type { PublicBlock } from "@startodel/core";
+defineProps<{ applied: boolean }>();
+const emit = defineEmits<{ apply: [] }>();
 const { t } = useI18n();
-const samples = useLessonBlockSamples();
-const quizName = useId();
+const indexTag = useIndexTag();
 const answers = ref<(number | undefined)[]>([]);
 const submitted = ref(false);
-const question = computed(() => ({
-  prompt: t("home.lesson.prompt"),
-  options: [
-    t("home.lesson.optionWait"),
-    t("home.lesson.optionReject"),
-    t("home.lesson.optionCancel"),
-  ],
-}));
+const blocks = computed<PublicBlock[]>(() => [
+  {
+    type: "code",
+    id: "stream-write",
+    title: t("home.lesson.code"),
+    language: "javascript",
+    code: 'if (!stream.write(chunk)) {\n  await once(stream, "drain");\n}',
+  },
+  {
+    type: "diagram",
+    id: "stream-drain",
+    title: t("home.lesson.diagram"),
+    caption: t("home.lesson.caption"),
+    source: 'flowchart LR\n  write["write(chunk)"] --> pause["false"] --> drain["drain"]',
+  },
+  {
+    type: "quiz",
+    id: "stream-quiz",
+    questions: [
+      {
+        prompt: t("home.lesson.prompt"),
+        options: [t("home.lesson.again"), t("home.lesson.wait"), t("home.lesson.close")],
+      },
+    ],
+  },
+]);
 const result = computed(() =>
   submitted.value
     ? {
@@ -21,38 +40,107 @@ const result = computed(() =>
       }
     : undefined,
 );
+function submit() {
+  submitted.value = true;
+  if (answers.value[0] === 1) emit("apply");
+}
 function retry() {
   answers.value = [];
   submitted.value = false;
 }
 </script>
 <template>
-  <UiLandingBand id="lesson" :title="$t('home.lesson.title')" wide>
-    <template #intro><p>{{ $t("home.lesson.intro") }}</p></template>
-    <UiLessonBlock class="comparison" :index="1" :kind="$t('block.comparison')" icon="diff">
-      <UiLessonComparison language="typescript" v-bind="samples.diff.refactor" />
-    </UiLessonBlock>
-    <UiLessonBlock :index="2" :kind="$t('block.diagram')" icon="diagram">
-      <UiMermaidDiagram
-        :title="samples.diagram.lifecycle.title"
-        :caption="samples.diagram.lifecycle.description"
-        :source="samples.diagram.lifecycle.source"
-      />
-    </UiLessonBlock>
-    <UiLessonBlock :index="3" :kind="$t('block.quiz')" icon="quiz">
-      <UiQuiz
-        v-model="answers"
-        :name="quizName"
-        :questions="[question]"
-        :result="result"
-        @submit="submitted = true"
-        @retry="retry"
-      />
-    </UiLessonBlock>
-  </UiLandingBand>
+  <section id="lesson" class="s-home-lesson">
+    <div class="s-page s-home-lesson__inner">
+      <UiLessonReader
+        lesson-id="home-streams"
+        diagram-stage-height="7rem"
+        :title="$t('home.lesson.title')"
+        :tag="indexTag('lesson', 1)"
+        :topic-title="$t('home.board.pressure')"
+        :blocks="blocks"
+      >
+        <template #header>
+          <header class="s-home-lesson__head">
+            <p class="s-label">{{ $t("home.lesson.label") }}</p>
+            <h2 class="s-heading">{{ $t("home.lesson.title") }}</h2>
+          </header>
+        </template>
+        <template #quiz="{ block }">
+          <UiQuiz
+            v-model="answers"
+            :name="block.id"
+            :questions="block.questions"
+            :result="result"
+            @submit="submit"
+            @retry="retry"
+          >
+            <template v-if="result?.perQuestion[0]" #result>
+              <a class="s-link" href="#reviews">{{ $t("home.lesson.nextReview") }}</a>
+            </template>
+          </UiQuiz>
+          <div class="s-home-lesson__trace" :class="{ 'is-live': applied }" role="status">
+            <div>
+              <strong>{{ $t("home.board.pressure") }}</strong>
+              <UiMastery :level="applied ? 2 : 1" show="full" />
+            </div>
+            <i aria-hidden="true" />
+            <div>
+              <strong>{{ $t("home.board.pipeline") }}</strong>
+              <span
+                ><UiIcon :name="applied ? 'ready' : 'lock'" :size="14" />
+                {{ applied ? $t("topicState.ready") : $t("topicState.blocked") }}
+              </span>
+            </div>
+          </div>
+        </template>
+      </UiLessonReader>
+    </div>
+  </section>
 </template>
 <style scoped>
-.comparison {
-  --s-read-measure: 100%;
+.s-home-lesson {
+  scroll-margin-top: 3.5rem;
+  background: var(--s-surface);
+  border-block: 1px solid var(--s-line);
+}
+.s-home-lesson__inner {
+  padding-block: clamp(var(--s-10), 5cqi, var(--s-16));
+}
+.s-home-lesson__head {
+  display: grid;
+  gap: var(--s-2);
+  padding-bottom: var(--s-5);
+  border-bottom: 1px solid var(--s-line-strong);
+}
+.s-home-lesson__trace {
+  margin-top: var(--s-3);
+  display: grid;
+  grid-template-columns: auto minmax(var(--s-3), 1fr) auto;
+  align-items: center;
+  gap: var(--s-3);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-md);
+  background: var(--s-bg);
+}
+.s-home-lesson__trace > div {
+  display: grid;
+  gap: var(--s-1);
+}
+.s-home-lesson__trace strong {
+  font-size: var(--s-text-sm);
+}
+.s-home-lesson__trace > div > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--s-1);
+  font-size: var(--s-text-xs);
+}
+.s-home-lesson__trace i {
+  border-bottom: 2px dashed var(--s-line-strong);
+}
+.s-home-lesson__trace.is-live i {
+  border-bottom: 2px solid var(--s-copper-fill);
 }
 </style>
