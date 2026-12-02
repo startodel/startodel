@@ -142,12 +142,15 @@
     "title": "A learning Track built by your AI agent",
     "description": "Your agent builds a Track for your goal. Study Lessons, check your Mastery and revisit Topics in Startodel.",
     "hero": {
-      "heading": "A learning Track built by your AI agent",
-      "entry": "For developers. Sign in free with an email code."
+      "kicker": "Open-source learning platform for you and your AI agent",
+      "agent": "Your agent builds the course.",
+      "learner": "Startodel makes you learn it.",
+      "lead": "Ask ChatGPT, Claude or another agent for a Track on what you need to learn. Startodel keeps the Lessons, measures your Mastery of every Topic and brings each Topic back for Review.",
+      "start": "Start free",
+      "entry": "For developers. Sign in with an email code. No agent needed to try."
     },
     "github": {
-      "star": "★ Star on GitHub",
-      "short": "★ GitHub"
+      "star": "★ Star on GitHub"
     },
     "board": {
       "label": "Example Track Graph",
@@ -161,75 +164,124 @@
       "openMap": "Backpressure has reached Mastery 2. Pipelines is ready to study."
     },
     "problem": {
-      "title": "After a week of AI chats",
-      "plan": "Five threads. Which Topic comes next?",
-      "recall": "You understood it last week. What about today?",
-      "progress": "You read the code. Can you write it?"
+      "kicker": "Problem",
+      "title": "An AI chat explains. It does not teach.",
+      "lead": "You ask, it answers, and it all makes sense. A week later:",
+      "plan": "No plan",
+      "planText": "Five threads. Which Topic comes next?",
+      "chaos": "Chaos",
+      "chaosText": "The good explanation is lost somewhere in an old chat.",
+      "recall": "Forgetting",
+      "recallText": "It was clear last week. What about today?",
+      "progress": "No progress",
+      "progressText": "You read the code. Can you write it?"
     },
-    "how": {
-      "title": "How it works",
-      "build": "Your agent builds a Track for your goal.",
-      "study": "Startodel keeps the Lessons and tracks Mastery.",
-      "review": "It shows which Topics are due for Review."
+    "solution": {
+      "kicker": "Solution",
+      "title": "One Track instead of a hundred chats.",
+      "lead": "Your agent builds the Track. Startodel keeps it, measures what you know and tells you when to come back.",
+      "plan": "Plan",
+      "graph": "Track Graph",
+      "graphText": "Topics in prerequisite order. The next one is always known.",
+      "order": "Order",
+      "lessons": "Lessons",
+      "lessonsText": "Theory, code, diagrams and Quizzes stay in one place.",
+      "memory": "Memory",
+      "reviews": "Reviews",
+      "reviewsText": "A Topic comes back after 1, 3, 7, 16 and 35 days.",
+      "progress": "Progress",
+      "mastery": "Mastery",
+      "masteryText": "A level from 0 to 4 for every Topic. You earn it with answers."
+    },
+    "track": {
+      "kicker": "Inside a Track",
+      "title": "One Topic, from the Graph to a Review.",
+      "lead": "A sample Topic from a Track about Node.js streams. Answer the Quiz and watch the Track react."
+    },
+    "graph": {
+      "title": "Track Graph",
+      "text": "Topics and their prerequisites. A Topic opens when the ones before it reach Mastery 2."
     },
     "lesson": {
-      "label": "Sample Lesson · Node.js streams",
-      "title": "When should a stream pause?",
+      "title": "Lesson",
+      "text": "Your agent writes each Lesson for your level: theory, code and diagrams, Block by Block.",
+      "sample": "When should a stream pause?",
+      "theory": "The buffer",
+      "theoryText": "A writable stream keeps in a buffer what its destination has not taken yet. When the buffer is full, `write()` returns `false`. That is the signal to pause.",
+      "code": "Wait for the buffer",
       "diagram": "Writing to a slow destination",
-      "caption": "If write() returns false, wait for drain before writing the next chunk.",
+      "caption": "If write() returns false, wait for drain before writing the next chunk."
+    },
+    "quiz": {
       "prompt": "A write returns false. What should the producer do?",
       "again": "Send the same chunk again.",
       "wait": "Wait for drain before the next write.",
       "close": "Close the stream.",
-      "feedback": "The stream accepted the chunk. Waiting for drain keeps buffered data from piling up.",
-      "nextReview": "See tomorrow’s Review",
-      "code": "Wait for the buffer"
+      "feedback": "The stream accepted the chunk. Waiting for drain keeps buffered data from piling up."
     },
     "practice": {
-      "title": "Three kinds of Exercise",
+      "title": "Quiz and Exercise",
+      "text": "Reading is not knowing. Every Lesson ends with practice, and every answer gets an explanation.",
+      "kinds": "Kinds of Exercise",
       "write": "Write code",
-      "writeTask": "Pause a producer until drain.",
       "predict": "Predict output",
-      "predictTask": "Which callback runs first?",
       "explain": "Explain",
-      "explainTask": "Why does the buffer grow?"
-    },
-    "grill": {
-      "title": "Grill",
-      "question": "“What happens if the producer keeps writing?”",
-      "intro": "Answer in your own words. Your agent reviews your answer and assesses Mastery levels 3 and 4."
+      "next": "See what changed"
     },
     "mastery": {
-      "title": "Mastery"
+      "title": "Mastery",
+      "text": "Five levels for every Topic. They show what you can do with it, not only that you read it.",
+      "waiting": "Backpressure is at Mastery 1. Pass the Quiz to reach 2.",
+      "raised": "Backpressure has reached Mastery 2. Pipelines is ready to study.",
+      "read": "Read every Lesson",
+      "apply": "Pass every Quiz",
+      "grill": "Your agent confirms it in a Grill"
     },
     "reviews": {
-      "title": "When to review a Topic",
-      "intro": "At Mastery 2, revisit backpressure tomorrow with a Practice Quiz. Strong results space Reviews up to 35 days apart.",
-      "intervals": "Time until the next Review",
-      "days": "day | days",
+      "title": "Review",
+      "text": "At Mastery 2 a Topic enters Review. A Practice Quiz shows what you remember, and strong answers space Reviews up to 35 days apart.",
+      "waiting": "Backpressure is not in Review yet.",
       "due": "Backpressure is due tomorrow."
     },
+    "paths": {
+      "kicker": "Two ways in",
+      "title": "With your agent. Or without one.",
+      "lead": "Startodel has no AI model of its own. Bring the agent you already use, or start a ready Track.",
+      "agent": "With your agent",
+      "connect": "Connect your agent over MCP.",
+      "ask": "Ask for a Track for your goal. The agent writes the Topics, Lessons and Quizzes.",
+      "grill": "Study in Startodel. In a Grill your agent checks how you explain a Topic and confirms Mastery 3 and 4.",
+      "solo": "Without an agent",
+      "open": "Open a ready Public Track. Lessons are free to read.",
+      "start": "Sign in and start the Track. You get your own copy with your progress.",
+      "study": "Read Lessons, pass Quizzes and come back for Reviews. Mastery grows up to 2."
+    },
     "readyMade": {
-      "title": "A ready Track",
-      "study": "Read Lessons as a guest. Sign in to take Quizzes and save progress. No agent needed.",
+      "kicker": "Try it now",
+      "title": "A ready Track. No agent needed.",
+      "study": "Read Lessons as a guest. Sign in to take Quizzes and save progress.",
       "language": "Track language: {language}",
-      "first": "First Lesson"
-    },
-    "faq": {
-      "title": "Common questions",
-      "cost": "What does Startodel cost?",
-      "costText": "Startodel is free and open source under the MIT license. You can host it yourself. Your agent may charge separately.",
-      "agent": "When do I need an agent?",
-      "agentText": "Connect your own agent through MCP to build a Track, run a Grill, get feedback on Exercises or reach Mastery levels 3 and 4.",
-      "privacy": "Who can see my answers?",
-      "privacyText": "Your individual answers stay private. Your Public Profile can show activity and summary progress for Public Tracks."
-    },
-    "cta": {
-      "title": "Start your first Track"
-    },
-    "graph": {
+      "first": "First Lesson:",
       "map": "Topic prerequisites for {title}",
       "pan": "Scroll the graph sideways to see the other Topics."
+    },
+    "open": {
+      "kicker": "Open source",
+      "title": "Free and open. Your learning data stays yours.",
+      "license": "MIT license",
+      "licenseText": "Read the code, change it, send a pull request.",
+      "host": "Self-hosted",
+      "hostText": "Run your own copy from one container image with PostgreSQL.",
+      "model": "Free",
+      "modelText": "Startodel costs nothing. Your agent may charge on its own plan.",
+      "privacy": "Private answers",
+      "privacyText": "Your answers stay private. A Track becomes public only when you publish it."
+    },
+    "cta": {
+      "kicker": "Start",
+      "title": "Build your first Track.",
+      "lead": "Star the repository to follow the project, sign in to study, or watch it being built on YouTube.",
+      "youtube": "Watch on YouTube"
     }
   },
   "overlay": {
@@ -613,7 +665,8 @@
     "level1": "read",
     "level2": "apply",
     "level3": "explain",
-    "level4": "internals"
+    "level4": "internals",
+    "scale": "Mastery levels"
   },
   "verdict": {
     "strong": "strong",

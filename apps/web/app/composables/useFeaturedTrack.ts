@@ -4,6 +4,7 @@ import { publicTrackPath } from "../../shared/public-language";
 export interface FeaturedTrack extends Pick<PublicTrack, "title" | "slug" | "language" | "edges"> {
   firstLesson?: Pick<PublicLessonSummary, "title" | "originalLanguage"> & { to: string };
   topics: Pick<PublicTopic, "slug" | "title">[];
+  lessonCount: number;
 }
 
 export function useFeaturedTrack() {
@@ -17,6 +18,7 @@ export function useFeaturedTrack() {
         slug: track.slug,
         language: track.language,
         topics: track.topics.map(({ slug, title }) => ({ slug, title })),
+        lessonCount: track.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
         edges: track.edges,
         firstLesson: lesson && {
           to: publicTrackPath(track.slug) + "/lessons/" + lesson.id,

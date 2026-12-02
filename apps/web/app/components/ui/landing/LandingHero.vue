@@ -1,50 +1,35 @@
 <script setup lang="ts">
 const props = defineProps<{ applied: boolean; error?: boolean }>();
-const { t } = useI18n();
-const indexTag = useIndexTag();
-const topics = computed(() => [
-  { id: "buffers", tag: indexTag("topic", 1), title: t("home.board.buffers"), level: 2 },
-  {
-    id: "pressure",
-    tag: indexTag("topic", 2),
-    title: t("home.board.pressure"),
-    level: props.applied ? 2 : 1,
-  },
-  { id: "encoding", tag: indexTag("topic", 3), title: t("home.board.encoding"), level: 0 },
-  { id: "pipeline", tag: indexTag("topic", 4), title: t("home.board.pipeline"), level: 0 },
-]);
-const edges = [
-  { from: "buffers", to: "encoding" },
-  { from: "buffers", to: "pipeline" },
-  { from: "pressure", to: "pipeline" },
-];
+const { level, topics, edges } = useLandingSample(() => props.applied);
 </script>
 <template>
   <section id="home" class="s-home-hero">
     <div class="s-page s-home-hero__inner">
       <div class="s-home-hero__copy">
         <UiNotice v-if="error" tone="danger" :title="$t('login.error')" />
-        <h1 class="s-display">{{ $t("home.hero.heading") }}</h1>
-        <p>{{ $t("home.hero.entry") }}</p>
+        <p class="s-home-hero__kicker">{{ $t("home.hero.kicker") }}</p>
+        <h1 class="s-display s-home-hero__title">
+          <span>{{ $t("home.hero.agent") }}</span> <span>{{ $t("home.hero.learner") }}</span>
+        </h1>
+        <p class="s-home-hero__lead">{{ $t("home.hero.lead") }}</p>
         <slot />
+        <p class="s-home-hero__entry">{{ $t("home.hero.entry") }}</p>
       </div>
-      <figure class="s-home-board" data-theme="dark">
-        <figcaption class="s-home-board__plate">
+      <figure class="s-home-hero__board" data-theme="dark">
+        <figcaption class="s-home-hero__plate">
           <span class="s-label">{{ $t("home.board.label") }}</span>
           <strong class="s-heading">{{ $t("home.board.title") }}</strong>
         </figcaption>
         <UiTrackMap
-          class="s-grid s-home-board__map"
+          class="s-grid s-home-hero__map"
           :topics="topics"
           :edges="edges"
           :label="applied ? $t('home.board.openMap') : $t('home.board.map')"
           compact
           fit
         />
-        <div class="s-home-board__foot">
-          <span
-            >{{ $t("home.board.pressure") }} <UiMastery :level="applied ? 2 : 1" show="full"
-          /></span>
+        <div class="s-home-hero__foot">
+          <span>{{ $t("home.board.pressure") }} <UiMastery :level="level" show="full" /></span>
           <a class="s-link" href="#lesson"
             >{{ $t("home.board.try") }} <UiIcon name="arrow-right" :size="14"
           /></a>
@@ -55,62 +40,81 @@ const edges = [
 </template>
 <style scoped>
 .s-home-hero {
-  border-bottom: 1px solid var(--s-line-strong);
   background: var(--s-surface);
 }
 .s-home-hero__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-8);
   align-items: center;
-  padding-block: clamp(var(--s-10), 7cqi, var(--s-24));
+  gap: var(--s-8);
+  padding-block: clamp(var(--s-8), 6cqi, var(--s-20));
 }
 .s-home-hero__copy {
   display: grid;
-  gap: var(--s-5);
+  grid-template-columns: minmax(0, 1fr);
   justify-items: start;
+  gap: var(--s-5);
 }
-.s-home-hero__copy h1 {
-  font-size: clamp(2.5rem, 5cqi, 3.9rem);
-  line-height: 1.03;
+.s-home-hero__copy .s-notice {
+  justify-self: stretch;
 }
-.s-home-hero__copy p {
-  max-width: 38ch;
-  font-size: var(--s-text-lg);
+.s-home-hero__kicker {
+  color: var(--s-copper);
+  font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  font-stretch: 75%;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+.s-home-hero__title {
+  font-size: clamp(2.125rem, 4.4cqi, 3.25rem);
+  line-height: 1.04;
+}
+/* One sentence to a block, so the line never breaks between the agent's part and the learner's. */
+.s-home-hero__title span {
+  display: block;
+}
+.s-home-hero__title span + span {
+  color: var(--s-copper);
+}
+.s-home-hero__lead {
+  max-width: 46ch;
   color: var(--s-ink-2);
+  font-size: var(--s-text-lg);
+  text-wrap: pretty;
 }
-.s-home-hero__copy :deep(.s-home-actions) {
-  margin-top: var(--s-2);
+.s-home-hero__entry {
+  color: var(--s-ink-3);
+  font-size: var(--s-text-sm);
 }
-.s-home-board {
+.s-home-hero__board {
   display: grid;
   min-width: 0;
   overflow: hidden;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
-  color: var(--s-ink);
   background: var(--s-surface);
+  color: var(--s-ink);
   box-shadow: var(--s-shadow-2);
 }
-.s-home-board__plate,
-.s-home-board__foot {
+.s-home-hero__plate,
+.s-home-hero__foot {
   padding: var(--s-4) var(--s-5);
 }
-.s-home-board__plate {
+.s-home-hero__plate {
   display: grid;
   gap: var(--s-1);
   border-bottom: 1px solid var(--s-line);
 }
-.s-home-board__plate strong {
+.s-home-hero__plate .s-heading {
   font-size: var(--s-text-2xl);
 }
-.s-home-board .s-home-board__map {
+.s-home-hero__board .s-home-hero__map {
   --s-compact-topic-text: var(--s-text-sm);
   --s-map-max-scale: 1.35;
-  background-color: var(--s-bg);
   padding-block: var(--s-4);
+  background-color: var(--s-bg);
 }
-.s-home-board__foot {
+.s-home-hero__foot {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -119,18 +123,18 @@ const edges = [
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
 }
-.s-home-board__foot > span,
-.s-home-board__foot a {
+.s-home-hero__foot > span,
+.s-home-hero__foot a {
   display: inline-flex;
-  gap: var(--s-2);
   align-items: baseline;
+  gap: var(--s-2);
 }
-.s-home-board__foot a {
+.s-home-hero__foot a {
   align-items: center;
 }
-@container s-main (min-width: 55rem) {
+@container s-main (min-width: 58rem) {
   .s-home-hero__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     gap: var(--s-12);
   }
 }

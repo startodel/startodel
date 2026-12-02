@@ -18,6 +18,7 @@ const sections = [
   { id: "progress", title: "Progress" },
   { id: "account", title: "Account and sign-in" },
   { id: "public", title: "Public pages" },
+  { id: "story", title: "Story pages" },
 ];
 </script>
 <template>
@@ -47,6 +48,7 @@ const sections = [
     <ShowcaseSectionsProgress />
     <ShowcaseSectionsAccount />
     <ShowcaseSectionsPublic />
+    <ShowcaseSectionsStory />
   </ShowcaseDocs>
 </template>
 <style scoped>
