@@ -183,14 +183,8 @@ const forks = track.forks.map((f) => ({
     :topics="topics"
     :edges="track.edges"
     :sources="track.sources"
-    :fork-count="track.forkCount"
-    :dates="
-      $t('public.created', {
-        created: displayDate(track.createdAt),
-        updated: displayDate(track.updatedAt),
-      })
-    "
     :forked-from="forkedFrom"
+    :progress="viewer?.progress"
     :viewer="viewer?.role ?? 'guest'"
     :forked="existingTo"
     :sign-in-to="signInTo"
@@ -203,7 +197,6 @@ const forks = track.forks.map((f) => ({
     :translation="translation"
     :workspace-to="privateTrackPath(slug)"
     :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
-    :forks-to="{ path: route.path, hash: '#forks' }"
     @fork="fork"
   />
 </template>

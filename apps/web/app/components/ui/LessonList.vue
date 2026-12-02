@@ -90,6 +90,7 @@ a.s-lessons__row:hover {
   color: var(--s-verdigris);
 }
 .s-lessons__go {
+  grid-column: -2;
   color: var(--s-ink-3);
 }
 @container (max-width: 30rem) {

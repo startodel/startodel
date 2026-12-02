@@ -296,7 +296,6 @@
   "public": {
     "tracks": "Public Tracks",
     "noTracks": "No Public Tracks yet.",
-    "created": "Created {created} · Updated {updated}",
     "forks": "Public Forks",
     "from": "Forked from",
     "by": "Public Track by {author}",
@@ -314,11 +313,10 @@
     "syllabus": "Course syllabus",
     "author": "Author",
     "inspect": "Select a Topic to preview it",
-    "forkHint": "You get a private copy of this track where your progress is saved.",
+    "forkHint": "Your progress is saved in your own copy.",
     "workspace": "Open in your workspace",
     "visibility": "Change visibility",
-    "startTrack": "Start track",
-    "authorNotice": "Published by the author {author}. Startodel does not review the content.",
+    "startTrack": "Start Track",
     "report": "Report",
     "reportSubject": "Content report: {url}",
     "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:"
@@ -336,8 +334,6 @@
     "end": "No dependent Topics yet."
   },
   "lesson": {
-    "kicker": "Lesson {tag} · {topicTag} {topicTitle}",
-    "untrackedKicker": "Lesson {tag} · {topicTitle}",
     "quizOutline": "Quiz · {count} question | Quiz · {count} questions",
     "exerciseOutline": "Exercise: {title}",
     "empty": "This Lesson has no Blocks yet.",

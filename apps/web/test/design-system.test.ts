@@ -249,7 +249,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiTermsCheckbox: "UiQuestionnaire",
-    UiAuthorNotice: "UiPublicTrack",
+    UiReportLink: "UiPublicTrack",
+    UiPublicTopicRow: "UiPublicTrack",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",
     UiTranslationBanner: "UiLessonReader",
@@ -666,6 +667,15 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
   for (const tag of ["UiForkedFrom", "UiForkButton", "UiTrackCard", "UiPagination"])
     expect(screen).toContain("<" + tag);
   expect(screen).not.toContain("<slot");
+});
+
+test("the Public Track header keeps counts in text and shares its primary action and copy control", () => {
+  const header = sourceOf("components/ui/PublicTrack.vue").split("</header>")[0]!;
+  expect(header).toContain("<UiForkButton");
+  expect(header).toContain("count.topics");
+  expect(header).toContain("count.lessons");
+  expect(header).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
+  expect(header).toContain(":label=\"$t('visibility.copy')\"");
 });
 
 test("the legal pages and their specimen render the same framed document", () => {

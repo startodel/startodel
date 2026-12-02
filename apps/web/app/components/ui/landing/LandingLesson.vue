@@ -3,7 +3,6 @@ import type { PublicBlock } from "@startodel/core";
 defineProps<{ applied: boolean }>();
 const emit = defineEmits<{ apply: [] }>();
 const { t } = useI18n();
-const indexTag = useIndexTag();
 const answers = ref<(number | undefined)[]>([]);
 const submitted = ref(false);
 const blocks = computed<PublicBlock[]>(() => [
@@ -56,8 +55,6 @@ function retry() {
         lesson-id="home-streams"
         diagram-stage-height="7rem"
         :title="$t('home.lesson.title')"
-        :tag="indexTag('lesson', 1)"
-        :topic-title="$t('home.board.pressure')"
         :blocks="blocks"
       >
         <template #header>

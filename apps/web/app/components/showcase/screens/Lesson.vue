@@ -23,14 +23,17 @@ const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
   SampleBlock,
   { type: "exercise" }
 >;
-const trailTo = (screen: string) =>
-  lessonTrail(
-    indexTag,
-    lesson.ordinal,
-    { title: lesson.topic.title, to: screenPath(screen) },
-    { title: sampleTrack.title, to: screenPath(screen), topicOrdinal: lesson.topicOrdinal },
-  );
-const trail = trailTo(props.state === "public" ? "public-track" : "track");
+const parentScreen = screenPath(props.state === "public" ? "public-track" : "track");
+const crumbs = lessonCrumbs(
+  {
+    label: lesson.topic.title,
+    to:
+      props.state === "public"
+        ? { path: parentScreen, hash: "#topic-" + lesson.topic.id }
+        : { path: parentScreen, query: { state: "topic" } },
+  },
+  { label: sampleTrack.title, to: parentScreen },
+);
 
 const answers = ref<(number | undefined)[]>(
   props.state === "answered" ? [quiz.questions[0]!.correct, 0] : [],
@@ -96,12 +99,10 @@ const lock = computed(() =>
     <UiLessonReader
       :feedback="feedback"
       page
+      :public-url="publicUrl"
       :lesson-id="lesson.id"
       :title="lesson.title"
-      :crumbs="trail.crumbs"
-      :tag="trail.tag"
-      :topic-tag="trail.topicTag"
-      :topic-title="lesson.topic.title"
+      :crumbs="crumbs"
       :blocks="blocks"
       :languages="[
         { code: 'en', to: screenPath('lesson') + '?state=public', locale: 'en' },
@@ -111,10 +112,9 @@ const lock = computed(() =>
       :translation="{ status: 'missing' }"
     >
       <template #meta>
-        <NuxtLinkLocale class="s-link" :to="screenPath('public-profile')">{{
+        <NuxtLinkLocale :to="screenPath('public-profile')">{{
           "@" + sampleUser.login
         }}</NuxtLinkLocale>
-        <UiAuthorNotice :login="sampleUser.login" :public-url="publicUrl" />
       </template>
       <template #end
         ><div>
@@ -129,10 +129,7 @@ const lock = computed(() =>
     <UiLessonReader
       :lesson-id="lesson.id"
       :title="translated ? 'Цикл событий' : lesson.title"
-      :crumbs="trail.crumbs"
-      :tag="trail.tag"
-      :topic-tag="trail.topicTag"
-      :topic-title="lesson.topic.title"
+      :crumbs="crumbs"
       :blocks="blocks"
       :done="done"
       :lock="lock"
@@ -150,7 +147,7 @@ const lock = computed(() =>
       @open="dismissed = true"
     >
       <template #meta>
-        <UiMastery :level="allCorrect ? 2 : lesson.topic.level" show="full" />
+        <UiMastery :level="allCorrect ? 2 : lesson.topic.level" size="sm" />
       </template>
       <template #quiz="{ block: b }">
         <UiQuiz

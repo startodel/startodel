@@ -460,8 +460,7 @@ async function exercise() {
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
       track.title,
-      prefix ? "Т02 Tasks and timers" : "T02 Tasks and timers",
-      prefix ? "У01" : "L01",
+      "Tasks and timers",
     ]);
     assert.deepEqual(
       await crumbs
@@ -469,16 +468,20 @@ async function exercise() {
         .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
       [trackPath, trackPath + (isPublic ? "#topic-tasks" : "?topic=" + by.tasks.id)],
     );
+    const previousViewport = page.viewportSize();
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await page.setViewportSize(previousViewport);
     const header = page.locator(".lesson .s-page-header");
     assert.equal(await header.locator("h1").textContent(), lesson.title);
     assert.equal(
-      await header.locator(".s-page-header__kicker").textContent(),
-      (prefix ? "Урок У01 · Т02" : "Lesson L01 · T02") + " Tasks and timers",
+      await header.locator(".s-page-header__kicker, .s-page-header__description, .s-badge").count(),
+      0,
     );
-    assert.equal(await header.locator(".s-page-header__description").count(), 0);
-    assert.deepEqual(
-      (await header.locator(".s-badge").allTextContents()).slice(0, 2),
-      prefix ? ["8 мин", "11 блоков"] : ["8 min", "11 Blocks"],
+    assert.ok(
+      (await header.locator(".lesson-meta").innerText()).includes(prefix ? "8 мин" : "8 min"),
     );
     assert.equal(await header.locator(".s-mastery").count(), isPublic ? 0 : 1);
     if (isPublic) {
@@ -1372,10 +1375,10 @@ async function exercise() {
     await shot("pr11-public-profile");
     await page.getByRole("link", { name: track.title }).click();
     await page.locator(".s-map .s-trace").first().waitFor();
-    await page.getByRole("link", { name: "Start track" }).waitFor();
+    await page.getByRole("link", { name: "Start Track" }).waitFor();
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.locator(".s-author-notice").getByRole("link", { name: "Report" }).waitFor();
+      await page.locator(".public__footer").getByRole("link", { name: "Report" }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await shot("pr11-public-track-" + width);
     }
@@ -1397,7 +1400,8 @@ async function exercise() {
       enrichedPreview = true;
       await route.fulfill({ response, json });
     });
-    await page.getByRole("link", { name: lesson.title }).click();
+    await page.locator("#topic-tasks summary").click();
+    await page.getByRole("link", { name: new RegExp(lesson.title) }).click();
     await page.locator("#lesson-block-timers").getByText("Fork this track to practice").waitFor();
     assert.equal(await page.getByText("Show solution", { exact: true }).count(), 0);
     const preview = await page.evaluate(() =>
@@ -1436,7 +1440,7 @@ async function exercise() {
     const recipient = forUser(db, reader.id);
     await recipient.updateProfile({ onboardedAt: new Date() });
     await visit(publicPath);
-    await page.getByRole("button", { name: "Start track", exact: true }).click();
+    await page.getByRole("button", { name: "Start Track", exact: true }).click();
     await page.waitForURL(
       (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
     );
@@ -1458,7 +1462,7 @@ async function exercise() {
     }
     await signIn("bob");
     await visit(publicPath);
-    assert.equal(await page.getByRole("button", { name: "Start track", exact: true }).count(), 0);
+    assert.equal(await page.getByRole("button", { name: "Start Track", exact: true }).count(), 0);
     const links = page.locator("#forks .s-trackcard__link");
     const targets = () => links.evaluateAll((items) => items.map((el) => el.href));
     const first = await targets();
@@ -1490,7 +1494,7 @@ async function exercise() {
   const recipient = forUser(db, visitor.id);
   await recipient.updateProfile({ onboardedAt: new Date() });
   await visit(publicPath);
-  await page.getByRole("button", { name: "Start track", exact: true }).click();
+  await page.getByRole("button", { name: "Start Track", exact: true }).click();
   await page.waitForURL(
     (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
   );
@@ -1508,17 +1512,21 @@ async function exercise() {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
     const head = page.locator(".public__head");
-    const badge = head.getByTitle(prefix ? "Язык трека" : "Track language", { exact: true });
-    assert.match(await badge.textContent(), prefix ? /ru · русский/ : /en · English/);
+    const meta = head.locator(".public__stats");
+    assert.deepEqual(
+      await meta.locator("span").allTextContents(),
+      prefix
+        ? ["русский", "·", "4 темы", "·", "4 урока"]
+        : ["English", "·", "4 Topics", "·", "4 Lessons"],
+    );
     assert.equal(await head.locator("h1").innerText(), track.title);
     assert.equal(await head.locator(".public__lead").innerText(), pitch);
     assert.doesNotMatch(await head.innerText(), /Read a browser trace/);
-    assert.match(await head.locator(".public__stats").innerText(), prefix ? /Обновлён/ : /Updated/);
     assert.equal(
       await head.getByRole("button", { name: prefix ? "Показать полностью" : "Show more" }).count(),
       0,
     );
-    const start = head.getByRole("link", { name: prefix ? "Начать трек" : "Start track" });
+    const start = head.getByRole("link", { name: prefix ? "Начать трек" : "Start Track" });
     const signInUrl = new URL(await start.getAttribute("href"), origin);
     assert.equal(signInUrl.pathname, prefix + "/signin");
     assert.equal(signInUrl.searchParams.get("returnTo"), path + "?start=1");
@@ -1541,6 +1549,13 @@ async function exercise() {
         bounds && bounds.y >= 0 && bounds.y + 60 < 900,
         "Track Graph starts above the fold",
       );
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      const ownerHandle = head.locator(".public__login");
+      assert.ok(
+        await ownerHandle.evaluate(
+          (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+        ),
+      );
     }
     const rendering = graph.getByRole("button", { name: /Rendering opportunities/ });
     await rendering.click();
@@ -1550,10 +1565,12 @@ async function exercise() {
       .getByRole("link", { name: tag + "04 · Rendering opportunities" })
       .click();
     assert.equal(new URL(page.url()).hash, "#topic-rendering");
-    assert.deepEqual(
-      await syllabus.locator("#topic-rendering .public__requires a").allTextContents(),
-      [tag + "02 · Tasks and timers", tag + "03 · Microtasks"],
-    );
+    const toggle = syllabus.locator("#topic-rendering summary");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await syllabus.getByRole("link", { name: new RegExp(paintLesson.title) }).waitFor();
+    await syllabus.locator('#topic-rendering summary[aria-expanded="true"]').waitFor();
     assert.equal(await page.locator(".public__author").getAttribute("href"), prefix + profilePath);
     await page
       .locator("#forks")
@@ -1564,14 +1581,19 @@ async function exercise() {
     const rendered = noJs.getByRole("region", {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
-    assert.deepEqual(await rendered.getByRole("heading", { level: 3 }).allTextContents(), [
-      tag + "01 The runtime",
-      tag + "02 Tasks and timers",
-      tag + "03 Microtasks",
-      tag + "04 Rendering opportunities",
+    assert.equal(await rendered.locator("details[open]").count(), 1);
+    assert.deepEqual(await rendered.locator("summary .public-topic__title").allTextContents(), [
+      "The runtime",
+      "Tasks and timers",
+      "Microtasks",
+      "Rendering opportunities",
     ]);
-    for (const item of [lesson, paintLesson]) {
-      const link = rendered.getByRole("link", { name: item.title });
+    for (const { item, slug } of [
+      { item: lesson, slug: "tasks" },
+      { item: paintLesson, slug: "rendering" },
+    ]) {
+      await rendered.locator("#topic-" + slug + " summary").click();
+      const link = rendered.getByRole("link", { name: new RegExp(item.title) });
       assert.ok(await link.isVisible());
       assert.equal(await link.getAttribute("href"), path + "/lessons/" + item.id);
     }

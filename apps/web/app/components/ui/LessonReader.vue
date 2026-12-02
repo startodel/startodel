@@ -12,11 +12,10 @@ const props = defineProps<{
   lessonId: string;
   feedback?: LessonFeedback;
   title: string;
-  /** The Track, the Topic and the Lesson, as the trail above the heading. */
+  /** The Track and the Topic, as the trail above the heading. */
   crumbs?: { label: string; to?: LinkTarget }[];
-  tag: string;
-  topicTag?: string;
-  topicTitle: string;
+  /** The canonical URL included in an abuse report on a Public Track. */
+  publicUrl?: string;
   blocks: PublicBlock[];
   /** Reserve the drawing area when a preview knows its diagram height before rendering. */
   diagramStageHeight?: string;
@@ -57,27 +56,22 @@ const outline = computed(() =>
 </script>
 <template>
   <article class="lesson" :class="{ 's-page': page }">
-    <UiBreadcrumbs v-if="crumbs" :items="crumbs" />
     <slot name="header">
-      <UiLessonHeader
-        :title="title"
-        :tag="tag"
-        :topic-tag="topicTag"
-        :topic-title="topicTitle"
-        :minutes="lessonMinutes(blocks)"
-        :block-count="blocks.length"
-        :lang="lang"
-      >
-        <slot name="meta" />
-        <UiBlockComments v-if="feedback && !lock" :feedback="feedback" />
-      </UiLessonHeader>
+      <div class="lesson__intro">
+        <div v-if="crumbs || (languages && languages.length > 1)" class="lesson__trail">
+          <UiBreadcrumbs v-if="crumbs" :items="crumbs" />
+          <UiLanguageSwitcher
+            v-if="languages && languages.length > 1"
+            variant="inline"
+            :languages="languages"
+            :current="readingLanguage"
+          />
+        </div>
+        <UiLessonHeader :title="title" :minutes="lessonMinutes(blocks)" :lang="lang">
+          <template v-if="$slots.meta" #default><slot name="meta" /></template>
+        </UiLessonHeader>
+      </div>
     </slot>
-    <UiLanguageSwitcher
-      v-if="languages && languages.length > 1"
-      variant="inline"
-      :languages="languages"
-      :current="readingLanguage"
-    />
     <UiTranslationBanner v-if="translation" v-bind="translation" />
     <UiNotice v-if="lock" tone="warning" icon="lock" :title="$t('lesson.lockTitle')">
       <div class="s-stack" style="--s-gap: var(--s-3)">
@@ -100,7 +94,7 @@ const outline = computed(() =>
         }}</UiButton>
       </template>
     </UiNotice>
-    <UiLessonLayout v-else-if="blocks.length || $slots.end">
+    <UiLessonLayout v-else-if="blocks.length || $slots.end || publicUrl || feedback">
       <UiEmptyState v-if="!blocks.length" :title="$t('lesson.empty')" icon="lesson" />
       <UiLessonBlock
         v-for="(b, i) in blocks"
@@ -161,7 +155,13 @@ const outline = computed(() =>
         </slot>
       </UiLessonBlock>
       <template v-if="blocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
-      <template v-if="$slots.end" #end><slot name="end" /></template>
+      <template v-if="$slots.end || feedback || publicUrl" #end>
+        <slot name="end" />
+        <div v-if="feedback || publicUrl" class="s-cluster lesson__feedback">
+          <UiBlockComments v-if="feedback" :feedback="feedback" />
+          <UiReportLink v-if="publicUrl" :public-url="publicUrl" />
+        </div>
+      </template>
     </UiLessonLayout>
     <UiEmptyState v-else :title="$t('lesson.empty')" icon="lesson" />
   </article>
@@ -171,6 +171,21 @@ const outline = computed(() =>
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-10);
+}
+.lesson__intro {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-4);
+}
+.lesson__trail {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--s-2) var(--s-4);
+}
+.lesson__trail :deep(.s-crumbs) {
+  flex: 1 1 16rem;
 }
 .lesson.s-page {
   padding-block: var(--s-10) var(--s-16);

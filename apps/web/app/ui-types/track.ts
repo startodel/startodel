@@ -33,3 +33,10 @@ export interface PublicFork {
   /** The Owner's Public Profile, while it is enabled. */
   profileTo?: LinkTarget;
 }
+
+export interface TopicProgress {
+  slug: string;
+  level: number;
+  readCount: number;
+  lessonCount: number;
+}

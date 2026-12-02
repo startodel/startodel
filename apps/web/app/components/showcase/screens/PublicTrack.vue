@@ -19,7 +19,6 @@ const topics = publicTrackTopics(indexTag, sampleSyllabus, sampleEdges, () => ({
   to: screenPath("lesson") + "?state=public",
 }));
 const description = splitTrackDescription(track.description);
-const displayDate = useDisplayDate();
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + localePath(screenPath("public-track"));
 const forks = sampleForks.map(({ login, name, slug, title, language, updated }) => ({
@@ -53,14 +52,12 @@ function fork() {
       :topics="topics"
       :edges="sampleEdges"
       :sources="track.sources"
-      :dates="
-        $t('public.created', {
-          created: displayDate(track.createdAt),
-          updated: displayDate(track.updatedAt),
-        })
-      "
-      :fork-count="track.forkCount"
       :forked-from="{ ...track.forkedFrom, to: screenPath('public-track') }"
+      :progress="
+        state === 'forked' || state === 'owner'
+          ? [{ slug: 't02', level: 1, readCount: 1, lessonCount: 4 }]
+          : undefined
+      "
       :viewer="viewer"
       :forking="forking"
       :forked="state === 'forked' ? screenPath('lesson') : undefined"
@@ -69,7 +66,6 @@ function fork() {
       :workspace-to="screenPath('track')"
       :visibility-to="{ path: screenPath('track'), query: { state: 'publish' } }"
       :sign-in-to="screenPath('signin')"
-      :forks-to="{ path: screenPath('public-track'), hash: '#forks' }"
       :languages="languages"
       reading-language="en"
       :translation="
