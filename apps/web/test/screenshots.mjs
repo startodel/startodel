@@ -1567,17 +1567,14 @@ async function exercise() {
     await menu.waitFor({ state: "detached" });
     await focused();
     await share.click();
-    await menu.waitFor();
+    const copyLink = menu.getByRole("menuitem", { name: ru ? "Скопировать ссылку" : "Copy link" });
+    await copyLink.hover();
     await page.mouse.click(4, 4);
-    await menu.waitFor({ state: "detached" });
+    await menu.waitFor({ state: "hidden" });
+    await focused();
     // The keyboard opens the menu on its first item, which copies the link and says so.
-    await share.focus();
     await page.keyboard.press("Enter");
-    await menu.waitFor();
-    assert.equal(
-      await page.evaluate(() => document.activeElement.textContent.trim()),
-      ru ? "Скопировать ссылку" : "Copy link",
-    );
+    await copyLink.and(page.locator(":focus")).waitFor();
     await page.keyboard.press("Enter");
     await toast(ru ? "Ссылка скопирована" : "Link copied");
     assert.equal(await copied(), url);
