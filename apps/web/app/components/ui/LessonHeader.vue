@@ -21,8 +21,9 @@ defineProps<{ title: string; minutes: number; lang?: string }>();
   align-items: center;
   gap: var(--s-2);
 }
-.lesson-meta :slotted(a) {
+.lesson-meta :deep(a) {
   color: inherit;
+  text-decoration: underline;
   text-underline-offset: 0.18em;
 }
 </style>

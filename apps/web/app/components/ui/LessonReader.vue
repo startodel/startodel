@@ -174,7 +174,7 @@ const outline = computed(() =>
 }
 .lesson__intro {
   display: grid;
-  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-4);
 }
 .lesson__trail {

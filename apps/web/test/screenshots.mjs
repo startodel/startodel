@@ -468,6 +468,12 @@ async function exercise() {
         .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
       [trackPath, trackPath + (isPublic ? "#topic-tasks" : "?topic=" + by.tasks.id)],
     );
+    const previousViewport = page.viewportSize();
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 900 });
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+    }
+    await page.setViewportSize(previousViewport);
     const header = page.locator(".lesson .s-page-header");
     assert.equal(await header.locator("h1").textContent(), lesson.title);
     assert.equal(
@@ -1542,6 +1548,13 @@ async function exercise() {
       assert.ok(
         bounds && bounds.y >= 0 && bounds.y + 60 < 900,
         "Track Graph starts above the fold",
+      );
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      const ownerHandle = head.locator(".public__login");
+      assert.ok(
+        await ownerHandle.evaluate(
+          (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+        ),
       );
     }
     const rendering = graph.getByRole("button", { name: /Rendering opportunities/ });

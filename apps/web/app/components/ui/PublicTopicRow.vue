@@ -14,10 +14,16 @@ function syncExpanded() {
 }
 onMounted(syncExpanded);
 const titleId = useId();
+const progressId = useId();
 </script>
 <template>
   <details ref="details" class="public-topic" :open="initiallyOpen" @toggle="syncExpanded">
-    <summary class="public-topic__toggle" :aria-expanded="expanded" :aria-labelledby="titleId">
+    <summary
+      class="public-topic__toggle"
+      :aria-expanded="expanded"
+      :aria-labelledby="titleId"
+      :aria-describedby="progress ? progressId : undefined"
+    >
       <span class="s-label public-topic__tag">{{ topic.tag }}</span>
       <span class="public-topic__text">
         <span :id="titleId" class="public-topic__title">{{ topic.title }}</span>
@@ -25,12 +31,14 @@ const titleId = useId();
       </span>
       <span
         v-if="progress"
-        class="public-topic__progress"
-        :title="$t('topic.lessonsRead', { read: progress.readCount, total: progress.lessonCount })"
+        :id="progressId"
+        :title="
+          $t('topic.lessonsRead', { read: $n(progress.readCount), total: $n(progress.lessonCount) })
+        "
       >
         <UiMastery :level="progress.level" size="sm" />
         <span class="s-sr">{{
-          $t("topic.lessonsRead", { read: progress.readCount, total: progress.lessonCount })
+          $t("topic.lessonsRead", { read: $n(progress.readCount), total: $n(progress.lessonCount) })
         }}</span>
       </span>
       <UiIcon class="public-topic__chevron" name="chevron-right" :size="16" />

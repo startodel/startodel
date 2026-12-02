@@ -96,10 +96,12 @@ function forkLink(fork: PublicFork) {
           >@{{ author.login }}</NuxtLinkLocale
         >
         <span v-else>@{{ author.login }}</span>
-        <span>/ {{ slug }}</span>
+        <span :title="slug">/ {{ slug }}</span>
       </p>
       <h1 class="s-title">{{ title }}</h1>
-      <p v-if="description.lead" class="public__lead">{{ description.lead }}</p>
+      <p v-if="description.lead" class="public__lead" :title="description.lead">
+        {{ description.lead }}
+      </p>
       <p class="public__stats">
         <span>{{ languageName }}</span><span aria-hidden="true">·</span>
         <span>{{ $t("count.topics", countArgs(topics.length)) }}</span
@@ -262,6 +264,13 @@ function forkLink(fork: PublicFork) {
   color: var(--s-ink-3);
   font: 500 var(--s-text-sm) / 1.3 var(--s-font-mono);
   font-stretch: 75%;
+}
+.public__owner > :nth-child(2) {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .public__owner > :last-child {
   overflow: hidden;
