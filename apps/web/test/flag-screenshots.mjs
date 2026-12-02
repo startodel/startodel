@@ -61,6 +61,11 @@ export async function checkLessonFlags({
   const learner = forUser(db, user.id);
   await learner.updateProfile({ onboardedAt: new Date() });
   await visit(publicPath);
+  await page
+    .locator(".lesson__end")
+    .getByRole("button", { name: "Flag Lesson", exact: true })
+    .waitFor();
+  await page.locator(".lesson__end").getByRole("link", { name: "Report", exact: true }).waitFor();
   const control = page.locator("#lesson-block-cost .s-comments-trigger");
   await control.focus();
   await page.keyboard.press("Enter");
@@ -73,7 +78,10 @@ export async function checkLessonFlags({
   const [copiedLesson] = await learner.listLessonSummaries(forkTopic.id);
   await page.setViewportSize({ width: 390, height: 844 });
   await visit("/lessons/" + copiedLesson.id + "?track=" + copy.slug);
-  await page.getByRole("button", { name: "Flag Lesson", exact: true }).click();
+  await page
+    .locator(".lesson__end")
+    .getByRole("button", { name: "Flag Lesson", exact: true })
+    .click();
   const harder = page.getByRole("radio", { name: "Too hard" });
   await harder.press("Space");
   assert.ok(await harder.isChecked());

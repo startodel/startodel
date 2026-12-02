@@ -207,7 +207,7 @@ function forkLink(fork: PublicFork) {
           :languages="languages"
           :current="readingLanguage"
         />
-        <UiAuthorNotice :login="author.login" :public-url="publicUrl" />
+        <UiReportLink :public-url="publicUrl" />
       </section>
       <section id="forks" class="s-stack">
         <UiTrackFilterHeading

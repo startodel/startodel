@@ -317,7 +317,6 @@
     "workspace": "Open in your workspace",
     "visibility": "Change visibility",
     "startTrack": "Start Track",
-    "authorNotice": "Published by the author {author}. Startodel does not review the content.",
     "report": "Report",
     "reportSubject": "Content report: {url}",
     "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:"
@@ -335,8 +334,6 @@
     "end": "No dependent Topics yet."
   },
   "lesson": {
-    "kicker": "Lesson {tag} · {topicTag} {topicTitle}",
-    "untrackedKicker": "Lesson {tag} · {topicTitle}",
     "quizOutline": "Quiz · {count} question | Quiz · {count} questions",
     "exerciseOutline": "Exercise: {title}",
     "empty": "This Lesson has no Blocks yet.",

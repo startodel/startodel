@@ -6,7 +6,6 @@ import {
   publicTrackPath,
   trackPublicSeo,
 } from "../../../../../shared/public-language";
-const indexTag = useIndexTag();
 definePageMeta({ layout: "site" });
 const { t } = useI18n();
 const route = useRoute();
@@ -69,11 +68,9 @@ usePublicHead(
 );
 const publicUrl = usePublicOrigin().value + seo.canonicalPath;
 const trackPath = trackSeo?.canonicalPath ?? path;
-const trail = lessonTrail(
-  indexTag,
-  lesson.lessonOrdinal,
-  { title: lesson.topicTitle, to: { path: trackPath, hash: "#topic-" + lesson.topic } },
-  { title: lesson.trackTitle, to: trackPath, topicOrdinal: lesson.topicOrdinal },
+const crumbs = lessonCrumbs(
+  { label: lesson.topicTitle, to: { path: trackPath, hash: "#topic-" + lesson.topic } },
+  { label: lesson.trackTitle, to: trackPath },
 );
 const feedback = useLessonFeedback("public", () => String(route.params.slug), lesson.id);
 </script>
@@ -84,21 +81,18 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
     :feedback="feedback"
     :lesson-id="data.id"
     :title="data.title"
-    :crumbs="trail.crumbs"
-    :tag="trail.tag"
-    :topic-tag="trail.topicTag"
-    :topic-title="data.topicTitle"
+    :crumbs="crumbs"
+    :public-url="publicUrl"
     :blocks="data.blocks"
     :languages="seo.languages"
     :reading-language="data.readingLanguage"
     :translation="translation"
   >
     <template #meta>
-      <NuxtLinkLocale v-if="data.profileEnabled" class="s-link" :to="'/u/' + data.login">{{
+      <NuxtLinkLocale v-if="data.profileEnabled" :to="'/u/' + data.login">{{
         "@" + data.login
       }}</NuxtLinkLocale>
       <span v-else>@{{ data.login }}</span>
-      <UiAuthorNotice :login="data.login" :public-url="publicUrl" />
     </template>
     <template v-if="data.blocks.length" #end
       ><div>

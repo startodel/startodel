@@ -1521,16 +1521,20 @@ export function publicHttpTests(
         [lessonHtml, stalePath],
       ] as const) {
         const url = origin + prefix + path;
-        expect(html).toContain(messages.public.authorNotice.replace("{author}", "@publisher"));
-        const notice =
-          html.match(/<aside\b[^>]*class="s-author-notice"[^>]*>([\s\S]*?)<\/aside>/)?.[1] ?? "";
-        expect(notice).toContain('href="' + prefix + '/rules"');
-        const href = notice.match(/href="(mailto:abuse@startodel\.com\?[^"]+)"/)?.[1] ?? "";
+        const footer =
+          html.match(
+            /<footer\b[^>]*class="[^"]*(?:public__footer|lesson__end)[^"]*"[^>]*>([\s\S]*?)<\/footer>/,
+          )?.[1] ?? "";
+        expect(html).not.toContain(
+          prefix ? "Startodel не проверяет содержимое" : "Startodel does not review the content",
+        );
+        expect(html).toContain('href="' + prefix + '/rules"');
+        const href = footer.match(/href="(mailto:abuse@startodel\.com\?[^"]+)"/)?.[1] ?? "";
         expect(href).toContain(encodeURIComponent(url));
         const parameters = new URL(href.replaceAll("&amp;", "&")).searchParams;
         expect(parameters.get("subject")).toBe(messages.public.reportSubject.replace("{url}", url));
         expect(parameters.get("body")).toBe(messages.public.reportBody.replace("{url}", url));
-        expect(notice).toContain(messages.public.report);
+        expect(footer).toContain(messages.public.report);
       }
     }
     expect(enHtml).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);

@@ -48,16 +48,6 @@ const lessons = sampleTopicLessons.map((l, i) => ({
   read: i < 2,
   to: screenPath("lesson"),
 }));
-const lessonHeader = {
-  title: sampleLesson.title,
-  tag: indexTag("lesson", sampleLesson.ordinal),
-  topicTitle: sampleLesson.topic.title,
-  topicTag: indexTag("topic", sampleLesson.topicOrdinal),
-  minutes: sampleLesson.minutes,
-  blockCount: sampleLesson.blocks.length,
-};
-const lessonTopic = sampleLesson.topic.title;
-const lessonLevel = sampleLesson.topic.level;
 const indexAt = sampleLessonIndex[2]!.id;
 const indexStart = sampleLessonIndex.slice(0, 3);
 const indexStartAt = sampleLessonIndex[0]!.id;
@@ -74,19 +64,15 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-header"
       label="Lesson header"
-      note="With the Topic designator inside a Track, and without it on a Public Track"
+      note="Reading time and author on a public Lesson. Reading time and Mastery in the workspace."
       layout="stack"
     >
-      <UiLessonHeader v-bind="lessonHeader">
-        <UiMastery :level="lessonLevel" show="full" />
+      <UiLessonHeader :title="sampleLesson.title" :minutes="sampleLesson.minutes">
+        <NuxtLinkLocale :to="screenPath('public-profile')">@alice</NuxtLinkLocale>
       </UiLessonHeader>
-      <UiLessonHeader
-        title="The timers phase"
-        :tag="indexTag('lesson', 1)"
-        :topic-title="lessonTopic"
-        :minutes="1"
-        :block-count="1"
-      />
+      <UiLessonHeader title="The timers phase" :minutes="1">
+        <UiMastery :level="sampleLesson.topic.level" size="sm" />
+      </UiLessonHeader>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-lesson-index"

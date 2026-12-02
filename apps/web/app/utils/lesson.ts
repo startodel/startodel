@@ -1,4 +1,3 @@
-import type { IndexTag } from "../composables/useIndexTag";
 import type { PublicBlock } from "@startodel/core";
 import type { LinkTarget } from "../ui-types/nav";
 import { markdownOutlinePhrase } from "./markdown";
@@ -85,21 +84,8 @@ export function blockOutlineTitle(
   return block.type === "exercise" ? t("lesson.exerciseOutline", { title }) : title;
 }
 
-export function lessonTrail(
-  indexTag: IndexTag,
-  ordinal: number,
-  topic: { title: string; to: LinkTarget },
-  track?: { title: string; to: LinkTarget; topicOrdinal: number },
-) {
-  const tag = indexTag("lesson", ordinal);
-  const topicTag = track && indexTag("topic", track.topicOrdinal);
-  return {
-    tag,
-    topicTag,
-    crumbs: [
-      ...(track ? [{ label: track.title, to: track.to }] : []),
-      { label: topicTag ? topicTag + " " + topic.title : topic.title, to: topic.to },
-      { label: tag },
-    ],
-  };
+type LessonCrumb = { label: string; to: LinkTarget };
+
+export function lessonCrumbs(topic: LessonCrumb, track?: LessonCrumb) {
+  return track ? [track, topic] : [topic];
 }

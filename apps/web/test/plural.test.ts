@@ -74,11 +74,6 @@ test("Track mastery and ready and blocked counts render in the active locale", (
 
 test("Lesson headers and Quiz and Exercise outlines follow the interface locale", () => {
   const global = messages();
-  const tags = () => ({
-    tag: global.t("indexPrefix.lesson") + "03",
-    topicTag: global.t("indexPrefix.topic") + "02",
-    topicTitle: "Timers",
-  });
   const quiz = (count: number) =>
     blockOutlineTitle(
       {
@@ -90,12 +85,10 @@ test("Lesson headers and Quiz and Exercise outlines follow the interface locale"
     );
   const exercise = () =>
     blockOutlineTitle({ type: "exercise", id: "e", title: "Timers", prompt: "Try it" }, global.t);
-  expect(global.t("lesson.kicker", tags())).toBe("Урок У03 · Т02 Timers");
   expect(global.t("lesson.minutes", { n: 3 })).toBe("3 мин");
   expect([1, 2, 5].map(quiz)).toEqual(["Тест · 1 вопрос", "Тест · 2 вопроса", "Тест · 5 вопросов"]);
   expect(exercise()).toBe("Задача: Timers");
   global.locale.value = "en";
-  expect(global.t("lesson.kicker", tags())).toBe("Lesson L03 · T02 Timers");
   expect(global.t("lesson.minutes", { n: 3 })).toBe("3 min");
   expect([1, 2].map(quiz)).toEqual(["Quiz · 1 question", "Quiz · 2 questions"]);
   expect(exercise()).toBe("Exercise: Timers");

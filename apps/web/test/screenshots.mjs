@@ -460,8 +460,7 @@ async function exercise() {
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
       track.title,
-      prefix ? "Т02 Tasks and timers" : "T02 Tasks and timers",
-      prefix ? "У01" : "L01",
+      "Tasks and timers",
     ]);
     assert.deepEqual(
       await crumbs
@@ -472,13 +471,11 @@ async function exercise() {
     const header = page.locator(".lesson .s-page-header");
     assert.equal(await header.locator("h1").textContent(), lesson.title);
     assert.equal(
-      await header.locator(".s-page-header__kicker").textContent(),
-      (prefix ? "Урок У01 · Т02" : "Lesson L01 · T02") + " Tasks and timers",
+      await header.locator(".s-page-header__kicker, .s-page-header__description, .s-badge").count(),
+      0,
     );
-    assert.equal(await header.locator(".s-page-header__description").count(), 0);
-    assert.deepEqual(
-      (await header.locator(".s-badge").allTextContents()).slice(0, 2),
-      prefix ? ["8 мин", "11 блоков"] : ["8 min", "11 Blocks"],
+    assert.ok(
+      (await header.locator(".lesson-meta").innerText()).includes(prefix ? "8 мин" : "8 min"),
     );
     assert.equal(await header.locator(".s-mastery").count(), isPublic ? 0 : 1);
     if (isPublic) {
@@ -1375,7 +1372,7 @@ async function exercise() {
     await page.getByRole("link", { name: "Start Track" }).waitFor();
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await page.locator(".s-author-notice").getByRole("link", { name: "Report" }).waitFor();
+      await page.locator(".public__footer").getByRole("link", { name: "Report" }).waitFor();
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       await shot("pr11-public-track-" + width);
     }
@@ -1560,7 +1557,7 @@ async function exercise() {
     await toggle.focus();
     await page.keyboard.press("Enter");
     await syllabus.getByRole("link", { name: new RegExp(paintLesson.title) }).waitFor();
-    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    await syllabus.locator('#topic-rendering summary[aria-expanded="true"]').waitFor();
     assert.equal(await page.locator(".public__author").getAttribute("href"), prefix + profilePath);
     await page
       .locator("#forks")

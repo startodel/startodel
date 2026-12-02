@@ -1,6 +1,6 @@
 import type { PublicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
-import { lessonMinutes } from "../app/utils/lesson";
+import { lessonCrumbs, lessonMinutes } from "../app/utils/lesson";
 import { lessonEndAction } from "../app/ui-types/lesson";
 
 const words = (n: number) => "слово ".repeat(n);
@@ -64,4 +64,11 @@ test("after the last Lesson the main button goes back to the Topic, and a lone L
     hint: false,
     back: false,
   });
+});
+
+test("Lesson breadcrumbs link to the Track and Topic, or the Topic alone", () => {
+  const topic = { label: "Timers", to: { path: "/t/node", hash: "#topic-timers" } };
+  const track = { label: "Node.js", to: "/t/node" };
+  expect(lessonCrumbs(topic, track)).toEqual([track, topic]);
+  expect(lessonCrumbs(topic)).toEqual([topic]);
 });

@@ -37,20 +37,14 @@ const track = computed(() => {
   }
   return memberships[0];
 });
-const trail = computed(() => {
+const crumbs = computed(() => {
   if (!data.value) return;
-  const { topic, lessonOrdinal } = data.value;
+  const { topic } = data.value;
   const member = track.value;
   const path = member && privateTrackPath(member.slug);
-  return lessonTrail(
-    indexTag,
-    lessonOrdinal,
-    { title: topic.title, to: path ? { path, query: { topic: topic.id } } : "/topics/" + topic.id },
-    member && {
-      title: member.title,
-      to: privateTrackPath(member.slug),
-      topicOrdinal: member.topicOrdinal,
-    },
+  return lessonCrumbs(
+    { label: topic.title, to: path ? { path, query: { topic: topic.id } } : "/topics/" + topic.id },
+    member && { label: member.title, to: privateTrackPath(member.slug) },
   );
 });
 const lessonLink = (id: string) => ({
@@ -266,14 +260,11 @@ const feedback = useLessonFeedback(
   </UiNotice>
   <UiSkeletonList v-else-if="!data" />
   <UiLessonReader
-    v-else-if="trail"
+    v-else-if="crumbs"
     :feedback="feedback"
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
-    :crumbs="trail.crumbs"
-    :tag="trail.tag"
-    :topic-tag="trail.topicTag"
-    :topic-title="data.topic.title"
+    :crumbs="crumbs"
     :blocks="data.lesson.blocks"
     :done="done"
     :lock="lock"
@@ -282,7 +273,7 @@ const feedback = useLessonFeedback(
     :translation="notice"
     @open="openAnyway"
   >
-    <template #meta><UiMastery :level="data.mastery" show="full" /></template>
+    <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
     <template #quiz="{ block: b }">
       <UiQuiz
         v-model="answers[b.id]"
