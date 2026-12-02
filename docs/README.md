@@ -38,3 +38,4 @@
 - [ADR 0030. Terms acceptance history and published terms version](adr/0030-terms-acceptance-history-and-published-terms-version.md)
 - [ADR 0031. Exercise Attempts and review enrollment](adr/0031-exercise-attempts-and-review-enrollment.md)
 - [ADR 0032. Route Lesson feedback through copied content](adr/0032-lesson-feedback-flags.md)
+- [ADR 0033. Build story pages from chapters, facts and exhibits](adr/0033-story-pages.md)
