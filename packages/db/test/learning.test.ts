@@ -315,8 +315,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const track = (await bob.forkTrack(handle, source.slug))!;
     const events = (await bob.getTopicBySlug(first.slug))!;
     const queues = (await bob.getTopicBySlug(second.slug))!;
-    const quizzes = await bob.listLessonsForTopic(events.id);
-    const [next] = await bob.listLessonsForTopic(queues.id);
+    const quizzes = await bob.listLessonSummaries(events.id);
+    const [next] = await bob.listLessonSummaries(queues.id);
     expect(quizzes).toHaveLength(3);
     for (const [index, lesson] of quizzes.entries()) {
       await bob.recordQuizAttempt(lesson.id, "q", index === 1 ? [0, 0, 1] : [0, 0, 0], "ui");
@@ -418,7 +418,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       for (const topic of topics)
         await alice.createLesson({ topicId: topic.id, title: topic.title });
       for (const topic of topics) {
-        const [lesson] = await alice.listLessonsForTopic(topic.id);
+        const [lesson] = await alice.listLessonSummaries(topic.id);
         expect((await graph()).nextAction).toMatchObject({ kind: "lesson", lessonId: lesson!.id });
         await alice.markLessonRead(lesson!.id);
       }
@@ -498,6 +498,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await next()).toEqual({ id: lesson.id, started: false });
     await alice.markLessonRead(lesson.id);
     expect(await next()).toBeNull();
+  });
+
+  test("an empty prerequisite with earned Mastery permits study but still needs authored Lessons to finish", async () => {
+    const track = await alice.createTrack("Queues");
+    const prerequisite = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const dependent = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    await alice.attachTopics(track.id, [prerequisite.slug, dependent.slug]);
+    await alice.addEdge(prerequisite.id, dependent.id);
+    const lesson = (await alice.createLesson({ topicId: dependent.id, title: "Delivery" }))!;
+    const graph = () => alice.getTrackGraph(track.id);
+    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    await alice.setMastery(prerequisite.id, 2);
+    expect((await graph())?.nextAction).toEqual({
+      kind: "lesson",
+      lessonId: lesson.id,
+      started: false,
+    });
+    await alice.markLessonRead(lesson.id);
+    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    expect((await alice.getProgress()).perTrack).toMatchObject([{ completed: 1, total: 2 }]);
   });
 
   test("Lesson navigation ranks memberships, prerequisites and sparse Lesson positions", async () => {
