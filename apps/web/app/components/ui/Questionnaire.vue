@@ -6,7 +6,7 @@ export type QuestionnaireAnswers = {
   acceptPrivacy?: boolean;
   stack: string[];
   goals: string[];
-  experience: Grade;
+  experience: Grade | null;
   notes: string;
   yearsOfExperience: number | null;
 };
@@ -23,11 +23,14 @@ const props = defineProps<{
   error?: string;
   /** The Owner has answered before, so the form saves and does not lead on. */
   edit?: boolean;
+  /** The learner is starting a Public Track and can skip the questions. */
+  startTrack?: boolean;
   /** Opens with the answers already checked. A specimen uses it to show the errors. */
   checked?: boolean;
 }>();
 const emit = defineEmits<{ submit: [answers: QuestionnaireAnswers] }>();
-const { t } = useI18n();
+const { t, n } = useI18n();
+const questionsOpen = ref(false);
 const goalLabels = useGoalLabels();
 const goals = ref([...(props.initial?.goals ?? [])]);
 const stack = ref([...(props.initial?.stack ?? [])]);
@@ -72,9 +75,21 @@ const invalidYears = computed(
 );
 const errors = computed(() =>
   [
-    { field: "onboarding-goals", message: t("onboarding.needGoal"), on: !goals.value.length },
-    { field: "onboarding-stack", message: t("onboarding.needStack"), on: !stack.value.length },
-    { field: "onboarding-grade", message: t("onboarding.needGrade"), on: !grade.value },
+    {
+      field: "onboarding-goals",
+      message: t("onboarding.needGoal"),
+      on: !props.startTrack && !goals.value.length,
+    },
+    {
+      field: "onboarding-stack",
+      message: t("onboarding.needStack"),
+      on: !props.startTrack && !stack.value.length,
+    },
+    {
+      field: "onboarding-grade",
+      message: t("onboarding.needGrade"),
+      on: !props.startTrack && !grade.value,
+    },
     { field: "onboarding-years", message: t("onboarding.yearsRange"), on: invalidYears.value },
   ].filter((e) => e.on),
 );
@@ -83,8 +98,11 @@ const errorOf = (field: string) => shown.value.find((e) => e.field === field)?.m
 async function submit() {
   if (props.busy || !canSubmit.value) return;
   tried.value = true;
-  if (errors.value.length || !grade.value) {
-    if (invalidYears.value) more.value = true;
+  if (errors.value.length) {
+    if (invalidYears.value) {
+      questionsOpen.value = true;
+      more.value = true;
+    }
     await nextTick();
     summary.value?.focus();
     return;
@@ -93,7 +111,7 @@ async function submit() {
     ...(!props.edit && { acceptTerms: acceptTerms.value, acceptPrivacy: acceptPrivacy.value }),
     stack: stack.value,
     goals: goals.value,
-    experience: grade.value,
+    experience: grade.value ?? null,
     notes: notes.value.trim(),
     yearsOfExperience: years.value.trim() ? Number(years.value) : null,
   });
@@ -101,80 +119,98 @@ async function submit() {
 </script>
 <template>
   <form class="s-questionnaire" novalidate @submit.prevent="submit">
+    <UiFocusHeader
+      :kicker="edit || startTrack ? undefined : t('onboarding.step', { n: n(1), total: n(2) })"
+      :title="startTrack ? t('public.startTrack') : t('onboarding.about')"
+      :lead="
+        startTrack ? t('onboarding.startLead') : edit ? t('onboarding.intro') : t('onboarding.lead')
+      "
+    />
     <UiFormErrors ref="summary" :errors="shown" />
-    <UiQuestion
-      id="onboarding-goals"
-      :title="t('onboarding.goal')"
-      :hint="t('onboarding.goalHint')"
-      :error="errorOf('onboarding-goals')"
-    >
-      <UiChoiceChips
-        v-model="goals"
-        :legend="t('onboarding.goal')"
-        hide-legend
-        name="goals"
-        multiple
-        :options="goalOptions"
-      />
-      <UiTagInput
-        :aria-label="t('onboarding.goals')"
-        :placeholder="t('onboarding.goals')"
-        :max-length="Infinity"
-        @add="goals = [...new Set([...goals, ...$event])]"
-      />
-    </UiQuestion>
-    <UiQuestion
-      id="onboarding-stack"
-      :title="t('onboarding.stack')"
-      :hint="t('onboarding.stackHint')"
-      :error="errorOf('onboarding-stack')"
-    >
-      <UiChoiceChips
-        v-model="stack"
-        :legend="t('onboarding.stack')"
-        hide-legend
-        name="stack"
-        multiple
-        :options="stackOptions"
-      />
-      <UiTagInput
-        :aria-label="t('onboarding.technologies')"
-        :placeholder="t('onboarding.ownSkill')"
-        :max-length="Infinity"
-        @add="stack = [...new Set([...stack, ...$event])]"
-      />
-    </UiQuestion>
-    <UiQuestion
-      id="onboarding-grade"
-      :title="t('onboarding.grade')"
-      :error="errorOf('onboarding-grade')"
-    >
-      <UiRadioGroup
-        v-model="grade"
-        :label="t('onboarding.grade')"
-        name="grade"
-        variant="cards"
-        :options="levels"
-        style="--s-radio-card: 15rem"
-      />
-    </UiQuestion>
-    <UiCollapsible v-model:open="more" :title="t('onboarding.more')" keep-mounted>
-      <div class="s-questionnaire__more">
-        <UiField :label="t('onboarding.notes')" optional :hint="t('onboarding.notesHint')"
-          ><UiTextarea v-model="notes" :rows="3"
-        /></UiField>
-        <UiField
-          :label="t('onboarding.years')"
-          for="onboarding-years"
-          optional
-          :error="errorOf('onboarding-years')"
-        >
-          <div class="s-questionnaire__years">
-            <UiInput id="onboarding-years" v-model="years" inputmode="numeric" mono />
-          </div>
-        </UiField>
-      </div>
-    </UiCollapsible>
+    <div v-if="startTrack">
+      <UiButton
+        :aria-expanded="questionsOpen"
+        aria-controls="onboarding-questions"
+        :icon="questionsOpen ? 'chevron-down' : 'chevron-right'"
+        @click="questionsOpen = !questionsOpen"
+        >{{ t("onboarding.optionalQuestions") }}</UiButton
+      >
+    </div>
+    <div v-show="!startTrack || questionsOpen" id="onboarding-questions" class="s-questionnaire">
+      <UiQuestion
+        id="onboarding-goals"
+        :title="t('onboarding.goal')"
+        :hint="t('onboarding.goalHint')"
+        :error="errorOf('onboarding-goals')"
+      >
+        <UiChoiceChips
+          v-model="goals"
+          :legend="t('onboarding.goal')"
+          hide-legend
+          name="goals"
+          multiple
+          :options="goalOptions"
+        />
+        <UiTagInput
+          :aria-label="t('onboarding.goals')"
+          :placeholder="t('onboarding.goals')"
+          :max-length="Infinity"
+          @add="goals = [...new Set([...goals, ...$event])]"
+        />
+      </UiQuestion>
+      <UiQuestion
+        id="onboarding-stack"
+        :title="t('onboarding.stack')"
+        :hint="t('onboarding.stackHint')"
+        :error="errorOf('onboarding-stack')"
+      >
+        <UiChoiceChips
+          v-model="stack"
+          :legend="t('onboarding.stack')"
+          hide-legend
+          name="stack"
+          multiple
+          :options="stackOptions"
+        />
+        <UiTagInput
+          :aria-label="t('onboarding.technologies')"
+          :placeholder="t('onboarding.ownSkill')"
+          :max-length="Infinity"
+          @add="stack = [...new Set([...stack, ...$event])]"
+        />
+      </UiQuestion>
+      <UiQuestion
+        id="onboarding-grade"
+        :title="t('onboarding.grade')"
+        :error="errorOf('onboarding-grade')"
+      >
+        <UiRadioGroup
+          v-model="grade"
+          :label="t('onboarding.grade')"
+          name="grade"
+          variant="cards"
+          :options="levels"
+          style="--s-radio-card: 15rem"
+        />
+      </UiQuestion>
+      <UiCollapsible v-model:open="more" :title="t('onboarding.more')" keep-mounted>
+        <div class="s-questionnaire__more">
+          <UiField :label="t('onboarding.notes')" optional :hint="t('onboarding.notesHint')"
+            ><UiTextarea v-model="notes" :rows="3"
+          /></UiField>
+          <UiField
+            :label="t('onboarding.years')"
+            for="onboarding-years"
+            optional
+            :error="errorOf('onboarding-years')"
+          >
+            <div class="s-questionnaire__years">
+              <UiInput id="onboarding-years" v-model="years" inputmode="numeric" mono />
+            </div>
+          </UiField>
+        </div>
+      </UiCollapsible>
+    </div>
     <div v-if="!edit" class="s-stack">
       <UiTermsCheckbox v-model="acceptTerms" />
       <UiCheckbox v-model="acceptPrivacy" required>
@@ -200,7 +236,13 @@ async function submit() {
         :icon-right="edit ? undefined : 'arrow-right'"
         :loading="busy"
         :disabled="!canSubmit"
-        >{{ edit ? t("onboarding.save") : t("onboarding.forward") }}</UiButton
+        >{{
+          edit
+            ? t("onboarding.save")
+            : startTrack
+              ? t("public.startTrack")
+              : t("onboarding.forward")
+        }}</UiButton
       >
     </div>
   </form>

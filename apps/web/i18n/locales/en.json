@@ -443,7 +443,7 @@
   "onboarding": {
     "title": "Onboarding",
     "profile": "Your learning profile",
-    "intro": "Your agent uses these answers to build your first Track.",
+    "intro": "Your agent can use these answers to plan a Track.",
     "stack": "What do you already know?",
     "technologies": "Your own option",
     "goal": "What do you want to achieve?",
@@ -464,6 +464,8 @@
     "step": "Step {n} of {total}",
     "about": "Tell us about yourself",
     "lead": "Three answers, and your agent builds a Track around you.",
+    "startLead": "Accept the terms to open your copy of the Track.",
+    "optionalQuestions": "Tell us about yourself (optional)",
     "goalHint": "Choose one or more.",
     "stackHint": "Technologies, tools or fields. Choose or add your own.",
     "ownSkill": "For example: sales, React, English",

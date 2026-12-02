@@ -4,11 +4,12 @@ import type { QuestionnaireAnswers } from "../../components/ui/Questionnaire.vue
 definePageMeta({ layout: "focus" });
 const route = useRoute();
 const localePath = useLocalePath();
-const { t, n } = useI18n();
-useHead({ title: t("onboarding.title") });
+const { t } = useI18n();
 const account = useMe().value;
 const profile = account?.profile;
 const edit = Boolean(account?.onboarded);
+const returnTo = computed(() => (edit ? undefined : trackReturnTo(route.query.returnTo)));
+useHead(() => ({ title: returnTo.value ? t("public.startTrack") : t("onboarding.title") }));
 const busy = ref(false);
 const message = ref("");
 async function submit(answers: QuestionnaireAnswers) {
@@ -21,6 +22,7 @@ async function submit(answers: QuestionnaireAnswers) {
       body: {
         acceptTerms: answers.acceptTerms,
         acceptPrivacy: answers.acceptPrivacy,
+        returnTo: returnTo.value,
         stack: answers.stack,
         goals: answers.goals,
         experience: answers.experience,
@@ -30,17 +32,7 @@ async function submit(answers: QuestionnaireAnswers) {
         }),
       },
     });
-    const returnTo = trackReturnTo(route.query.returnTo);
-    await navigateTo(
-      localePath(
-        edit
-          ? "/settings"
-          : {
-              path: "/onboarding/connect",
-              query: { returnTo },
-            },
-      ),
-    );
+    await navigateTo(returnTo.value ?? localePath(edit ? "/settings" : "/onboarding/connect"));
   } catch {
     message.value = t("onboarding.error");
   } finally {
@@ -49,18 +41,12 @@ async function submit(answers: QuestionnaireAnswers) {
 }
 </script>
 <template>
-  <div class="s-stack" style="--s-gap: var(--s-8)">
-    <UiFocusHeader
-      :kicker="edit ? undefined : t('onboarding.step', { n: n(1), total: n(2) })"
-      :title="t('onboarding.about')"
-      :lead="t('onboarding.lead')"
-    />
-    <UiQuestionnaire
-      :initial="profile"
-      :busy="busy"
-      :error="message"
-      :edit="edit"
-      @submit="submit"
-    />
-  </div>
+  <UiQuestionnaire
+    :initial="profile"
+    :busy="busy"
+    :error="message"
+    :edit="edit"
+    :start-track="!!returnTo"
+    @submit="submit"
+  />
 </template>

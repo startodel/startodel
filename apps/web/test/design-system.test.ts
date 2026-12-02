@@ -478,10 +478,11 @@ test("onboarding and its specimens share the questionnaire and the connect step"
     for (const file of [page, screen]) {
       const view = sourceOf(file);
       expect(view, file).toContain("<" + component);
-      expect(view, file).toContain("<UiFocusHeader");
+      if (component === "UiConnectAgent") expect(view, file).toContain("<UiFocusHeader");
       expect(view, file).not.toContain("<style");
     }
   }
+  expect(sourceOf("components/ui/Questionnaire.vue")).toContain("<UiFocusHeader");
   expect(sourceOf("layouts/focus.vue")).not.toContain("<style");
   // Every client gets the same URL. A personal token is the Advanced path, not a client tile.
   const connect = sourceOf("components/ui/ConnectAgent.vue");
