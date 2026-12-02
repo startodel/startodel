@@ -1102,7 +1102,14 @@ export function publicHttpTests(
           experience: null,
           onboardedAt: expect.any(Date),
         });
+        await visit("/dashboard");
+        const connect = page.getByRole("link", { name: en.dashboard.connect, exact: true });
+        expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
+        await page.getByRole("button", { name: en.ui.dismiss, exact: true }).click();
+        await visit("/dashboard");
+        expect(await connect.count()).toBe(0);
         await visit("/settings");
+        expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
         await page.getByRole("link", { name: en.settings.edit }).click();
         expect(await terms.count()).toBe(0);
         expect(await privacy.count()).toBe(0);

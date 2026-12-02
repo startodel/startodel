@@ -111,6 +111,7 @@
     "completed": "Track complete",
     "first": "Build your first track",
     "start": "Your own AI agent prepares the Tracks and Lessons in Startodel.",
+    "agentOffer": "Connect your agent to discuss your answers and build your own Tracks.",
     "connect": "Connect agent",
     "waiting": "Agent connected · waiting for first track",
     "sendPrompt": "Open the chat with your agent and send this prompt. It will ask a few questions and build a Track that will appear here automatically.",
@@ -438,7 +439,7 @@
     "advanced": "Advanced",
     "tokenText": "For a CLI or an automation. Create a personal token and send it in the Authorization header.",
     "tokenName": "My agent",
-    "ask": "Ask your agent to build your first Track. Copy the prompt and send it in the chat."
+    "ask": "Copy the prompt and send it to your agent."
   },
   "onboarding": {
     "title": "Onboarding",
@@ -559,7 +560,7 @@
     "plan": "No Track Topics are ready. Check for missing prerequisites or plan the next Track.",
     "planPrompt": "Call get_guide and help me plan my next Track.",
     "buildPrompt": "Call get_guide and build a Track for my goals: {goals}. Write 2-4 Lessons for every Topic right away, with a Quiz in each Lesson. Keep going until every Topic has Lessons. If you run out of time, tell me which Topics still need Lessons and give me a prompt I can paste to continue.",
-    "goals": "my learning goals",
+    "startPrompt": "Call get_guide. Help me continue my Track. If I have no Track yet, ask what I want to learn or help me choose a Public Track.",
     "study": "Study",
     "grill": "Grill",
     "reviewKind": "Review",

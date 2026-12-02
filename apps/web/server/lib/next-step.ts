@@ -23,16 +23,17 @@ export async function nextStep(
       href: "/onboarding",
       label: "Complete onboarding",
     };
-  if (!state.tracks)
+  if (!state.tracks) {
+    const interests = profile?.goals.join(", ") || profile?.stack.join(", ");
     return {
       state,
       id: "build-track-technology",
-      why: "You have no Tracks yet.",
-      prompt: en.next.buildPrompt.replace(
-        "{goals}",
-        () => profile?.goals.join(", ") || profile?.stack.join(", ") || en.next.goals,
-      ),
+      why: "You have no Tracks yet. Start a Public Track or tell me what you want to learn.",
+      prompt: interests
+        ? en.next.buildPrompt.replace("{goals}", () => interests)
+        : en.next.startPrompt,
     };
+  }
   const active = openGrills.find((g) => !g.questionCount || g.judged < g.questionCount);
   if (active)
     return {

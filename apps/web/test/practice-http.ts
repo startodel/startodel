@@ -487,14 +487,15 @@ export function practiceHttpTests(
       expect(browser.id).toBe(id);
       expect(guide.state).toEqual(browser.state);
       expect(guide.nextSteps[0]).toMatchObject({ id, why: browser.why });
+      if (browser.lessonId) expect(guide.nextSteps[0].lessonId).toBe(browser.lessonId);
       return browser;
     }
     try {
       await step("first-steps");
-      await data.updateProfile({
-        onboardedAt: new Date(),
-        goals: ["Understand internals", "queues"],
-      });
+      await data.updateProfile({ onboardedAt: new Date() });
+      expect((await step("build-track-technology")).prompt).toContain("Public Track");
+
+      await data.updateProfile({ goals: ["Understand internals", "queues"] });
       const dashboard = await (await request("/ru/dashboard", cookie)).text();
       expect(dashboard).toContain(ru.onboarding.internals + ", queues");
       expect((await step("build-track-technology")).prompt).toContain("queues");
@@ -503,8 +504,13 @@ export function practiceHttpTests(
       const topic = await data.upsertTopic({ slug: "queues", title: "Queues" });
       await data.attachTopicToTrack(track.id, topic.id, 0);
       expect((await step("agent-workflow")).suggestions).toBeUndefined();
-      await data.createLesson({ topicId: topic.id, title: "Queue delivery" });
-      expect((await step("agent-workflow")).suggestions[0].id).toBe(topic.id);
+      const lesson = await data.createLesson({ topicId: topic.id, title: "Queue delivery" });
+      await data.updateProfile({ goals: [] });
+      expect(await step("agent-workflow")).toMatchObject({
+        state: { onboarded: true },
+        lessonId: lesson!.id,
+        suggestions: [{ id: topic.id }],
+      });
       await data.recordReviewResult(topic.id, "weak");
       await env().db.$client.query("update review_items set due_at=now() where user_id=$1", [id]);
       expect(await step("review-loop")).toMatchObject({
