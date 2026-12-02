@@ -163,7 +163,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/t/[slug]`
 
 - Step 11 · `site` layout · `public-track` screen
-- Shared components — `UiPublicTrack`
+- Shared components — `UiPublicTrack`, built from `UiCover`, `UiChapter`, `UiFacts`, `UiExhibit`, `UiChecklist` and `UiStickyAction`
 - Migration — `ForkedFrom` → `UiForkedFrom`. The outline uses `UiTrackMap`, with `UiForkButton` and `UiLessonList`.
 
 ### `/t/[slug]/lessons/[lessonId]`
@@ -202,7 +202,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - **Step 8.** `UiLessonReader` renders the header, the outline and the Blocks of the private and the public Lesson. `UiLessonEnd` holds the read button and the links to the neighbouring Lessons.
 - **Step 9.** `UiTrackOverview` renders the Track header, the board, the selected Topic and the menu. `UiTrackVisibility` is the dialog that publishes or closes a Track, and the page keeps the request and the Terms Acceptance. `UiTopicOverview` is the Topic page. `UiTrackBoard` and `UiTrackMap` share `boardModel()` in `ui-types/board.ts`, so the interactive board and the server-rendered board are identical. `@vue-flow/core` and `@dagrejs/dagre` stay. The board falls back to `UiTrackList` in a narrow container.
 - **Step 10.** The Grill session and specimen center the entire `UiGrillBench` within the shell. The `--s-bench-measure` token caps the column at 54rem on desktop. It fills the available width at 390px. The header, progress strip, answer form and navigation share its edges.
-- **Step 11.** `UiPublicTrack` takes the viewer (`owner`, `learner` or `guest`) and the Public Forks as data and renders the actions, the Forked From line and the paged list itself. The page keeps the request, the head tags and the Fork. A Public Track has no Mastery, so `UiPublicTrack` passes `outline` to `UiTrackMap`. The public Lesson renders `UiLessonReader` without the `quiz` and `exercise` slots, so the Quiz and Exercise appear in their read-only form.
+- **Step 11.** `UiPublicTrack` takes the viewer (`owner`, `learner` or `guest`) and the Public Forks as data and renders the actions, the Forked From line and the paged list itself. The page keeps the request, the head tags and the Fork. A Public Track has no Mastery, so `UiPublicTrack` passes `outline` to `UiTrackMap`. The screen is a story ([ADR 0034](../adr/0034-public-track-story.md)): a cover, the chapters in `components/ui/public-track/` and a colophon, with one action in the cover, at the bottom edge and in the last chapter. The public Lesson renders `UiLessonReader` without the `quiz` and `exercise` slots, so the Quiz and Exercise appear in their read-only form.
 
 ### Progress metrics
 

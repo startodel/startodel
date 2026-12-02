@@ -373,7 +373,60 @@
     "startTrack": "Start Track",
     "report": "Report",
     "reportSubject": "Content report: {url}",
-    "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:"
+    "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:",
+    "cover": {
+      "lessons": "Lessons",
+      "questions": "Quiz questions",
+      "time": "Study time",
+      "outcomes": "After this Track you can",
+      "leadsTo": "Where the Track leads",
+      "free": "Free",
+      "guest": "The first Lesson opens right after you sign in.",
+      "learner": "You get your own copy and the first Lesson opens.",
+      "forked": "You already have your own copy of this Track.",
+      "owner": "This is your Track as everyone sees it."
+    },
+    "time": {
+      "hours": "h",
+      "minutes": "min"
+    },
+    "route": {
+      "kicker": "Route",
+      "title": "Every Topic opens the next ones.",
+      "lead": "{topics} in dependency order. Select a Topic on the map to see what it covers."
+    },
+    "sample": {
+      "kicker": "Lesson",
+      "title": "Read a little. Answer. Remember.",
+      "lead": "This is how the first Lesson of the Track opens. In your own copy you answer the Quiz and see the right answer with an explanation.",
+      "first": "The first Lesson",
+      "firstText": "Its opening and one question from its Quiz. You can read the whole Lesson now, without signing in.",
+      "open": "Read the whole Lesson",
+      "practice": "Start the Track to answer and see the explanation.",
+      "short": "Short Lessons",
+      "shortText": "About {minutes} each: theory, code and diagrams, one Block at a time.",
+      "quiz": "Quizzes",
+      "quizText": "{questions} to check yourself. Every answer comes with an explanation."
+    },
+    "programme": {
+      "title": "What the Track covers.",
+      "lead": "Open a Topic to see its Lessons. Any Lesson can be read without signing in."
+    },
+    "start": {
+      "kicker": "Start",
+      "title": "Start the Track. It becomes yours.",
+      "lead": "It is free. You get your own copy to study as it is or to change.",
+      "forkedTitle": "Your copy is waiting.",
+      "forkedLead": "Your progress is saved there. Continue where you stopped.",
+      "ownerTitle": "This is your Track.",
+      "ownerLead": "This page is what everyone sees. Edit the Lessons and change the visibility in your workspace.",
+      "copy": "Your own copy",
+      "copyText": "The whole Track is copied to your account: {topics}, {lessons}. The original does not change.",
+      "progress": "Progress you can see",
+      "progressText": "The Lessons you read, your Quiz answers and the Mastery of every Topic show on your map of the Track.",
+      "adapt": "It adapts to you",
+      "adaptText": "Connect the AI agent you already use. It rewrites Lessons for your level and adds new ones. The Track also works without an agent."
+    }
   },
   "topic": {
     "lessons": "Topic Lessons",

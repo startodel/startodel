@@ -1,0 +1,52 @@
+import { expect, test } from "vite-plus/test";
+import { lessonEffort, type PublicBlock } from "@startodel/core";
+
+const words = (n: number) => "слово ".repeat(n);
+const minutes = (blocks: PublicBlock[]) => lessonEffort(blocks).minutes;
+
+test("Lesson time rounds 200 prose words per minute upwards with a one-minute minimum", () => {
+  expect(lessonEffort([])).toEqual({ minutes: 1, questions: 0, exercises: 0 });
+  const prose = (n: number): PublicBlock => ({ type: "theory", id: "intro", markdown: words(n) });
+  expect(minutes([prose(1)])).toBe(1);
+  expect(minutes([prose(400)])).toBe(2);
+  expect(minutes([prose(401)])).toBe(3);
+});
+
+test("Lesson time includes reading and working through code, resources, Quizzes and Exercises", () => {
+  const question = { prompt: "Which?", options: ["A", "B"] };
+  expect(
+    minutes([{ type: "code", id: "code", code: "true", language: "js", explanation: words(200) }]),
+  ).toBe(2);
+  expect(minutes([{ type: "quiz", id: "quiz", questions: [question, question] }])).toBe(3);
+  expect(minutes([{ type: "exercise", id: "try", prompt: words(180), hints: [words(21)] }])).toBe(
+    5,
+  );
+  expect(
+    minutes([
+      { type: "link", id: "link", title: "docs", url: "https://example.org", note: words(100) },
+      { type: "video", id: "video", title: "talk", url: "", note: words(50) },
+      { type: "callout", id: "tip", variant: "tip", markdown: words(51) },
+    ]),
+  ).toBe(2);
+});
+
+test("Lesson effort counts the Quiz questions and Exercises a learner works through", () => {
+  const question = { prompt: "Which?", options: ["A", "B"] };
+  expect(
+    lessonEffort([
+      { type: "theory", id: "intro", markdown: words(10) },
+      { type: "quiz", id: "first", questions: [question, question] },
+      { type: "quiz", id: "second", questions: [question] },
+      { type: "exercise", id: "try", prompt: "Write it.", hints: [] },
+    ]),
+  ).toEqual({ minutes: 7, questions: 3, exercises: 1 });
+});
+
+test("Lesson effort reads Blocks stored before validation without their lists", () => {
+  const stored = [
+    { type: "quiz", id: "quiz" },
+    { type: "quiz", id: "open", questions: [{ prompt: "Which?" }] },
+    { type: "exercise", id: "try", prompt: "Write it." },
+  ] as unknown as PublicBlock[];
+  expect(lessonEffort(stored)).toEqual({ minutes: 5, questions: 1, exercises: 1 });
+});

@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { sampleEdges, sampleForks, samplePublicTrack, sampleSyllabus, screenPath } from "../sample";
+import type { PublicBlock } from "@startodel/core";
+import {
+  sampleEdges,
+  sampleForks,
+  sampleLesson,
+  samplePublicTrack,
+  sampleSyllabus,
+  screenPath,
+} from "../sample";
 import { publicTrackTopics } from "../../../utils/public-track";
 const languages = [
   { code: "en", to: screenPath("public-track"), locale: "en" as const },
@@ -19,6 +27,13 @@ const topics = publicTrackTopics(indexTag, sampleSyllabus, sampleEdges, () => ({
   to: screenPath("lesson") + "?state=public",
 }));
 const description = splitTrackDescription(track.description);
+const peek = {
+  id: topics[0]!.lessons[0]!.id,
+  title: topics[0]!.lessons[0]!.title,
+  minutes: topics[0]!.lessons[0]!.minutes,
+  to: screenPath("lesson") + "?state=public",
+  blocks: lessonPeek(sampleLesson.blocks as PublicBlock[]),
+};
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + localePath(screenPath("public-track"));
 const forks = sampleForks.map(({ login, name, slug, title, language, updated }) => ({
@@ -52,10 +67,14 @@ function fork() {
       :topics="topics"
       :edges="sampleEdges"
       :sources="track.sources"
+      :peek="peek"
       :forked-from="{ ...track.forkedFrom, to: screenPath('public-track') }"
       :progress="
         state === 'forked' || state === 'owner'
-          ? [{ slug: 't02', level: 1, readCount: 1, lessonCount: 4 }]
+          ? [
+              { slug: 't01', level: 3, readCount: 3, lessonCount: 3 },
+              { slug: 't02', level: 1, readCount: 1, lessonCount: 4 },
+            ]
           : undefined
       "
       :viewer="viewer"

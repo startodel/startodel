@@ -81,6 +81,7 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
     :feedback="feedback"
     :lesson-id="data.id"
     :title="data.title"
+    :minutes="data.effort.minutes"
     :crumbs="crumbs"
     :public-url="publicUrl"
     :blocks="data.blocks"

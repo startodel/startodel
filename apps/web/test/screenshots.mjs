@@ -465,14 +465,14 @@ async function exercise() {
     },
   );
   async function checkLesson(prefix, isPublic) {
-    // The fixture has no starter code. Only the private reader accepts an answer.
+    // Only the private reader accepts an answer. It keeps the one saved earlier in the walk.
     const editor = page.getByRole("textbox", {
       name: prefix ? "Редактор задачи" : "Exercise editor",
     });
     if (isPublic) assert.equal(await editor.count(), 0);
     else {
       await editor.waitFor();
-      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), [""]);
+      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), ["My answer"]);
     }
     const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
@@ -1234,11 +1234,9 @@ async function exercise() {
       "/rules",
       profile,
       publicTrack,
-      "/ru" + publicTrack,
       "/design/screens/public-track",
       "/ru/design/screens/public-track",
       publicTrack + "/lessons/" + lesson.id,
-      "/ru" + publicTrack + "/lessons/" + lesson.id,
     ])
       await audit(path);
     // Compare the responsive Landing composition directly with its reference screen.
@@ -1348,7 +1346,7 @@ async function exercise() {
     await page.getByRole("banner").getByRole("button", { name: /Язык/ }).click();
     await page.getByRole("menuitem", { name: /English/ }).click();
     await page.waitForURL(origin + publicPath);
-    await page.getByRole("group", { name: "Topic map" }).waitFor();
+    await page.getByRole("region", { name: "Topic map" }).waitFor();
     await page.locator(".s-map .s-trace").first().waitFor();
     await shot("pr12-en-public-track");
     await visit("/");
@@ -1397,7 +1395,7 @@ async function exercise() {
     await shot("pr11-public-profile");
     await page.getByRole("link", { name: track.title }).click();
     await page.locator(".s-map .s-trace").first().waitFor();
-    await page.getByRole("link", { name: "Start Track" }).waitFor();
+    await page.getByRole("link", { name: "Start Track" }).first().waitFor();
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.locator(".public__footer").getByRole("link", { name: "Report" }).waitFor();
@@ -1462,7 +1460,7 @@ async function exercise() {
     const recipient = forUser(db, reader.id);
     await recipient.updateProfile({ onboardedAt: new Date() });
     await visit(publicPath);
-    await page.getByRole("button", { name: "Start Track", exact: true }).click();
+    await page.getByRole("button", { name: "Start Track", exact: true }).first().click();
     await page.waitForURL(
       (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
     );
@@ -1499,10 +1497,12 @@ async function exercise() {
   const publicPath = "/t/" + track.slug;
   await signIn("bob");
   await visit(publicPath);
-  assert.equal(
-    await page.getByRole("link", { name: "Open in your workspace" }).getAttribute("href"),
-    "/tracks/" + track.slug,
-  );
+  // The Owner gets the way to the workspace in the cover and in the last chapter, and no bar.
+  const workspace = page.getByRole("link", { name: "Open in your workspace" });
+  assert.equal(await workspace.count(), 2);
+  for (const link of await workspace.all())
+    assert.equal(await link.getAttribute("href"), "/tracks/" + track.slug);
+  assert.equal(await page.locator(".s-sticky-action").count(), 0);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   async function checkCopy(label, path) {
     await page.getByRole("button", { name: label }).click();
@@ -1516,7 +1516,21 @@ async function exercise() {
   const recipient = forUser(db, visitor.id);
   await recipient.updateProfile({ onboardedAt: new Date() });
   await visit(publicPath);
-  await page.getByRole("button", { name: "Start Track", exact: true }).click();
+  // The action stays in reach at the bottom edge between its place in the cover and its place
+  // in the last chapter.
+  const bar = page.locator(".s-sticky-action__bar");
+  const fromRoute = () =>
+    page.locator("#route").evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
+  assert.equal(await bar.isVisible(), false);
+  await fromRoute();
+  await bar.getByRole("button", { name: "Start Track", exact: true }).waitFor();
+  await page
+    .locator("#start")
+    .getByRole("button", { name: "Start Track" })
+    .scrollIntoViewIfNeeded();
+  await bar.waitFor({ state: "hidden" });
+  await fromRoute();
+  await bar.getByRole("button", { name: "Start Track", exact: true }).click();
   await page.waitForURL(
     (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
   );
@@ -1530,19 +1544,28 @@ async function exercise() {
     const path = prefix + publicPath;
     const tag = prefix ? "Т" : "T";
     await visit(path);
+    // The Russian pages exist only now, once the Track has a Russian reading.
+    if (cascade && prefix) await checkCascade(page, path);
     const syllabus = page.getByRole("region", {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
-    const head = page.locator(".public__head");
-    const meta = head.locator(".public__stats");
+    const head = page.locator(".s-cover");
+    const readouts = await head
+      .locator(".s-public-cover__readouts > .s-stat")
+      .evaluateAll((stats) =>
+        stats.map((stat) => [...stat.children].map((el) => el.textContent.trim()).join(" ")),
+      );
     assert.deepEqual(
-      await meta.locator("span").allTextContents(),
-      prefix
-        ? ["русский", "·", "4 темы", "·", "4 урока"]
-        : ["English", "·", "4 Topics", "·", "4 Lessons"],
+      readouts.slice(0, 2),
+      prefix ? ["Темы 4", "Уроки 4"] : ["Topics 4", "Lessons 4"],
+    );
+    assert.match(readouts.at(-1), prefix ? /^Время ≈\d+мин$/ : /^Study time ≈\d+min$/);
+    assert.deepEqual(
+      await head.locator(".s-public-cover__facts > span:not([aria-hidden])").allTextContents(),
+      prefix ? ["Бесплатно", "русский"] : ["Free", "English"],
     );
     assert.equal(await head.locator("h1").innerText(), track.title);
-    assert.equal(await head.locator(".public__lead").innerText(), pitch);
+    assert.equal(await head.locator(".s-cover__lead").innerText(), pitch);
     assert.doesNotMatch(await head.innerText(), /Read a browser trace/);
     assert.equal(
       await head.getByRole("button", { name: prefix ? "Показать полностью" : "Show more" }).count(),
@@ -1553,6 +1576,14 @@ async function exercise() {
     assert.equal(signInUrl.pathname, prefix + "/signin");
     assert.equal(signInUrl.searchParams.get("returnTo"), path + "?start=1");
     await checkCopy(prefix ? "Скопировать публичную ссылку" : "Copy public URL", path);
+    // The list in the description is what the Track teaches, and it stands in the cover.
+    const plate = head.getByRole("list", {
+      name: prefix ? "После трека вы сможете" : "After this Track you can",
+    });
+    assert.deepEqual(
+      (await plate.getByRole("listitem").allTextContents()).map((text) => text.trim()),
+      outcomes,
+    );
     const about = page.locator("section").filter({
       has: page.getByRole("heading", {
         name: prefix ? "О треке" : "About this Track",
@@ -1560,19 +1591,27 @@ async function exercise() {
       }),
     });
     assert.equal(await about.locator("p").innerText(), overview);
-    assert.deepEqual(await about.getByRole("listitem").allTextContents(), outcomes);
+    assert.equal(await about.getByRole("listitem").count(), 0);
+    // The chapters keep one order, and the one about a Lesson shows a question without answers.
+    assert.deepEqual(
+      await page.locator(".s-chapter").evaluateAll((chapters) => chapters.map((el) => el.id)),
+      ["route", "lesson", "programme", "start"],
+    );
+    const sample = page.locator("#lesson");
+    assert.ok((await sample.locator(".s-quiz").count()) <= 1);
+    assert.equal(await sample.locator(".s-quiz input, .s-quiz__feedback").count(), 0);
 
     const graph = page.locator(".s-map");
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       await page.evaluate(() => window.scrollTo(0, 0));
-      const bounds = await graph.boundingBox();
+      const action = await start.boundingBox();
       assert.ok(
-        bounds && bounds.y >= 0 && bounds.y + 60 < 900,
-        "Track Graph starts above the fold",
+        action && action.y >= 0 && action.y + action.height < 900,
+        "The first screen holds the action",
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
-      const ownerHandle = head.locator(".public__login");
+      const ownerHandle = head.locator(".s-public-cover__login");
       assert.ok(
         await ownerHandle.evaluate(
           (el) => el.offsetHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
@@ -1625,6 +1664,7 @@ async function exercise() {
     await shot("pr11-" + (prefix ? "ru" : "en") + "-public-syllabus-mobile");
     await page.setViewportSize({ width: 1440, height: 900 });
     await visit(path + "/lessons/" + lesson.id);
+    if (cascade && prefix) await checkCascade(page, path + "/lessons/" + lesson.id);
     await checkLesson(prefix, true);
   }
   await noJs.close();
@@ -1662,7 +1702,7 @@ async function exercise() {
     .locator(`link[rel="canonical"][href="${publicOrigin + russianPath}"]`)
     .waitFor({ state: "attached" });
   assert.equal(await page.locator("link[hreflang]").count(), 2);
-  await page.locator(".public__login").click();
+  await page.locator(".s-public-cover__login").click();
   await page.waitForURL(origin + "/ru" + profilePath);
   await page
     .locator(`link[rel="canonical"][href="${publicOrigin}/ru${profilePath}"]`)

@@ -1,19 +1,24 @@
 <script setup lang="ts">
-import { NuxtLinkLocale } from "#components";
 import type { PublicAuthor, TrackSources } from "@startodel/core";
 import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
-import type { PublicFork, TopicProgress } from "../../ui-types/track";
+import type {
+  LessonPeek,
+  PublicFork,
+  PublicTrackTopic,
+  PublicTrackViewer,
+  TopicProgress,
+} from "../../ui-types/track";
 import type { TranslationNotice } from "../../ui-types/reading";
-import {
-  publicReadingLocale,
-  publicContentLink,
-  type PublicLanguageLink,
-} from "../../../shared/public-language";
-import type { publicTrackTopics } from "../../utils/public-track";
+import type { PublicLanguageLink } from "../../../shared/public-language";
+import { totalEffort } from "../../utils/public-track";
 
-/** A Public Track as anyone reads it: the heading with the Fork action, the board, the
- * syllabus, the Track Sources, the author and the Public Forks.
+/**
+ * A Public Track as anyone reads it. It is a story page: a cover that says what the Track
+ * teaches and what it takes, then numbered chapters for the route, a Lesson, the programme and
+ * the start, and a colophon with the author, the Track Sources and the Public Forks. One action
+ * runs through it, in the cover, at the bottom edge and in the last chapter. The chapter about a
+ * Lesson drops out when the Track has no Lesson to show.
  */
 const props = withDefaults(
   defineProps<{
@@ -23,10 +28,12 @@ const props = withDefaults(
     author: PublicAuthor;
     profileTo?: string;
     publicUrl: string;
-    topics: ReturnType<typeof publicTrackTopics>;
+    topics: PublicTrackTopic[];
     edges: BoardEdge[];
     progress?: TopicProgress[];
     sources: TrackSources;
+    /** The opening of the first Lesson, as a sample of how Lessons work. */
+    peek?: LessonPeek | null;
     /** The Track this one was forked from. It links to the source while the source is public. */
     forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
     /** Who reads the page: the Owner, a signed-in learner or a guest. */
@@ -52,310 +59,118 @@ const props = withDefaults(
   { languages: () => [] },
 );
 defineEmits<{ fork: [] }>();
+const { t } = useI18n();
 const countArgs = useCountArgs();
-const { locale } = useI18n();
-const languageName = computed(() =>
-  new Intl.DisplayNames(locale.value, { type: "language" }).of(props.contentLanguage),
-);
+const studyTime = useStudyTime();
+const reader = computed<PublicTrackViewer>(() => ({
+  role: props.viewer,
+  workspaceTo: props.workspaceTo,
+  signInTo: props.signInTo,
+  forked: props.forked,
+  forking: props.forking,
+}));
 const lessonCount = computed(() =>
   props.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
 );
-const progressBySlug = computed(() => new Map(props.progress?.map((row) => [row.slug, row])));
-const initialTopic = computed(
-  () =>
-    props.topics.find(({ slug }) => {
-      const progress = progressBySlug.value.get(slug);
-      return progress && progress.readCount > 0 && progress.readCount < progress.lessonCount;
-    }) ?? props.topics[0],
+const effort = computed(() => totalEffort(props.topics.map((topic) => topic.effort)));
+const chapters = computed(() =>
+  (["route", "lesson", "programme", "start"] as const).filter(
+    (id) =>
+      (id !== "route" || props.topics.length) && (id !== "lesson" || props.peek?.blocks.length),
+  ),
 );
+const at = (id: (typeof chapters.value)[number]) => chapters.value.indexOf(id) + 1;
 const selected = ref<string>();
-const preview = computed(() => props.topics.find((topic) => topic.id === selected.value));
-const { state: copyState, copy } = useCopy();
-const perPage = 4;
-const page = ref(1);
-const { language, options, filtered } = useTrackLanguageFilter(() => props.forks);
-watch(language, () => {
-  page.value = 1;
-});
-const visibleForks = computed(() =>
-  filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
+const cover = useTemplateRef("cover");
+const start = useTemplateRef("start");
+const between = useScrolledBetween(
+  () => cover.value?.actions,
+  () => start.value?.actions,
 );
-function forkLink(fork: PublicFork) {
-  if (!fork.visibleLanguages?.length) return { to: fork.to };
-  const chosen = language.value === "*" ? fork.language : language.value;
-  const locale = publicReadingLocale(fork.visibleLanguages, chosen);
-  return locale ? publicContentLink(fork.to, locale) : undefined;
-}
+const reach = computed(() =>
+  [
+    props.viewer === "owner" || props.forked ? undefined : t("public.cover.free"),
+    t("count.topics", countArgs(props.topics.length)),
+    effort.value.minutes ? studyTime(effort.value.minutes).text : undefined,
+  ]
+    .filter(Boolean)
+    .join(" · "),
+);
 </script>
 <template>
-  <article class="s-page public">
-    <header class="public__head">
-      <p class="public__owner">
-        <UiAvatar :name="author.name || author.login" :src="author.avatarUrl" :size="24" />
-        <NuxtLinkLocale v-if="profileTo" class="public__login" :to="profileTo"
-          >@{{ author.login }}</NuxtLinkLocale
-        >
-        <span v-else>@{{ author.login }}</span>
-        <span :title="slug">/ {{ slug }}</span>
-      </p>
-      <h1 class="s-title">{{ title }}</h1>
-      <p v-if="description.lead" class="public__lead" :title="description.lead">
-        {{ description.lead }}
-      </p>
-      <p class="public__stats">
-        <span>{{ languageName }}</span><span aria-hidden="true">·</span>
-        <span>{{ $t("count.topics", countArgs(topics.length)) }}</span
-        ><span aria-hidden="true">·</span>
-        <span>{{ $t("count.lessons", countArgs(lessonCount)) }}</span>
-      </p>
-      <div class="s-cluster public__actions">
-        <UiButton
-          v-if="viewer === 'owner'"
-          variant="primary"
-          icon-right="arrow-right"
-          :to="workspaceTo"
-          >{{ $t("public.workspace") }}</UiButton
-        >
-        <UiForkButton
-          v-else
-          :busy="forking"
-          :forked="forked"
-          :sign-in-to="viewer === 'guest' ? signInTo : undefined"
-          @fork="$emit('fork')"
-        />
-        <UiTooltip :text="$t('visibility.copy')">
-          <UiButton
-            variant="ghost"
-            :icon="copyState === 'copied' ? 'check' : 'link'"
-            :label="$t('visibility.copy')"
-            @click="copy(publicUrl)"
-          />
-        </UiTooltip>
-        <span class="public__copy-status" role="status">{{
-          copyState === "copied" ? $t("common.copied") : copyState === "failed" ? publicUrl : ""
-        }}</span>
-      </div>
-      <UiTranslationBanner v-if="translation" v-bind="translation" />
-      <UiNotice v-if="forkFailed" tone="danger" :title="$t('public.forkError')" />
-    </header>
-
-    <figure v-if="topics.length" class="public__board">
-      <UiTrackMap
-        v-model:selected="selected"
-        class="s-grid"
-        :topics="topics"
-        :edges="edges"
-        :label="$t('track.graph')"
-        :flow="false"
-        outline
-        interactive
-      />
-      <figcaption class="public__caption">
-        <span class="s-label">{{ $t("track.graph") }} · {{ $t("public.inspect") }}</span>
-        <div v-if="preview" class="public__preview" aria-live="polite">
-          <a :href="'#topic-' + preview.id" class="s-link"
-            >{{ preview.tag }} · {{ preview.title }}</a
-          >
-          <span v-if="preview.summary">{{ preview.summary }}</span>
-        </div>
-      </figcaption>
-    </figure>
-
-    <section v-if="description.overview" class="public__section">
-      <UiSectionHeading :title="$t('public.about')" />
-      <UiProse :markdown="description.overview" />
-    </section>
-    <section class="public__section" :aria-label="$t('public.syllabus')">
-      <UiSectionHeading :title="$t('public.syllabus')" />
-      <ol v-if="topics.length" class="public__syllabus">
-        <li
-          v-for="topic in topics"
-          :id="'topic-' + topic.id"
-          :key="topic.id"
-          class="public__topic"
-          :class="{ 'is-selected': selected === topic.id }"
-        >
-          <UiPublicTopicRow
-            :topic="topic"
-            :initially-open="topic.id === initialTopic?.id"
-            :progress="progressBySlug.get(topic.slug)"
-          />
-        </li>
-      </ol>
-      <UiEmptyState v-else :title="$t('track.empty')" icon="track" compact />
-    </section>
-
-    <UiTrackSources :sources="sources" />
-    <footer class="s-columns public__footer">
-      <section class="s-stack">
-        <UiSectionHeading :title="$t('public.author')" />
-        <component :is="profileTo ? NuxtLinkLocale : 'div'" :to="profileTo" class="public__author">
-          <UiAvatar :name="author.name || author.login" :src="author.avatarUrl" :size="44" />
-          <span class="public__identity">
-            <strong v-if="author.name">{{ author.name }}</strong>
-            <span class="s-muted">@{{ author.login }}</span>
-          </span>
-          <UiIcon v-if="profileTo" name="arrow-right" :size="16" />
-        </component>
-        <UiForkedFrom v-if="forkedFrom" v-bind="forkedFrom" />
-        <div v-if="viewer === 'owner'">
-          <UiButton variant="ghost" size="sm" icon="lock" :to="visibilityTo">{{
-            $t("public.visibility")
-          }}</UiButton>
-        </div>
-        <UiLanguageSwitcher
-          v-if="languages.length > 1"
-          variant="inline"
-          :languages="languages"
-          :current="readingLanguage"
-        />
-        <UiReportLink :public-url="publicUrl" />
-      </section>
-      <section id="forks" class="s-stack">
-        <UiTrackFilterHeading
-          v-model="language"
-          :options="options"
-          :title="$t('public.forks')"
-          :count="filtered.length"
-        />
-        <UiTrackCard
-          v-for="f in visibleForks"
-          :key="f.login + '/' + f.slug"
-          :title="f.title"
-          v-bind="forkLink(f)"
-          :owner="{ login: f.login, name: f.name, to: f.profileTo }"
-          :updated="f.updated"
-        />
-        <UiEmptyState v-if="!forks.length" :title="$t('public.noForks')" icon="fork" compact />
-        <UiPagination
-          v-if="filtered.length > perPage"
-          v-model:page="page"
-          :total="filtered.length"
-          :per-page="perPage"
-          :label="$t('public.forks')"
-        />
-      </section>
-    </footer>
+  <article>
+    <UiPublicTrackCover
+      ref="cover"
+      :title="title"
+      :slug="slug"
+      :lead="description.lead"
+      :outcomes="description.outcomes"
+      :author="author"
+      :profile-to="profileTo"
+      :public-url="publicUrl"
+      :topics="topics"
+      :edges="edges"
+      :lesson-count="lessonCount"
+      :effort="effort"
+      :viewer="reader"
+      :content-language="contentLanguage"
+      :translation="translation"
+      :fork-failed="forkFailed"
+    >
+      <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
+    </UiPublicTrackCover>
+    <UiPublicTrackRoute
+      v-if="topics.length"
+      v-model:selected="selected"
+      :index="at('route')"
+      :topics="topics"
+      :edges="edges"
+    />
+    <UiPublicTrackLesson
+      v-if="peek?.blocks.length"
+      :index="at('lesson')"
+      :peek="peek"
+      :lesson-count="lessonCount"
+      :effort="effort"
+    />
+    <UiPublicTrackProgramme
+      :index="at('programme')"
+      :topics="topics"
+      :progress="progress"
+      :selected="selected"
+    />
+    <UiPublicTrackStart
+      ref="start"
+      :index="at('start')"
+      :title="title"
+      :viewer="reader"
+      :topics="topics"
+      :lesson-count="lessonCount"
+      :progress="progress"
+    >
+      <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
+    </UiPublicTrackStart>
+    <UiPublicTrackColophon
+      :overview="description.overview"
+      :author="author"
+      :profile-to="profileTo"
+      :public-url="publicUrl"
+      :sources="sources"
+      :forked-from="forkedFrom"
+      :forks="forks"
+      :visibility-to="viewer === 'owner' ? visibilityTo : undefined"
+      :languages="languages"
+      :reading-language="readingLanguage"
+      :content-language="contentLanguage"
+    />
+    <UiStickyAction
+      v-if="viewer !== 'owner'"
+      :open="between"
+      :label="title"
+      :title="title"
+      :text="reach"
+    >
+      <UiPublicTrackAction :viewer="reader" @fork="$emit('fork')" />
+    </UiStickyAction>
   </article>
 </template>
-<style scoped>
-.public {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-8);
-  padding-block: var(--s-8) var(--s-16);
-  overflow-wrap: anywhere;
-}
-.public__head,
-.public__preview {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-3);
-}
-.public__owner,
-.public__author {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-}
-.public__owner {
-  min-width: 0;
-  gap: var(--s-2);
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-}
-.public__owner > :nth-child(2) {
-  flex: none;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.public__owner > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.public__login,
-.public__author {
-  color: var(--s-ink);
-  text-decoration: none;
-}
-.public__login:hover,
-a.public__author:hover strong {
-  text-decoration: underline;
-  text-underline-offset: 0.2em;
-}
-.public__lead {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: var(--s-text-lg);
-  color: var(--s-ink-2);
-}
-.public__stats,
-.public__copy-status {
-  color: var(--s-ink-3);
-  font-size: var(--s-text-sm);
-}
-.public__stats {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--s-1) var(--s-2);
-}
-.public__actions {
-  padding-top: var(--s-1);
-  gap: var(--s-2);
-}
-.public__footer :deep(.s-lang) {
-  justify-self: start;
-}
-.public__board {
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-md);
-  background: var(--s-sunken);
-  overflow: hidden;
-}
-.public__caption {
-  padding: var(--s-3) var(--s-4);
-  border-top: 1px solid var(--s-line);
-  background: var(--s-surface);
-}
-.public__preview {
-  gap: var(--s-1);
-  margin-top: var(--s-2);
-  font-size: var(--s-text-sm);
-}
-.public__section {
-  display: grid;
-  gap: var(--s-4);
-  align-content: start;
-}
-@container s-main (min-width: 52rem) {
-  .public__section {
-    grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr);
-    align-items: start;
-    gap: var(--s-8);
-  }
-}
-.public__topic {
-  list-style: none;
-  border-top: 1px solid var(--s-line);
-  scroll-margin-block-start: var(--s-6);
-}
-.public__topic:is(.is-selected, :target) {
-  box-shadow: inset 3px 0 var(--s-copper);
-}
-.public__footer {
-  --s-gap: var(--s-8);
-  border-top: 1px solid var(--s-line-strong);
-  padding-top: var(--s-6);
-}
-.public__author {
-  width: fit-content;
-}
-.public__identity {
-  display: grid;
-}
-</style>
