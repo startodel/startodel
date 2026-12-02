@@ -89,7 +89,8 @@ const layer = useLayer();
   min-width: 11rem;
   max-width: min(18rem, calc(100vw - var(--s-4)));
 }
-.s-root .s-menu__item {
+/* An item is also a shared .s-option, so the menu names itself first to out-rank that rule. */
+.s-root .s-menu .s-menu__item {
   padding-right: var(--s-3);
   text-decoration: none;
 }
