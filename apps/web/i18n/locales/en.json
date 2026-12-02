@@ -100,7 +100,19 @@
     "todayShort": "Today",
     "showMore": "Show more",
     "showLess": "Show less",
-    "showAll": "Show all {n}"
+    "showAll": "Show all {n}",
+    "newTab": "opens in a new tab"
+  },
+  "share": {
+    "label": "Share",
+    "copyLink": "Copy link",
+    "telegram": "Telegram",
+    "x": "X (Twitter)",
+    "copyText": "Copy text with link",
+    "more": "Other apps…",
+    "linkCopied": "Link copied",
+    "textCopied": "Text copied",
+    "copyFailed": "Could not copy. Select and copy it here:"
   },
   "dashboard": {
     "continueTrack": "Continue track",
@@ -374,6 +386,7 @@
     "report": "Report",
     "reportSubject": "Content report: {url}",
     "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:",
+    "shareText": "A free Track on Startodel: {facts}",
     "cover": {
       "lessons": "Lessons",
       "questions": "Quiz questions",

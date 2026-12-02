@@ -1177,6 +1177,155 @@ export function publicHttpTests(
     45_000,
   );
 
+  test.runIf(!!chromePath())(
+    "the Public Track shares its canonical URL from a menu, and from the share sheet where there is one",
+    async () => {
+      const { owner, track, page: path, origin } = await curriculum();
+      await owner.setTrackVisibility(track.id, true, true);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const context = await browser.newContext();
+        await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
+        // Each page decides whether the browser has a share sheet, and what the sheet does.
+        const open = async (target: string, sheet: "none" | "opens" | "fails", words = en) => {
+          const page = await context.newPage();
+          await page.addInitScript((mode) => {
+            const shared: unknown[] = [];
+            Object.assign(window, { shared });
+            Object.assign(navigator, {
+              canShare: () => true,
+              share:
+                mode === "none"
+                  ? undefined
+                  : async (data: unknown) => {
+                      shared.push(data);
+                      if (mode === "fails") throw new DOMException("blocked", "NotAllowedError");
+                    },
+            });
+          }, sheet);
+          await page.goto(origin + target);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const share = page
+            .locator(".s-cover")
+            .getByRole("button", { name: words.share.label, exact: true });
+          const menu = page.getByRole("menu");
+          const items = async () =>
+            (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim());
+          const item = (name: string) => menu.getByRole("menuitem", { name });
+          const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+          return { page, share, menu, items, item, canonical };
+        };
+        const ways = (words: typeof en) => [
+          words.share.copyLink,
+          words.share.telegram,
+          words.share.x,
+          words.share.copyText,
+        ];
+
+        const { page, share, menu, items, item, canonical } = await open(path, "none");
+        const url = "https://startodel.example" + path;
+        expect(canonical).toBe(url);
+        // Focus comes back to the button a moment after the menu has gone.
+        const focused = () => share.evaluate((el) => el === document.activeElement);
+        // One action stays primary: the share control is a labelled button that opens a menu.
+        expect(await share.getAttribute("aria-haspopup")).toBe("menu");
+        expect(await share.getAttribute("class")).not.toContain("primary");
+        await share.click();
+        expect(await items()).toEqual(ways(en));
+        const text = track.title + "\nA free Track on Startodel: 2 Topics, 2 Lessons";
+        for (const [name, target] of [
+          [en.share.telegram, "https://t.me/share/url"],
+          [en.share.x, "https://x.com/intent/post"],
+        ] as const) {
+          const link = item(name);
+          const href = new URL((await link.getAttribute("href"))!);
+          expect(href.origin + href.pathname).toBe(target);
+          expect(href.searchParams.get("url")).toBe(url);
+          expect(href.searchParams.get("text")!.replace(/, ≈ [\d.]+ (min|h)$/, "")).toBe(text);
+          expect(await link.getAttribute("target")).toBe("_blank");
+          expect(await link.getAttribute("rel")).toBe("noopener noreferrer");
+          expect(await link.getByRole("img", { name: en.ui.newTab }).count()).toBe(1);
+        }
+        const line = new URL(
+          (await item(en.share.telegram).getAttribute("href"))!,
+        ).searchParams.get("text")!;
+        // Escape closes the menu and returns to the button, and a press outside closes it too.
+        await page.keyboard.press("Escape");
+        await menu.waitFor({ state: "detached" });
+        await expect.poll(focused).toBe(true);
+        await share.click();
+        await menu.waitFor();
+        await page.mouse.click(4, 4);
+        await menu.waitFor({ state: "detached" });
+        // The keyboard opens the menu on its first item, which copies the link and says so.
+        await share.focus();
+        await page.keyboard.press("Enter");
+        await menu.waitFor();
+        await page.keyboard.press("Enter");
+        await page.locator(".s-toast").filter({ hasText: en.share.linkCopied }).waitFor();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(url);
+        await expect.poll(focused).toBe(true);
+        await share.click();
+        await item(en.share.copyText).click();
+        await page.locator(".s-toast").filter({ hasText: en.share.textCopied }).waitFor();
+        expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(line + "\n" + url);
+        // A clipboard that refuses leaves the text on the page to copy by hand.
+        await page.evaluate(() => {
+          navigator.clipboard.writeText = () => Promise.reject(new Error("refused"));
+        });
+        await share.click();
+        await item(en.share.copyLink).click();
+        const failed = page.locator(".s-toast").filter({ hasText: en.share.copyFailed });
+        await failed.waitFor();
+        expect(await failed.innerText()).toContain(url);
+        await page.close();
+
+        // A browser with a share sheet gets it as the last way, with the same words and link.
+        const sheet = await open(path, "opens");
+        await sheet.share.click();
+        expect(await sheet.items()).toEqual([...ways(en), en.share.more]);
+        await sheet.item(en.share.more).click();
+        await sheet.menu.waitFor({ state: "detached" });
+        expect(await sheet.page.evaluate("window.shared")).toEqual([
+          { title: track.title, text: line, url },
+        ]);
+        await sheet.page.close();
+
+        // A sheet that does not open leaves the menu, which comes back without it.
+        const broken = await open(path, "fails");
+        await broken.share.click();
+        await broken.item(en.share.more).click();
+        await broken.page.waitForFunction("window.shared.length === 1");
+        await broken.menu.waitFor();
+        expect(await broken.items()).toEqual(ways(en));
+        await broken.page.close();
+
+        // A Russian Track shares its own canonical URL in Russian words.
+        const original = await owner.createTrack({ title: "Русский трек", language: "ru" });
+        const subject = await owner.upsertTopic({ slug: "tema", title: "Тема", language: "ru" });
+        await owner.attachTopics(original.id, [subject.slug]);
+        await owner.createLesson({
+          topicId: subject.id,
+          title: "Русский урок",
+          blocks: [{ type: "theory", markdown: "Текст урока." }],
+        });
+        await owner.setTrackVisibility(original.id, true, true);
+        const russian = await open("/ru/t/" + original.slug, "none", ru);
+        expect(russian.canonical).toBe("https://startodel.example/ru/t/" + original.slug);
+        await russian.share.click();
+        expect(await russian.items()).toEqual(ways(ru));
+        const telegram = new URL((await russian.item(ru.share.telegram).getAttribute("href"))!);
+        expect(telegram.searchParams.get("url")).toBe(russian.canonical);
+        expect(telegram.searchParams.get("text")).toMatch(
+          /^Русский трек\nБесплатный трек на Startodel: 1 тема, 1 урок(, ≈ [\d,]+ (мин|ч))?$/,
+        );
+      } finally {
+        await browser.close();
+      }
+    },
+    45_000,
+  );
+
   test("Forks preserve source content, reuse owned Topics and list only Public Forks", async () => {
     const {
       db,

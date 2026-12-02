@@ -100,7 +100,19 @@
     "todayShort": "Сег.",
     "showMore": "Показать полностью",
     "showLess": "Свернуть",
-    "showAll": "Показать все {n}"
+    "showAll": "Показать все {n}",
+    "newTab": "откроется в новой вкладке"
+  },
+  "share": {
+    "label": "Поделиться",
+    "copyLink": "Скопировать ссылку",
+    "telegram": "Telegram",
+    "x": "X (Twitter)",
+    "copyText": "Скопировать текст со ссылкой",
+    "more": "Другие приложения…",
+    "linkCopied": "Ссылка скопирована",
+    "textCopied": "Текст скопирован",
+    "copyFailed": "Не удалось скопировать. Выделите и скопируйте отсюда:"
   },
   "dashboard": {
     "continueTrack": "Продолжить трек",
@@ -374,6 +386,7 @@
     "report": "Пожаловаться",
     "reportSubject": "Жалоба на материал: {url}",
     "reportBody": "Публичная страница: {url}\r\n\r\nОпишите проблему:",
+    "shareText": "Бесплатный трек на Startodel: {facts}",
     "cover": {
       "lessons": "Уроки",
       "questions": "Вопросы в тестах",

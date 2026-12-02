@@ -752,12 +752,17 @@ test("the Public Track has one action, in its cover, at the bottom edge and in i
   const action = sourceOf("components/ui/public-track/PublicTrackAction.vue");
   expect(action).toContain("<UiForkButton");
   expect(action).toContain("viewer.role === 'owner'");
-  // The cover keeps its facts in readouts and text, and copies the link from an icon.
+  // The cover keeps its facts in readouts and text, and shares the page from a secondary button.
   const cover = sourceOf("components/ui/public-track/PublicTrackCover.vue");
   expect(cover).toContain("<UiStat");
   expect(cover).toContain("<UiChecklist");
   expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
-  expect(cover).toContain(":label=\"$t('visibility.copy')\"");
+  expect(cover).toMatch(/<UiShare\b[^>]+:url="publicUrl"/);
+  // The share control is a menu behind a labelled button that never takes the primary variant.
+  const share = sourceOf("components/ui/Share.vue");
+  expect(share).toContain("<UiMenu");
+  expect(share).toMatch(/<UiButton\b[^>]*>\{\{\s*\$t\("share\.label"\)/);
+  expect(share).not.toMatch(/variant=|<style/);
 });
 
 test("the legal pages and their specimen render the same framed document", () => {

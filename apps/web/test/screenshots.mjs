@@ -1504,11 +1504,95 @@ async function exercise() {
     assert.equal(await link.getAttribute("href"), "/tracks/" + track.slug);
   assert.equal(await page.locator(".s-sticky-action").count(), 0);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
-  async function checkCopy(label, path) {
-    await page.getByRole("button", { name: label }).click();
-    assert.equal(await page.evaluate(() => navigator.clipboard.readText()), publicOrigin + path);
+  // The cover shares the page from a menu: the link, Telegram, X and the text with the link.
+  async function checkShare(path, title, { ru = false, topics = true } = {}) {
+    const url = publicOrigin + path;
+    const share = page
+      .locator(".s-cover")
+      .getByRole("button", { name: ru ? "Поделиться" : "Share", exact: true });
+    const menu = page.getByRole("menu");
+    const copied = () => page.evaluate(() => navigator.clipboard.readText());
+    const toast = (text) => page.locator(".s-toast").filter({ hasText: text }).waitFor();
+    // Focus comes back to the button a moment after the menu has gone.
+    const focused = async () =>
+      page.waitForFunction((el) => el === document.activeElement, await share.elementHandle());
+    assert.equal(await share.getAttribute("aria-haspopup"), "menu");
+    await share.click();
+    assert.deepEqual(
+      (await menu.getByRole("menuitem").allTextContents()).map((text) => text.trim()),
+      ru
+        ? ["Скопировать ссылку", "Telegram", "X (Twitter)", "Скопировать текст со ссылкой"]
+        : ["Copy link", "Telegram", "X (Twitter)", "Copy text with link"],
+    );
+    // An open menu brings rules that the page does not use while the menu is closed.
+    if (cascade) await checkCascade(page, path);
+    // Telegram and X get the link and the text apart, and open in a new tab.
+    const links = [];
+    for (const [name, target] of [
+      ["Telegram", "https://t.me/share/url"],
+      ["X (Twitter)", "https://x.com/intent/post"],
+    ]) {
+      const item = menu.getByRole("menuitem", { name });
+      const href = new URL(await item.getAttribute("href"));
+      assert.equal(href.origin + href.pathname, target);
+      assert.equal(href.searchParams.get("url"), url);
+      assert.equal(await item.getAttribute("target"), "_blank");
+      assert.equal(await item.getAttribute("rel"), "noopener noreferrer");
+      assert.equal(
+        await item
+          .getByRole("img", { name: ru ? "откроется в новой вкладке" : "opens in a new tab" })
+          .count(),
+        1,
+      );
+      links.push(href.searchParams.get("text"));
+    }
+    // The text is the title and one line: the Track is free, and how much there is to study.
+    // A Track without Topics has nothing to count, so its text is the title alone.
+    const [head, line, ...rest] = links[0].split("\n");
+    assert.equal(head, title);
+    if (topics)
+      assert.match(
+        line,
+        ru
+          ? /^Бесплатный трек на Startodel: \d+ тем[аы]?, \d+ урок(а|ов)?, ≈ [\d,]+ (мин|ч)$/
+          : /^A free Track on Startodel: \d+ Topics?, \d+ Lessons?, ≈ [\d.]+ (min|h)$/,
+      );
+    else assert.equal(line, undefined);
+    assert.equal(rest.length, 0);
+    assert.equal(links[1], links[0]);
+    // Escape closes the menu and returns to the button, and so does a press outside it.
+    await page.keyboard.press("Escape");
+    await menu.waitFor({ state: "detached" });
+    await focused();
+    await share.click();
+    await menu.waitFor();
+    await page.mouse.click(4, 4);
+    await menu.waitFor({ state: "detached" });
+    // The keyboard opens the menu on its first item, which copies the link and says so.
+    await share.focus();
+    await page.keyboard.press("Enter");
+    await menu.waitFor();
+    assert.equal(
+      await page.evaluate(() => document.activeElement.textContent.trim()),
+      ru ? "Скопировать ссылку" : "Copy link",
+    );
+    await page.keyboard.press("Enter");
+    await toast(ru ? "Ссылка скопирована" : "Link copied");
+    assert.equal(await copied(), url);
+    await focused();
+    await share.click();
+    await menu
+      .getByRole("menuitem", { name: ru ? "Скопировать текст со ссылкой" : "Copy text with link" })
+      .click();
+    await toast(ru ? "Текст скопирован" : "Text copied");
+    assert.equal(await copied(), links[0] + "\n" + url);
+    // The confirmations leave before the next step looks at the page.
+    await page
+      .locator(".s-toast__close")
+      .evaluateAll((buttons) => buttons.forEach((button) => button.click()));
+    await page.waitForFunction(() => !document.querySelector(".s-toast"));
   }
-  await checkCopy("Copy public URL", publicPath);
+  await checkShare(publicPath, track.title);
   await checkTrackSources();
 
   await signIn("reader");
@@ -1575,7 +1659,7 @@ async function exercise() {
     const signInUrl = new URL(await start.getAttribute("href"), origin);
     assert.equal(signInUrl.pathname, prefix + "/signin");
     assert.equal(signInUrl.searchParams.get("returnTo"), path + "?start=1");
-    await checkCopy(prefix ? "Скопировать публичную ссылку" : "Copy public URL", path);
+    await checkShare(path, track.title, { ru: !!prefix });
     // The list in the description is what the Track teaches, and it stands in the cover.
     const plate = head.getByRole("list", {
       name: prefix ? "После трека вы сможете" : "After this Track you can",
@@ -1720,7 +1804,7 @@ async function exercise() {
   await visit(profilePath);
   await page.getByRole("link", { name: "Network protocols", exact: true }).click();
   await page.waitForURL(origin + englishPath);
-  await checkCopy("Copy public URL", englishPath);
+  await checkShare(englishPath, "Network protocols", { topics: false });
   await page.locator('main a[hreflang="ru"]').click();
   await page.waitForURL(origin + russianPath);
   await page.getByRole("heading", { name: second.title, exact: true }).waitFor();

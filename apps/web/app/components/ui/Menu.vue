@@ -19,6 +19,8 @@ export interface MenuItem {
   to?: LinkTarget;
   /** Link to the page in this language instead. */
   locale?: UiLocale;
+  /** Open another site in a new tab. The item is marked as leaving and still emits select. */
+  href?: string;
   danger?: boolean;
   disabled?: boolean;
   /** Draw a rule above this item. */
@@ -40,10 +42,12 @@ withDefaults(
   { align: "end", side: "bottom" },
 );
 defineEmits<{ select: [id: string] }>();
+/** Whether the menu is open. Bind it to open the menu from code, e.g. after an action fails. */
+const open = defineModel<boolean>("open", { default: false });
 const layer = useLayer();
 </script>
 <template>
-  <DropdownMenuRoot>
+  <DropdownMenuRoot v-model:open="open">
     <DropdownMenuTrigger as-child><slot /></DropdownMenuTrigger>
     <DropdownMenuPortal :to="layer">
       <DropdownMenuContent
@@ -60,18 +64,24 @@ const layer = useLayer();
             class="s-option s-menu__item"
             :class="{ 's-option--danger': item.danger }"
             :disabled="item.disabled"
-            :as-child="!!item.to"
+            :as-child="!!(item.to || item.href)"
             @select="$emit('select', item.id)"
           >
             <NuxtLinkLocale
-              v-if="item.to"
-              :to="item.to"
+              v-if="item.to || item.href"
+              :to="item.to ?? item.href"
               :locale="item.locale"
+              :external="!!item.href"
+              :target="item.href ? '_blank' : undefined"
+              :rel="item.href ? 'noopener noreferrer' : undefined"
               class="s-option s-menu__item"
             >
               <UiIcon v-if="item.icon" :name="item.icon" :size="14" class="s-option__icon" />
               <span>{{ item.label }}</span>
               <span v-if="item.hint" class="s-menu__hint">{{ item.hint }}</span>
+              <span v-if="item.href" class="s-menu__hint s-menu__leaves">
+                <UiIcon name="external" :size="12" :label="$t('ui.newTab')" />
+              </span>
             </NuxtLinkLocale>
             <template v-else>
               <UiIcon v-if="item.icon" :name="item.icon" :size="14" class="s-option__icon" />
@@ -89,9 +99,16 @@ const layer = useLayer();
   min-width: 11rem;
   max-width: min(18rem, calc(100vw - var(--s-4)));
 }
-.s-root .s-menu__item {
+/* An item is also a shared .s-option, so the menu names itself first to out-rank that rule. */
+.s-root .s-menu .s-menu__item {
   padding-right: var(--s-3);
   text-decoration: none;
+}
+/* A touch screen gets a taller row, as it gets a taller text field. */
+@media (pointer: coarse) {
+  .s-root .s-menu .s-menu__item {
+    min-height: var(--s-control-lg);
+  }
 }
 .s-root .s-menu__hint {
   margin-left: auto;
@@ -99,6 +116,9 @@ const layer = useLayer();
   font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
   font-stretch: 75%;
   color: var(--s-ink-3);
+}
+.s-root .s-menu__leaves {
+  display: inline-flex;
 }
 .s-root .s-option[data-highlighted] .s-menu__hint {
   color: inherit;

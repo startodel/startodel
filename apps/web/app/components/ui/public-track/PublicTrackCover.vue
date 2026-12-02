@@ -7,8 +7,9 @@ import { finalTopics } from "../../../utils/public-track";
 
 /**
  * The first screen of a Public Track: whose it is, what it teaches, how much there is to study,
- * the action in the default slot, and a plate with what the learner can do at the end. The plate
- * lists the outcomes the author wrote. Without them it shows where the Track Graph ends.
+ * the action in the default slot with the share control beside it, and a plate with what the
+ * learner can do at the end. The plate lists the outcomes the author wrote. Without them it
+ * shows where the Track Graph ends.
  */
 const props = defineProps<{
   title: string;
@@ -28,8 +29,8 @@ const props = defineProps<{
   forkFailed?: boolean;
 }>();
 const { t, locale } = useI18n();
+const countArgs = useCountArgs();
 const studyTime = useStudyTime();
-const { state: copyState, copy } = useCopy();
 const actions = useTemplateRef<HTMLElement>("actions");
 defineExpose({ actions });
 const languageName = computed(() =>
@@ -45,6 +46,20 @@ const terms = computed(() => {
     text: role === "guest" ? t("public.cover.guest") : t("public.cover.learner"),
   };
 });
+// One line for someone who has not seen the page: it is free, and how much there is to study.
+const shareLine = computed(() =>
+  props.topics.length
+    ? t("public.shareText", {
+        facts: [
+          t("count.topics", countArgs(props.topics.length)),
+          t("count.lessons", countArgs(props.lessonCount)),
+          props.effort.minutes ? time.value.text : undefined,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      })
+    : undefined,
+);
 const finish = computed(() => finalTopics(props.topics, props.edges).slice(0, 3));
 const destination = computed(() =>
   finish.value.map((topic) => ({
@@ -83,18 +98,7 @@ const destination = computed(() =>
     </dl>
     <div ref="actions" class="s-cluster s-public-cover__actions">
       <slot />
-      <UiTooltip :text="$t('visibility.copy')">
-        <UiButton
-          variant="ghost"
-          size="lg"
-          :icon="copyState === 'copied' ? 'check' : 'link'"
-          :label="$t('visibility.copy')"
-          @click="copy(publicUrl)"
-        />
-      </UiTooltip>
-      <span class="s-public-cover__copied" role="status">{{
-        copyState === "copied" ? $t("common.copied") : copyState === "failed" ? publicUrl : ""
-      }}</span>
+      <UiShare :url="publicUrl" :title="title" :text="shareLine" size="lg" />
     </div>
     <p class="s-public-cover__terms">
       <span class="s-public-cover__facts">
@@ -169,7 +173,6 @@ const destination = computed(() =>
 .s-public-cover__actions {
   gap: var(--s-2);
 }
-.s-public-cover__copied,
 .s-public-cover__terms {
   color: var(--s-ink-3);
   font-size: var(--s-text-sm);

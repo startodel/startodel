@@ -163,7 +163,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/t/[slug]`
 
 - Step 11 · `site` layout · `public-track` screen
-- Shared components — `UiPublicTrack`, built from `UiCover`, `UiChapter`, `UiFacts`, `UiExhibit`, `UiChecklist` and `UiStickyAction`
+- Shared components — `UiPublicTrack`, built from `UiCover`, `UiChapter`, `UiFacts`, `UiExhibit`, `UiChecklist`, `UiShare` and `UiStickyAction`
 - Migration — `ForkedFrom` → `UiForkedFrom`. The outline uses `UiTrackMap`, with `UiForkButton` and `UiLessonList`.
 
 ### `/t/[slug]/lessons/[lessonId]`
