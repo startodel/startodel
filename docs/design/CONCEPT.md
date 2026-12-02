@@ -89,6 +89,8 @@ On a narrow container the same data is shown as a list in topological order, bec
 
 A page that explains the product, such as the landing page, is a run of numbered chapters. Each chapter opens with a designator and a kicker on a trace that ends in a pad, then one heading and one lead line. What follows is either a row of facts or an exhibit: the real component on a stage with a caption beside it. A row of facts carries its signal as a shape. A dashed trace from an open pad marks what is missing, and a copper trace from a filled pad marks what works. The chapter that asks for the action sits on the copper ground. See [ADR 0033](../adr/0033-story-pages.md).
 
+A story about one thing, such as a Public Track, opens with a cover: whose it is, one heading, one line, a few readouts, the action and one plate with the result. The action is the only primary button of the page. It returns in the last chapter and stays at the bottom edge in between. See [ADR 0034](../adr/0034-public-track-story.md).
+
 ## Navigation
 
 - **Rail.** Wide containers get a left rail with the five places of the product, then the learner's Tracks with their progress. The rail collapses to icons to give the board more room.
