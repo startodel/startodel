@@ -68,7 +68,11 @@ A public handle identifies a User in Public Profile URLs and author aliases for 
 
 ## Mastery
 
-Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 to 1. When every Quiz in the Topic has a fully correct latest Quiz Attempt, Mastery rises to 2. For a Topic without Quizzes, Mastery rises to 2 when it has at least one Exercise and the latest Exercise Attempt for every current Exercise is assessed as Got it. Automatic rules preserve earned Mastery. At level 2 or higher, a Topic enters the review schedule in Box 0 if it has no ReviewItem. The external agent assesses levels 3 and 4 with evidence. A Topic counts toward Track completion at Mastery 2 or higher when it has no unread Lessons. Adding a Lesson reopens reading while preserving earned Mastery and earlier Lesson Progress. [ADR 0013](adr/0013-mastery-auto-raise.md)
+Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 to 1. When every Quiz in the Topic has a fully correct latest Quiz Attempt, Mastery rises to 2. For a Topic without Quizzes, Mastery rises to 2 when it has at least one Exercise and the latest Exercise Attempt for every current Exercise is assessed as Got it. Automatic rules preserve earned Mastery. At level 2 or higher, a Topic enters the review schedule in Box 0 if it has no ReviewItem. The external agent assesses levels 3 and 4 with evidence. Adding a Lesson reopens reading while preserving earned Mastery and earlier Lesson Progress. [ADR 0013](adr/0013-mastery-auto-raise.md)
+
+## Topic and Track completion
+
+A Topic is complete when it has at least one Lesson and the Owner has marked every Lesson read. Each incoming TopicEdge requires its source Topic to be complete or to have Mastery 2 or higher. These rules also apply to prerequisites outside the Track. A Track is finished when it contains Topics and every member Topic is complete. Lesson Progress determines completion independently of Quiz Attempts and Exercise Attempts. [ADR 0035](adr/0035-unlock-on-completion.md)
 
 ## Activity history
 
