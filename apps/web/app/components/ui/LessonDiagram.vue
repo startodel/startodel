@@ -14,13 +14,15 @@ withDefaults(
     sourceLanguage?: string;
     /** The narrowest the drawing gets before it scrolls sideways, as a CSS length. */
     minWidth?: string;
+    /** A known drawing height keeps the caption and source in place while Mermaid loads. */
+    stageHeight?: string;
   }>(),
   { state: "ready", sourceLanguage: "mermaid" },
 );
 const id = useId();
 </script>
 <template>
-  <div class="s-diagram">
+  <div class="s-diagram" :style="{ '--s-diagram-height': stageHeight }">
     <figure class="s-diagram__plate" :aria-labelledby="id + '-title'">
       <div class="s-diagram__bar">
         <strong :id="id + '-title'" class="s-diagram__title">{{ title }}</strong>
@@ -71,7 +73,7 @@ const id = useId();
       <figcaption :id="id + '-text'" class="s-diagram__caption">{{ description }}</figcaption>
     </figure>
     <UiCollapsible
-      v-if="source && state === 'ready'"
+      v-if="source && (state === 'ready' || (stageHeight && state === 'loading'))"
       :title="$t('lessonDiagram.source')"
       icon="code"
     >
@@ -116,6 +118,8 @@ const id = useId();
   color: var(--s-ink);
 }
 .s-root .s-diagram__stage {
+  min-height: var(--s-diagram-height, auto);
+  align-content: center;
   padding: var(--s-5);
   overflow-x: auto;
   background-color: var(--s-bg);
@@ -146,7 +150,7 @@ const id = useId();
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 11rem;
+  min-height: var(--s-diagram-height, 11rem);
   overflow: hidden;
 }
 .s-root .s-diagram__ghost {

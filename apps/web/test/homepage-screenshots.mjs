@@ -1,113 +1,157 @@
 import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import en from "../i18n/locales/en.json" with { type: "json" };
 
-export async function checkHomepage({ page, context, visit, origin, directory }) {
-  for (const [lang, theme, width, fullPage] of [
-    ["ru", "light", 1440, true],
-    ["en", "light", 1440, true],
-    ["ru", "dark", 390, true],
-    ["ru", "light", 390, false],
-  ]) {
-    const path = lang === "ru" ? "/ru" : "/";
-    const copy = lang === "ru" ? ru : en;
-    await context.addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
-    await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
-    await visit(path);
-    await page.evaluate(() => document.fonts.ready);
-    assert.equal(await page.locator(".landing > section").count(), 13);
-    const boxes = page.locator("#reviews").getByRole("listitem");
-    const intervals =
-      lang === "ru"
-        ? ["через 1 день", "через 3 дня", "через 7 дней", "через 16 дней", "через 35 дней"]
-        : ["in 1 day", "in 3 days", "in 7 days", "in 16 days", "in 35 days"];
-    const topics =
-      lang === "ru"
-        ? ["1 тема", "2 темы", "3 темы", "1 тема", "2 темы"]
-        : ["1 Topic", "2 Topics", "3 Topics", "1 Topic", "2 Topics"];
-    assert.equal(await boxes.count(), 5);
-    for (const [index, interval] of intervals.entries()) {
-      const box = boxes.nth(index);
-      const label = (lang === "ru" ? "Коробка " : "Box ") + (index + 1);
-      for (const text of [label, interval, topics[index]]) {
-        assert.ok(
-          await box.getByText(text, { exact: true }).isVisible(),
-          label + " should show " + text,
-        );
+import { sampleFeaturedTrack } from "../app/components/showcase/featured-track.ts";
+
+const { firstLesson, slug, ...sample } = sampleFeaturedTrack;
+const lessonId = "00000000-0000-4000-8000-000000000001";
+const track = {
+  ...sample,
+  slug,
+  author: { login: "hmbanan666" },
+  topics: sample.topics.map((topic, index) => ({
+    ...topic,
+    lessons: index === 0 ? [{ ...firstLesson, id: lessonId }] : [],
+  })),
+};
+
+export async function checkHomepage({ browser, origin, directory }) {
+  await mkdir(directory, { recursive: true });
+  for (const width of [1280, 390]) {
+    for (const { prefix, copy } of [
+      { prefix: "", copy: en },
+      { prefix: "/ru", copy: ru },
+    ]) {
+      for (const theme of ["light", "dark"]) {
+        const context = await browser.newContext({
+          viewport: { width, height: width === 390 ? 844 : 720 },
+          deviceScaleFactor: width === 390 ? 2 : 1,
+          reducedMotion: theme === "dark" ? "reduce" : "no-preference",
+        });
+        try {
+          await context.addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
+          const page = await context.newPage();
+          const errors = [];
+          const offsiteRequests = [];
+          page.on("request", (req) => {
+            const url = new URL(req.url());
+            if (["http:", "https:"].includes(url.protocol) && url.origin !== origin)
+              offsiteRequests.push(url.origin);
+          });
+          page.on("pageerror", (error) => errors.push(error.message));
+          // Supply a public catalog response on client navigation. No Track is published for a screenshot.
+          await page.route("**/api/public/catalog/tracks/" + slug, (route) =>
+            route.fulfill({ json: track }),
+          );
+          await page.goto(origin + prefix + "/signin");
+          await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+          await page
+            .locator(`a[href="${prefix || "/"}"]`)
+            .first()
+            .click();
+          await page.waitForURL(origin + (prefix || "/"));
+          await page.locator("#public h3").waitFor();
+          await page.evaluate(() => document.fonts.ready);
+          const hero = page.locator("#home");
+          assert.ok(await hero.getByRole("heading", { name: copy.home.hero.heading }).isVisible());
+          for (const target of [
+            hero.getByText(copy.home.hero.entry),
+            hero.getByRole("link", { name: copy.nav.signIn }),
+          ]) {
+            const rect = await target.boundingBox();
+            assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= page.viewportSize().height);
+          }
+          assert.equal(await page.locator("#how li").count(), 3);
+          assert.equal(await page.locator("#how svg").count(), 0);
+          assert.equal(await page.locator("#reviews li").count(), 5);
+          assert.equal(
+            await page.getByRole("link", { name: copy.next.openTrack }).getAttribute("href"),
+            prefix + "/t/" + slug,
+          );
+          assert.equal(await page.locator("#practice dt").count(), 3);
+          assert.equal(await page.locator("#faq details").count(), 3);
+          assert.equal(
+            await page.locator(".s-site").getByLabel(copy.ui.theme, { exact: true }).count(),
+            0,
+          );
+          assert.equal(
+            await page.locator("footer").getByLabel(copy.ui.theme, { exact: true }).count(),
+            1,
+          );
+          assert.equal(
+            await page.getByRole("link", { name: firstLesson.title }).getAttribute("href"),
+            prefix + "/t/" + slug + "/lessons/" + lessonId,
+          );
+          const clipped = await hero
+            .locator(".s-part__title")
+            .evaluateAll((els) =>
+              els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
+            );
+          assert.deepEqual(clipped, [], "Every example Topic title fits its part");
+          const diagram = page.locator("#lesson .s-diagram");
+          await diagram.scrollIntoViewIfNeeded();
+          await diagram.locator("img").waitFor();
+          await diagram.locator("img").evaluate((image) => image.decode());
+          const widths = await page
+            .locator("#lesson .s-block__body")
+            .evaluateAll((els) => els.map((el) => el.getBoundingClientRect().width));
+          assert.equal(widths.length, 3);
+          assert.ok(Math.max(...widths) - Math.min(...widths) < 1);
+          const overflow = await page
+            .locator(".landing section")
+            .evaluateAll((els) =>
+              els
+                .filter(
+                  (el) =>
+                    el.getBoundingClientRect().right > innerWidth + 0.5 ||
+                    el.scrollWidth > el.clientWidth + 1,
+                )
+                .map((el) => el.id),
+            );
+          assert.deepEqual(overflow, []);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+          await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+          const name = `${prefix ? "ru" : "en"}-${theme}-${width}.png`;
+          await page.screenshot({
+            path: join(directory, name),
+            fullPage: true,
+            animations: "disabled",
+          });
+
+          const requests = [];
+          page.on("request", (req) => {
+            if (new URL(req.url()).pathname.startsWith("/api/")) requests.push(req.url());
+          });
+          await diagram.getByRole("button", { name: copy.ui.expand }).click();
+          await page.getByRole("dialog").locator("img").waitFor();
+          await page.keyboard.press("Escape");
+          const quiz = page.locator("#lesson form");
+          await quiz.getByRole("radio").first().check();
+          await quiz.getByRole("button", { name: copy.quiz.submit }).click();
+          await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
+          assert.equal(await hero.locator(".is-blocked").count(), 1);
+          await quiz.getByRole("button", { name: copy.quiz.retry }).click();
+          await quiz.getByRole("radio").nth(1).check();
+          await quiz.getByRole("button", { name: copy.quiz.submit }).click();
+          await quiz.getByText(copy.home.lesson.nextReview).waitFor();
+          assert.equal(await hero.locator(".is-blocked").count(), 0);
+          await quiz.getByRole("link", { name: copy.home.lesson.nextReview }).click();
+          await page.getByRole("status").getByText(copy.home.reviews.due).waitFor();
+          const details = page.locator("#faq details").last();
+          await details.locator("summary").focus();
+          await page.keyboard.press("Enter");
+          assert.ok(await details.locator("p").isVisible());
+          assert.deepEqual(requests, []);
+          assert.deepEqual(errors, []);
+          assert.deepEqual(offsiteRequests, []);
+          console.log(name);
+        } finally {
+          await context.close();
+        }
       }
     }
-    for (const [section, expected] of [
-      ["#agents", [5, 5]],
-      ["#public", [3]],
-      ["#audience", [4, 1]],
-    ]) {
-      const lists = await page.locator(section).getByRole("list").all();
-      assert.deepEqual(
-        await Promise.all(lists.map((list) => list.getByRole("listitem").count())),
-        expected,
-        section + " lists",
-      );
-    }
-    const nav = page.locator(".s-site nav");
-    for (const id of ["how", "lesson", "faq"]) {
-      const link = nav.locator(`[href="${path}#${id}"]`);
-      assert.ok(await link.isVisible(), `Header link to ${id}`);
-      await link.click();
-      await page.waitForURL((url) => url.hash === "#" + id);
-      await page.waitForFunction((id) => {
-        const top = document.getElementById(id).getBoundingClientRect().top;
-        return (
-          top >= document.querySelector(".s-site").getBoundingClientRect().bottom - 1 &&
-          top < innerHeight
-        );
-      }, id);
-    }
-    const diagram = page.locator("#lesson .s-diagram");
-    await diagram.scrollIntoViewIfNeeded();
-    await diagram.locator("img").waitFor();
-    await diagram.locator("img").evaluate((image) => image.decode());
-    await page.locator("#exercises .cm-content").waitFor();
-    await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-    assert.ok(
-      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
-      "Homepage fits the viewport",
-    );
-    const name = `${lang}-${theme}-${width}-${fullPage ? "full" : "fold"}.png`;
-    await page.screenshot({ path: join(directory, name), fullPage, animations: "disabled" });
-
-    const apiRequests = [];
-    const record = (request) => {
-      if (new URL(request.url()).pathname.startsWith("/api/")) apiRequests.push(request.url());
-    };
-    page.on("request", record);
-    const comparison = page.locator("#lesson .s-diff");
-    await comparison.getByText(copy.lessonDiff.unified, { exact: true }).click();
-    assert.equal(await comparison.locator(".s-diff__pane").count(), 1);
-    await comparison.getByText(copy.lessonDiff.split, { exact: true }).click();
-    assert.equal(await comparison.locator(".s-diff__pane").count(), 2);
-    await diagram.getByRole("button", { name: copy.ui.expand }).click();
-    await page.getByRole("dialog").locator("img").waitFor();
-    await page.keyboard.press("Escape");
-    const quiz = page.locator("#lesson form");
-    await quiz.getByRole("radio").first().check();
-    await quiz.getByRole("button", { name: copy.quiz.submit }).click();
-    await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
-    await quiz.getByRole("button", { name: copy.quiz.retry }).click();
-    await quiz.getByRole("radio").nth(1).check();
-    await quiz.getByRole("button", { name: copy.quiz.submit }).click();
-    await quiz.locator(".is-correct .s-quiz__feedback").waitFor();
-    const exercise = page.locator("#exercises");
-    await exercise.getByRole("button", { name: new RegExp(copy.lesson.showHint) }).click();
-    await exercise.locator(".s-exercise__hint").waitFor();
-    await exercise.getByRole("button", { name: copy.lesson.solution }).click();
-    await exercise.locator(".s-exercise__solution.is-open").waitFor();
-    const details = page.locator("#faq details").last();
-    await details.locator("summary").focus();
-    await page.keyboard.press("Enter");
-    assert.ok(await details.locator("p").isVisible());
-    page.off("request", record);
-    assert.deepEqual(apiRequests, []);
-    console.log(name);
   }
 }

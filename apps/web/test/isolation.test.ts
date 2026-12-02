@@ -214,7 +214,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ] as const) {
       const html = await (await request(path)).text();
       expect(html).toContain(label);
-      for (const id of ["how", "lesson", "faq"]) expect(html).toContain(`href="${path}#${id}"`);
+      expect(html).toContain('href="#lesson"');
       expect(html).toMatch(/<a\b[^>]*href="(?:\/ru)?\/signin"[^>]*>[\s\S]*?<\/a>/);
       expect(html.match(/id="s-layer"/g)).toHaveLength(1);
     }

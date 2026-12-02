@@ -1,68 +1,42 @@
 <script setup lang="ts">
-defineProps<{ title: string; wide?: boolean }>();
+defineProps<{ title: string }>();
 </script>
 <template>
-  <section class="home-band" :class="{ 'home-band--wide': wide }">
-    <div class="s-page home-band__inner">
-      <header class="home-band__head">
+  <section class="s-home-band">
+    <div class="s-page s-home-band__inner">
+      <header class="s-home-band__head">
         <h2 class="s-title">{{ title }}</h2>
         <slot name="intro" />
       </header>
-      <div class="home-band__body"><slot /></div>
-      <div v-if="$slots.footer" class="home-band__footer"><slot name="footer" /></div>
+      <div class="s-home-band__body"><slot /></div>
     </div>
   </section>
 </template>
 <style scoped>
-.home-band {
-  padding-block: clamp(var(--s-8), 5cqi, var(--s-16));
-  border-bottom: 1px solid var(--s-line);
-  scroll-margin-top: 6rem;
+.s-home-band {
+  scroll-margin-top: 3.5rem;
+  padding-block: clamp(var(--s-10), 5cqi, var(--s-16));
+  border-top: 1px solid var(--s-line);
 }
-.home-band:nth-child(even) {
-  background: var(--s-surface);
-}
-.home-band__inner,
-.home-band__head,
-.home-band__body {
+.s-home-band__inner,
+.s-home-band__head,
+.s-home-band__body {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  min-width: 0;
   gap: var(--s-4);
 }
-.home-band__inner {
+.s-home-band__inner {
   gap: var(--s-6);
 }
-.home-band__head :slotted(p),
-.home-band__body :slotted(p) {
-  max-width: 65ch;
-  line-height: 1.55;
+.s-home-band__head :slotted(p) {
   color: var(--s-ink-2);
-}
-.home-band__inner :slotted(.home-list) {
-  display: grid;
-  gap: var(--s-2);
-  padding-inline-start: var(--s-5);
-  color: var(--s-ink-2);
-  list-style: disc;
-}
-.home-band__footer {
-  grid-column: 1 / -1;
-  margin-top: var(--s-4);
+  max-width: 40ch;
 }
 @container s-main (min-width: 52rem) {
-  .home-band__inner {
+  .s-home-band__inner {
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--s-10);
-  }
-  .home-band--wide .home-band__inner {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-6);
-  }
-  .home-band--wide .home-band__head {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-    gap: var(--s-10);
-    align-items: start;
+    gap: var(--s-12);
   }
 }
 </style>

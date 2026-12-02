@@ -157,6 +157,6 @@ button.s-part:hover {
   padding: 0.375rem 0.5rem 0.4375rem;
 }
 .s-part--compact .s-part__title {
-  font-size: var(--s-text-xs);
+  font-size: var(--s-compact-topic-text, var(--s-text-xs));
 }
 </style>

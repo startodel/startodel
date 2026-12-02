@@ -238,7 +238,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     ...Object.fromEntries(
       vueFiles("components/ui/landing/").map((file) => [
         "Ui" + file.split("/").at(-1)!.split(".")[0],
-        file.endsWith("/LandingBand.vue") ? "UiLandingHow" : "UiLanding",
+        file.endsWith("/LandingBand.vue") ? "UiLandingReviews" : "UiLanding",
       ]),
     ),
     // The rail of a wide shell and the tabs of a narrow one.
@@ -561,6 +561,11 @@ test("the Landing and its specimen render one screen whose copy comes from the c
     expect(view, file).toContain("<UiLanding");
     expect(view, file).not.toMatch(/<section|<UiTrackMap|<UiButton|<style/);
   }
+  const specimen = sourceOf("components/showcase/screens/Landing.vue");
+  expect(specimen).not.toMatch(/useFeaturedTrack|useFetch/);
+  const preview = sourceOf("components/ui/landing/LandingLesson.vue");
+  expect(preview).toContain("<UiLessonReader");
+  expect(preview).not.toMatch(/<svg|s-diagram__|s-block__body/);
   const page = sourceOf("pages/index.vue");
   expect(page).toContain('usePublicHead(t("home.title"), t("home.description"), "/")');
   expect(page).toContain('@sign-in="rememberLanguage"');

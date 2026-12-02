@@ -47,7 +47,7 @@ const directory = resolve(
     ? ".screenshots/lesson-flags"
     : process.env.SCREENSHOT_DIR ||
         (flow === "--home-refresh"
-          ? ".screenshots/home-refresh"
+          ? ".screenshots/home-redesign"
           : flow === "--google-signin"
             ? ".screenshots/google-signin"
             : ".screenshots"),
@@ -134,7 +134,7 @@ async function exercise() {
   );
   await mkdir(directory, { recursive: true });
   if (flow === "--home-refresh") {
-    await checkHomepage({ page, context, visit, origin, directory });
+    await checkHomepage({ browser, origin, directory });
     assert.deepEqual(errors, []);
     return;
   }
@@ -1229,27 +1229,24 @@ async function exercise() {
           await visit(path);
           await page.evaluate(() => document.fonts.ready);
           return page.evaluate(() => {
-            const get = (selector) => getComputedStyle(document.querySelector(selector));
             return {
-              board: document.querySelectorAll(".hero__board .s-part").length,
-              steps: [...document.querySelectorAll(".steps__pad")].map((el) =>
-                el.textContent.trim(),
-              ),
-              columns: get(".steps").gridTemplateColumns,
-              band: get("#how").backgroundColor,
-              surface: get("#sources").backgroundColor,
-              levels: document.querySelectorAll("#mastery li").length,
-              sections: [...document.querySelectorAll(".landing > section")].map((el) => el.id),
-              cta: get(".cta__inner").justifyContent,
+              board: document.querySelectorAll("#home .s-part").length,
+              steps: [...document.querySelectorAll("#how li")].map((el) => el.textContent.trim()),
+              blocks: document.querySelectorAll("#lesson .s-block").length,
+              levels: document.querySelectorAll("#practice ol li").length,
+              sections: [...document.querySelectorAll(".landing section[id]")]
+                .map((el) => el.id)
+                .filter((id) => id !== "public"),
             };
           });
         }
         const reference = await composition("/design/screens/landing?chrome=0");
         const product = await composition("/");
         assert.deepEqual(product, reference);
-        assert.equal(product.columns.split(" ").length, width === 390 ? 1 : 4);
-        assert.equal(product.sections.length, 13);
-        assert.notEqual(product.band, product.surface);
+        assert.equal(product.board, 4);
+        assert.equal(product.steps.length, 3);
+        assert.equal(product.blocks, 3);
+        assert.equal(product.levels, 5);
         if (process.env.SCREENSHOT_DIR)
           await page.screenshot({
             path: directory + "/landing-" + width + "-" + theme + ".png",
@@ -1260,7 +1257,7 @@ async function exercise() {
     }
     await visit("/en/login?error=oauth#how");
     await page.waitForURL(origin + "/?error=oauth#how");
-    assert.ok(await page.locator(".hero .s-notice").isVisible());
+    assert.ok(await page.locator("#home .s-notice").isVisible());
   }
   async function addRussianReading() {
     await owner.updateTrack(track.id, {

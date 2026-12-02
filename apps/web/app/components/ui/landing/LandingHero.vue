@@ -1,205 +1,137 @@
 <script setup lang="ts">
-import type { FeaturedTrack } from "../../../composables/useFeaturedTrack";
-import type { LinkTarget } from "../../../ui-types/nav";
-import { publicBoardTopics } from "../../../utils/public-track";
-import { publicTrackPath } from "../../../../shared/public-language";
-
-const props = defineProps<{
-  track?: FeaturedTrack | null;
-  error?: boolean;
-  signInTo?: LinkTarget;
-  howTo?: LinkTarget;
-}>();
-defineEmits<{ signIn: [] }>();
+const props = defineProps<{ applied: boolean; error?: boolean }>();
+const { t } = useI18n();
 const indexTag = useIndexTag();
-const countArgs = useCountArgs();
-const { locale } = useI18n();
-const topics = computed(() =>
-  props.track ? publicBoardTopics(indexTag, props.track.topics, props.track.edges) : [],
-);
-const languageName = computed(() =>
-  props.track && props.track.language !== locale.value
-    ? new Intl.DisplayNames(locale.value, { type: "language" }).of(props.track.language)
-    : undefined,
-);
+const topics = computed(() => [
+  { id: "buffers", tag: indexTag("topic", 1), title: t("home.board.buffers"), level: 2 },
+  {
+    id: "pressure",
+    tag: indexTag("topic", 2),
+    title: t("home.board.pressure"),
+    level: props.applied ? 2 : 1,
+  },
+  { id: "encoding", tag: indexTag("topic", 3), title: t("home.board.encoding"), level: 0 },
+  { id: "pipeline", tag: indexTag("topic", 4), title: t("home.board.pipeline"), level: 0 },
+]);
+const edges = [
+  { from: "buffers", to: "encoding" },
+  { from: "buffers", to: "pipeline" },
+  { from: "pressure", to: "pipeline" },
+];
 </script>
 <template>
-  <section id="home" class="hero">
-    <div class="s-page hero__inner">
-      <div class="hero__copy">
+  <section id="home" class="s-home-hero">
+    <div class="s-page s-home-hero__inner">
+      <div class="s-home-hero__copy">
         <UiNotice v-if="error" tone="danger" :title="$t('login.error')" />
-        <p class="s-label hero__kicker">{{ $t("home.hero.kicker") }}</p>
-        <h1 class="s-display hero__title">{{ $t("home.hero.heading") }}</h1>
-        <div class="hero__description">
-          <p class="hero__lead">{{ $t("home.hero.agent") }}</p>
-          <p class="hero__track">{{ $t("home.hero.track") }} {{ $t("home.hero.progress") }}</p>
-        </div>
-        <div class="s-cluster hero__actions">
-          <UiButton
-            variant="primary"
-            size="lg"
-            icon-right="arrow-right"
-            :to="signInTo"
-            target="_self"
-            @click="$emit('signIn')"
-            >{{ $t("nav.signIn") }}</UiButton
-          >
-          <UiButton size="lg" variant="ghost" icon-right="arrow-right" :to="howTo">{{
-            $t("home.how.title")
-          }}</UiButton>
-        </div>
-        <p class="hero__note">{{ $t("home.hero.note") }}</p>
+        <h1 class="s-display">{{ $t("home.hero.heading") }}</h1>
+        <p>{{ $t("home.hero.entry") }}</p>
+        <slot />
       </div>
-      <figure v-if="track" class="hero__board">
-        <figcaption class="hero__plate">
-          <div class="s-stack">
-            <h2 class="s-label">{{ $t("home.readyMade.title") }}</h2>
-            <NuxtLinkLocale
-              class="s-link"
-              :to="publicTrackPath(track.slug)"
-              :lang="track.language"
-              >{{ track.title }}</NuxtLinkLocale
-            >
-            <span class="s-cluster">
-              <UiBadge v-if="languageName" variant="outline" :title="$t('trackLanguage.label')">{{
-                languageName
-              }}</UiBadge>
-              {{ $t("count.topics", countArgs(topics.length)) }}
-            </span>
-          </div>
-          <div class="s-stack">
-            <p>{{ $t("home.readyMade.study") }}</p>
-            <p>{{ $t("home.readyMade.agent") }}</p>
-            <UiButton size="sm" icon-right="arrow-right" :to="publicTrackPath(track.slug)">{{
-              $t("next.openTrack")
-            }}</UiButton>
-          </div>
+      <figure class="s-home-board" data-theme="dark">
+        <figcaption class="s-home-board__plate">
+          <span class="s-label">{{ $t("home.board.label") }}</span>
+          <strong class="s-heading">{{ $t("home.board.title") }}</strong>
         </figcaption>
         <UiTrackMap
-          v-if="topics.length"
-          class="s-grid hero__map"
+          class="s-grid s-home-board__map"
           :topics="topics"
-          :edges="track.edges"
-          :label="$t('home.graph.map', { title: track.title })"
-          :scroll-hint="$t('home.graph.pan')"
-          outline
+          :edges="edges"
+          :label="applied ? $t('home.board.openMap') : $t('home.board.map')"
+          compact
+          fit
         />
-        <p v-if="topics.length" class="hero__legend">
-          {{ $t("home.graph.prerequisites") }}
-        </p>
+        <div class="s-home-board__foot">
+          <span
+            >{{ $t("home.board.pressure") }} <UiMastery :level="applied ? 2 : 1" show="full"
+          /></span>
+          <a class="s-link" href="#lesson"
+            >{{ $t("home.board.try") }} <UiIcon name="arrow-right" :size="14"
+          /></a>
+        </div>
       </figure>
     </div>
   </section>
 </template>
 <style scoped>
-.hero {
-  border-bottom: 1px solid var(--s-line);
+.s-home-hero {
+  border-bottom: 1px solid var(--s-line-strong);
+  background: var(--s-surface);
 }
-.hero__inner {
+.s-home-hero__inner {
   display: grid;
-  gap: var(--s-10);
-  padding-block: clamp(var(--s-8), 5cqi, var(--s-16)) var(--s-10);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-8);
+  align-items: center;
+  padding-block: clamp(var(--s-10), 7cqi, var(--s-24));
 }
-.hero__copy {
+.s-home-hero__copy {
   display: grid;
   gap: var(--s-5);
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-}
-.hero__kicker {
-  color: var(--s-copper);
-}
-.hero__title {
-  font-size: clamp(2.125rem, 5cqi, var(--s-text-4xl));
-}
-.hero__description {
-  display: grid;
-  align-content: start;
-  gap: var(--s-3);
-}
-.hero__lead {
-  max-width: 38rem;
-  font-size: var(--s-text-lg);
-  line-height: 1.5;
-  color: var(--s-ink-2);
-  text-wrap: pretty;
-}
-.hero__actions {
-  margin-top: var(--s-2);
-}
-.hero__note {
-  font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
-}
-.hero__board {
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-lg);
-  background: var(--s-sunken);
-  box-shadow: var(--s-shadow-3);
-  overflow: hidden;
-}
-.hero__plate {
-  display: grid;
-  gap: var(--s-4) var(--s-8);
-  padding: var(--s-4);
-  border-bottom: 1px solid var(--s-line);
-  background: var(--s-surface);
-  font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
-}
-.hero__plate .s-stack {
-  --s-gap: var(--s-2);
   justify-items: start;
 }
-.hero__plate .s-link {
-  font-size: var(--s-text-md);
-  font-weight: 600;
+.s-home-hero__copy h1 {
+  font-size: clamp(2.5rem, 5cqi, 3.9rem);
+  line-height: 1.03;
 }
-.hero__board .hero__map {
-  padding: var(--s-2);
-}
-
-.hero__inner,
-.hero__board {
-  min-width: 0;
-}
-.hero__track {
-  max-width: 58ch;
+.s-home-hero__copy p {
+  max-width: 38ch;
+  font-size: var(--s-text-lg);
   color: var(--s-ink-2);
 }
-.hero__legend {
-  padding: var(--s-3) var(--s-4);
+.s-home-hero__copy :deep(.s-home-actions) {
+  margin-top: var(--s-2);
+}
+.s-home-board {
+  display: grid;
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--s-line-strong);
+  border-radius: var(--s-radius-md);
+  color: var(--s-ink);
   background: var(--s-surface);
+  box-shadow: var(--s-shadow-2);
+}
+.s-home-board__plate,
+.s-home-board__foot {
+  padding: var(--s-4) var(--s-5);
+}
+.s-home-board__plate {
+  display: grid;
+  gap: var(--s-1);
+  border-bottom: 1px solid var(--s-line);
+}
+.s-home-board__plate strong {
+  font-size: var(--s-text-2xl);
+}
+.s-home-board .s-home-board__map {
+  --s-compact-topic-text: var(--s-text-sm);
+  --s-map-max-scale: 1.35;
+  background-color: var(--s-bg);
+  padding-block: var(--s-4);
+}
+.s-home-board__foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-2);
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
 }
-@container s-main (min-width: 48rem) {
-  .hero__plate {
-    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
-  }
+.s-home-board__foot > span,
+.s-home-board__foot a {
+  display: inline-flex;
+  gap: var(--s-2);
+  align-items: baseline;
+}
+.s-home-board__foot a {
+  align-items: center;
 }
 @container s-main (min-width: 55rem) {
-  .hero__copy {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    column-gap: var(--s-12);
-  }
-  .hero__copy > .s-notice,
-  .hero__kicker {
-    grid-column: 1 / -1;
-  }
-  .hero__title {
-    grid-column: 1;
-  }
-  .hero__description {
-    grid-column: 2;
-  }
-  .hero__actions {
-    grid-column: 1;
-  }
-  .hero__note {
-    grid-column: 2;
-    align-self: center;
+  .s-home-hero__inner {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.05fr);
+    gap: var(--s-12);
   }
 }
 </style>

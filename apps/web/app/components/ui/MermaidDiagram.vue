@@ -1,6 +1,11 @@
 <script setup lang="ts">
 import { mermaidImage } from "../../utils/mermaid-image";
-const props = defineProps<{ title: string; caption: string; source: string }>();
+const props = defineProps<{
+  title: string;
+  caption: string;
+  source: string;
+  stageHeight?: string;
+}>();
 const host = useTemplateRef("host");
 const visible = ref(false);
 const themeRevision = ref(0);
@@ -52,7 +57,13 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
 </script>
 <template>
   <div ref="host" class="s-mermaid">
-    <UiLessonDiagram :title="title" :description="caption" :source="source" :state="state">
+    <UiLessonDiagram
+      :title="title"
+      :description="caption"
+      :source="source"
+      :state="state"
+      :stage-height="stageHeight"
+    >
       <img class="s-mermaid__image" :src="image" alt="" @error="state = 'failed'" />
     </UiLessonDiagram>
   </div>

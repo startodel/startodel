@@ -23,6 +23,13 @@ if (!process.argv.includes("--built")) {
     await nuxt.close();
   }
 }
+// Keep homepage renders in the HTTP suite independent of GitHub.
+const request = globalThis.fetch;
+globalThis.fetch = (input, init) =>
+  input === "https://api.github.com/repos/startodel/startodel"
+    ? Promise.resolve(Response.json({ stargazers_count: 42 }))
+    : request(input, init);
+
 const { listener } = await import(pathToFileURL(join(outputDir, "server/index.mjs")).href);
 const server = createServer(listener);
 server.listen(0, "127.0.0.1", () => process.send({ port: server.address().port }));
