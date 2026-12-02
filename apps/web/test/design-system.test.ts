@@ -250,6 +250,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiLessonLayout: "UiLessonReader",
     UiTermsCheckbox: "UiQuestionnaire",
     UiAuthorNotice: "UiPublicTrack",
+    UiPublicTopicRow: "UiPublicTrack",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",
     UiTranslationBanner: "UiLessonReader",

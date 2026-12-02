@@ -73,12 +73,23 @@ export function forUser(db: Connection, userId: string) {
     async publicTrackViewer(slug: string) {
       const [source] = await forkSource(db, undefined, slug, userId);
       if (!source) return undefined;
-      if (source.isOwner) return { role: "owner" as const, fork: null };
-      const copy = await getFork(source.id);
-      const graph = copy ? await catalog.getTrackGraph(copy.id) : undefined;
+      const track = source.isOwner ? source : await getFork(source.id);
+      const graph = track && (await catalog.getTrackGraph(track.id));
       return {
-        role: "learner" as const,
-        fork: graph ? { slug: graph.track.slug, lessonId: graph.nextLesson?.id } : null,
+        role: source.isOwner ? ("owner" as const) : ("learner" as const),
+        fork:
+          !source.isOwner && graph
+            ? { slug: graph.track.slug, lessonId: graph.nextLesson?.id }
+            : null,
+        progress:
+          graph?.topics
+            .filter((topic) => topic.readCount > 0 || topic.level > 0)
+            .map(({ slug, level, readCount, lessonCount }) => ({
+              slug,
+              level,
+              readCount,
+              lessonCount,
+            })) ?? [],
       };
     },
     ...catalog,

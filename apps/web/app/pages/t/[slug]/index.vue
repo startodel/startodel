@@ -184,6 +184,7 @@ const forks = track.forks.map((f) => ({
     :edges="track.edges"
     :sources="track.sources"
     :forked-from="forkedFrom"
+    :progress="viewer?.progress"
     :viewer="viewer?.role ?? 'guest'"
     :forked="existingTo"
     :sign-in-to="signInTo"

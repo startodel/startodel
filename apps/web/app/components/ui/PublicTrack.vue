@@ -3,7 +3,7 @@ import { NuxtLinkLocale } from "#components";
 import type { PublicAuthor, TrackSources } from "@startodel/core";
 import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
-import type { PublicFork } from "../../ui-types/track";
+import type { PublicFork, TopicProgress } from "../../ui-types/track";
 import type { TranslationNotice } from "../../ui-types/reading";
 import {
   publicReadingLocale,
@@ -25,6 +25,7 @@ const props = withDefaults(
     publicUrl: string;
     topics: ReturnType<typeof publicTrackTopics>;
     edges: BoardEdge[];
+    progress?: TopicProgress[];
     sources: TrackSources;
     /** The Track this one was forked from. It links to the source while the source is public. */
     forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
@@ -58,6 +59,14 @@ const languageName = computed(() =>
 );
 const lessonCount = computed(() =>
   props.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
+);
+const progressBySlug = computed(() => new Map(props.progress?.map((row) => [row.slug, row])));
+const initialTopic = computed(
+  () =>
+    props.topics.find(({ slug }) => {
+      const progress = progressBySlug.value.get(slug);
+      return progress && progress.readCount > 0 && progress.readCount < progress.lessonCount;
+    }) ?? props.topics[0],
 );
 const selected = ref<string>();
 const preview = computed(() => props.topics.find((topic) => topic.id === selected.value));
@@ -155,7 +164,7 @@ function forkLink(fork: PublicFork) {
       <UiProse :markdown="description.overview" />
     </section>
     <section class="public__section" :aria-label="$t('public.syllabus')">
-      <UiSectionHeading :title="$t('public.syllabus')" :count="$n(topics.length)" />
+      <UiSectionHeading :title="$t('public.syllabus')" />
       <ol v-if="topics.length" class="public__syllabus">
         <li
           v-for="topic in topics"
@@ -164,22 +173,11 @@ function forkLink(fork: PublicFork) {
           class="public__topic"
           :class="{ 'is-selected': selected === topic.id }"
         >
-          <h3 class="public__title">
-            <span class="s-label">{{ topic.tag }}</span> {{ topic.title }}
-          </h3>
-          <p v-if="topic.summary" class="public__summary">{{ topic.summary }}</p>
-          <div v-if="topic.prerequisites.length" class="s-cluster public__requires">
-            <span class="s-label">{{ $t("topic.prerequisites") }}</span>
-            <a
-              v-for="prerequisite in topic.prerequisites"
-              :key="prerequisite.id"
-              class="s-link"
-              :href="'#topic-' + prerequisite.id"
-              >{{ prerequisite.tag }} · {{ prerequisite.title }}</a
-            >
-          </div>
-          <UiLessonList v-if="topic.lessons.length" :lessons="topic.lessons" />
-          <p v-else class="s-muted">{{ $t("topic.empty") }}</p>
+          <UiPublicTopicRow
+            :topic="topic"
+            :initially-open="topic.id === initialTopic?.id"
+            :progress="progressBySlug.get(topic.slug)"
+          />
         </li>
       </ol>
       <UiEmptyState v-else :title="$t('track.empty')" icon="track" compact />
@@ -253,8 +251,7 @@ function forkLink(fork: PublicFork) {
   gap: var(--s-3);
 }
 .public__owner,
-.public__author,
-.public__title {
+.public__author {
   display: flex;
   align-items: center;
   gap: var(--s-3);
@@ -321,8 +318,7 @@ a.public__author:hover strong {
   margin-top: var(--s-2);
   font-size: var(--s-text-sm);
 }
-.public__section,
-.public__topic {
+.public__section {
   display: grid;
   gap: var(--s-4);
   align-content: start;
@@ -335,25 +331,12 @@ a.public__author:hover strong {
   }
 }
 .public__topic {
-  gap: var(--s-3);
-  padding: var(--s-5) var(--s-4);
+  list-style: none;
   border-top: 1px solid var(--s-line);
   scroll-margin-block-start: var(--s-6);
 }
 .public__topic:is(.is-selected, :target) {
   box-shadow: inset 3px 0 var(--s-copper);
-}
-.public__title {
-  align-items: baseline;
-  font-size: var(--s-text-xl);
-  line-height: 1.25;
-}
-.public__title .s-label {
-  color: var(--s-copper);
-}
-.public__summary {
-  max-width: var(--s-read-measure);
-  color: var(--s-ink-2);
 }
 .public__footer {
   --s-gap: var(--s-8);

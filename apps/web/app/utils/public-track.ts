@@ -25,12 +25,8 @@ export function publicTrackTopics(
   edges: BoardEdge[],
   lessonLink: (id: string) => { to: string; locale?: "en" | "ru" } | undefined,
 ) {
-  const numbered = publicBoardTopics(indexTag, topics, edges).map(({ lessons, ...topic }) => ({
+  return publicBoardTopics(indexTag, topics, edges).map(({ lessons, ...topic }) => ({
     ...topic,
     lessons: lessons.map(({ id, title }) => ({ id, title, ...lessonLink(id) })),
   }));
-  return numbered.map((topic) => {
-    const incoming = new Set(edges.filter(({ to }) => to === topic.id).map(({ from }) => from));
-    return { ...topic, prerequisites: numbered.filter(({ id }) => incoming.has(id)) };
-  });
 }

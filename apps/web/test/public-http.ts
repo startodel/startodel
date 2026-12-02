@@ -914,6 +914,13 @@ export function publicHttpTests(
             expect(main).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
+            const syllabus = main.match(
+              /<ol[^>]*class="public__syllabus"[^>]*>([\s\S]*?)<\/section>/,
+            )?.[1];
+            expect(syllabus).toBeDefined();
+            expect(syllabus!.match(/<details\b/g)).toHaveLength(2);
+            expect(syllabus!.match(/<details\b[^>]*\sopen(?:[\s=>])/g)).toHaveLength(1);
+            expect(syllabus!.includes('class="s-mastery ')).toBe(cookie === a);
             for (const item of [lesson, sourceLesson])
               expect(main).toContain('href="' + canonicalPath + "/lessons/" + item.id + '"');
             expect(html).toContain(
@@ -1092,6 +1099,9 @@ export function publicHttpTests(
         const nextTopic = await recipient.getTopicBySlug("reuse");
         const [next] = await recipient.listLessonSummaries(nextTopic!.id);
         await visit(path);
+        expect(
+          await page.locator("#topic-public-topic .s-mastery").getAttribute("aria-label"),
+        ).toBe(en.ui.mastery.replace("{level}", "2").replace("{name}", en.mastery.level2));
         await page.getByRole("link", { name: en.public.openFork }).click();
         await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
         expect(await recipient.listTracks()).toHaveLength(1);

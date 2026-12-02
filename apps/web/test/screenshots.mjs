@@ -1397,7 +1397,8 @@ async function exercise() {
       enrichedPreview = true;
       await route.fulfill({ response, json });
     });
-    await page.getByRole("link", { name: lesson.title }).click();
+    await page.locator("#topic-tasks summary").click();
+    await page.getByRole("link", { name: new RegExp(lesson.title) }).click();
     await page.locator("#lesson-block-timers").getByText("Fork this track to practice").waitFor();
     assert.equal(await page.getByText("Show solution", { exact: true }).count(), 0);
     const preview = await page.evaluate(() =>
@@ -1554,10 +1555,12 @@ async function exercise() {
       .getByRole("link", { name: tag + "04 · Rendering opportunities" })
       .click();
     assert.equal(new URL(page.url()).hash, "#topic-rendering");
-    assert.deepEqual(
-      await syllabus.locator("#topic-rendering .public__requires a").allTextContents(),
-      [tag + "02 · Tasks and timers", tag + "03 · Microtasks"],
-    );
+    const toggle = syllabus.locator("#topic-rendering summary");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "false");
+    await toggle.focus();
+    await page.keyboard.press("Enter");
+    await syllabus.getByRole("link", { name: new RegExp(paintLesson.title) }).waitFor();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
     assert.equal(await page.locator(".public__author").getAttribute("href"), prefix + profilePath);
     await page
       .locator("#forks")
@@ -1568,14 +1571,19 @@ async function exercise() {
     const rendered = noJs.getByRole("region", {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
-    assert.deepEqual(await rendered.getByRole("heading", { level: 3 }).allTextContents(), [
-      tag + "01 The runtime",
-      tag + "02 Tasks and timers",
-      tag + "03 Microtasks",
-      tag + "04 Rendering opportunities",
+    assert.equal(await rendered.locator("details[open]").count(), 1);
+    assert.deepEqual(await rendered.locator("summary .public-topic__title").allTextContents(), [
+      "The runtime",
+      "Tasks and timers",
+      "Microtasks",
+      "Rendering opportunities",
     ]);
-    for (const item of [lesson, paintLesson]) {
-      const link = rendered.getByRole("link", { name: item.title });
+    for (const [item, slug] of [
+      [lesson, "tasks"],
+      [paintLesson, "rendering"],
+    ]) {
+      await rendered.locator("#topic-" + slug + " summary").click();
+      const link = rendered.getByRole("link", { name: new RegExp(item.title) });
       assert.ok(await link.isVisible());
       assert.equal(await link.getAttribute("href"), path + "/lessons/" + item.id);
     }

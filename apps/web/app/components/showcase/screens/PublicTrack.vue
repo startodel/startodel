@@ -53,6 +53,11 @@ function fork() {
       :edges="sampleEdges"
       :sources="track.sources"
       :forked-from="{ ...track.forkedFrom, to: screenPath('public-track') }"
+      :progress="
+        state === 'forked' || state === 'owner'
+          ? [{ slug: 't02', level: 1, readCount: 1, lessonCount: 4 }]
+          : undefined
+      "
       :viewer="viewer"
       :forking="forking"
       :forked="state === 'forked' ? screenPath('lesson') : undefined"
