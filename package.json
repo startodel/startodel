@@ -17,6 +17,8 @@
     "legal:build": "node scripts/legal.mjs",
     "legal:check": "node scripts/legal.mjs --check",
     "i18n:check": "node scripts/i18n.mjs",
+    "lab:seed": "node apps/web/test/lab/seed.mjs",
+    "shot": "node apps/web/test/shot.mjs",
     "shots": "pnpm --filter @startodel/web shots"
   },
   "devDependencies": {

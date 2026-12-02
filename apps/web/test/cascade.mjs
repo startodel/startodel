@@ -192,9 +192,12 @@ function findTies() {
 }
 
 /** Check the rendered route in its existing browser Session, including interactive states. */
-export async function checkCascade(page, path = new URL(page.url()).pathname) {
+export async function checkCascade(
+  page,
+  path = new URL(page.url()).pathname,
+  widths = (process.env.WIDTHS || "390,1440").split(",").map(Number),
+) {
   const previous = page.viewportSize();
-  const widths = (process.env.WIDTHS || "390,1440").split(",").map(Number);
   try {
     for (const width of widths) {
       await page.setViewportSize({ width, height: 900 });

@@ -22,11 +22,29 @@ Write a literal at sign as `{'@'}`, for example `name{'@'}example.com`. While st
 
 ## Development machine
 
-`bash scripts/agent-setup.sh` prepares an Ubuntu machine. It installs Node.js 26.13.1 from nodejs.org. That tarball does not include Corepack, so the script installs Corepack 0.36.0, the same version as the Docker image, and activates the pnpm version in `package.json`. It installs PostgreSQL 19 from the PGDG apt repository. It starts the cluster with `pg_ctlcluster`, which still works when `policy-rc.d` refuses service starts. It reads the port of `19/main` and verifies the server major version before provisioning. It creates the `startodel` and `startodel_test` databases, writes `DATABASE_URL` and `DATABASE_URL_TEST` to `/etc/profile.d/startodel.sh`, installs dependencies, and applies migrations. Run `bash scripts/agent-setup.sh --services` on a later boot to start PostgreSQL only. `.cursor/environment.json` uses the full script for install and `--services` for start. Login shells load that file. The script also sources it from `~/.bashrc` so a version manager does not leave an older Node first on `PATH`.
+`bash scripts/agent-setup.sh` prepares an Ubuntu machine. It installs Node.js 26.13.1 from nodejs.org. That tarball does not include Corepack, so the script installs Corepack 0.36.0, the same version as the Docker image, and activates the pnpm version in `package.json`. It installs PostgreSQL 19 from the PGDG apt repository. It starts the cluster with `pg_ctlcluster`, which still works when `policy-rc.d` refuses service starts. It reads the port of `19/main` and verifies the server major version before provisioning. It creates the `startodel_lab` and `startodel_test` databases, writes `DATABASE_URL` and `DATABASE_URL_TEST` to `/etc/profile.d/startodel.sh`, installs dependencies and Playwright Chromium with its system libraries, and migrates both databases. Run `bash scripts/agent-setup.sh --services` on a later boot to start PostgreSQL only. `.cursor/environment.json` uses the full script for install and `--services` for start. Login shells load that file. The script also sources it from `~/.bashrc` so a version manager does not leave an older Node first on `PATH`.
 
-On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Point `DATABASE_URL` and `DATABASE_URL_TEST` at any local PostgreSQL 18 or newer (`uuidv7()` is required; production runs PostgreSQL 19). Run `pnpm db:migrate`. Playwright screenshots need Chromium's system libraries: run `pnpm exec playwright install --with-deps chromium`, or ask the machine owner to install them.
+On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.13.1 from `.nvmrc` and pnpm via Corepack. Use PostgreSQL 18 or newer. Set `DATABASE_URL` to a scratch development database and `DATABASE_URL_TEST` to a separate test database. Run `pnpm db:migrate` for the lab. Install Chromium with `pnpm --filter @startodel/web exec playwright install chromium` and ask the machine owner for any missing system libraries. To use an existing installation, set `CHROME` to the absolute path of its executable.
 
 `pnpm db:migrate` runs `packages/db/migrate.mjs`. On failure it prints the database error message, code and detail. It does not print the connection string.
+
+## Development lab
+
+`pnpm dev`, `pnpm db:migrate` and `pnpm lab:seed` use `DATABASE_URL`. For the seed, use a local scratch database named `startodel_lab`, another name ending in `_lab`, or the existing development name `startodel`. Give the test database a different name. Both `pnpm test` (including its app build and HTTP suite) and `pnpm shots` use `DATABASE_URL_TEST`.
+
+After `pnpm db:migrate`, run `pnpm lab:seed`. It prints the paths of the Russian and English Public Tracks, the author's Public Profile and the learner's Fork. Each Track follows three Topics from contour intervals to total ascent. The learner has read the first Russian Lesson and answered its Quiz. Rerunning the seed preserves the Fork and its progress.
+
+### Capture one route
+
+`pnpm shot <path> [--width N] [--theme light|dark] [--as guest|learner|owner]` ensures the lab seed exists in `DATABASE_URL`, captures the route and prints the PNG path under `.screenshots/shot/`. The defaults are 1440px, light, and guest. For example:
+
+```sh
+pnpm shot /ru/t/lab-gorizontali --width 390 --theme dark --as learner
+pnpm shot /t/lab-contours --as owner
+pnpm shot /ru/tracks/lab-gorizontali --as learner --cascade
+```
+
+The helper starts a temporary server using the existing production build. With no build, or with `--dev`, it renders the current source in development mode. Use `--dev` after a UI edit or rebuild with `pnpm build` to check the production rendering. `--cascade` uses the development stylesheets and reports equal-specificity ties across files at the requested width. Authenticated captures use the lab accounts and a local test sign-in provider.
 
 ## Browser screenshots
 

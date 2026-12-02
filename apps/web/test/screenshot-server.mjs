@@ -1,7 +1,32 @@
+import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { once } from "node:events";
 import { createServer } from "node:net";
 import { setTimeout as delay } from "node:timers/promises";
+
+export function githubEnv(github, publicOrigin) {
+  return {
+    NUXT_OAUTH_GITHUB_REDIRECT_URL: publicOrigin + "/auth/github",
+    NUXT_OAUTH_GITHUB: JSON.stringify({
+      clientId: "test-client",
+      clientSecret: "test-secret",
+      authorizationURL: github.origin + "/authorize",
+      tokenURL: github.origin + "/token",
+      apiURL: github.origin,
+    }),
+  };
+}
+
+export async function signInFixture(request, origin, login, provider = "github") {
+  const path = origin + "/auth/" + provider;
+  const start = await request.get(path, { maxRedirects: 0 });
+  const state = new URL(start.headers().location).searchParams.get("state");
+  const callback = await request.get(path + "?" + new URLSearchParams({ code: login, state }), {
+    maxRedirects: 0,
+  });
+  assert.equal(callback.status(), 302);
+  assert.match(callback.headers().location, /^\/(?:ru\/)?dashboard$/);
+}
 
 export async function freePort() {
   const socket = createServer().listen(0, "127.0.0.1");

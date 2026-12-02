@@ -19,7 +19,7 @@ function provision(version: string) {
         *"select 1"*) return 0 ;;
         *"create role startodel"*) echo "created role";;
         *"create database startodel_test "*) echo "created test database";;
-        *"create database startodel "*) echo "created database";;
+        *"create database startodel_lab "*) echo "created lab database";;
         *) exit 3 ;;
       esac
     }
@@ -35,10 +35,10 @@ test("setup uses the configured 19/main port for readiness, provisioning and bot
   const exports = provision("190001");
   expect(exports.split("\n").slice(0, 3)).toEqual([
     "created role",
-    "created database",
+    "created lab database",
     "created test database",
   ]);
-  expect(exports).toContain(':5433/startodel"');
+  expect(exports).toContain(':5433/startodel_lab"');
   expect(exports).toContain(':5433/startodel_test"');
 });
 test("setup refuses to provision a server running another major version", () => {
