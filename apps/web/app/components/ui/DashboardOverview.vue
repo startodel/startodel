@@ -130,7 +130,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
                 $t("dashboard.connect")
               }}</UiButton>
               <UiButton size="sm" variant="ghost" @click="$emit('dismissAgentPrompt')">{{
-                $t("ui.dismiss")
+                $t("dashboard.hideAgentOffer")
               }}</UiButton>
             </div>
           </div>

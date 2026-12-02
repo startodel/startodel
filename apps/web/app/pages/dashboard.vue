@@ -5,11 +5,14 @@ definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
 const countArgs = useCountArgs();
 const me = useMe();
-const agentPromptDismissed = useCookie<boolean>("startodel-agent-prompt-" + me.value!.user.id, {
-  path: "/",
-  sameSite: "lax",
-  maxAge: 31536000,
-});
+const agentPromptDismissed = useCookie<boolean>(
+  "startodel-agent-prompt-" + me.value!.profile.userId,
+  {
+    path: "/",
+    sameSite: "lax",
+    maxAge: 31536000,
+  },
+);
 const firstPrompt = useFirstTrackPrompt();
 useHead({ title: t("nav.dashboard") });
 const [

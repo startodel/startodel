@@ -1065,7 +1065,7 @@ export function publicHttpTests(
         expect(callback.headers().location).toBe(intent);
         await visit(callback.headers().location!);
         expect(new URL(page.url()).pathname).toBe("/onboarding");
-        const questions = page.getByRole("button", { name: "Tell us about yourself (optional)" });
+        const questions = page.getByRole("button", { name: en.onboarding.optionalQuestions });
         expect(await questions.getAttribute("aria-expanded")).toBe("false");
         await questions.press("Enter");
         expect(await page.getByText(en.onboarding.goal, { exact: true }).first().isVisible()).toBe(
@@ -1102,10 +1102,14 @@ export function publicHttpTests(
           experience: null,
           onboardedAt: expect.any(Date),
         });
+        expect(await (await request("/api/next-step", b)).json()).toMatchObject({
+          state: { onboarded: true, tracks: 1 },
+          lessonId: first!.id,
+        });
         await visit("/dashboard");
         const connect = page.getByRole("link", { name: en.dashboard.connect, exact: true });
         expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
-        await page.getByRole("button", { name: en.ui.dismiss, exact: true }).click();
+        await page.getByRole("button", { name: en.dashboard.hideAgentOffer, exact: true }).click();
         await visit("/dashboard");
         expect(await connect.count()).toBe(0);
         await visit("/settings");
