@@ -1,4 +1,4 @@
-import { createGitHubStarReader } from "../../lib/github-stars";
+import { createGitHubStarReader } from "../lib/github-stars";
 
 const readStars = createGitHubStarReader();
 
