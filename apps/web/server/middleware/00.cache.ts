@@ -13,6 +13,7 @@ export default defineHandler((event) => {
     headers.set("x-frame-options", "DENY");
     headers.set("referrer-policy", "strict-origin");
   } else if (
+    (event.req.method === "GET" && pathname === "/api/public/github-stars") ||
     pathname === "/sitemap.xml" ||
     pathname === "/robots.txt" ||
     pathname.startsWith("/og/")
