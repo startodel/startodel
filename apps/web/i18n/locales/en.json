@@ -386,6 +386,7 @@
     "report": "Report",
     "reportSubject": "Content report: {url}",
     "reportBody": "Public page: {url}\r\n\r\nDescribe the problem:",
+    "shareText": "A free Track on Startodel: {facts}",
     "cover": {
       "lessons": "Lessons",
       "questions": "Quiz questions",

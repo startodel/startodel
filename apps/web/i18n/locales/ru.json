@@ -386,6 +386,7 @@
     "report": "Пожаловаться",
     "reportSubject": "Жалоба на материал: {url}",
     "reportBody": "Публичная страница: {url}\r\n\r\nОпишите проблему:",
+    "shareText": "Бесплатный трек на Startodel: {facts}",
     "cover": {
       "lessons": "Уроки",
       "questions": "Вопросы в тестах",
