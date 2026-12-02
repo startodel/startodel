@@ -18,6 +18,8 @@ const props = defineProps<{
   topicTag?: string;
   topicTitle: string;
   blocks: PublicBlock[];
+  /** Reserve the drawing area when a preview knows its diagram height before rendering. */
+  diagramStageHeight?: string;
   /** Whether the practice in a Block is done, for the contents list. */
   done?: (blockId: string) => boolean | undefined;
   /** The Lesson is the whole page of the site layout and keeps the page width and padding. */
@@ -56,18 +58,20 @@ const outline = computed(() =>
 <template>
   <article class="lesson" :class="{ 's-page': page }">
     <UiBreadcrumbs v-if="crumbs" :items="crumbs" />
-    <UiLessonHeader
-      :title="title"
-      :tag="tag"
-      :topic-tag="topicTag"
-      :topic-title="topicTitle"
-      :minutes="lessonMinutes(blocks)"
-      :block-count="blocks.length"
-      :lang="lang"
-    >
-      <slot name="meta" />
-      <UiBlockComments v-if="feedback && !lock" :feedback="feedback" />
-    </UiLessonHeader>
+    <slot name="header">
+      <UiLessonHeader
+        :title="title"
+        :tag="tag"
+        :topic-tag="topicTag"
+        :topic-title="topicTitle"
+        :minutes="lessonMinutes(blocks)"
+        :block-count="blocks.length"
+        :lang="lang"
+      >
+        <slot name="meta" />
+        <UiBlockComments v-if="feedback && !lock" :feedback="feedback" />
+      </UiLessonHeader>
+    </slot>
     <UiLanguageSwitcher
       v-if="languages && languages.length > 1"
       variant="inline"
@@ -132,6 +136,7 @@ const outline = computed(() =>
           :source="b.source"
           :title="b.title"
           :caption="b.caption"
+          :stage-height="diagramStageHeight"
         />
         <UiProse v-else-if="b.type === 'callout'" :markdown="b.markdown" size="sm" />
         <template v-else-if="b.type === 'link' || b.type === 'video'">

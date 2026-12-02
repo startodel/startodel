@@ -154,7 +154,7 @@ watch(() => board.value.width, measure, { flush: "post" });
 }
 /* The plane keeps its pixel size and is scaled. atan2 turns two lengths into a ratio. */
 .s-map__view {
-  --_k: clamp(var(--_floor, 0.72), tan(atan2(100cqi, var(--_w) * 1px)), 1);
+  --_k: clamp(var(--_floor, 0.72), tan(atan2(100cqi, var(--_w) * 1px)), var(--s-map-max-scale, 1));
   overflow: auto hidden;
   scrollbar-width: thin;
   scrollbar-color: var(--s-line-strong) transparent;
