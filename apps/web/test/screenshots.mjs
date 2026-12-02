@@ -416,6 +416,7 @@ async function exercise() {
     { from: "tasks", to: "rendering" },
     { from: "microtasks", to: "rendering" },
   ]);
+  // Earned Mastery opens the two dependent Topics while this empty Topic remains incomplete.
   await owner.setMastery(by.runtime.id, 3);
   const guide = await readFile(
     resolve(repo, "docs/agent-guide/references/browser-tasks.md"),
@@ -728,13 +729,13 @@ async function exercise() {
     assert.ok(upper.y < lower.y && Math.abs(upper.x - lower.x) < 1);
     assert.deepEqual(
       await board.locator(".s-legend__keys li").allTextContents(),
-      prefix ? ["Освоена", "Доступна", "Закрыта"] : ["Mastered", "Available", "Locked"],
+      prefix ? ["Пройдена", "Доступна", "Закрыта"] : ["Completed", "Available", "Locked"],
     );
     assert.equal(
       (await board.locator(".s-legend__readout span").allTextContents()).join(" "),
       prefix
-        ? "Темы: 1 из 4 освоена · 2 доступны · 1 закрыта"
-        : "Topics: 1 of 4 mastered · 2 available · 1 locked",
+        ? "Пройдено тем: 0 из 4 · 3 доступны · 1 закрыта"
+        : "Topics completed: 0 of 4 · 3 available · 1 locked",
     );
     const toggle = board.locator(".s-segmented__option");
     await toggle.filter({ hasText: prefix ? "Список" : "List" }).click();
