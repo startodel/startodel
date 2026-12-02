@@ -68,6 +68,7 @@ html :where(.s-root) :focus-visible {
 /* The system voice: condensed mono for titles, labels and readouts. */
 :where(.s-root) .s-display,
 :where(.s-root) .s-title,
+:where(.s-root) .s-subtitle,
 :where(.s-root) .s-label,
 :where(.s-root) .s-mono,
 :where(.s-root) .s-num {
@@ -89,6 +90,14 @@ html :where(.s-root) :focus-visible {
   line-height: 1.08;
   letter-spacing: -0.035em;
   word-spacing: -0.18em;
+  text-wrap: balance;
+}
+:where(.s-root) .s-subtitle {
+  font-size: var(--s-text-xl);
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.03em;
+  word-spacing: -0.14em;
   text-wrap: balance;
 }
 :where(.s-root) .s-label {
