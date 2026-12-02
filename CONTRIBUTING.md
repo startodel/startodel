@@ -34,6 +34,18 @@ On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.1
 
 After `pnpm db:migrate`, run `pnpm lab:seed`. It prints the paths of the Russian and English Public Tracks, the author's Public Profile and the learner's Fork. Each Track follows three Topics from contour intervals to total ascent. The learner has read the first Russian Lesson and answered its Quiz. Rerunning the seed preserves the Fork and its progress.
 
+### Capture one route
+
+`pnpm shot <path> [--width N] [--theme light|dark] [--as guest|learner|owner]` ensures the lab seed exists in `DATABASE_URL`, captures the route and prints the PNG path under `.screenshots/shot/`. The defaults are 1440px, light, and guest. For example:
+
+```sh
+pnpm shot /ru/t/lab-gorizontali --width 390 --theme dark --as learner
+pnpm shot /t/lab-contours --as owner
+pnpm shot /ru/tracks/lab-gorizontali --as learner --cascade
+```
+
+The helper starts a temporary server using the existing production build. With no build, or with `--dev`, it renders the current source in development mode. Use `--dev` after a UI edit or rebuild with `pnpm build` to check the production rendering. `--cascade` uses the development stylesheets and reports equal-specificity ties across files at the requested width. Authenticated captures use the lab accounts and a local test sign-in provider.
+
 ## Browser screenshots
 
 Set `DATABASE_URL_TEST` to a dedicated PostgreSQL test database. Its name must end in `_test`, or match `SCREENSHOT_DB_NAME` exactly. From the workspace root, prepare the database, browser and app:

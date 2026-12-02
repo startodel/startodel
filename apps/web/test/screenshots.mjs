@@ -13,7 +13,7 @@ import { icons } from "../app/ui-types/icons.ts";
 import { localGoogle } from "./google.ts";
 import { localGitHub } from "./github.ts";
 import { createDatabase, forUser } from "@startodel/db";
-import { freePort, startScreenshotServer } from "./screenshot-server.mjs";
+import { freePort, githubEnv, signInFixture, startScreenshotServer } from "./screenshot-server.mjs";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const { chromium } = await import(process.env.PLAYWRIGHT_MODULE || "playwright");
@@ -89,14 +89,7 @@ function startServer(capture) {
       NUXT_APP_SECRET: randomBytes(32).toString("hex"),
       ...google.env,
       NUXT_OAUTH_GOOGLE_REDIRECT_URL: publicOrigin + "/auth/google",
-      NUXT_OAUTH_GITHUB_REDIRECT_URL: publicOrigin + "/auth/github",
-      NUXT_OAUTH_GITHUB: JSON.stringify({
-        clientId: "test-client",
-        clientSecret: "test-secret",
-        authorizationURL: github.origin + "/authorize",
-        tokenURL: github.origin + "/token",
-        apiURL: github.origin,
-      }),
+      ...githubEnv(github, publicOrigin),
     },
   });
 }
@@ -107,17 +100,7 @@ async function exercise() {
     deviceScaleFactor: 1,
   });
   const request = context.request;
-  async function signIn(login, provider = "github") {
-    const path = origin + "/auth/" + provider;
-    const start = await request.get(path, { maxRedirects: 0 });
-    const state = new URL(start.headers().location).searchParams.get("state");
-    const callback = await request.get(
-      path + "?code=" + login + "&state=" + encodeURIComponent(state),
-      { maxRedirects: 0 },
-    );
-    assert.equal(callback.status(), 302);
-    assert.match(callback.headers().location, /^\/(?:ru\/)?dashboard$/);
-  }
+  const signIn = (login, provider) => signInFixture(request, origin, login, provider);
   const page = await context.newPage();
   // SSR links and form controls become visible before their click handlers are attached.
   const hydrated = () => page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);

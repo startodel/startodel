@@ -75,6 +75,7 @@ jobs:
       - run: pnpm db:migrate
       - run: pnpm lab:seed
       - run: pnpm build
+      - run: pnpm shot /ru/tracks/lab-gorizontali --as learner --width 390
       - run: pnpm shots --deterministic
         env:
           # Use this job's disposable, seeded database for the walkthrough fixtures.
