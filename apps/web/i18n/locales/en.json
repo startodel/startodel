@@ -39,9 +39,9 @@
     "collapse": "Collapse navigation",
     "pending": "pending",
     "signIn": "Sign in",
-    "site": "Site",
     "footer": "Footer",
-    "current": "current"
+    "current": "current",
+    "youtube": "YouTube"
   },
   "legal": {
     "terms": "Terms of Use",
@@ -178,7 +178,6 @@
       "repo": "PostgreSQL source repository"
     },
     "lesson": {
-      "nav": "Lesson",
       "title": "Inside a Lesson",
       "intro": "A Lesson is made of Blocks. It can include text, code, a before-and-after comparison, a diagram, a warning, a link, a video, a Quiz and an Exercise. Try three of those Blocks below.",
       "prompt": "You pass three promises to `Promise.all`. One rejects. What happens to the result?",
@@ -265,7 +264,6 @@
     },
     "faq": {
       "title": "Frequently asked questions",
-      "nav": "FAQ",
       "cost": "How much does it cost?",
       "costText": "Startodel is free. Your agent writes the Lessons. The service runs no model of its own.",
       "plan": "Do I need a paid ChatGPT plan?",

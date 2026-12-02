@@ -10,14 +10,11 @@ withDefaults(
     user?: NavUser;
     signIn?: LinkTarget;
     dashboard?: LinkTarget;
-    /** Route containing the public homepage sections. */
-    landingPath?: string;
     terms?: LinkTarget;
     rules?: LinkTarget;
   }>(),
   {
     home: "/",
-    landingPath: "/",
     terms: "/terms",
     rules: "/rules",
   },
@@ -31,11 +28,6 @@ defineEmits<{ signIn: [] }>();
       :user="user"
       :sign-in="signIn"
       :dashboard="dashboard"
-      :links="[
-        { label: $t('home.how.title'), to: { path: landingPath, hash: '#how' } },
-        { label: $t('home.lesson.nav'), to: { path: landingPath, hash: '#lesson' } },
-        { label: $t('home.faq.nav'), to: { path: landingPath, hash: '#faq' } },
-      ]"
       @sign-in="$emit('signIn')"
     />
     <main class="s-site-layout__main"><slot /></main>
@@ -46,6 +38,7 @@ defineEmits<{ signIn: [] }>();
         { label: $t('legal.rules'), to: rules },
         { label: $t('legal.contact'), href: legalContactHref },
         { label: $t('login.source'), href: 'https://github.com/startodel/startodel' },
+        { label: $t('nav.youtube'), href: youtubeChannel },
       ]"
     />
   </div>

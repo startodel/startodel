@@ -164,18 +164,12 @@ const steps = [
         :home="{ hash: '#navigation' }"
         sign-in="#navigation"
         :dashboard="{ hash: '#navigation' }"
-        :links="[
-          { label: 'How it works', to: { hash: '#navigation' } },
-          { label: 'Public Tracks', to: { hash: '#navigation' } },
-          { label: 'GitHub', href: 'https://github.com/startodel/startodel' },
-        ]"
       />
       <UiSiteHeader
         :home="{ hash: '#navigation' }"
         sign-in="#navigation"
         :dashboard="{ hash: '#navigation' }"
         :user="{ name: 'Alice Petrova', login: 'alice' }"
-        :links="[{ label: 'Public Tracks', to: { hash: '#navigation' } }]"
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-footer" label="Footer" layout="block" flush>
@@ -186,6 +180,7 @@ const steps = [
           { label: $t('legal.privacy'), to: '/privacy' },
           { label: 'Publishing rules', to: { hash: '#navigation' } },
           { label: 'Source', href: 'https://github.com/startodel/startodel' },
+          { label: $t('nav.youtube'), href: youtubeChannel },
         ]"
       />
     </ShowcaseSpecimen>
