@@ -23,7 +23,7 @@ if (!process.argv.includes("--built")) {
     await nuxt.close();
   }
 }
-// Only the public repository request leaves the local HTTP fixture in a homepage render.
+// Keep homepage renders in the HTTP suite independent of GitHub.
 const request = globalThis.fetch;
 globalThis.fetch = (input, init) =>
   input === "https://api.github.com/repos/startodel/startodel"

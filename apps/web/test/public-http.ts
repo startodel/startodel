@@ -444,7 +444,14 @@ export function publicHttpTests(
       expectSocialHead(html, "/overlay", lang);
     }
   });
-  test("the public homepage renders its thirteen sections, page title, site card and app icons in both languages", async () => {
+  test("guests can read the cached repository count without a Session", async () => {
+    const response = await request("/api/github-stars");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toContain("public");
+    expect(await response.json()).toEqual({ count: 42 });
+  });
+
+  test("the public homepage renders its walkthrough, page title, site card and app icons in both languages", async () => {
     for (const lang of ["ru", "en"]) {
       const res = await request(lang === "ru" ? "/ru" : "/");
       expect(res.status).toBe(200);
@@ -454,44 +461,29 @@ export function publicHttpTests(
       const messages = lang === "ru" ? ru : en;
       expect(html).toContain(`<title>${messages.home.title} · ${messages.brand}</title>`);
       expect(html).toContain(messages.home.description);
+      const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
       const headings = [
         messages.home.hero.heading,
+        messages.home.problem.title,
         messages.home.how.title,
-        messages.home.sources.title,
         messages.home.lesson.title,
-        messages.home.exercises.title,
-        messages.home.grill.title,
-        messages.home.mastery.title,
+        messages.home.practice.title,
         messages.home.reviews.title,
-        messages.home.agents.title,
-        messages.home.public.title,
-        messages.home.audience.title,
-        messages.home.open.title,
         messages.home.faq.title,
+        messages.home.cta.title,
       ];
-      const sections = [...html.matchAll(/<section\b[^>]*\bid="([a-z]+)"[^>]*>/g)].map(
-        ([, id]) => id,
-      );
-      expect(sections).toEqual([
-        "home",
-        "how",
-        "sources",
-        "lesson",
-        "exercises",
-        "grill",
-        "mastery",
-        "reviews",
-        "agents",
-        "public",
-        "audience",
-        "open",
-        "faq",
-      ]);
-      const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
-      for (const heading of headings) expect(rendered).toContain(`>${heading}</h`);
-      expect(rendered).toContain(messages.home.cta.title);
-      expect(rendered).toContain(messages.home.faq.soloText);
-      expect(rendered.match(/<details\b/g)).toHaveLength(7);
+      let position = -1;
+      for (const heading of headings) {
+        const next = rendered.indexOf(heading);
+        expect(next, heading).toBeGreaterThan(position);
+        position = next;
+      }
+      expect(rendered).toContain(messages.home.hero.entry);
+      expect(rendered).toContain(messages.home.faq.agentText);
+      expect(rendered).toContain('href="https://www.youtube.com/@kosarev_space"');
+      expect(rendered.match(/href="https:\/\/github.com\/startodel\/startodel"/g)).toHaveLength(2);
+      const faq = rendered.match(/<section\b[^>]*\bid="faq"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+      expect(faq.match(/<details\b/g)).toHaveLength(3);
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
     }
@@ -501,38 +493,30 @@ export function publicHttpTests(
     const slug = "nodejs-backend-event-loop-streams";
     await owner.updateTrack(track.id, { slug, language: "ru", title: "Node.js runtime" });
 
-    async function hero(path: string) {
+    async function featured(path: string) {
       const res = await requestPage(path);
       expect(res.status).toBe(200);
       const html = await res.text();
-      return html.match(/<section\b[^>]*\bid="home"[^>]*>[\s\S]*?<\/section>/)![0];
+      return html.match(/<section\b[^>]*\bid="public"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
     }
 
-    expect(await hero("/")).not.toContain("<figure");
+    expect(await featured("/")).toBe("");
     await owner.setTrackVisibility(track.id, true, true);
-    expect(await hero("/")).not.toContain("<figure");
+    expect(await featured("/")).toBe("");
     await owner.updatePublicProfile({ handle: "hmbanan666" });
     for (const [prefix, copy] of [
       ["", en],
       ["/ru", ru],
     ] as const) {
-      const html = await hero(prefix || "/");
-      const plate = html.match(/<figcaption\b[^>]*>([\s\S]*?)<\/figcaption>/)?.[1] ?? "";
-      for (const text of [
-        copy.home.readyMade.title,
-        copy.home.readyMade.study,
-        copy.home.readyMade.agent,
-      ])
-        expect(plate).toContain(text);
-      const href = 'href="' + prefix + "/t/" + slug + '"';
-      const anchors = [...plate.matchAll(/<a\b([^>]*)>([\s\S]*?)<\/a>/g)].filter(([, attrs]) =>
-        attrs.includes(href),
-      );
-      expect(anchors).toHaveLength(2);
-      expect(anchors[0][2]).toContain("Node.js runtime");
-      expect(anchors[1][2]).toContain(copy.next.openTrack);
+      const html = await featured(prefix || "/");
+      expect(html).toContain(copy.home.readyMade.title);
+      expect(html).toContain(copy.home.readyMade.study);
+      expect(html).toContain("Node.js runtime");
+      expect(html).toContain('href="' + prefix + "/t/" + slug + '"');
+      expect(html).not.toMatch(/href="https?:/);
+      expect(html).toContain(copy.next.openTrack);
       expect(html).toContain(prefix ? "2 темы" : "2 Topics");
-      if (!prefix) expect(plate).toContain("Russian");
+      if (!prefix) expect(html).toContain("Russian");
       expect(html).toContain(topic.title);
       expect(html).toContain(kept.title);
       expect(html).not.toContain("Hidden-topic-sentinel");
@@ -540,7 +524,7 @@ export function publicHttpTests(
       expect(html).not.toMatch(/is-(ready|complete|blocked)|class="s-mastery/);
     }
     await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
-    expect(await hero("/")).toContain("Revised runtime topic");
+    expect(await featured("/")).toContain("Revised runtime topic");
   });
   test.runIf(!!chromePath())(
     "a wide homepage Track graph can be read through its last Topic",
@@ -549,6 +533,7 @@ export function publicHttpTests(
       try {
         const page = await browser.newPage();
         const topics = Array.from({ length: 10 }, (_, i) => ({
+          lessons: [],
           slug: "topic-" + i,
           title: "Topic " + i,
         }));
@@ -571,6 +556,7 @@ export function publicHttpTests(
         await page.goto(env().origin + "/signin");
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await page.locator('a[href="/"]').first().click();
+        await page.locator("#public summary").click();
         const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
         const lastTopic = view.getByText("Topic 9");
         for (const width of [1280, 1440, 1920]) {
