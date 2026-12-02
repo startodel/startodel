@@ -392,6 +392,7 @@ async function exercise() {
   ];
   const track = await owner.createTrack({
     title: "The browser event loop",
+    slug: "walkthrough-event-loop",
     description:
       "Trace how the browser schedules JavaScript, handles input and decides when to paint.",
     sources: { docs: docs.slice(0, 5) },
@@ -1370,7 +1371,15 @@ async function exercise() {
     await shot("pr11-publish-dialog");
     assert.equal(await page.getByRole("dialog").getByRole("checkbox").count(), 0);
     assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isEnabled());
-    await page.getByRole("button", { name: "Publish", exact: true }).click();
+    const [published] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/visibility") && response.request().method() === "PATCH",
+      ),
+      page.getByRole("button", { name: "Publish", exact: true }).click(),
+    ]);
+    assert.ok(published.ok(), "Publish fixture Track: " + (await published.text()));
+    await page.getByRole("dialog").waitFor({ state: "hidden" });
     const permalink = publicOrigin + "/t/" + track.slug;
     await page.getByRole("link", { name: permalink, exact: true }).waitFor();
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
@@ -1757,7 +1766,11 @@ async function exercise() {
   assert.equal(await page.getByRole("heading", { name: "About this Track" }).count(), 0);
   assert.equal(await page.getByText(pitch, { exact: true }).count(), 1);
   // Mixed-language lists filter their own rows. Public cards open in the selected Visible Language.
-  const second = await owner.createTrack({ title: "Сетевые протоколы", language: "ru" });
+  const second = await owner.createTrack({
+    title: "Сетевые протоколы",
+    language: "ru",
+    slug: "walkthrough-networks",
+  });
   await owner.setTrackVisibility(second.id, true, true);
   await signIn("bob");
   const filter = page.locator("main").getByRole("combobox", { name: "Filter Tracks by language" });
