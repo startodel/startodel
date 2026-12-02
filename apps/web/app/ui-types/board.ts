@@ -1,14 +1,19 @@
-import { COMPLETE_LEVEL, isTopicBlocked, isTopicComplete } from "@startodel/core";
+import {
+  satisfiesPrerequisite,
+  isTopicBlocked,
+  isTopicComplete,
+  type TopicReading,
+} from "@startodel/core";
 import { Graph, layout } from "@dagrejs/dagre";
-export { COMPLETE_LEVEL };
 
-export interface BoardTopic {
+export interface BoardTopic extends TopicReading {
   id: string;
   /** A short designator such as T04. */
   tag: string;
   title: string;
   level: number;
-  hasUnreadLessons?: boolean;
+  /** Includes prerequisites outside this Track. */
+  blocked?: boolean;
 }
 export interface BoardEdge {
   /** The prerequisite Topic. */
@@ -16,20 +21,16 @@ export interface BoardEdge {
   /** The Topic it unlocks. */
   to: string;
 }
-/** A complete Topic has reached Mastery 2 and has no unread Lessons. */
 export type TopicState = "complete" | "ready" | "blocked";
 
 export function topicStates(topics: BoardTopic[], edges: BoardEdge[]) {
-  const level = new Map(topics.map((t) => [t.id, t.level]));
-  const blocked = new Set(
-    topics.filter((t) => isTopicBlocked(t.id, (id) => level.get(id), edges)).map((t) => t.id),
-  );
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
   return new Map<string, TopicState>(
     topics.map((t) => [
       t.id,
-      isTopicComplete(t.level, !!t.hasUnreadLessons)
+      isTopicComplete(t)
         ? "complete"
-        : blocked.has(t.id)
+        : (t.blocked ?? isTopicBlocked(t.id, (id) => byId.get(id), edges))
           ? "blocked"
           : "ready",
     ]),
@@ -213,7 +214,7 @@ export function boardModel(
       const lit = options.selected === t.from || options.selected === t.to;
       return {
         ...t,
-        live: !options.outline && byId.get(t.from)!.level >= COMPLETE_LEVEL,
+        live: !options.outline && satisfiesPrerequisite(byId.get(t.from)!),
         lit,
         faded: near.size > 0 && !lit,
       };

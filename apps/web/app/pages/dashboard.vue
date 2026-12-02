@@ -37,27 +37,24 @@ const hero = computed<DashboardNext | undefined>(() => {
   if (!board) return;
   const s = board.nextStep;
   switch (s.kind) {
-    case "study": {
-      const { title, slug, trackSlug, firstLessonId, allLessonsRead } = s.topic;
-      const kind = t("next.study");
-      if (firstLessonId)
-        return {
-          title,
-          kind,
-          why: allLessonsRead ? t("next.reread") : t("next.lessonReady"),
-          to: "/lessons/" + firstLessonId,
-          action: t("next.openLesson"),
-        };
+    case "study":
       return {
-        title,
-        kind,
+        title: s.topic.title,
+        kind: t("next.study"),
+        why: t("next.lessonReady"),
+        to: { path: "/lessons/" + s.topic.firstLessonId, query: { track: s.topic.trackSlug } },
+        action: t("next.openLesson"),
+      };
+    case "awaiting_author":
+      return {
+        title: s.topic.title,
+        kind: t("track.awaitingAuthor"),
         why: t("next.noLessons"),
-        to: privateTrackPath(trackSlug),
+        to: privateTrackPath(s.topic.trackSlug),
         action: t("next.openTrack"),
-        prompt: t("next.lessonPrompt", { slug }),
+        prompt: t("next.lessonPrompt", { slug: s.topic.slug }),
         tool: "create_lesson",
       };
-    }
     case "review":
       return {
         title: s.title,
@@ -118,7 +115,9 @@ const tracks = computed(() =>
     :next="
       data?.continueTrack &&
       (step?.kind === 'plan' ||
-        (step?.kind === 'study' && step.topic.trackSlug === data.continueTrack.slug))
+        (step?.kind === 'study' &&
+          step.topic.trackSlug === data.continueTrack.slug &&
+          step.topic.firstLessonId === data.continueTrack.lessonId))
         ? undefined
         : hero
     "

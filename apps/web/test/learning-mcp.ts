@@ -676,7 +676,8 @@ export function learningMcpTests(
             toTitle: "Timers",
           },
         ],
-        suggestedNextTopics: [{ slug: "js/tasks" }],
+        nextAction: { kind: "awaiting_author" },
+        suggestedNextTopics: [{ slug: "js/timers" }],
       });
       expect(await call("get_topic", { id: ids["js/tasks"] })).toMatchObject({
         topic: { url: publicOrigin + "/topics/" + ids["js/tasks"] },
@@ -685,11 +686,20 @@ export function learningMcpTests(
         prerequisites: [{ slug: "system" }],
         dependents: [{ slug: "js/timers" }],
       });
+      const nextLesson = await call("create_lesson", {
+        topic: "js/timers",
+        title: "Timers",
+        blocks: [],
+      });
+      expect((await step("agent-workflow")).nextSteps[0]).toMatchObject({
+        topicId: ids["js/timers"],
+        lessonId: nextLesson.id,
+      });
       const reason = (await step("agent-workflow")).nextSteps[0].why;
-      expect(reason).toContain("Tasks (js/tasks)");
+      expect(reason).toContain("Timers (js/timers)");
       await call("update_profile", { preferredLanguage: "ru" });
       expect((await step("agent-workflow")).nextSteps[0].why).toContain(
-        "Можно изучать: Tasks (js/tasks)",
+        "Можно изучать: Timers (js/timers)",
       );
       await call("update_profile", { preferredLanguage: "en" });
       expect(
@@ -1040,6 +1050,7 @@ export function learningMcpTests(
       }
       expect(await call("get_track_graph", { trackId: track.id })).toMatchObject({
         nextLesson: { id: added.id },
+        nextAction: { kind: "lesson", lessonId: added.id, started: true },
         suggestedNextTopics: [{ id: topicId }],
         topics: [{ level: 2, readCount: 1, lessonCount: 2 }],
       });
@@ -1053,7 +1064,10 @@ export function learningMcpTests(
       });
       await call("mark_lesson_read", { id: added.id });
       expect((await call("get_progress")).perTrack).toMatchObject([{ completed: 1 }]);
-      expect((await call("get_track_graph", { trackId: track.id })).nextLesson).toBeNull();
+      expect(await call("get_track_graph", { trackId: track.id })).toMatchObject({
+        nextLesson: null,
+        nextAction: { kind: "finished" },
+      });
     });
 
     test("Lesson and Topic Tools accept explicit IDs and slugs alongside their existing inputs", async () => {

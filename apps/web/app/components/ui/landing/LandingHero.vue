@@ -24,7 +24,7 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
           class="s-grid s-home-hero__map"
           :topics="topics"
           :edges="edges"
-          :label="applied ? $t('home.board.openMap') : $t('home.board.map')"
+          :label="$t('home.board.map')"
           compact
           fit
         />

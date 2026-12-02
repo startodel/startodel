@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTopicComplete } from "@startodel/core";
 import type { PublicTrackTopic, PublicTrackViewer, TopicProgress } from "../../../ui-types/track";
 
 /**
@@ -27,6 +28,12 @@ const copy = computed(() => {
   return { title: t("public.start.title"), lead: t("public.start.lead") };
 });
 const pitch = computed(() => props.viewer.role !== "owner" && !props.viewer.forked);
+const completed = computed(() => {
+  const completedSlugs = new Set(
+    props.progress?.filter(isTopicComplete).map((topic) => topic.slug),
+  );
+  return props.topics.filter((topic) => completedSlugs.has(topic.slug)).length;
+});
 const levels = computed(() => {
   if (!props.viewer.forked || !props.progress?.length) return [];
   const bySlug = new Map(props.progress.map((row) => [row.slug, row.level]));
@@ -57,7 +64,7 @@ const levels = computed(() => {
       }}</UiFact>
     </UiFacts>
     <UiCard v-else-if="levels.length">
-      <UiTrackStrip :title="title" :levels="levels" />
+      <UiTrackStrip :title="title" :levels="levels" :completed="completed" />
     </UiCard>
     <div ref="actions" class="s-cluster"><slot /></div>
   </UiChapter>

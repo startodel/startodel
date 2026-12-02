@@ -1,15 +1,15 @@
-import { unmetPrerequisites } from "@startodel/core";
-import { topicStates, type BoardEdge, type BoardTopic } from "../ui-types/board";
+import { isTopicComplete, unmetPrerequisites, type TopicReading } from "@startodel/core";
+import type { BoardEdge } from "../ui-types/board";
 
-/** Prerequisites to show before a blocked Topic's Lesson. Absent when the Lesson opens as usual. */
-export function lessonLock(
+/** Known unmet prerequisites, in study order, until the learner opens the Topic. */
+export function lessonLock<T extends TopicReading & { id: string; level: number }>(
   topicId: string,
-  topics: BoardTopic[],
+  topics: T[],
   edges: BoardEdge[],
   opened: boolean,
 ) {
-  if (opened || topicStates(topics, edges).get(topicId) !== "blocked") return;
+  const topic = topics.find((item) => item.id === topicId);
+  if (opened || !topic || isTopicComplete(topic)) return;
   const unmet = unmetPrerequisites(topicId, topics, edges);
-  if (!unmet.length) return;
-  return unmet.map((topic) => ({ id: topic.id, title: topic.title }));
+  return unmet.length ? unmet : undefined;
 }

@@ -7,17 +7,17 @@ const { topics, edges } = useLandingSample(() => props.applied);
     id="graph"
     flush
     :tag="tag"
-    :live="applied"
+    live
     :title="$t('home.graph.title')"
     :text="$t('home.graph.text')"
-    :status="applied ? $t('home.board.openMap') : $t('home.board.map')"
+    :status="$t('home.board.map')"
     :label="$t('home.board.label') + ' · ' + $t('home.board.title')"
   >
     <UiTrackMap
       class="s-grid s-home-graph__map"
       :topics="topics"
       :edges="edges"
-      :label="applied ? $t('home.board.openMap') : $t('home.board.map')"
+      :label="$t('home.board.map')"
       compact
       fit
     />

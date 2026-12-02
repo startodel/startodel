@@ -2,9 +2,7 @@
 import type { LinkTarget } from "../../ui-types/nav";
 import { lessonEndAction } from "../../ui-types/lesson";
 /**
- * The end of the Owner's Lesson. The main button goes on to the next Lesson, or back to the Topic
- * after the last one, and marks this Lesson read on the way. A quiet button marks it read without
- * leaving.
+ * The primary action marks the Lesson read. Completing a Topic reveals the next destination.
  */
 const props = defineProps<{
   read?: boolean;
@@ -14,10 +12,13 @@ const props = defineProps<{
   /** The Lesson before this one. Without it the link goes back to the Topic. */
   previous?: { label: string; to: LinkTarget };
   next?: { label: string; to: LinkTarget };
+  completion?: { unlocked: string[]; next: { label: string; to: LinkTarget } };
   topicTo: LinkTarget;
 }>();
 const emit = defineEmits<{ mark: []; advance: [to: LinkTarget] }>();
-const action = computed(() => lessonEndAction(props));
+const action = computed(() =>
+  lessonEndAction({ ...props, next: props.completion?.next ?? props.next }),
+);
 // Which button started the current request, so only that one shows it is pending.
 const hintId = useId();
 const pressed = ref<"mark" | "advance">();
@@ -33,6 +34,9 @@ function press(button: "mark" | "advance") {
 </script>
 <template>
   <UiNotice v-if="failed" tone="danger" :title="$t('lesson.readError')" />
+  <UiNotice v-if="completion" tone="success" :title="$t('lesson.topicComplete')">
+    <p v-for="(title, i) in completion.unlocked" :key="i">{{ $t("lesson.unlocked", { title }) }}</p>
+  </UiNotice>
   <nav class="lesson-end" :aria-label="$t('topic.lessons')">
     <UiButton v-if="action.back" variant="ghost" icon="arrow-left" :to="previous?.to ?? topicTo">{{
       previous?.label ?? $t("topic.lessons")

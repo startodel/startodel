@@ -2,7 +2,8 @@ import { trackTopicOrder } from "./track-order.ts";
 import { forkCount, forkedFrom } from "./public.ts";
 import {
   assertTranslationLanguage,
-  COMPLETE_LEVEL,
+  PREREQUISITE_MASTERY_LEVEL,
+  trackNextAction,
   contentLanguageFromTitle,
   cycleRejectionMessage,
   introducedCycles,
@@ -15,12 +16,12 @@ import {
 import {
   and,
   count,
-  desc,
+  exists,
+  not,
   eq,
   notExists,
   getTableColumns,
   inArray,
-  isNotNull,
   isNull,
   like,
   lt,
@@ -72,7 +73,14 @@ function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) 
 
 const level = sql<MasteryLevel>`coalesce(${topicMastery.level},0)`;
 
-function blockedTopics(db: Connection | Transaction, userId: string, memberIds?: string[]) {
+function prerequisiteUnmet(db: Connection, userId: string) {
+  return and(
+    lt(level, PREREQUISITE_MASTERY_LEVEL),
+    not(topicCompletedSql(db, userId, topicEdges.fromTopicId)),
+  );
+}
+
+function blockedTopics(db: Connection, userId: string) {
   return db
     .selectDistinct({ id: topicEdges.toTopicId })
     .from(topicEdges)
@@ -80,69 +88,105 @@ function blockedTopics(db: Connection | Transaction, userId: string, memberIds?:
       topicMastery,
       and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicEdges.fromTopicId)),
     )
-    .where(
-      and(
-        eq(topicEdges.userId, userId),
-        lt(level, COMPLETE_LEVEL),
-        memberIds && inArray(topicEdges.toTopicId, memberIds),
-      ),
-    );
+    .where(and(eq(topicEdges.userId, userId), prerequisiteUnmet(db, userId)));
 }
 
-function topicLessons(db: Connection, userId: string) {
+function topicLessons(db: Connection, userId: string, topicId: AnyPgColumn = topics.id) {
   return db
     .select({ id: lessons.id })
     .from(lessons)
-    .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topics.id)));
+    .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)));
 }
 
-export function topicReading(
-  db: Connection,
-  userId: string,
-  topicId: string | AnyPgColumn,
-  unreadOnly = false,
-) {
+function unreadLessons(db: Connection, userId: string, topicId: string | AnyPgColumn) {
   return db
-    .select({ id: lessons.id, readAt: lessonProgress.readAt })
+    .select({ id: lessons.id })
     .from(lessons)
     .leftJoin(
       lessonProgress,
       and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
     )
     .where(
-      and(
-        eq(lessons.userId, userId),
-        eq(lessons.topicId, topicId),
-        unreadOnly ? isNull(lessonProgress.readAt) : undefined,
-      ),
+      and(eq(lessons.userId, userId), eq(lessons.topicId, topicId), isNull(lessonProgress.readAt)),
     );
 }
 
+export function topicCompletedSql(db: Connection, userId: string, topicId: AnyPgColumn) {
+  return and(
+    exists(topicLessons(db, userId, topicId)),
+    notExists(unreadLessons(db, userId, topicId)),
+  )!;
+}
+
 function firstStudyLesson(db: Connection, userId: string, topicId: string | AnyPgColumn) {
-  return topicReading(db, userId, topicId)
-    .orderBy(sql`${lessonProgress.readAt} is not null`, lessons.position, lessons.id)
-    .limit(1);
+  return unreadLessons(db, userId, topicId).orderBy(lessons.position, lessons.id).limit(1);
+}
+
+export function trackStudyTopics(db: Connection, userId: string, trackIds: string[]) {
+  return db
+    .select({
+      trackId: trackTopics.trackId,
+      position: trackTopics.position,
+      topic: topics,
+      level,
+      readCount: count(lessonProgress.readAt),
+      lessonCount: count(lessons.id),
+      firstUnreadId: sql<string | null>`(${firstStudyLesson(db, userId, topics.id)})`,
+      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId))}`,
+    })
+    .from(trackTopics)
+    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
+    .leftJoin(
+      topicMastery,
+      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+    )
+    .leftJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, topics.id)))
+    .leftJoin(
+      lessonProgress,
+      and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
+    )
+    .where(and(eq(trackTopics.userId, userId), inArray(trackTopics.trackId, trackIds)))
+    .groupBy(trackTopics.trackId, trackTopics.position, topics.id, topicMastery.level)
+    .orderBy(trackTopics.trackId, trackTopicOrder);
+}
+
+export function unmetLessonSources(db: Connection, userId: string, topicId: string) {
+  return db
+    .select({
+      id: topics.id,
+      title: topics.title,
+      lessonId: sql<string | null>`(${firstStudyLesson(db, userId, topics.id)})`,
+    })
+    .from(topicEdges)
+    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, topicEdges.fromTopicId)))
+    .leftJoin(
+      topicMastery,
+      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+    )
+    .where(
+      and(
+        eq(topicEdges.userId, userId),
+        eq(topicEdges.toTopicId, topicId),
+        prerequisiteUnmet(db, userId),
+      ),
+    )
+    .orderBy(topics.slug);
 }
 
 function eligibleTopics(
   db: Connection,
   userId: string,
-  {
-    excludeDueAt,
-    withLessons,
-    trackId,
-  }: { excludeDueAt?: Date; withLessons?: boolean; trackId?: string } = {},
+  { excludeDueAt, trackId }: { excludeDueAt?: Date; trackId?: string } = {},
 ) {
   const study = firstStudyLesson(db, userId, topics.id).as("study");
-  const unread = and(isNotNull(study.id), isNull(study.readAt));
   return db
-    .selectDistinct({
+    .select({
       id: topics.id,
       slug: topics.slug,
       title: topics.title,
       level: level.as("level"),
-      firstLessonId: sql<string | null>`${study.id}`.as("first_lesson_id"),
-      hasUnreadLesson: sql<boolean>`${unread}`.as("has_unread_lesson"),
+      firstLessonId: sql<string>`${study.id}`.as("first_lesson_id"),
+      hasUnreadLesson: sql<boolean>`true`.as("has_unread_lesson"),
     })
     .from(topics)
     .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topics.id)))
@@ -150,13 +194,11 @@ function eligibleTopics(
       topicMastery,
       and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
     )
-    .leftJoinLateral(study, sql`true`)
+    .innerJoinLateral(study, sql`true`)
     .where(
       and(
         eq(topics.userId, userId),
-        or(lt(level, COMPLETE_LEVEL), unread),
         trackId ? eq(trackTopics.trackId, trackId) : undefined,
-        withLessons ? isNotNull(study.id) : undefined,
         notInArray(topics.id, blockedTopics(db, userId)),
         excludeDueAt &&
           notInArray(
@@ -168,7 +210,8 @@ function eligibleTopics(
           ),
       ),
     )
-    .orderBy(({ hasUnreadLesson }) => [desc(hasUnreadLesson), topics.slug]);
+    .groupBy(topics.id, topicMastery.level, study.id)
+    .orderBy(sql`min(${trackTopics.position})`, topics.slug);
 }
 
 export async function nextStudyTopic(db: Connection, userId: string, excludeDueAt?: Date) {
@@ -179,14 +222,37 @@ export async function nextStudyTopic(db: Connection, userId: string, excludeDueA
       slug: ready.slug,
       title: ready.title,
       firstLessonId: ready.firstLessonId,
-      allLessonsRead: sql<boolean>`${ready.firstLessonId} is not null and not ${ready.hasUnreadLesson}`,
       trackId: tracks.id,
       trackSlug: tracks.slug,
     })
     .from(ready)
     .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, ready.id)))
     .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
-    .orderBy(tracks.createdAt, tracks.id)
+    .orderBy(trackTopics.position, tracks.createdAt, tracks.id)
+    .limit(1);
+  return topic;
+}
+
+export async function nextUnwrittenTopic(db: Connection, userId: string) {
+  const [topic] = await db
+    .select({
+      id: topics.id,
+      slug: topics.slug,
+      title: topics.title,
+      trackId: tracks.id,
+      trackSlug: tracks.slug,
+    })
+    .from(trackTopics)
+    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
+    .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
+    .where(
+      and(
+        eq(trackTopics.userId, userId),
+        notExists(topicLessons(db, userId)),
+        notInArray(topics.id, blockedTopics(db, userId)),
+      ),
+    )
+    .orderBy(trackTopicOrder, tracks.createdAt, tracks.id)
     .limit(1);
   return topic;
 }
@@ -427,7 +493,7 @@ export function catalogForUser(db: Connection, userId: string) {
       };
     },
     suggestedTopics(limit: number, trackId?: string) {
-      return eligibleTopics(db, userId, { withLessons: true, trackId }).limit(limit);
+      return eligibleTopics(db, userId, { trackId }).limit(limit);
     },
     nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
     getTrackAuthoring(trackId: string, limit = 5) {
@@ -653,46 +719,31 @@ export function catalogForUser(db: Connection, userId: string) {
             .from(tracks)
             .where(ownedCatalogRow(tracks, userId, ref));
           if (!track) return undefined;
-          const members = await tx
-            .select({
-              topic: topics,
-              position: trackTopics.position,
-              level,
-              readCount: count(lessonProgress.readAt),
-              lessonCount: count(lessons.id),
-            })
-            .from(trackTopics)
-            .innerJoin(topics, and(owned, eq(topics.id, trackTopics.topicId)))
-            .leftJoin(
-              topicMastery,
-              and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
-            )
-            .leftJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, topics.id)))
-            .leftJoin(
-              lessonProgress,
-              and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
-            )
-            .where(and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, track.id)))
-            .groupBy(topics.id, trackTopics.position, topicMastery.level)
-            .orderBy(trackTopicOrder);
-          const memberIds = members.map((m) => m.topic.id);
-          const edges = await edgesFor(tx, userId, memberIds);
-          const blocked = new Set(
-            (await blockedTopics(tx, userId, memberIds)).map((row) => row.id),
+          const members = await trackStudyTopics(tx, userId, [track.id]);
+          const edges = await edgesFor(
+            tx,
+            userId,
+            members.map((m) => m.topic.id),
           );
-          const ready = members.filter(
-            (m) =>
-              !isTopicComplete(m.level, m.readCount < m.lessonCount) && !blocked.has(m.topic.id),
-          );
-          const next = ready.find((m) => m.readCount < m.lessonCount);
-          const [lesson] = next ? await firstStudyLesson(tx, userId, next.topic.id) : [];
+          const nextAction = trackNextAction(members);
           return {
-            nextLesson: lesson
-              ? { id: lesson.id, started: members.some((m) => m.readCount > 0) }
-              : null,
-            suggestedNextTopics: ready.map((m) => m.topic),
+            nextAction,
+            nextLesson:
+              nextAction.kind === "lesson"
+                ? { id: nextAction.lessonId, started: nextAction.started }
+                : null,
+            suggestedNextTopics: members
+              .filter((t) => !t.blocked && !isTopicComplete(t))
+              .map((m) => m.topic),
             track,
-            topics: members.map(({ topic, ...details }) => ({ ...topic, ...details })),
+            topics: members.map(({ topic, position, level, readCount, lessonCount, blocked }) => ({
+              ...topic,
+              position,
+              level,
+              readCount,
+              lessonCount,
+              blocked,
+            })),
             edges,
           };
         },

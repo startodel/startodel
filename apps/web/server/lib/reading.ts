@@ -174,7 +174,11 @@ export async function presentLessonPage(
     return summary ? { ...row, title: summary.title, lang: summary.lang } : row;
   };
   const topicIds = [
-    ...new Set(details.graphs.flatMap((graph) => graph.topics.map((item) => item.id))),
+    ...new Set(
+      details.graphs.flatMap((graph) =>
+        [...graph.topics, ...graph.externalPrerequisites].map((item) => item.id),
+      ),
+    ),
   ];
   const graphTopicRows = await data.topicsByIds(topicIds);
   const graphTopics = withLang(
@@ -219,6 +223,11 @@ export async function presentLessonPage(
     }),
     graphs: details.graphs.map((graph) => ({
       ...graph,
+      externalPrerequisites: graph.externalPrerequisites.map((item) => ({
+        ...item,
+        title: graphById.get(item.id)?.title ?? item.title,
+        lang: graphById.get(item.id)?.lang,
+      })),
       topics: graph.topics.map((item) => {
         const nextTopic = graphById.get(item.id);
         return { ...item, title: nextTopic?.title ?? item.title, lang: nextTopic?.lang };

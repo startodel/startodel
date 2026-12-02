@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { isTopicComplete } from "@startodel/core";
 import type { ProgressData } from "../../../utils/progress-data";
 import { screenPath } from "../sample";
 const { t, locale } = useI18n();
@@ -53,7 +54,7 @@ const data = computed<ProgressData>(() => {
     },
   ];
   const perTopic = tracks
-    .flatMap((track) => track.topics)
+    .flatMap((track) => track.topics.map((topic) => ({ ...topic, trackId: track.id })))
     .map((topic, i) => ({
       ...topic,
       id: String(i + 1),
@@ -73,7 +74,11 @@ const data = computed<ProgressData>(() => {
       title: track.title,
       language: locale.value,
       levels: track.topics.map((topic) => topic.level),
-      completed: track.topics.filter((topic) => topic.level >= 2).length,
+      completed: perTopic.filter(
+        (topic) =>
+          topic.trackId === track.id &&
+          isTopicComplete({ lessonCount: topic.lessons, readCount: topic.read }),
+      ).length,
       updatedAt: date(-i),
       to: screenPath("track"),
     })),

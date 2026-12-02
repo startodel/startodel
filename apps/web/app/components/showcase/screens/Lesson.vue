@@ -54,7 +54,7 @@ function submit() {
     busy.value = false;
   }, 600);
 }
-const allCorrect = computed(() => result.value?.perQuestion.every(Boolean));
+const allCorrect = computed(() => result.value?.perQuestion?.every(Boolean));
 
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
@@ -179,6 +179,14 @@ const lock = computed(() =>
       <template #end>
         <UiLessonEnd
           :read="read"
+          :completion="
+            read
+              ? {
+                  unlocked: ['Microtasks'],
+                  next: { label: $t('track.continue'), to: screenPath('lesson') },
+                }
+              : undefined
+          "
           :previous="{
             label: indexTag('lesson', lesson.ordinal - 1) + ' ' + sampleLessonNeighbours.previous,
             to: screenPath('lesson'),

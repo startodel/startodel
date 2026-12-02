@@ -85,8 +85,7 @@ function saveLanguage(tag: string) {
   <ShowcaseSection id="board" title="Track board" :index="10" :screens="boardScreens">
     <template #lead
       >A Track is a board. A Topic is a part, a TopicEdge is a trace, and Mastery is the signal a
-      part carries. A Topic is complete at Mastery 2, and blocked while a prerequisite is below
-      it.</template
+      part carries. Read every Lesson in a Topic to complete it and unlock its dependents.</template
     >
     <ShowcaseSpecimen
       id="specimen-topic-part"
@@ -201,6 +200,7 @@ function saveLanguage(tag: string) {
         :key="t.id"
         :title="t.title"
         :levels="t.levels"
+        :completed="t.complete"
         :note="'Updated ' + t.updated"
         :to="{ hash: '#board' }"
       />
@@ -243,6 +243,7 @@ function saveLanguage(tag: string) {
         :key="t.id"
         :title="t.title"
         :levels="t.levels"
+        :completed="t.complete"
         :note="t.language.toUpperCase() + ' · updated ' + t.updated"
         :to="{ hash: '#board' }"
       />

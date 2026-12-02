@@ -197,7 +197,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges and suggested Topics whose prerequisites all reached level 2. Pass language to read Track and Topic text in that language, with a translation status on each.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
     z
       .strictObject({
         trackId: id.optional(),

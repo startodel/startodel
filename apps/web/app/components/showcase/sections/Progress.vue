@@ -16,7 +16,7 @@ const progress = sampleProgress(progressTopics);
 <template>
   <ShowcaseSection id="progress" title="Progress" :index="13" :screens="progressScreens">
     <template #lead
-      >What the learner has studied, in numbers. A Topic counts as complete at Mastery 2.</template
+      >What the learner has studied, in numbers. Reading every Lesson completes a Topic.</template
     >
     <ShowcaseSpecimen
       id="specimen-progress-summary"

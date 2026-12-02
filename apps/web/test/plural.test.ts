@@ -41,19 +41,19 @@ test("Lesson counts render in the selected language", () => {
   ]);
 });
 
-test("Track mastery and ready and blocked counts render in the active locale", () => {
+test("Track completion and ready and blocked counts render in the active locale", () => {
   const global = messages();
   const counts = [1, 2, 5, 0];
   expect(
     counts.map((count) => global.t("board.masteredOf", { count, n: String(count), total: 9 })),
   ).toEqual([
-    "Темы: 1 из 9 освоена",
-    "Темы: 2 из 9 освоены",
-    "Темы: 5 из 9 освоено",
-    "Темы: 0 из 9 освоено",
+    "Пройдено тем: 1 из 9",
+    "Пройдено тем: 2 из 9",
+    "Пройдено тем: 5 из 9",
+    "Пройдено тем: 0 из 9",
   ]);
   const totals = { done: "0", total: "7" };
-  expect(global.t("track.mastered", totals)).toBe("Освоено: 0 из 7");
+  expect(global.t("track.mastered", totals)).toBe("Пройдено тем: 0 из 7");
   expect(counts.map((count) => global.t("count.ready", { count, n: String(count) }))).toEqual([
     "1 доступна",
     "2 доступны",
@@ -67,7 +67,7 @@ test("Track mastery and ready and blocked counts render in the active locale", (
     "0 закрыто",
   ]);
   global.locale.value = "en";
-  expect(global.t("track.mastered", totals)).toBe("Mastered: 0 of 7");
+  expect(global.t("track.mastered", totals)).toBe("0 of 7 Topics complete");
   expect(global.t("count.ready", 1)).toBe("1 available");
   expect(global.t("count.blocked", 6)).toBe("6 locked");
 });
@@ -173,7 +173,7 @@ test("Grill question tags and pad labels follow the interface locale", () => {
   }
 });
 
-test("Progress localizes Topic references, mastered counts and Grill answer counts", () => {
+test("Progress localizes Topic references, completion counts and Grill answer counts", () => {
   const i18n = messages();
   vi.stubGlobal("useI18n", () => i18n);
   try {
@@ -181,11 +181,11 @@ test("Progress localizes Topic references, mastered counts and Grill answer coun
     const args = (count: number) => ({ count, n: String(count), total: "27" });
     expect(tag("topic", 1)).toBe("Т01");
     expect([1, 2, 11, 21, 22].map((n) => i18n.t("progress.masteredOf", args(n)))).toEqual([
-      "1 из 27 освоена",
-      "2 из 27 освоены",
-      "11 из 27 освоено",
-      "21 из 27 освоена",
-      "22 из 27 освоены",
+      "Пройдено тем: 1 из 27",
+      "Пройдено тем: 2 из 27",
+      "Пройдено тем: 11 из 27",
+      "Пройдено тем: 21 из 27",
+      "Пройдено тем: 22 из 27",
     ]);
     expect([1, 2, 5, 11].map((n) => i18n.t("progress.catalog", args(n)))).toEqual([
       "1 тема в вашем каталоге",
@@ -202,7 +202,7 @@ test("Progress localizes Topic references, mastered counts and Grill answer coun
     expect(breakdown()).toBe("21 сильный · 2 неполных · 11 слабых");
     i18n.locale.value = "en";
     expect(tag("topic", 1)).toBe("T01");
-    expect(i18n.t("progress.masteredOf", args(2))).toBe("2 of 27 mastered");
+    expect(i18n.t("progress.masteredOf", args(2))).toBe("2 of 27 Topics completed");
     expect(i18n.t("progress.catalog", args(1))).toBe("1 Topic in your Topic Catalog");
     expect(breakdown()).toBe("21 strong · 2 partial · 11 weak");
   } finally {

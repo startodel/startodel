@@ -2,7 +2,11 @@ import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
-import { checkLessonInteractions, checkSidebarProgress } from "./lesson-screenshots.mjs";
+import {
+  checkLessonInteractions,
+  checkSidebarProgress,
+  checkTopicCompletion,
+} from "./lesson-screenshots.mjs";
 import { checkConnectAnother } from "./connect-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
@@ -32,6 +36,7 @@ const flows = [
   "--oauth",
   "--progress",
   "--lesson-blocks",
+  "--topic-completion",
   "--lesson-flags",
   "--overlay",
 ];
@@ -186,6 +191,11 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  if (flow === "--topic-completion") {
+    await checkTopicCompletion({ page, owner, visit, shot });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--google-signin") {
     await signIn("consent", "google");
     assert.equal((await (await request.get(origin + "/api/me")).json()).user.id, me.user.id);
@@ -659,7 +669,7 @@ async function exercise() {
     await visit(prefix + "/tracks/" + track.slug);
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate(() => document.fonts.ready);
-    const start = header.getByRole("link", { name: prefix ? "Начать обучение" : "Start learning" });
+    const start = header.getByRole("link", { name: prefix ? "Начать" : "Start" });
     assert.equal(
       await start.getAttribute("href"),
       prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
@@ -780,7 +790,7 @@ async function exercise() {
     enriched = true;
     await route.fulfill({ response, json });
   });
-  await header.getByRole("link", { name: "Start learning" }).click();
+  await header.getByRole("link", { name: "Start" }).click();
   const timersQuiz = page.locator("#lesson-block-timers .s-quiz");
   await timersQuiz.waitFor();
   assert.ok(enriched);

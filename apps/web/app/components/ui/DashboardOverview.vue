@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TrackNextAction } from "@startodel/core";
 import type { ProgressData } from "../../utils/progress-data";
 import type { LinkTarget, NavUser } from "../../ui-types/nav";
 import type { ReviewQueue } from "../../ui-types/review";
@@ -21,6 +22,7 @@ const props = withDefaults(
       done: number;
       total: number;
       lessonId: string | null;
+      nextAction: TrackNextAction;
       to: LinkTarget;
     };
     agentPromptTo?: LinkTarget;
@@ -91,8 +93,11 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
             })
           }}
         </p>
-        <p v-if="continueTrack.total > 0 && continueTrack.done === continueTrack.total">
+        <p v-if="continueTrack.nextAction.kind === 'finished'">
           {{ $t("dashboard.allRead") }}
+        </p>
+        <p v-else-if="continueTrack.nextAction.kind === 'awaiting_author'">
+          {{ $t("track.awaitingAuthor") }}
         </p>
         <div class="s-cluster">
           <UiButton variant="primary" icon-right="arrow-right" :to="continueTrack.to">

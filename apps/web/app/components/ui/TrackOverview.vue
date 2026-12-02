@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackLanguage } from "@startodel/core";
+import type { TrackLanguage, TrackNextAction } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
 import type { LinkTarget } from "../../ui-types/nav";
@@ -18,8 +18,7 @@ const props = defineProps<{
   /** The selected Topic, once it has loaded. */
   details?: TopicDetails | null;
   topicFailed?: boolean;
-  /** The Lesson to read next. */
-  next?: { to: LinkTarget; started: boolean };
+  nextAction?: TrackNextAction;
   /** Where the Public Track is, shown while the Track is public. */
   publicLink?: { to: LinkTarget; url: string; locale?: "en" | "ru" };
   saveLanguage: (language: TrackLanguage) => Promise<void> | void;
@@ -83,9 +82,6 @@ function selectAction(id: string) {
           <UiBadge tone="copper" pad>{{
             $t("track.mastered", { done: $n(completed), total: $n(topics.length) })
           }}</UiBadge>
-          <UiBadge v-if="topics.length && completed === topics.length" icon="check">{{
-            $t("dashboard.completed")
-          }}</UiBadge>
           <UiBadge :icon="track.public ? 'globe' : 'lock'">{{
             track.public ? $t("visibility.public") : $t("visibility.private")
           }}</UiBadge>
@@ -98,14 +94,33 @@ function selectAction(id: string) {
           />
         </template>
         <template #actions>
-          <UiButton v-if="next" variant="primary" icon="lesson" :to="next.to">{{
-            next.started ? $t("track.continue") : $t("track.startLearning")
-          }}</UiButton>
+          <UiButton
+            v-if="nextAction?.kind === 'lesson'"
+            variant="primary"
+            icon="lesson"
+            :to="
+              lessonTo?.(nextAction.lessonId) ?? {
+                path: '/lessons/' + nextAction.lessonId,
+                query: { track: track.slug },
+              }
+            "
+            >{{ nextAction.started ? $t("track.continue") : $t("track.startLearning") }}</UiButton
+          >
+          <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
+            $t("dashboard.completed")
+          }}</UiBadge>
           <UiMenu :items="actions" @select="selectAction">
             <UiButton icon="more" :label="$t('track.actions')" />
           </UiMenu>
         </template>
       </UiPageHeader>
+      <UiNotice
+        v-if="nextAction?.kind === 'awaiting_author'"
+        :title="$t('track.awaitingAuthor')"
+        tone="info"
+      >
+        {{ $t("track.awaitingExplanation") }}
+      </UiNotice>
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <div v-if="track.public && publicLink" class="s-cluster">
         <NuxtLinkLocale :to="publicLink.to" :locale="publicLink.locale" class="s-link">{{

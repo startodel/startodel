@@ -32,25 +32,19 @@ const track = computed(() => {
 });
 const topics = computed(
   () =>
-    data.value?.topics.map(({ id, title, level, readCount, lessonCount }, i) => ({
+    data.value?.topics.map(({ id, title, level, readCount, lessonCount, blocked }, i) => ({
       id,
       title,
       level,
-      hasUnreadLessons: readCount < lessonCount,
+      readCount,
+      lessonCount,
+      blocked,
       tag: indexTag("topic", i + 1),
     })) ?? [],
 );
 const edges = computed(
   () => data.value?.edges.map((e) => ({ from: e.fromTopicId, to: e.toTopicId })) ?? [],
 );
-const next = computed(() => {
-  const lesson = data.value?.nextLesson;
-  if (!lesson) return;
-  return {
-    to: { path: "/lessons/" + lesson.id, query: { track: data.value!.track.slug } },
-    started: lesson.started,
-  };
-});
 const selected = useTrackTopicSelection(topics);
 const {
   data: details,
@@ -176,7 +170,7 @@ async function save() {
     :edges="edges"
     :details="details"
     :topic-failed="!!topicError"
-    :next="next"
+    :next-action="data?.nextAction"
     :public-link="publicLink"
     :save-language="saveLanguage"
     :reading="reading"

@@ -7,7 +7,8 @@ const topic = (id: string, level: number, hasUnreadLessons = false): BoardTopic 
   tag: id.toUpperCase(),
   title: id,
   level,
-  hasUnreadLessons,
+  lessonCount: 1,
+  readCount: !hasUnreadLessons && level > 0 ? 1 : 0,
 });
 
 const edges: BoardEdge[] = [

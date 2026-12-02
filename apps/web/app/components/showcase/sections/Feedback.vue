@@ -37,7 +37,7 @@ const lessons = sampleTopicLessons.map((l, i) => ({
         >Anyone with the link can read its Lessons.</UiNotice
       >
       <UiNotice tone="success" title="Topic complete"
-        >Mastery 2 reached. Two Topics are now ready.</UiNotice
+        >Topic completed. Two Topics are now ready.</UiNotice
       >
       <UiNotice tone="warning" title="3 reviews are overdue">
         Review these Topics today.

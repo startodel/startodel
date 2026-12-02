@@ -23,7 +23,7 @@ export async function sidebarProgressFixture(owner: ReturnType<typeof forUser>) 
   await owner.markLessonRead(first.id);
   await owner.recordQuizAttempt(first.id, quiz.id, [0], "ui");
   // Removing the unanswered Quiz leaves the first Quiz as the only one. The next
-  // read re-evaluates that evidence and raises the Topic to the counted level, 2.
+  // read completes the Topic and independently re-evaluates the Quiz evidence.
   await owner.updateLesson(last.id, { blocks: [] });
   return { track, last };
 }
