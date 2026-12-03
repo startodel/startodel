@@ -1439,17 +1439,16 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       ).rows,
     ).toEqual(stored.rows);
     expect((await alice.getLesson(lesson.id))?.blocks).toEqual(before.blocks);
-    const both = (await alice.editLessonBlocks(
-      lesson.id,
-      Array.from({ length: MAX_LESSON_BLOCKS }, (_, index) => ({
-        op: "insert" as const,
-        block: { type: "theory", id: "t" + index, markdown: "Idea." },
-      })),
-      undefined,
-      { dryRun: true, failOnWarning: true },
-    ))!;
-    expect(both.blocks).toHaveLength(MAX_LESSON_BLOCKS + 1);
-    expect(both.revision).toBe(before.revision);
+    const inserts = Array.from({ length: MAX_LESSON_BLOCKS }, (_, index) => ({
+      op: "insert" as const,
+      block: { type: "theory", id: "t" + index, markdown: "Idea." },
+    }));
+    for (const dryRun of [true, false]) {
+      await expect(
+        alice.editLessonBlocks(lesson.id, inserts, undefined, { dryRun, failOnWarning: true }),
+      ).rejects.toThrow(`${MAX_LESSON_BLOCKS + 1} Blocks`);
+      expect(await alice.getLesson(lesson.id)).toEqual(before);
+    }
     await expect(
       alice.insertLessonBlock(
         lesson.id,
@@ -1478,6 +1477,79 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: before.blocks,
     });
   });
+
+  test("guarded Block edits allow an existing excess and roll back further growth", async () => {
+    const topic = await alice.upsertTopic({ slug: "limits", title: "Limits" });
+    const markdown = "x".repeat(MAX_LESSON_TEXT_LENGTH + 2);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Size",
+      blocks: [{ type: "theory", id: "intro", markdown }],
+    }))!;
+    const patch = (text: string, dryRun: boolean) =>
+      alice.editLessonBlocks(
+        lesson.id,
+        [{ op: "patch", blockId: "intro", set: { markdown: text } }],
+        undefined,
+        { failOnWarning: true, dryRun },
+      );
+    const shorter = markdown.slice(1);
+    const blocks = [{ type: "theory", id: "intro", markdown: shorter }];
+    expect(await patch(shorter, true)).toMatchObject({ blocks, revision: lesson.revision });
+    expect(await alice.getLesson(lesson.id)).toEqual(lesson);
+    expect(await patch(shorter, false)).toMatchObject({ blocks, revision: lesson.revision + 1 });
+    const saved = await alice.getLesson(lesson.id);
+    for (const dryRun of [true, false]) {
+      await expect(patch(markdown, dryRun)).rejects.toThrow(
+        `${markdown.length} characters of text`,
+      );
+      expect(await alice.getLesson(lesson.id)).toEqual(saved);
+    }
+  });
+
+  test.each(["patch", "update"] as const)(
+    "a guarded Translation %s compares with the text already shown in that language",
+    async (op) => {
+      const topic = await alice.upsertTopic({ slug: "limits", title: "Limits", language: "en" });
+      const block = { type: "theory", id: "intro", markdown: "Original." };
+      const lesson = (await alice.createLesson({
+        topicId: topic.id,
+        title: "Size",
+        blocks: [block],
+      }))!;
+      const long = "x".repeat(MAX_LESSON_TEXT_LENGTH + 2);
+      await alice.updateLessonBlock(lesson.id, block.id, { ...block, markdown: long }, "ru");
+      const edit = (markdown: string, dryRun: boolean) => {
+        const options = { failOnWarning: true, dryRun };
+        if (op === "update")
+          return alice.updateLessonBlock(
+            lesson.id,
+            block.id,
+            { ...block, markdown },
+            "ru",
+            options,
+          );
+        return alice.editLessonBlocks(
+          lesson.id,
+          [{ op, blockId: block.id, set: { markdown } }],
+          "ru",
+          options,
+        );
+      };
+      const shorter = long.slice(1);
+      const translated = async () => (await alice.presentLesson(lesson, "ru")).blocks;
+      for (const dryRun of [true, false]) {
+        expect(await edit(shorter, dryRun)).toMatchObject({
+          blocks: [{ ...block, markdown: shorter }],
+        });
+        expect(await translated()).toEqual([{ ...block, markdown: dryRun ? long : shorter }]);
+      }
+      for (const dryRun of [true, false]) {
+        await expect(edit(long, dryRun)).rejects.toThrow(`${long.length} characters of text`);
+        expect(await translated()).toEqual([{ ...block, markdown: shorter }]);
+      }
+    },
+  );
 
   test("patch changes one path and a dry run reports that Block's char delta", async () => {
     const topic = await alice.upsertTopic({ slug: "patch", title: "Patch", language: "en" });

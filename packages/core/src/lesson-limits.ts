@@ -180,26 +180,29 @@ export function lessonSizeMetrics(blocks: unknown): LessonSizeMetrics {
   };
 }
 
-/** Non-blocking size warnings for a Lesson that was just saved. */
-export function lessonSizeWarnings(blocks: unknown): string[] {
+/** With a baseline, report only exceeded metrics that grew during the edit. */
+export function lessonSizeWarnings(blocks: unknown, before?: LessonSizeMetrics): string[] {
   const metrics = lessonSizeMetrics(blocks);
+  function exceeds(metric: keyof LessonSizeMetrics, limit: number) {
+    return metrics[metric] > Math.max(limit, before?.[metric] ?? 0);
+  }
   const warnings: string[] = [];
-  if (metrics.blocks > MAX_LESSON_BLOCKS) {
+  if (exceeds("blocks", MAX_LESSON_BLOCKS)) {
     warnings.push(
       `This Lesson has ${metrics.blocks} Blocks. The recommended maximum is ${MAX_LESSON_BLOCKS}. Teach one concept in about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes and split the rest into more Lessons.`,
     );
   }
-  if (metrics.textChars > MAX_LESSON_TEXT_LENGTH) {
+  if (exceeds("textChars", MAX_LESSON_TEXT_LENGTH)) {
     warnings.push(
       `This Lesson has ${metrics.textChars} characters of text. The recommended maximum is ${MAX_LESSON_TEXT_LENGTH}.`,
     );
   }
-  if (metrics.codeChars > MAX_LESSON_CODE_LENGTH) {
+  if (exceeds("codeChars", MAX_LESSON_CODE_LENGTH)) {
     warnings.push(
       `This Lesson has ${metrics.codeChars} characters of code. The recommended maximum is ${MAX_LESSON_CODE_LENGTH}.`,
     );
   }
-  if (metrics.codeBlocks > MAX_LESSON_CODE_BLOCKS) {
+  if (exceeds("codeBlocks", MAX_LESSON_CODE_BLOCKS)) {
     warnings.push(
       `This Lesson has ${metrics.codeBlocks} Code Blocks. The recommended maximum is ${MAX_LESSON_CODE_BLOCKS}.`,
     );
