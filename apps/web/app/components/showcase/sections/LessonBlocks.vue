@@ -87,7 +87,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
     <ShowcaseSpecimen
       id="specimen-diagram-lifecycle"
       label="Diagram · lifecycle, in the Block frame"
-      note="A Mermaid state diagram with a caption, source and larger view"
+      note="A Mermaid state diagram with a caption and larger view"
       layout="stack"
       style="container: s-main / inline-size"
     >
@@ -114,7 +114,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
     <ShowcaseSpecimen
       id="specimen-diagram-states"
       label="Diagram · loading and failed"
-      note="A failed diagram still gives the learner its source and its description"
+      note="The caption describes the relationships if the drawing fails"
       layout="grid"
     >
       <UiLessonDiagram
@@ -126,7 +126,6 @@ const narrowUnified = ref<"split" | "unified">("unified");
         state="failed"
         :title="diagram.failed.title"
         :description="diagram.failed.description"
-        :source="diagram.failed.source"
       />
     </ShowcaseSpecimen>
   </ShowcaseSection>

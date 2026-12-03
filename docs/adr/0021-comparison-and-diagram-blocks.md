@@ -18,4 +18,4 @@ Pin the web dependency `mermaid` to **12.3.0**. When a drawing first enters the 
 
 ## Consequences
 
-Older Lessons keep their original representation. Both readers use the same Block frame and projection. The title and caption are in the server-rendered page. A successful drawing offers its source on request. A failed drawing shows the source alongside the caption. A Lesson without a visible Diagram Block incurs no renderer download. Each new rendering uses a short-lived frame so one drawing's configuration and styles cannot affect another.
+Older Lessons keep their original representation. Both readers use the same Block frame and projection. The title and caption are in the server-rendered page. Readers can expand a successful drawing. If rendering fails, the caption still describes the relationships. Authors edit the Mermaid source through the Lesson authoring tools. A Lesson without a visible Diagram Block incurs no renderer download. Each new rendering uses a short-lived frame so one drawing's configuration and styles cannot affect another.

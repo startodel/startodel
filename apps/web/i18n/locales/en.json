@@ -799,9 +799,7 @@
   "lessonDiagram": {
     "loading": "Loading the diagram",
     "failed": "The diagram could not be drawn",
-    "failedSource": "Its source is below.",
-    "failedPlain": "The caption below says what it shows.",
-    "source": "Show source"
+    "failedPlain": "The caption below says what it shows."
   },
   "testRunner": {
     "label": "Test results",

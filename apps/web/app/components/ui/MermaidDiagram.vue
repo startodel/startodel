@@ -60,7 +60,6 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
     <UiLessonDiagram
       :title="title"
       :description="caption"
-      :source="source"
       :state="state"
       :stage-height="stageHeight"
     >

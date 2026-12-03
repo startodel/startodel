@@ -183,15 +183,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         const toggle = diagram.getByRole("button", {
           name: locale === "ru" ? "Показать исходник" : "Show source",
         });
-        const surfaces = await toggle.evaluate((button) => {
-          const collapsible = button.parentElement;
-          const figure = collapsible.previousElementSibling;
+        assert.equal(await toggle.count(), 0, "the Lesson offers no Diagram source control");
+        assert.equal(await diagram.locator("pre").count(), 0);
+        const surfaces = await diagram.locator("figure").evaluate((figure) => {
           const fills = [];
           for (let el = figure.parentElement; el && !el.matches(".s-block"); el = el.parentElement)
             fills.push(getComputedStyle(el).backgroundColor);
           return {
             fills,
-            gap: collapsible.getBoundingClientRect().top - figure.getBoundingClientRect().bottom,
             card: getComputedStyle(figure).backgroundColor,
             caption: getComputedStyle(figure.lastElementChild).backgroundColor,
             header: getComputedStyle(figure.firstElementChild).backgroundColor,
@@ -199,17 +198,13 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         });
         assert.ok(
           surfaces.fills.every((fill) => fill === "rgba(0, 0, 0, 0)"),
-          "only the Diagram card and the source control paint surfaces: " + surfaces.fills,
+          "only the Diagram card paints a surface: " + surfaces.fills,
         );
-        assert.ok(surfaces.gap > 0, "the source control sits below the card");
         assert.equal(surfaces.card, surfaces.header, "card shares the header surface");
         assert.ok(
           [surfaces.card, "rgba(0, 0, 0, 0)"].includes(surfaces.caption),
           "caption uses the card surface",
         );
-        await toggle.click();
-        assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
-        await toggle.click();
         if (
           reader === "public" &&
           ((locale === "en" && width === 1440) || (locale === "ru" && width === 390))
@@ -363,7 +358,9 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   await visit("/t/" + track.slug + "/lessons/" + invalid.id);
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
-  await failed.getByText("Queue --> [", { exact: false }).waitFor();
+  await failed.getByText("The diagram could not be drawn", { exact: true }).waitFor();
+  assert.equal(await failed.getByText("Queue --> [", { exact: false }).count(), 0);
+  assert.equal(await failed.getByRole("button", { name: "Show source" }).count(), 0);
   assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [identifier]);
   for (const selector of [cardCaption, ".s-diff .s-prose"]) {
     assert.ok(
