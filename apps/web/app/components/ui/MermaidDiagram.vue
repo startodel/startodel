@@ -86,4 +86,8 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
   max-height: 40rem;
   margin-inline: auto;
 }
+.s-diagram__stage--expanded .s-mermaid__image {
+  max-width: none;
+  max-height: none;
+}
 </style>

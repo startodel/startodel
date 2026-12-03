@@ -13,6 +13,66 @@ async function checkFades(code, at, left, right) {
   assert.deepEqual(fades, [left, right], "the code fades only at edges with more text");
 }
 
+async function checkTallDiagram(page) {
+  const diagram = page.locator(".s-diagram");
+  await diagram.scrollIntoViewIfNeeded();
+  await diagram.getByRole("button", { name: "Expand" }).click();
+  const dialog = page.getByRole("dialog");
+  const image = dialog.locator("img");
+  await image.evaluate((img) => img.decode());
+  assert.ok(
+    await image.evaluate(
+      (img) => img.naturalHeight > 640 && img.offsetHeight === img.naturalHeight,
+    ),
+    "the expanded drawing can use its full intrinsic height",
+  );
+  const fit = dialog.getByRole("button", { name: "Fit view" });
+  await fit.click();
+  const fitted = await image.boundingBox();
+  assert.ok(
+    fitted.y + fitted.height <= (await fit.boundingBox()).y,
+    "Fit keeps the drawing above the controls",
+  );
+  const x = Math.round(fitted.x + fitted.width / 2);
+  const y = Math.round(fitted.y + fitted.height / 4);
+  const anchor = (y - fitted.y) / fitted.height;
+  await page.mouse.move(x, y);
+  const readout = dialog.locator("output");
+  const initial = await readout.innerText();
+  await page.mouse.wheel(0, -1000);
+  await dialog.getByText(initial, { exact: true }).waitFor({ state: "hidden" });
+  const zoomed = await image.boundingBox();
+  assert.ok(
+    zoomed.height > (await image.evaluate((img) => img.naturalHeight)),
+    "wheel zoom enlarges a tall diagram beyond natural size",
+  );
+  assert.ok(Math.abs(zoomed.y + zoomed.height * anchor - y) <= 1, "wheel zoom follows the cursor");
+  await page.mouse.down();
+  await page.mouse.move(x + 40, y + 30);
+  await page.mouse.up();
+  const panned = await image.boundingBox();
+  assert.ok(
+    Math.abs(panned.x - zoomed.x - 40) <= 1 && Math.abs(panned.y - zoomed.y - 30) <= 1,
+    "drag pans the drawing",
+  );
+  await fit.click();
+  const session = await page.context().newCDPSession(page);
+  const fingers = (span) => [
+    { x: x - span / 2, y, id: 1 },
+    { x: x + span / 2, y, id: 2 },
+  ];
+  await session.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: fingers(80) });
+  await session.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: fingers(160) });
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await session.detach();
+  const pinched = await image.boundingBox();
+  assert.ok(
+    Math.abs(pinched.height - fitted.height * 2) <= 1,
+    "spreading two fingers doubles the drawing",
+  );
+  await page.keyboard.press("Escape");
+}
+
 export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
@@ -87,7 +147,12 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const next = await owner.createLesson({
     topicId: topic.id,
     title: "Retry invoice delivery after a worker loses its connection to the queue",
-    blocks: [{ type: "theory", markdown: "Use the same message ID when retrying delivery." }],
+    blocks: [
+      {
+        ...blocks[2],
+        source: "flowchart TD\n  " + Array.from({ length: 16 }, (_, i) => "Step" + i).join(" --> "),
+      },
+    ],
   });
   const translation = {
     language: "ru",
@@ -101,6 +166,8 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   await owner.updateTopic(topic.id, { language: "ru", title: "Доставка заданий" });
   await owner.updateLesson(lesson.id, { title: "Доставить счёт" }, "ru");
   await owner.setTrackVisibility(track.id, true, true);
+  await visit("/t/" + track.slug + "/lessons/" + next.id);
+  await checkTallDiagram(page);
   for (const reader of ["owner", "public"]) {
     if (reader === "public") await page.context().clearCookies();
     for (const locale of ["en", "ru"]) {
@@ -223,36 +290,63 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         const diagramExpand = diagram.getByRole("button", { name: expandLabel });
         await diagramExpand.focus();
         await page.keyboard.press("Enter");
-        const enlarged = page.getByRole("dialog").locator("img");
+        const expandedDiagram = page.getByRole("dialog");
+        const enlarged = expandedDiagram.locator("img");
         await enlarged.evaluate((img) => img.decode());
         assert.equal(await enlarged.getAttribute("src"), sourceUrl);
-        const canvasStyle = (img) => {
-          const style = getComputedStyle(img.parentElement);
+        const canvasStyle = (stage) => {
+          const style = getComputedStyle(stage);
           return { background: style.background, ink: style.color };
         };
         assert.deepEqual(
-          await drawing.evaluate(canvasStyle),
-          await enlarged.evaluate(canvasStyle),
+          await diagram.locator(".s-diagram__stage").evaluate(canvasStyle),
+          await expandedDiagram.locator(".s-diagram__stage").evaluate(canvasStyle),
           "the inline and expanded Diagram canvases share a background, grid and ink",
         );
         assert.equal(
-          await drawing.evaluate((img) => getComputedStyle(img.parentElement).backgroundColor),
+          await diagram
+            .locator(".s-diagram__stage")
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
           await diagram.evaluate((el) => getComputedStyle(el.closest(".s-root")).backgroundColor),
           "the drawing uses the theme canvas color",
         );
         // This short, horizontal Mermaid chart keeps its natural size unless the stage is narrower.
-        const fitsStage = await enlarged.evaluate((img) => {
-          const stage = img.parentElement;
-          const style = getComputedStyle(stage);
-          const available =
-            stage.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-          return (
-            Math.abs(img.getBoundingClientRect().width - Math.min(available, img.naturalWidth)) <= 1
-          );
-        });
-        assert.ok(fitsStage, "diagram fits the dialog at its natural size");
+        const viewport = expandedDiagram.getByRole("img", { name: blocks[2].title });
+        const fitsStage = () =>
+          viewport.evaluate((frame) => {
+            const img = frame.querySelector("img");
+            const drawing = img.getBoundingClientRect();
+            const bounds = frame.getBoundingClientRect();
+            return (
+              Math.abs(drawing.width - Math.min(bounds.width, img.naturalWidth)) <= 1 &&
+              Math.abs(drawing.left + drawing.width / 2 - (bounds.left + bounds.width / 2)) <= 1 &&
+              Math.abs(drawing.top + drawing.height / 2 - (bounds.top + bounds.height / 2)) <= 1
+            );
+          });
+        assert.ok(await fitsStage(), "diagram fits the dialog at its natural size");
         if (reader === "public" && locale === "en" && width === 1440)
           await shot("lesson-diagram-light-1440-expand", { fullPage: false });
+        const [zoomOut, zoomIn, fit] =
+          locale === "ru"
+            ? ["Уменьшить", "Увеличить", "Показать целиком"]
+            : ["Zoom out", "Zoom in", "Fit view"];
+        const readout = expandedDiagram.locator("output");
+        const percent = async () => parseInt(await readout.innerText());
+        const initialZoom = await percent();
+        async function activateNext(label) {
+          await page.keyboard.press("Tab");
+          const control = expandedDiagram.getByRole("button", { name: label, exact: true });
+          assert.ok(await control.evaluate((button) => button === document.activeElement), label);
+          await page.keyboard.press("Enter");
+        }
+        await viewport.focus();
+        await activateNext(zoomOut);
+        assert.ok((await percent()) < initialZoom);
+        await activateNext(zoomIn);
+        await page.keyboard.press("Enter");
+        assert.ok((await percent()) > initialZoom);
+        await activateNext(fit);
+        assert.ok(await fitsStage(), "Fit restores the centered diagram");
         await page.keyboard.press("Escape");
         await diagramExpand.and(page.locator(":focus")).waitFor();
         const diff = page.locator("#lesson-block-publish .s-diff");

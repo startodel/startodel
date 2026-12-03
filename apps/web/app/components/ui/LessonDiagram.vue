@@ -24,15 +24,13 @@ const id = useId();
       <div class="s-diagram__bar">
         <strong :id="id + '-title'" class="s-diagram__title">{{ title }}</strong>
         <UiLessonExpand v-if="state === 'ready'" :title="title" :description="description">
-          <div
+          <UiPanZoom
             class="s-diagram__stage s-diagram__stage--expanded s-grid"
             :style="{ '--_min': minWidth }"
-            role="img"
-            tabindex="0"
-            :aria-label="title"
+            :label="title"
           >
             <slot />
-          </div>
+          </UiPanZoom>
         </UiLessonExpand>
       </div>
       <div
@@ -118,15 +116,25 @@ const id = useId();
   margin-inline: auto;
   overflow: visible;
 }
-/* The larger view fills the dialog for an inline drawing. A Mermaid image keeps the size set
-   on the image: stretching it makes a narrow chart's text enormous. */
+.s-root .s-modal--lg:has(.s-diagram__stage--expanded) {
+  height: 52rem;
+}
+.s-root .s-modal__body:has(> .s-diagram__stage--expanded) {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
 .s-root .s-diagram__stage--expanded {
+  flex: 1;
+  min-height: min(12rem, 35dvh);
+  align-content: stretch;
+  padding: var(--s-3);
+  overflow: hidden;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
 }
-.s-root .s-diagram__stage--expanded > svg {
-  width: 100%;
-  min-width: max(36rem, var(--_min, 0px));
+.s-root .s-diagram__stage--expanded [role="img"] svg {
+  min-width: var(--_min, 0);
 }
 .s-root .s-diagram__stage--loading {
   display: flex;
