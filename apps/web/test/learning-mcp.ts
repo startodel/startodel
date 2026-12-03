@@ -2046,7 +2046,7 @@ export function learningMcpTests(
       ).toEqual(["A", "Beta"]);
     });
 
-    test("dryRun previews Lesson limits and failOnWarning rejects the write", async () => {
+    test("dryRun previews Lesson limits and failOnWarning rejects crossing a limit in either mode", async () => {
       const { call, user } = await connect();
       const db = environment().db;
       await call("upsert_topics", {
@@ -2238,7 +2238,6 @@ export function learningMcpTests(
       const sized = await call("edit_lesson_blocks", {
         lessonId: lesson.id,
         dryRun: true,
-        failOnWarning: true,
         ops: codes,
       });
       expect(sized.codeBlockCount).toBe(MAX_LESSON_CODE_BLOCKS + 1);
@@ -2246,13 +2245,15 @@ export function learningMcpTests(
         expect.stringContaining(`${MAX_LESSON_CODE_BLOCKS + 1} Code Blocks`),
       ]);
       expect(sized).not.toHaveProperty("blocks");
-      expect(
-        await call(
-          "edit_lesson_blocks",
-          { lessonId: lesson.id, failOnWarning: true, ops: codes },
-          true,
-        ),
-      ).toEqual({ error: expect.stringContaining(`${MAX_LESSON_CODE_BLOCKS + 1} Code Blocks`) });
+      for (const dryRun of [true, false]) {
+        expect(
+          await call(
+            "edit_lesson_blocks",
+            { lessonId: lesson.id, dryRun, failOnWarning: true, ops: codes },
+            true,
+          ),
+        ).toEqual({ error: sized.warnings[0] });
+      }
       const huge = "y".repeat(MAX_LESSON_TEXT_LENGTH + 1);
       const textPreview = await call("update_lesson_block", {
         lessonId: lesson.id,
@@ -2343,6 +2344,70 @@ export function learningMcpTests(
       expect(tagged.blocks[0].prompt).toBe("Use <App> here.");
       expect(tagged.warnings).toEqual([expect.stringContaining("tag")]);
       expect(tagged.revision).toBe(stamped.revision + 1);
+    });
+
+    test("a guarded Quiz edit previews and saves with the existing Block-count warning", async () => {
+      const { call } = await connect();
+      const topic = "quiz-edits";
+      await call("upsert_topics", { topics: [{ slug: topic, title: "Quiz edits" }] });
+      const quiz = {
+        type: "quiz",
+        id: "output",
+        questions: [{ prompt: "Next?", options: ["0", "1"], correctIndex: 1 }],
+      };
+      const lesson = await call("create_lesson", {
+        topic,
+        title: "Output",
+        blocks: [
+          ...Array.from({ length: MAX_LESSON_BLOCKS }, () => ({
+            type: "theory",
+            markdown: "Idea.",
+          })),
+          quiz,
+        ],
+      });
+      const lessonId = lesson.id;
+      const code = { language: "js", source: "console.log(1)" };
+      const prompt = "What will this print?";
+      const edit = {
+        lessonId,
+        expectedRevision: lesson.revision,
+        failOnWarning: true,
+        ops: [
+          {
+            op: "patch",
+            blockId: quiz.id,
+            set: { "questions[0].code": code, "questions[0].prompt": prompt },
+          },
+        ],
+      };
+      const before = await call("get_lesson", { lessonId });
+      expect(lesson.warnings).toEqual([expect.stringContaining(`${MAX_LESSON_BLOCKS + 1} Blocks`)]);
+      expect(await call("edit_lesson_blocks", { ...edit, dryRun: true })).toMatchObject({
+        warnings: lesson.warnings,
+        revision: lesson.revision,
+      });
+      expect(await call("get_lesson", { lessonId })).toEqual(before);
+      expect(await call("edit_lesson_blocks", edit)).toMatchObject({
+        warnings: lesson.warnings,
+        revision: lesson.revision + 1,
+      });
+      const saved = await call("get_lesson", { lessonId });
+      expect(saved.blocks.at(-1).questions[0]).toMatchObject({ code, prompt });
+      for (const dryRun of [true, false]) {
+        const rejected = await call(
+          "insert_lesson_block",
+          {
+            lessonId,
+            block: { type: "theory", markdown: "More." },
+            dryRun,
+            failOnWarning: true,
+          },
+          true,
+        );
+        expect(rejected.error).toContain(`${MAX_LESSON_BLOCKS + 2} Blocks`);
+        expect(await call("get_lesson", { lessonId })).toEqual(saved);
+      }
     });
 
     test("a Topic Lesson-count warning does not block publishing", async () => {

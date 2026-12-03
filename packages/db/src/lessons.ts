@@ -16,6 +16,7 @@ import {
   lessonCharCounts,
   lessonMastery,
   trackNextAction,
+  lessonSizeMetrics,
   lessonSizeWarnings,
   prepareLessonBlocks,
   parseLessonWrite,
@@ -351,16 +352,17 @@ function editedBlockId(op: LessonBlockEdit, before: LessonBlocks, after: LessonB
 function settleLesson<T extends { blocks: unknown; revision: number; updatedAt: Date }>(
   row: T,
   options: LessonWriteOptions | undefined,
-  original?: { revision: number; updatedAt: Date },
+  original: { blocks: LessonBlocks; revision: number; updatedAt: Date },
+  previousTranslation?: LessonTranslationBlocks,
 ): T {
-  if (!options?.dryRun && !options?.failOnWarning) return row;
-  if (options.dryRun) {
-    throw new LessonPreview(
-      original ? { ...row, revision: original.revision, updatedAt: original.updatedAt } : row,
-    );
+  if (options?.failOnWarning) {
+    const before = applyLessonTranslation(original.blocks, previousTranslation);
+    const warnings = lessonSizeWarnings(row.blocks, lessonSizeMetrics(before));
+    if (warnings.length > 0) throw new RangeError(warnings.join(" "));
   }
-  const warnings = lessonSizeWarnings(row.blocks);
-  if (warnings.length > 0) throw new RangeError(warnings.join(" "));
+  if (options?.dryRun) {
+    throw new LessonPreview({ ...row, revision: original.revision, updatedAt: original.updatedAt });
+  }
   return row;
 }
 
@@ -593,13 +595,20 @@ export function lessonsForUser(db: Connection, userId: string) {
             patch.blocks === undefined
               ? undefined
               : validateLessonTranslation(current.blocks, patch.blocks, id);
-          await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
-            title: patch.title,
-            summary: patch.summary,
-            blocks,
-          });
+          const previous = await saveLessonTranslation(
+            tx,
+            userId,
+            current.id,
+            language,
+            current.revision,
+            {
+              title: patch.title,
+              summary: patch.summary,
+              blocks,
+            },
+          );
           const row = (await presentLessons(tx, userId, [current], language))[0];
-          return row && settleLesson(row, options, current);
+          return row && settleLesson(row, options, current, previous);
         }
         const [stored] = await tx
           .update(lessons)
@@ -651,12 +660,19 @@ export function lessonsForUser(db: Connection, userId: string) {
         const original = current.blocks.find((item) => item.id === blockId);
         if (!original) throw new RangeError(`Block id "${blockId}" is not in the original Lesson`);
         const translated = validateBlockTranslation(original, block, id);
-        await saveLessonTranslation(tx, userId, current.id, language, current.revision, {
-          block: { id: blockId, value: translated },
-        });
+        const previous = await saveLessonTranslation(
+          tx,
+          userId,
+          current.id,
+          language,
+          current.revision,
+          {
+            block: { id: blockId, value: translated },
+          },
+        );
         const presented = (await presentLessons(tx, userId, [current], language))[0];
         if (!presented) return undefined;
-        return settleLesson(presented, options);
+        return settleLesson(presented, options, current, previous);
       });
     },
     insertLessonBlock(
@@ -750,12 +766,12 @@ export function lessonsForUser(db: Connection, userId: string) {
               throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
             }
           }
-          await saveLessonTranslation(tx, userId, row.id, language, row.revision, {
+          const previous = await saveLessonTranslation(tx, userId, row.id, language, row.revision, {
             blocks: stored,
           });
           const presented = (await presentLessons(tx, userId, [row], language))[0];
           if (!presented) return undefined;
-          return settleLesson({ ...presented, results, ...counts }, options);
+          return settleLesson({ ...presented, results, ...counts }, options, row, previous);
         }
         const counts = previewCounts(row.blocks, options?.dryRun);
         let blocks = row.blocks;

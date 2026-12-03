@@ -326,6 +326,7 @@ export async function saveTopicTranslation(
     });
 }
 
+/** Return the previous translated Blocks so a guarded edit can compare both versions. */
 export async function saveLessonTranslation(
   db: Db,
   userId: string,
@@ -368,7 +369,7 @@ export async function saveLessonTranslation(
   if (title == null && summary == null && Object.keys(blocks).length === 0) {
     if (existing) await db.delete(lessonTranslations).where(where);
     else throw new RangeError("A Lesson Translation needs a title, summary, or Block");
-    return;
+    return existing.blocks;
   }
   await db
     .insert(lessonTranslations)
@@ -377,6 +378,7 @@ export async function saveLessonTranslation(
       target: [lessonTranslations.lessonId, lessonTranslations.language],
       set: { title, summary, blocks, sourceRevision, updatedAt: new Date() },
     });
+  return existing?.blocks;
 }
 
 export async function copyTrackTranslations(
