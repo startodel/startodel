@@ -219,6 +219,43 @@ export function publicHttpTests(
       fork,
     };
   }
+  test("the Lesson viewer resolves only the Session's copy of a published member Lesson", async () => {
+    const { owner, track, lesson, privateLesson, a, b, fork } = await curriculum();
+    const viewer = (cookie: string, slug = track.slug, id = lesson.id) =>
+      request(`/api/tracks/${slug}/lessons/${id}/viewer`, cookie);
+    expect((await viewer("")).status).toBe(401);
+    expect((await viewer(a)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, true, true);
+    expect((await viewer(b, "unknown-track")).status).toBe(404);
+    expect((await viewer(a, track.slug, privateLesson.id)).status).toBe(404);
+    expect((await viewer(b, track.slug, "invalid")).status).toBe(404);
+    expect(await (await viewer(a)).json()).toEqual({
+      role: "owner",
+      lessonId: lesson.id,
+      trackSlug: track.slug,
+    });
+    const other = await signIn("lesson-viewer");
+    const first = await (await fork(b)).json();
+    expect(await (await viewer(other)).json()).toEqual({
+      role: "learner",
+      lessonId: null,
+      trackSlug: null,
+    });
+    const second = await (await fork(other)).json();
+    expect(second.lessonId).not.toBe(first.lessonId);
+    for (const [cookie, copy] of [
+      [b, first],
+      [other, second],
+    ] as const) {
+      const response = await viewer(cookie);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+      expect(await response.json()).toEqual({
+        role: "learner",
+        lessonId: copy.lessonId,
+        trackSlug: copy.slug,
+      });
+    }
+  });
   test("private pages redirect guests to the locale Landing regardless of resource existence", async () => {
     const { track, topic, lesson } = await curriculum();
     const missing = crypto.randomUUID();
@@ -740,7 +777,6 @@ export function publicHttpTests(
   test("public JSON and SSR project published content without private learning or identity data", async () => {
     const {
       db,
-      origin,
       a,
       b,
       owner,
@@ -809,7 +845,15 @@ export function publicHttpTests(
       const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
       for (const prefix of profile ? ["", "/ru"] : [""])
         for (const cookie of ["", a, b]) {
-          const response = await fetch(origin + prefix + canonicalPath, { headers: { cookie } });
+          const response = await requestPage(prefix + canonicalPath, cookie);
+          if (suffix.includes("/lessons/") && cookie === a) {
+            expect(response.status).toBe(302);
+            expect(response.headers.get("location")).toBe(
+              "/lessons/" + lesson.id + "?track=" + track.slug,
+            );
+            expect(response.headers.get("cache-control")).toBe("private, no-store");
+            continue;
+          }
           expect(response.status).toBe(200);
           if (cookie) expect(response.headers.get("cache-control")).toBe("private, no-store");
           else expectPublicHtml(response);
@@ -943,6 +987,8 @@ export function publicHttpTests(
             expect(html).toContain(messages.track.graph);
           }
           if (suffix.includes("/lessons/")) {
+            expect(main).toContain('href="/t/' + track.slug + '?start=1"');
+            expect(main).toContain(messages.public.startTrack);
             expect(main).toContain('class="s-block"');
             expect(main).toContain("Pick one");
             expect(main).toContain("Second");
@@ -1076,7 +1122,11 @@ export function publicHttpTests(
         expect(await actions.last().getAttribute("href")).toBe(
           await actions.first().getAttribute("href"),
         );
-        await actions.first().click();
+        await page.locator("#topic-public-topic").getByRole("link").click();
+        await page
+          .locator(".lesson__end")
+          .getByRole("link", { name: en.public.startTrack })
+          .click();
         await page.waitForURL((url) => url.pathname === "/signin");
         expect(new URL(page.url()).searchParams.get("returnTo")).toBe(intent);
         const github = await page.getByRole("link", { name: en.login.signIn }).getAttribute("href");
@@ -1162,6 +1212,9 @@ export function publicHttpTests(
         ).toBe(en.ui.mastery.replace("{level}", "2").replace("{name}", en.mastery.level2));
         await page.getByRole("link", { name: en.public.openFork }).first().click();
         await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
+        await visit(path);
+        await page.locator("#topic-public-topic").getByRole("link").click();
+        await page.waitForURL(origin + expected + "?track=" + copy!.slug);
         expect(await recipient.listTracks()).toHaveLength(1);
 
         // Start again as an onboarded learner who has removed their copy.
@@ -1338,6 +1391,7 @@ export function publicHttpTests(
       kept,
       topic,
       lesson,
+      sourceLesson,
       fork,
       api,
       page,
@@ -1420,6 +1474,42 @@ export function publicHttpTests(
       `Public Track slug "${track.slug}" is already used by @publisher`,
     );
     const publicCopy = (await recipient.updateTrack(copy.id, { slug: "reader-copy" }))!;
+    const lessonPath = page + "/lessons/" + lesson.id;
+    const mapped = await requestPage(lessonPath, b);
+    expect(mapped.status).toBe(302);
+    expect(mapped.headers.get("location")).toBe(
+      "/lessons/" + copiedLesson!.id + "?track=" + publicCopy.slug,
+    );
+    expect(mapped.headers.get("cache-control")).toBe("private, no-store");
+    const unmapped = await requestPage(page + "/lessons/" + sourceLesson.id, b);
+    expect(unmapped.status).toBe(200);
+    expect(unmapped.headers.get("cache-control")).toBe("private, no-store");
+    expect(await unmapped.text()).toContain('href="' + page + '?start=1"');
+    expect(
+      await (
+        await request(`/api/tracks/${track.slug}/lessons/${sourceLesson.id}/viewer`, b)
+      ).json(),
+    ).toEqual({
+      role: "learner",
+      lessonId: null,
+      trackSlug: publicCopy.slug,
+    });
+    const publicApi = "/api/public/catalog/tracks/" + track.slug + "/lessons/" + lesson.id;
+    const anonymous = await request(publicApi);
+    const signedIn = await request(publicApi, b);
+    for (const response of [anonymous, signedIn]) {
+      expect(response.status).toBe(200);
+      expect(response.headers.get("cache-control")).toBe("private, no-store");
+    }
+    const publicLesson = await anonymous.json();
+    expect(await signedIn.json()).toEqual(publicLesson);
+    const guest = await requestPage(lessonPath);
+    expectPublicHtml(guest);
+    const preview = await guest.text();
+    for (const privateValue of [copiedLesson!.id, publicCopy.slug]) {
+      expect(preview).not.toContain(privateValue);
+      expect(JSON.stringify(publicLesson)).not.toContain(privateValue);
+    }
     await recipient.setTrackVisibility(copy.id, true, true);
     expect((await (await request(api)).json()).forks).toEqual([
       {
@@ -1597,7 +1687,7 @@ export function publicHttpTests(
   });
 
   test("public Tracks use one slug per Visible Language, with canonical and sitemap to match", async () => {
-    const { owner } = await curriculum();
+    const { owner, b, fork } = await curriculum();
     const bilingual = await owner.createTrack({
       title: "Public curriculum",
       language: "en",
@@ -1718,11 +1808,19 @@ export function publicHttpTests(
     expectPublicHtml(ruPage);
     const enHtml = await enPage.text();
     const ruHtml = await ruPage.text();
+    const copy = await (await fork(b, bilingual.slug)).json();
     for (const [prefix, messages, trackHtml] of [
       ["", en, enHtml],
       ["/ru", ru, ruHtml],
     ] as const) {
       const lessonHtml = await (await requestPage(prefix + stalePath)).text();
+      expect(lessonHtml).toContain('href="' + prefix + trackPath + '?start=1"');
+      expect(lessonHtml).toContain(messages.public.startTrack);
+      const workspace = await requestPage(prefix + stalePath, b);
+      expect(workspace.status).toBe(302);
+      expect(workspace.headers.get("location")).toBe(
+        prefix + "/lessons/" + copy.lessonId + "?track=" + copy.slug,
+      );
       for (const [html, path] of [
         [trackHtml, trackPath],
         [lessonHtml, stalePath],
@@ -1777,6 +1875,7 @@ export function publicHttpTests(
     const untranslated = await requestPage("/ru" + missingPath);
     expect(untranslated.status).toBe(302);
     expect(untranslated.headers.get("location")).toBe(missingPath);
+    expect((await requestPage("/ru" + missingPath, b)).headers.get("location")).toBe(missingPath);
 
     for (const path of [onlyPath, onlyPath + "/lessons/" + ruLesson.id]) {
       const alias = path.replace("/t/", "/u/publisher/");

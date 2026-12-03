@@ -116,13 +116,13 @@ const lock = computed(() =>
           "@" + sampleUser.login
         }}</NuxtLinkLocale>
       </template>
-      <template #end
-        ><div>
-          <UiButton :to="screenPath('public-track')" icon="arrow-left">{{
-            sampleTrack.title
-          }}</UiButton>
-        </div></template
-      >
+      <template #end>
+        <UiPublicLessonEnd
+          :track-title="sampleTrack.title"
+          :track-to="screenPath('public-track')"
+          :start-to="screenPath('signin')"
+        />
+      </template>
     </UiLessonReader>
   </ShowcaseSite>
   <ShowcaseApp v-else current-track="node">

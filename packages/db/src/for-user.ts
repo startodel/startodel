@@ -24,10 +24,13 @@ import { and, eq, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
+  forkLessonSources,
   grillSessions,
+  lessons as sourceLessons,
   profiles,
   termsAcceptances,
   tracks,
+  trackTopics,
   users,
 } from "./schema.ts";
 
@@ -90,6 +93,40 @@ export function forUser(db: Connection, userId: string) {
               readCount,
               lessonCount,
             })) ?? [],
+      };
+    },
+    async publicLessonViewer(slug: string, lessonId: string) {
+      const [source] = await forkSource(db, undefined, slug, userId)
+        .innerJoin(
+          trackTopics,
+          and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)),
+        )
+        .innerJoin(
+          sourceLessons,
+          and(
+            eq(sourceLessons.userId, trackTopics.userId),
+            eq(sourceLessons.topicId, trackTopics.topicId),
+            eq(sourceLessons.id, lessonId),
+          ),
+        );
+      if (!source) return undefined;
+      if (source.isOwner) return { role: "owner" as const, lessonId, trackSlug: slug };
+      const copy = await getFork(source.id);
+      if (!copy) return { role: "learner" as const, lessonId: null, trackSlug: null };
+      const [mapping] = await db
+        .select({ lessonId: forkLessonSources.lessonId })
+        .from(forkLessonSources)
+        .where(
+          and(
+            eq(forkLessonSources.userId, userId),
+            eq(forkLessonSources.trackId, copy.id),
+            eq(forkLessonSources.sourceLessonId, lessonId),
+          ),
+        );
+      return {
+        role: "learner" as const,
+        lessonId: mapping?.lessonId ?? null,
+        trackSlug: copy.slug,
       };
     },
     ...catalog,

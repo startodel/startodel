@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import type { QuizResult } from "../../ui/Quiz.vue";
-import { type SampleBlock, sampleLesson, sampleTopicLessons, screenPath } from "../sample";
+import {
+  type SampleBlock,
+  sampleLesson,
+  sampleTopicLessons,
+  sampleTrack,
+  screenPath,
+} from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
 const indexTag = useIndexTag();
 const lessonScreens = [
@@ -193,6 +199,13 @@ const prompt =
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-lesson-list" label="Lesson list" layout="stack">
       <UiLessonList :lessons="lessons" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-public-lesson-end" label="Public Lesson end">
+      <UiPublicLessonEnd
+        :track-title="sampleTrack.title"
+        :track-to="screenPath('public-track')"
+        :start-to="screenPath('signin')"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-lesson-end"
