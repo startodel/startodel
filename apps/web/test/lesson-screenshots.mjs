@@ -237,13 +237,9 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     await visit(prefix + "/tracks/" + track.slug + "?topic=" + events.id);
     const header = page.locator(".s-page-header");
     assert.ok(
-      await header.getByText(ru ? "Прочитано тем: 1 из 2" : "Topics read: 1 of 2").isVisible(),
+      await header.getByText(ru ? "Пройдено 1 из 2" : "Topics completed: 1 of 2").isVisible(),
     );
-    assert.ok(
-      await header
-        .getByText(ru ? "Освоено (уровень 2+): 0 из 2" : "Mastered (level 2+): 0 of 2")
-        .isVisible(),
-    );
+    assert.ok(await header.getByText(ru ? /Освоено \(уровень/ : /Mastered \(level/).isHidden());
     const complete = ru ? "пройдена" : "completed";
     const node = page.locator(".s-part").filter({ hasText: events.title });
     await node.getByText(complete, { exact: true }).waitFor();
@@ -263,6 +259,10 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await shot("track-header-finished", { fullPage: false });
   await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 0], "ui");
   await visit("/tracks/" + track.slug);
-  assert.ok(await page.getByText("Topics read: 2 of 2", { exact: true }).isVisible());
-  assert.ok(await page.getByText("Mastered (level 2+): 1 of 2", { exact: true }).isVisible());
+  assert.ok(
+    await page
+      .locator(".s-page-header")
+      .getByText("Topics completed: 2 of 2", { exact: true })
+      .isVisible(),
+  );
 }

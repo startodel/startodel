@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { sampleDay, samplePracticeQuestions, sampleReviewQueue, screenPath } from "../sample";
+import { MasteryLevel, practiceVerdict, scheduleReview } from "@startodel/core";
+import { samplePracticeQuestions, sampleReviewQueue, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
 const { today } = useReviewSchedule(() => undefined);
 const queue = computed(() => {
@@ -24,18 +25,16 @@ const outcome = computed(() => {
   const marks = quiz.value.result?.perQuestion;
   if (!marks) return;
   const correct = marks.filter(Boolean).length;
+  const verdict = practiceVerdict(correct, marks.length);
+  const mastery = MasteryLevel.parse(topic.level);
+  const { box, dueAt } = scheduleReview(topic, verdict, new Date(today.value), mastery);
   return {
-    verdict:
-      correct === marks.length
-        ? ("strong" as const)
-        : correct * 2 >= marks.length
-          ? ("partial" as const)
-          : ("weak" as const),
+    verdict,
     correct,
     total: marks.length,
-    box: topic.box,
-    dueAt: sampleDay(today.value, 3),
-    mastery: topic.level,
+    box,
+    dueAt: dueAt.toISOString(),
+    mastery: verdict === "strong" ? Math.max(mastery, 2) : mastery,
   };
 });
 </script>

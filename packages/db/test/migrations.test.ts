@@ -490,3 +490,48 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url)(
+  "complete level-1 Topics with Quiz questions are backfilled once and due immediately",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query(`
+      create temporary table topic_mastery(user_id int, topic_id int, level int);
+      create temporary table lessons(user_id int, topic_id int, id int, blocks jsonb);
+      create temporary table lesson_progress(user_id int, lesson_id int, read_at timestamptz);
+      create temporary table review_items(user_id int, topic_id int, box int, due_at timestamptz, unique(user_id,topic_id));
+      insert into topic_mastery values (1,1,1),(1,2,1),(1,3,1),(1,4,0),(1,5,1),(1,6,1),(2,1,1);
+      insert into lessons select user_id, topic_id, topic_id, '[{"type":"quiz","questions":[{}]}]' from topic_mastery;
+      update lessons set blocks='[]' where topic_id=2;
+      update lessons set blocks='[{"type":"quiz","questions":[]}]' where topic_id=6;
+      insert into lesson_progress select user_id, id, now() from lessons where user_id=1;
+      insert into lessons values (1,3,7,'[]');
+      insert into review_items values (1,5,3,'2030-01-01Z');
+    `);
+      const migration = await readFile(
+        new URL("../migrations/0024_level_one_review_items.sql", import.meta.url),
+        "utf8",
+      );
+      const schedule = async () =>
+        (await client.query("select * from review_items order by user_id, topic_id")).rows;
+      const before = Date.now();
+      await client.query(migration);
+      const once = await schedule();
+      expect(once).toEqual([
+        { user_id: 1, topic_id: 1, box: 0, due_at: expect.any(Date) },
+        { user_id: 1, topic_id: 5, box: 3, due_at: new Date("2030-01-01Z") },
+      ]);
+      expect(once[0]!.due_at.getTime()).toBeGreaterThanOrEqual(before);
+      expect(once[0]!.due_at.getTime()).toBeLessThanOrEqual(Date.now());
+      await client.query(migration);
+      expect(await schedule()).toEqual(once);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);

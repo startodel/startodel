@@ -734,7 +734,7 @@ async function exercise() {
     assert.equal(
       (await board.locator(".s-legend__readout span").allTextContents()).join(" "),
       prefix
-        ? "Пройдено тем: 0 из 4 · 3 доступны · 1 закрыта"
+        ? "Пройдено 0 из 4 · 3 доступны · 1 закрыта"
         : "Topics completed: 0 of 4 · 3 available · 1 locked",
     );
     const toggle = board.locator(".s-segmented__option");

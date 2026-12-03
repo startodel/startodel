@@ -1,19 +1,16 @@
 <script setup lang="ts">
-defineProps<{ tag: string; applied: boolean }>();
+defineProps<{ tag: string }>();
 </script>
 <template>
   <UiExhibit
     id="reviews"
     :tag="tag"
-    :live="applied"
+    live
     :title="$t('home.reviews.title')"
     :text="$t('home.reviews.text')"
-    :status="applied ? $t('home.reviews.due') : $t('home.reviews.waiting')"
+    :status="$t('home.reviews.due')"
     :label="$t('review.boxes')"
   >
-    <UiLeitnerRack
-      :counts="applied ? [1, 1, 0, 0, 0] : [0, 1, 0, 0, 0]"
-      :current="applied ? 0 : undefined"
-    />
+    <UiLeitnerRack :counts="[1, 1, 0, 0, 0]" :current="0" />
   </UiExhibit>
 </template>

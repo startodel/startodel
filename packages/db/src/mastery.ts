@@ -1,5 +1,6 @@
 import { MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
-import { and, eq, lte } from "drizzle-orm";
+import { and, eq, lte, sql } from "drizzle-orm";
+import { topicCompletedSql } from "./catalog.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import { topics, topicMastery, reviewItems, reviewResults } from "./schema.ts";
@@ -18,12 +19,25 @@ export const reviewItemFields = {
   lastReviewedAt: reviewItems.lastReviewedAt,
 };
 
+export function enrollLevelOneReviews(db: Connection, userId: string, now: Date, topicId?: string) {
+  return db.execute(sql`insert into review_items (user_id, topic_id, box, due_at)
+    select user_id, topic_id, 0, ${now.toISOString()}::timestamptz from ${topicMastery}
+    where user_id = ${userId} and level = 1
+      ${topicId ? sql`and topic_id = ${topicId}` : sql.empty()}
+      and not exists (select 1 from review_items r where r.user_id = ${userId} and r.topic_id = ${topicMastery.topicId})
+      and ${topicCompletedSql(db, userId, topicMastery.topicId)}
+      and exists (select 1 from lessons l where l.user_id = ${userId} and l.topic_id = ${topicMastery.topicId}
+        and l.blocks @? '$[*] ? (@.type == "quiz").questions[0]')
+    order by topic_id
+    on conflict (user_id, topic_id) do nothing`);
+}
+
 export async function recordReview(
   tx: Transaction,
   userId: string,
   topicId: string,
   verdict: Verdict,
-  note?: string | { correct: number; total: number },
+  note?: string | { correct: number; total: number; mastery: MasteryLevel },
   origin: "review" | "grill" = "review",
 ) {
   // Serialize even the first two reviews, when there is no ReviewItem to lock yet.
@@ -40,7 +54,12 @@ export async function recordReview(
   const now = new Date();
   const result = Verdict.parse(verdict);
   const values = {
-    ...scheduleReview(previous ?? null, result, now),
+    ...scheduleReview(
+      previous ?? null,
+      result,
+      now,
+      typeof note === "object" ? note.mastery : undefined,
+    ),
     lastResult: result,
     reason:
       typeof note === "object"
@@ -71,14 +90,18 @@ export function masteryForUser(db: Connection, userId: string) {
     setMastery(topicId: string, level: MasteryLevel, evidence?: string) {
       const values = { level: MasteryLevel.parse(level), evidence: evidence ?? null };
       return referencedRow(
-        db
-          .insert(topicMastery)
-          .values({ userId, topicId, ...values })
-          .onConflictDoUpdate({
-            target: [topicMastery.userId, topicMastery.topicId],
-            set: { ...values, updatedAt: new Date() },
-          })
-          .returning(),
+        db.transaction(async (tx) => {
+          const rows = await tx
+            .insert(topicMastery)
+            .values({ userId, topicId, ...values })
+            .onConflictDoUpdate({
+              target: [topicMastery.userId, topicMastery.topicId],
+              set: { ...values, updatedAt: new Date() },
+            })
+            .returning();
+          if (level === 1) await enrollLevelOneReviews(tx, userId, new Date(), topicId);
+          return rows;
+        }),
       );
     },
     async getMastery(topicId: string) {
@@ -92,7 +115,8 @@ export function masteryForUser(db: Connection, userId: string) {
     recordReviewResult(topicId: string, verdict: Verdict, reason?: string) {
       return db.transaction((tx) => recordReview(tx, userId, topicId, verdict, reason));
     },
-    listDueReviews(now: Date, limit: number) {
+    async listDueReviews(now: Date, limit: number) {
+      await enrollLevelOneReviews(db, userId, now);
       return db
         .select(reviewItemFields)
         .from(reviewItems)

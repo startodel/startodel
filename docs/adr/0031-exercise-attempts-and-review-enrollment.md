@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0036](0036-review-level-one-topics.md) extends enrollment to complete level-1 Topics with Quiz questions.
 
 ## Context
 

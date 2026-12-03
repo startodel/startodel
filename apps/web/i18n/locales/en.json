@@ -250,9 +250,8 @@
     },
     "reviews": {
       "title": "Review",
-      "text": "At Mastery 2 a Topic enters Review. A Practice Quiz shows what you remember, and strong answers space Reviews up to 35 days apart.",
-      "waiting": "Backpressure is not in Review yet.",
-      "due": "Backpressure is due tomorrow."
+      "text": "Read every Lesson in a Topic with a Quiz and your first Review is due right away. Strong answers space later Reviews up to 35 days apart.",
+      "due": "Backpressure is due for Review now."
     },
     "paths": {
       "kicker": "Two ways in",
@@ -356,8 +355,6 @@
     "order": "Topics in Track order",
     "details": "Topic details",
     "select": "Select a Topic to see its Lessons and prerequisites.",
-    "readTopics": "Topics read: {done} of {total}",
-    "mastered": "Mastered (level 2+): {done} of {total}",
     "awaitingAuthor": "Awaiting author",
     "awaitingExplanation": "There is no next Lesson available in this Track yet. Check the prerequisites or ask the author to add a Lesson."
   },
@@ -500,6 +497,7 @@
     "none": "No reviews scheduled for the next seven days.",
     "schedule": "Due {date} · interval {interval}",
     "last": "Last result: {result}",
+    "levelTwoHint": "Score 100% on the Practice Quiz to reach level 2 in this Topic.",
     "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
@@ -511,13 +509,13 @@
     "score": "Practice Quiz: {correct} of {total} correct",
     "invalid": "Choose one of the available answers for each question.",
     "boxes": "Review intervals",
-    "boxFull": "Review interval · {interval}",
+    "boxFull": "Standard interval · {interval}",
     "boxSummary": "Interval in days: {days}. {topics}.",
     "days": "{n} d",
     "week": "Reviews in the next seven days",
     "dueOn": "{day}: {count} due",
     "scheduledBoxes": "Review intervals",
-    "boxLabel": "Interval",
+    "boxLabel": "Standard interval",
     "nextDate": "Next review",
     "intervalsHint": "A correct answer moves the Topic to a longer interval. A miss returns it to the start."
   },
@@ -963,7 +961,7 @@
     "fit": "Fit the board",
     "overview": "Board overview",
     "legend": "Legend",
-    "masteredOf": "Topics completed: {n} of {total}",
+    "completedOf": "Topics completed: {n} of {total}",
     "mastered": "Completed",
     "available": "Available",
     "locked": "Locked"

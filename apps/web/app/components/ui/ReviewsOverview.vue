@@ -41,14 +41,17 @@ const { boxes, week, today } = useReviewSchedule(() => props.data ?? undefined);
             :level="item.level"
             :box="item.box"
             :due="
-              $t('review.schedule', {
-                date: displayDate(item.dueAt),
-                interval: formatInterval(item.box),
-              })
+              item.level === 1 && item.hasQuiz
+                ? displayDate(item.dueAt)
+                : $t('review.schedule', {
+                    date: displayDate(item.dueAt),
+                    interval: formatInterval(item.box),
+                  })
             "
             :overdue="item.dueAt.slice(0, 10) < today"
             :last-result="item.lastResult"
           >
+            <p v-if="item.level === 1 && item.hasQuiz">{{ $t("review.levelTwoHint") }}</p>
             <p v-if="item.practiceCorrect !== null && item.practiceTotal !== null">
               {{
                 $t("review.score", {
@@ -104,6 +107,7 @@ const { boxes, week, today } = useReviewSchedule(() => props.data ?? undefined);
               ><NuxtLinkLocale class="s-link" :to="topicTo(row.topicId)">{{
                 row.title
               }}</NuxtLinkLocale>
+              <p v-if="row.level === 1 && row.hasQuiz">{{ $t("review.levelTwoHint") }}</p>
               <p v-if="row.practiceCorrect !== null && row.practiceTotal !== null">
                 {{
                   $t("review.score", {

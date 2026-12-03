@@ -13,7 +13,7 @@ const count = computed(() => {
   <div class="s-legend">
     <p class="s-legend__readout">
       <span>{{
-        $t("board.masteredOf", { ...countArgs(count.complete), total: $n(topics.length) })
+        $t("board.completedOf", { ...countArgs(count.complete), total: $n(topics.length) })
       }}</span>
       <span aria-hidden="true">·</span>
       <span>{{ $t("count.ready", countArgs(count.ready)) }}</span>

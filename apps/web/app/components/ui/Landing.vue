@@ -45,7 +45,7 @@ const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
       <UiLandingLesson :tag="part(2)" />
       <UiLandingPractice :tag="part(3)" :applied="applied" @apply="applied = true" />
       <UiLandingMastery :tag="part(4)" :applied="applied" />
-      <UiLandingReviews :tag="part(5)" :applied="applied" />
+      <UiLandingReviews :tag="part(5)" />
     </UiChapter>
     <UiLandingPaths :index="at('paths')" />
     <UiLandingReady v-if="track" :index="at('public')" :track="track" />

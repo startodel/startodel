@@ -5,7 +5,7 @@ import { and, eq, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
-import { recordReview } from "./mastery.ts";
+import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
 import { lessons, reviewItems, topicMastery, topics } from "./schema.ts";
 
 type Submission = { lessonId: string; blockId: string; answers: number[] };
@@ -80,6 +80,7 @@ function practiceIndex(limit: number) {
 export function practiceForUser(db: Connection, userId: string) {
   return {
     async listReviews(now = new Date()) {
+      await enrollLevelOneReviews(db, userId, now);
       const rows = await reviewsThrough(db, userId, new Date(now.getTime() + 7 * 86400000));
       return {
         due: rows.filter((r) => r.dueAt <= now),
@@ -132,7 +133,11 @@ export function practiceForUser(db: Connection, userId: string) {
         }
         const mastery = await raiseMastery(tx, userId, topicId);
         const verdict = practiceVerdict(correct, total);
-        const review = await recordReview(tx, userId, topicId, verdict, { correct, total });
+        const review = await recordReview(tx, userId, topicId, verdict, {
+          correct,
+          total,
+          mastery,
+        });
         return {
           results,
           correct,

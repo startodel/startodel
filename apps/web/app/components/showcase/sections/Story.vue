@@ -172,7 +172,7 @@ const earned = [
           title="Review"
           text="A caption names the part in a line or two."
           :live="live"
-          :status="live ? 'Backpressure is due tomorrow.' : 'Pass the Quiz to schedule a Review.'"
+          :status="live ? $t('home.reviews.due') : 'Read the final Lesson to schedule a Review.'"
           label="Review intervals"
         >
           <UiLeitnerRack :counts="boxes" :current="live ? 0 : undefined" />

@@ -33,7 +33,7 @@
 | Lesson Progress          | The Owner's record of when they read a Lesson.                                                                                                                                                                                              |
 | Mastery                  | The Owner's level for a Topic, with optional evidence. Levels are 0 (don't know), 1 (read), 2 (apply), 3 (explain) and 4 (internals).                                                                                                       |
 | ReviewItem               | A Topic scheduled for the Owner to revisit, with its Review Box, due time and latest review result.                                                                                                                                         |
-| Review Box               | A Leitner box numbered 0 through 4, determining the interval until the next review.                                                                                                                                                         |
+| Review Box               | A Leitner box numbered 0 through 4, giving the standard interval until the next review.                                                                                                                                                     |
 | GrillSession             | A stored round of questions chosen by the external agent, optionally for one Track. It has a target size and can be open or finished.                                                                                                       |
 | Grill Question           | An ordered prompt in a GrillSession, optionally associated with a Topic. It holds the submitted answer, Answer Source and the external agent's judgment.                                                                                    |
 | Verdict                  | A strong, partial or weak assessment. The external agent judges free text. A Practice Quiz derives its Verdict from the score.                                                                                                              |
@@ -68,7 +68,9 @@ A public handle identifies a User in Public Profile URLs and author aliases for 
 
 ## Mastery
 
-Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 to 1. When every Quiz in the Topic has a fully correct latest Quiz Attempt, Mastery rises to 2. For a Topic without Quizzes, Mastery rises to 2 when it has at least one Exercise and the latest Exercise Attempt for every current Exercise is assessed as Got it. Automatic rules preserve earned Mastery. At level 2 or higher, a Topic enters the review schedule in Box 0 if it has no ReviewItem. The external agent assesses levels 3 and 4 with evidence. Adding a Lesson reopens reading while preserving earned Mastery and earlier Lesson Progress. [ADR 0013](adr/0013-mastery-auto-raise.md)
+Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 to 1. When every Quiz in the Topic has a fully correct latest Quiz Attempt, Mastery rises to 2. For a Topic without Quizzes, Mastery rises to 2 when it has at least one Exercise and the latest Exercise Attempt for every current Exercise is assessed as Got it. Automatic rules preserve earned Mastery. The external agent assesses levels 3 and 4 with evidence. Adding a Lesson reopens reading while preserving earned Mastery and earlier Lesson Progress. [ADR 0013](adr/0013-mastery-auto-raise.md)
+
+A complete level-1 Topic with Quiz questions enters Review Box 0 immediately. A perfect Practice Quiz raises it to level 2 and advances the Review Box. A lower score at level 1 makes the next Review due in 24 hours. A Topic first enrolled at level 2 or higher starts in Box 0 with its first Review due in 24 hours. [ADR 0036](adr/0036-review-level-one-topics.md)
 
 ## Topic and Track completion
 
