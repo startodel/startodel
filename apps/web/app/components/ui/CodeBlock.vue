@@ -7,6 +7,22 @@ const props = withDefaults(
 const lines = shallowRef<CodeToken[][]>();
 const plain = computed(() => props.code.replace(/\n$/, "").split("\n"));
 const { state, copy } = useCopy();
+const viewport = useTemplateRef("viewport");
+const content = useTemplateRef("content");
+const fadeLeft = ref(false);
+const fadeRight = ref(false);
+function measureEdges() {
+  const el = viewport.value;
+  if (!el) return;
+  fadeLeft.value = el.scrollLeft > 1;
+  fadeRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
+}
+onMounted(() => {
+  const observer = new ResizeObserver(measureEdges);
+  observer.observe(viewport.value!);
+  observer.observe(content.value!);
+  onBeforeUnmount(() => observer.disconnect());
+});
 onMounted(() =>
   watchEffect(async (onCleanup) => {
     const { code, language } = props;
@@ -38,11 +54,18 @@ onMounted(() =>
         }}</span>
       </button>
     </figcaption>
-    <pre
-      class="s-code__pre"
-      :class="{ 's-code__pre--numbered': lineNumbers }"
-      tabindex="0"
-    ><code v-if="lines"><span v-for="(line, i) in lines" :key="i" class="s-code__line"><span v-for="(token, j) in line" :key="j" :style="{ color: token.color, fontStyle: token.italic ? 'italic' : undefined }">{{ token.content }}</span>{{ "\n" }}</span></code><code v-else><span v-for="(line, i) in plain" :key="i" class="s-code__line">{{ line + "\n" }}</span></code></pre>
+    <div
+      class="s-code__viewport"
+      :class="{ 'can-scroll-left': fadeLeft, 'can-scroll-right': fadeRight }"
+    >
+      <pre
+        ref="viewport"
+        class="s-code__pre"
+        :class="{ 's-code__pre--numbered': lineNumbers }"
+        tabindex="0"
+        @scroll.passive="measureEdges"
+      ><code ref="content"><template v-if="lines"><span v-for="(line, i) in lines" :key="i" class="s-code__line"><span v-for="(token, j) in line" :key="j" :style="{ color: token.color, fontStyle: token.italic ? 'italic' : undefined }">{{ token.content }}</span>{{ "\n" }}</span></template><template v-else><span v-for="(line, i) in plain" :key="i" class="s-code__line">{{ line + "\n" }}</span></template></code></pre>
+    </div>
   </figure>
 </template>
 <style scoped>
@@ -105,6 +128,29 @@ onMounted(() =>
 .s-code__copy:hover {
   background: var(--s-sunken);
   color: var(--s-ink);
+}
+.s-code__viewport {
+  position: relative;
+}
+.s-code__viewport.can-scroll-left::before,
+.s-code__viewport.can-scroll-right::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: var(--s-8);
+  pointer-events: none;
+}
+.s-code__viewport.can-scroll-left::before {
+  left: 0;
+  background: linear-gradient(to right, var(--s-code-bg), transparent);
+}
+.s-code__viewport.can-scroll-right::after {
+  right: 0;
+  background: linear-gradient(to left, var(--s-code-bg), transparent);
+}
+.s-code__pre code {
+  display: block;
+  width: max-content;
 }
 .s-code__pre {
   padding: var(--s-3) var(--s-4);

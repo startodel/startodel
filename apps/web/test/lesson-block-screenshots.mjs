@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { checkCascade } from "./cascade.mjs";
 
+async function checkFades(code, at, left, right) {
+  const fades = await code.evaluate(async (el, at) => {
+    el.scrollLeft = at * (el.scrollWidth - el.clientWidth);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return ["::before", "::after"].map((side) => {
+      const style = getComputedStyle(el.parentElement, side);
+      return style.content !== "none" && style.backgroundImage.includes("linear-gradient");
+    });
+  }, at);
+  assert.deepEqual(fades, [left, right], "the code fades only at edges with more text");
+}
+
 export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
@@ -47,6 +59,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
     },
     { id: "worker", type: "code", language: "js", code: longLine },
+    { id: "short", type: "code", language: "js", code: "publish(invoice);" },
     {
       id: "reference",
       type: "callout",
@@ -144,6 +157,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
             );
           }
         }
+        const code = page.locator("#lesson-block-worker pre");
+        await code.locator("code span[style]").first().waitFor();
+        assert.equal(await code.evaluate((el) => getComputedStyle(el).whiteSpace), "pre");
+        await checkFades(code, 0, false, true);
+        await checkFades(code, 0.5, true, true);
+        await checkFades(code, 1, true, false);
+        await checkFades(code, 0, false, true);
+        await checkFades(page.locator("#lesson-block-short pre"), 0, false, false);
         const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
         for (const id of ["publish", "ack", "delivery"]) {
           const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
@@ -309,6 +330,8 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), blocks[0].after);
         await page.keyboard.press("Escape");
         await expand.and(page.locator(":focus")).waitFor();
+        await page.locator("#lesson-block-worker .s-code__copy").click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), longLine);
         assert.equal(
           await diff.locator(".s-diff__pane").count(),
           1,
