@@ -777,11 +777,30 @@ test("the Public Track has one action, in its cover, at the bottom edge and in i
   expect(cover).toContain("<UiChecklist");
   expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
   expect(cover).toMatch(/<UiShare\b[^>]+:url="publicUrl"/);
+  // The last chapter shares the same URL beside its action. The sticky bar stays action-only.
+  expect(screen).toMatch(/<UiPublicTrackStart[\s\S]*?<UiShare\b[^>]+:url="publicUrl"/);
+  expect(screen).not.toMatch(/<UiStickyAction[\s\S]*<UiShare/);
   // The share control is a menu behind a labelled button that never takes the primary variant.
   const share = sourceOf("components/ui/Share.vue");
   expect(share).toContain("<UiMenu");
   expect(share).toMatch(/<UiButton\b[^>]*>\{\{\s*\$t\("share\.label"\)/);
   expect(share).not.toMatch(/variant=|<style/);
+});
+
+test("the Public Lesson end and Public Profile share the page with a secondary control", () => {
+  const end = sourceOf("components/ui/PublicLessonEnd.vue");
+  expect(end).toMatch(/<UiShare\b[^>]+:url="shareUrl"/);
+  expect([...end.matchAll(/variant="primary"/g)]).toHaveLength(1);
+  const profile = sourceOf("components/ui/PublicProfile.vue");
+  expect(profile).toMatch(/<UiShare\b[^>]+:url="publicUrl"/);
+  expect(profile).not.toMatch(/variant="primary"/);
+  const lesson = sourceOf("pages/t/[slug]/lessons/[lessonId].vue");
+  const specimen = sourceOf("components/showcase/screens/Lesson.vue");
+  for (const view of [lesson, specimen]) {
+    expect(view).toContain("<UiPublicLessonEnd");
+    expect(view).toMatch(/:share-url="publicUrl"/);
+  }
+  expect(lesson).not.toMatch(/<template #meta>[\s\S]*<UiShare/);
 });
 
 test("the legal pages and their specimen render the same framed document", () => {

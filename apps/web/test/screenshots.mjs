@@ -579,6 +579,17 @@ async function exercise() {
       }
     }
     await page.setViewportSize(viewport);
+    if (isPublic) {
+      const shareName = prefix ? "Поделиться" : "Share";
+      assert.equal(await header.getByRole("button", { name: shareName, exact: true }).count(), 0);
+      await checkShare(prefix + "/t/" + track.slug + "/lessons/" + lesson.id, lesson.title, {
+        ru: !!prefix,
+        root: ".s-public-lesson-end",
+        text: prefix
+          ? "Урок из трека «" + track.title + "» на Startodel"
+          : "A Lesson from " + track.title + " on Startodel",
+      });
+    }
   }
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.locator("main").getByRole("link", { name: track.title }).waitFor();
@@ -1513,10 +1524,14 @@ async function exercise() {
   assert.equal(await page.locator(".s-sticky-action").count(), 0);
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   // The cover shares the page from a menu: the link, Telegram, X and the text with the link.
-  async function checkShare(path, title, { ru = false, topics = true } = {}) {
+  async function checkShare(
+    path,
+    title,
+    { ru = false, topics = true, root = ".s-cover", text } = {},
+  ) {
     const url = publicOrigin + path;
     const share = page
-      .locator(".s-cover")
+      .locator(root)
       .getByRole("button", { name: ru ? "Поделиться" : "Share", exact: true });
     const menu = page.getByRole("menu");
     const copied = () => page.evaluate(() => navigator.clipboard.readText());
@@ -1558,7 +1573,8 @@ async function exercise() {
     // A Track without Topics has nothing to count, so its text is the title alone.
     const [head, line, ...rest] = links[0].split("\n");
     assert.equal(head, title);
-    if (topics)
+    if (typeof text === "string") assert.equal(line, text);
+    else if (topics)
       assert.match(
         line,
         ru
@@ -1598,6 +1614,7 @@ async function exercise() {
     await page.waitForFunction(() => !document.querySelector(".s-toast"));
   }
   await checkShare(publicPath, track.title);
+  await checkShare(publicPath, track.title, { root: "#start" });
   await checkTrackSources();
 
   await signIn("reader");
@@ -1665,6 +1682,7 @@ async function exercise() {
     assert.equal(signInUrl.pathname, prefix + "/signin");
     assert.equal(signInUrl.searchParams.get("returnTo"), path + "?start=1");
     await checkShare(path, track.title, { ru: !!prefix });
+    await checkShare(path, track.title, { ru: !!prefix, root: "#start" });
     // The list in the description is what the Track teaches, and it stands in the cover.
     const plate = head.getByRole("list", {
       name: prefix ? "После трека вы сможете" : "After this Track you can",
@@ -1755,6 +1773,13 @@ async function exercise() {
     await visit(path + "/lessons/" + lesson.id);
     if (cascade && prefix) await checkCascade(page, path + "/lessons/" + lesson.id);
     await checkLesson(prefix, true);
+    await visit(prefix + profilePath);
+    const profileName = (await page.locator(".profile__who h1").textContent()).trim();
+    await checkShare(prefix + profilePath, profileName, {
+      ru: !!prefix,
+      root: ".profile__head",
+      text: prefix ? profileName + " на Startodel" : profileName + " on Startodel",
+    });
   }
   await noJs.close();
   await owner.updateTrack(track.id, { description: pitch, availableLanguages: ["en"] });
@@ -1814,6 +1839,7 @@ async function exercise() {
   await page.getByRole("link", { name: "Network protocols", exact: true }).click();
   await page.waitForURL(origin + englishPath);
   await checkShare(englishPath, "Network protocols", { topics: false });
+  await checkShare(englishPath, "Network protocols", { topics: false, root: "#start" });
   await page.locator('main a[hreflang="ru"]').click();
   await page.waitForURL(origin + russianPath);
   await page.getByRole("heading", { name: second.title, exact: true }).waitFor();

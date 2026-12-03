@@ -5,7 +5,7 @@ import type { PublicTrackTopic, PublicTrackViewer, TopicProgress } from "../../.
 /**
  * The chapter that asks for the action. It says what starting the Track gives a learner: a copy
  * of their own, progress they can see and Lessons an agent can change for them. The action is
- * in the default slot. A reader who already has a Fork sees its Mastery instead, Topic by Topic,
+ * in the default slot, with the share control beside it as on the cover. A reader who already has a Fork sees its Mastery instead, Topic by Topic,
  * and the Owner gets one line and the way to the workspace.
  */
 const props = defineProps<{

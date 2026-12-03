@@ -27,9 +27,9 @@ const props = defineProps<{
   contentLanguage: string;
   translation?: TranslationNotice;
   forkFailed?: boolean;
+  shareText?: string;
 }>();
 const { t, locale } = useI18n();
-const countArgs = useCountArgs();
 const studyTime = useStudyTime();
 const actions = useTemplateRef<HTMLElement>("actions");
 defineExpose({ actions });
@@ -46,20 +46,6 @@ const terms = computed(() => {
     text: role === "guest" ? t("public.cover.guest") : t("public.cover.learner"),
   };
 });
-// One line for someone who has not seen the page: it is free, and how much there is to study.
-const shareLine = computed(() =>
-  props.topics.length
-    ? t("public.shareText", {
-        facts: [
-          t("count.topics", countArgs(props.topics.length)),
-          t("count.lessons", countArgs(props.lessonCount)),
-          props.effort.minutes ? time.value.text : undefined,
-        ]
-          .filter(Boolean)
-          .join(", "),
-      })
-    : undefined,
-);
 const finish = computed(() => finalTopics(props.topics, props.edges).slice(0, 3));
 const destination = computed(() =>
   finish.value.map((topic) => ({
@@ -98,7 +84,7 @@ const destination = computed(() =>
     </dl>
     <div ref="actions" class="s-cluster s-public-cover__actions">
       <slot />
-      <UiShare :url="publicUrl" :title="title" :text="shareLine" size="lg" />
+      <UiShare :url="publicUrl" :title="title" :text="shareText" size="lg" />
     </div>
     <p class="s-public-cover__terms">
       <span class="s-public-cover__facts">
