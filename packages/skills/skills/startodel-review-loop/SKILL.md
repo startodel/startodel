@@ -9,6 +9,8 @@ description: "Review due Topics through a Practice Quiz or agent-led practice."
 
 Use `list_due_reviews` to choose a due ReviewItem and `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
 
+A complete Topic at Mastery level 1 becomes due immediately if it has Quiz questions. A perfect Practice Quiz raises it to level 2. A lower score at level 1 schedules a retry in 24 hours.
+
 1. **Choose practice.** Read the due Topic and the last reason. For a Topic with Quizzes, offer the in-app Practice Quiz. Submission records Quiz Attempts and reschedules the ReviewItem. That branch ends with the returned result and next due time. For a free-text Review, agree on a task at the learner’s current level.
 2. **Retrieve and transfer.** Test recall, application and explanation. Ask for the mental model from memory, then change one condition in a case from their project or domain that uses the Topic’s technology and ask what happens and why. Wait for the learner’s own prediction and reasoning.
 3. **Assess once.** Quote the part of the answer that determined the Verdict in the recorded reason. Tie the quoted reasoning to the shared strong, partial or weak criteria. Finish with one recorded ReviewItem update and its next due time.
