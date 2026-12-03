@@ -47,6 +47,7 @@ const { topicWord } = useStateWords();
       >
       <span v-if="due" class="s-topic__fact"><UiIcon name="review" :size="12" />{{ due }}</span>
     </div>
+    <p class="s-topic__evidence">{{ $t(`mastery.evidence${level}`) }}</p>
     <div v-if="$slots.default" class="s-topic__body" :lang="lang"><slot /></div>
   </component>
 </template>
@@ -132,6 +133,10 @@ const { topicWord } = useStateWords();
   align-items: center;
   gap: 0.3125rem;
   letter-spacing: 0.02em;
+}
+.s-topic__evidence {
+  color: var(--s-ink-2);
+  font-size: var(--s-text-sm);
 }
 .s-topic__body {
   margin-top: var(--s-2);

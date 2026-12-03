@@ -356,7 +356,8 @@
     "order": "Topics in Track order",
     "details": "Topic details",
     "select": "Select a Topic to see its Lessons and prerequisites.",
-    "mastered": "{done} of {total} Topics complete",
+    "readTopics": "Topics read: {done} of {total}",
+    "mastered": "Mastered (level 2+): {done} of {total}",
     "awaitingAuthor": "Awaiting author",
     "awaitingExplanation": "There is no next Lesson available in this Track yet. Check the prerequisites or ask the author to add a Lesson."
   },
@@ -734,6 +735,11 @@
     "level2": "apply",
     "level3": "explain",
     "level4": "internals",
+    "evidence0": "Mark every Lesson as read to reach level 1.",
+    "evidence1": "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.",
+    "evidence2": "For level 2, score 100% on every Quiz. If the Topic has no Quizzes, choose “Got it” for every Exercise.",
+    "evidence3": "Explain how the Topic works in a Grill to confirm level 3.",
+    "evidence4": "Walk through the internals in a Grill to confirm level 4.",
     "scale": "Mastery levels"
   },
   "verdict": {
@@ -799,9 +805,7 @@
   "lessonDiagram": {
     "loading": "Loading the diagram",
     "failed": "The diagram could not be drawn",
-    "failedSource": "Its source is below.",
-    "failedPlain": "The caption below says what it shows.",
-    "source": "Show source"
+    "failedPlain": "The caption below says what it shows."
   },
   "testRunner": {
     "label": "Test results",

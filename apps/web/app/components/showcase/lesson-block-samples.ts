@@ -105,11 +105,6 @@ const ru = {
       title: "Как коммит попадает на прод",
       description:
         "Коммит запускает сборку. Сборка публикует образ. Образ выкатывается сначала на стенд, потом на прод.",
-      source: `flowchart LR
-  commit[Коммит] --> build[Сборка]
-  build --> image[(Образ)]
-  image --> staging[Стенд] --> prod[Прод
-`,
     },
   },
 };
@@ -173,11 +168,6 @@ Microtasks run after every task, before the next timer.`,
       title: "How a commit reaches production",
       description:
         "A commit starts a build. The build publishes an image. The image is rolled out to staging first, then to production.",
-      source: `flowchart LR
-  commit[Commit] --> build[Build]
-  build --> image[(Image)]
-  image --> staging[Staging] --> prod[Production
-`,
     },
   },
 };

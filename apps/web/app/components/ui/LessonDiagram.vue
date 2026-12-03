@@ -9,15 +9,12 @@ withDefaults(
     /** The text alternative. It is the visible caption and the accessible description. */
     description: string;
     state?: "ready" | "loading" | "failed";
-    /** What the diagram was built from, such as Mermaid. A failed diagram shows it instead. */
-    source?: string;
-    sourceLanguage?: string;
     /** The narrowest the drawing gets before it scrolls sideways, as a CSS length. */
     minWidth?: string;
-    /** A known drawing height keeps the caption and source in place while Mermaid loads. */
+    /** A known drawing height keeps the caption in place while Mermaid loads. */
     stageHeight?: string;
   }>(),
-  { state: "ready", sourceLanguage: "mermaid" },
+  { state: "ready" },
 );
 const id = useId();
 </script>
@@ -59,26 +56,11 @@ const id = useId();
           ><i v-if="n > 1" class="s-diagram__wire" /><i class="s-diagram__ghost"
         /></template>
       </div>
-      <template v-else>
-        <UiNotice class="s-diagram__notice" tone="warning" :title="$t('lessonDiagram.failed')">{{
-          source ? $t("lessonDiagram.failedSource") : $t("lessonDiagram.failedPlain")
-        }}</UiNotice>
-        <UiCodeBlock
-          v-if="source"
-          class="s-diagram__code"
-          :code="source"
-          :language="sourceLanguage"
-        />
-      </template>
+      <UiNotice v-else class="s-diagram__notice" tone="warning" :title="$t('lessonDiagram.failed')">
+        {{ $t("lessonDiagram.failedPlain") }}
+      </UiNotice>
       <figcaption :id="id + '-text'" class="s-diagram__caption">{{ description }}</figcaption>
     </figure>
-    <UiCollapsible
-      v-if="source && (state === 'ready' || (stageHeight && state === 'loading'))"
-      :title="$t('lessonDiagram.source')"
-      icon="code"
-    >
-      <UiCodeBlock :code="source" :language="sourceLanguage" />
-    </UiCollapsible>
   </div>
 </template>
 <style>
@@ -178,14 +160,8 @@ const id = useId();
     animation: none;
   }
 }
-/* A failed diagram keeps one plate: the notice and the source sit flush inside it. */
 .s-root .s-diagram__plate .s-diagram__notice {
   border-width: 0 0 0 3px;
-  border-radius: 0;
-}
-.s-root .s-diagram__plate .s-diagram__code {
-  border: 0;
-  border-top: 1px solid var(--s-line);
   border-radius: 0;
 }
 .s-root .s-diagram__caption {

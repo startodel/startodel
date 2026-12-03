@@ -89,7 +89,7 @@ The [browser tasks Lesson](references/browser-tasks.md) is a complete example fo
 
 ## Comparisons and diagrams
 
-Use a Code Block for one example. Use a Comparison Block when the change between two versions teaches the point. Keep the surrounding lines that locate the change. Choose `before-after` for a refactor and `bad-good` for a mistake and its correction. Use `text` for prose. Each version can contain up to 200 lines and 12,000 characters. Use the optional explanation to say what the change accomplishes.
+Use a Code Block for one example. Aim to keep each line within about 80 characters. Break long calls at argument boundaries so the indentation shows how the example fits together. Use a Comparison Block when the change between two versions teaches the point. Keep the surrounding lines that locate the change. Choose `before-after` for a refactor and `bad-good` for a mistake and its correction. Use `text` for prose. Each version can contain up to 200 lines and 12,000 characters. Use the optional explanation to say what the change accomplishes.
 
 Use a Diagram Block when a learner needs to trace a lifecycle, follow a request or understand which parts communicate. Keep the Mermaid source small enough to follow in one reading. Use plain labels and omit configuration directives and frontmatter. Always supply a title and a caption that explains the relationships in words. For example, a diagram titled “Job delivery” might use `flowchart LR; Queue --> Worker` with the caption “The worker takes each job from the queue and runs it.”
 

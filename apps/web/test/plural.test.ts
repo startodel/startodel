@@ -53,7 +53,8 @@ test("Track completion and ready and blocked counts render in the active locale"
     "Пройдено тем: 0 из 9",
   ]);
   const totals = { done: "0", total: "7" };
-  expect(global.t("track.mastered", totals)).toBe("Пройдено тем: 0 из 7");
+  expect(global.t("track.readTopics", totals)).toBe("Прочитано тем: 0 из 7");
+  expect(global.t("track.mastered", totals)).toBe("Освоено (уровень 2+): 0 из 7");
   expect(counts.map((count) => global.t("count.ready", { count, n: String(count) }))).toEqual([
     "1 доступна",
     "2 доступны",
@@ -67,7 +68,8 @@ test("Track completion and ready and blocked counts render in the active locale"
     "0 закрыто",
   ]);
   global.locale.value = "en";
-  expect(global.t("track.mastered", totals)).toBe("0 of 7 Topics complete");
+  expect(global.t("track.readTopics", totals)).toBe("Topics read: 0 of 7");
+  expect(global.t("track.mastered", totals)).toBe("Mastered (level 2+): 0 of 7");
   expect(global.t("count.ready", 1)).toBe("1 available");
   expect(global.t("count.blocked", 6)).toBe("6 locked");
 });

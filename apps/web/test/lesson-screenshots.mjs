@@ -227,6 +227,30 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     await footer.getByRole("link", { name: "Продолжить" }).getAttribute("href"),
     lessonPath(next.id),
   );
+  for (const prefix of ["", "/ru"]) {
+    const ru = !!prefix;
+    const gloss = ru
+      ? "Уровень 1 — за чтение всех уроков темы. Результаты тестов или задач могут повысить его до 2."
+      : "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.";
+    await visit(prefix + "/topics/" + events.id);
+    assert.ok(await page.getByText(gloss, { exact: true }).isVisible());
+    await visit(prefix + "/tracks/" + track.slug + "?topic=" + events.id);
+    const header = page.locator(".s-page-header");
+    assert.ok(
+      await header.getByText(ru ? "Прочитано тем: 1 из 2" : "Topics read: 1 of 2").isVisible(),
+    );
+    assert.ok(
+      await header
+        .getByText(ru ? "Освоено (уровень 2+): 0 из 2" : "Mastered (level 2+): 0 of 2")
+        .isVisible(),
+    );
+    const complete = ru ? "пройдена" : "completed";
+    const node = page.locator(".s-part").filter({ hasText: events.title });
+    await node.getByText(complete, { exact: true }).waitFor();
+    const topic = page.locator(".s-topic");
+    assert.ok(await topic.getByText(gloss, { exact: true }).isVisible());
+    assert.ok(await topic.getByText(complete, { exact: true }).isVisible());
+  }
   await visit("/ru/tracks/" + track.slug);
   const go = page.getByRole("link", { name: "Продолжить", exact: true });
   assert.equal(await go.getAttribute("href"), lessonPath(next.id));
@@ -237,4 +261,8 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await footer.locator("a.s-button--primary").click();
   await page.getByText("Трек пройден", { exact: true }).first().waitFor();
   await shot("track-header-finished", { fullPage: false });
+  await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 0], "ui");
+  await visit("/tracks/" + track.slug);
+  assert.ok(await page.getByText("Topics read: 2 of 2", { exact: true }).isVisible());
+  assert.ok(await page.getByText("Mastered (level 2+): 1 of 2", { exact: true }).isVisible());
 }

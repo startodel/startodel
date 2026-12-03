@@ -38,85 +38,92 @@ function press(button: "mark" | "advance") {
     <p v-for="(title, i) in completion.unlocked" :key="i">{{ $t("lesson.unlocked", { title }) }}</p>
   </UiNotice>
   <nav class="lesson-end" :aria-label="$t('topic.lessons')">
-    <UiButton v-if="action.back" variant="ghost" icon="arrow-left" :to="previous?.to ?? topicTo">{{
-      previous?.label ?? $t("topic.lessons")
-    }}</UiButton>
-    <div class="lesson-end__actions">
-      <UiBadge v-if="read" tone="verdigris" icon="check" role="status" class="lesson-end__read">
+    <div class="lesson-end__next">
+      <UiButton
+        v-if="read"
+        variant="primary"
+        icon-right="arrow-right"
+        :to="action.to"
+        :title="action.label"
+        >{{ action.label ?? $t("lesson.toTopic") }}</UiButton
+      >
+      <UiButton
+        v-else
+        variant="primary"
+        icon-right="arrow-right"
+        :title="action.label"
+        :loading="marking && pressed === 'advance'"
+        :disabled="marking && pressed !== 'advance'"
+        :aria-describedby="hintId"
+        @click="press('advance')"
+        >{{ action.label ?? $t("lesson.finish") }}</UiButton
+      >
+      <p v-if="action.hint" :id="hintId" class="s-muted lesson-end__hint">
+        {{ $t("lesson.markHint") }}
+      </p>
+    </div>
+    <div class="lesson-end__secondary">
+      <UiButton
+        v-if="action.back"
+        variant="ghost"
+        icon="arrow-left"
+        :to="previous?.to ?? topicTo"
+        :title="previous?.label"
+        >{{ previous?.label ?? $t("topic.lessons") }}</UiButton
+      >
+      <UiBadge v-if="read" tone="verdigris" icon="check" role="status">
         <span>{{ $t("lesson.read") }}</span>
       </UiBadge>
       <UiButton
         v-else
+        size="sm"
         icon="check"
         :loading="marking && pressed !== 'advance'"
         :disabled="marking && pressed === 'advance'"
         @click="press('mark')"
         >{{ $t("lesson.mark") }}</UiButton
       >
-      <div class="lesson-end__next">
-        <UiButton v-if="read" variant="primary" icon-right="arrow-right" :to="action.to">{{
-          action.label ?? (read ? $t("lesson.toTopic") : $t("lesson.finish"))
-        }}</UiButton>
-        <UiButton
-          v-else
-          variant="primary"
-          icon-right="arrow-right"
-          :loading="marking && pressed === 'advance'"
-          :disabled="marking && pressed !== 'advance'"
-          :aria-describedby="hintId"
-          @click="press('advance')"
-          >{{ action.label ?? (read ? $t("lesson.toTopic") : $t("lesson.finish")) }}</UiButton
-        >
-        <p v-if="action.hint" :id="hintId" class="s-muted lesson-end__hint">
-          {{ $t("lesson.markHint") }}
-        </p>
-      </div>
     </div>
   </nav>
 </template>
 <style scoped>
 .lesson-end {
   container: lesson-end / inline-size;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: space-between;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: start;
   gap: var(--s-3) var(--s-4);
 }
-.lesson-end__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  justify-content: flex-end;
-  gap: var(--s-3);
-  margin-inline-start: auto;
-}
-.lesson-end__read {
-  align-self: center;
-}
 .lesson-end__next {
+  grid-area: 1 / 2;
   display: grid;
   justify-items: end;
   gap: var(--s-1);
-  min-width: 0;
+  text-align: center;
+}
+.lesson-end__secondary {
+  grid-area: 1 / 1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
+}
+.lesson-end :deep(.s-button__text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
 }
 .lesson-end__hint {
   margin: 0;
   font-size: var(--s-text-sm);
 }
-/* On a phone the main button comes first and spans the width, the quiet one sits under it. */
 @container lesson-end (max-width: 36rem) {
-  .lesson-end__actions {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    width: 100%;
+  .lesson-end__next,
+  .lesson-end__secondary {
+    grid-area: auto / 1 / auto / -1;
   }
   .lesson-end__next {
     justify-items: stretch;
-    text-align: center;
-  }
-  .lesson-end__read {
-    align-self: center;
   }
 }
 </style>

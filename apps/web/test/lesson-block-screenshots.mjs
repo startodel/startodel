@@ -1,6 +1,18 @@
 import assert from "node:assert/strict";
 import { checkCascade } from "./cascade.mjs";
 
+async function checkFades(code, at, left, right) {
+  const fades = await code.evaluate(async (el, at) => {
+    el.scrollLeft = at * (el.scrollWidth - el.clientWidth);
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    return ["::before", "::after"].map((side) => {
+      const style = getComputedStyle(el.parentElement, side);
+      return style.content !== "none" && style.backgroundImage.includes("linear-gradient");
+    });
+  }, at);
+  assert.deepEqual(fades, [left, right], "the code fades only at edges with more text");
+}
+
 export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
@@ -47,6 +59,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         "The invoice publisher adds a message to the queue. The worker takes the message and saves the invoice.",
     },
     { id: "worker", type: "code", language: "js", code: longLine },
+    { id: "short", type: "code", language: "js", code: "publish(invoice);" },
     {
       id: "reference",
       type: "callout",
@@ -59,6 +72,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         "| " + Array(18).fill("Invoice").join(" | ") + " |",
       ].join("\n"),
     },
+    { id: "source", type: "link", title: "Queue reference", url: "https://example.test/queue" },
   ];
   const previous = await owner.createLesson({
     topicId: topic.id,
@@ -144,6 +158,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
             );
           }
         }
+        const code = page.locator("#lesson-block-worker pre");
+        await code.locator("code span[style]").first().waitFor();
+        assert.equal(await code.evaluate((el) => getComputedStyle(el).whiteSpace), "pre");
+        await checkFades(code, 0, false, true);
+        await checkFades(code, 0.5, true, true);
+        await checkFades(code, 1, true, false);
+        await checkFades(code, 0, false, true);
+        await checkFades(page.locator("#lesson-block-short pre"), 0, false, false);
         const rail = await page.locator("#lesson-block-worker .s-block__body").boundingBox();
         for (const id of ["publish", "ack", "delivery"]) {
           const body = await page.locator(`#lesson-block-${id} .s-block__body`).boundingBox();
@@ -162,15 +184,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         const toggle = diagram.getByRole("button", {
           name: locale === "ru" ? "Показать исходник" : "Show source",
         });
-        const surfaces = await toggle.evaluate((button) => {
-          const collapsible = button.parentElement;
-          const figure = collapsible.previousElementSibling;
+        assert.equal(await toggle.count(), 0, "the Lesson offers no Diagram source control");
+        assert.equal(await diagram.locator("pre").count(), 0);
+        const surfaces = await diagram.locator("figure").evaluate((figure) => {
           const fills = [];
           for (let el = figure.parentElement; el && !el.matches(".s-block"); el = el.parentElement)
             fills.push(getComputedStyle(el).backgroundColor);
           return {
             fills,
-            gap: collapsible.getBoundingClientRect().top - figure.getBoundingClientRect().bottom,
             card: getComputedStyle(figure).backgroundColor,
             caption: getComputedStyle(figure.lastElementChild).backgroundColor,
             header: getComputedStyle(figure.firstElementChild).backgroundColor,
@@ -178,17 +199,13 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         });
         assert.ok(
           surfaces.fills.every((fill) => fill === "rgba(0, 0, 0, 0)"),
-          "only the Diagram card and the source control paint surfaces: " + surfaces.fills,
+          "only the Diagram card paints a surface: " + surfaces.fills,
         );
-        assert.ok(surfaces.gap > 0, "the source control sits below the card");
         assert.equal(surfaces.card, surfaces.header, "card shares the header surface");
         assert.ok(
           [surfaces.card, "rgba(0, 0, 0, 0)"].includes(surfaces.caption),
           "caption uses the card surface",
         );
-        await toggle.click();
-        assert.ok((await diagram.locator("pre").innerText()).includes("Invoice --> Queue"));
-        await toggle.click();
         if (
           reader === "public" &&
           ((locale === "en" && width === 1440) || (locale === "ru" && width === 390))
@@ -309,6 +326,8 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         assert.equal(await page.evaluate(() => navigator.clipboard.readText()), blocks[0].after);
         await page.keyboard.press("Escape");
         await expand.and(page.locator(":focus")).waitFor();
+        await page.locator("#lesson-block-worker .s-code__copy").click();
+        assert.equal(await page.evaluate(() => navigator.clipboard.readText()), longLine);
         assert.equal(
           await diff.locator(".s-diff__pane").count(),
           1,
@@ -327,6 +346,36 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
       }
       if (cascade) await checkCascade(page, path);
     }
+    if (reader === "owner") {
+      await visit("/lessons/" + lesson.id);
+      const footer = page.locator(".lesson-end");
+      const mark = footer.getByRole("button", { name: "Mark as read" });
+      await mark.click();
+      const status = footer.getByRole("status");
+      await status.getByText("Marked as read").waitFor();
+      assert.equal(await mark.count(), 0);
+      const forward = footer.getByRole("link", { name: next.title });
+      assert.equal(
+        await forward.getAttribute("href"),
+        "/lessons/" + next.id + "?track=" + track.slug,
+      );
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const bounds = await footer.boundingBox();
+        const back = await footer.getByRole("link", { name: previous.title }).boundingBox();
+        const primary = await forward.boundingBox();
+        const read = await status.boundingBox();
+        for (const box of [back, primary, read]) {
+          assert.ok(box.x >= bounds.x - 1 && box.x + box.width <= bounds.x + bounds.width + 1);
+        }
+        assert.ok(read.width < primary.width && read.height < primary.height);
+        assert.ok(
+          width === 390 ? primary.y + primary.height <= back.y : back.x + back.width <= primary.x,
+          "long navigation titles fit side by side on desktop and the primary action leads on mobile",
+        );
+        await shot("lesson-footer-read-" + width, { locator: footer });
+      }
+    }
   }
   const identifier = "invoice_reference_".repeat(10);
   const invalid = await owner.createLesson({
@@ -340,7 +389,9 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
   await visit("/t/" + track.slug + "/lessons/" + invalid.id);
   const failed = page.locator(".s-diagram");
   await failed.scrollIntoViewIfNeeded();
-  await failed.getByText("Queue --> [", { exact: false }).waitFor();
+  await failed.getByText("The diagram could not be drawn", { exact: true }).waitFor();
+  assert.equal(await failed.getByText("Queue --> [", { exact: false }).count(), 0);
+  assert.equal(await failed.getByRole("button", { name: "Show source" }).count(), 0);
   assert.deepEqual(await failed.locator(cardCaption).allTextContents(), [identifier]);
   for (const selector of [cardCaption, ".s-diff .s-prose"]) {
     assert.ok(
