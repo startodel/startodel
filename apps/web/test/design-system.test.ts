@@ -260,6 +260,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiPublicTopicRow: "UiPublicTrackProgramme",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",
+    UiPanZoom: "UiLessonDiagram",
+    UiZoomControls: "UiPanZoom",
     UiTranslationBanner: "UiLessonReader",
     UiReadingLanguage: "UiTrackOverview",
     // The root every showcase page renders inside, and the toasts it mounts once.
