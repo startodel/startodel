@@ -2,7 +2,7 @@
 
 **Your agent builds the course. Startodel makes you learn it.**
 
-<img width="100%" alt="Startodel promo" src="https://github.com/user-attachments/assets/4e91e13c-c165-488f-85e5-e6eb9a403f69" />
+<img width="100%" alt="Startodel landing hero: Your agent builds the course. Startodel makes you learn it, with an example Node.js streams track graph" src="docs/assets/readme-hero.jpg" />
 
 Startodel is an open-source, personal learning platform for experienced developers. There is no catalog of ready-made courses. You connect the agent you already use, such as Claude or ChatGPT, and it builds a Track for exactly what you need to learn: a graph of Topics drawn from documentation, best practices, interview questions or a GitHub repository. Startodel keeps the structure, the Lessons, your Mastery and the review schedule, so every session picks up where the last one stopped.
 
