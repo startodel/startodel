@@ -684,6 +684,7 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   const shared = sourceOf("pages/t/[slug]/lessons/[lessonId].vue");
   for (const view of [own, shared, specimen]) {
     expect(view).toContain("<UiLessonReader");
+    expect(view).toContain(":terms=");
     expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
   }
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");

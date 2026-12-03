@@ -104,6 +104,7 @@ const lock = computed(() =>
       :title="lesson.title"
       :crumbs="crumbs"
       :blocks="blocks"
+      :terms="lesson.terms"
       :languages="[
         { code: 'en', to: screenPath('lesson') + '?state=public', locale: 'en' },
         { code: 'ru', to: screenPath('lesson') + '?state=public', locale: 'ru' },
@@ -134,6 +135,7 @@ const lock = computed(() =>
       :title="translated ? 'Цикл событий' : lesson.title"
       :crumbs="crumbs"
       :blocks="blocks"
+      :terms="lesson.terms"
       :done="done"
       :lock="lock"
       :lang="translated ? 'ru' : untranslated ? 'en' : undefined"

@@ -1,5 +1,6 @@
 import type {
   LessonBlocks,
+  LessonTerms,
   PreferredLanguage,
   ProfileQuestionnaire,
   TopicSlug,
@@ -51,6 +52,7 @@ export interface Lesson extends OwnedRecord {
   summary: string | null;
   position: number;
   blocks: LessonBlocks;
+  terms: LessonTerms;
 }
 export interface GrillSession extends OwnedRecord {
   trackId: string | null;
@@ -75,3 +77,4 @@ export * from "./block-patch.ts";
 export * from "./track-check.ts";
 export * from "./track-graph.ts";
 export * from "./public-profile.ts";
+export * from "./lesson-terms.ts";

@@ -1,5 +1,6 @@
 import {
   lessonEffort,
+  applyTermTranslation,
   overlayPublicBlocks,
   publicBlock,
   shownLanguage,
@@ -118,7 +119,7 @@ export function forkSource(
     .where(publicTrack(tx, login, slug));
 }
 export function forkLessons(tx: Transaction, login: string, slug: string, topic: string) {
-  return trackLessons(tx, { blocks: lessons.blocks })
+  return trackLessons(tx, { blocks: lessons.blocks, terms: lessons.terms })
     .where(and(publicTrack(tx, login, slug), eq(topics.slug, topic)))
     .orderBy(lessons.position, lessons.id);
 }
@@ -182,6 +183,7 @@ export async function forkTranslations(tx: Transaction, trackId: string) {
           title: lessonTranslations.title,
           summary: lessonTranslations.summary,
           blocks: lessonTranslations.blocks,
+          terms: lessonTranslations.terms,
           sourceRevision: lessonTranslations.sourceRevision,
         })
         .from(lessonTranslations)
@@ -313,6 +315,7 @@ async function readLesson(
   const where = publicTrack(db, login, slug);
   const [lesson] = await trackLessons(db, {
     blocks: previewBlocks,
+    terms: lessons.terms,
     trackId: tracks.id,
     login: sql<string>`(select handle from users where id = tracks.user_id)`,
     profileEnabled: sql<boolean>`(select public_profile_enabled from profiles where user_id = tracks.user_id)`,
@@ -327,11 +330,15 @@ async function readLesson(
   const topic = reading?.topics.find((item) => item.slug === lesson.topic);
   const text = topic?.lessons.find((item) => item.id === lesson.id);
   const translation = text?.translation ?? "original";
+  let terms = lesson.terms;
   let blocks = lesson.blocks.map(publicBlock);
   const effort = lessonEffort(blocks);
   if (reading && translation !== "original" && translation !== "missing") {
     const content = await lessonTranslationContent(db, lesson.id, reading.readingLanguage);
-    if (content) blocks = overlayPublicBlocks(blocks, content.blocks);
+    if (content) {
+      blocks = overlayPublicBlocks(blocks, content.blocks);
+      terms = applyTermTranslation(terms, content.terms);
+    }
   }
   // The Public Track numbers its syllabus in prerequisite order, retaining membership order on ties.
   const [members, edges] = await Promise.all([
@@ -365,6 +372,7 @@ async function readLesson(
     availableLanguages: reading?.availableLanguages ?? [lesson.language],
     visibleLanguages: reading?.visibleLanguages ?? [lesson.language],
     topicOrdinal: index + 1,
+    terms,
     blocks,
   };
 }

@@ -1,11 +1,5 @@
-function parseHttpUrl(value: string) {
-  try {
-    const url = new URL(value);
-    if (url.protocol === "https:" || url.protocol === "http:") return url;
-  } catch {
-    /* Legacy content may contain an invalid URL. */
-  }
-}
+import { parseHttpUrl } from "@startodel/core";
+
 export function httpUrl(value: string) {
   return parseHttpUrl(value)?.href;
 }

@@ -1,10 +1,18 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { forUser } from "@startodel/db";
-import { isUuid, TopicSlug, TrackSlug } from "@startodel/core";
+import { isUuid, LessonTerm, TopicSlug, TrackSlug } from "@startodel/core";
 import { z } from "zod";
 
 export type UserData = ReturnType<typeof forUser>;
 export const id = z.guid();
+// Full reads may combine a stale Translation and fallback Terms. Keep every stable id readable.
+export const lessonResult = z.looseObject({
+  id,
+  title: z.string(),
+  revision: z.int(),
+  terms: z.array(LessonTerm).max(20),
+});
+export const lessonCardResult = lessonResult.partial({ terms: true });
 export const trackRef = z.union([id, TrackSlug]);
 export const topicRef = z.union([id, TopicSlug]).describe("Topic Slug or ID in your Topic Catalog");
 export const expectedRevision = z.int().positive().optional();
@@ -79,6 +87,18 @@ function toolResult(name: string, value: ToolValue, isError = false) {
   };
 }
 
+// MCP requires an object at the schema root. Clients validate structured errors as well
+// as successful results, so describe both variants of the existing wire format.
+function resultSchema(success: z.ZodObject) {
+  const error = z.strictObject({ error: z.string() });
+  const result = z.union([success, error]);
+  return success
+    .partial()
+    .extend({ error: error.shape.error.optional() })
+    .refine((value) => result.safeParse(value).success)
+    .meta({ anyOf: [{ required: z.toJSONSchema(success).required }, { required: ["error"] }] });
+}
+
 export function registerTools(server: McpServer) {
   return function register<Shape extends z.ZodRawShape>(
     name: string,
@@ -86,10 +106,16 @@ export function registerTools(server: McpServer) {
     inputSchema: z.ZodObject<Shape, z.core.$strict>,
     run: (args: z.output<typeof inputSchema>) => PromiseLike<ToolValue | undefined>,
     annotations?: { readOnlyHint: boolean },
+    outputSchema?: z.ZodObject,
   ) {
-    server.registerTool<never, typeof inputSchema>(
+    server.registerTool<z.ZodObject, typeof inputSchema>(
       name,
-      { description, inputSchema, annotations },
+      {
+        description,
+        inputSchema,
+        annotations,
+        outputSchema: outputSchema && resultSchema(outputSchema),
+      },
       async (args) => {
         try {
           const value = await run(args);

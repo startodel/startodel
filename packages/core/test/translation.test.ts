@@ -16,6 +16,9 @@ import {
   translationReport,
   translationStatus,
   untranslatedBlockIds,
+  untranslatedTermIds,
+  applyTermTranslation,
+  validateTermTranslation,
   validateBlockTranslation,
   validateLessonTranslation,
   visibleLanguages,
@@ -442,4 +445,17 @@ test("stale Quiz text falls back per question when its options change, or for al
       questions: expected.map(({ prompt, options }) => ({ prompt, options })),
     });
   }
+});
+
+test("Term Translations follow stable ids through reordering, additions and removals", () => {
+  const a = { id: "constructor", term: "Queue", aliases: ["queues"], definition: "Pending items." };
+  const b = { id: "next", term: "Task", definition: "Work to do." };
+  const russian = { id: a.id, term: "Очередь", definition: "Ожидающие элементы." };
+  const overlay = validateTermTranslation([a, b], [russian]);
+  expect(applyTermTranslation([b, a], overlay)).toEqual([b, russian]);
+  expect(applyTermTranslation([b], overlay)).toEqual([b]);
+  expect(untranslatedTermIds([a, b], overlay, "stale")).toEqual([b.id]);
+  expect(untranslatedTermIds([a, b], undefined, "original")).toEqual([]);
+  expect(() => validateTermTranslation([a], [b])).toThrow(/not in the original/);
+  expect(() => validateTermTranslation([a], [{ ...russian, id: undefined }])).toThrow();
 });

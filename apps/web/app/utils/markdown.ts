@@ -1,5 +1,6 @@
 import { h, type VNodeArrayChildren } from "vue";
-import MarkdownIt from "markdown-it";
+import { lessonMarkdownParser } from "@startodel/core";
+import MarkdownIt, { type Token } from "markdown-it";
 import { httpUrl } from "./links";
 // Parse emphasis and backticks only. Author text is always a Vue text child.
 const inline = new MarkdownIt("zero").enable(["backticks", "emphasis"]);
@@ -21,8 +22,7 @@ export function inlineTextNodes(source: string) {
   return root;
 }
 
-const md = new MarkdownIt({ html: false, linkify: true });
-md.validateLink = (value) => httpUrl(value) !== undefined;
+const md = lessonMarkdownParser();
 md.renderer.rules.link_open = (tokens, i, options, _env, renderer) => {
   tokens[i]!.attrSet("rel", "noopener noreferrer");
   tokens[i]!.attrSet("target", "_blank");
@@ -30,6 +30,26 @@ md.renderer.rules.link_open = (tokens, i, options, _env, renderer) => {
 };
 export const renderMarkdown = (source: string, imageLabel: string) =>
   md.render(source, { imageLabel });
+export interface TermProse {
+  tokens: Token[];
+  prefix: string;
+}
+
+export function renderTermProse(
+  tokens: Token[],
+  imageLabel: string,
+  prefix: string,
+  termLabel: (word: string) => string,
+) {
+  return md.renderer.render(tokens, md.options, { imageLabel, prefix, termLabel });
+}
+md.renderer.rules.lesson_term = (tokens, i, _options, env) => {
+  const token = tokens[i]!;
+  const escape = md.utils.escapeHtml;
+  const id = String(token.attrGet("data-term-id"));
+  const { prefix, termLabel } = env as { prefix: string; termLabel: (word: string) => string };
+  return `<a href="#${escape(prefix + id)}" data-term-id="${escape(id)}" role="button" aria-haspopup="dialog" aria-expanded="false" aria-label="${escape(termLabel(token.content))}">${escape(token.content)}</a>`;
+};
 md.renderer.rules.image = (tokens, i, options, env, renderer) => {
   const token = tokens[i]!;
   const label =

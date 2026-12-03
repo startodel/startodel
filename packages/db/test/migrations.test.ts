@@ -535,3 +535,30 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url)(
+  "the glossary migration gives existing Lessons and Translations empty glossaries",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query(
+        "create temporary table lessons(id int); create temporary table lesson_translations(id int); insert into lessons values(1); insert into lesson_translations values(1)",
+      );
+      const migration = await readFile(
+        new URL("../migrations/0025_lesson_terms.sql", import.meta.url),
+        "utf8",
+      );
+      await client.query(migration);
+      expect((await client.query("select terms from lessons")).rows).toEqual([{ terms: [] }]);
+      expect((await client.query("select terms from lesson_translations")).rows).toEqual([
+        { terms: {} },
+      ]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);

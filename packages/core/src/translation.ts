@@ -3,6 +3,8 @@ import { z } from "zod";
 import {
   Block,
   LessonBlocks,
+  LessonTerms,
+  TermText,
   PreferredLanguage,
   QuizCode,
   ReadableBlock,
@@ -42,6 +44,46 @@ export interface TranslatedBlock {
 }
 
 export type LessonTranslationBlocks = Record<string, TranslatedBlock>;
+
+export type LessonTranslationTerms = Record<string, z.infer<typeof TermText>>;
+
+export function applyTermTranslation(
+  original: LessonTerms,
+  translated: LessonTranslationTerms,
+): LessonTerms {
+  return original.map((item) =>
+    Object.hasOwn(translated, item.id) ? { id: item.id, ...translated[item.id]! } : item,
+  );
+}
+
+export function validateTermTranslation(
+  original: LessonTerms,
+  input: unknown,
+): LessonTranslationTerms {
+  const parsed = LessonTerms.safeParse(input);
+  if (!parsed.success)
+    throw new RangeError(
+      "Translated Terms need the original Term ids and valid, unique names and definitions.",
+    );
+  const terms = parsed.data;
+  const ids = new Set(original.map((item) => item.id));
+  for (const { id } of terms)
+    if (!ids.has(id)) throw new RangeError(`Term id "${id}" is not in the original Lesson`);
+  const translated = Object.fromEntries(terms.map(({ id, ...text }) => [id, text]));
+  if (!LessonTerms.safeParse(applyTermTranslation(original, translated)).success)
+    throw new RangeError("Translated Term names must also be unique alongside untranslated Terms.");
+  return translated;
+}
+
+export function untranslatedTermIds(
+  terms: LessonTerms,
+  translated: LessonTranslationTerms | undefined,
+  status: TranslationStatus,
+) {
+  return status === "original"
+    ? []
+    : terms.filter(({ id }) => !Object.hasOwn(translated ?? {}, id)).map(({ id }) => id);
+}
 
 /** Forks can copy stale overlays that no longer match the original Block structure. */
 export function assertTranslationQuizText(blocks: LessonTranslationBlocks, lessonId: string) {
@@ -548,6 +590,7 @@ export interface LessonTextTranslation {
   language: string;
   sourceRevision: number;
   blocks: LessonTranslationBlocks;
+  terms?: LessonTranslationTerms;
 }
 
 const translatedTextKeys = [
@@ -649,6 +692,7 @@ export interface LanguageTranslationStatus {
 
 export interface LessonLanguageStatus extends LanguageTranslationStatus {
   untranslatedBlockIds: string[];
+  untranslatedTermIds?: string[];
 }
 
 export interface TranslationReport {
@@ -673,6 +717,7 @@ export interface TranslationReportTopic {
     language: string;
     revision: number;
     blocks: readonly unknown[];
+    terms?: LessonTerms;
     translations: readonly LessonTextTranslation[];
   }[];
 }
@@ -743,6 +788,9 @@ export function translationReport(input: TranslationReportInput): TranslationRep
         return {
           language,
           status,
+          ...(lesson.terms?.length
+            ? { untranslatedTermIds: untranslatedTermIds(lesson.terms, row?.terms, status) }
+            : {}),
           untranslatedBlockIds: untranslatedBlockIds(lesson.blocks, row?.blocks, status),
         };
       }),

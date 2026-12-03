@@ -5,6 +5,7 @@ import {
   LessonBlocks,
   lessonSizeMetrics,
   prepareLessonBlocks,
+  prepareLessonTerms,
   publicBlock,
   TopicSlug,
   TrackLookup,
@@ -303,4 +304,31 @@ test("Diagram Blocks require bounded Mermaid source, a title and a readable text
     { svg: "<svg/>" },
   ])
     expect(Block.safeParse({ ...diagram, ...fields }).success).toBe(false);
+});
+
+test("a Lesson assigns stable Term ids and validates the whole glossary", () => {
+  const term = { term: "Колбэк", aliases: ["callback"], definition: "Функция обратного вызова." };
+  const [stored] = prepareLessonTerms([term]);
+  expect(stored?.id).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+  expect(prepareLessonTerms([{ ...term, definition: "Updated" }], [stored!])[0]?.id).toBe(
+    stored?.id,
+  );
+  expect(prepareLessonTerms([{ ...stored, term: "Callback", definition: "Renamed" }])[0]?.id).toBe(
+    stored?.id,
+  );
+  for (const invalid of [
+    [term, { ...term, term: "колбэк" }],
+    [
+      { ...term, id: "a" },
+      { ...term, term: "Other", id: "a" },
+    ],
+    [{ ...term, id: "not valid" }],
+    [{ ...term, term: "x".repeat(81) }],
+    [{ ...term, definition: " " }],
+    [{ ...term, definition: "x".repeat(401) }],
+    [{ ...term, aliases: ["x".repeat(81)] }],
+    [{ ...term, aliases: Array(9).fill("a") }],
+    Array.from({ length: 21 }, (_, i) => ({ ...term, term: String(i) })),
+  ])
+    expect(() => prepareLessonTerms(invalid)).toThrow();
 });

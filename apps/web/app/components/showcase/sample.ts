@@ -276,6 +276,14 @@ export type SampleBlock =
 
 export const sampleLesson = {
   id: "design-timers",
+  terms: [
+    {
+      id: "callback",
+      term: "callback",
+      aliases: ["callbacks"],
+      definition: "A function passed to other code to run when its work is ready.",
+    },
+  ],
   ordinal: 2,
   topicOrdinal: 4,
   topic: sampleTopics[3]!,

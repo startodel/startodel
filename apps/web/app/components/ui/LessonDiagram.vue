@@ -57,7 +57,9 @@ const id = useId();
       <UiNotice v-else class="s-diagram__notice" tone="warning" :title="$t('lessonDiagram.failed')">
         {{ $t("lessonDiagram.failedPlain") }}
       </UiNotice>
-      <figcaption :id="id + '-text'" class="s-diagram__caption">{{ description }}</figcaption>
+      <figcaption :id="id + '-text'" class="s-diagram__caption">
+        <slot name="caption">{{ description }}</slot>
+      </figcaption>
     </figure>
   </div>
 </template>

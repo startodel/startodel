@@ -1,5 +1,8 @@
 import {
   applyLessonTranslation,
+  applyTermTranslation,
+  type LessonTerms,
+  type LessonTranslationTerms,
   assertTranslationQuizText,
   assertRequestedLanguage,
   assertTranslationLanguage,
@@ -30,7 +33,7 @@ type TopicText = {
   title: string;
   summary: string | null;
 };
-type LessonText = TopicText & { blocks: LessonBlocks };
+type LessonText = TopicText & { blocks: LessonBlocks; terms: LessonTerms };
 type LessonSummary = TopicText;
 
 export type TrackTranslationCopy = {
@@ -45,7 +48,10 @@ export type TopicTranslationCopy = {
   summary: string | null;
   sourceRevision: number;
 };
-export type LessonTranslationCopy = TopicTranslationCopy & { blocks: LessonTranslationBlocks };
+export type LessonTranslationCopy = TopicTranslationCopy & {
+  blocks: LessonTranslationBlocks;
+  terms: LessonTranslationTerms;
+};
 
 function languageTag(language: string) {
   return TranslationLanguage.parse(language);
@@ -204,6 +210,7 @@ export async function presentLessons<T extends LessonText>(
       ...row,
       title: translation.title ?? row.title,
       summary: translation.summary ?? row.summary,
+      terms: applyTermTranslation(row.terms, translation.terms),
       blocks: applyLessonTranslation(row.blocks, translation.blocks),
       translation: status,
     };
@@ -219,10 +226,10 @@ export async function presentLessonSummaries<T extends LessonSummary>(
   const presented = await presentLessons(
     db,
     userId,
-    rows.map((row) => ({ ...row, blocks: [] })),
+    rows.map((row) => ({ ...row, blocks: [], terms: [] })),
     language,
   );
-  return presented.map(({ blocks: _blocks, ...row }) => row);
+  return presented.map(({ blocks: _blocks, terms: _terms, ...row }) => row);
 }
 
 async function existingTrackTranslation(
@@ -337,6 +344,7 @@ export async function saveLessonTranslation(
     title?: string | null;
     summary?: string | null;
     blocks?: LessonTranslationBlocks;
+    terms?: LessonTranslationTerms;
     block?: { id: string; value: LessonTranslationBlocks[string] };
   },
 ) {
@@ -354,6 +362,7 @@ export async function saveLessonTranslation(
     .for("update");
   const title = patch.title === undefined ? (existing?.title ?? null) : patch.title;
   const summary = patch.summary === undefined ? (existing?.summary ?? null) : patch.summary;
+  const terms = patch.terms ?? existing?.terms ?? {};
   const blocks =
     patch.blocks !== undefined
       ? patch.blocks
@@ -366,17 +375,22 @@ export async function saveLessonTranslation(
     eq(lessonTranslations.language, tag),
   );
   assertTranslationQuizText(blocks, lessonId);
-  if (title == null && summary == null && Object.keys(blocks).length === 0) {
+  if (
+    title == null &&
+    summary == null &&
+    Object.keys(blocks).length === 0 &&
+    Object.keys(terms).length === 0
+  ) {
     if (existing) await db.delete(lessonTranslations).where(where);
-    else throw new RangeError("A Lesson Translation needs a title, summary, or Block");
+    else throw new RangeError("A Lesson Translation needs a title, summary, Block or Term");
     return existing.blocks;
   }
   await db
     .insert(lessonTranslations)
-    .values({ userId, lessonId, language: tag, title, summary, blocks, sourceRevision })
+    .values({ userId, lessonId, language: tag, title, summary, blocks, terms, sourceRevision })
     .onConflictDoUpdate({
       target: [lessonTranslations.lessonId, lessonTranslations.language],
-      set: { title, summary, blocks, sourceRevision, updatedAt: new Date() },
+      set: { title, summary, blocks, terms, sourceRevision, updatedAt: new Date() },
     });
   return existing?.blocks;
 }

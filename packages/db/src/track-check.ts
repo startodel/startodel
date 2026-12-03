@@ -3,6 +3,7 @@ import {
   checkTrack,
   translationReport,
   type LessonBlocks,
+  type LessonTerms,
   type TrackGraphEdge,
   type TranslationReportInput,
 } from "@startodel/core";
@@ -16,6 +17,7 @@ type LessonRow = {
   topicId: string;
   title: string;
   blocks: LessonBlocks;
+  terms: LessonTerms;
   language: string;
   revision: number;
 };
@@ -33,6 +35,7 @@ export function trackChecks(db: Connection, userId: string) {
             topicId: lessons.topicId,
             title: lessons.title,
             blocks: lessons.blocks,
+            terms: lessons.terms,
             language: lessons.language,
             revision: lessons.revision,
           })
@@ -72,6 +75,7 @@ export function trackChecks(db: Connection, userId: string) {
             language: lessonTranslations.language,
             sourceRevision: lessonTranslations.sourceRevision,
             blocks: lessonTranslations.blocks,
+            terms: lessonTranslations.terms,
           })
           .from(lessonTranslations)
           .where(

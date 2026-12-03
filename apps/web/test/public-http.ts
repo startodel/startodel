@@ -159,6 +159,7 @@ export function publicHttpTests(
     const lesson = (await owner.createLesson({
       topicId: topic.id,
       title: "Урок по PostgreSQL & XML </script>",
+      terms: [{ id: "xml", term: "XML", definition: "A markup language for structured data." }],
       blocks: [
         {
           type: "quiz",
@@ -1447,6 +1448,7 @@ export function publicHttpTests(
     expect(await recipient.listLessonsForTopic(retained.id)).toEqual([retainedLesson]);
     const copiedTopic = (await recipient.getTopicBySlug(topic.slug))!;
     const [copiedLesson] = (await recipient.listLessonsForTopic(copiedTopic.id))!;
+    expect(copiedLesson!.terms).toEqual(lesson.terms);
     expect(copiedLesson!.blocks).toEqual(lesson.blocks);
     expect(copiedLesson!.id).not.toBe(lesson.id);
     expect(await activity()).toEqual(beforeActivity);
@@ -1503,9 +1505,13 @@ export function publicHttpTests(
     }
     const publicLesson = await anonymous.json();
     expect(await signedIn.json()).toEqual(publicLesson);
+    expect(publicLesson.terms).toEqual(lesson.terms);
     const guest = await requestPage(lessonPath);
     expectPublicHtml(guest);
     const preview = await guest.text();
+    expect(preview).toMatch(
+      /<dt[^>]*>XML<\/dt><dd[^>]*>A markup language for structured data\.<\/dd>/,
+    );
     for (const privateValue of [copiedLesson!.id, publicCopy.slug]) {
       expect(preview).not.toContain(privateValue);
       expect(JSON.stringify(publicLesson)).not.toContain(privateValue);

@@ -57,6 +57,7 @@ export async function forkTrack(
                     title: lesson.title,
                     summary: lesson.summary,
                     blocks: lesson.blocks,
+                    terms: lesson.terms,
                     position: lesson.position,
                     topicId: id,
                     language: sourceLesson?.language,

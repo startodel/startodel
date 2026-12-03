@@ -105,6 +105,7 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
     :crumbs="crumbs"
     :public-url="publicUrl"
     :blocks="data.blocks"
+    :terms="data.terms"
     :languages="seo.languages"
     :reading-language="data.readingLanguage"
     :translation="translation"

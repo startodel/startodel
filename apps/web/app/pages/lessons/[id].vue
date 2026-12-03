@@ -295,6 +295,7 @@ const feedback = useLessonFeedback(
     :title="data.lesson.title"
     :crumbs="crumbs"
     :blocks="data.lesson.blocks"
+    :terms="data.lesson.terms"
     :done="done"
     :lock="lock"
     :lang="data.lesson.lang"

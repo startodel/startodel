@@ -3048,6 +3048,66 @@ export function learningMcpTests(
       ).toBe("0");
     });
 
+    test("Lesson Terms round-trip through authoring, Track content and ID-keyed Translations", async () => {
+      const { call, client } = await connect();
+      const contract = (await client.listTools()).tools.find(
+        (tool) => tool.name === "get_lesson",
+      )!.outputSchema;
+      expect(contract?.properties?.terms).toMatchObject({
+        type: "array",
+        items: { required: expect.arrayContaining(["id", "term", "definition"]) },
+      });
+
+      const track = await call("create_track", { title: "Callbacks", language: "en" });
+      await call("update_track", { id: track.id, availableLanguages: ["en", "ru"] });
+      await call("upsert_topics", {
+        topics: [{ slug: "callbacks", title: "Callbacks", language: "en" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["callbacks"] });
+      const term = {
+        term: "callback",
+        aliases: ["callbacks"],
+        definition: "A function passed to other code.",
+      };
+      const { id } = await call("create_lesson", {
+        topic: "callbacks",
+        title: "Functions",
+        terms: [term],
+        blocks: [{ id: "prose", type: "theory", markdown: "A callback can finish the job." }],
+      });
+      const original = await call("get_lesson", { id });
+      const [stored] = original.terms;
+      expect(stored).toEqual({ ...term, id: expect.any(String) });
+      const coverage = async () =>
+        (await call("get_translation_status", { trackId: track.id, language: "ru" })).lessons[0]
+          .languages[0];
+      expect(await coverage()).toMatchObject({
+        status: "missing",
+        untranslatedTermIds: [stored.id],
+      });
+      const translated = {
+        id: stored.id,
+        term: "Колбэк",
+        aliases: ["колбэка"],
+        definition: "Функция обратного вызова.",
+      };
+      await call("update_lesson", { id, language: "ru", terms: [translated] });
+      expect((await call("get_lesson", { id, language: "ru" })).terms).toEqual([translated]);
+      const updated = await call("update_lesson", {
+        id,
+        terms: [{ ...term, definition: "A function called later." }],
+      });
+      expect(updated.terms[0].id).toBe(stored.id);
+      expect(updated.revision).toBe(original.revision + 1);
+      expect(await coverage()).toMatchObject({ status: "stale", untranslatedTermIds: [] });
+      expect((await call("get_lesson", { id, language: "ru" })).translation).toBe("stale");
+      expect(
+        (await call("get_track_content", { trackId: track.id })).topics[0].lessons[0].terms,
+      ).toEqual(updated.terms);
+      const other = await connect();
+      expect(await other.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
+    });
+
     test("translation status, visible languages and check_track warnings", async () => {
       const { call, client, user } = await connect();
       const other = await connect();
@@ -3520,6 +3580,7 @@ export function learningMcpTests(
                 codeChars: 0,
                 blockCount: 1,
                 codeBlockCount: 0,
+                terms: [],
                 blocks: [gammaQuiz],
               },
             ],
@@ -3538,6 +3599,7 @@ export function learningMcpTests(
                 position: 0,
                 summary: "Timer versus the current task.",
                 ...orderCounts,
+                terms: [],
                 blocks: [theory, quiz, code, exercise],
               },
               {
@@ -3550,6 +3612,7 @@ export function learningMcpTests(
                 codeChars: 0,
                 blockCount: 1,
                 codeBlockCount: 0,
+                terms: [],
                 blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
               },
             ],
@@ -3570,6 +3633,7 @@ export function learningMcpTests(
                 codeChars: 0,
                 blockCount: 1,
                 codeBlockCount: 0,
+                terms: [],
                 blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
               },
             ],
@@ -3615,6 +3679,7 @@ export function learningMcpTests(
           position: 0,
           summary: "Timer versus the current task.",
           ...orderCounts,
+          terms: [],
           blocks: [quiz],
         },
       ]);

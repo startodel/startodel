@@ -232,6 +232,7 @@ export async function lessonTranslationContent(db: Connection, lessonId: string,
       title: lessonTranslations.title,
       summary: lessonTranslations.summary,
       blocks: lessonTranslations.blocks,
+      terms: lessonTranslations.terms,
       sourceRevision: lessonTranslations.sourceRevision,
     })
     .from(lessonTranslations)

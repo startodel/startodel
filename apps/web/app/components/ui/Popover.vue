@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { PopoverArrow, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigger } from "reka-ui";
+import {
+  PopoverAnchor,
+  PopoverArrow,
+  PopoverContent,
+  PopoverPortal,
+  PopoverRoot,
+  PopoverTrigger,
+} from "reka-ui";
 /**
  * A small panel anchored to its trigger, for detail that would crowd the page.
  * Put the trigger in the trigger slot: it must be one focusable element.
@@ -7,6 +14,8 @@ import { PopoverArrow, PopoverContent, PopoverPortal, PopoverRoot, PopoverTrigge
 withDefaults(
   defineProps<{
     title?: string;
+    /** External focusable trigger in rendered Lesson prose. */
+    reference?: HTMLElement;
     align?: "start" | "center" | "end";
     side?: "top" | "right" | "bottom" | "left";
   }>(),
@@ -14,13 +23,25 @@ withDefaults(
 );
 const open = defineModel<boolean>("open", { default: false });
 const layer = useLayer();
+let returnTo: HTMLElement | undefined;
+function restoreFocus(event: Event) {
+  if (returnTo) {
+    event.preventDefault();
+    returnTo.focus();
+    returnTo = undefined;
+  }
+}
 </script>
 <template>
   <PopoverRoot v-model:open="open">
-    <PopoverTrigger as-child><slot name="trigger" /></PopoverTrigger>
+    <PopoverAnchor v-if="reference" :reference="reference" hidden />
+    <PopoverTrigger v-else as-child><slot name="trigger" /></PopoverTrigger>
     <PopoverPortal :to="layer">
       <PopoverContent
         class="s-popup s-popover"
+        :aria-label="reference ? title : undefined"
+        @escape-key-down="returnTo = reference"
+        @close-auto-focus="restoreFocus"
         :align="align"
         :side="side"
         :side-offset="8"
