@@ -1,10 +1,6 @@
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
-function newBlockId() {
-  return globalThis.crypto.randomUUID();
-}
-
 export const NonemptyText = z.string().regex(/\S/, "Expected nonempty text");
 
 export const TopicSlug = z
@@ -12,6 +8,15 @@ export const TopicSlug = z
   .max(120)
   .regex(/^[a-z0-9]+(?:-[a-z0-9]+)*(?:\/[a-z0-9]+(?:-[a-z0-9]+)*)*$/);
 export type TopicSlug = z.infer<typeof TopicSlug>;
+
+export function parseHttpUrl(value: string) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url;
+  } catch {
+    /* Legacy content may contain an invalid URL. */
+  }
+}
 
 const httpUrl = z.url({ protocol: /^https?$/ }).max(4096);
 const repo = httpUrl
@@ -241,6 +246,43 @@ function uniqueIds(blocks: { id?: string }[]) {
   const ids = blocks.flatMap((block) => (block.id === undefined ? [] : [block.id]));
   return new Set(ids).size === ids.length;
 }
+const termName = z.string().trim().min(1).max(80);
+export const TermText = z.strictObject({
+  term: termName,
+  aliases: z.array(termName).max(8).optional(),
+  definition: z.string().trim().min(1).max(400),
+});
+export const LessonTerm = TermText.extend({ id });
+export type LessonTerm = z.infer<typeof LessonTerm>;
+function normalizedTerm(name: string) {
+  return name.normalize("NFC").toLowerCase();
+}
+function uniqueTermNames(terms: { term: string }[]) {
+  return new Set(terms.map(({ term }) => normalizedTerm(term))).size === terms.length;
+}
+export const LessonTermInputs = z
+  .array(LessonTerm.partial({ id: true }))
+  .max(20)
+  .refine(uniqueIds, "Term ids must be unique within a Lesson")
+  .refine(uniqueTermNames, "Term names must be unique within a Lesson");
+export type LessonTermInputs = z.infer<typeof LessonTermInputs>;
+export const LessonTerms = z
+  .array(LessonTerm)
+  .max(20)
+  .refine(uniqueIds, "Term ids must be unique within a Lesson")
+  .refine(uniqueTermNames, "Term names must be unique within a Lesson");
+export type LessonTerms = z.infer<typeof LessonTerms>;
+
+export function prepareLessonTerms(input: unknown, previous: LessonTerms = []): LessonTerms {
+  const byName = new Map(previous.map((term) => [normalizedTerm(term.term), term.id]));
+  const terms = LessonTermInputs.parse(input).map((term) => {
+    const existing = byName.get(normalizedTerm(term.term));
+    if (existing && term.id && existing !== term.id)
+      throw new RangeError(`Term ${term.term} already has immutable id "${existing}"`);
+    return { ...term, id: term.id ?? existing };
+  });
+  return LessonTerms.parse(assignContentIds(terms));
+}
 export const LessonBlockPayloads = z.array(BlockPayload).max(200).refine(uniqueIds, uniqueBlockIds);
 export const LessonBlockInputs = z.array(BlockInput).max(200).refine(uniqueIds, uniqueBlockIds);
 export const LessonBlocks = z.array(Block).max(200).refine(uniqueIds, uniqueBlockIds);
@@ -271,24 +313,25 @@ export function parseLessonWrite<T extends z.ZodType>(
   throw result.error;
 }
 
-export function assignBlockIds<T extends { id?: string }>(
-  blocks: readonly T[],
+function assignContentIds<T extends { id?: string }>(
+  entries: readonly T[],
 ): (T & { id: string })[] {
-  const used = new Set<string>();
-  return blocks.map((block) => {
-    if (block.id !== undefined) {
-      used.add(block.id);
-      return { ...block, id: block.id };
-    }
-    let next = newBlockId();
-    while (used.has(next)) next = newBlockId();
+  const used = new Set(entries.map((entry) => entry.id));
+  return entries.map((entry) => {
+    if (entry.id !== undefined) return { ...entry, id: entry.id };
+    let next = globalThis.crypto.randomUUID();
+    while (used.has(next)) next = globalThis.crypto.randomUUID();
     used.add(next);
-    return { ...block, id: next };
+    return { ...entry, id: next };
   });
 }
 
+export { assignContentIds as assignBlockIds };
+
 export function prepareLessonBlocks(blocks: unknown, lessonId?: string): LessonBlocks {
-  return LessonBlocks.parse(assignBlockIds(parseLessonWrite(LessonBlockInputs, blocks, lessonId)));
+  return LessonBlocks.parse(
+    assignContentIds(parseLessonWrite(LessonBlockInputs, blocks, lessonId)),
+  );
 }
 
 export function isUuid(value: string) {

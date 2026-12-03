@@ -1,4 +1,4 @@
-import type { Block } from "@startodel/core";
+import type { Block, LessonTerms } from "@startodel/core";
 
 export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
@@ -118,7 +118,7 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
 }
 
 export function projectLessonContent(
-  lesson: { title: string; summary: string | null },
+  lesson: { title: string; summary: string | null; terms: LessonTerms },
   blocks: Block[],
   options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
 ) {
@@ -127,10 +127,23 @@ export function projectLessonContent(
   if (options.format === "markdown") {
     const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();
     return {
-      markdown: [heading, lesson.summary, ...projected.map(blockMarkdown)]
+      markdown: [
+        heading,
+        lesson.summary,
+        ...projected.map(blockMarkdown),
+        ...(lesson.terms.length
+          ? [
+              "## Terms",
+              ...lesson.terms.map(
+                ({ term, aliases, definition }) =>
+                  `- ${term}${aliases?.length ? " (" + aliases.join(", ") + ")" : ""} — ${definition}`,
+              ),
+            ]
+          : []),
+      ]
         .filter(Boolean)
         .join("\n\n"),
     };
   }
-  return { blocks: projected };
+  return { blocks: projected, terms: lesson.terms };
 }

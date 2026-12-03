@@ -456,6 +456,8 @@
     "end": "No dependent Topics yet."
   },
   "lesson": {
+    "terms": "Terms",
+    "defineTerm": "Show definition of {term}",
     "quizOutline": "Quiz · {count} question | Quiz · {count} questions",
     "exerciseOutline": "Exercise: {title}",
     "empty": "This Lesson has no Blocks yet.",

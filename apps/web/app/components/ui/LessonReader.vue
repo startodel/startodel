@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LessonFeedback } from "../../ui-types/comments";
-import type { PublicBlock } from "@startodel/core";
+import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
@@ -19,6 +19,7 @@ const props = defineProps<{
   /** The canonical URL included in an abuse report on a Public Track. */
   publicUrl?: string;
   blocks: PublicBlock[];
+  terms?: LessonTerms;
   /** Reserve the drawing area when a preview knows its diagram height before rendering. */
   diagramStageHeight?: string;
   /** Whether the practice in a Block is done, for the contents list. */
@@ -48,8 +49,43 @@ defineEmits<{ open: [] }>();
 const indexTag = useIndexTag();
 const { t } = useI18n();
 const anchor = (blockId: string) => "lesson-block-" + blockId;
+const prefix = useId() + "-term-";
+const readingBlocks = computed(() => (props.lock ? [] : props.blocks));
+const occurrences = computed(
+  () => lessonTermOccurrences(readingBlocks.value, props.terms ?? []).byBlock,
+);
+function termProse(blockId: string) {
+  const tokens = occurrences.value.get(blockId);
+  return tokens ? { tokens, prefix } : undefined;
+}
+
+const reference = shallowRef<HTMLElement>();
+const open = ref(false);
+const activeTerm = computed(() =>
+  props.terms?.find(({ id }) => id === reference.value?.dataset.termId),
+);
+watchEffect((onCleanup) => {
+  const trigger = reference.value;
+  if (!trigger) return;
+  trigger.setAttribute("aria-expanded", String(open.value));
+  onCleanup(() => trigger.setAttribute("aria-expanded", "false"));
+});
+function activateTerm(event: Event) {
+  const target = event.target;
+  if (!(target instanceof HTMLElement) || !target.matches("a[data-term-id]")) return;
+  event.preventDefault();
+  reference.value = target;
+  open.value = true;
+}
+watch(
+  () => [props.lessonId, props.terms, props.blocks],
+  () => {
+    open.value = false;
+    reference.value = undefined;
+  },
+);
 const outline = computed(() =>
-  props.blocks.map((b) => ({
+  readingBlocks.value.map((b) => ({
     id: anchor(b.id),
     title: blockOutlineTitle(b, t),
     done: props.done?.(b.id),
@@ -57,7 +93,12 @@ const outline = computed(() =>
 );
 </script>
 <template>
-  <article class="lesson" :class="{ 's-page': page }">
+  <article
+    @click="activateTerm"
+    @keydown.space="activateTerm"
+    class="lesson"
+    :class="{ 's-page': page }"
+  >
     <slot name="header">
       <div class="lesson__intro">
         <div v-if="crumbs || (languages && languages.length > 1)" class="lesson__trail">
@@ -96,10 +137,12 @@ const outline = computed(() =>
         }}</UiButton>
       </template>
     </UiNotice>
-    <UiLessonLayout v-else-if="blocks.length || $slots.end || publicUrl || feedback">
-      <UiEmptyState v-if="!blocks.length" :title="$t('lesson.empty')" icon="lesson" />
+    <UiLessonLayout
+      v-if="terms?.length || (!lock && (blocks.length || $slots.end || publicUrl || feedback))"
+    >
+      <UiEmptyState v-if="!lock && !blocks.length" :title="$t('lesson.empty')" icon="lesson" />
       <UiLessonBlock
-        v-for="(b, i) in blocks"
+        v-for="(b, i) in readingBlocks"
         :key="b.id"
         :index="i + 1"
         :block="b"
@@ -113,10 +156,15 @@ const outline = computed(() =>
             :block-label="indexTag('block', i + 1)"
           />
         </template>
-        <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" />
+        <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" :term-prose="termProse(b.id)" />
         <template v-else-if="b.type === 'code'">
           <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
-          <UiProse v-if="b.explanation" :markdown="b.explanation" size="sm" />
+          <UiProse
+            v-if="b.explanation"
+            :markdown="b.explanation"
+            :term-prose="termProse(b.id)"
+            size="sm"
+          />
         </template>
         <UiLessonComparison
           v-else-if="b.type === 'comparison'"
@@ -126,19 +174,32 @@ const outline = computed(() =>
           :language="b.language"
           :mode="b.labels"
           :explanation="b.explanation"
-        />
+        >
+          <template v-if="b.explanation && occurrences.has(b.id)" #explanation>
+            <UiProse :markdown="b.explanation" :term-prose="termProse(b.id)" size="sm" />
+          </template>
+        </UiLessonComparison>
         <UiMermaidDiagram
           v-else-if="b.type === 'diagram'"
           :source="b.source"
           :title="b.title"
           :caption="b.caption"
           :stage-height="diagramStageHeight"
+        >
+          <template v-if="occurrences.has(b.id)" #caption>
+            <UiProse :markdown="b.caption" :term-prose="termProse(b.id)" size="sm" />
+          </template>
+        </UiMermaidDiagram>
+        <UiProse
+          v-else-if="b.type === 'callout'"
+          :markdown="b.markdown"
+          :term-prose="termProse(b.id)"
+          size="sm"
         />
-        <UiProse v-else-if="b.type === 'callout'" :markdown="b.markdown" size="sm" />
         <template v-else-if="b.type === 'link' || b.type === 'video'">
           <UiResourceLink v-if="b.type === 'link'" :title="b.title" :url="b.url" />
           <UiVideoEmbed v-else :title="b.title" :url="b.url" />
-          <UiProse v-if="b.note" :markdown="b.note" size="sm" />
+          <UiProse v-if="b.note" :markdown="b.note" :term-prose="termProse(b.id)" size="sm" />
         </template>
         <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
           <UiQuiz :name="b.id" :questions="b.questions" read-only />
@@ -156,8 +217,25 @@ const outline = computed(() =>
           />
         </slot>
       </UiLessonBlock>
-      <template v-if="blocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
-      <template v-if="$slots.end || feedback || publicUrl" #end>
+      <section v-if="terms?.length" class="lesson__terms" :aria-label="$t('lesson.terms')">
+        <UiSectionHeading :title="$t('lesson.terms')" />
+        <dl>
+          <div v-for="term in terms" :key="term.id" :id="prefix + term.id">
+            <dt>{{ term.term }}</dt>
+            <dd>{{ term.definition }}</dd>
+          </div>
+        </dl>
+        <UiPopover
+          v-if="reference && activeTerm"
+          v-model:open="open"
+          :reference="reference"
+          :title="activeTerm.term"
+        >
+          <p>{{ activeTerm.definition }}</p>
+        </UiPopover>
+      </section>
+      <template v-if="readingBlocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
+      <template v-if="!lock && ($slots.end || feedback || publicUrl)" #end>
         <slot name="end" />
         <div v-if="feedback || publicUrl" class="s-cluster lesson__feedback">
           <UiBlockComments v-if="feedback" :feedback="feedback" />
@@ -165,7 +243,7 @@ const outline = computed(() =>
         </div>
       </template>
     </UiLessonLayout>
-    <UiEmptyState v-else :title="$t('lesson.empty')" icon="lesson" />
+    <UiEmptyState v-else-if="!lock" :title="$t('lesson.empty')" icon="lesson" />
   </article>
 </template>
 <style scoped>
@@ -191,5 +269,27 @@ const outline = computed(() =>
 }
 .lesson.s-page {
   padding-block: var(--s-10) var(--s-16);
+}
+.lesson__terms {
+  display: grid;
+  gap: var(--s-4);
+  max-width: var(--s-read-measure);
+  overflow-wrap: anywhere;
+}
+.lesson__terms dl {
+  display: grid;
+  gap: var(--s-3);
+}
+.lesson__terms dt {
+  font-weight: 600;
+}
+.lesson__terms dd {
+  color: var(--s-ink-2);
+}
+.lesson :deep(.s-prose a[data-term-id]) {
+  color: inherit;
+  text-decoration: underline dotted var(--s-ink-3);
+  text-underline-offset: 0.2em;
+  cursor: pointer;
 }
 </style>

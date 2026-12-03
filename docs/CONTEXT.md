@@ -17,6 +17,7 @@
 | Track Graph              | A Track's Topics and the TopicEdges whose two endpoints both belong to that Track.                                                                                                                                                          |
 | Track Sources            | An optional GitHub repository and up to 20 documentation links that inform a Track.                                                                                                                                                         |
 | Lesson                   | A unit of study belonging to one Topic. Lessons have a position within their Topic and are shared by every Track containing it.                                                                                                             |
+| Term                     | A named concept introduced in a Lesson, with a stable id, a short definition and optional aliases for other spellings or inflected forms.                                                                                                   |
 | Block                    | One element of a Lesson's ordered content, identified by a stable ID unique within that Lesson. A write that omits the ID receives a new one; an ID sent back is kept.                                                                      |
 | Theory Block             | Lesson text written in Markdown.                                                                                                                                                                                                            |
 | Code Block               | Code in a named language with an optional explanation.                                                                                                                                                                                      |
@@ -57,7 +58,7 @@
 | Available Languages      | The languages the Owner offers a Track in: the Primary Language plus any Translation Languages they chose.                                                                                                                                  |
 | Translation Language     | A language a Track can add as an Available Language. Currently `ru` and `en`, the same as the UI locales.                                                                                                                                   |
 | Original Language        | The language a Topic's or Lesson's text was written in. A Lesson normally takes the Primary Language of the Track it was written for.                                                                                                       |
-| Translation              | The learner-facing text of one Track, Topic or Lesson in a language other than its original. Code and structure stay in the original; translated Blocks keep the original Block IDs.                                                        |
+| Translation              | The learner-facing text of one Track, Topic or Lesson in a language other than its original. Code and structure stay in the original; translated Blocks and Terms keep their original IDs.                                                  |
 | Stale Translation        | A Translation made from an earlier revision of its original. It is still shown, with a notice that the original changed.                                                                                                                    |
 | Visible Language         | An Available Language whose Track text and every Topic title are translated or original. Only Visible Languages are offered to public readers and search engines.                                                                           |
 | Reading Language         | The language a reader sees a Track's content in. Missing Translations fall back to the original.                                                                                                                                            |
@@ -87,6 +88,7 @@ Each Quiz Attempt has its own row. A Grill Question retains its answer and judgm
 | Track                    | трек                                                                          |
 | Public Track             | публичный трек                                                                |
 | Topic                    | тема                                                                          |
+| Term                     | термин                                                                        |
 | Lesson                   | урок                                                                          |
 | Comparison Block         | сравнение · до / после · плохо / хорошо                                       |
 | Diagram Block            | схема                                                                         |

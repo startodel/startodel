@@ -1,5 +1,7 @@
 import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import type { LessonTranslationBlocks } from "./translation.ts";
+import { lessonTermOccurrences } from "./lesson-terms.ts";
+import type { LessonTerms } from "./content.ts";
+import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import jsTokens from "js-tokens";
 import * as languages from "linguist-languages";
 import MarkdownIt from "markdown-it";
@@ -15,7 +17,7 @@ import {
   MIN_TRACK_DESCRIPTION_LENGTH,
   TOPIC_LESSON_COUNT,
 } from "./lesson-limits.ts";
-import { translationStatus } from "./translation.ts";
+import { translationStatus, untranslatedTermIds } from "./translation.ts";
 import {
   checkTrackGraph,
   type TrackGraphEdge,
@@ -32,6 +34,7 @@ export type TrackCheckIssueCode =
   | "quiz_too_few_options"
   | "quiz_duplicate_options"
   | "quiz_invalid_text"
+  | "lesson_term_unused"
   | "lesson_without_quiz"
   | "answer_skew_lesson"
   | "answer_skew_track"
@@ -62,7 +65,7 @@ export interface TrackCheckIssue {
   questionIndex?: number;
   /** Zero-based position within the question's options. */
   optionIndex?: number;
-  /** Path relative to blockId for an edit_lesson_blocks patch. */
+  /** Relative to blockId for a Block patch, or to the Lesson for glossary warnings. */
   patchPath?: string;
   /** Available Language this Translation warning is about. */
   language?: string;
@@ -78,12 +81,14 @@ export interface TrackCheckReport {
 export interface TrackCheckTranslationRef {
   language: string;
   sourceRevision: number;
+  terms?: LessonTranslationTerms;
 }
 
 export interface TrackCheckLesson {
   id: string;
   title: string;
   blocks: unknown;
+  terms?: LessonTerms;
   language?: string;
   revision?: number;
   translations?: readonly (TrackCheckTranslationRef & { blocks?: LessonTranslationBlocks })[];
@@ -143,6 +148,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "unreachable",
   "topic_lesson_count",
   "lesson_without_quiz",
+  "lesson_term_unused",
   "answer_skew_lesson",
   "answer_skew_track",
   "quiz_correct_longer",
@@ -361,6 +367,7 @@ function translationIssues(input: {
     entity: {
       language?: string;
       revision?: number;
+      terms?: LessonTerms;
       translations?: readonly TrackCheckTranslationRef[];
     },
     label: string,
@@ -374,6 +381,25 @@ function translationIssues(input: {
     for (const [languageIndex, language] of languages.entries()) {
       const row = entity.translations?.find((item) => item.language === language);
       const status = translationStatus(originalLanguage, language, row?.sourceRevision, revision);
+      if (row && entity.terms) {
+        const missing = untranslatedTermIds(entity.terms, row.terms, status);
+        if (missing.length)
+          issues.push(
+            draft(
+              {
+                ...place,
+                code: "translation_missing",
+                severity: "warning",
+                language,
+                patchPath: "terms",
+                message: `${label} is missing Term translations in ${language}: ${missing.join(", ")}.`,
+              },
+              topicIndex,
+              lessonIndex,
+              languageIndex,
+            ),
+          );
+      }
       if (status !== "missing" && status !== "stale") continue;
       issues.push(
         draft(
@@ -804,6 +830,25 @@ function contentIssues(input: {
             lessonIndex,
           ),
         );
+      }
+      if (lesson.terms?.length) {
+        const { seen } = lessonTermOccurrences(blocks ?? [], lesson.terms);
+        for (const [index, term] of lesson.terms.entries()) {
+          if (!seen.has(term.id))
+            issues.push(
+              draft(
+                {
+                  ...place,
+                  code: "lesson_term_unused",
+                  severity: "warning",
+                  patchPath: `terms[${index}]`,
+                  message: `Term "${term.term}" (${term.id}) does not occur in the teaching prose.`,
+                },
+                topicIndex + 1,
+                lessonIndex,
+              ),
+            );
+        }
       }
       const exampleIdentifiers = new Set<string>();
       for (const [blockIndex, block] of (blocks ?? []).entries()) {

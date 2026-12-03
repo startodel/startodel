@@ -1225,3 +1225,55 @@ test("Exercise warnings locate short prompts, copied solutions and missing fence
     { blockId: "fenced", patchPath: "starterCode" },
   ]);
 });
+
+test("unused Terms and missing glossary Translations are advisory and identify the Lesson", () => {
+  const report = checkTrack({
+    topics: ["queue"],
+    edges: [],
+    translations: {
+      primaryLanguage: "en",
+      availableLanguages: ["en", "ru"],
+      revision: 1,
+      translations: [],
+    },
+    topicsContent: [
+      {
+        slug: "queue",
+        topicId: "t",
+        lessons: [
+          {
+            id: "l",
+            title: "Work",
+            language: "en",
+            revision: 1,
+            blocks: [{ type: "theory", id: "idea", markdown: "`timer` calls the handler." }],
+            terms: [
+              { id: "callback", term: "callback", aliases: ["handler"], definition: "A function." },
+              { id: "timer", term: "timer", definition: "A clock." },
+            ],
+            translations: [
+              {
+                language: "ru",
+                sourceRevision: 1,
+                terms: { timer: { term: "Таймер", definition: "Часы." } },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  });
+  expect(report.ok).toBe(true);
+  expect(report.issues.filter((i) => i.code === "lesson_term_unused")).toMatchObject([
+    { lessonId: "l", patchPath: "terms[1]", severity: "warning" },
+  ]);
+  expect(report.issues).toContainEqual(
+    expect.objectContaining({
+      code: "translation_missing",
+      language: "ru",
+      lessonId: "l",
+      patchPath: "terms",
+      severity: "warning",
+    }),
+  );
+});

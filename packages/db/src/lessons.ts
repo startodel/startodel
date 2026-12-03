@@ -20,6 +20,10 @@ import {
   lessonSizeMetrics,
   lessonSizeWarnings,
   prepareLessonBlocks,
+  prepareLessonTerms,
+  validateTermTranslation,
+  type LessonTerms,
+  type LessonTermInputs,
   parseLessonWrite,
   TrackLanguage,
   validateBlockTranslation,
@@ -52,6 +56,7 @@ type LessonInput = {
   summary?: string | null;
   position?: number;
   blocks?: unknown;
+  terms?: LessonTermInputs;
   language?: string;
   revision?: number;
 };
@@ -74,13 +79,15 @@ async function writeLessonPositions(tx: Transaction, userId: string, ids: readon
   }
 }
 function lessonFields(
-  { title, summary, position, blocks }: Partial<LessonInput>,
+  { title, summary, position, blocks, terms }: Partial<LessonInput>,
   lessonId?: string,
+  previousTerms?: LessonTerms,
 ) {
   return {
     title,
     summary,
     position,
+    terms: terms === undefined ? undefined : prepareLessonTerms(terms, previousTerms),
     blocks: blocks === undefined ? undefined : prepareLessonBlocks(blocks, lessonId),
   };
 }
@@ -607,6 +614,10 @@ export function lessonsForUser(db: Connection, userId: string) {
             {
               title: patch.title,
               summary: patch.summary,
+              terms:
+                patch.terms === undefined
+                  ? undefined
+                  : validateTermTranslation(current.terms, patch.terms),
               blocks,
             },
           );
@@ -616,7 +627,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         const [stored] = await tx
           .update(lessons)
           .set({
-            ...lessonFields(patch, id),
+            ...lessonFields(patch, id, current.terms),
             revision: sql`${lessons.revision} + 1`,
             updatedAt: new Date(),
           })
@@ -1012,6 +1023,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           revision: lessons.revision,
           updatedAt: lessons.updatedAt,
           blocks: lessons.blocks,
+          terms: lessons.terms,
         })
         .from(lessons)
         .where(and(eq(lessons.userId, userId), inArray(lessons.topicId, [...topicIds])))

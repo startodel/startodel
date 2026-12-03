@@ -150,7 +150,7 @@ const panes = computed(() => {
         </section>
       </div>
     </div>
-    <UiProse v-if="explanation" :markdown="explanation" size="sm" />
+    <slot name="explanation"><UiProse v-if="explanation" :markdown="explanation" size="sm" /></slot>
   </div>
 </template>
 <style scoped>

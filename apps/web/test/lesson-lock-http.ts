@@ -35,7 +35,8 @@ export function lessonLockHttpTests(
     const lesson = (await data.createLesson({
       topicId: timers.id,
       title: "Delay",
-      blocks: [{ type: "theory", markdown: "Timer delay is not a promise." }],
+      terms: [{ id: "deadline", term: "deadline", definition: "The latest time to finish." }],
+      blocks: [{ type: "theory", markdown: "Timer delay is not a promise. A deadline can pass." }],
     }))!;
     const next = (await data.createLesson({
       topicId: timers.id,
@@ -57,6 +58,7 @@ export function lessonLockHttpTests(
     const blockedPath = "/lessons/" + lesson.id + "?track=" + track.slug;
     const blocked = await visible(blockedPath);
     expect(blocked).toContain(en.lesson.lockTitle);
+    expect(blocked).toContain("The latest time to finish.");
     expect(blocked).toContain(en.lesson.lockOpen);
     expect(blocked).toContain("Start with Clocks");
     expect(blocked).toContain('href="/tracks/' + track.slug + "?topic=" + clocks.id + '"');

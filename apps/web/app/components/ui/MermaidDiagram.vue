@@ -63,6 +63,7 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
       :state="state"
       :stage-height="stageHeight"
     >
+      <template v-if="$slots.caption" #caption><slot name="caption" /></template>
       <img class="s-mermaid__image" :src="image" alt="" @error="state = 'failed'" />
     </UiLessonDiagram>
   </div>

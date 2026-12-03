@@ -22,6 +22,14 @@ Address the learner as “you”, like a patient mentor. Build each Lesson in th
 6. Optionally offer a tiny Exercise with hints.
 7. End in `theory` with three recap bullets and a sentence about the next Lesson.
 
+## Lesson Terms
+
+Define each term as you use it in the prose. When you first introduce a term of art, also add it to the Lesson’s `terms` with a plain definition of one or two sentences. Include aliases for inflected forms and the original spelling. For example, give `колбэк` the aliases `["колбэка", "колбэку", "callback"]` and the definition “Функция, которую передают другому коду, чтобы он вызвал её в нужный момент.”
+
+Pass up to 20 entries to `create_lesson` or `update_lesson`. Each name and alias fits in 80 characters, each definition in 400. Term names are case-insensitively unique. Each Term accepts up to eight aliases. A new Term may omit its id. The write assigns a stable id with the same format as a Block id. `get_lesson` returns the ordered glossary. Omit `terms` on update to keep it. Send the full list to replace it, retaining existing ids through reordering and renaming. An empty list clears it.
+
+The first matching name or alias in teaching prose opens the definition. The Lesson also lists every Term for reference. `check_track` warns with `lesson_term_unused` if no spelling occurs in that prose. A Quiz, Exercise, code sample or link label cannot introduce a Term for this purpose.
+
 ## Match the learner’s level
 
 Look first at the Track description or notes for experience with this subject, then at Profile experience and stack in `learnerContext`. Ask the learner if the level is unclear. A senior developer can be a beginner in the requested subject.
@@ -128,6 +136,8 @@ The app never translates. State the Track’s Primary Language. Suggest the othe
 
 Pass `language` to write a Translation. Omit it, or pass the Original Language, to write the original and increment its revision. Write the Track title and description with the `translation` object on `update_track`. Write a Topic title and summary with `update_topic` and `language`. Write a Lesson title, summary and Block text with `update_lesson`, `update_lesson_block` or `edit_lesson_blocks` and `language`.
 
+With `update_lesson` and `language`, send translated `terms` as a list, using each original Term id. Translate the name, aliases and definition together. Include the spellings used in the translated prose. `get_translation_status` lists `untranslatedTermIds` for Lessons with a glossary. A missing Term falls back to its original text.
+
 Translate every learner-facing text field. Keep code, identifiers and technical terms as in the original, including inside Markdown, and leave the code `language` unchanged. Key each translated Block by its original Block id and keep its type. A Comparison Block translates `before` and `after` only when its `language` is `text`. Keep a diagram’s type and the same nodes and edges. Translate Quiz prompts, options and explanations. Omit `questions[i].code` in a Translation or repeat the identical object. The reader always uses the current original snippet. Keep Quiz option order: the same number of questions, the same number and order of options, and the same `correctIndex`. Keep the Exercise `kind` and `starterCode` from the original. A Block with no translated text shows the original.
 
 `insert_lesson_block`, `delete_lesson_block`, `move_lesson_block`, `move_lesson`, and `insert`, `delete` and `move` ops reject a `language` other than the original. Change structure only on the original.
@@ -146,7 +156,7 @@ After you edit an original, call `get_translation_status`, refresh the Translati
 
 ## Read a whole Track
 
-`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, and Blocks. It is the same private read as `list_lessons`: Quiz answers and Exercise solutions are included, and another Owner's Track is not found.
+`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. It is the same private read as `list_lessons`: Quiz answers and Exercise solutions are included, and another Owner's Track is not found.
 
 Each Lesson includes `textChars`, `codeChars`, `blockCount` and `codeBlockCount` for all its stored Blocks, even when `blockTypes` filters the returned Blocks. Compare these counts with the same keys in the top-level `limits` object on each page. The recommended maxima are 6000 text characters, 6000 code characters, 12 Blocks and 3 Code Blocks per Lesson.
 

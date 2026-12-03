@@ -6,6 +6,7 @@ const view = defineModel<"split" | "unified">("view", { default: "split" });
 </script>
 <template>
   <UiLessonDiff v-bind="diff" v-model:view="view">
+    <template v-if="$slots.explanation" #explanation><slot name="explanation" /></template>
     <template #actions>
       <UiLessonExpand fullscreen :title="title || $t('block.comparison')">
         <UiLessonDiff v-bind="diff" v-model:view="view" />

@@ -38,10 +38,22 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         correctIndex: 0,
       },
     ];
+    const term = ru ? "рендер" : "render";
+    const definition = ru
+      ? "Построение представления компонента."
+      : "Producing a view of the component.";
     const lesson = await owner.createLesson({
       topicId: topic.id,
       title: ru ? "Первый рендер" : "First render",
+      terms: [{ id: "render", term, definition }],
       blocks: [
+        {
+          id: "intro",
+          type: "theory",
+          markdown: ru
+            ? "Первый рендер создаёт представление. Следующий рендер обновляет его."
+            : "The first render creates the view. A later render updates it.",
+        },
         {
           id: "counter",
           type: "exercise",
@@ -95,6 +107,32 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         await page.mouse.move(0, 0);
         await shot(`lesson-${name}-${locale}-${width}`, { locator });
       };
+      const trigger = page.getByRole("button", {
+        name: ru ? "Показать определение термина «рендер»" : "Show definition of render",
+      });
+      assert.equal(await trigger.count(), 1);
+      assert.equal(await trigger.textContent(), term);
+      assert.equal(
+        await trigger.evaluate((el) => el.previousSibling?.textContent),
+        ru ? "Первый " : "The first ",
+      );
+      await page
+        .getByRole("region", { name: ru ? "Термины" : "Terms", exact: true })
+        .getByText(definition)
+        .waitFor();
+      await trigger.focus();
+      for (const key of ["Enter", "Space"]) {
+        await trigger.press(key);
+        const dialog = page.getByRole("dialog");
+        await dialog.getByText(definition, { exact: false }).waitFor();
+        if (key === "Enter") await shot(`lesson-term-${locale}-${width}`, { fullPage: false });
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await page.waitForFunction(
+          (element) => document.activeElement === element,
+          await trigger.elementHandle(),
+        );
+      }
       assert.equal(await exercise.locator("pre").count(), 0);
       assert.equal(await readBuffer(), starter);
       assert.ok(await reset.isDisabled());

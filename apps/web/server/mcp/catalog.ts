@@ -4,6 +4,7 @@ import {
   LESSON_QUIZ_QUESTION_COUNT,
   LESSON_TARGET_MINUTES,
   LessonBlockPayloads,
+  LessonTermInputs,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -31,6 +32,8 @@ import {
   expectedRevision,
   id,
   lessonLookup,
+  lessonResult,
+  lessonCardResult,
   resolveTopic,
   resolveTrack,
   trackRef,
@@ -242,7 +245,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Unsupported markup or line breaks in stored Quiz prompts or options produce quiz_invalid_text errors, including the language for a Translation. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz question issues include lessonId, blockId, zero-based questionIndex, optionIndex for a specific option, and a patchPath to use in edit_lesson_blocks. An empty Quiz points to questions. Exercise warnings identify lessonId, blockId and patchPath: exercise_empty_prompt for fewer than 10 trimmed characters in any Exercise. Only write Exercises (the default kind) receive exercise_starter_equals_solution and, for a programming language, exercise_solution_without_code. Set checkStarterTodo true to also report exercise_starter_without_todo for write Exercises. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor and at least ${QUIZ_CORRECT_LENGTH_MIN_EXTRA} characters longer than that average, with at least one trimmed option of ${QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH} characters or more (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a question missing its own snippet when its Quiz immediately follows a Code or Comparison Block, or its prompt or an option refers to an example or names an identifier from an earlier Code or Comparison Block in the same Lesson (quiz_question_needs_code), a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts ${lessonCodeFields}. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Unsupported markup or line breaks in stored Quiz prompts or options produce quiz_invalid_text errors, including the language for a Translation. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz question issues include lessonId, blockId, zero-based questionIndex, optionIndex for a specific option, and a patchPath to use in edit_lesson_blocks. An empty Quiz points to questions. Exercise warnings identify lessonId, blockId and patchPath: exercise_empty_prompt for fewer than 10 trimmed characters in any Exercise. Only write Exercises (the default kind) receive exercise_starter_equals_solution and, for a programming language, exercise_solution_without_code. Set checkStarterTodo true to also report exercise_starter_without_todo for write Exercises. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. Content warnings are a Topic with fewer or more than ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor and at least ${QUIZ_CORRECT_LENGTH_MIN_EXTRA} characters longer than that average, with at least one trimmed option of ${QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH} characters or more (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a question missing its own snippet when its Quiz immediately follows a Code or Comparison Block, or its prompt or an option refers to an example or names an identifier from an earlier Code or Comparison Block in the same Lesson (quiz_question_needs_code), a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts ${lessonCodeFields}. lesson_term_unused warns when neither the Term nor an alias appears in teaching prose. A partial glossary Translation also warns with translation_missing. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
     z
       .strictObject({
         trackId: id.optional(),
@@ -262,7 +265,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_translation_status",
-    "Read translation coverage for one Track by track (slug or UUID) or trackId (UUID). Pass language to limit each status to that Available Language; any other language is rejected. Returns primaryLanguage, availableLanguages and visibleLanguages. A language is visible when it is the Primary Language, or it is an Available Language whose Track title and description and every member Topic title are translated or originally in that language. Also returns the Track text, each member Topic and each Lesson with a status per Available Language: original, up_to_date, stale or missing. Each Lesson status includes untranslatedBlockIds, the Block ids with no translated text. The original language lists none. Call it to see which languages are visible and which text is missing or stale. After you edit an original, call this, refresh each Stale Translation, then call check_track. The app never translates. Read-only.",
+    "Read translation coverage for one Track by track (slug or UUID) or trackId (UUID). Pass language to limit each status to that Available Language; any other language is rejected. Returns primaryLanguage, availableLanguages and visibleLanguages. A language is visible when it is the Primary Language, or it is an Available Language whose Track title and description and every member Topic title are translated or originally in that language. Also returns the Track text, each member Topic and each Lesson with a status per Available Language: original, up_to_date, stale or missing. Each Lesson status includes untranslatedBlockIds, the Block ids with no translated text. Lessons with Terms also report untranslatedTermIds. The original language lists none. Call it to see which languages are visible and which text is missing or stale. After you edit an original, call this, refresh each Stale Translation, then call check_track. The app never translates. Read-only.",
     z
       .strictObject({
         trackId: id.optional(),
@@ -377,8 +380,14 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     if (topic) return resolveTopic(data, topic);
     return data.getTopic(catalogKey({ id, slug }));
   }
-  const lesson = z.strictObject({ title, summary, blocks: LessonBlockPayloads });
+  const lesson = z.strictObject({
+    title,
+    summary,
+    blocks: LessonBlockPayloads,
+    terms: LessonTermInputs.optional(),
+  });
   const lessonWriting = [
+    'Define each term as you use it. On first use of a term of art, also add it to terms with a plain one- or two-sentence definition and aliases for inflected forms and the original spelling, e.g. колбэк with aliases ["колбэка","колбэку","callback"].',
     "Lesson contract: address the learner as you, like a patient mentor. Start with a theory hook about why this matters, then explain one idea in plain words with an analogy and define each term. Show the smallest worked example with a line-by-line walkthrough, then an optional second example. Give a quiz with 2–4 questions only on material taught in this Lesson and explain why each answer is right or wrong. Never ask for a cold prediction. Offer an optional tiny exercise with hints. End in theory with three recap bullets and what the next Lesson covers.",
     quizWriting,
     `The schema accepts up to 200 ordered Blocks with unique IDs. Teach one concept per Lesson, about ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes, with ${LESSON_QUIZ_QUESTION_COUNT.min}–${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions. A Topic holds ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons. Recommended maximums are ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code and ${MAX_LESSON_CODE_BLOCKS} Code Blocks. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. Titles, explanations, Exercise prompts and hints, prose Comparisons, diagram source and Markdown fences inside prose count toward textChars. Exceeding a maximum returns a soft warning and still saves the Lesson.`,
@@ -415,6 +424,8 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         authoring: selected && (await authoringHint(data, selected.id)),
       };
     },
+    undefined,
+    lessonCardResult,
   );
   register(
     "move_lesson",
@@ -450,6 +461,8 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (!topic) return lessonLink(presented);
       return lessonCard(presented, topic.slug, { includeBlocks });
     },
+    undefined,
+    lessonCardResult,
   );
   register(
     "delete_lesson",
@@ -464,7 +477,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_lesson",
-    `Patch a Lesson by lessonId or id. Pass expectedRevision from get_track_content to reject a stale write. Pass dryRun true to preview the same checked edit. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Pass language to write a Translation of every learner-facing text field. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Key each translated Block by its original Block id. Change structure only on the original. The app never translates. The original language, or no language, writes the original and increments its revision. A Translation keeps the original Block ids and structure. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
+    `Patch a Lesson by lessonId or id. Pass expectedRevision from get_track_content to reject a stale write. Pass dryRun true to preview the same checked edit. Supplying blocks replaces all Blocks. Omit a Block id to assign a new one; an id you send is kept. Prefer edit_lesson_blocks when several Blocks change. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block when changing one Block. Pass language to write a Translation of every learner-facing text field. Keep code, identifiers and technical terms as in the original, and keep Quiz option order. Supplying terms replaces the glossary in the selected language. Preserve each Term id across edits, including renames. Supply original Term ids when translating term, aliases and definition. Key each translated Block by its original Block id. Change structure only on the original. The app never translates. The original language, or no language, writes the original and increments its revision. A Translation keeps the original Block ids and structure. Returns the full updated Lesson with its url and any Markdown or size warnings. ${lessonWriting}`,
     lessonLookup.safeExtend({
       ...lesson.partial().shape,
       expectedRevision,
@@ -479,10 +492,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       if (row && dryRun) return publishLesson(row, { dryRun, blockIds: true });
       if (row) return writtenLesson(row);
     },
+    undefined,
+    lessonCardResult,
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id. Returns ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing.",
+    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing.",
     lessonLookup.safeExtend({ language: TrackLanguage.optional() }),
     async ({ lessonId, id, language }) => {
       const row = await data.getLesson(lessonId ?? id!);
@@ -490,6 +505,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       return lessonLink(await data.presentLesson(row, language));
     },
     { readOnlyHint: true },
+    lessonResult,
   );
   register(
     "list_lessons",
@@ -514,6 +530,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       );
     },
     { readOnlyHint: true },
+    z.object({ items: z.array(lessonCardResult) }),
   );
   registerTrackContent(register, data);
   registerLessonBlocks(register, data, writtenLesson, publishLesson);

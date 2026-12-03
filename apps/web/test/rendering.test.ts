@@ -4,10 +4,15 @@ import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { editorLanguage } from "../app/utils/exercise-editor";
-import { publicBlock } from "@startodel/core";
+import { lessonTermOccurrences, publicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps } from "../app/utils/practice-quiz";
-import { renderExercisePrompt, inlineTextNodes, renderMarkdown } from "../app/utils/markdown";
+import {
+  renderExercisePrompt,
+  inlineTextNodes,
+  renderTermProse,
+  renderMarkdown,
+} from "../app/utils/markdown";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
@@ -253,4 +258,91 @@ test("the Lesson Block projection drops keys, explanations and solutions from en
     prompt: "Build",
     hints: ["Start here"],
   });
+});
+
+test("only the first eligible spelling in Lesson reading order opens each definition", () => {
+  const terms = [
+    { id: "call", term: "колбэк", aliases: ["колбэка", "callback"], definition: "Функция." },
+    { id: "queue", term: "queue", definition: "An ordered collection." },
+    { id: "task", term: "task queue", definition: "Pending tasks." },
+  ];
+  const blocks = [
+    { type: "exercise", id: "work", prompt: "queue", solution: "callback" },
+    {
+      type: "quiz",
+      id: "quiz",
+      questions: [{ prompt: "Task queue?", options: ["queue", "callback"] }],
+    },
+    {
+      type: "theory",
+      id: "first",
+      markdown: [
+        "# колбэк",
+        "`callback` [колбэк](https://example.org) ![колбэк](https://example.org/img)",
+        "```js\nqueue\n```",
+        "Колбэками **КОЛБЭКА**. Callback. TASK QUEUE. <i>x</i>",
+      ].join("\n\n"),
+    },
+    { type: "code", id: "example", code: "queue", explanation: "Queue. queue. Колбэк." },
+    { type: "callout", id: "again", markdown: "Callback. Queue." },
+  ];
+  const plan = lessonTermOccurrences(blocks, terms);
+  expect([...plan.byBlock.keys()]).toEqual(["first", "example"]);
+  const html = (id: string) =>
+    renderTermProse(plan.byBlock.get(id)!, "Image", "entry-", (s) => "Define " + s);
+  expect(html("first")).toContain("<strong><a ");
+  expect(html("first")).toContain(">КОЛБЭКА</a>");
+  expect(html("first")).toContain(">TASK QUEUE</a>");
+  expect(html("first")).toContain("&lt;i&gt;x&lt;/i&gt;");
+  expect(html("first").match(/data-term-id=/g)).toHaveLength(2);
+  expect(html("example").match(/data-term-id=/g)).toHaveLength(1);
+  expect(html("example")).toContain(">Queue</a>. queue.");
+});
+
+test("visible word boundaries cross emphasis and literal markup never consumes a Term", () => {
+  const terms = [{ id: "cb", term: "колбэк", aliases: ["callback"], definition: "A function." }];
+  const blocks = [
+    {
+      id: "excluded",
+      type: "theory",
+      markdown: 'до**колбэк**ами и <span title="callback">текст</span>.',
+    },
+    {
+      id: "diagram",
+      type: "diagram",
+      caption: "`callback` [callback](https://example.org) *CALLBACK*",
+    },
+  ];
+  const plan = lessonTermOccurrences(blocks, terms);
+  expect([...plan.byBlock.keys()]).toEqual(["diagram"]);
+  const html = renderTermProse(plan.byBlock.get("diagram")!, "Image", "entry-", (s) => s);
+  expect(html).toContain("`callback` [callback](https://example.org) *<a ");
+  expect(html).toContain(">CALLBACK</a>*");
+});
+
+test("the longer Term wins even when the shorter phrase starts earlier", () => {
+  const terms = ["event loop", "loop delay threshold"].map((term, i) => ({
+    id: String(i),
+    term,
+    definition: "Measurement.",
+  }));
+  const { byBlock } = lessonTermOccurrences(
+    [{ type: "theory", id: "a", markdown: "Event loop delay threshold. Event loop." }],
+    terms,
+  );
+  const html = renderTermProse(byBlock.get("a")!, "", "entry-", (s) => s);
+  expect(html).toMatch(/Event <a [^>]+>loop delay threshold<\/a>\. <a [^>]+>Event loop<\/a>/);
+});
+
+test("hyphenated Terms and regex punctuation are literal Unicode spellings", () => {
+  const terms = ["min-heap", "C++", "O(n)"].map((term, i) => ({
+    id: String(i),
+    term,
+    definition: "Definition.",
+  }));
+  const { seen } = lessonTermOccurrences(
+    [{ type: "theory", id: "a", markdown: "A min-heap in C++ takes O(n) space." }],
+    terms,
+  );
+  expect([...seen]).toEqual(["0", "1", "2"]);
 });

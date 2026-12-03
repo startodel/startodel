@@ -336,8 +336,13 @@ describe.skipIf(!url)("translations", () => {
     const lesson = (await alice.createLesson({
       topicId: topic.id,
       title: "Остановка",
+      terms: [{ id: "loop", term: "цикл", definition: "Повторение шагов." }],
       blocks: [code],
     }))!;
+    const terms = [
+      { id: "loop", term: "loop", aliases: ["loops"], definition: "A repeated sequence." },
+    ];
+    await alice.updateLesson(lesson.id, { terms }, "en");
     await alice.updateLessonBlock(lesson.id, "sample", { ...code, title: "Loop" }, "en");
     await alice.updateLesson(lesson.id, { title: "Снова" });
     await alice.setTrackVisibility(track.id, true, true);
@@ -365,6 +370,7 @@ describe.skipIf(!url)("translations", () => {
     expect(copiedLesson).toMatchObject({ language: "ru", title: "Снова", revision: 2 });
     expect(await bob.presentLesson(copiedLesson!, "en")).toMatchObject({
       translation: "stale",
+      terms,
       blocks: [{ ...code, title: "Loop" }],
     });
 

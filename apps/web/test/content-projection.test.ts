@@ -2,7 +2,13 @@ import { expect, test } from "vite-plus/test";
 import type { LessonBlocks } from "@startodel/core";
 import { projectLessonContent } from "../server/mcp/content-projection";
 
-const lesson = { title: "Runtime", summary: "Review the example." };
+const lesson = {
+  title: "Runtime",
+  summary: "Review the example.",
+  terms: [
+    { id: "turn", term: "turn", aliases: ["turns"], definition: "One pass of the event loop." },
+  ],
+};
 const blocks: LessonBlocks = [
   { type: "theory", id: "why", markdown: "Observe the output." },
   { type: "callout", id: "note", variant: "gotcha", markdown: "Read twice." },
@@ -93,6 +99,7 @@ test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => 
     "start()",
     "finish()",
     "Use a timer.",
+    "turn (turns) — One pass of the event loop.",
   ])
     expect(document).toContain(text);
 });
@@ -127,6 +134,7 @@ test("exclusions drop the same field groups from both content formats", () => {
       "What will this print?",
       "Beta",
       "Use a timer.",
+      "One pass of the event loop.",
     ])
       expect(text).toContain(kept);
   }

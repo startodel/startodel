@@ -1,5 +1,5 @@
 import type { ProfileLink } from "./public-profile.ts";
-import type { Block, TrackLanguage, TrackSources } from "./content.ts";
+import type { Block, LessonTerms, TrackLanguage, TrackSources } from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
 import { compatibleQuizQuestion } from "./translation.ts";
 import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
@@ -236,4 +236,5 @@ export interface PublicLesson extends PublicLessonSummary {
   availableLanguages: string[];
   visibleLanguages: string[];
   blocks: PublicBlock[];
+  terms: LessonTerms;
 }
