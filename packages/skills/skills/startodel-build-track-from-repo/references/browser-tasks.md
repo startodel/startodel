@@ -55,16 +55,20 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
     "id": "prediction",
     "questions": [
       {
-        "prompt": "Which message did the current task print first?",
+        "prompt": "Which message does this code print first?",
+        "code": {
+          "language": "js",
+          "source": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');"
+        },
         "options": ["The message from the timer", "The message from the last line"],
         "correctIndex": 1,
         "explanation": "The last line prints first because it belongs to the current task. A zero delay makes the timer eligible to run later. It cannot move the timer ahead of the current task."
       },
       {
-        "prompt": "What does the first line of the example start defining?",
-        "options": ["A function to call later", "A timer that runs now"],
+        "prompt": "When does the body of a JavaScript function declaration run?",
+        "options": ["When the function is called", "When the function is declared"],
         "correctIndex": 0,
-        "explanation": "The function definition gives report its behavior. Only the later setTimeout call schedules a timer."
+        "explanation": "A declaration defines what the function will do. Calling the function runs its body."
       }
     ]
   },
@@ -83,7 +87,7 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
         "explanation": "The 10 milliseconds pass during the loop. The current task prints `sync` before the timer callback gets a turn to change the value."
       },
       {
-        "prompt": "When can the timer change phase?",
+        "prompt": "A browser timer becomes eligible while a synchronous loop is running. When can its callback run?",
         "options": ["After the current task ends", "Inside the running loop"],
         "correctIndex": 0,
         "explanation": "The timer can run after the task finishes. Reaching the delay during the loop does not interrupt that task."

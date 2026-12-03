@@ -45,3 +45,7 @@ Call `check_track` after building or editing a Track, and again before publishin
 `quiz_duplicate_question` warns when a question prompt matches, or nearly matches, a prompt in another Lesson. Text is compared after Unicode normalization, lowercasing, and replacing punctuation with spaces. An exact match warns at any non-empty length. A near match warns when both prompts have at least 24 characters and their character-bigram Dice coefficient is at least 0.9. The message names both Lessons, Blocks and question numbers. Repeating a prompt inside one Lesson does not warn.
 
 Duplicate options inside one question stay the error `quiz_duplicate_options`. That error already names the Lesson, Block and question, and it still blocks publishing. The thresholds are named constants in `@startodel/core`.
+
+## Amendment — Standalone Practice Quiz questions
+
+A Practice Quiz shuffles a Topic’s questions and shows each one without the surrounding Lesson. `quiz_question_needs_code` warns when a question has no nonempty `code.source` and either its prompt or an option refers to a surrounding example in English or Russian, or its Quiz immediately follows a Code Block or Comparison Block in the same Lesson. The check reports one warning per question at `questions[i].code`. The author can attach the snippet or rewrite the question to stand alone. This warning leaves `ok` true and allows publishing.

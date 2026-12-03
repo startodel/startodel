@@ -57,7 +57,7 @@ console.log(score);
 ```
 
 - `theory` “The first log prints 2. When you saved `before`, `score` held the number 2. Adding a point changed only `score`, so the second log prints 3.”
-- `quiz` “Which score would you subtract from the new total to find the point gained?” Use `before`: it still holds the old score. Subtracting `score` would subtract the new total from itself.
+- `quiz` “Which score would you subtract from the new total to find the point gained?” Attach the score program to this question. The answer is `before`: it still holds the old score. Subtracting `score` would subtract the new total from itself.
 
 The [browser tasks Lesson](references/browser-tasks.md) is a complete example for confident JavaScript learners. Call `resources/read` with URI `startodel://guide/references/browser-tasks`. Its Link Block names the standard and points to the exact steps to trace.
 
@@ -85,11 +85,15 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | `quiz`       | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Each question may include an `explanation` and a `code` object with required `language` and `source`. |
 | `exercise`   | `prompt` and `solution`, optionally `kind`, `hints`, `starterCode` and `language`                                                                                                                                        |
 
-A Quiz question can show a snippet in the same code viewer as a Code Block. Put the question in `prompt` and the raw source in `code.source`. Set `code.language` just as you would on a Code Block. Keep each prompt and option on one line. Use single backticks for inline code, `**bold**` for strong emphasis and `*italic*` or `_italic_` for emphasis. For example, “Which operation does **not** use the thread pool?” can offer `fs.readFile` as inline code. Links, images, leading list markers, headings, blockquotes, HTML tags, fences and line breaks cause a write error, including in patches and Translations. The error gives `lessonId`, `blockId`, zero-based `questionIndex`, `optionIndex` for an option, and `patchPath`. For stored text, `check_track` returns the same location and identifies the language when the error is in a Translation. During a create, an unassigned id is marked as new.
+Write each Quiz question to stand alone. A Practice Quiz shuffles all questions from the Topic and shows them without the surrounding Lesson. If a question refers to a program, put its `language` and raw `source` in `questions[i].code`. Both the in-Lesson Quiz and the Practice Quiz show that snippet between the prompt and the options. Refer to it as “this code”. Avoid “in the code above”, “this render”, “this component” and “in the example above”. Conceptual questions that need no program may omit `code`.
+
+Keep each prompt and option on one line. Use single backticks for inline code, `**bold**` for strong emphasis and `*italic*` or `_italic_` for emphasis. For example, “Which operation does **not** use the thread pool?” can offer `fs.readFile` as inline code. Links, images, leading list markers, headings, blockquotes, HTML tags, fences and line breaks cause a write error, including in patches and Translations. The error gives `lessonId`, `blockId`, zero-based `questionIndex`, `optionIndex` for an option, and `patchPath`. For stored text, `check_track` returns the same location and identifies the language when the error is in a Translation. During a create, an unassigned id is marked as new.
 
 For “What will this print?”, set `questions[0].code` to `{"language":"js","source":"const n = 6;\nconsole.log(n * 7);"}` and provide the options `["13", "42"]` with `correctIndex: 1`.
 
 Set `questions[0].code` to the whole object when adding a snippet. Once it exists, patch `questions[0].code.source` to edit the source. Its length contributes to the Lesson’s code limit and the dry run’s `codeCharsDelta`. Each question still belongs to one Quiz Block.
+
+`check_track` reports `quiz_question_needs_code` for a question without a snippet if its prompt or an option points to a surrounding example, or if its Quiz immediately follows a Code Block or Comparison Block. The warning does not block publishing. If a conceptual question after either Block already stands alone, justify the warning.
 
 ## Edit one Block
 

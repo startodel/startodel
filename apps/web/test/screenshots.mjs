@@ -804,11 +804,13 @@ async function exercise() {
   function checkReadingBlocks(blocks) {
     for (const block of blocks) {
       if (block.type === "quiz") {
-        for (const question of block.questions)
+        for (const question of block.questions) {
+          const keys = Object.keys(question).sort();
           assert.deepEqual(
-            Object.keys(question).sort(),
-            block.id === "timers" ? ["code", "options", "prompt"] : ["options", "prompt"],
+            keys,
+            keys.includes("code") ? ["code", "options", "prompt"] : ["options", "prompt"],
           );
+        }
       }
       if (block.type === "exercise") assert.ok(!("solution" in block));
     }
@@ -965,14 +967,15 @@ async function exercise() {
     await practice.getByRole("radio", { name: /\bsync$/ }).check();
   }
   await answerPracticeQuiz();
-  const practiceSource = page.locator(".s-quiz .s-code__pre");
+  const practiceSnippet = page.getByRole("group", { name: "What will this print?" });
+  const practiceSource = practiceSnippet.locator(".s-code__pre");
   assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
   await shot("pr9-review-practice");
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
   await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
   await page.locator(".outcome__title").filter({ hasText: "2 of 2 correct" }).waitFor();
   assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
-  assert.ok(await page.locator(".s-quiz .s-code__copy").isEnabled());
+  assert.ok(await practiceSnippet.locator(".s-code__copy").isEnabled());
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
   await page.locator('.s-rail a[href="/progress"]').click();
   await page.getByRole("heading", { name: "Progress", exact: true }).waitFor();

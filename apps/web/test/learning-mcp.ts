@@ -13,6 +13,7 @@ import {
   lessonCharChange,
   lessonCharCounts,
   lessonTextLength,
+  trackCheckIssueCodes,
 } from "@startodel/core";
 import legal from "../app/utils/legal.generated.json";
 import type { Database } from "@startodel/db";
@@ -401,9 +402,10 @@ export function learningMcpTests(
       });
     });
 
-    test("every Tool named in an installable skill is available over MCP", async () => {
+    test("installable skills name available MCP Tools and registered Track check issues", async () => {
       const { client } = await connect();
-      const names = (await client.listTools()).tools.map((tool) => tool.name);
+      const tools = (await client.listTools()).tools.map((tool) => tool.name);
+      const names = [...tools, ...trackCheckIssueCodes];
       const skills = "packages/skills/skills";
       for (const folder of await readdir(skills)) {
         const skill = await readFile(join(skills, folder, "SKILL.md"), "utf8");

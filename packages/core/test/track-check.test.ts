@@ -655,6 +655,118 @@ function asked(prompt: string, correctIndex: number, options: string[]) {
   return { prompt, options, correctIndex };
 }
 
+test.each([
+  "What does the line above return?",
+  "What do the statements above print?",
+  "What does this code return?",
+  "What does this snippet return?",
+  "What does this component return?",
+  "What happens during this render?",
+  "What does the following return?",
+  "Which call runs first in the example?",
+  "Which call runs first in the code?",
+  "Что происходит в коде выше?",
+  "Что вернёт этот код?",
+  "Что вернёт этот компонент?",
+  "Что произойдёт при этом рендере?",
+  "Какой вызов первый в примере?",
+  "Что вернёт этот фрагмент?",
+  "Какой вызов первый в этом фрагменте?",
+  "Что выведет код выше?",
+])("only a question missing its own snippet warns for the prompt %s", (prompt) => {
+  const prediction = asked(prompt, 1, ["0", "1"]);
+  const result = report([
+    lesson([quiz([{ ...prediction, code: { language: "js", source: "return 1" } }, prediction])]),
+    lesson([quiz([question(0)])], "lesson-2"),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues).toEqual([
+    {
+      code: "quiz_question_needs_code",
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      lessonId,
+      blockId: "check",
+      questionIndex: 1,
+      patchPath: "questions[1].code",
+      message: `Quiz question 2 in Lesson "When a timer runs" (${lessonId}), Block check, may need code. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
+    },
+  ]);
+});
+
+test.each(["This snippet runs twice", "Этот фрагмент выполнится дважды"])(
+  "an option referring to a missing snippet warns once for its question: %s",
+  (option) => {
+    const prediction = asked("Which callback runs twice?", 1, [option, "Neither"]);
+    const result = report([
+      lesson([quiz([{ ...prediction, code: { language: "js", source: "  " } }])]),
+      lesson([quiz([question(1)])], "lesson-2"),
+    ]);
+    expect(result.issues).toEqual([
+      expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
+    ]);
+  },
+);
+
+test("standalone conceptual questions can refer to their own options and numeric thresholds", () => {
+  const result = report([
+    lesson([
+      quiz([
+        asked("Which of the following are timers?", 1, ["Intervals", "All of the above"]),
+        asked("What happens above 100 degrees Celsius at sea level?", 0, [
+          "Water boils",
+          "Ice forms",
+        ]),
+      ]),
+    ]),
+    lesson([quiz([question(0)])], "lesson-2"),
+  ]);
+  expect(result.issues).toEqual([]);
+});
+
+test.each([
+  { type: "code", id: "sample", language: "js", code: "count++" },
+  {
+    type: "comparison",
+    id: "sample",
+    language: "js",
+    before: "count++",
+    after: "++count",
+    labels: "before-after",
+  },
+])("only questions missing snippets immediately after a $type Block warn", (sample) => {
+  const prediction = asked("What does this code return?", 1, ["0", "1"]);
+  const result = report([
+    lesson([
+      sample,
+      quiz([
+        question(0),
+        prediction,
+        { ...prediction, code: { language: "js", source: "let count = 0; count++" } },
+      ]),
+      { ...sample, id: "second" },
+      theory(),
+      quiz([question(0)], "after-prose"),
+      { ...sample, id: "last" },
+    ]),
+    lesson([quiz([question(0)])], "lesson-2"),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues).toEqual([
+    expect.objectContaining({
+      code: "quiz_question_needs_code",
+      blockId: "check",
+      patchPath: "questions[0].code",
+    }),
+    expect.objectContaining({
+      code: "quiz_question_needs_code",
+      blockId: "check",
+      patchPath: "questions[1].code",
+    }),
+  ]);
+});
+
 test("a correct option much longer than its distractors is a warning", () => {
   const distractors = ["x".repeat(40), "y".repeat(40)];
   const exact = report([
