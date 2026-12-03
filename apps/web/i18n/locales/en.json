@@ -711,6 +711,7 @@
     "unpublish": "Make private",
     "makePublic": "Make public",
     "copy": "Copy public URL",
+    "open": "Open public page",
     "closeTitle": "Make this Track private?",
     "publishTitle": "Publish this Track?",
     "closeInfo": "The public page will close immediately. Existing forks and copies remain available to their owners.",
@@ -722,7 +723,6 @@
     "publish": "Publish",
     "error": "Could not change visibility. Reload the Track and try again.",
     "blocked": "Publishing is blocked until these errors are fixed.",
-    "manual": "Select and copy the public URL.",
     "shared": "Public: the Track Graph, Track Sources and Lessons.",
     "personal": "Your Mastery, Reviews and Grill answers stay private.",
     "copies": "Existing Forks remain available to their owners after you make the Track private."

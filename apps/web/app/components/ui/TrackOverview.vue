@@ -42,7 +42,8 @@ const states = computed(() => topicStates(props.topics, props.edges));
 const completed = computed(
   () => [...states.value.values()].filter((state) => state === "complete").length,
 );
-const { state: copyState, copy } = useCopy();
+const { copy } = useCopy();
+const { push: notify } = useToast();
 const actions = computed(() => {
   const isPublic = props.track?.public;
   const items: MenuItem[] = [
@@ -52,13 +53,25 @@ const actions = computed(() => {
       icon: isPublic ? "lock" : "globe",
     },
   ];
-  if (isPublic && props.publicLink)
+  if (isPublic && props.publicLink) {
+    items.push({
+      id: "open",
+      label: t("visibility.open"),
+      icon: "link",
+      to: props.publicLink.to,
+      locale: props.publicLink.locale,
+    });
     items.push({ id: "copy", label: t("visibility.copy"), icon: "copy" });
+  }
   return items;
 });
-function selectAction(id: string) {
+async function selectAction(id: string) {
   if (id === "visibility") emit("visibility");
-  else if (id === "copy" && props.publicLink) copy(props.publicLink.url);
+  else if (id === "copy" && props.publicLink) {
+    const url = props.publicLink.url;
+    if (await copy(url)) notify({ tone: "success", title: t("share.linkCopied"), timeout: 3000 });
+    else notify({ tone: "danger", title: t("share.copyFailed"), text: url, timeout: 0 });
+  }
 }
 </script>
 <template>
@@ -122,18 +135,6 @@ function selectAction(id: string) {
         {{ $t("track.awaitingExplanation") }}
       </UiNotice>
       <UiTranslationBanner v-if="translation" v-bind="translation" />
-      <div v-if="track.public && publicLink" class="s-cluster">
-        <NuxtLinkLocale :to="publicLink.to" :locale="publicLink.locale" class="s-link">{{
-          publicLink.url
-        }}</NuxtLinkLocale>
-        <span role="status">{{
-          copyState === "copied"
-            ? $t("common.copied")
-            : copyState === "failed"
-              ? $t("visibility.manual")
-              : ""
-        }}</span>
-      </div>
       <slot />
       <template v-if="topics.length">
         <UiTrackBoard

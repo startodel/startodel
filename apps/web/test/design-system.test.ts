@@ -663,6 +663,9 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   const overview = sourceOf("components/ui/TrackOverview.vue");
   expect(overview).toContain('"board.completedOf"');
   expect(overview).not.toContain('"track.mastered"');
+  expect(overview).toContain('t("visibility.copy")');
+  expect(overview).toContain('t("visibility.open")');
+  expect(overview).not.toMatch(/publicLink\.url\s*\}\}/);
   for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
     expect(overview).toContain("<" + tag);
   for (const kind of ["lesson", "finished", "awaiting_author"])
