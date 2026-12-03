@@ -1,5 +1,6 @@
 import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import type { LessonTranslationBlocks } from "./translation.ts";
+import jsTokens from "js-tokens";
 import * as languages from "linguist-languages";
 import MarkdownIt from "markdown-it";
 import {
@@ -257,12 +258,38 @@ function normalizeQuestion(text: string) {
 const EXAMPLE_REFERENCES = [
   /\b(?:this (?:code|snippet|component|render|example)|the following|in the (?:example|code))\b/,
   /\babove\b(?! (?:\d|zero\b|sea level\b|(?:the |a )?(?:limit|threshold)\b))/,
-  /(?:^| )(?:(?:этот|следующий) (?:код|компонент|фрагмент|пример)|(?:код|компонент|фрагмент|пример) выше)(?: |$)/,
+  /(?:^| )(?:этот|следующий) (?:код|компонент|фрагмент|пример)(?: |$)/,
+  /(?:^| )(?:код|компонент|фрагмент|пример|функция|вызов|строка|листинг|показан\p{L}*|привед[её]н\p{L}*) выше(?: |$)/u,
   /(?:^| )(?:в (?:коде|примере)|(?:этом|следующем) (?:коде|примере|фрагменте|компоненте|рендере))(?: |$)/,
 ];
 
-function refersToExample(text: unknown) {
+const IDENTIFIER = /(?<![$\p{ID_Continue}])[$_\p{ID_Start}][$\p{ID_Continue}]*/gu;
+const COMMON_IDENTIFIERS = new Set(
+  `abstract any arguments as async await bigint boolean break case catch class const constructor
+   continue debugger declare default delete do else enum eval export extends false finally for from
+   function get if implements import in infer instanceof interface is keyof let module namespace never
+   new null number object of package private protected public readonly require return satisfies set
+   static string super switch symbol this throw true try type typeof undefined unknown var void while
+   with yield children component console data id log name props value`.split(/\s+/),
+);
+
+function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
+  const sources = block.type === "comparison" ? [block.before, block.after] : [block.code];
+  const jsx =
+    typeof block.language === "string" && /^(?:jsx?|tsx|javascript)$/i.test(block.language);
+  for (const source of sources) {
+    if (typeof source !== "string") continue;
+    const tokens = jsx ? jsTokens(source, { jsx: true }) : jsTokens(source);
+    for (const { type, value } of tokens) {
+      if (type !== "IdentifierName" && type !== "JSXIdentifier") continue;
+      if (value.length > 1 && !COMMON_IDENTIFIERS.has(value)) names.add(value);
+    }
+  }
+}
+
+function refersToExample(text: unknown, names: ReadonlySet<string>) {
   if (typeof text !== "string") return false;
+  if (names.size > 0 && text.match(IDENTIFIER)?.some((word) => names.has(word))) return true;
   const words = normalizeQuestion(text).replace(
     /\b(?:which (?:one )?of the following|(?:all|none) of the above)\b/g,
     " ",
@@ -402,6 +429,7 @@ function translationIssues(input: {
 function quizIssues(
   block: Record<string, unknown>,
   followsExample: boolean,
+  exampleIdentifiers: ReadonlySet<string>,
   topic: TrackCheckTopic,
   lesson: TrackCheckLesson,
   topicIndex: number,
@@ -450,7 +478,8 @@ function quizIssues(
     const source = asRecord(row?.code)?.source;
     if (
       !(typeof source === "string" && source.trim()) &&
-      (followsExample || refersToExample(row?.prompt) || options?.some(refersToExample))
+      (followsExample ||
+        [row?.prompt, ...(options ?? [])].some((text) => refersToExample(text, exampleIdentifiers)))
     ) {
       issues.push(
         draft(
@@ -776,8 +805,11 @@ function contentIssues(input: {
           ),
         );
       }
+      const exampleIdentifiers = new Set<string>();
       for (const [blockIndex, block] of (blocks ?? []).entries()) {
         const record = asRecord(block);
+        if (record?.type === "code" || record?.type === "comparison")
+          collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type === "exercise") {
           for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
             issues.push(
@@ -798,7 +830,15 @@ function contentIssues(input: {
         const previousType = asRecord(blocks?.[blockIndex - 1])?.type;
         const followsExample = previousType === "code" || previousType === "comparison";
         issues.push(
-          ...quizIssues(record, followsExample, topic, lesson, topicIndex + 1, lessonIndex),
+          ...quizIssues(
+            record,
+            followsExample,
+            exampleIdentifiers,
+            topic,
+            lesson,
+            topicIndex + 1,
+            lessonIndex,
+          ),
         );
         const blockId = quizBlockId(record);
         const questions = Array.isArray(record.questions) ? record.questions : [];

@@ -93,7 +93,7 @@ For “What will this print?”, set `questions[0].code` to `{"language":"js","s
 
 Set `questions[0].code` to the whole object when adding a snippet. Once it exists, patch `questions[0].code.source` to edit the source. Its length contributes to the Lesson’s code limit and the dry run’s `codeCharsDelta`. Each question still belongs to one Quiz Block.
 
-`check_track` reports `quiz_question_needs_code` for a question without a snippet if its prompt or an option points to a surrounding example, or if its Quiz immediately follows a Code Block or Comparison Block. The warning does not block publishing. If a conceptual question after either Block already stands alone, justify the warning.
+`check_track` reports `quiz_question_needs_code` for a question without a snippet if its Quiz immediately follows a Code Block or Comparison Block. It also warns if the prompt or an option points to a surrounding example or names a distinctive identifier from any earlier Code Block or either side of a Comparison Block in the same Lesson. Intervening theory or links can separate the question from that example. The warning does not block publishing. If a conceptual question after either Block already stands alone, justify the warning.
 
 ## Edit one Block
 

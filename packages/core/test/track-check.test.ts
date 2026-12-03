@@ -718,6 +718,7 @@ test("standalone conceptual questions can refer to their own options and numeric
           "Water boils",
           "Ice forms",
         ]),
+        asked("Какая температура выше?", 1, ["Холодная", "Горячая"]),
       ]),
     ]),
     lesson([quiz([question(0)])], "lesson-2"),
@@ -764,6 +765,119 @@ test.each([
       blockId: "check",
       patchPath: "questions[1].code",
     }),
+  ]);
+});
+
+test.each([
+  { type: "code", language: "jsx", code: "function Panel(props) { return props.children }" },
+  { type: "comparison", language: "jsx", before: "<Panel />", after: "<Frame />" },
+  { type: "comparison", language: "jsx", before: "<Frame />", after: "<Panel />" },
+])("a question naming an earlier $type identifier warns across intervening Blocks", (example) => {
+  const prompt = "How does the Panel component receive the paragraph?";
+  const prediction = asked(prompt, 1, ["A property", "Nested content"]);
+  const code = { language: "jsx", source: "<Panel><p>Hello</p></Panel>" };
+  const result = report([
+    lesson([
+      example,
+      { type: "code", language: "js", code: "let size = 1" },
+      theory(),
+      quiz([prediction, { ...prediction, code }], "children-source"),
+    ]),
+    lesson([quiz([question(0)])], "lesson-2"),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues).toEqual([
+    {
+      code: "quiz_question_needs_code",
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      lessonId,
+      blockId: "children-source",
+      questionIndex: 0,
+      patchPath: "questions[0].code",
+      message: expect.stringContaining("Quiz question 1"),
+    },
+  ]);
+});
+
+test("only whole, distinctive identifiers in earlier examples belong to a Quiz question", () => {
+  const example = {
+    type: "code",
+    language: "js",
+    code: "function readValue(props, id, type, data, value, name, children, component, x) { return props[id] }",
+  };
+  const result = report([
+    lesson([
+      example,
+      theory(),
+      quiz([
+        asked("Which function reads the input?", 1, ["readValues", "readValue"]),
+        asked("Which function reads props?", 0, [
+          "id type data value",
+          "name children component x",
+        ]),
+        asked("Which calls return a value?", 1, ["readValues", "unreadValue"]),
+        asked("When does handleClick run?", 0, ["On entry", "On exit"]),
+      ]),
+      { type: "code", language: "js", code: "handleClick()" },
+    ]),
+    lesson([quiz([asked("Who calls readValue?", 1, ["Caller", "Callee"])])], "lesson-2"),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues).toEqual([
+    expect.objectContaining({ code: "quiz_question_needs_code", lessonId, questionIndex: 0 }),
+  ]);
+});
+
+test("words in comments, string literals and JSX text do not identify an earlier program", () => {
+  const result = report([
+    lesson([
+      {
+        type: "code",
+        language: "jsx",
+        code: '/* humidity */ const label = "condensation"; const note = <p>vapour</p>',
+      },
+      theory(),
+      quiz([asked("How does humidity affect condensation?", 0, ["More vapour", "Less rain"])]),
+    ]),
+    lesson([quiz([question(1)])], "lesson-2"),
+  ]);
+  expect(result.issues).toEqual([]);
+});
+
+test("an option can name a function used inside an earlier generic TypeScript arrow function", () => {
+  const result = report([
+    lesson([
+      { type: "code", language: "ts", code: "const copy = <T>(input: T) => cloneItem(input)" },
+      theory(),
+      quiz([asked("Which call duplicates the argument?", 1, ["slice", "cloneItem"])]),
+    ]),
+    lesson([quiz([question(0)])], "lesson-2"),
+  ]);
+  expect(result.issues).toEqual([
+    expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
+  ]);
+});
+
+test.each([
+  "What does this component return?",
+  "What does the function above return?",
+  "Что вернёт этот компонент?",
+  "Что вернёт функция выше?",
+  "What does Panel return in this example?",
+])("a reference across theory warns once for %s", (prompt) => {
+  const result = report([
+    lesson([
+      { type: "code", language: "jsx", code: "function Panel() {}" },
+      theory(),
+      quiz([asked(prompt, 0, ["An element", "Nothing"])]),
+    ]),
+    lesson([quiz([question(1)])], "lesson-2"),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues).toEqual([
+    expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
   ]);
 });
 
