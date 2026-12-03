@@ -711,6 +711,7 @@
     "unpublish": "Make private",
     "makePublic": "Make public",
     "copy": "Copy public URL",
+    "open": "Open public page",
     "closeTitle": "Make this Track private?",
     "publishTitle": "Publish this Track?",
     "closeInfo": "The public page will close immediately. Existing forks and copies remain available to their owners.",

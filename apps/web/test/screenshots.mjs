@@ -1378,9 +1378,11 @@ async function exercise() {
     assert.ok(published.ok(), "Publish fixture Track: " + (await published.text()));
     await page.getByRole("dialog").waitFor({ state: "hidden" });
     const permalink = publicOrigin + "/t/" + track.slug;
-    await page.getByRole("link", { name: permalink, exact: true }).waitFor();
     await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
     await actions.click();
+    const openPublic = page.getByRole("menuitem", { name: "Open public page" });
+    await openPublic.waitFor();
+    assert.equal(await openPublic.getAttribute("href"), "/t/" + track.slug);
     await page.getByRole("menuitem", { name: "Copy public URL" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), permalink);
     await actions.click();
