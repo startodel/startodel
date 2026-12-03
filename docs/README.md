@@ -42,3 +42,4 @@
 - [ADR 0034. Tell a Public Track as a story with one action](adr/0034-public-track-story.md)
 - [ADR 0035. Unlock Topics on completion](adr/0035-unlock-on-completion.md)
 - [ADR 0036. Review complete Topics at Mastery level 1](adr/0036-review-level-one-topics.md)
+- [ADR 0037. Route a public Lesson to the reader's workspace](adr/0037-public-lesson-routing.md)

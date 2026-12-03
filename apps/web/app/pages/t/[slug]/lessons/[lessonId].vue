@@ -9,6 +9,7 @@ import {
 definePageMeta({ layout: "site" });
 const { t } = useI18n();
 const route = useRoute();
+const localePath = useLocalePath();
 const urlLanguage = pageLocale(route.path);
 const slug = encodeURIComponent(String(route.params.slug));
 const id = encodeURIComponent(String(route.params.lessonId));
@@ -31,11 +32,30 @@ const seo = trackPublicSeo(
   urlLanguage,
 );
 if (!seo) throw createError({ statusCode: 404, message: t("common.error") });
-if (seo.shownLanguage !== urlLanguage)
+const { loggedIn } = useUserSession();
+const signedIn = import.meta.server ? useRequestEvent()!.context.publicSignedIn : loggedIn.value;
+if (seo.shownLanguage !== urlLanguage) {
   await navigateTo(seo.canonicalPath + route.fullPath.slice(route.path.length), {
     redirectCode: 302,
     replace: true,
   });
+} else if (signedIn) {
+  const request = useRequestFetch();
+  const { data: viewer, error: viewerError } = await useAsyncData(
+    "lesson-viewer:" + slug + ":" + lesson.id,
+    () => request(`/api/tracks/${slug}/lessons/${lesson.id}/viewer`),
+  );
+  if (viewerError.value) throw viewerError.value;
+  if (viewer.value?.lessonId) {
+    await navigateTo(
+      localePath({
+        path: "/lessons/" + viewer.value.lessonId,
+        query: { track: viewer.value.trackSlug },
+      }),
+      { redirectCode: 302, replace: true },
+    );
+  }
+}
 const trackSeo = trackPublicSeo(path, lesson.visibleLanguages, urlLanguage);
 const original = seo.languages.find((link) => link.code === lesson.originalLanguage);
 const translation =
@@ -95,11 +115,14 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
       }}</NuxtLinkLocale>
       <span v-else>@{{ data.login }}</span>
     </template>
-    <template v-if="data.blocks.length" #end
-      ><div>
-        <UiButton :to="trackPath" icon="arrow-left">{{ data.trackTitle }}</UiButton>
-      </div></template
-    >
+    <template #end>
+      <UiPublicLessonEnd
+        :track-title="data.trackTitle"
+        :track-to="path"
+        :start-to="{ path, query: { start: '1' } }"
+        :locale="trackSeo?.shownLanguage"
+      />
+    </template>
   </UiLessonReader>
   <UiSkeletonList v-else />
 </template>
