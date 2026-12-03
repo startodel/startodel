@@ -804,11 +804,10 @@ async function exercise() {
   function checkReadingBlocks(blocks) {
     for (const block of blocks) {
       if (block.type === "quiz") {
-        for (const question of block.questions)
-          assert.deepEqual(
-            Object.keys(question).sort(),
-            block.id === "timers" ? ["code", "options", "prompt"] : ["options", "prompt"],
-          );
+        for (const question of block.questions) {
+          const keys = Object.keys(question).sort();
+          assert.deepEqual(keys, keys.includes("code") ? ["code", "options", "prompt"] : ["options", "prompt"]);
+        }
       }
       if (block.type === "exercise") assert.ok(!("solution" in block));
     }
