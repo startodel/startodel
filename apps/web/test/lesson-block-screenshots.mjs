@@ -72,6 +72,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         "| " + Array(18).fill("Invoice").join(" | ") + " |",
       ].join("\n"),
     },
+    { id: "source", type: "link", title: "Queue reference", url: "https://example.test/queue" },
   ];
   const previous = await owner.createLesson({
     topicId: topic.id,
@@ -344,6 +345,36 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
         await shot(`lesson-blocks-${reader}-${locale}-${width}`);
       }
       if (cascade) await checkCascade(page, path);
+    }
+    if (reader === "owner") {
+      await visit("/lessons/" + lesson.id);
+      const footer = page.locator(".lesson-end");
+      const mark = footer.getByRole("button", { name: "Mark as read" });
+      await mark.click();
+      const status = footer.getByRole("status");
+      await status.getByText("Marked as read").waitFor();
+      assert.equal(await mark.count(), 0);
+      const forward = footer.getByRole("link", { name: next.title });
+      assert.equal(
+        await forward.getAttribute("href"),
+        "/lessons/" + next.id + "?track=" + track.slug,
+      );
+      for (const width of [390, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        const bounds = await footer.boundingBox();
+        const back = await footer.getByRole("link", { name: previous.title }).boundingBox();
+        const primary = await forward.boundingBox();
+        const read = await status.boundingBox();
+        for (const box of [back, primary, read]) {
+          assert.ok(box.x >= bounds.x - 1 && box.x + box.width <= bounds.x + bounds.width + 1);
+        }
+        assert.ok(read.width < primary.width && read.height < primary.height);
+        assert.ok(
+          width === 390 ? primary.y + primary.height <= back.y : back.x + back.width <= primary.x,
+          "long navigation titles fit side by side on desktop and the primary action leads on mobile",
+        );
+        await shot("lesson-footer-read-" + width, { locator: footer });
+      }
     }
   }
   const identifier = "invoice_reference_".repeat(10);
