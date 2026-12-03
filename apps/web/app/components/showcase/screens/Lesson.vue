@@ -121,6 +121,9 @@ const lock = computed(() =>
           :track-title="sampleTrack.title"
           :track-to="screenPath('public-track')"
           :start-to="screenPath('signin')"
+          :share-url="publicUrl"
+          :share-title="lesson.title"
+          :share-text="$t('public.lessonShareText', { track: sampleTrack.title })"
         />
       </template>
     </UiLessonReader>

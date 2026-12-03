@@ -17,7 +17,8 @@ import { totalEffort } from "../../utils/public-track";
  * A Public Track as anyone reads it. It is a story page: a cover that says what the Track
  * teaches and what it takes, then numbered chapters for the route, a Lesson, the programme and
  * the start, and a colophon with the author, the Track Sources and the Public Forks. One action
- * runs through it, in the cover, at the bottom edge and in the last chapter. The chapter about a
+ * runs through it, in the cover, at the bottom edge and in the last chapter.
+ * The cover and the last chapter also share the page, beside that action. The chapter about a
  * Lesson drops out when the Track has no Lesson to show.
  */
 const props = withDefaults(
@@ -96,6 +97,20 @@ const reach = computed(() =>
     .filter(Boolean)
     .join(" · "),
 );
+// One line for someone who has not seen the page: it is free, and how much there is to study.
+const shareLine = computed(() =>
+  props.topics.length
+    ? t("public.shareText", {
+        facts: [
+          t("count.topics", countArgs(props.topics.length)),
+          t("count.lessons", countArgs(lessonCount.value)),
+          effort.value.minutes ? studyTime(effort.value.minutes).text : undefined,
+        ]
+          .filter(Boolean)
+          .join(", "),
+      })
+    : undefined,
+);
 </script>
 <template>
   <article>
@@ -116,6 +131,7 @@ const reach = computed(() =>
       :content-language="contentLanguage"
       :translation="translation"
       :fork-failed="forkFailed"
+      :share-text="shareLine"
     >
       <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
     </UiPublicTrackCover>
@@ -149,6 +165,7 @@ const reach = computed(() =>
       :progress="progress"
     >
       <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
+      <UiShare :url="publicUrl" :title="title" :text="shareLine" size="lg" />
     </UiPublicTrackStart>
     <UiPublicTrackColophon
       :overview="description.overview"

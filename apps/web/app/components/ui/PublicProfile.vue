@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { localizedPath } from "../../../shared/locale";
 import { publicReadingLocale, publicContentLink } from "../../../shared/public-language";
 import type { PublicProfile } from "@startodel/core";
 type ProfileView = Omit<PublicProfile, "tracks"> & {
@@ -7,6 +8,13 @@ type ProfileView = Omit<PublicProfile, "tracks"> & {
   })[];
 };
 const props = defineProps<{ data: ProfileView; trackPath: (slug: string) => string }>();
+const { locale, t } = useI18n();
+const origin = usePublicOrigin();
+const displayName = computed(() => props.data.name || props.data.login);
+const publicUrl = computed(
+  () => origin.value + localizedPath("/u/" + encodeURIComponent(props.data.login), locale.value),
+);
+const shareText = computed(() => t("public.profileShareText", { name: displayName.value }));
 const displayDate = useDisplayDate();
 const forkTotal = computed(() =>
   props.data.tracks.reduce((sum, track) => sum + track.forkCount, 0),
@@ -30,7 +38,10 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
     <header class="profile__head">
       <UiAvatar :name="data.name || data.login" :src="data.avatarUrl" :size="72" />
       <div class="profile__who">
-        <h1 class="s-title">{{ data.name || data.login }}</h1>
+        <div class="s-cluster">
+          <h1 class="s-title">{{ data.name || data.login }}</h1>
+          <UiShare :url="publicUrl" :title="displayName" :text="shareText" />
+        </div>
         <p class="profile__login">@{{ data.login }}</p>
         <p v-if="data.headline" class="profile__headline">{{ data.headline }}</p>
       </div>

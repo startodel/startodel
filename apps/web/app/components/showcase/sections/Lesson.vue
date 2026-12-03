@@ -9,6 +9,7 @@ import {
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
 const indexTag = useIndexTag();
+const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
 const lessonScreens = [
   {
     screen: "lesson",
@@ -205,6 +206,9 @@ const prompt =
         :track-title="sampleTrack.title"
         :track-to="screenPath('public-track')"
         :start-to="screenPath('signin')"
+        :share-url="publicUrl"
+        :share-title="sampleLesson.title"
+        :share-text="$t('public.lessonShareText', { track: sampleTrack.title })"
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

@@ -121,6 +121,9 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
         :track-to="path"
         :start-to="{ path, query: { start: '1' } }"
         :locale="trackSeo?.shownLanguage"
+        :share-url="publicUrl"
+        :share-title="data.title"
+        :share-text="$t('public.lessonShareText', { track: data.trackTitle })"
       />
     </template>
   </UiLessonReader>
