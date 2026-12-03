@@ -171,7 +171,7 @@ export async function checkHomepage({ browser, origin, directory }) {
           await diagram.getByRole("button", { name: copy.ui.expand }).click();
           await page.getByRole("dialog").locator("img").waitFor();
           await page.keyboard.press("Escape");
-          // Reading already opened Pipelines. The Quiz changes Mastery and Review.
+          // Reading already opened Pipelines and enrolled Backpressure. The Lesson Quiz raises Mastery.
           const live = () => page.locator("#track .s-exhibit.is-live").count();
           const quiz = page.locator("#practice form");
           await quiz.getByRole("radio").first().check();
@@ -181,7 +181,12 @@ export async function checkHomepage({ browser, origin, directory }) {
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
             0,
           );
-          assert.equal(await live(), 1);
+          assert.equal(await live(), 2);
+          await page
+            .locator("#reviews")
+            .getByRole("status")
+            .getByText(copy.home.reviews.due)
+            .waitFor();
           await page.locator("#mastery").getByText(copy.home.mastery.beforeQuiz).waitFor();
           await quiz.getByRole("button", { name: copy.quiz.retry }).click();
           await quiz.getByRole("radio").nth(1).check();

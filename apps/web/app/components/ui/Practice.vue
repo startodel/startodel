@@ -42,6 +42,9 @@ const formatInterval = useReviewInterval();
     </div>
     <UiPageHeader
       :title="title ?? $t('review.practice')"
+      :description="
+        questionCount && item?.level === 1 && !outcome ? $t('review.levelTwoHint') : undefined
+      "
       :kicker="$t('review.practice')"
       :lang="title ? lang : undefined"
     >

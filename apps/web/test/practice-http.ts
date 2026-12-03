@@ -239,6 +239,66 @@ export function practiceHttpTests(
     expect(summary).toContain("Trace the delivery");
   });
 
+  test("the Track counts reading and only level-1 Practice shows how to reach level 2", async () => {
+    const { cookie, data } = await owner("review-level-one");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const track = await data.createTrack("Queues");
+    const topic = await data.upsertTopic({ slug: "jobs", title: "Jobs" });
+    await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    await data.markLessonRead(lesson.id);
+    const practice = "/reviews/" + topic.id + "/practice";
+    const locales = [
+      {
+        prefix: "",
+        metric: "Topics completed: 1 of 1",
+        oldMetric: "Mastered (level 2+)",
+        hint: "Score 100% on the Practice Quiz to reach level 2 in this Topic.",
+      },
+      {
+        prefix: "/ru",
+        metric: "Пройдено 1 из 1",
+        oldMetric: "Освоено (уровень 2+)",
+        hint: "Пройдите тренировочный тест на 100%, чтобы поднять тему до уровня 2.",
+      },
+    ];
+    async function html(path: string) {
+      const response = await request(path, cookie);
+      expect(response.status, path).toBe(200);
+      return (await response.text()).split('<script type="application/json"')[0]!;
+    }
+    for (const { prefix, metric, oldMetric, hint } of locales) {
+      const trackPage = await html(prefix + "/tracks/" + track.slug);
+      const header = trackPage.match(/<header class="s-page-header"[^>]*>[\s\S]*?<\/header>/)?.[0];
+      expect(header).toContain(metric);
+      expect(header).not.toContain(oldMetric);
+      for (const path of ["/dashboard", "/reviews", practice])
+        expect(await html(prefix + path), path).toContain(hint);
+    }
+    async function submit(answer: number) {
+      const quiz = (await data.getPractice(topic.id))!;
+      return data.submitPractice(topic.id, quiz.revision, [
+        { lessonId: lesson.id, blockId: "q", answers: [answer] },
+      ]);
+    }
+    await submit(0);
+    for (const { prefix, hint } of locales) expect(await html(prefix + "/reviews")).toContain(hint);
+    await submit(1);
+    for (const { prefix, hint } of locales)
+      for (const path of ["/reviews", practice])
+        expect(await html(prefix + path)).not.toContain(hint);
+  });
+
   test("the final Lesson read moves one of nine Topics into the sidebar's mastered count", async () => {
     const { cookie, data } = await owner("sidebar");
     const { track, last } = await sidebarProgressFixture(data);

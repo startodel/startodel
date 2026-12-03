@@ -618,6 +618,12 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   expect(buttons.slice(1).join()).not.toContain("primary");
 });
 
+test("the Landing shows the read Topic in Review Box 0 before its Lesson Quiz is answered", () => {
+  const review = sourceOf("components/ui/landing/LandingReviews.vue");
+  expect(review).toContain(':current="0"');
+  expect(review).not.toContain("applied");
+});
+
 test("Reviews, the Practice Quiz and their specimen render the same queue, frame and outcome", () => {
   const specimen = sourceOf("components/showcase/screens/Reviews.vue");
   const list = sourceOf("pages/reviews/index.vue");
@@ -655,6 +661,8 @@ test("the Track, the Topic and their specimen render the same overviews and visi
     expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
   expect(track).toContain("acceptTerms: true");
   const overview = sourceOf("components/ui/TrackOverview.vue");
+  expect(overview).toContain('"board.completedOf"');
+  expect(overview).not.toContain('"track.mastered"');
   for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
     expect(overview).toContain("<" + tag);
   for (const kind of ["lesson", "finished", "awaiting_author"])

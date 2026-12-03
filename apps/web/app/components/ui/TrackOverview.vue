@@ -42,7 +42,6 @@ const states = computed(() => topicStates(props.topics, props.edges));
 const completed = computed(
   () => [...states.value.values()].filter((state) => state === "complete").length,
 );
-const mastered = computed(() => props.topics.filter((topic) => topic.level >= 2).length);
 const { state: copyState, copy } = useCopy();
 const actions = computed(() => {
   const isPublic = props.track?.public;
@@ -81,10 +80,7 @@ function selectAction(id: string) {
           <UiReadingLanguage v-if="reading" v-bind="reading" />
           <UiTrackLanguageEditor :language="track.language" :save="saveLanguage" />
           <UiBadge tone="copper" pad>{{
-            $t("track.readTopics", { done: $n(completed), total: $n(topics.length) })
-          }}</UiBadge>
-          <UiBadge>{{
-            $t("track.mastered", { done: $n(mastered), total: $n(topics.length) })
+            $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
           }}</UiBadge>
           <UiBadge :icon="track.public ? 'globe' : 'lock'">{{
             track.public ? $t("visibility.public") : $t("visibility.private")
