@@ -128,7 +128,7 @@ export const ANSWER_SKEW_TRACK_MILD_SHARE_DENOMINATOR = 5;
 /** Near-duplicate prompts, after normalization, need at least this many characters. */
 export const QUIZ_NEAR_DUPLICATE_MIN_LENGTH = 24;
 
-const CODE_ORDER: TrackCheckIssueCode[] = [
+const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "unknown_slug",
   "cycle",
   "topic_without_lessons",
@@ -159,6 +159,7 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "translation_missing",
   "translation_stale",
 ];
+export { CODE_ORDER as trackCheckIssueCodes };
 
 interface Draft extends TrackCheckIssue {
   topicIndex: number;
