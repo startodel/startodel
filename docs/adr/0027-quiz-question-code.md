@@ -15,3 +15,5 @@ A Quiz question may contain `code: { language, source }`. Both fields use the sa
 ## Consequences
 
 The source contributes to `codeChars` and is searchable at `questions[i].code.source`. The parent remains one Quiz Block. Duplicate-question checks compare prompts that use the same snippet, so two different programs can both ask “What will this print?”. Translations supply question prose and inherit the original snippet. For a stored violation, `check_track` reports `quiz_invalid_text` with the same Lesson id, Block id, zero-based question and optional option index, and patch path as a rejected write. The JSONB storage introduced in [ADR 0008](0008-lesson-blocks.md) already supports the optional field.
+
+For a question that may rely on another Block, `check_track` reports the non-blocking `quiz_question_needs_code` warning described in [ADR 0025](0025-track-content-checks.md#amendment--standalone-practice-quiz-questions).

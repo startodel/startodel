@@ -36,6 +36,7 @@ export type TrackCheckIssueCode =
   | "answer_skew_track"
   | "quiz_correct_longer"
   | "quiz_duplicate_question"
+  | "quiz_question_needs_code"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
   | "exercise_starter_equals_solution"
@@ -145,6 +146,7 @@ const CODE_ORDER: TrackCheckIssueCode[] = [
   "answer_skew_track",
   "quiz_correct_longer",
   "quiz_duplicate_question",
+  "quiz_question_needs_code",
   "exercise_empty_prompt",
   "exercise_solution_without_code",
   "exercise_starter_equals_solution",
@@ -249,6 +251,22 @@ function normalizeQuestion(text: string) {
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .replace(/ +/g, " ")
     .trim();
+}
+
+const EXAMPLE_REFERENCES = [
+  /\b(?:this (?:code|snippet|component|render|example)|the following|in the (?:example|code))\b/,
+  /\babove\b(?! (?:\d|zero\b|sea level\b|(?:the |a )?(?:limit|threshold)\b))/,
+  /(?:^| )(?:(?:этот|следующий) (?:код|компонент|фрагмент|пример)|(?:код|компонент|фрагмент|пример) выше)(?: |$)/,
+  /(?:^| )(?:в (?:коде|примере)|(?:этом|следующем) (?:коде|примере|фрагменте|компоненте|рендере))(?: |$)/,
+];
+
+function refersToExample(text: unknown) {
+  if (typeof text !== "string") return false;
+  const words = normalizeQuestion(text).replace(
+    /\b(?:which (?:one )?of the following|(?:all|none) of the above)\b/g,
+    " ",
+  );
+  return EXAMPLE_REFERENCES.some((pattern) => pattern.test(words));
 }
 
 function fingerprint(prompt: string) {
@@ -382,6 +400,7 @@ function translationIssues(input: {
 
 function quizIssues(
   block: Record<string, unknown>,
+  followsExample: boolean,
   topic: TrackCheckTopic,
   lesson: TrackCheckLesson,
   topicIndex: number,
@@ -427,6 +446,25 @@ function quizIssues(
       ...place,
       questionIndex: index,
     };
+    const source = asRecord(row?.code)?.source;
+    if (
+      !(typeof source === "string" && source.trim()) &&
+      (followsExample || refersToExample(row?.prompt) || options?.some(refersToExample))
+    ) {
+      issues.push(
+        draft(
+          {
+            ...base,
+            code: "quiz_question_needs_code",
+            severity: "warning",
+            patchPath: `${questionPath}.code`,
+            message: `${where} may need code. Attach the snippet to the question or rewrite it so it stands alone in a Practice Quiz.`,
+          },
+          topicIndex,
+          lessonIndex,
+        ),
+      );
+    }
     if (!options || options.length < 2) {
       issues.push(
         draft(
@@ -737,7 +775,7 @@ function contentIssues(input: {
           ),
         );
       }
-      for (const block of blocks ?? []) {
+      for (const [blockIndex, block] of (blocks ?? []).entries()) {
         const record = asRecord(block);
         if (record?.type === "exercise") {
           for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
@@ -756,7 +794,11 @@ function contentIssues(input: {
           }
         }
         if (record?.type !== "quiz") continue;
-        issues.push(...quizIssues(record, topic, lesson, topicIndex + 1, lessonIndex));
+        const previousType = asRecord(blocks?.[blockIndex - 1])?.type;
+        const followsExample = previousType === "code" || previousType === "comparison";
+        issues.push(
+          ...quizIssues(record, followsExample, topic, lesson, topicIndex + 1, lessonIndex),
+        );
         const blockId = quizBlockId(record);
         const questions = Array.isArray(record.questions) ? record.questions : [];
         for (const [questionIndex, question] of questions.entries()) {
