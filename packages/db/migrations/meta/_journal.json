@@ -169,6 +169,13 @@
       "when": 1796165383624,
       "tag": "0023_lesson_flags",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796298046555,
+      "tag": "0024_level_one_review_items",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,5 @@
 import { topicCompletedSql, trackStudyTopics, unmetLessonSources } from "./catalog.ts";
+import { enrollLevelOneReviews } from "./mastery.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
@@ -182,6 +183,8 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     .select({ level: topicMastery.level })
     .from(topicMastery)
     .where(and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicId)));
+  if (level === 1 && assessment?.level === 1 && quizzes.length)
+    await enrollLevelOneReviews(tx, userId, new Date(), topicId);
   return assessment?.level ?? 0;
 }
 export async function recordQuizAttempt(

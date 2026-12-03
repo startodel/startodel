@@ -5,6 +5,7 @@ import {
   nextUnwrittenTopic,
   topicCompletedSql,
 } from "./catalog.ts";
+import { enrollLevelOneReviews } from "./mastery.ts";
 import { reviewsThrough } from "./practice.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
@@ -191,7 +192,8 @@ export function progressForUser(db: Connection, userId: string) {
     return { perTrack, dueReviewsCount };
   }
   return {
-    getNextStepState(trackId?: string) {
+    async getNextStepState(trackId?: string) {
+      await enrollLevelOneReviews(db, userId, new Date());
       return db.transaction(
         async (tx) => {
           const membership = and(
@@ -230,7 +232,8 @@ export function progressForUser(db: Connection, userId: string) {
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    getDashboard() {
+    async getDashboard() {
+      await enrollLevelOneReviews(db, userId, new Date());
       return db.transaction(
         async (tx) => {
           const now = new Date();
@@ -284,7 +287,8 @@ export function progressForUser(db: Connection, userId: string) {
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    getProgress() {
+    async getProgress() {
+      await enrollLevelOneReviews(db, userId, new Date());
       return db.transaction(
         async (tx) => {
           const level = sql<MasteryLevel>`coalesce(${topicMastery.level},0)`;

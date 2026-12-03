@@ -656,6 +656,9 @@ export function learningMcpTests(
         { id: lessonId, url: lessonUrl, readAt: null },
       ]);
       expect(await call("mark_lesson_read", { lessonId })).toMatchObject({ mastery: 1 });
+      expect((await step("review-loop")).state.dueReviews).toBe(1);
+      expect(await call("list_due_reviews")).toMatchObject([{ topicId: ids["js/tasks"], box: 0 }]);
+      await call("record_review_result", { topic: "js/tasks", verdict: "partial" });
       const graph = await call("get_track_graph", { trackId });
       expect(graph).toMatchObject({
         topics: [
@@ -1037,6 +1040,9 @@ export function learningMcpTests(
       });
       expect(attempt.mastery).toBe(2);
       expect((await call("get_progress")).perTrack).toMatchObject([{ completed: 1 }]);
+
+      expect(await call("list_due_reviews")).toMatchObject([{ topicId, box: 0 }]);
+      await call("record_review_result", { topic: "tasks", verdict: "strong" });
 
       const added = await call("create_lesson", {
         topic: "tasks",

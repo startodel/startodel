@@ -138,6 +138,93 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await bob.latestQuizAttempts(lesson.id)).toEqual([]);
   });
 
+  test("reading the last Lesson enrolls a level-1 Topic with a Practice Quiz immediately", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const first = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    const last = (await alice.createLesson({ topicId: topic.id, title: "Delivery" }))!;
+    expect((await alice.markLessonRead(first.id))?.mastery).toBe(0);
+    expect(await alice.getPractice(topic.id)).toBeUndefined();
+    expect(await bob.markLessonRead(last.id)).toBeUndefined();
+    const before = Date.now();
+    expect((await alice.markLessonRead(last.id))?.mastery).toBe(1);
+    expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);
+    const due = await alice.listDueReviews(new Date(), 10);
+    expect(due).toMatchObject([{ topicId: topic.id, box: 0, lastResult: null }]);
+    expect(due[0]!.dueAt.getTime()).toBeGreaterThanOrEqual(before);
+    await alice.markLessonRead(first.id);
+    expect(await alice.listDueReviews(new Date(), 10)).toEqual(due);
+    expect((await alice.getDashboard()).dueReviewsCount).toBe(1);
+    expect(await bob.getPractice(topic.id)).toBeUndefined();
+    expect(await bob.listDueReviews(new Date(), 10)).toEqual([]);
+  });
+
+  test.each([
+    ["Review list", async (owner: typeof alice) => (await owner.listReviews()).due.length],
+    [
+      "due Reviews",
+      async (owner: typeof alice) => (await owner.listDueReviews(new Date(), 10)).length,
+    ],
+    ["Dashboard", async (owner: typeof alice) => (await owner.getDashboard()).dueReviewsCount],
+    ["progress", async (owner: typeof alice) => (await owner.getProgress()).dueReviewsCount],
+    ["Next Step", async (owner: typeof alice) => (await owner.getNextStepState()).due?.total ?? 0],
+  ] as const)(
+    "%s repairs only this Owner's missing, playable level-1 Reviews",
+    async (_, dueCount) => {
+      const quiz = {
+        type: "quiz",
+        questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+      };
+      async function addQuizToReadLesson(owner: typeof alice) {
+        const topic = await owner.upsertTopic({ slug: "events", title: "Events" });
+        const lesson = (await owner.createLesson({ topicId: topic.id, title: "Ordering" }))!;
+        expect((await owner.markLessonRead(lesson.id))?.mastery).toBe(1);
+        expect(await owner.listReviews()).toEqual({ due: [], upcoming: [] });
+        await owner.updateLesson(lesson.id, { blocks: [quiz] });
+        return topic.id;
+      }
+      const foreign = await addQuizToReadLesson(bob);
+      const topicId = await addQuizToReadLesson(alice);
+      const incomplete = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+      await alice.createLesson({ topicId: incomplete.id, title: "Unread", blocks: [quiz] });
+      await alice.setMastery(incomplete.id, 1);
+      expect(await dueCount(alice)).toBe(1);
+      expect(await bob.getPractice(foreign)).toBeUndefined();
+      const [item] = await alice.listDueReviews(new Date(), 10);
+      expect(item).toMatchObject({ topicId, box: 0, lastReviewedAt: null });
+      await dueCount(alice);
+      expect(await alice.listDueReviews(new Date(), 10)).toEqual([item]);
+    },
+  );
+
+  test("assessing a complete Topic at level 1 enrolls it when a Practice Quiz is available", async () => {
+    const topic = await alice.upsertTopic({ slug: "jobs", title: "Jobs" });
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Order" }))!;
+    await alice.markLessonRead(lesson.id);
+    await alice.setMastery(topic.id, 0);
+    await alice.updateLesson(lesson.id, {
+      blocks: [
+        {
+          type: "quiz",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    });
+    expect(await alice.listReviews()).toEqual({ due: [], upcoming: [] });
+    expect(await bob.setMastery(topic.id, 1)).toBeUndefined();
+    await alice.setMastery(topic.id, 1);
+    expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);
+  });
+
   test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
     const topic = await alice.upsertTopic({ slug: "timers", title: "Timers" });
     const lesson = (await alice.createLesson({
@@ -151,7 +238,6 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         },
       ],
     }))!;
-    await alice.markLessonRead(lesson.id);
     expect(await alice.getPractice(topic.id)).toBeUndefined();
     const before = Date.now();
     await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
