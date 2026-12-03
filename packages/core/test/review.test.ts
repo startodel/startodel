@@ -9,6 +9,15 @@ test("a first weak result schedules tomorrow at the same instant", () => {
 });
 
 test.each([
+  ["partial", 2, "2026-01-02T13:30:00Z"],
+  ["weak", 0, "2026-01-02T13:30:00Z"],
+  ["strong", 3, "2026-01-17T13:30:00Z"],
+] as const)("a level-1 Practice Quiz with a %s Verdict schedules Box %s", (result, box, due) => {
+  const now = new Date("2026-01-01T13:30:00Z");
+  expect(scheduleReview({ box: 2 }, result, now, 1)).toEqual({ box, dueAt: new Date(due) });
+});
+
+test.each([
   [null, 1, 0],
   [0, 1, 0],
   [1, 2, 1],

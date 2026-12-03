@@ -37,7 +37,7 @@ export async function recordReview(
   userId: string,
   topicId: string,
   verdict: Verdict,
-  note?: string | { correct: number; total: number },
+  note?: string | { correct: number; total: number; mastery: MasteryLevel },
   origin: "review" | "grill" = "review",
 ) {
   // Serialize even the first two reviews, when there is no ReviewItem to lock yet.
@@ -54,7 +54,12 @@ export async function recordReview(
   const now = new Date();
   const result = Verdict.parse(verdict);
   const values = {
-    ...scheduleReview(previous ?? null, result, now),
+    ...scheduleReview(
+      previous ?? null,
+      result,
+      now,
+      typeof note === "object" ? note.mastery : undefined,
+    ),
     lastResult: result,
     reason:
       typeof note === "object"

@@ -225,6 +225,46 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);
   });
 
+  test("level-1 Practice retries in 24 hours and a perfect score raises Mastery and advances the Review Box", async () => {
+    const topic = await alice.upsertTopic({ slug: "jobs", title: "Jobs" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [
+            { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
+            { prompt: "Where?", options: ["Here", "There"], correctIndex: 0 },
+          ],
+        },
+      ],
+    }))!;
+    await alice.markLessonRead(lesson.id);
+    // An earlier oral Review advanced the Review Box while Mastery stayed at level 1.
+    await alice.recordReviewResult(topic.id, "strong");
+    async function practice(answers: number[]) {
+      const quiz = (await alice.getPractice(topic.id))!;
+      return alice.submitPractice(topic.id, quiz.revision, [
+        { lessonId: lesson.id, blockId: "q", answers },
+      ]);
+    }
+    const before = Date.now();
+    const partial = await practice([1, 1]);
+    expect(partial).toMatchObject({ verdict: "partial", mastery: 1, box: 1 });
+    const [retry] = (await alice.listReviews()).upcoming;
+    expect(retry!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000);
+    expect(retry!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 86400000);
+    const passedAt = Date.now();
+    expect(await practice([1, 0])).toMatchObject({ verdict: "strong", mastery: 2, box: 2 });
+    const [next] = (await alice.listReviews()).upcoming;
+    expect(next!.dueAt.getTime()).toBeGreaterThanOrEqual(passedAt + 7 * 86400000);
+    expect(next!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
+    expect((await alice.getMastery(topic.id))?.level).toBe(2);
+    expect(await practice([0, 1])).toMatchObject({ verdict: "weak", mastery: 2, box: 0 });
+  });
+
   test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
     const topic = await alice.upsertTopic({ slug: "timers", title: "Timers" });
     const lesson = (await alice.createLesson({

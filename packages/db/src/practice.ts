@@ -133,7 +133,11 @@ export function practiceForUser(db: Connection, userId: string) {
         }
         const mastery = await raiseMastery(tx, userId, topicId);
         const verdict = practiceVerdict(correct, total);
-        const review = await recordReview(tx, userId, topicId, verdict, { correct, total });
+        const review = await recordReview(tx, userId, topicId, verdict, {
+          correct,
+          total,
+          mastery,
+        });
         return {
           results,
           correct,
