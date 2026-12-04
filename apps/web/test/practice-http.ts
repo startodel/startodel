@@ -671,7 +671,7 @@ export function practiceHttpTests(
         ?.find((link) =>
           link.includes('href="/lessons/' + next.id + "?track=" + current.slug + '"'),
         );
-      expect(continueLink).toContain("s-button--ghost");
+      expect(continueLink).toContain("s-button--secondary");
       await data.updateProfile({ preferredLanguage: "ru" });
       await step("review-loop", "Пора повторить темы: 1.");
       await data.updateProfile({ preferredLanguage: "en" });
@@ -751,7 +751,10 @@ export function practiceHttpTests(
     expect(groups[1]).toContain("oldest");
     expect(groups[1]).toContain("later");
     expect(groups[1]).not.toContain(">soon<");
+    expect(groups[1]).not.toContain("Last result");
+    expect(groups[1]).not.toContain("Practice Quiz:");
     expect(groups[2]).toContain(">soon<");
+    expect(groups[2]).toMatch(/\d/);
     expect(html).not.toContain(">outside<");
   });
   test("a Review scheduled later today is due", async () => {
@@ -1026,6 +1029,15 @@ export function practiceHttpTests(
     const practice = await request("/reviews/" + topic.id + "/practice", b.cookie);
     const practicePage = await practice.text();
     expectShellNavigation(practicePage, "/reviews", en.nav.reviews);
+    const practiceBack = [...practicePage.matchAll(/<a\b[^>]*>[\s\S]*?<\/a>/g)]
+      .map((match) => match[0])
+      .find(
+        (link) =>
+          link.includes("s-button--secondary") &&
+          link.includes('href="/reviews"') &&
+          link.includes(en.nav.reviews),
+      );
+    expect(practiceBack).toBeTruthy();
     const quizForm = practicePage.split('class="s-quiz"')[1]?.split("</form>")[0];
     expect(quizForm).toContain("Which is a duplicate?");
     expect(quizForm).not.toMatch(/private key|correctIndex|explanation|is-judged/);
@@ -1037,11 +1049,15 @@ export function practiceHttpTests(
     const overview = await (await request("/progress", b.cookie)).text();
     expect(overview).toContain('class="s-histogram"');
     expect(overview).toContain('href="/topics/' + topic.id + '"');
-    for (const [prefix, messages] of dashboardLocales) {
-      const score = messages.review.score.replace("{correct}", "2").replace("{total}", "2");
-      expect(await (await request(prefix + "/reviews", b.cookie)).text()).toContain(
-        "<p>" + score + "</p>",
+    for (const [prefix] of dashboardLocales) {
+      const page = (await (await request(prefix + "/reviews", b.cookie)).text()).split(
+        '<script type="application/json"',
+      )[0]!;
+      expect(page).toContain(topic.title);
+      expect(page).not.toContain(
+        prefix === "/ru" ? "Тренировочный тест: 2 из 2 верно" : "Practice Quiz: 2 of 2 correct",
       );
+      expect(page).not.toContain(prefix === "/ru" ? "Прошлый результат" : "Last result");
     }
     expect(new Date(result.dueAt).getTime() - reviewed[0]!.lastReviewedAt!.getTime()).toBe(
       3 * 86400000,
@@ -1085,6 +1101,10 @@ export function practiceHttpTests(
     expect(await (await request("/api/reviews", b.cookie)).json()).toMatchObject({
       upcoming: [{ topicId: topic.id, practiceCorrect: null, practiceTotal: null, reason: note }],
     });
-    expect(await (await request("/reviews", b.cookie)).text()).toContain("<p>" + note + "</p>");
+    expect(
+      (await (await request("/reviews", b.cookie)).text()).split(
+        '<script type="application/json"',
+      )[0],
+    ).not.toContain(note);
   });
 }

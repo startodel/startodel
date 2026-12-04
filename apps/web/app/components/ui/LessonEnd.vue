@@ -65,7 +65,7 @@ function press(button: "mark" | "advance") {
     <div class="lesson-end__secondary">
       <UiButton
         v-if="action.back"
-        variant="ghost"
+        variant="secondary"
         icon="arrow-left"
         :to="previous?.to ?? topicTo"
         :title="previous?.label"
