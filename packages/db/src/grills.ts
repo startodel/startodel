@@ -1,6 +1,7 @@
 import {
   AnswerSource,
   DEFAULT_GRILL_SIZE,
+  endOfCalendarDay,
   NonemptyText,
   type MasteryLevel,
   Verdict,
@@ -21,7 +22,7 @@ import {
 
 type GrillInput = { trackId?: string | null; title: string; targetSize?: number };
 
-export function grillsForUser(db: Connection, userId: string) {
+export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") {
   const ownSessions = eq(grillSessions.userId, userId);
   const ownQuestions = eq(grillQuestions.userId, userId);
   const openSession = (id: string) =>
@@ -73,7 +74,7 @@ export function grillsForUser(db: Connection, userId: string) {
         and(
           eq(reviewItems.userId, userId),
           eq(reviewItems.topicId, topics.id),
-          lte(reviewItems.dueAt, new Date()),
+          lte(reviewItems.dueAt, endOfCalendarDay(new Date(), timeZone)),
         ),
       )
       .leftJoin(

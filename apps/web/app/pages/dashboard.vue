@@ -19,7 +19,8 @@ const [
   { data, error, refresh },
   { data: progress, error: progressError, refresh: retryProgress },
   { data: reviews, error: reviewsError, refresh: retryReviews },
-] = await Promise.all([useDashboard(), useFetch("/api/progress"), useFetch("/api/reviews")]);
+] = await Promise.all([useDashboard(), useFetch("/api/progress"), useReviewQueue()]);
+refreshWhenTimeZoneArrives(() => retryProgress());
 useEmptyDashboardRefresh(
   () => data.value?.tracks.length,
   async () => {

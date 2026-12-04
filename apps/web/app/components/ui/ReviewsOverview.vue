@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { calendarDay } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { ReviewQueue } from "../../ui-types/review";
 /** The Reviews screen: the ReviewItems due now, those coming up, and when Reviews fall due. */
@@ -16,9 +17,11 @@ const props = withDefaults(
   },
 );
 defineEmits<{ retry: [] }>();
+const timeZone = useLearnerTimeZone();
 const formatInterval = useReviewInterval();
-const displayDate = useDisplayDate();
+const displayDate = useDisplayDate("medium", timeZone);
 const { boxes, week, today } = useReviewSchedule(() => props.data ?? undefined);
+const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value) < today.value;
 </script>
 <template>
   <div class="s-stack" style="--s-gap: var(--s-8)">
@@ -48,7 +51,7 @@ const { boxes, week, today } = useReviewSchedule(() => props.data ?? undefined);
                     interval: formatInterval(item.box),
                   })
             "
-            :overdue="item.dueAt.slice(0, 10) < today"
+            :overdue="isOverdue(item.dueAt)"
             :last-result="item.lastResult"
           >
             <p v-if="item.level === 1 && item.hasQuiz">{{ $t("review.levelTwoHint") }}</p>

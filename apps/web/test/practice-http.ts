@@ -636,6 +636,31 @@ export function practiceHttpTests(
     expect(groups[2]).toContain(">soon<");
     expect(html).not.toContain(">outside<");
   });
+  test("a Review scheduled later today is due", async () => {
+    const { cookie, data, id } = await owner("afternoon");
+    const topic = await data.upsertTopic({ slug: "jsx", title: "JSX and components" });
+    await data.recordReviewResult(topic.id, "partial", "Recall from memory");
+    await env().db.$client.query(
+      "update review_items set due_at=now() + interval '1 hour' where user_id=$1 and topic_id=$2",
+      [id, topic.id],
+    );
+    expect(await (await request("/api/reviews", cookie)).json()).toMatchObject({
+      due: [{ title: "JSX and components" }],
+      upcoming: [],
+    });
+    expect(
+      (await request("/api/reviews", cookie + "; startodel_timezone=Europe/Berlin")).status,
+    ).toBe(200);
+    expect((await request("/api/reviews", cookie + "; startodel_timezone=Not/A_Zone")).status).toBe(
+      200,
+    );
+    await data.updateProfile({ onboardedAt: new Date() });
+    const html = (await (await request("/reviews", cookie)).text()).split(
+      '<script type="application/json"',
+    )[0]!;
+    expect(html).toContain("JSX and components");
+    expect(html).not.toContain("You’re up to date.");
+  });
   test("every practice route requires a Session and isolates GrillSessions, answers, ReviewItems, practice, solutions and Activity", async () => {
     const a = await owner("reader"),
       b = await owner("practice");

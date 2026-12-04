@@ -9,7 +9,7 @@ import { enrollLevelOneReviews } from "./mastery.ts";
 import { reviewsThrough } from "./practice.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import type { MasteryLevel } from "@startodel/core";
+import { endOfCalendarDay, type MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
@@ -66,7 +66,8 @@ async function progressMetrics(tx: Transaction, userId: string) {
   return { grill: grill!, recentVerdicts: recentVerdicts!, reviews: reviews! };
 }
 
-export function progressForUser(db: Connection, userId: string) {
+export function progressForUser(db: Connection, userId: string, timeZone = "UTC") {
+  const dueBy = (now: Date) => endOfCalendarDay(now, timeZone);
   function openGrillCounts(tx: Transaction, trackId?: string) {
     return tx
       .select({
@@ -114,10 +115,10 @@ export function progressForUser(db: Connection, userId: string) {
         unanswered: grill.questionCount - grill.answered,
         waiting: grill.answered - grill.judged,
       } as const;
-    const topic = await nextStudyTopic(tx, userId, dueCount ? now : undefined);
+    const topic = await nextStudyTopic(tx, userId, dueCount ? dueBy(now) : undefined);
     if (topic) return { kind: "study", topic } as const;
     if (dueCount) {
-      const [review] = await reviewsThrough(tx, userId, now).limit(1);
+      const [review] = await reviewsThrough(tx, userId, dueBy(now)).limit(1);
       if (review)
         return {
           kind: "review",
@@ -187,7 +188,7 @@ export function progressForUser(db: Connection, userId: string) {
       .orderBy(tracks.createdAt, tracks.id);
     const dueReviewsCount = await tx.$count(
       reviewItems,
-      and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, now)),
+      and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, dueBy(now))),
     );
     return { perTrack, dueReviewsCount };
   }
@@ -216,7 +217,7 @@ export function progressForUser(db: Connection, userId: string) {
             .where(
               and(
                 eq(reviewItems.userId, userId),
-                lte(reviewItems.dueAt, new Date()),
+                lte(reviewItems.dueAt, dueBy(new Date())),
                 trackId
                   ? inArray(
                       reviewItems.topicId,

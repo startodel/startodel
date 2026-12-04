@@ -14,6 +14,12 @@ test("Grill list dates show the day and month in UTC, adding the year outside th
   }
 });
 
+test("review dates can follow the learner time zone around midnight", () => {
+  const format = createDisplayDate("en", "short", "America/Los_Angeles");
+  expect(format("2026-12-04T07:30:00Z")).toBe("Dec 3");
+  expect(format("2026-12-04T08:30:00Z")).toBe("Dec 4");
+});
+
 test.each([
   ["/", "en", "/", "/", "/ru"],
   ["/ru", "ru", "/", "/", "/ru"],

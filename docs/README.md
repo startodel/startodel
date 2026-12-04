@@ -44,3 +44,4 @@
 - [ADR 0036. Review complete Topics at Mastery level 1](adr/0036-review-level-one-topics.md)
 - [ADR 0037. Route a public Lesson to the reader's workspace](adr/0037-public-lesson-routing.md)
 - [ADR 0038. Define Terms in the Lesson that introduces them](adr/0038-lesson-terms.md)
+- [ADR 0039. Present due Reviews on the learner's calendar day](adr/0039-review-due-calendar-day.md)
