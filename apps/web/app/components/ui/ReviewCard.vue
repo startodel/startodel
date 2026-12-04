@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * A ReviewItem: a Topic that is due or coming due. It shows the Review Box interval and
- * the Topic title. Put the actions in the actions slot.
+ * the Topic title. Put the actions in the actions slot. The interval, title and actions
+ * share a top edge so a wrapping title does not leave a gap under a shorter column.
  */
 const formatInterval = useReviewInterval();
 const props = defineProps<{
@@ -23,7 +24,7 @@ const interval = computed(() => formatInterval(props.box));
     </div>
     <div class="s-review__main">
       <h3 class="s-review__title">{{ title }}</h3>
-      <div v-if="$slots.default" class="s-review__extra"><slot /></div>
+      <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
     </div>
     <div v-if="$slots.actions" class="s-review__actions"><slot name="actions" /></div>
   </article>
@@ -48,7 +49,6 @@ const interval = computed(() => formatInterval(props.box));
   display: grid;
   justify-items: center;
   gap: var(--s-2);
-  padding-top: 0.125rem;
 }
 .s-review__pips {
   display: flex;
@@ -75,7 +75,6 @@ const interval = computed(() => formatInterval(props.box));
   display: grid;
   gap: var(--s-2);
   min-width: 0;
-  align-self: center;
 }
 .s-review__title {
   font-size: var(--s-text-lg);
@@ -83,15 +82,15 @@ const interval = computed(() => formatInterval(props.box));
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
-.s-review__extra {
-  margin-top: var(--s-1);
+.s-review__extra:not(:has(*)) {
+  display: none;
 }
 .s-review__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: start;
   gap: var(--s-2);
   justify-content: flex-end;
-  align-self: center;
 }
 @container s-review (max-width: 34rem) {
   .s-review {
