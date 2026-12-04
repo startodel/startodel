@@ -28,10 +28,10 @@ const answer = ref(
   "A timer callback is queued as a task once its delay elapses. It runs only after the current task and all microtasks finish.",
 );
 const grillPrompt = sampleQuestions[10]!.prompt;
-// One ReviewItem that is overdue and was practised, and one that is due for the first time.
+// One ReviewItem that is overdue, and one that is due for the first time.
 function reviewCard(at: number, box: number) {
-  const { ordinal, title, track, level, due } = sampleReviews[at]!;
-  return { title, tag: indexTag("topic", ordinal), track, level, box, due };
+  const { title } = sampleReviews[at]!;
+  return { title, box };
 }
 const reviewOverdue = reviewCard(0, sampleReviews[0]!.box);
 const reviewFirst = reviewCard(2, 0);
@@ -207,21 +207,16 @@ const week = sampleWeek.map((d) => ({
     <ShowcaseSpecimen
       id="specimen-review-card"
       label="Review card"
-      note="Overdue with the last result and the score of the Practice Quiz. Then due for the first time, with the reason an agent gave"
+      note="The interval bar, the Topic title, the Practice Quiz and a link to the Topic's Lessons. Overdue, then due for the first time."
       layout="stack"
     >
-      <UiReviewCard v-bind="reviewOverdue" overdue last-result="partial">
-        <p>Practice Quiz: 3 of 5 correct</p>
+      <UiReviewCard v-bind="reviewOverdue" overdue>
         <template #actions>
           <UiButton variant="primary" icon="quiz">Practice Quiz</UiButton>
           <UiButton variant="ghost">Lessons</UiButton>
         </template>
       </UiReviewCard>
-      <UiReviewCard
-        v-bind="reviewFirst"
-        :last-result="null"
-        reason="Two partial answers in the last Grill."
-      >
+      <UiReviewCard v-bind="reviewFirst">
         <template #actions>
           <UiButton variant="primary" icon="quiz">Practice Quiz</UiButton>
           <UiButton variant="ghost">Lessons</UiButton>

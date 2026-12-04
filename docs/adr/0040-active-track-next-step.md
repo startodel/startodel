@@ -22,4 +22,4 @@ A Review is due through the end of the learner's current calendar day, including
 
 ## Consequences
 
-The dashboard, Next Step API and `get_guide` use one decision for the primary action and the secondary link. With an active Track, the primary Review explanation counts due member Topics and the secondary link counts due Reviews outside the Track. The dashboard header counts all due Reviews. The dashboard offers a Continue Lesson action only when the graph supplies a Lesson. A Track-scoped guide applies the decision within the requested Track.
+The dashboard, Next Step API and `get_guide` use one decision for the primary action and the secondary link. With an active Track, the primary Review explanation counts due member Topics and the secondary link counts due Reviews outside the Track. The dashboard header counts all due Reviews. The dashboard offers a Continue Lesson action only when the graph supplies a Lesson. When a Review is the primary Next Step, that Continue control uses the secondary (outline) button variant so the Review call to action stays primary. A Track-scoped guide applies the decision within the requested Track.

@@ -101,7 +101,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
         <h2 class="s-title">{{ continueTrack.title }}</h2>
         <p>{{ readingProgress }}</p>
         <div class="s-cluster">
-          <UiButton variant="ghost" icon-right="arrow-right" :to="continueTrack.to">{{
+          <UiButton variant="secondary" icon-right="arrow-right" :to="continueTrack.to">{{
             $t("next.openLesson")
           }}</UiButton>
         </div>

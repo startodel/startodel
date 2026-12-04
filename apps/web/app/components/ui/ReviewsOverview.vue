@@ -41,29 +41,10 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
             v-for="item in data.due"
             :key="item.topicId"
             :title="item.title"
-            :level="item.level"
             :box="item.box"
-            :due="
-              item.level === 1 && item.hasQuiz
-                ? displayDate(item.dueAt)
-                : $t('review.schedule', {
-                    date: displayDate(item.dueAt),
-                    interval: formatInterval(item.box),
-                  })
-            "
             :overdue="isOverdue(item.dueAt)"
-            :last-result="item.lastResult"
           >
             <p v-if="item.level === 1 && item.hasQuiz">{{ $t("review.levelTwoHint") }}</p>
-            <p v-if="item.practiceCorrect !== null && item.practiceTotal !== null">
-              {{
-                $t("review.score", {
-                  correct: $n(item.practiceCorrect),
-                  total: $n(item.practiceTotal),
-                })
-              }}
-            </p>
-            <p v-else-if="item.reason">{{ item.reason }}</p>
             <UiAgentPrompt
               v-if="!item.hasQuiz"
               compact
@@ -111,15 +92,6 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
                 row.title
               }}</NuxtLinkLocale>
               <p v-if="row.level === 1 && row.hasQuiz">{{ $t("review.levelTwoHint") }}</p>
-              <p v-if="row.practiceCorrect !== null && row.practiceTotal !== null">
-                {{
-                  $t("review.score", {
-                    correct: $n(row.practiceCorrect),
-                    total: $n(row.practiceTotal),
-                  })
-                }}
-              </p>
-              <p v-else-if="row.reason">{{ row.reason }}</p>
             </template>
             <template #cell-box="{ row }">{{ formatInterval(row.box) }}</template
             ><template #cell-dueAt="{ row }">{{ displayDate(row.dueAt) }}</template>

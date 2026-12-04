@@ -38,7 +38,9 @@ const formatInterval = useReviewInterval();
 <template>
   <div class="practice">
     <div>
-      <UiButton :to="backTo" variant="ghost" icon="arrow-left">{{ $t("nav.reviews") }}</UiButton>
+      <UiButton :to="backTo" variant="secondary" icon="arrow-left">{{
+        $t("nav.reviews")
+      }}</UiButton>
     </div>
     <UiPageHeader
       :title="title ?? $t('review.practice')"
