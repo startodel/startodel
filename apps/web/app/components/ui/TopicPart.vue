@@ -6,7 +6,6 @@ const props = defineProps<{
   /** outline: the Topic alone, as a Public Track shows it. */
   state: TopicState | "outline";
   selected?: boolean;
-  faded?: boolean;
   compact?: boolean;
   /** Render a plain plate that cannot be pressed. */
   readonly?: boolean;
@@ -35,7 +34,6 @@ const label = computed(() =>
       {
         'is-selected': selected,
         'is-full': topic.level === 4 && state !== 'outline',
-        'is-faded': faded,
         's-part--compact': compact,
       },
     ]"
@@ -108,17 +106,11 @@ button.s-part:hover {
   background: var(--s-surface);
   color: var(--s-ink-2);
   box-shadow: none;
-}
-.s-part.is-faded {
-  opacity: 0.5;
-}
-.s-part.is-blocked.is-faded {
   opacity: 0.85;
 }
 .s-part.is-selected {
   outline: 2px solid var(--s-ink);
   outline-offset: 2px;
-  opacity: 1;
 }
 .s-part__head {
   display: flex;

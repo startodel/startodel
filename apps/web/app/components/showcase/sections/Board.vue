@@ -90,7 +90,7 @@ function saveLanguage(tag: string) {
     <ShowcaseSpecimen
       id="specimen-topic-part"
       label="Topic part · states"
-      note="Shape and word first, colour second. The last part is off the path of the selected Topic, so it fades"
+      note="Each part shows its Topic status. An ink outline marks the selected Topic."
     >
       <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
       <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
@@ -98,7 +98,6 @@ function saveLanguage(tag: string) {
       <div class="part"><UiTopicPart :topic="blockedTopic" state="blocked" readonly /></div>
       <div class="part"><UiTopicPart :topic="partOf(3)" state="complete" selected /></div>
       <div class="part"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
-      <div class="part"><UiTopicPart :topic="readyTopic" state="ready" faded readonly /></div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-board"

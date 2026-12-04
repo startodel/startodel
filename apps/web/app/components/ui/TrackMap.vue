@@ -104,11 +104,11 @@ watch(() => board.value.width, measure, { flush: "post" });
               :key="t.id"
               :d="t.d"
               class="s-trace"
-              :class="{ 'is-live': t.live, 'is-lit': t.lit, 'is-faded': t.faded }"
+              :class="{ 'is-live': t.live, 'is-lit': t.lit }"
             />
             <template v-if="flow">
               <path
-                v-for="t in board.traces.filter((t) => t.live && !t.faded)"
+                v-for="t in board.traces.filter((t) => t.live)"
                 :key="'flow' + t.id"
                 :d="t.d"
                 class="s-trace-current"
@@ -147,7 +147,6 @@ watch(() => board.value.width, measure, { flush: "post" });
               :topic="p.topic"
               :state="p.state"
               :selected="p.selected"
-              :faded="p.faded"
               :compact="compact"
               :readonly="!interactive"
               @select="selected = selected === $event ? undefined : $event"

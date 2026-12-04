@@ -3,7 +3,7 @@ import { forkCount, forkedFrom } from "./public.ts";
 import {
   assertTranslationLanguage,
   PREREQUISITE_MASTERY_LEVEL,
-  trackNextAction,
+  trackNextActionWithTopic,
   contentLanguageFromTitle,
   cycleRejectionMessage,
   introducedCycles,
@@ -713,9 +713,10 @@ export function catalogForUser(db: Connection, userId: string) {
             userId,
             members.map((m) => m.topic.id),
           );
-          const nextAction = trackNextAction(members);
+          const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
           return {
             nextAction,
+            nextTopicId: member?.topic.id,
             nextLesson:
               nextAction.kind === "lesson"
                 ? { id: nextAction.lessonId, started: nextAction.started }

@@ -136,17 +136,22 @@ test("the model marks a trace live when its prerequisite is complete", () => {
   const board = boardModel(topics, edges);
   const live = Object.fromEntries(board.traces.map((t) => [t.id, t.live]));
   expect(live).toEqual({ "a:b": true, "a:c": true, "b:d": true, "c:d": false, "d:e": false });
-  expect(board.parts.every((p) => !p.faded && !p.selected)).toBe(true);
+  expect(board.parts.some((p) => p.selected)).toBe(false);
 });
 
-test("selecting a Topic lights its traces and fades everything that is not a neighbour", () => {
-  const board = boardModel(topics, edges, { selected: "d" });
-  const part = Object.fromEntries(board.parts.map((p) => [p.id, p]));
-  expect(part.d!.selected).toBe(true);
-  expect(board.parts.filter((p) => p.faded).map((p) => p.id)).toEqual(["a"]);
-  expect(board.traces.filter((t) => t.lit).map((t) => t.id)).toEqual(["b:d", "c:d", "d:e"]);
-  expect(board.traces.filter((t) => t.faded).map((t) => t.id)).toEqual(["a:b", "a:c"]);
-});
+test.each([false, true])(
+  "selection only marks the Topic and lights its incident traces (outline: %s)",
+  (outline) => {
+    // Both the completed a and the ready f are outside d's neighbourhood.
+    const members = [...topics, topic("f", 0)];
+    const before = boardModel(members, edges, { outline });
+    const after = boardModel(members, edges, { outline, selected: "d" });
+    expect(after.parts).toEqual(before.parts.map((p) => ({ ...p, selected: p.id === "d" })));
+    expect(after.traces).toEqual(
+      before.traces.map((t) => ({ ...t, lit: ["b:d", "c:d", "d:e"].includes(t.id) })),
+    );
+  },
+);
 
 test("an outline board carries no Mastery state: a Public Track has none", () => {
   const board = boardModel(topics, edges, { outline: true });

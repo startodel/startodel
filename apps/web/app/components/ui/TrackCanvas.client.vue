@@ -115,18 +115,13 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
         :topic="data.topic"
         :state="data.state"
         :selected="data.selected"
-        :faded="data.faded"
         @select="emit('select', $event)"
       />
       <Handle type="source" :position="Position.Right" class="s-canvas__handle" />
     </template>
     <template #edge-trace="{ data }">
-      <path
-        :d="data.d"
-        class="s-trace"
-        :class="{ 'is-live': data.live, 'is-lit': data.lit, 'is-faded': data.faded }"
-      />
-      <path v-if="flow && data.live && !data.faded" :d="data.d" class="s-trace-current" />
+      <path :d="data.d" class="s-trace" :class="{ 'is-live': data.live, 'is-lit': data.lit }" />
+      <path v-if="flow && data.live" :d="data.d" class="s-trace-current" />
       <circle
         :cx="data.start.x"
         :cy="data.start.y"

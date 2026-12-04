@@ -45,7 +45,7 @@ const topics = computed(
 const edges = computed(
   () => data.value?.edges.map((e) => ({ from: e.fromTopicId, to: e.toTopicId })) ?? [],
 );
-const selected = useTrackTopicSelection(topics);
+const selected = useTrackTopicSelection(topics, () => data.value?.nextTopicId);
 const {
   data: details,
   error: topicError,

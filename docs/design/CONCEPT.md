@@ -81,6 +81,7 @@ The board is the hero of the product and of the landing page.
 - A TopicEdge is a trace. It runs horizontally and vertically with 45-degree corners, as on a real board, and ends in a pad at each part.
 - A trace is live when its source Topic is complete or has reached Mastery 2. Live traces are solid copper. Other traces are dashed tin.
 - A Topic is ready when every incoming trace is live. Ready parts carry a copper outline. Blocked parts are dimmed and show a lock. Opening a Lesson of a blocked Topic names the unmet prerequisites, links each one, and offers to continue with the first. The learner can open the Lesson anyway, and that choice is remembered for the Topic. A Topic with no prerequisites, a Lesson that is not on a Track, and a public read-only Lesson stay as they are.
+- Selecting a Topic adds an ink outline to its part and lights its incoming and outgoing traces. Topic opacity is reserved for blocked parts. Complete and ready parts retain their full contrast wherever they are on the board.
 - The dot grid marks a drawing surface or an empty slot: the board, a diagram, an empty state, a drop zone. Everywhere else the ground is plain.
 
 On a narrow container the same data is shown as a list in topological order, because a wide graph on a phone is a poor way to choose what to study.
