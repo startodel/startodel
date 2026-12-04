@@ -582,33 +582,41 @@ export function publicHttpTests(
   test.runIf(!!chromePath())(
     "a wide homepage Track graph can be read through its last Topic",
     async () => {
+      // Publish a wide featured Track and open the homepage as a guest. The graph
+      // must come from the real public catalog (SSR and hydration), not from a
+      // Playwright route after a hop through /signin: that path is a full document
+      // load when hydration is still finishing, and the mock never applies.
+      const { owner, track } = await curriculum();
+      const topics = await Promise.all(
+        Array.from({ length: 10 }, (_, i) =>
+          owner.upsertTopic({ slug: "wide-" + i, title: "Topic " + i }),
+        ),
+      );
+      for (const topic of topics) {
+        await owner.createLesson({
+          topicId: topic.id,
+          title: topic.title,
+          blocks: [{ type: "theory", markdown: "One idea." }],
+        });
+      }
+      await owner.attachTopics(
+        track.id,
+        topics.map((topic) => topic.slug),
+      );
+      await owner.addEdges(
+        topics.slice(1).map((topic, i) => ({ from: topics[i]!.slug, to: topic.slug })),
+      );
+      await owner.updateTrack(track.id, {
+        slug: "nodejs-backend-event-loop-streams",
+        title: "Node.js",
+        language: "en",
+      });
+      await owner.setTrackVisibility(track.id, true, true);
+      await owner.updatePublicProfile({ handle: "hmbanan666" });
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const page = await browser.newPage();
-        const topics = Array.from({ length: 10 }, (_, i) => ({
-          lessons: [],
-          slug: "topic-" + i,
-          title: "Topic " + i,
-        }));
-        await page.route(
-          "**/api/public/catalog/tracks/nodejs-backend-event-loop-streams",
-          (route) =>
-            route.fulfill({
-              json: {
-                author: { login: "hmbanan666" },
-                slug: "nodejs-backend-event-loop-streams",
-                title: "Node.js",
-                language: "en",
-                topics,
-                edges: topics
-                  .slice(1)
-                  .map((topic, i) => ({ from: topics[i]!.slug, to: topic.slug })),
-              },
-            }),
-        );
-        await page.goto(env().origin + "/signin");
-        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-        await page.locator('a[href="/"]').first().click();
+        await page.goto(env().origin + "/");
         const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
         const lastTopic = view.getByText("Topic 9");
         for (const width of [1280, 1440, 1920]) {
