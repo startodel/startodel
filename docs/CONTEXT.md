@@ -76,7 +76,7 @@ Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 t
 
 A complete level-1 Topic with Quiz questions enters Review Box 0 immediately. A perfect Practice Quiz raises it to level 2 and advances the Review Box. A lower score at level 1 makes the next Review due in 24 hours. A Topic first enrolled at level 2 or higher starts in Box 0 with its first Review due in 24 hours. [ADR 0036](adr/0036-review-level-one-topics.md)
 
-The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. [ADR 0039](adr/0039-review-due-calendar-day.md).
+The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. The upcoming table on the Reviews page lists the Topic, its standard interval and the next review date. [ADR 0039](adr/0039-review-due-calendar-day.md).
 
 ## Topic and Track completion
 

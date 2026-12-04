@@ -2,7 +2,7 @@
 import { calendarDay } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { ReviewQueue } from "../../ui-types/review";
-/** The Reviews screen: the ReviewItems due now, those coming up, and when Reviews fall due. */
+/** The Reviews screen: due ReviewCards, an upcoming table of Topic, interval and date, and when Reviews fall due. */
 const props = withDefaults(
   defineProps<{
     /** The Owner's review queue. Absent while it loads. */
@@ -87,7 +87,6 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
               { key: 'title', label: $t('progress.topic') },
               { key: 'box', label: $t('review.boxLabel') },
               { key: 'dueAt', label: $t('review.nextDate') },
-              { key: 'practice', label: $t('review.practice') },
             ]"
           >
             <template #cell-title="{ row }"
@@ -98,17 +97,6 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
             </template>
             <template #cell-box="{ row }">{{ formatInterval(row.box) }}</template
             ><template #cell-dueAt="{ row }">{{ displayDate(row.dueAt) }}</template>
-            <template #cell-practice="{ row }"
-              ><UiButton v-if="row.hasQuiz" size="sm" icon="quiz" :to="practiceTo(row.topicId)">{{
-                $t("review.practice")
-              }}</UiButton>
-              <UiAgentPrompt
-                v-else
-                compact
-                :label="$t('review.ask')"
-                :text="$t('review.prompt', { title: row.title, id: row.topicId })"
-                tool="record_review_result"
-            /></template>
           </UiTable>
         </section>
       </div>

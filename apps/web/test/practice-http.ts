@@ -755,6 +755,9 @@ export function practiceHttpTests(
     expect(groups[1]).not.toContain("Practice Quiz:");
     expect(groups[2]).toContain(">soon<");
     expect(groups[2]).toMatch(/\d/);
+    expect(groups[2]).not.toContain("Ask your agent");
+    expect(groups[2]).not.toContain("record_review_result");
+    expect(groups[2]).not.toContain("Practice Quiz");
     expect(html).not.toContain(">outside<");
   });
   test("a Review scheduled later today is due", async () => {
