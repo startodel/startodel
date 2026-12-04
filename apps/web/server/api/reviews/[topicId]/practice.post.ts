@@ -2,6 +2,7 @@ import { QuizAnswers } from "@startodel/core";
 import { defineHandler, readBody, createError } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../lib/database";
+import { requestTrackRef, requestUiLocale, translatedQuizFeedback } from "../../../lib/reading";
 import { found, rowId } from "../../../utils/input";
 const submission = z.strictObject({
   revision: z.string().regex(/^[a-f0-9]{64}$/),
@@ -30,7 +31,24 @@ export default defineHandler(async (event) => {
         status: 409,
         message: "The review has changed. Start a fresh Practice Quiz.",
       });
-    return result;
+    const trackRef = requestTrackRef(event);
+    const uiLocale = requestUiLocale(event);
+    return {
+      ...result,
+      results: await Promise.all(
+        result.results.map(async (block) => ({
+          ...block,
+          feedback: await translatedQuizFeedback(
+            data,
+            block.lessonId,
+            block.blockId,
+            block.feedback,
+            trackRef,
+            uiLocale,
+          ),
+        })),
+      ),
+    };
   } catch (error) {
     if (error instanceof RangeError) throw createError({ status: 400, message: error.message });
     throw error;

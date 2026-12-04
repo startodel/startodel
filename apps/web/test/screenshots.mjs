@@ -988,6 +988,33 @@ async function exercise() {
   assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
   assert.ok(await practiceSnippet.locator(".s-code__copy").isEnabled());
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
+  await page.getByRole("button", { name: "Try again" }).click();
+  const retried = page.locator(".s-quiz");
+  await retried.getByRole("radio", { name: /message from the timer$/ }).check();
+  await retried.getByRole("radio", { name: /\bsync$/ }).check();
+  await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
+  await page.locator(".outcome__title").filter({ hasText: "1 of 2 correct" }).waitFor();
+  const missed = page.getByRole("group", { name: /Which message does this code print first/ });
+  assert.ok(
+    await missed
+      .locator(".s-quiz__option.is-wrong")
+      .getByText("The message from the timer", { exact: true })
+      .isVisible(),
+  );
+  assert.ok(
+    await missed
+      .locator(".s-quiz__option.is-correct")
+      .getByText("The message from the last line", { exact: true })
+      .isVisible(),
+  );
+  await missed
+    .getByText("The last line prints first because it belongs to the current task.")
+    .waitFor();
+  await shot("pr9-review-practice-wrong");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await answerPracticeQuiz();
+  await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
+  await page.locator(".outcome__title").filter({ hasText: "2 of 2 correct" }).waitFor();
   await page.locator('.s-rail a[href="/progress"]').click();
   await page.getByRole("heading", { name: "Progress", exact: true }).waitFor();
   assert.equal(await page.locator(".s-rail .is-current").getAttribute("href"), "/progress");
