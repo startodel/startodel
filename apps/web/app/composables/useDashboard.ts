@@ -1,7 +1,9 @@
 const dashboardKey = "dashboard";
 
 export function useDashboard() {
-  return useFetch("/api/dashboard", { key: dashboardKey });
+  const result = useFetch("/api/dashboard", { key: dashboardKey });
+  refreshWhenTimeZoneArrives(() => result.refresh());
+  return result;
 }
 
 export function refreshDashboard() {

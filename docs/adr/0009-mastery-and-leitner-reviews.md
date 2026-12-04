@@ -20,4 +20,4 @@ Keep one ReviewItem per Owner and Topic. Start in Review Box 0. A strong result 
 
 ## Consequences
 
-The pure scheduler works in elapsed 24-hour days and needs only the previous box, Verdict and current time. The data layer serializes results for the same Topic, including simultaneous first reviews. Mastery changes through explicit assessment.
+The pure scheduler works in elapsed 24-hour days and needs only the previous box, Verdict and current time. How those instants are presented as due or upcoming is decided in [ADR 0039](0039-review-due-calendar-day.md). The data layer serializes results for the same Topic, including simultaneous first reviews. Mastery changes through explicit assessment.

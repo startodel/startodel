@@ -13,7 +13,7 @@ import { exercisesForUser } from "./exercises.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
-import { ProfilePatch } from "@startodel/core";
+import { DEFAULT_TIME_ZONE, ProfilePatch, resolveTimeZone } from "@startodel/core";
 import { catalogForUser } from "./catalog.ts";
 import { readingForUser } from "./reading.ts";
 import { translationsForUser } from "./translations.ts";
@@ -34,7 +34,8 @@ import {
   users,
 } from "./schema.ts";
 
-export function forUser(db: Connection, userId: string) {
+export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_ZONE) {
+  const zone = resolveTimeZone(timeZone);
   const ownProfile = eq(profiles.userId, userId);
   const ownTracks = eq(tracks.userId, userId);
   const ownTrack = (id: string) => and(ownTracks, eq(tracks.id, id));
@@ -68,7 +69,7 @@ export function forUser(db: Connection, userId: string) {
   const catalog = catalogForUser(db, userId);
   const checks = trackChecks(db, userId);
   const lessons = lessonsForUser(db, userId);
-  const mastery = masteryForUser(db, userId);
+  const mastery = masteryForUser(db, userId, zone);
   return {
     ...signInMethods(db, userId),
     forkTrack: (login: string, slug: string) => forkTrack(db, userId, login, slug),
@@ -152,9 +153,9 @@ export function forUser(db: Connection, userId: string) {
       };
     },
     ...exercisesForUser(db, userId),
-    ...practiceForUser(db, userId),
-    ...progressForUser(db, userId),
-    ...grillsForUser(db, userId),
+    ...practiceForUser(db, userId, zone),
+    ...progressForUser(db, userId, zone),
+    ...grillsForUser(db, userId, zone),
     ...lessons,
     ...mastery,
     recordMcpActivity: (credential: McpCredential, client?: AgentClient) =>

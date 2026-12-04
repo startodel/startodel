@@ -1,4 +1,4 @@
-import { MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
+import { endOfCalendarDay, MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
 import { and, eq, lte, sql } from "drizzle-orm";
 import { topicCompletedSql } from "./catalog.ts";
 import type { Connection } from "./index.ts";
@@ -85,7 +85,7 @@ export async function recordReview(
   )[0];
 }
 
-export function masteryForUser(db: Connection, userId: string) {
+export function masteryForUser(db: Connection, userId: string, timeZone = "UTC") {
   return {
     setMastery(topicId: string, level: MasteryLevel, evidence?: string) {
       const values = { level: MasteryLevel.parse(level), evidence: evidence ?? null };
@@ -120,7 +120,12 @@ export function masteryForUser(db: Connection, userId: string) {
       return db
         .select(reviewItemFields)
         .from(reviewItems)
-        .where(and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, now)))
+        .where(
+          and(
+            eq(reviewItems.userId, userId),
+            lte(reviewItems.dueAt, endOfCalendarDay(now, timeZone)),
+          ),
+        )
         .orderBy(reviewItems.dueAt, reviewItems.topicId)
         .limit(limit);
     },

@@ -73,6 +73,8 @@ Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 t
 
 A complete level-1 Topic with Quiz questions enters Review Box 0 immediately. A perfect Practice Quiz raises it to level 2 and advances the Review Box. A lower score at level 1 makes the next Review due in 24 hours. A Topic first enrolled at level 2 or higher starts in Box 0 with its first Review due in 24 hours. [ADR 0036](adr/0036-review-level-one-topics.md)
 
+The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. [ADR 0039](adr/0039-review-due-calendar-day.md).
+
 ## Topic and Track completion
 
 A Topic is complete when it has at least one Lesson and the Owner has marked every Lesson read. Each incoming TopicEdge requires its source Topic to be complete or to have Mastery 2 or higher. These rules also apply to prerequisites outside the Track. A Track is finished when it contains Topics and every member Topic is complete. Lesson Progress determines completion independently of Quiz Attempts and Exercise Attempts. [ADR 0035](adr/0035-unlock-on-completion.md)

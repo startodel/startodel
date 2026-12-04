@@ -5,6 +5,7 @@ definePageMeta({ layout: "app" });
 const { t } = useI18n();
 useHead({ title: () => t("nav.progress") });
 const { data, error, refresh } = await useFetch("/api/progress");
+refreshWhenTimeZoneArrives(() => refresh());
 const overview = computed<ProgressData | undefined>(() => {
   if (!data.value || error.value) return;
   const { perTopic, perTrack, edges } = data.value;

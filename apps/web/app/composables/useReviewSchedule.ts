@@ -1,4 +1,4 @@
-import { REVIEW_INTERVAL_DAYS } from "@startodel/core";
+import { calendarDay, REVIEW_INTERVAL_DAYS } from "@startodel/core";
 
 export function useReviewInterval() {
   const { t, n } = useI18n();
@@ -11,10 +11,8 @@ export function useReviewSchedule(
   source: () => { due: Scheduled[]; upcoming: Scheduled[] } | undefined,
 ) {
   const { locale } = useI18n();
-  const today = useState("review-calendar-day", () => new Date().toISOString().slice(0, 10));
-  onMounted(() => {
-    today.value = new Date().toISOString().slice(0, 10);
-  });
+  const timeZone = useLearnerTimeZone();
+  const today = computed(() => calendarDay(new Date(), timeZone.value));
   const items = computed(() => {
     const reviews = source();
     return reviews ? [...reviews.due, ...reviews.upcoming] : [];
@@ -26,7 +24,7 @@ export function useReviewSchedule(
   });
   const week = computed(() => {
     const weekday = new Intl.DateTimeFormat(locale.value, { weekday: "short", timeZone: "UTC" });
-    const start = Date.parse(today.value);
+    const start = Date.parse(today.value + "T00:00:00Z");
     return Array.from({ length: 7 }, (_, i) => {
       const day = new Date(start + i * 86400000);
       const date = day.toISOString().slice(0, 10);
@@ -34,7 +32,9 @@ export function useReviewSchedule(
         label: weekday.format(day),
         date: String(day.getUTCDate()),
         today: i === 0,
-        count: items.value.filter((item) => item.dueAt.slice(0, 10) === date).length,
+        count: items.value.filter(
+          (item) => calendarDay(new Date(item.dueAt), timeZone.value) === date,
+        ).length,
       };
     });
   });

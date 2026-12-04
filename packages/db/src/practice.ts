@@ -1,6 +1,11 @@
 import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
-import { publicQuizQuestion, practiceVerdict, type MasteryLevel } from "@startodel/core";
+import {
+  endOfCalendarDay,
+  publicQuizQuestion,
+  practiceVerdict,
+  type MasteryLevel,
+} from "@startodel/core";
 import { and, eq, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
@@ -77,14 +82,15 @@ function practiceIndex(limit: number) {
   return digest.readUInt32BE() % limit;
 }
 
-export function practiceForUser(db: Connection, userId: string) {
+export function practiceForUser(db: Connection, userId: string, timeZone = "UTC") {
   return {
     async listReviews(now = new Date()) {
       await enrollLevelOneReviews(db, userId, now);
-      const rows = await reviewsThrough(db, userId, new Date(now.getTime() + 7 * 86400000));
+      const dueBy = endOfCalendarDay(now, timeZone);
+      const rows = await reviewsThrough(db, userId, endOfCalendarDay(now, timeZone, 6));
       return {
-        due: rows.filter((r) => r.dueAt <= now),
-        upcoming: rows.filter((r) => r.dueAt > now),
+        due: rows.filter((r) => r.dueAt <= dueBy),
+        upcoming: rows.filter((r) => r.dueAt > dueBy),
       };
     },
     getPractice(topicId: string) {

@@ -60,3 +60,70 @@ export function practiceVerdict(correct: number, total: number): Verdict {
   if (correct === total) return "strong";
   return correct * 2 >= total ? "partial" : "weak";
 }
+
+export const DEFAULT_TIME_ZONE = "UTC";
+const MAX_TIME_ZONE_LENGTH = 80;
+
+/** Accept an IANA time zone, or fall back to UTC when the value is missing or invalid. */
+export function resolveTimeZone(value: string | null | undefined): string {
+  const timeZone = value?.trim();
+  if (!timeZone || timeZone.length > MAX_TIME_ZONE_LENGTH) return DEFAULT_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone }).format();
+    return timeZone;
+  } catch {
+    return DEFAULT_TIME_ZONE;
+  }
+}
+
+/** The calendar date of `at` in `timeZone`, as YYYY-MM-DD. */
+export function calendarDay(at: Date, timeZone: string): string {
+  const zone = resolveTimeZone(timeZone);
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: zone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(at);
+  const value = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)!.value;
+  return `${value("year")}-${value("month")}-${value("day")}`;
+}
+
+function addUtcDays(day: string, days: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  const next = new Date(Date.UTC(year!, month! - 1, date! + days));
+  return next.toISOString().slice(0, 10);
+}
+
+/** The first instant whose calendar date in `timeZone` is `day` (YYYY-MM-DD). */
+export function startOfCalendarDay(day: string, timeZone: string): Date {
+  const zone = resolveTimeZone(timeZone);
+  const utcMidnight = Date.parse(`${day}T00:00:00Z`);
+  let lo = utcMidnight - 14 * 36e5;
+  let hi = utcMidnight + 14 * 36e5;
+  while (calendarDay(new Date(lo), zone) >= day) lo -= 36e5;
+  while (calendarDay(new Date(hi), zone) < day) hi += 36e5;
+  while (lo + 1 < hi) {
+    const mid = lo + Math.floor((hi - lo) / 2);
+    if (calendarDay(new Date(mid), zone) >= day) hi = mid;
+    else lo = mid;
+  }
+  return new Date(hi);
+}
+
+/**
+ * Inclusive last millisecond of the local calendar day `daysAhead` after `at`.
+ * `daysAhead` 0 is the end of today in `timeZone`.
+ */
+export function endOfCalendarDay(at: Date, timeZone: string, daysAhead = 0): Date {
+  const zone = resolveTimeZone(timeZone);
+  const nextDay = addUtcDays(calendarDay(at, zone), daysAhead + 1);
+  return new Date(startOfCalendarDay(nextDay, zone).getTime() - 1);
+}
+
+/** True when `dueAt` falls on or before the local calendar date of `now`. */
+export function isReviewDue(dueAt: Date, now: Date, timeZone: string): boolean {
+  const zone = resolveTimeZone(timeZone);
+  return calendarDay(dueAt, zone) <= calendarDay(now, zone);
+}

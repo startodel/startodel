@@ -11,6 +11,7 @@ import {
 import { createError, getRequestURL, type RequestEvent } from "nuxt/server";
 import { verifyAccess } from "./oauth-jwt";
 import { requireUser } from "../utils/require-user";
+import { learnerTimeZone } from "./time-zone";
 
 export function signIn(identity: GitHubIdentity | GoogleIdentity, linkOwner?: string) {
   return "sub" in identity
@@ -22,7 +23,7 @@ export async function userData(event: RequestEvent) {
   const userId = await requireUser(event);
   if (getRequestURL(event).search)
     throw createError({ status: 400, message: "Unexpected query parameters" });
-  return forUser(database(), userId);
+  return forUser(database(), userId, learnerTimeZone(event));
 }
 
 export async function mcpData(plaintext: string, issuer: string) {

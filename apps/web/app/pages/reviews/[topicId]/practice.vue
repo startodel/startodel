@@ -10,7 +10,7 @@ const { data, error, refresh } = await useFetch(url, {
   headers: readingHeaders(locale.value, trackRef),
   key: "practice:" + id + ":" + (trackRef ?? "") + ":" + locale.value,
 });
-const { data: schedule, refresh: refreshSchedule } = await useFetch("/api/reviews");
+const { data: schedule, refresh: refreshSchedule } = await useReviewQueue();
 const { boxes } = useReviewSchedule(() => schedule.value);
 const item = computed(() =>
   [...(schedule.value?.due ?? []), ...(schedule.value?.upcoming ?? [])].find(
