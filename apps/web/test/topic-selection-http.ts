@@ -20,7 +20,7 @@ export function topicSelectionHttpTests(
   request: Request,
   signIn: (name: string) => Promise<string>,
 ) {
-  test("a Track opens ?topic= and falls back to the first Topic for an unknown id", async () => {
+  test("a Track opens ?topic= and falls back to the Topic awaiting a Lesson for an unknown id", async () => {
     const cookie = await signIn("topic-query");
     const { user } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
@@ -28,8 +28,8 @@ export function topicSelectionHttpTests(
     const track = await data.createTrack("Signals");
     const alpha = await data.upsertTopic({ slug: "signals/alpha", title: "Alpha relay" });
     const beta = await data.upsertTopic({ slug: "signals/beta", title: "Beta relay" });
-    await data.attachTopicToTrack(track.id, alpha.id, 0);
-    await data.attachTopicToTrack(track.id, beta.id, 1);
+    await data.attachTopics(track.id, [beta.slug, alpha.slug]);
+    await data.setMastery(beta.id, 2);
     async function html(path: string) {
       const response = await request(path, cookie);
       expect(response.status, path).toBe(200);
@@ -142,8 +142,10 @@ export function topicSelectionHttpTests(
       const track = await data.createTrack("Selection");
       const alpha = await data.upsertTopic({ slug: "selection/alpha", title: "Alpha relay" });
       const beta = await data.upsertTopic({ slug: "selection/beta", title: "Beta relay" });
-      await data.attachTopicToTrack(track.id, alpha.id, 0);
-      await data.attachTopicToTrack(track.id, beta.id, 1);
+      await data.attachTopics(track.id, [beta.slug, alpha.slug]);
+      const completed = (await data.createLesson({ topicId: beta.id, title: "Beta basics" }))!;
+      await data.markLessonRead(completed.id);
+      const next = (await data.createLesson({ topicId: alpha.id, title: "Alpha basics" }))!;
       const browser = await chromium.launch({ executablePath: chromePath() });
       const errors: string[] = [];
       try {
@@ -168,6 +170,8 @@ export function topicSelectionHttpTests(
         await page.goto(origin + path + "?extra=kept");
         await page.waitForFunction(hydrated);
         await page.locator(".s-board--list").waitFor();
+        await expectPressed(page, "Alpha relay", true);
+        expect(new URL(page.url()).searchParams.has("topic")).toBe(false);
         const loadedGraphs = graphs;
         const started = await page.evaluate(() => performance.timeOrigin);
         const historyBefore = await page.evaluate(() => history.length);
@@ -209,21 +213,32 @@ export function topicSelectionHttpTests(
         await expectPressed(page, "Beta relay", true);
 
         await page.setViewportSize({ width: 1440, height: 900 });
-        await page.locator(".s-board--board").waitFor();
+        const board = page.locator(".s-board--board");
+        await board.waitFor();
         const wideGraphs = graphs;
         const wideStart = await page.evaluate(() => performance.timeOrigin);
-        await page.locator(".s-board--board").getByRole("button", { name: "Alpha relay" }).click();
+        const alphaPart = board.getByRole("button", { name: "Alpha relay" });
+        const betaPart = board.getByRole("button", { name: "Beta relay" });
+        expect(await alphaPart.evaluate((part) => getComputedStyle(part).opacity)).toBe("1");
+        await alphaPart.click();
         await page.waitForURL((url: URL) => url.searchParams.get("topic") === alpha.id);
         expect(new URL(page.url()).searchParams.get("extra")).toBe("kept");
         expect(new URL(page.url()).pathname).toBe(path);
         expect(graphs).toBe(wideGraphs);
         expect(await page.evaluate(() => performance.timeOrigin)).toBe(wideStart);
         await expectPressed(page, "Alpha relay", true);
+        expect(await betaPart.evaluate((part) => getComputedStyle(part).opacity)).toBe("1");
 
         await page.goto(origin + path + "?topic=missing&extra=kept");
         await page.waitForFunction(hydrated);
         expect(new URL(page.url()).searchParams.get("topic")).toBe("missing");
         await expectPressed(page, "Alpha relay", true);
+
+        await data.markLessonRead(next.id);
+        await page.reload();
+        await page.waitForFunction(hydrated);
+        await expectPressed(page, "Beta relay", true);
+        expect(new URL(page.url()).searchParams.get("topic")).toBe("missing");
         expect(errors).toEqual([]);
       } finally {
         await browser.close();

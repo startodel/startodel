@@ -24,9 +24,6 @@
   stroke: var(--s-copper);
   stroke-width: 3;
 }
-.s-root .s-trace.is-faded {
-  opacity: 0.35;
-}
 .s-root .s-trace-current {
   fill: none;
   stroke: var(--s-on-copper);

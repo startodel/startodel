@@ -44,6 +44,10 @@ Pages adopted the system in stages so each route could retain its data and navig
 
 **Browser baseline.** The system relies on `light-dark()`, container queries, `:has()` and `:where()`. All have shipped in current Chrome, Firefox and Safari since mid-2024.
 
+## Amendment (accepted 2026-12-04)
+
+Selecting a Topic outlines its part and lights the traces entering and leaving it. Every part keeps its status styling and every other trace keeps its usual appearance. Dimming a complete or ready part would make it look blocked.
+
 ## Consequences
 
 The layout owns the theme, overlays and page chrome. The page guardrails apply to every route outside the showcase.

@@ -191,14 +191,6 @@ export function boardModel(
   const board = layoutBoard(topics, edges, size);
   const states = topicStates(topics, edges);
   const byId = new Map(topics.map((t) => [t.id, t]));
-  const near = new Set<string>();
-  if (options.selected) {
-    near.add(options.selected);
-    for (const e of edges) {
-      if (e.from === options.selected) near.add(e.to);
-      if (e.to === options.selected) near.add(e.from);
-    }
-  }
   return {
     size,
     width: board.width,
@@ -208,17 +200,12 @@ export function boardModel(
       topic: byId.get(n.id)!,
       state: options.outline ? ("outline" as const) : states.get(n.id)!,
       selected: options.selected === n.id,
-      faded: near.size > 0 && !near.has(n.id),
     })),
-    traces: board.traces.map((t) => {
-      const lit = options.selected === t.from || options.selected === t.to;
-      return {
-        ...t,
-        live: !options.outline && satisfiesPrerequisite(byId.get(t.from)!),
-        lit,
-        faded: near.size > 0 && !lit,
-      };
-    }),
+    traces: board.traces.map((t) => ({
+      ...t,
+      live: !options.outline && satisfiesPrerequisite(byId.get(t.from)!),
+      lit: options.selected === t.from || options.selected === t.to,
+    })),
   };
 }
 export type BoardModel = ReturnType<typeof boardModel>;

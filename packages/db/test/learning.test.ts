@@ -701,7 +701,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       started: true,
     });
     await alice.markLessonRead(last.id);
-    expect((await alice.getTrackGraph(track.id))?.nextAction).toEqual({ kind: "finished" });
+    const finished = await alice.getTrackGraph(track.id);
+    expect(finished?.nextAction).toEqual({ kind: "finished" });
+    expect(finished?.nextTopicId).toBeUndefined();
   });
 
   test("Track learning starts and continues with the first unread Lesson in Track order", async () => {
@@ -753,15 +755,20 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.addEdge(prerequisite.id, dependent.id);
     const lesson = (await alice.createLesson({ topicId: dependent.id, title: "Delivery" }))!;
     const graph = () => alice.getTrackGraph(track.id);
-    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    expect(await graph()).toMatchObject({
+      nextAction: { kind: "awaiting_author" },
+      nextTopicId: prerequisite.id,
+    });
     await alice.setMastery(prerequisite.id, 2);
-    expect((await graph())?.nextAction).toEqual({
-      kind: "lesson",
-      lessonId: lesson.id,
-      started: false,
+    expect(await graph()).toMatchObject({
+      nextAction: { kind: "lesson", lessonId: lesson.id, started: false },
+      nextTopicId: dependent.id,
     });
     await alice.markLessonRead(lesson.id);
-    expect((await graph())?.nextAction).toEqual({ kind: "awaiting_author" });
+    expect(await graph()).toMatchObject({
+      nextAction: { kind: "awaiting_author" },
+      nextTopicId: prerequisite.id,
+    });
     expect((await alice.getProgress()).perTrack).toMatchObject([{ completed: 1, total: 2 }]);
   });
 

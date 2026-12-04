@@ -10,13 +10,12 @@ import {
 
 const ids = ["topic-a", "topic-b"] as const;
 
-test("an unknown or missing Topic id opens the first Topic", () => {
+test("an unknown or missing Topic id opens the first Topic when the graph has no next Topic", () => {
   expect(selectedTopicId(undefined, ids)).toBe("topic-a");
   expect(selectedTopicId("", ids)).toBe("topic-a");
   expect(selectedTopicId("missing", ids)).toBe("topic-a");
   expect(selectedTopicId(["topic-b", "topic-a"], ids)).toBe("topic-a");
   expect(selectedTopicId("topic-b", ids)).toBe("topic-b");
-  expect(selectedTopicId(undefined, ["t01", "t04"], "t04")).toBe("t04");
   expect(topicSelectionLocation({ extra: "kept" }, "#notes", "topic-a", ids)).toBeUndefined();
   expect(
     topicSelectionLocation({ topic: "missing", extra: "kept" }, "#notes", "topic-a", ids),
@@ -79,6 +78,21 @@ function openTrack(query: TopicQuery, hash = "", fallback?: string) {
   };
 }
 
+test.each([{}, { topic: "missing" }])(
+  "the Track opens its next Topic without rewriting the address (%j)",
+  async (query) => {
+    const page = openTrack({ ...query, extra: "kept" }, "#notes", "topic-b");
+    await nextTick();
+    expect(page.selected).toBe("topic-b");
+    expect(page.route.query).toEqual({ ...query, extra: "kept" });
+
+    page.pick("topic-a");
+    await nextTick();
+    expect(page.history).toEqual([{ query: { topic: "topic-a", extra: "kept" }, hash: "#notes" }]);
+    expect(page.reload()).toBe("topic-a");
+  },
+);
+
 test("selecting Topic B keeps that Topic selected after a reload", async () => {
   const page = openTrack({ extra: "kept" }, "#notes");
   expect(page.selected).toBe("topic-a");
@@ -130,7 +144,7 @@ test("the Track page writes the selection with replace on the current path", () 
     "utf8",
   );
   const binding = readFileSync(new URL("../app/utils/topic-selection.ts", import.meta.url), "utf8");
-  expect(page).toContain("useTrackTopicSelection(topics)");
+  expect(page).toContain("useTrackTopicSelection(topics, () => data.value?.nextTopicId)");
   expect(page).not.toContain("route.query.topic");
   expect(screen).toContain('useTrackTopicSelection(topics, "t04")');
   expect(composable).toContain("router.replace");

@@ -774,7 +774,9 @@ async function exercise() {
     .locator(".vue-flow__node")
     .filter({ hasText: "Tasks and timers" })
     .getByRole("button", { name: /Tasks and timers/ });
-  await node.click();
+  // The page already opens this Topic: it is the Track Graph's next Topic.
+  // Clicking a selected part clears the selection.
+  if ((await node.getAttribute("aria-pressed")) !== "true") await node.click();
   await page.getByRole("link", { name: lesson.title }).waitFor();
   assert.equal(await page.locator(".s-canvas .vue-flow__edge .s-trace").count(), 4);
   const card = page.locator(".s-topic");
