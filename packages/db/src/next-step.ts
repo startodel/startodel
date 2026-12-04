@@ -1,4 +1,4 @@
-import { trackNextAction } from "@startodel/core";
+import { trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import { nextStudyTopic, nextUnwrittenTopic, trackStudyTopics } from "./catalog.ts";
 import { nextDueReview } from "./practice.ts";
@@ -58,6 +58,7 @@ async function activeTrack(tx: Transaction, userId: string, trackId?: string) {
     .groupBy(tracks.id)
     .orderBy(sql`max(${lessonProgress.readAt}) desc`, desc(tracks.createdAt), desc(tracks.id));
   if (!studied.length) return null;
+  // Load graph rows in one batch, then visit studied Tracks most recent first.
   const members = await trackStudyTopics(
     tx,
     userId,
@@ -65,19 +66,29 @@ async function activeTrack(tx: Transaction, userId: string, trackId?: string) {
   );
   const byTrack = Map.groupBy(members, (m) => m.trackId);
   for (const track of studied) {
-    const rows = byTrack.get(track.id)!;
-    const nextAction = trackNextAction(rows);
-    if (nextAction.kind !== "lesson") continue;
-    const { topic } = rows.find((m) => m.firstUnreadId === nextAction.lessonId)!;
-    return {
-      topic: {
-        id: topic.id,
-        slug: topic.slug,
-        title: topic.title,
+    const rows = byTrack.get(track.id);
+    if (!rows?.length) continue;
+    const { action: nextAction, topic: member } = trackNextActionWithTopic(rows);
+    if (nextAction.kind === "finished") continue;
+    const topic = member && {
+      id: member.topic.id,
+      slug: member.topic.slug,
+      title: member.topic.title,
+      trackId: track.id,
+      trackSlug: track.slug,
+    };
+    if (nextAction.kind === "awaiting_author") {
+      const target = topic ? { topic } : { topic: null, track };
+      return {
         trackId: track.id,
-        trackSlug: track.slug,
-        firstLessonId: nextAction.lessonId,
-      },
+        nextStep: { kind: "awaiting_author", ...target } as const,
+        card: null,
+      };
+    }
+    if (!topic || member.firstUnreadId !== nextAction.lessonId) continue;
+    return {
+      trackId: track.id,
+      nextStep: { kind: "study", topic: { ...topic, firstLessonId: nextAction.lessonId } } as const,
       card: {
         title: track.title,
         slug: track.slug,
@@ -112,7 +123,7 @@ export async function learningNextStep(
     .where(eq(profiles.userId, userId));
   const grills = await openGrillCounts(tx, userId, trackId);
   const active = await activeTrack(tx, userId, trackId);
-  const review = await nextDueReview(tx, userId, dueBy, active?.topic.trackId, trackId);
+  const review = await nextDueReview(tx, userId, dueBy, active?.trackId, trackId);
 
   async function primary() {
     if (!profile?.onboardedAt) return { kind: "onboarding" } as const;
@@ -133,7 +144,8 @@ export async function learningNextStep(
         title: review.title,
         href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" : "/reviews",
       } as const;
-    const topic = active?.topic ?? (await nextStudyTopic(tx, userId, trackId));
+    if (active) return active.nextStep;
+    const topic = await nextStudyTopic(tx, userId, trackId);
     if (topic) return { kind: "study", topic } as const;
     const unwritten = await nextUnwrittenTopic(tx, userId, trackId);
     if (unwritten) return { kind: "awaiting_author", topic: unwritten } as const;
@@ -141,7 +153,9 @@ export async function learningNextStep(
   }
   const nextStep = await primary();
   const secondaryReview =
-    active && review?.outsideTrack && (nextStep.kind === "study" || nextStep.kind === "review")
+    active &&
+    review?.outsideTrack &&
+    (nextStep.kind === "study" || nextStep.kind === "awaiting_author" || nextStep.kind === "review")
       ? { count: review.outsideTrack, href: "/reviews" }
       : null;
   return {

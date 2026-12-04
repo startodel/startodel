@@ -171,6 +171,74 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test("the Next Step stays with a newly unlocked unwritten Topic ahead of another Track's Review", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const track = await alice.createTrack("Queues");
+    const intro = await alice.upsertTopic({ slug: "intro", title: "Introduction" });
+    const delivery = await alice.upsertTopic({ slug: "delivery", title: "Delivery" });
+    await alice.attachTopics(track.id, [intro.slug, delivery.slug]);
+    await alice.addEdge(intro.id, delivery.id);
+    const lesson = (await alice.createLesson({ topicId: intro.id, title: "Queue basics" }))!;
+    await alice.markLessonRead(lesson.id);
+
+    const other = await alice.createTrack("React");
+    const jsx = await alice.upsertTopic({ slug: "jsx", title: "JSX" });
+    await alice.attachTopics(other.id, [jsx.slug]);
+    await alice.recordReviewResult(jsx.id, "weak");
+    await db.$client.query("update review_items set due_at=now() where user_id=$1", [owners[0]]);
+    expect(await alice.getDashboard()).toMatchObject({
+      nextStep: { kind: "awaiting_author", topic: { trackId: track.id, id: delivery.id } },
+      continueTrack: null,
+      secondaryReview: { count: 1, href: "/reviews" },
+    });
+
+    await alice.recordReviewResult(intro.id, "weak");
+    await db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [owners[0], intro.id],
+    );
+    expect(await alice.getDashboard()).toMatchObject({
+      nextStep: { kind: "review", topicId: intro.id },
+      continueTrack: null,
+      secondaryReview: { count: 1, href: "/reviews" },
+    });
+
+    await alice.addEdge(jsx.id, delivery.id);
+    await alice.recordReviewResult(intro.id, "strong");
+    expect(await alice.getDashboard()).toMatchObject({
+      nextStep: { kind: "awaiting_author", topic: null, track: { id: track.id } },
+      continueTrack: null,
+      secondaryReview: { count: 1, href: "/reviews" },
+    });
+  });
+
+  test("the Next Step skips a more recently finished Track and resumes the older active Track", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const active = await alice.createTrack("Queues");
+    const queues = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    await alice.attachTopics(active.id, [queues.slug]);
+    const first = (await alice.createLesson({ topicId: queues.id, title: "FIFO" }))!;
+    const next = (await alice.createLesson({ topicId: queues.id, title: "Delivery" }))!;
+    const finished = await alice.createTrack("Timers");
+    const timers = await alice.upsertTopic({ slug: "timers", title: "Timers" });
+    await alice.attachTopics(finished.id, [timers.slug]);
+    const last = (await alice.createLesson({ topicId: timers.id, title: "Delay" }))!;
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-01T10:00:00Z"));
+      await alice.markLessonRead(first.id);
+      vi.setSystemTime(new Date("2026-12-02T10:00:00Z"));
+      await alice.markLessonRead(last.id);
+      expect(await alice.getDashboard()).toMatchObject({
+        continueTrack: { slug: active.slug, lessonId: next.id },
+        nextStep: { kind: "study", topic: { trackId: active.id, firstLessonId: next.id } },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   test("reading the last Lesson enrolls a level-1 Topic with a Practice Quiz immediately", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const first = (await alice.createLesson({
@@ -494,6 +562,19 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       nextStep: { kind: "study", topic: { id: queues.id, firstLessonId: next!.id } },
       tracks: [{ completed: 1 }],
       continueTrack: { nextAction: graph?.nextAction, lessonId: next!.id },
+    });
+    const authored = await bob.createTrack("Timers");
+    const timers = await bob.upsertTopic({ slug: "timers", title: "Timers" });
+    await bob.attachTopics(authored.id, [timers.slug]);
+    await bob.recordReviewResult(timers.id, "weak");
+    await db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [owners[1], timers.id],
+    );
+    expect(await bob.getDashboard()).toMatchObject({
+      nextStep: { kind: "study", topic: { trackId: track.id, firstLessonId: next!.id } },
+      continueTrack: { slug: track.slug, lessonId: next!.id },
+      secondaryReview: { count: 1, href: "/reviews" },
     });
     expect(await bob.suggestedTopics(10, track.id)).toMatchObject([
       { id: queues.id, firstLessonId: next!.id },

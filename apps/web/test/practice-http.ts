@@ -85,7 +85,11 @@ export function practiceHttpTests(
     const empty = await data.upsertTopic({ slug: "planned", title: "Planned" });
     await data.attachTopics(first.id, [empty.slug]);
     expect((await data.getTrackGraph(first.id))?.nextAction.kind).toBe("awaiting_author");
-    expect(await dashboard()).toMatchObject({ slug: second.slug, lessonId: later.id });
+    expect(await dashboard()).toBeNull();
+    expect(await dashboardStep(cookie)).toMatchObject({
+      kind: "awaiting_author",
+      topic: { trackId: first.id, id: empty.id },
+    });
     await data.markLessonRead(later.id);
     expect(await dashboard()).toBeNull();
   });
@@ -520,7 +524,9 @@ export function practiceHttpTests(
       );
       const secondary = mixed.match(/<a\b[^>]*\bs-button--ghost\b[^>]*>[\s\S]*?<\/a>/)?.[0];
       expect(secondary).toContain('href="' + prefix + '/reviews"');
-      expect(secondary).toContain(messages.next.dueReviews.replace("{n}", "1"));
+      expect(secondary).toContain(
+        prefix === "/ru" ? ">Пора повторить 1 тему<" : ">View 1 due review<",
+      );
       expect(secondary).not.toMatch(/first|сначала/i);
     }
 
@@ -555,7 +561,7 @@ export function practiceHttpTests(
         requestInit: { headers: { authorization: "Bearer " + token } },
       }),
     );
-    async function step(id: string) {
+    async function step(id: string, guideWhy?: string) {
       const browser = await (await request("/api/next-step", cookie)).json();
       const response = CallToolResultSchema.parse(
         await client.callTool({ name: "get_guide", arguments: {} }),
@@ -577,6 +583,18 @@ export function practiceHttpTests(
           topicId: browser.topicId,
           lessonId: browser.lessonId,
         });
+      } else if (board.nextStep.kind === "awaiting_author" && board.nextStep.topic) {
+        expect(browser).toMatchObject({
+          trackId: board.nextStep.topic.trackId,
+          topicId: board.nextStep.topic.id,
+        });
+        expect(guide.nextSteps[0]).toMatchObject({
+          trackId: browser.trackId,
+          topicId: browser.topicId,
+        });
+      } else if (board.nextStep.kind === "awaiting_author") {
+        expect(browser).toMatchObject({ trackId: board.nextStep.track.id });
+        expect(guide.nextSteps[0]).toMatchObject({ trackId: browser.trackId, href: browser.href });
       } else if (board.nextStep.kind === "review") {
         expect(browser).toMatchObject({
           topicId: board.nextStep.topicId,
@@ -586,7 +604,7 @@ export function practiceHttpTests(
       }
       expect(browser.id).toBe(id);
       expect(guide.state).toEqual(browser.state);
-      expect(guide.nextSteps[0]).toMatchObject({ id, why: browser.why });
+      expect(guide.nextSteps[0]).toMatchObject({ id, why: guideWhy ?? browser.why });
       return browser;
     }
     try {
@@ -626,6 +644,14 @@ export function practiceHttpTests(
         lessonId: next.id,
         secondaryReview: { count: 1, href: "/reviews" },
       });
+      const studyHero = await dashboardHero(
+        cookie,
+        "/ru",
+        ru.next.study,
+        streams.title,
+        "/lessons/" + next.id + "?track=" + current.slug,
+      );
+      expect(studyHero).toContain(">Пора повторить 1 тему<");
       await data.recordReviewResult(streams.id, "weak");
       await env().db.$client.query(
         "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
@@ -633,8 +659,22 @@ export function practiceHttpTests(
       );
       expect(await step("review-loop")).toMatchObject({
         topicId: streams.id,
+        state: { dueReviews: 2 },
+        why: "1 topic is due for review.",
         secondaryReview: { count: 1, href: "/reviews" },
       });
+      const reviewPage = await (await request("/dashboard", cookie)).text();
+      expect(reviewPage).toContain("2 Tracks · 2 reviews due");
+      expect(reviewPage).toContain(">1 review due</p>");
+      const continueLink = reviewPage
+        .match(/<a\b[^>]*>/g)
+        ?.find((link) =>
+          link.includes('href="/lessons/' + next.id + "?track=" + current.slug + '"'),
+        );
+      expect(continueLink).toContain("s-button--ghost");
+      await data.updateProfile({ preferredLanguage: "ru" });
+      await step("review-loop", "Пора повторить темы: 1.");
+      await data.updateProfile({ preferredLanguage: "en" });
       const grill = (await data.startGrill({ title: "Recall" }))!;
       expect(await step("grill-session")).toMatchObject({
         href: "/grills/" + grill.id,
@@ -647,7 +687,25 @@ export function practiceHttpTests(
       await data.judgeGrillQuestion(q.id, "strong");
       await step("review-loop");
       await data.markLessonRead(next.id);
-      expect(await step("review-loop")).toMatchObject({ topicId: topic.id, secondaryReview: null });
+      expect(await step("review-loop")).toMatchObject({
+        topicId: topic.id,
+        secondaryReview: null,
+        why: "2 topics are due for review.",
+      });
+      const pipeline = await data.upsertTopic({ slug: "pipeline", title: "Pipeline" });
+      await data.attachTopics(current.id, [pipeline.slug]);
+      await data.addEdge(streams.id, pipeline.id);
+      await data.recordReviewResult(streams.id, "strong");
+      expect(await step("agent-workflow")).toMatchObject({
+        authorTopic: pipeline.slug,
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+      await data.addEdge(topic.id, pipeline.id);
+      expect(await step("agent-workflow")).toMatchObject({
+        href: "/tracks/" + current.slug,
+        why: en.track.awaitingExplanation,
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
     } finally {
       await client.close();
     }

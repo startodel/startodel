@@ -86,7 +86,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
           next.action
         }}</UiButton>
         <UiButton v-if="secondaryReview" variant="ghost" :to="secondaryReview.href">
-          {{ $t("next.dueReviews", { n: $n(secondaryReview.count) }) }}
+          {{ $t("next.dueReviews", countArgs(secondaryReview.count)) }}
         </UiButton>
       </template>
     </UiNextUp>
@@ -101,7 +101,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
         <h2 class="s-title">{{ continueTrack.title }}</h2>
         <p>{{ readingProgress }}</p>
         <div class="s-cluster">
-          <UiButton icon-right="arrow-right" :to="continueTrack.to">{{
+          <UiButton variant="ghost" icon-right="arrow-right" :to="continueTrack.to">{{
             $t("next.openLesson")
           }}</UiButton>
         </div>

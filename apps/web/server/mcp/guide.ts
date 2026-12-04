@@ -1,4 +1,6 @@
 import type { ProfileQuestionnaire } from "@startodel/core";
+import ru from "../../i18n/locales/ru.json";
+import { primaryReviewCount } from "../../shared/next-step";
 import { nextStep } from "../lib/next-step";
 import sections from "./guide.generated.json";
 import { resolveTrack, type UserData } from "./register";
@@ -37,10 +39,11 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
     case "build-track-technology":
       return "У вас пока нет треков. Начните публичный трек или расскажите, что хотите изучить.";
     case "review-loop":
-      return `Пора повторить темы: ${step.state.dueReviews}.`;
+      return `Пора повторить темы: ${primaryReviewCount(step.state.dueReviews, step.secondaryReview)}.`;
     case "grill-session":
       return `Продолжите «${step.title}». Без ответа: ${step.unanswered}. Ожидают оценки: ${step.waiting}.`;
     default:
+      if ("href" in step) return ru.track.awaitingExplanation;
       if (scoped) return "В этом треке пока нет тем с уроками, готовых к изучению.";
       return "Пока нет тем, готовых к изучению. Проверьте предварительные требования или спланируйте следующий трек.";
   }

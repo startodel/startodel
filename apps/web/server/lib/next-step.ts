@@ -1,4 +1,6 @@
 import en from "../../i18n/locales/en.json";
+import { privateTrackPath } from "../../shared/locale";
+import { primaryReviewCount } from "../../shared/next-step";
 import type { forUser } from "@startodel/db";
 
 type NextStepState = Awaited<ReturnType<ReturnType<typeof forUser>["getNextStepState"]>>;
@@ -44,15 +46,17 @@ export function nextStep({
         unanswered: step.unanswered,
         waiting: step.waiting,
       };
-    case "review":
+    case "review": {
+      const count = primaryReviewCount(state.dueReviews, secondaryReview);
       return {
         ...context,
         id: "review-loop" as const,
         topicId: step.topicId,
-        why: `${state.dueReviews} ${state.dueReviews === 1 ? "topic is" : "topics are"} due for review.`,
+        why: `${count} ${count === 1 ? "topic is" : "topics are"} due for review.`,
         label: "Review due topics",
         href: step.href,
       };
+    }
     case "study":
       return {
         ...context,
@@ -64,6 +68,15 @@ export function nextStep({
         lessonId: step.topic.firstLessonId,
       };
     case "awaiting_author":
+      if (!step.topic)
+        return {
+          ...context,
+          id: "agent-workflow" as const,
+          trackId: step.track.id,
+          why: en.track.awaitingExplanation,
+          href: privateTrackPath(step.track.slug),
+          label: en.next.openTrack,
+        };
       return {
         ...context,
         id: "agent-workflow" as const,
