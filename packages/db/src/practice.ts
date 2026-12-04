@@ -179,7 +179,12 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           const attempt = await recordQuizAttempt(tx, userId, lessonId, quiz, choices, "ui");
           correct += attempt.correct;
           total += attempt.total;
-          results.push({ lessonId, blockId: quiz.id, perQuestion: attempt.perQuestion });
+          results.push({
+            lessonId,
+            blockId: quiz.id,
+            perQuestion: attempt.perQuestion,
+            feedback: attempt.feedback,
+          });
         }
         const mastery = await raiseMastery(tx, userId, topicId);
         const verdict = practiceVerdict(correct, total);

@@ -1008,8 +1008,12 @@ export function practiceHttpTests(
     const result = await responses.find((r) => r.ok)!.json();
     expect(result).toMatchObject({
       results: [
-        { blockId: "q", perQuestion: [true] },
-        { blockId: "second", perQuestion: [true] },
+        {
+          blockId: "q",
+          perQuestion: [true],
+          feedback: [{ correctIndex: 0, explanation: "private key" }],
+        },
+        { blockId: "second", perQuestion: [true], feedback: [{ correctIndex: 1 }] },
       ],
       verdict: "strong",
       box: 1,

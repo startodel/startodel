@@ -257,7 +257,30 @@ export function readingHttpTests(
     expect(practice.questions.map((question: { prompt: string }) => question.prompt)).toContain(
       "Which stops?",
     );
+    expect(JSON.stringify(practice)).not.toMatch(/"correctIndex"|"explanation"|leaves the loop/);
     expect(practice.title).toBe("Циклы");
+    const practiceResult = await api(
+      "/api/reviews/" + topic.id + "/practice",
+      "ru",
+      track.slug,
+      "POST",
+      {
+        revision: practice.revision,
+        answers: [{ lessonId: lesson.id, blockId: "check", answers: [1] }],
+      },
+    );
+    expect(practiceResult.status).toBe(200);
+    expect(await practiceResult.json()).toMatchObject({
+      correct: 0,
+      total: 1,
+      results: [
+        {
+          blockId: "check",
+          perQuestion: [false],
+          feedback: [{ correctIndex: 0, explanation: "break leaves the loop." }],
+        },
+      ],
+    });
 
     const scored = await api(
       "/api/lessons/" + lesson.id + "/quiz/check",

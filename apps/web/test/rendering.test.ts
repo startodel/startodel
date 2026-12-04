@@ -228,10 +228,31 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
     result: undefined,
   });
   const submitted = practiceQuizProps(questions, [
-    { lessonId: "a", blockId: "quiz", perQuestion: [true, false] },
-    { lessonId: "b", blockId: "quiz", perQuestion: [true] },
+    {
+      lessonId: "a",
+      blockId: "quiz",
+      perQuestion: [true, false],
+      feedback: [
+        { correctIndex: 1, explanation: "first on a" },
+        { correctIndex: 1, explanation: "second on a" },
+      ],
+    },
+    {
+      lessonId: "b",
+      blockId: "quiz",
+      perQuestion: [true],
+      feedback: [{ correctIndex: 0, explanation: "only b" }],
+    },
   ]);
-  expect(submitted.result?.perQuestion).toEqual([true, false, true]);
+  expect(submitted.result).toEqual({
+    perQuestion: [true, false, true],
+    feedback: [
+      { correctIndex: 0, explanation: "only b" },
+      { correctIndex: 1, explanation: "second on a" },
+      { correctIndex: 1, explanation: "first on a" },
+    ],
+  });
+  expect(JSON.stringify(submitted.questions)).not.toMatch(/correctIndex|explanation|private/);
 });
 
 test("the Lesson Block projection drops keys, explanations and solutions from enriched Blocks", () => {
