@@ -44,14 +44,17 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
             :box="item.box"
             :overdue="isOverdue(item.dueAt)"
           >
-            <p v-if="item.level === 1 && item.hasQuiz">{{ $t("review.levelTwoHint") }}</p>
-            <UiAgentPrompt
-              v-if="!item.hasQuiz"
-              compact
-              :label="$t('review.ask')"
-              :text="$t('review.prompt', { title: item.title, id: item.topicId })"
-              tool="record_review_result"
-            />
+            <template v-if="item.level === 1 && item.hasQuiz" #extra>
+              <p>{{ $t("review.levelTwoHint") }}</p>
+            </template>
+            <template v-else-if="!item.hasQuiz" #extra>
+              <UiAgentPrompt
+                compact
+                :label="$t('review.ask')"
+                :text="$t('review.prompt', { title: item.title, id: item.topicId })"
+                tool="record_review_result"
+              />
+            </template>
             <template #actions>
               <UiButton
                 v-if="item.hasQuiz"
