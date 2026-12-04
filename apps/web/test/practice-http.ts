@@ -637,7 +637,7 @@ export function practiceHttpTests(
     expect(html).not.toContain(">outside<");
   });
   test("a Review scheduled later today is due", async () => {
-    const { cookie, data, id } = await owner("later-today");
+    const { cookie, data, id } = await owner("afternoon");
     const topic = await data.upsertTopic({ slug: "jsx", title: "JSX and components" });
     await data.recordReviewResult(topic.id, "partial", "Recall from memory");
     await env().db.$client.query(

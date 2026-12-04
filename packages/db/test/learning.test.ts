@@ -258,7 +258,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(retry!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 86400000);
     const passedAt = Date.now();
     expect(await practice([1, 0])).toMatchObject({ verdict: "strong", mastery: 2, box: 2 });
-    const [next] = (await alice.listReviews()).upcoming;
+    const [next] = (await alice.listReviews(new Date(Date.now() + 86400000))).upcoming;
     expect(next!.dueAt.getTime()).toBeGreaterThanOrEqual(passedAt + 7 * 86400000);
     expect(next!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
     expect((await alice.getMastery(topic.id))?.level).toBe(2);
