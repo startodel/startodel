@@ -104,31 +104,22 @@ const tracks = computed(() =>
       data?.continueTrack
         ? {
             ...data.continueTrack,
-            to: data.continueTrack.lessonId
-              ? {
-                  path: '/lessons/' + data.continueTrack.lessonId,
-                  query: { track: data.continueTrack.slug },
-                }
-              : privateTrackPath(data.continueTrack.slug),
+            primary: step?.kind === 'study',
+            to: {
+              path: '/lessons/' + data.continueTrack.lessonId,
+              query: { track: data.continueTrack.slug },
+            },
           }
         : undefined
     "
-    :next="
-      data?.continueTrack &&
-      (step?.kind === 'plan' ||
-        (step?.kind === 'study' &&
-          step.topic.trackSlug === data.continueTrack.slug &&
-          step.topic.firstLessonId === data.continueTrack.lessonId))
-        ? undefined
-        : hero
-    "
+    :next="hero"
+    :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
-      data?.continueTrack && !data.hasConnectedAgent && !agentPromptDismissed
+      data?.tracks.some((track) => track.isFork) && !data.hasConnectedAgent && !agentPromptDismissed
         ? '/onboarding/connect'
         : undefined
     "
     @dismiss-agent-prompt="agentPromptDismissed = true"
-    :review-first="step?.kind === 'study'"
     :activity="progress?.activity"
     :activity-failed="!!progressError"
     :reviews="reviews ?? undefined"

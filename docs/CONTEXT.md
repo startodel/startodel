@@ -45,7 +45,8 @@
 | Connection               | One User’s revocable authorization for an OAuth Client to work with their learning data.                                                                                                                                                    |
 | Tool                     | A named operation an external agent can call with a Connection or MCP Token to work with the Owner's data.                                                                                                                                  |
 | Practice Quiz            | A review using all Quiz questions from a Topic’s Lessons. All correct gives a strong Verdict, at least half gives partial, and fewer than half gives weak.                                                                                  |
-| Next Step                | The current learning action shared by the dashboard and the external agent. In priority order, complete onboarding, build a first Track, continue a GrillSession, review due Topics, study an eligible Topic or plan when nothing is ready. |
+| Active Track             | The Owner's most recently studied Track whose Track Graph offers an unread Lesson. Both authored Tracks and Forks qualify.                                                                                                                  |
+| Next Step                | The action shared by the dashboard and the external agent. Onboarding, the first Track and an open GrillSession take precedence. Then review or continue the active Track. Without an active Track, due Reviews take precedence over study. |
 | Activity                 | A dated observation of a Lesson read, Quiz Attempt, Grill answer or judgment, review result or Mastery assessment. Progress shows the latest 30 observations.                                                                               |
 | Public Track             | A Track its Owner has published for anyone to read, including the Lessons of every member Topic.                                                                                                                                            |
 | Track Slug               | A lowercase, hyphen-separated URL name unique among one Owner’s Tracks. It is also globally unique among Public Tracks. Changing the title preserves it.                                                                                    |
@@ -63,7 +64,9 @@
 | Visible Language         | An Available Language whose Track text and every Topic title are translated or original. Only Visible Languages are offered to public readers and search engines.                                                                           |
 | Reading Language         | The language a reader sees a Track's content in. Missing Translations fall back to the original.                                                                                                                                            |
 
-On the dashboard, when a different Topic is ready to study alongside due Reviews, the Next Step names the study Topic and offers a secondary action to review the due Topics first.
+The active Track has at least one Lesson read. Rank eligible Tracks by their latest Lesson read, then by creation time and ID, newest first. Skip finished Tracks and those awaiting authoring. The next Lesson can be the first unread Lesson in a newly unlocked Topic. The dashboard's Continue action follows the same Track Graph.
+
+A due Review of a member Topic takes priority within the active Track. Otherwise, the Next Step opens the Track's next Lesson. Alongside either action, the dashboard offers a secondary link for due Reviews outside that Track. With no active Track and no due Reviews, the Next Step offers an eligible Lesson, requests one for an unwritten Topic, or proposes planning. [ADR 0040](adr/0040-active-track-next-step.md)
 
 A public handle identifies a User in Public Profile URLs and author aliases for Public Tracks. The Owner can edit it in Settings. Their GitHub login follows their GitHub account independently.
 

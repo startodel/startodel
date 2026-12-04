@@ -16,15 +16,12 @@ const loaded = computed(() => props.state !== "loading");
 const reviews = computed(() =>
   empty.value ? { due: [], upcoming: [] } : sampleReviewQueue(today.value),
 );
-// A ready Topic that still needs its first Lesson, so the step carries a prompt for the agent.
 const next = computed<DashboardNext>(() => ({
   title: "Streams and backpressure",
-  kind: t("track.awaitingAuthor"),
-  why: t("next.noLessons"),
-  to: screenPath("track"),
-  action: t("next.openTrack"),
-  prompt: t("next.lessonPrompt", { slug: "node/streams-backpressure" }),
-  tool: "create_lesson",
+  kind: t("next.study"),
+  why: t("next.lessonReady"),
+  to: screenPath("lesson"),
+  action: t("next.openLesson"),
 }));
 </script>
 <template>
@@ -52,8 +49,7 @@ const next = computed<DashboardNext>(() => ({
               title: sampleTrackRows[0]!.title,
               done: 2,
               total: 6,
-              lessonId: 'streams',
-              nextAction: { kind: 'lesson', lessonId: 'streams', started: true },
+              primary: true,
               to: screenPath('lesson'),
             }
           : undefined
@@ -63,7 +59,9 @@ const next = computed<DashboardNext>(() => ({
       "
       @dismiss-agent-prompt="agentPromptDismissed = true"
       :next="loaded ? next : undefined"
-      review-first
+      :secondary-review="
+        reviews.due.length ? { count: reviews.due.length, href: screenPath('reviews') } : null
+      "
       :activity="loaded && !empty ? sampleActivity(today) : undefined"
       :reviews="loaded ? reviews : undefined"
       :reviews-to="screenPath('reviews')"

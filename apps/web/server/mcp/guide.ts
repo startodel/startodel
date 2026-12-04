@@ -27,9 +27,10 @@ export function levelHint(experience: ProfileQuestionnaire["experience"], years:
   return years < 5 ? "intermediate" : "senior";
 }
 
-function russianReason(step: Awaited<ReturnType<typeof nextStep>>, scoped: boolean) {
-  if (step.suggestions)
+function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
+  if ("suggestions" in step)
     return "Можно изучать: " + step.suggestions.map((t) => `${t.title} (${t.slug})`).join(", ");
+  if ("authorTopic" in step) return `Напишите уроки для темы ${step.authorTopic}.`;
   switch (step.id) {
     case "first-steps":
       return "Анкета при настройке профиля ещё не заполнена.";
@@ -48,12 +49,12 @@ function russianReason(step: Awaited<ReturnType<typeof nextStep>>, scoped: boole
 export async function guide(data: UserData, track?: string) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
-  const profileRead = data.getProfile();
-  const [step, profile, authoring] = await Promise.all([
-    nextStep(data, profileRead, selected?.id),
-    profileRead,
+  const [learning, authoring] = await Promise.all([
+    data.getNextStepState(selected?.id),
     selected && data.getTrackAuthoring(selected.id),
   ]);
+  const { profile } = learning;
+  const step = nextStep(learning);
   const { state, id } = step;
   const russian = profile?.preferredLanguage === "ru";
   let why = russian ? russianReason(step, !!selected) : step.why;
@@ -62,7 +63,7 @@ export async function guide(data: UserData, track?: string) {
     const action = russian
       ? `Напишите уроки для оставшихся тем. Начните с ${first.slug}.`
       : `Write Lessons for the remaining Topics now. Start with ${first.slug}.`;
-    why = step.id === "agent-workflow" && !step.suggestions ? action : `${action} ${why}`;
+    why = "authorTopic" in step && first.slug === step.authorTopic ? action : `${why} ${action}`;
   }
   const {
     experience = null,
@@ -86,6 +87,7 @@ export async function guide(data: UserData, track?: string) {
   if (selected?.forkedFromLogin) tools.unshift("list_flags");
   return {
     state,
+    secondaryReview: step.secondaryReview,
     learnerContext: {
       experience,
       yearsOfExperience,
@@ -101,9 +103,11 @@ export async function guide(data: UserData, track?: string) {
         title: current.title,
         why,
         tools,
-        ...((selected || step.lessonId) && step.topicId && { topicId: step.topicId }),
-        ...(step.lessonId && { lessonId: step.lessonId }),
-        ...(selected && step.sessionId && { sessionId: step.sessionId }),
+        ...("topicId" in step && { topicId: step.topicId }),
+        ...("trackId" in step && { trackId: step.trackId }),
+        ...("href" in step && { href: step.href }),
+        ...("lessonId" in step && { lessonId: step.lessonId }),
+        ...("sessionId" in step && { sessionId: step.sessionId }),
       },
     ],
     ...(authoring && {

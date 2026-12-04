@@ -138,6 +138,39 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await bob.latestQuizAttempts(lesson.id)).toEqual([]);
   });
 
+  test("the Next Step continues a studied authored Track alongside a due Review from another Track", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const other = await alice.createTrack("React");
+    const jsx = await alice.upsertTopic({ slug: "jsx", title: "JSX" });
+    const elements = await alice.upsertTopic({ slug: "elements", title: "Elements" });
+    await alice.attachTopics(other.id, [elements.slug, jsx.slug]);
+    await alice.createLesson({ topicId: elements.id, title: "Rendering" });
+    await alice.recordReviewResult(jsx.id, "weak");
+    await db.$client.query("update review_items set due_at=now() where user_id=$1", [owners[0]]);
+    const current = await alice.createTrack("Node");
+    const streams = await alice.upsertTopic({ slug: "streams", title: "Streams" });
+    await alice.attachTopics(current.id, [streams.slug]);
+    const first = (await alice.createLesson({ topicId: streams.id, title: "Readable" }))!;
+    const next = (await alice.createLesson({ topicId: streams.id, title: "Writable" }))!;
+    expect(await alice.getDashboard()).toMatchObject({
+      continueTrack: null,
+      nextStep: { kind: "review", topicId: jsx.id },
+      secondaryReview: null,
+    });
+    await alice.markLessonRead(first.id);
+    expect(await alice.getDashboard()).toMatchObject({
+      continueTrack: { slug: current.slug, lessonId: next.id },
+      nextStep: { kind: "study", topic: { trackId: current.id, firstLessonId: next.id } },
+      secondaryReview: { count: 1, href: "/reviews" },
+    });
+    await alice.markLessonRead(next.id);
+    expect(await alice.getDashboard()).toMatchObject({
+      continueTrack: null,
+      nextStep: { kind: "review", topicId: jsx.id },
+      secondaryReview: null,
+    });
+  });
+
   test("reading the last Lesson enrolls a level-1 Topic with a Practice Quiz immediately", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const first = (await alice.createLesson({
@@ -176,7 +209,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ],
     ["Dashboard", async (owner: typeof alice) => (await owner.getDashboard()).dueReviewsCount],
     ["progress", async (owner: typeof alice) => (await owner.getProgress()).dueReviewsCount],
-    ["Next Step", async (owner: typeof alice) => (await owner.getNextStepState()).due?.total ?? 0],
+    ["Next Step", async (owner: typeof alice) => (await owner.getNextStepState()).state.dueReviews],
   ] as const)(
     "%s repairs only this Owner's missing, playable level-1 Reviews",
     async (_, dueCount) => {
@@ -452,6 +485,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(graph?.topics[0]).toMatchObject({ level: 1, readCount: 3 });
     expect(graph?.suggestedNextTopics.map((topic) => topic.id)).toEqual([queues.id]);
     expect(graph?.nextAction).toEqual({ kind: "lesson", lessonId: next!.id, started: true });
+    expect(await bob.getDashboard()).toMatchObject({
+      nextStep: { kind: "review", topicId: events.id },
+      continueTrack: { lessonId: next!.id },
+    });
+    await bob.recordReviewResult(events.id, "strong");
     expect(await bob.getDashboard()).toMatchObject({
       nextStep: { kind: "study", topic: { id: queues.id, firstLessonId: next!.id } },
       tracks: [{ completed: 1 }],
