@@ -48,23 +48,30 @@ export type TrackNextAction =
   | { kind: "finished" }
   | { kind: "awaiting_author" };
 
-export function trackNextAction(
-  topics: readonly (TopicReading & {
-    level: number;
-    blocked: boolean;
-    firstUnreadId: string | null;
-  })[],
-): TrackNextAction {
+interface TrackTopicReading extends TopicReading {
+  level: number;
+  blocked: boolean;
+  firstUnreadId: string | null;
+}
+
+export function trackNextActionWithTopic<T extends TrackTopicReading>(topics: readonly T[]) {
   const unfinished = topics.filter((topic) => !isTopicComplete(topic));
-  if (topics.length && !unfinished.length) return { kind: "finished" };
-  const next = unfinished.find(
-    (topic) => !topic.blocked && (topic.lessonCount > 0 || !satisfiesPrerequisite(topic)),
-  );
-  return next?.firstUnreadId
-    ? {
+  if (topics.length && !unfinished.length)
+    return { action: { kind: "finished" } as const, topic: undefined };
+  const ready = unfinished.filter((topic) => !topic.blocked);
+  const topic = ready.find((t) => t.lessonCount > 0 || !satisfiesPrerequisite(t)) ?? ready[0];
+  if (topic?.firstUnreadId)
+    return {
+      action: {
         kind: "lesson",
-        lessonId: next.firstUnreadId,
-        started: topics.some((topic) => topic.readCount > 0),
-      }
-    : { kind: "awaiting_author" };
+        lessonId: topic.firstUnreadId,
+        started: topics.some((t) => t.readCount > 0),
+      } as const,
+      topic,
+    };
+  return { action: { kind: "awaiting_author" } as const, topic };
+}
+
+export function trackNextAction(topics: readonly TrackTopicReading[]): TrackNextAction {
+  return trackNextActionWithTopic(topics).action;
 }

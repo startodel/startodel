@@ -58,10 +58,15 @@ export function practiceHttpTests(
     await data.attachTopics(first.id, [topic.slug]);
     const one = (await data.createLesson({ topicId: topic.id, title: "First", position: 0 }))!;
     const two = (await data.createLesson({ topicId: topic.id, title: "Second", position: 1 }))!;
-    expect(await dashboard()).toMatchObject({ slug: second.slug, total: 0, lessonId: null });
+    expect(await dashboard()).toBeNull();
     const timers = await data.upsertTopic({ slug: "timers", title: "Timers" });
     await data.attachTopics(second.id, [timers.slug]);
     const tick = (await data.createLesson({ topicId: timers.id, title: "Delay" }))!;
+    const later = (await data.createLesson({
+      topicId: timers.id,
+      title: "Interval",
+      position: 1,
+    }))!;
     await data.markLessonRead(tick.id);
     expect(await dashboard()).toMatchObject({ slug: second.slug, done: 1 });
     await data.markLessonRead(one.id);
@@ -76,8 +81,17 @@ export function practiceHttpTests(
     const page = await (await request("/dashboard", cookie)).text();
     expect(page).toContain('href="/lessons/' + two.id + "?track=" + first.slug + '"');
     await data.markLessonRead(two.id);
-    expect(await dashboard()).toMatchObject({ done: 2, total: 2, lessonId: null });
-    expect(await (await request("/dashboard", cookie)).text()).toContain("All Lessons read");
+    expect(await dashboard()).toMatchObject({ slug: second.slug, lessonId: later.id });
+    const empty = await data.upsertTopic({ slug: "planned", title: "Planned" });
+    await data.attachTopics(first.id, [empty.slug]);
+    expect((await data.getTrackGraph(first.id))?.nextAction.kind).toBe("awaiting_author");
+    expect(await dashboard()).toBeNull();
+    expect(await dashboardStep(cookie)).toMatchObject({
+      kind: "awaiting_author",
+      topic: { trackId: first.id, id: empty.id },
+    });
+    await data.markLessonRead(later.id);
+    expect(await dashboard()).toBeNull();
   });
 
   test("private Track bookmarks resolve within the Session Owner in both locales", async () => {
@@ -493,17 +507,28 @@ export function practiceHttpTests(
     );
 
     const ready = await data.upsertTopic({ slug: "streams", title: "Streams" });
-    await data.attachTopicToTrack(track.id, ready.id, 1);
+    const current = await data.createTrack("Node");
+    const intro = await data.upsertTopic({ slug: "intro", title: "Introduction" });
+    await data.attachTopics(current.id, [intro.slug, ready.slug]);
+    await data.addEdge(intro.id, ready.id);
+    const start = (await data.createLesson({ topicId: intro.id, title: "Runtime" }))!;
     const streamsLesson = (await data.createLesson({ topicId: ready.id, title: "Read streams" }))!;
-    const mixed = await dashboardHero(
-      cookie,
-      "",
-      en.next.study,
-      ready.title,
-      "/lessons/" + streamsLesson.id + "?track=" + track.slug,
-    );
-    expect(mixed).toContain('href="/reviews"');
-    expect(mixed).toContain(en.next.reviewFirst.split("|")[0]!.trim().replace("{n}", "1"));
+    await data.markLessonRead(start.id);
+    for (const [prefix, messages] of dashboardLocales) {
+      const mixed = await dashboardHero(
+        cookie,
+        prefix,
+        messages.next.study,
+        ready.title,
+        "/lessons/" + streamsLesson.id + "?track=" + current.slug,
+      );
+      const secondary = mixed.match(/<a\b[^>]*\bs-button--ghost\b[^>]*>[\s\S]*?<\/a>/)?.[0];
+      expect(secondary).toContain('href="' + prefix + '/reviews"');
+      expect(secondary).toContain(
+        prefix === "/ru" ? ">Пора повторить 1 тему<" : ">View 1 due review<",
+      );
+      expect(secondary).not.toMatch(/first|сначала/i);
+    }
 
     const grill = (await data.startGrill({ title: "Recall" }))!;
     await data.addGrillQuestion(grill.id, { prompt: "Explain delivery" });
@@ -527,7 +552,7 @@ export function practiceHttpTests(
     }
   });
 
-  test("dashboard and get_guide agree on all six Next Steps and their precedence", async () => {
+  test("dashboard, Next Step API and get_guide agree on priority and secondary Reviews", async () => {
     const { cookie, data, id } = await owner("guide");
     const { token } = await data.mcpTokens.create("Guide parity");
     const client = new Client({ name: "learner", version: "1" });
@@ -536,7 +561,7 @@ export function practiceHttpTests(
         requestInit: { headers: { authorization: "Bearer " + token } },
       }),
     );
-    async function step(id: string) {
+    async function step(id: string, guideWhy?: string) {
       const browser = await (await request("/api/next-step", cookie)).json();
       const response = CallToolResultSchema.parse(
         await client.callTool({ name: "get_guide", arguments: {} }),
@@ -544,10 +569,42 @@ export function practiceHttpTests(
       const content = response.content[0];
       if (content?.type !== "text") throw new Error("Missing guide");
       const guide = JSON.parse(content.text);
+      const board = await (await request("/api/dashboard", cookie)).json();
+      expect(guide.secondaryReview).toEqual(board.secondaryReview);
+      expect(browser.secondaryReview).toEqual(board.secondaryReview);
+      if (board.nextStep.kind === "study") {
+        expect(browser).toMatchObject({
+          trackId: board.nextStep.topic.trackId,
+          topicId: board.nextStep.topic.id,
+          lessonId: board.nextStep.topic.firstLessonId,
+        });
+        expect(guide.nextSteps[0]).toMatchObject({
+          trackId: browser.trackId,
+          topicId: browser.topicId,
+          lessonId: browser.lessonId,
+        });
+      } else if (board.nextStep.kind === "awaiting_author" && board.nextStep.topic) {
+        expect(browser).toMatchObject({
+          trackId: board.nextStep.topic.trackId,
+          topicId: board.nextStep.topic.id,
+        });
+        expect(guide.nextSteps[0]).toMatchObject({
+          trackId: browser.trackId,
+          topicId: browser.topicId,
+        });
+      } else if (board.nextStep.kind === "awaiting_author") {
+        expect(browser).toMatchObject({ trackId: board.nextStep.track.id });
+        expect(guide.nextSteps[0]).toMatchObject({ trackId: browser.trackId, href: browser.href });
+      } else if (board.nextStep.kind === "review") {
+        expect(browser).toMatchObject({
+          topicId: board.nextStep.topicId,
+          href: board.nextStep.href,
+        });
+        expect(guide.nextSteps[0]).toMatchObject({ topicId: browser.topicId, href: browser.href });
+      }
       expect(browser.id).toBe(id);
       expect(guide.state).toEqual(browser.state);
-      expect(guide.nextSteps[0]).toMatchObject({ id, why: browser.why });
-      if (browser.lessonId) expect(guide.nextSteps[0].lessonId).toBe(browser.lessonId);
+      expect(guide.nextSteps[0]).toMatchObject({ id, why: guideWhy ?? browser.why });
       return browser;
     }
     try {
@@ -577,6 +634,47 @@ export function practiceHttpTests(
         label: "Review due topics",
         why: "1 topic is due for review.",
       });
+      const current = await data.createTrack("Node");
+      const streams = await data.upsertTopic({ slug: "streams", title: "Streams" });
+      await data.attachTopics(current.id, [streams.slug]);
+      const intro = (await data.createLesson({ topicId: streams.id, title: "Reading" }))!;
+      const next = (await data.createLesson({ topicId: streams.id, title: "Writing" }))!;
+      await data.markLessonRead(intro.id);
+      expect(await step("agent-workflow")).toMatchObject({
+        lessonId: next.id,
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+      const studyHero = await dashboardHero(
+        cookie,
+        "/ru",
+        ru.next.study,
+        streams.title,
+        "/lessons/" + next.id + "?track=" + current.slug,
+      );
+      expect(studyHero).toContain(">Пора повторить 1 тему<");
+      await data.recordReviewResult(streams.id, "weak");
+      await env().db.$client.query(
+        "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+        [id, streams.id],
+      );
+      expect(await step("review-loop")).toMatchObject({
+        topicId: streams.id,
+        state: { dueReviews: 2 },
+        why: "1 topic is due for review.",
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+      const reviewPage = await (await request("/dashboard", cookie)).text();
+      expect(reviewPage).toContain("2 Tracks · 2 reviews due");
+      expect(reviewPage).toContain(">1 review due</p>");
+      const continueLink = reviewPage
+        .match(/<a\b[^>]*>/g)
+        ?.find((link) =>
+          link.includes('href="/lessons/' + next.id + "?track=" + current.slug + '"'),
+        );
+      expect(continueLink).toContain("s-button--ghost");
+      await data.updateProfile({ preferredLanguage: "ru" });
+      await step("review-loop", "Пора повторить темы: 1.");
+      await data.updateProfile({ preferredLanguage: "en" });
       const grill = (await data.startGrill({ title: "Recall" }))!;
       expect(await step("grill-session")).toMatchObject({
         href: "/grills/" + grill.id,
@@ -588,6 +686,26 @@ export function practiceHttpTests(
       expect((await step("grill-session")).waiting).toBe(1);
       await data.judgeGrillQuestion(q.id, "strong");
       await step("review-loop");
+      await data.markLessonRead(next.id);
+      expect(await step("review-loop")).toMatchObject({
+        topicId: topic.id,
+        secondaryReview: null,
+        why: "2 topics are due for review.",
+      });
+      const pipeline = await data.upsertTopic({ slug: "pipeline", title: "Pipeline" });
+      await data.attachTopics(current.id, [pipeline.slug]);
+      await data.addEdge(streams.id, pipeline.id);
+      await data.recordReviewResult(streams.id, "strong");
+      expect(await step("agent-workflow")).toMatchObject({
+        authorTopic: pipeline.slug,
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+      await data.addEdge(topic.id, pipeline.id);
+      expect(await step("agent-workflow")).toMatchObject({
+        href: "/tracks/" + current.slug,
+        why: en.track.awaitingExplanation,
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
     } finally {
       await client.close();
     }

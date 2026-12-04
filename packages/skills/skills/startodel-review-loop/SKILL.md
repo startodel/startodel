@@ -7,7 +7,7 @@ description: "Review due Topics through a Practice Quiz or agent-led practice."
 
 # Review due Topics
 
-Use `list_due_reviews` to choose a due ReviewItem and `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
+When the Next Step recommends a Review, open its `topicId` with `get_topic`. Use `list_due_reviews` when the learner wants to choose another due Topic. Use `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
 
 A complete Topic at Mastery level 1 becomes due immediately if it has Quiz questions. A perfect Practice Quiz raises it to level 2. A lower score at level 1 schedules a retry in 24 hours.
 

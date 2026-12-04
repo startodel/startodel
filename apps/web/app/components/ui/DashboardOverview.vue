@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { TrackNextAction } from "@startodel/core";
 import type { ProgressData } from "../../utils/progress-data";
 import type { LinkTarget, NavUser } from "../../ui-types/nav";
 import type { ReviewQueue } from "../../ui-types/review";
@@ -21,14 +20,12 @@ const props = withDefaults(
       title: string;
       done: number;
       total: number;
-      lessonId: string | null;
-      nextAction: TrackNextAction;
+      primary: boolean;
       to: LinkTarget;
     };
     agentPromptTo?: LinkTarget;
     next?: DashboardNext;
-    /** Offer the due Reviews as a second action beside a study step. */
-    reviewFirst?: boolean;
+    secondaryReview?: { count: number; href: LinkTarget } | null;
     activity?: ProgressData["activity"];
     activityFailed?: boolean;
     reviews?: ReviewQueue;
@@ -40,6 +37,15 @@ const props = withDefaults(
 );
 defineEmits<{ retry: []; retryActivity: []; retryReviews: []; dismissAgentPrompt: [] }>();
 const countArgs = useCountArgs();
+const { t, n } = useI18n();
+const readingProgress = computed(
+  () =>
+    props.continueTrack &&
+    t("dashboard.lessonsRead", {
+      done: n(props.continueTrack.done),
+      total: n(props.continueTrack.total),
+    }),
+);
 const displayDate = useDisplayDate();
 const { week, boxes, today } = useReviewSchedule(() => props.reviews);
 </script>
@@ -72,40 +78,32 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
       :prompt="next.prompt"
       :tool="next.tool"
     >
+      <template v-if="continueTrack?.primary" #default>
+        {{ continueTrack.title }} · {{ readingProgress }}
+      </template>
       <template v-if="next.to" #actions>
         <UiButton variant="primary" :to="next.to" icon-right="arrow-right">{{
           next.action
         }}</UiButton>
-        <UiButton v-if="reviewFirst && dueCount" variant="ghost" :to="reviewsTo">
-          {{ $t("next.reviewFirst", countArgs(dueCount)) }}
+        <UiButton v-if="secondaryReview" variant="ghost" :to="secondaryReview.href">
+          {{ $t("next.dueReviews", countArgs(secondaryReview.count)) }}
         </UiButton>
       </template>
     </UiNextUp>
-    <UiSkeletonList v-else-if="!continueTrack" variant="cards" :rows="1" />
-    <UiCard v-if="continueTrack" variant="raised" as="section" :tag="$t('dashboard.continueTrack')">
+    <UiSkeletonList v-else variant="cards" :rows="1" />
+    <UiCard
+      v-if="continueTrack && !continueTrack.primary"
+      variant="raised"
+      as="section"
+      :tag="$t('dashboard.continueTrack')"
+    >
       <div class="s-stack" style="--s-gap: var(--s-3)">
         <h2 class="s-title">{{ continueTrack.title }}</h2>
-        <p>
-          {{
-            $t("dashboard.lessonsRead", {
-              done: $n(continueTrack.done),
-              total: $n(continueTrack.total),
-            })
-          }}
-        </p>
-        <p v-if="continueTrack.nextAction.kind === 'finished'">
-          {{ $t("dashboard.allRead") }}
-        </p>
-        <p v-else-if="continueTrack.nextAction.kind === 'awaiting_author'">
-          {{ $t("track.awaitingAuthor") }}
-        </p>
+        <p>{{ readingProgress }}</p>
         <div class="s-cluster">
-          <UiButton variant="primary" icon-right="arrow-right" :to="continueTrack.to">
-            {{ continueTrack.lessonId ? $t("next.openLesson") : $t("next.openTrack") }}
-          </UiButton>
-          <UiButton v-if="!next && reviewFirst && dueCount" variant="ghost" :to="reviewsTo">
-            {{ $t("next.reviewFirst", countArgs(dueCount)) }}
-          </UiButton>
+          <UiButton variant="ghost" icon-right="arrow-right" :to="continueTrack.to">{{
+            $t("next.openLesson")
+          }}</UiButton>
         </div>
       </div>
     </UiCard>

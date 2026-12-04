@@ -25,7 +25,6 @@ import {
   isNull,
   like,
   lt,
-  lte,
   notInArray,
   or,
   sql,
@@ -44,7 +43,6 @@ import { saveTopicTranslation, presentTopics } from "./translations.ts";
 import {
   lessonProgress,
   profiles,
-  reviewItems,
   lessons,
   topicEdges,
   topicMastery,
@@ -173,11 +171,7 @@ export function unmetLessonSources(db: Connection, userId: string, topicId: stri
     .orderBy(topics.slug);
 }
 
-function eligibleTopics(
-  db: Connection,
-  userId: string,
-  { excludeDueAt, trackId }: { excludeDueAt?: Date; trackId?: string } = {},
-) {
+function eligibleTopics(db: Connection, userId: string, trackId?: string) {
   const study = firstStudyLesson(db, userId, topics.id).as("study");
   return db
     .select({
@@ -200,22 +194,14 @@ function eligibleTopics(
         eq(topics.userId, userId),
         trackId ? eq(trackTopics.trackId, trackId) : undefined,
         notInArray(topics.id, blockedTopics(db, userId)),
-        excludeDueAt &&
-          notInArray(
-            topics.id,
-            db
-              .select({ id: reviewItems.topicId })
-              .from(reviewItems)
-              .where(and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, excludeDueAt))),
-          ),
       ),
     )
     .groupBy(topics.id, topicMastery.level, study.id)
     .orderBy(sql`min(${trackTopics.position})`, topics.slug);
 }
 
-export async function nextStudyTopic(db: Connection, userId: string, excludeDueAt?: Date) {
-  const ready = eligibleTopics(db, userId, { excludeDueAt }).limit(1).as("ready");
+export async function nextStudyTopic(db: Connection, userId: string, trackId?: string) {
+  const ready = eligibleTopics(db, userId, trackId).limit(1).as("ready");
   const [topic] = await db
     .select({
       id: ready.id,
@@ -228,12 +214,13 @@ export async function nextStudyTopic(db: Connection, userId: string, excludeDueA
     .from(ready)
     .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, ready.id)))
     .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
+    .where(trackId ? eq(tracks.id, trackId) : undefined)
     .orderBy(trackTopics.position, tracks.createdAt, tracks.id)
     .limit(1);
   return topic;
 }
 
-export async function nextUnwrittenTopic(db: Connection, userId: string) {
+export async function nextUnwrittenTopic(db: Connection, userId: string, trackId?: string) {
   const [topic] = await db
     .select({
       id: topics.id,
@@ -248,6 +235,7 @@ export async function nextUnwrittenTopic(db: Connection, userId: string) {
     .where(
       and(
         eq(trackTopics.userId, userId),
+        trackId ? eq(tracks.id, trackId) : undefined,
         notExists(topicLessons(db, userId)),
         notInArray(topics.id, blockedTopics(db, userId)),
       ),
@@ -493,7 +481,7 @@ export function catalogForUser(db: Connection, userId: string) {
       };
     },
     suggestedTopics(limit: number, trackId?: string) {
-      return eligibleTopics(db, userId, { trackId }).limit(limit);
+      return eligibleTopics(db, userId, trackId).limit(limit);
     },
     nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
     getTrackAuthoring(trackId: string, limit = 5) {

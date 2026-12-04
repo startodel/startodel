@@ -118,7 +118,6 @@
   "dashboard": {
     "continueTrack": "Continue track",
     "lessonsRead": "Lessons read: {done} of {total}",
-    "allRead": "All Lessons read",
     "load": "Could not load your Tracks.",
     "tracks": "Your Tracks",
     "completed": "Track complete",
@@ -695,7 +694,7 @@
     "openLesson": "Open lesson",
     "openTrack": "Open track",
     "lessonPrompt": "Use the Startodel MCP server. Call get_guide, then use create_lesson to write the first Lesson for the Topic {slug}. Include a Quiz and one Exercise.",
-    "reviewFirst": "Review {n} Topic first | Review {n} Topics first"
+    "dueReviews": "View {n} due review | View {n} due reviews"
   },
   "visibility": {
     "issues": {

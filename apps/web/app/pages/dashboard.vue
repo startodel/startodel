@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { privateTrackPath } from "../../shared/locale";
+import { primaryReviewCount } from "../../shared/next-step";
 import type { DashboardNext } from "../ui-types/dashboard";
 definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
@@ -47,6 +48,14 @@ const hero = computed<DashboardNext | undefined>(() => {
         action: t("next.openLesson"),
       };
     case "awaiting_author":
+      if (!s.topic)
+        return {
+          title: s.track.title,
+          kind: t("track.awaitingAuthor"),
+          why: t("track.awaitingExplanation"),
+          to: privateTrackPath(s.track.slug),
+          action: t("next.openTrack"),
+        };
       return {
         title: s.topic.title,
         kind: t("track.awaitingAuthor"),
@@ -60,7 +69,10 @@ const hero = computed<DashboardNext | undefined>(() => {
       return {
         title: s.title,
         kind: t("next.reviewKind"),
-        why: t("count.reviews", countArgs(board.dueReviewsCount)),
+        why: t(
+          "count.reviews",
+          countArgs(primaryReviewCount(board.dueReviewsCount, board.secondaryReview)),
+        ),
         to: s.href,
         action: t("next.review"),
       };
@@ -101,34 +113,25 @@ const tracks = computed(() =>
         : undefined
     "
     :continue-track="
-      data?.continueTrack
+      data?.continueTrack?.lessonId
         ? {
             ...data.continueTrack,
-            to: data.continueTrack.lessonId
-              ? {
-                  path: '/lessons/' + data.continueTrack.lessonId,
-                  query: { track: data.continueTrack.slug },
-                }
-              : privateTrackPath(data.continueTrack.slug),
+            primary: step?.kind === 'study',
+            to: {
+              path: '/lessons/' + data.continueTrack.lessonId,
+              query: { track: data.continueTrack.slug },
+            },
           }
         : undefined
     "
-    :next="
-      data?.continueTrack &&
-      (step?.kind === 'plan' ||
-        (step?.kind === 'study' &&
-          step.topic.trackSlug === data.continueTrack.slug &&
-          step.topic.firstLessonId === data.continueTrack.lessonId))
-        ? undefined
-        : hero
-    "
+    :next="hero"
+    :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
-      data?.continueTrack && !data.hasConnectedAgent && !agentPromptDismissed
+      data?.tracks.some((track) => track.isFork) && !data.hasConnectedAgent && !agentPromptDismissed
         ? '/onboarding/connect'
         : undefined
     "
     @dismiss-agent-prompt="agentPromptDismissed = true"
-    :review-first="step?.kind === 'study'"
     :activity="progress?.activity"
     :activity-failed="!!progressError"
     :reviews="reviews ?? undefined"

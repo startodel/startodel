@@ -6,12 +6,12 @@ import {
   practiceVerdict,
   type MasteryLevel,
 } from "@startodel/core";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
-import { lessons, reviewItems, topicMastery, topics } from "./schema.ts";
+import { lessons, reviewItems, topicMastery, topics, trackTopics } from "./schema.ts";
 
 type Submission = { lessonId: string; blockId: string; answers: number[] };
 
@@ -48,6 +48,50 @@ async function practiceContent(tx: Transaction, userId: string, topicId: string,
   return { title: item.title, revision, quizzes };
 }
 
+const topicHasQuiz = (userId: string) =>
+  sql<boolean>`exists(select 1 from ${lessons} where ${lessons.userId}=${userId} and ${lessons.topicId}=${topics.id} and ${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb)`;
+
+export async function nextDueReview(
+  db: Connection,
+  userId: string,
+  until: Date,
+  activeTrackId?: string,
+  scope?: string,
+) {
+  const trackId = scope ?? activeTrackId;
+  const inTrack = isNotNull(trackTopics.topicId);
+  const [review] = await db
+    .select({
+      topicId: topics.id,
+      title: topics.title,
+      hasQuiz: topicHasQuiz(userId),
+      inTrack: sql<boolean>`${inTrack}`,
+      total: sql<number>`count(*) over ()`.mapWith(Number),
+      outsideTrack:
+        sql<number>`count(*) filter (where ${trackTopics.topicId} is null) over ()`.mapWith(Number),
+    })
+    .from(reviewItems)
+    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, reviewItems.topicId)))
+    .leftJoin(
+      trackTopics,
+      and(
+        eq(trackTopics.userId, userId),
+        eq(trackTopics.topicId, topics.id),
+        trackId ? eq(trackTopics.trackId, trackId) : sql`false`,
+      ),
+    )
+    .where(
+      and(
+        eq(reviewItems.userId, userId),
+        lte(reviewItems.dueAt, until),
+        scope ? inTrack : undefined,
+      ),
+    )
+    .orderBy(desc(inTrack), reviewItems.dueAt, topics.id)
+    .limit(1);
+  return review;
+}
+
 export function reviewsThrough(db: Connection, userId: string, until: Date) {
   return db
     .select({
@@ -60,7 +104,7 @@ export function reviewsThrough(db: Connection, userId: string, until: Date) {
       reason: reviewItems.reason,
       practiceCorrect: reviewItems.practiceCorrect,
       practiceTotal: reviewItems.practiceTotal,
-      hasQuiz: sql<boolean>`exists(select 1 from ${lessons} where ${lessons.userId}=${userId} and ${lessons.topicId}=${topics.id} and ${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb)`,
+      hasQuiz: topicHasQuiz(userId),
     })
     .from(reviewItems)
     .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, reviewItems.topicId)))

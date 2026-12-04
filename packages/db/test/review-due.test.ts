@@ -1,5 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { eq } from "drizzle-orm";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { reviewItems, users } from "@startodel/db/schema";
@@ -45,6 +45,45 @@ describe.skipIf(!url)("Reviews due on the learner's calendar day", () => {
       upcoming: [],
     });
     expect(await own.listDueReviews(now, 10)).toMatchObject([{ topicId: topic.id }]);
+  });
+
+  test("the active Track's Review later today takes priority over an older Review outside it", async () => {
+    const { own, topic } = await topicDueAt(
+      new Date("2026-12-05T05:00:00Z"),
+      "America/Los_Angeles",
+    );
+    await own.updateProfile({ onboardedAt: new Date() });
+    const other = await own.createTrack("JavaScript");
+    const track = await own.createTrack("Node");
+    const older = await own.upsertTopic({ slug: "closures", title: "Closures" });
+    await own.attachTopics(other.id, [topic.slug, older.slug]);
+    await own.attachTopics(track.id, [topic.slug]);
+    await own.recordReviewResult(older.id, "weak");
+    await db.$client.query("update review_items set due_at=$3 where user_id=$1 and topic_id=$2", [
+      ownerId,
+      older.id,
+      "2026-12-01T12:00:00Z",
+    ]);
+    const first = (await own.createLesson({ topicId: topic.id, title: "Tasks" }))!;
+    const next = (await own.createLesson({ topicId: topic.id, title: "Microtasks" }))!;
+    await own.markLessonRead(first.id);
+    // Both Tracks share the read Lesson. The newer Track wins the activity tie.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(new Date("2026-12-04T22:00:00Z"));
+      expect(await own.getDashboard()).toMatchObject({
+        continueTrack: { slug: track.slug, lessonId: next.id },
+        nextStep: { kind: "review", topicId: topic.id },
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+      expect(await own.getNextStepState()).toMatchObject({
+        state: { dueReviews: 2 },
+        nextStep: { kind: "review", topicId: topic.id },
+        secondaryReview: { count: 1, href: "/reviews" },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("a Review just after local midnight stays upcoming the previous evening", async () => {
