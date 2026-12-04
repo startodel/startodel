@@ -23,11 +23,12 @@ export function practiceQuizProps(questions: PracticeQuestion[], results?: Block
   const feedback = questions.map(
     (q) => blocks.get(q.lessonId + "/" + q.blockId)!.feedback?.[q.index],
   );
+  const complete = feedback.filter((item): item is QuizFeedback => item !== undefined);
   return {
     questions: visible,
     result: {
       perQuestion,
-      ...(feedback.every((item) => item) ? { feedback } : {}),
+      ...(complete.length === questions.length ? { feedback: complete } : {}),
     },
   };
 }
