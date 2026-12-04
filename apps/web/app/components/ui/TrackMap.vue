@@ -4,7 +4,8 @@ import { boardModel, type BoardEdge, type BoardTopic } from "../../ui-types/boar
  * A Track Graph drawn as a still board, rendered on the server. Use it where the board is an
  * illustration or a preview: a landing page, a Public Track, the fallback of UiTrackBoard.
  * In a container narrower than the board it scales down while the titles stay readable and
- * scrolls sideways after that. With `fit` it always scales to the container width.
+ * scrolls sideways after that. With a scroll hint it is a keyboard-operable region: arrows
+ * nudge the board, Home and End jump to the ends. With `fit` it always scales to the container width.
  */
 const props = withDefaults(
   defineProps<{
@@ -34,6 +35,7 @@ const board = computed(() =>
   }),
 );
 const view = useTemplateRef("view");
+const sizer = useTemplateRef("sizer");
 const hintId = useId();
 const overflow = ref(false);
 const before = ref(false);
@@ -46,10 +48,18 @@ function measure() {
   before.value = el.scrollLeft > 1;
   after.value = end - el.scrollLeft > 1;
 }
+function nudge(direction: -1 | 1) {
+  const el = view.value;
+  if (!el) return;
+  el.scrollLeft += direction * Math.max(80, el.clientWidth * 0.2);
+}
 onMounted(() => {
   if (!props.scrollHint || !view.value) return;
   const observer = new ResizeObserver(measure);
   observer.observe(view.value);
+  // The plane scale uses a container query. That can change the sizer after the
+  // view's box has already been observed, so watch the content as well.
+  if (sizer.value) observer.observe(sizer.value);
   onBeforeUnmount(() => observer.disconnect());
   measure();
 });
@@ -74,8 +84,10 @@ watch(() => board.value.width, measure, { flush: "post" });
       @scroll.passive="measure"
       @keydown.home.self.prevent="view && (view.scrollLeft = 0)"
       @keydown.end.self.prevent="view && (view.scrollLeft = view.scrollWidth)"
+      @keydown.left.self.prevent="nudge(-1)"
+      @keydown.right.self.prevent="nudge(1)"
     >
-      <div class="s-map__sizer">
+      <div ref="sizer" class="s-map__sizer">
         <div
           class="s-map__plane"
           :style="{ width: board.width + 'px', height: board.height + 'px' }"
