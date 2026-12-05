@@ -183,6 +183,7 @@ const lock = computed(() =>
       </template>
       <template #end>
         <UiLessonEnd
+          :share="{ url: publicUrl, title: lesson.title }"
           :read="read"
           :completion="
             read

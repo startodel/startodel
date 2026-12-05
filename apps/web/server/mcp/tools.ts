@@ -55,7 +55,7 @@ export function createToolServer(data: UserData, origin: string) {
     translation?: string;
   };
   async function trackLinks(track: Track, requested?: string) {
-    const link = await ownerPublicTrackLink(data, track, requested);
+    const link = await ownerPublicTrackLink(track, requested);
     return {
       ...track,
       translation: track.translation ?? "original",

@@ -1,4 +1,4 @@
-import type { TranslationStatus } from "@startodel/core";
+import { isUuid, TrackSlug, type TranslationStatus } from "@startodel/core";
 import type { LinkTarget } from "../ui-types/nav";
 import type { TranslationNotice } from "../ui-types/reading";
 
@@ -6,7 +6,8 @@ export function readingHeaders(locale: string, track?: string) {
   const headers: Record<string, string> = {
     "x-startodel-locale": locale === "ru" ? "ru" : "en",
   };
-  if (track) headers["x-startodel-track"] = track;
+  if (track && (isUuid(track) || TrackSlug.safeParse(track).success))
+    headers["x-startodel-track"] = track;
   return headers;
 }
 

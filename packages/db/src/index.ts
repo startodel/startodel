@@ -22,6 +22,7 @@ export { resolveMcpToken } from "./mcp-tokens.ts";
 
 // Both the pool and an open transaction implement this query interface.
 export type Connection = Omit<Database, "$client">;
+export type { PublicLinkResource } from "./public-links.ts";
 export { publicReader } from "./public.ts";
 
 export {

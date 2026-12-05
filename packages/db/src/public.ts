@@ -18,6 +18,7 @@ import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
+import { publicLinkTargets, type PublicLinkResource } from "./public-links.ts";
 import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
 import {
   profiles,
@@ -386,6 +387,9 @@ const publicSnapshot = { isolationLevel: "repeatable read", accessMode: "read on
 
 export function publicReader(db: Connection) {
   return {
+    linkTargets(ref: PublicLinkResource, locale?: "en" | "ru") {
+      return db.transaction((tx) => publicLinkTargets(tx, ref, locale), publicSnapshot);
+    },
     async profile(login: string, urlLocale?: "en" | "ru"): Promise<PublicProfile | undefined> {
       return db.transaction(async (tx) => {
         const [user] = await tx

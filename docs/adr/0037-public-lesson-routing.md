@@ -14,6 +14,12 @@ Keep the preview at `/t/{slug}/lessons/{id}` and the workspace at `/lessons/{id}
 
 Guests and learners without a matching copy see the preview. Its Start Track button opens the Public Track's existing start flow.
 
+The Owner can share the canonical public URL from the Lesson footer or the Track header. A Public Track, including a Public Fork, uses its own Track Slug and Lesson IDs. A private Fork can share its public source Track. For a copied Lesson it can share the source Lesson only while the provenance row and both Topic memberships still connect the copy to that Public Track. The Share control appears only when the destination has a public language version.
+
+When someone opens a workspace URL, resolve ownership first. The Owner sees their own Track or Lesson, including a private Fork whose slug matches its source. For other visitors, look up a Public Track by its globally unique slug or a public Lesson destination by the supplied Lesson ID. Prefer a direct public membership to a mapped source. A valid public destination receives a 302 in the requested language when available, with the same language fallback as the public page. Workspace query parameters stay out of the public URL.
+
+If there is no public destination, guests receive a 302 to the locale Landing for both private and missing resources. Signed-in non-owners receive 404. Workspace responses use `private, no-store` in all three cases.
+
 ## Consequences
 
 The public API and cacheable anonymous HTML contain only public data. Responses that depend on the Session use `private, no-store`. Unifying preview and study under one URL would risk exposing private learning data through shared caches and would obscure which version a learner is studying as the Fork and source diverge.

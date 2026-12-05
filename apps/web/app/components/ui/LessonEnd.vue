@@ -5,6 +5,7 @@ import { lessonEndAction } from "../../ui-types/lesson";
  * The primary action marks the Lesson read. Completing a Topic reveals the next destination.
  */
 const props = defineProps<{
+  share?: { url: string; title: string };
   read?: boolean;
   /** Marking the Lesson read failed. */
   failed?: boolean;
@@ -83,6 +84,7 @@ function press(button: "mark" | "advance") {
         @click="press('mark')"
         >{{ $t("lesson.mark") }}</UiButton
       >
+      <UiShare v-if="share" v-bind="share" size="sm" />
     </div>
   </nav>
 </template>

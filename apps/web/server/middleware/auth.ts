@@ -10,7 +10,9 @@ export default defineHandler(async (event) => {
   if (!/^\/api(?:\/|$)/i.test(basePath(pathname))) return;
   if (
     (event.req.method === "GET" &&
-      (pathname === "/api/github-stars" || pathname.startsWith("/api/public/"))) ||
+      (pathname === "/api/github-stars" ||
+        pathname.startsWith("/api/public/") ||
+        /^\/api\/cabinet\/(tracks|lessons)\/[^/]+$/.test(pathname))) ||
     publicApiPaths.has(pathname) ||
     publicApiPrefixes.some((prefix) => pathname.startsWith(prefix))
   )

@@ -953,6 +953,13 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.lessonId, lessonId)))
         .orderBy(quizAttempts.blockId, desc(quizAttempts.createdAt), desc(quizAttempts.id));
     },
+    async ownsLesson(id: string) {
+      const [row] = await db
+        .select({ id: lessons.id })
+        .from(lessons)
+        .where(ownedId(lessons, userId, id));
+      return !!row;
+    },
     async getLesson(id: string) {
       return (
         await db
@@ -1003,7 +1010,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         lessonTrackGraphs(db, userId, row.topic.id),
         topicOpened(db, userId, row.topic.id),
       ]);
-      const index = siblings.findIndex((lesson) => lesson.id === id);
+      const index = siblings.findIndex((lesson) => lesson.id === row.lesson.id);
       if (index < 0) return;
       return {
         ...row,

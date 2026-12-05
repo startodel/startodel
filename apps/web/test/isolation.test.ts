@@ -258,15 +258,15 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const cookie = await signIn("alice");
     const page = await request("/", cookie);
     expect(page.headers.get("location")).toBe("/onboarding");
-    for (const path of [
-      "/settings",
-      "/tracks/" + crypto.randomUUID(),
-      "/lessons/" + crypto.randomUUID(),
-      "/login",
-    ]) {
+    for (const path of ["/settings", "/login"]) {
       const response = await request(path, cookie);
       expect(response.headers.get("location"), path).toBe("/onboarding");
       expect(response.headers.get("cache-control"), path).toBe("private, no-store");
+    }
+    for (const kind of ["tracks", "lessons"]) {
+      const missing = await request("/" + kind + "/" + crypto.randomUUID(), cookie);
+      expect(missing.status).toBe(404);
+      expect(missing.headers.get("cache-control")).toBe("private, no-store");
     }
     expect((await request("/onboarding", cookie)).status).toBe(200);
     const html = await (await request("/ru/onboarding", cookie)).text();

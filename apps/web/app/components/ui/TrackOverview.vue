@@ -19,8 +19,8 @@ const props = defineProps<{
   details?: TopicDetails | null;
   topicFailed?: boolean;
   nextAction?: TrackNextAction;
-  /** Where the Public Track is, shown while the Track is public. */
-  publicLink?: { to: LinkTarget; url: string; locale?: "en" | "ru" };
+  /** This Public Track or the public source of a private Fork. */
+  publicLink?: { to: LinkTarget; url: string; title?: string; locale?: "en" | "ru" };
   saveLanguage: (language: TrackLanguage) => Promise<void> | void;
   lessonTo?: (lessonId: string) => LinkTarget;
   topicTo?: (topicId: string) => LinkTarget;
@@ -122,6 +122,11 @@ async function selectAction(id: string) {
           <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
             $t("dashboard.completed")
           }}</UiBadge>
+          <UiShare
+            v-if="publicLink"
+            :url="publicLink.url"
+            :title="publicLink.title ?? track.title"
+          />
           <UiMenu :items="actions" @select="selectAction">
             <UiButton icon="more" :label="$t('track.actions')" />
           </UiMenu>
