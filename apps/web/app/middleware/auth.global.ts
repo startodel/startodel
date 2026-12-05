@@ -1,5 +1,5 @@
 import { trackReturnTo } from "../../shared/return-to";
-import { isPublicPage } from "../../shared/public-pages";
+import { cabinetResourceKind, isPublicPage } from "../../shared/public-pages";
 import {
   basePath,
   localizedPath,
@@ -46,9 +46,8 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return;
   }
   const me = useMe();
-  const cabinet = /^\/(lessons|tracks)\/[^/]+\/?$/.exec(path);
-  if (cabinet) {
-    const kind = cabinet[1]!;
+  const kind = cabinetResourceKind(to.path);
+  if (kind) {
     const ref = String(kind === "lessons" ? to.params.id : to.params.slug);
     const language = to.query.language;
     const requested = language === "en" || language === "ru" ? language : locale;
@@ -78,7 +77,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (path === "/consent" || path === "/flags") return;
   const account = await fetchMe();
   me.value = account;
-  if (cabinet) return;
+  if (kind) return;
   // An OAuth Client can connect before onboarding. Its Owner must be able to disconnect it.
   if (!account.onboarded && /^\/settings\/?$/.test(path)) {
     const connections = await useRequestFetch()("/api/connections");

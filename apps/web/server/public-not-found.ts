@@ -1,4 +1,5 @@
 import { basePath, localizedPath, pageLocale } from "../shared/locale";
+import { cabinetResourceKind } from "../shared/public-pages";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
@@ -7,7 +8,9 @@ export default defineNitroErrorHandler(async (error, event) => {
   if (error.statusCode !== 404) return;
   const path = getRequestURL(event).pathname;
   const json = path.startsWith("/api/public/") || path.startsWith("/og/");
-  if (!json && !event.context.unmatchedPage && !/^\/(u|t)\//.test(basePath(path))) return;
+  const cabinet = cabinetResourceKind(path);
+  if (!json && !cabinet && !event.context.unmatchedPage && !/^\/(u|t)\//.test(basePath(path)))
+    return;
   const lang = pageLocale(path);
   const { brand, common, legal } = lang === "en" ? en : ru;
   const body = json
@@ -31,6 +34,7 @@ export default defineNitroErrorHandler(async (error, event) => {
     new Response(body, {
       status: 404,
       headers: {
+        ...(cabinet && { "cache-control": "private, no-store" }),
         "x-robots-tag": "noindex",
         "content-type": json ? "application/json" : "text/html; charset=utf-8",
       },
