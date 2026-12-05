@@ -138,11 +138,22 @@ export async function checkAuthorAnalytics({
     assert.equal(await table.locator("tbody tr").count(), 4);
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();
-    await page.locator("#author-analytics .s-diff").waitFor();
+    const diff = page.locator("#author-analytics .s-diff");
+    await diff.waitFor();
+    assert.equal(await diff.getByText("json", { exact: true }).count(), 1);
+    const highlightedChange = diff.locator('.is-added .s-diff__text span[style*="color"]').first();
+    assert.match(
+      await highlightedChange.evaluate((el) => getComputedStyle(el).fontFamily),
+      /monospace/,
+    );
+    assert.equal(await diff.locator("pre").count(), 2);
     assert.equal(
       await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
       1,
     );
     await capture("learner-" + locale + "-1440");
+    await diff.locator(".s-diff__switch button").last().click();
+    await highlightedChange.waitFor();
+    assert.equal(await diff.locator("pre").count(), 1);
   }
 }

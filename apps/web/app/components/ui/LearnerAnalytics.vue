@@ -125,6 +125,7 @@ const assessment = (value: string | null) =>
           <UiBadge>{{ l.added ? t("analytics.added") : t("analytics.edited") }}</UiBadge>
         </h3>
         <UiLessonDiff
+          language="json"
           :before="l.before"
           :after="l.after"
           :before-title="t('analytics.original')"

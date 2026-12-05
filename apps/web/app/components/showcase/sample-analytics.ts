@@ -47,6 +47,18 @@ export function useSampleAnalytics() {
     ],
     outdated: 1,
   };
+  function lessonSnapshot(code: string) {
+    return JSON.stringify(
+      {
+        title: topic,
+        terms: [],
+        blocks: [{ id: "plan", type: "code", title: topic, language: "sql", code }],
+        summary: null,
+      },
+      null,
+      4,
+    );
+  }
   const detail: LearnerAnalytics = {
     learner: learners[0]!,
     topics: [{ title: topic, id: "plans", read: 2, lessons: 2, mastery: 2 }],
@@ -72,8 +84,8 @@ export function useSampleAnalytics() {
         id: "notes",
         title: topic,
         added: false,
-        before: "EXPLAIN SELECT id FROM orders;",
-        after: "EXPLAIN ANALYZE SELECT id FROM orders;",
+        before: lessonSnapshot("EXPLAIN SELECT id FROM orders;"),
+        after: lessonSnapshot("EXPLAIN ANALYZE SELECT id FROM orders;"),
       },
     ],
   };
