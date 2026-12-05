@@ -1,7 +1,7 @@
 ---
 title: Publishing rules
-version: 2026-12-02
-updated: 2026-12-02
+version: 2026-12-05
+updated: 2026-12-05
 ---
 
 ## What you may publish
