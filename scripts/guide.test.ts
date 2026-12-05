@@ -275,7 +275,7 @@ test("the worked opening explains the score before the Quiz", () => {
   expect(good).toMatch(/`theory`.*scorecard.*```js\n.+?```.*`theory`.*prints 3.*`quiz`/s);
 });
 
-test("an unscored think prompt may precede teaching; a graded Quiz follows it and stays out of Callouts", () => {
+test("think prompts may precede teaching and stay out of Callouts", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
     /unscored prompt to think or predict may come before the walkthrough.*`theory` Block.*Do not use a graded `quiz` for that prompt.*Lesson Quiz only after the behavior has been taught/is,
@@ -356,7 +356,9 @@ test("free-text assessment uses the learner's level, quoted evidence and the Mas
   expect(workflow("rules")).toMatch(/Mastery 3.*mechanism.*4.*internals/i);
   expect(workflow("grill-session")).toMatch(/upper edge/i);
   expect(workflow("grill-session")).toMatch(/confident wrong answer as a misconception/i);
-  expect(workflow("review-loop")).toMatch(/repair that misconception before introducing a new idea/i);
+  expect(workflow("review-loop")).toMatch(
+    /repair that misconception before introducing a new idea/i,
+  );
   expect(workflow("rules")).toMatch(/confident wrong answer as a misconception/i);
 });
 
