@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0036](0036-review-level-one-topics.md) sets the retry interval for a partial or weak Practice Quiz at Mastery level 1.
+Accepted. [ADR 0036](0036-review-level-one-topics.md) sets the retry interval for a partial or weak Practice Quiz at Mastery level 1. [ADR 0042](0042-quiz-answer-signals.md) defines how gaps contribute to the Practice Quiz Verdict.
 
 ## Context
 

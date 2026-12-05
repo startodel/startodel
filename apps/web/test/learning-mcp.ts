@@ -236,6 +236,28 @@ export function learningMcpTests(
       expect(lesson.blocks[2]).toEqual(quiz);
       const read = await call("mark_lesson_read", { lessonId: lesson.id });
       await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
+      const gap = await call("record_quiz_result", {
+        lessonId: lesson.id,
+        blockId: "q",
+        answers: [{ unknown: true, reasoning: "I need a trace." }],
+      });
+      expect(gap).toMatchObject({
+        answers: [null],
+        questionResults: [{ unknown: true, correct: null, reasoning: "I need a trace." }],
+      });
+      const guess = await call("record_quiz_result", {
+        lessonId: lesson.id,
+        blockId: "q",
+        answers: [{ choice: 0, confidence: "sure" }],
+      });
+      expect(guess).toMatchObject({
+        answers: [0],
+        questionResults: [{ unknown: false, correct: false, confidence: "sure" }],
+      });
+      expect((await call("get_progress")).recentQuizAttempts.slice(0, 2)).toMatchObject([
+        { id: guess.id, questionResults: guess.questionResults },
+        { id: gap.id, answers: [null], questionResults: gap.questionResults },
+      ]);
       const fixed = { type: "theory", markdown: "Hello, fixed." };
       const updated = await call("update_lesson_block", {
         lessonId: lesson.id,
