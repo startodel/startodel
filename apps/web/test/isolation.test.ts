@@ -537,10 +537,35 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     });
     expect(await (await request(own[3][0], b, "POST")).json()).toMatchObject({ mastery: 1 });
     expect((await request(own[4][0], b, "POST", { answers: [20] })).status).toBe(400);
+    for (const response of [
+      { choice: 1, unknown: true },
+      { unknown: true, confidence: "sure" },
+      { choice: 1, reasoning: "x".repeat(501) },
+    ]) {
+      const bad = await request(own[4][0], b, "POST", { answers: [response] });
+      expect(bad.status).toBe(400);
+      expect(await bad.text()).toContain("unknown");
+    }
+    expect(
+      await (
+        await request(own[4][0], b, "POST", {
+          answers: [{ unknown: true, reasoning: "I need a hint." }],
+        })
+      ).json(),
+    ).toMatchObject({
+      correct: 0,
+      total: 1,
+      perQuestion: [null],
+      questionResults: [{ unknown: true, reasoning: "I need a hint." }],
+      mastery: 1,
+    });
     expect(await (await request(own[4][0], b, "POST", { answers: [1] })).json()).toEqual({
       correct: 1,
       total: 1,
       perQuestion: [true],
+      questionResults: [
+        { hash: expect.any(String), prompt: "Pick", chosen: "B", correct: true, unknown: false },
+      ],
       feedback: [{ correctIndex: 1 }],
       mastery: 2,
     });

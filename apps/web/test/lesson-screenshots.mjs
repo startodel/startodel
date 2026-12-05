@@ -1,5 +1,107 @@
 import assert from "node:assert/strict";
+import en from "../i18n/locales/en.json" with { type: "json" };
+import ru from "../i18n/locales/ru.json" with { type: "json" };
+import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
+
+export async function checkQuizSignals({ page, owner, visit, shot }) {
+  await owner.updateProfile({ onboardedAt: new Date() });
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  for (const track of contourTracks) {
+    const locale = track.language;
+    const messages = locale === "ru" ? ru.quiz : en.quiz;
+    const prefix = locale === "ru" ? "/ru" : "";
+    const [elevation, gradient, ascent] = track.topics;
+    const interval = elevation.blocks.find((b) => b.type === "quiz").questions[0];
+    const slope = gradient.blocks.find((b) => b.type === "exercise");
+    const climb = ascent.blocks.find((b) => b.type === "exercise");
+    const questions = [
+      interval,
+      {
+        prompt: slope.prompt,
+        options: ["200 m", "400 m"],
+        correctIndex: locale === "ru" ? 0 : 1,
+        explanation: slope.solution,
+      },
+      {
+        prompt: climb.prompt,
+        code: { language: "text", source: "100 → 140 → 120 → 150 → 130 (m)" },
+        options: ["50 m", "70 m", "90 m"],
+        correctIndex: 1,
+        explanation: climb.solution,
+      },
+    ];
+    const topic = await owner.upsertTopic({
+      slug: "quiz-signals-" + locale,
+      title: track.title,
+      language: locale,
+    });
+    const lesson = await owner.createLesson({
+      topicId: topic.id,
+      title: elevation.lesson,
+      language: locale,
+      blocks: [{ type: "quiz", id: "contours", questions }],
+    });
+    await owner.markLessonRead(lesson.id);
+    for (const [kind, path] of [
+      ["lesson", "/lessons/" + lesson.id],
+      ["practice", "/reviews/" + topic.id + "/practice"],
+    ]) {
+      await visit(prefix + path);
+      const quiz = page.locator("form.s-quiz");
+      const [right, wrong, gap] = questions.map((q) =>
+        quiz
+          .locator("fieldset")
+          .filter({ has: page.locator("legend").filter({ hasText: q.prompt }) }),
+      );
+      const submit = quiz.locator('button[type="submit"]');
+      const unknown = gap.getByRole("button", { name: messages.unknown, exact: true });
+      const confidence = (field, level) =>
+        field.getByRole("button", { name: messages[level], exact: true });
+      const reasoning = "120 + 2 × 10 = 140";
+      await right.getByRole("radio").nth(interval.correctIndex).press("Space");
+      await confidence(right, "unsure").press("Enter");
+      await right.locator("summary").press("Enter");
+      await right.getByRole("textbox").fill(reasoning);
+      await wrong
+        .getByRole("radio")
+        .nth(1 - questions[1].correctIndex)
+        .press("Space");
+      await confidence(wrong, "sure").press("Space");
+      assert.ok(await submit.isDisabled());
+      await unknown.press("Enter");
+      await gap.getByRole("radio").first().press("Space");
+      assert.equal(await unknown.getAttribute("aria-pressed"), "false");
+      await confidence(gap, "sure").press("Enter");
+      await unknown.press("Space");
+      assert.equal(await unknown.getAttribute("aria-pressed"), "true");
+      assert.equal(await gap.locator("input:checked").count(), 0);
+      assert.equal(
+        await gap.getByRole("group", { name: messages.confidence, exact: true }).count(),
+        0,
+      );
+      await shot(`quiz-signals-${kind}-answering-${locale}-1440`);
+      await submit.press("Enter");
+      await quiz.locator(".is-unknown .s-quiz__outcome").getByText(messages.unknown).waitFor();
+      assert.equal(await quiz.locator("fieldset.is-wrong").count(), 1);
+      assert.equal(await quiz.locator("fieldset.is-correct").count(), 1);
+      await right.getByText(reasoning, { exact: true }).waitFor();
+      await right.getByText(messages.unsure, { exact: true }).waitFor();
+      await wrong.getByText(messages.sure, { exact: true }).waitFor();
+      await gap.getByText(climb.solution, { exact: true }).waitFor();
+      await shot(`quiz-signals-${kind}-result-${locale}-1440`);
+      await quiz.getByRole("button", { name: messages.retry }).press("Enter");
+      await submit.waitFor();
+      assert.ok(await submit.isDisabled());
+      assert.equal(
+        await quiz.locator('input:checked, details[open], [aria-pressed="true"]').count(),
+        0,
+      );
+      await right.locator("summary").press("Enter");
+      assert.equal(await right.getByRole("textbox").inputValue(), "");
+    }
+  }
+}
 
 export async function checkSidebarProgress(page, owner, origin) {
   const { track, last } = await sidebarProgressFixture(owner);

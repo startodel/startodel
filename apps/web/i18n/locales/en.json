@@ -655,7 +655,16 @@
     "error": "Could not record your answers. Try again.",
     "yours": "your answer",
     "retry": "Try again",
-    "answered": "{answered} of {total} answered"
+    "answered": "{answered} of {total} answered",
+    "unknown": "I don't know",
+    "confidence": "Confidence",
+    "sure": "Sure",
+    "unsure": "Unsure",
+    "addReasoning": "Add reasoning",
+    "reasoning": "Reasoning"
+  },
+  "quizSample": {
+    "reasoning": "The timer callback has to wait for the loop to finish."
   },
   "token": {
     "title": "MCP tokens",

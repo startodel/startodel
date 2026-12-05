@@ -6,7 +6,7 @@ import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { editorLanguage } from "../app/utils/exercise-editor";
 import { lessonTermOccurrences, publicBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
-import { practiceQuizProps } from "../app/utils/practice-quiz";
+import { practiceQuizProps, practiceSubmissions } from "../app/utils/practice-quiz";
 import {
   renderExercisePrompt,
   inlineTextNodes,
@@ -227,11 +227,32 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
     ],
     result: undefined,
   });
+  expect(
+    practiceSubmissions(questions, [
+      { choice: 0, confidence: "unsure" },
+      { unknown: true, reasoning: "Which rule applies?" },
+      { choice: 1, confidence: "sure", reasoning: "By elimination." },
+    ]),
+  ).toEqual([
+    { lessonId: "b", blockId: "quiz", answers: [{ choice: 0, confidence: "unsure" }] },
+    {
+      lessonId: "a",
+      blockId: "quiz",
+      answers: [
+        { choice: 1, confidence: "sure", reasoning: "By elimination." },
+        { unknown: true, reasoning: "Which rule applies?" },
+      ],
+    },
+  ]);
   const submitted = practiceQuizProps(questions, [
     {
       lessonId: "a",
       blockId: "quiz",
-      perQuestion: [true, false],
+      perQuestion: [true, null],
+      questionResults: [
+        { confidence: "sure", reasoning: "By elimination." },
+        { reasoning: "Which rule applies?" },
+      ],
       feedback: [
         { correctIndex: 1, explanation: "first on a" },
         { correctIndex: 1, explanation: "second on a" },
@@ -241,11 +262,17 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       lessonId: "b",
       blockId: "quiz",
       perQuestion: [true],
+      questionResults: [{ confidence: "unsure" }],
       feedback: [{ correctIndex: 0, explanation: "only b" }],
     },
   ]);
   expect(submitted.result).toEqual({
-    perQuestion: [true, false, true],
+    perQuestion: [true, null, true],
+    questionResults: [
+      { confidence: "unsure" },
+      { reasoning: "Which rule applies?" },
+      { confidence: "sure", reasoning: "By elimination." },
+    ],
     feedback: [
       { correctIndex: 0, explanation: "only b" },
       { correctIndex: 1, explanation: "second on a" },

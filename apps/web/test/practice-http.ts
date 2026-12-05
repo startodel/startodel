@@ -993,6 +993,17 @@ export function practiceHttpTests(
     }
     const invalid = structuredClone(submission);
     invalid.answers[1]!.answers = [9];
+    for (const answer of [
+      { unknown: true, confidence: "sure" },
+      { choice: 0, unknown: true },
+    ]) {
+      const bad = await request(practiceUrl(topic.id), b.cookie, "POST", {
+        ...submission,
+        answers: submission.answers.map((a) => ({ ...a, answers: [answer] })),
+      });
+      expect(bad.status).toBe(400);
+      expect(await bad.text()).toContain("unknown");
+    }
     const rejected = await request(practiceUrl(topic.id), b.cookie, "POST", invalid);
     expect(rejected.status).toBe(400);
     expect(practiceFailure(rejected.status, ruPracticeMessage)).toEqual({
