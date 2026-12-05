@@ -183,7 +183,7 @@ test("Markdown images show escaped alt text as a safe outbound link", () => {
   expect(html).not.toMatch(/<img|href="(?:javascript|data):/i);
 });
 
-test("Practice Quiz props carry snippets and hide the answer key, even for an enriched GET payload", () => {
+test("Practice restores shuffled questions and options for grading and reveals feedback in display order", () => {
   const questions = [
     {
       lessonId: "b",
@@ -191,7 +191,8 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       index: 0,
       prompt: "Second Lesson",
       code: { language: "js", source: "console.log(42)" },
-      options: ["x", "y"],
+      options: ["x", "y", "z"],
+      optionOrder: [2, 0, 1],
       correctIndex: 0,
       explanation: "private",
     },
@@ -200,7 +201,8 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       blockId: "quiz",
       index: 1,
       prompt: "Second question",
-      options: ["x", "y"],
+      options: ["x", "y", "z"],
+      optionOrder: [2, 0, 1],
       correctIndex: 1,
       explanation: "private",
     },
@@ -209,7 +211,8 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       blockId: "quiz",
       index: 0,
       prompt: "First question",
-      options: ["x", "y"],
+      options: ["x", "y", "z"],
+      optionOrder: [2, 0, 1],
       correctIndex: 1,
       explanation: "private",
     },
@@ -220,28 +223,25 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       {
         prompt: "Second Lesson",
         code: { language: "js", source: "console.log(42)" },
-        options: ["x", "y"],
+        options: ["z", "x", "y"],
       },
-      { prompt: "Second question", options: ["x", "y"] },
-      { prompt: "First question", options: ["x", "y"] },
+      { prompt: "Second question", options: ["z", "x", "y"] },
+      { prompt: "First question", options: ["z", "x", "y"] },
     ],
     result: undefined,
   });
   expect(
     practiceSubmissions(questions, [
-      { choice: 0, confidence: "unsure" },
-      { unknown: true, reasoning: "Which rule applies?" },
-      { choice: 1, confidence: "sure", reasoning: "By elimination." },
+      { choice: 1, confidence: "unsure" },
+      { unknown: true },
+      { choice: 2, confidence: "sure" },
     ]),
   ).toEqual([
     { lessonId: "b", blockId: "quiz", answers: [{ choice: 0, confidence: "unsure" }] },
     {
       lessonId: "a",
       blockId: "quiz",
-      answers: [
-        { choice: 1, confidence: "sure", reasoning: "By elimination." },
-        { unknown: true, reasoning: "Which rule applies?" },
-      ],
+      answers: [{ choice: 1, confidence: "sure" }, { unknown: true }],
     },
   ]);
   const submitted = practiceQuizProps(questions, [
@@ -249,10 +249,7 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       lessonId: "a",
       blockId: "quiz",
       perQuestion: [true, null],
-      questionResults: [
-        { confidence: "sure", reasoning: "By elimination." },
-        { reasoning: "Which rule applies?" },
-      ],
+      questionResults: [{ confidence: "sure" }, {}],
       feedback: [
         { correctIndex: 1, explanation: "first on a" },
         { correctIndex: 1, explanation: "second on a" },
@@ -268,15 +265,11 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
   ]);
   expect(submitted.result).toEqual({
     perQuestion: [true, null, true],
-    questionResults: [
-      { confidence: "unsure" },
-      { reasoning: "Which rule applies?" },
-      { confidence: "sure", reasoning: "By elimination." },
-    ],
+    questionResults: [{ confidence: "unsure" }, {}, { confidence: "sure" }],
     feedback: [
-      { correctIndex: 0, explanation: "only b" },
-      { correctIndex: 1, explanation: "second on a" },
-      { correctIndex: 1, explanation: "first on a" },
+      { correctIndex: 1, explanation: "only b" },
+      { correctIndex: 2, explanation: "second on a" },
+      { correctIndex: 2, explanation: "first on a" },
     ],
   });
   expect(JSON.stringify(submitted.questions)).not.toMatch(/correctIndex|explanation|private/);

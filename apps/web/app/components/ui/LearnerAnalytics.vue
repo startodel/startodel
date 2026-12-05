@@ -76,7 +76,6 @@ const assessment = (value: string | null) =>
           { key: 'chosen', label: t('analytics.chosen') },
           { key: 'correct', label: t('analytics.result') },
           { key: 'confidence', label: t('quiz.confidence') },
-          { key: 'reasoning', label: t('quiz.reasoning') },
           { key: 'context', label: t('analytics.context') },
         ]"
       >
@@ -98,11 +97,6 @@ const assessment = (value: string | null) =>
             row.confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")
           }}</UiBadge
           ><template v-else>—</template></template
-        >
-        <template #cell-reasoning="{ row }"
-          ><UiClampedDescription v-if="row.reasoning" :text="row.reasoning" /><template v-else
-            >—</template
-          ></template
         >
         <template #cell-context="{ row }">{{
           row.context === "practice" ? t("analytics.practice") : t("analytics.stepLesson")

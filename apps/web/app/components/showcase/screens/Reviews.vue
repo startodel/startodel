@@ -30,6 +30,10 @@ const quiz = computed(() => ({
   result:
     props.state === "result"
       ? {
+          feedback: samplePracticeQuestions.map((q) => ({
+            correctIndex: q.correct,
+            explanation: q.explanation,
+          })),
           perQuestion: samplePracticeQuestions.map((q, i) =>
             answers.value[i]?.unknown ? null : answers.value[i]?.choice === q.correct,
           ),

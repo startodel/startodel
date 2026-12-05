@@ -111,14 +111,13 @@ const maxQuizQuestions = 10;
 const optionIndex = z.int().nonnegative();
 export const QuizConfidence = z.enum(["sure", "unsure"]);
 export type QuizConfidence = z.infer<typeof QuizConfidence>;
-const reasoning = z.string().trim().max(500).optional();
 export const QuizResponse = z.union([
-  z.strictObject({ choice: optionIndex, confidence: QuizConfidence.optional(), reasoning }),
-  z.strictObject({ unknown: z.literal(true), reasoning }),
+  z.strictObject({ choice: optionIndex, confidence: QuizConfidence.optional() }),
+  z.strictObject({ unknown: z.literal(true) }),
 ]);
 export type QuizResponse = z.infer<typeof QuizResponse>;
 export const quizAnswersMessage =
-  "Submit one option index per question, or one response with either choice or unknown: true. Only a choice accepts confidence (sure or unsure). Reasoning is limited to 500 characters.";
+  "Submit one option index per question, or one response with either choice or unknown: true. Only a choice accepts confidence (sure or unsure).";
 export const QuizAnswers = z.union(
   [
     z.array(optionIndex).min(1).max(maxQuizQuestions),

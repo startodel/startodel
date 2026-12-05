@@ -83,7 +83,6 @@ export function useSampleAnalytics() {
         correct: false,
         unknown: false,
         confidence: "sure",
-        reasoning: t("analyticsSample.reasoning"),
         context: "lesson",
         outdated: false,
         at: "2026-12-03",

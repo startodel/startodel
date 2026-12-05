@@ -84,7 +84,6 @@ export async function checkAuthorAnalytics({
         {
           choice: 0,
           confidence: "sure",
-          reasoning: "I thought EXPLAIN measured the elapsed time.",
         },
         { choice: 1, confidence: "unsure" },
         { unknown: true },
@@ -119,12 +118,7 @@ export async function checkAuthorAnalytics({
           exercise,
         ],
       });
-      await own.recordQuizAttempt(
-        lesson.id,
-        quiz.id,
-        [{ unknown: true, reasoning: "I need to compare two plans." }],
-        "ui",
-      );
+      await own.recordQuizAttempt(lesson.id, quiz.id, [{ unknown: true }], "ui");
     }
   }
   await signIn("analytics-author");
@@ -170,7 +164,6 @@ export async function checkAuthorAnalytics({
       await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
       1,
     );
-    await page.getByText("I thought EXPLAIN measured the elapsed time.", { exact: true }).waitFor();
     await capture("analytics-signals-learner-" + locale + "-1440");
     await capture("learner-" + locale + "-1440");
     await diff.locator(".s-diff__switch button").last().click();

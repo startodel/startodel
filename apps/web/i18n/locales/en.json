@@ -659,12 +659,7 @@
     "unknown": "I don't know",
     "confidence": "Confidence",
     "sure": "Sure",
-    "unsure": "Unsure",
-    "addReasoning": "Add reasoning",
-    "reasoning": "Reasoning"
-  },
-  "quizSample": {
-    "reasoning": "The timer callback has to wait for the loop to finish."
+    "unsure": "Unsure"
   },
   "token": {
     "title": "MCP tokens",
@@ -1417,7 +1412,6 @@
   "analyticsSample": {
     "topic": "Planner estimates",
     "prompt": "What does plan cost estimate?",
-    "wrong": "Elapsed milliseconds",
-    "reasoning": "I thought cost was measured in milliseconds."
+    "wrong": "Elapsed milliseconds"
   }
 }

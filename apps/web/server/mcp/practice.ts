@@ -27,7 +27,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Reasoning, five latest Exercise attempts with answers and self-assessments, and open GrillSessions.",
+    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps and Confidence, five latest Exercise attempts with answers and self-assessments, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
@@ -43,7 +43,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "record_quiz_result",
-    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. Ask whether the learner is sure. Only a choice accepts optional confidence (sure or unsure). Either accepts optional reasoning in the learner’s own words (500 characters). Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
+    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. Ask whether the learner is sure. Only a choice accepts optional confidence (sure or unsure). Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
     lessonLookup.safeExtend({
       blockId: z.string().min(1).max(64),
       answers: QuizAnswers,

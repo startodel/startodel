@@ -10,14 +10,20 @@ An option index alone gives the same record for a guess and a reasoned choice. L
 
 ## Decision
 
-Lesson Quizzes, Practice Quizzes and `record_quiz_result` accept either an array of zero-based option indices or an array of response objects in the original order of each Quiz. Every question requires exactly one `choice` or `unknown: true`. A chosen option accepts optional Confidence (`sure` or `unsure`). Either response accepts optional Reasoning in the learner’s own words, up to 500 characters after trimming. An empty string contributes no signal.
+Lesson Quizzes, Practice Quizzes and `record_quiz_result` accept either an array of zero-based option indices or an array of response objects in the original order of each Quiz. Every question requires exactly one `choice` or `unknown: true`. A chosen option accepts optional Confidence (`sure` or `unsure`).
 
-For example, `[{"choice": 1, "confidence": "unsure"}, {"unknown": true, "reasoning": "I need an example."}]` stores `[1, null]` in `quiz_attempts.answers`. Each new question snapshot includes the existing Question Hash, prompt, chosen text and correctness, an `unknown` boolean, and any supplied Confidence and Reasoning. “I don’t know” stores JSON null for both chosen text and correctness. Historical rows keep their original fields.
+Lesson and Practice Quizzes show “I don’t know” as the last radio option after the author’s options. Selecting it clears Confidence. Practice shuffles the author’s options for display and submits choices in the original order. It maps the returned correct index back to the displayed option. Only the authored options contribute to the Question Hash.
 
-The score counts correct choices out of all questions. Confidence and Reasoning have no effect on correctness. The latest attempt on every Quiz must be fully correct for automatic Mastery 2. Levels 3 and 4 and their evidence remain agent assessments under [ADR 0013](0013-mastery-auto-raise.md).
+For example, `[{"choice": 1, "confidence": "unsure"}, {"unknown": true}]` stores `[1, null]` in `quiz_attempts.answers`. Each new question snapshot includes the existing Question Hash, prompt, chosen text and correctness, an `unknown` boolean, and any supplied Confidence. “I don’t know” stores JSON null for both chosen text and correctness.
+
+The score counts correct choices out of all questions. Choices score the same at either Confidence level. The latest attempt on every Quiz must be fully correct for automatic Mastery 2. Levels 3 and 4 and their evidence remain agent assessments under [ADR 0013](0013-mastery-auto-raise.md).
 
 For a Practice Quiz, a perfect score earns strong. If every response is “I don’t know”, or every chosen option is correct and at least one question is unknown, the Verdict is partial. In every other case, at least half the chosen options correct earns partial and fewer than half earns weak. The ReviewItem and Review result retain the score out of all questions. Apply the existing Review Box and level-one retry rules to the derived Verdict.
 
 ## Consequences
 
 The learner can review a gap with the question’s explanation. An agent can close the gap and ask again or address the misconception behind a confident wrong answer. Author Analytics uses separate denominators for choices and gaps. [ADR 0041](0041-author-analytics.md)
+
+## History
+
+Optional Reasoning shipped with the original decision. We removed it from submissions and stored snapshots because it had no consumer. It may return when a concrete consumer needs it.

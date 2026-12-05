@@ -270,7 +270,7 @@ export function readingHttpTests(
           {
             lessonId: lesson.id,
             blockId: "check",
-            answers: [{ unknown: true, reasoning: "How does it exit?" }],
+            answers: [{ unknown: true }],
           },
         ],
       },
@@ -283,7 +283,7 @@ export function readingHttpTests(
         {
           blockId: "check",
           perQuestion: [null],
-          questionResults: [{ unknown: true, correct: null, reasoning: "How does it exit?" }],
+          questionResults: [{ unknown: true, correct: null }],
           feedback: [{ correctIndex: 0, explanation: "break leaves the loop." }],
         },
       ],

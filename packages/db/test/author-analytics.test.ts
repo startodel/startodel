@@ -295,22 +295,14 @@ describe.skipIf(!url)("Author Analytics", () => {
           {
             lessonId: l!.id,
             blockId: "cost",
-            answers: [
-              { choice: 1 },
-              { choice: 0, confidence: "sure", reasoning: "I expected a time unit." },
-            ],
+            answers: [{ choice: 1 }, { choice: 0, confidence: "sure" }],
           },
         ]);
       } else
         await own.recordQuizAttempt(
           l!.id,
           "cost",
-          [
-            { choice: i },
-            i === 0
-              ? { unknown: true, reasoning: "I need a unit." }
-              : { choice: 2, confidence: "unsure" },
-          ],
+          [{ choice: i }, i === 0 ? { unknown: true } : { choice: 2, confidence: "unsure" }],
           "ui",
         );
       await own.recordQuizAttempt(l!.id, "cost", [0, 0], "ui");
@@ -348,7 +340,6 @@ describe.skipIf(!url)("Author Analytics", () => {
       chosen: null,
       unknown: true,
       correct: null,
-      reasoning: "I need a unit.",
       outdated: false,
     });
   });

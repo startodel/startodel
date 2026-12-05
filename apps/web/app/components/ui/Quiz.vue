@@ -40,10 +40,6 @@ function update(question: number, draft: QuizDraft) {
   next[question] = draft;
   answers.value = next;
 }
-function pick(question: number, choice?: number) {
-  const reasoning = answers.value[question]?.reasoning;
-  update(question, choice === undefined ? { unknown: true, reasoning } : { choice, reasoning });
-}
 function signals(i: number) {
   return props.result?.questionResults?.[i] ?? answers.value[i];
 }
@@ -51,14 +47,26 @@ function submit() {
   if (!locked.value && answered.value === props.questions.length) emit("submit");
 }
 const letter = (index: number) => String.fromCharCode(65 + index);
-function optionState(question: number, option: number) {
-  if (!props.result?.perQuestion)
-    return answers.value[question]?.choice === option ? "picked" : "idle";
-  const right = props.result.feedback?.[question]?.correctIndex === option;
-  if (right || (props.result.perQuestion[question] && answers.value[question]?.choice === option))
+function optionState(question: number, choice: number | null, picked: boolean) {
+  if (!props.result?.perQuestion) return picked ? "picked" : "idle";
+  if (choice === null) return picked ? "unknown" : "idle";
+  if (
+    props.result.feedback?.[question]?.correctIndex === choice ||
+    (picked && props.result.perQuestion[question])
+  )
     return "correct";
-  return answers.value[question]?.choice === option ? "wrong" : "idle";
+  return picked ? "wrong" : "idle";
 }
+const options = computed(() =>
+  props.questions.map((q, i) =>
+    [...q.options, null].map((text, j) => {
+      const choice = text === null ? null : j;
+      const picked =
+        choice === null ? answers.value[i]?.unknown === true : answers.value[i]?.choice === choice;
+      return { text, choice, picked, state: optionState(i, choice, picked) };
+    }),
+  ),
+);
 </script>
 <template>
   <section v-if="readOnly" class="s-quiz">
@@ -94,78 +102,61 @@ function optionState(question: number, option: number) {
         <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
         <div class="s-quiz__options">
           <label
-            v-for="(option, j) in q.options"
+            v-for="(option, j) in options[i]"
             :key="j"
             class="s-quiz__option"
-            :class="'is-' + optionState(i, j)"
+            :class="'is-' + option.state"
           >
             <input
               type="radio"
               class="s-quiz__input"
               :name="name + '-' + i"
-              :value="j"
-              :checked="answers[i]?.choice === j"
+              :value="option.choice ?? 'unknown'"
+              :checked="option.picked"
               :disabled="locked"
-              :required="!answers[i]?.unknown"
-              @change="pick(i, j)"
+              required
+              @change="
+                update(i, option.choice === null ? { unknown: true } : { choice: option.choice })
+              "
             />
             <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
-            <span class="s-quiz__option-text"><UiInline :text="option" /></span>
-            <span v-if="optionState(i, j) === 'correct'" class="s-quiz__mark"
+            <span class="s-quiz__option-text"
+              ><UiInline :text="option.text ?? $t('quiz.unknown')"
+            /></span>
+            <span v-if="option.state === 'correct'" class="s-quiz__mark"
               ><UiIcon name="check" :size="12" />{{ $t("quiz.right") }}</span
             >
-            <span v-else-if="optionState(i, j) === 'wrong'" class="s-quiz__mark"
+            <span v-else-if="option.state === 'wrong'" class="s-quiz__mark"
               ><UiIcon name="x" :size="12" />{{ $t("quiz.yours") }}</span
+            >
+            <span v-else-if="option.state === 'unknown'" class="s-quiz__mark" aria-hidden="true"
+              ><UiIcon name="info" :size="12" />{{ $t("quiz.yours") }}</span
             >
           </label>
         </div>
-        <template v-if="!result">
-          <div class="s-quiz__signals">
-            <UiButton
-              variant="ghost"
-              size="sm"
-              :icon="answers[i]?.unknown ? 'check' : undefined"
-              :aria-pressed="!!answers[i]?.unknown"
-              :disabled="locked"
-              @click="pick(i)"
-              >{{ $t("quiz.unknown") }}</UiButton
-            >
-            <div
-              v-if="answers[i]?.choice !== undefined"
-              class="s-quiz__confidence"
-              role="group"
-              :aria-label="$t('quiz.confidence')"
-            >
-              <span>{{ $t("quiz.confidence") }}</span>
-              <UiButton
-                v-for="level in ['sure', 'unsure'] as const"
-                :key="level"
-                size="sm"
-                :aria-pressed="answers[i]?.confidence === level"
-                :disabled="locked"
-                :icon="answers[i]?.confidence === level ? 'check' : undefined"
-                @click="
-                  update(i, {
-                    ...answers[i],
-                    confidence: answers[i]?.confidence === level ? undefined : level,
-                  })
-                "
-                >{{ level === "sure" ? $t("quiz.sure") : $t("quiz.unsure") }}</UiButton
-              >
-            </div>
-          </div>
-          <details class="s-quiz__reasoning" :open="!!answers[i]?.reasoning">
-            <summary>{{ $t("quiz.addReasoning") }}</summary>
-            <UiTextarea
-              :model-value="answers[i]?.reasoning"
-              :aria-label="$t('quiz.reasoning')"
-              :rows="2"
-              :maxlength="500"
-              :disabled="locked"
-              @update:model-value="update(i, { ...answers[i], reasoning: $event })"
-            />
-          </details>
-        </template>
+        <div
+          v-if="!result && answers[i]?.choice !== undefined"
+          class="s-quiz__confidence"
+          role="group"
+          :aria-label="$t('quiz.confidence')"
+        >
+          <span>{{ $t("quiz.confidence") }}</span>
+          <UiButton
+            v-for="level in ['sure', 'unsure'] as const"
+            :key="level"
+            size="sm"
+            :aria-pressed="answers[i]?.confidence === level"
+            :disabled="locked"
+            :icon="answers[i]?.confidence === level ? 'check' : undefined"
+            @click="
+              update(i, {
+                ...answers[i],
+                confidence: answers[i]?.confidence === level ? undefined : level,
+              })
+            "
+            >{{ level === "sure" ? $t("quiz.sure") : $t("quiz.unsure") }}</UiButton
+          >
+        </div>
         <div v-if="result?.perQuestion" class="s-quiz__feedback">
           <p class="s-quiz__outcome">
             <UiIcon v-if="result.perQuestion[i] === null" name="info" :size="16" />
@@ -186,7 +177,6 @@ function optionState(question: number, option: number) {
               signals(i)?.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
             }}</UiBadge>
           </p>
-          <p v-if="signals(i)?.reasoning" class="s-quiz__echo">{{ signals(i)?.reasoning }}</p>
           <UiProse
             v-if="result.feedback?.[i]?.explanation"
             :markdown="result.feedback[i]!.explanation!"
@@ -318,12 +308,14 @@ function optionState(question: number, option: number) {
   min-width: 0;
   line-height: 1.45;
 }
-.s-quiz__option.is-picked {
+.s-quiz__option.is-picked,
+.is-judged .s-quiz__option.is-unknown {
   border-color: var(--s-ink);
   background: var(--s-raised);
   box-shadow: inset 0 0 0 1px var(--s-ink);
 }
-.s-quiz__option.is-picked .s-quiz__letter {
+.s-quiz__option.is-picked .s-quiz__letter,
+.s-quiz__option.is-unknown .s-quiz__letter {
   border-color: var(--s-inverse);
   background: var(--s-inverse);
   color: var(--s-on-inverse);
@@ -391,37 +383,20 @@ function optionState(question: number, option: number) {
   font-size: var(--s-text-sm);
   font-weight: 600;
 }
-.s-quiz__signals,
 .s-quiz__confidence {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: var(--s-2);
-}
-.s-quiz__signals {
-  gap: var(--s-3);
-}
-.s-quiz__confidence,
-.s-quiz__reasoning,
-.s-quiz__echo {
   font-size: var(--s-text-sm);
   color: var(--s-ink-2);
-}
-.s-quiz__reasoning summary {
-  cursor: pointer;
-  padding-block: var(--s-2);
-  width: fit-content;
 }
 .is-unknown .s-quiz__feedback {
   background: var(--s-sunken);
 }
-.s-quiz__echo {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 @media (pointer: coarse) {
-  .s-quiz__signals .s-button,
-  .s-quiz__reasoning summary {
+  .s-quiz__confidence .s-button,
+  .s-quiz__option {
     min-height: 44px;
   }
 }

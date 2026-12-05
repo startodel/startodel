@@ -38,10 +38,7 @@ export function analyticsHttpTests(
     await learner.recordQuizAttempt(
       lesson!.id,
       "q",
-      [
-        { unknown: true },
-        { choice: 0, confidence: "sure", reasoning: "It looks like a duration." },
-      ],
+      [{ unknown: true }, { choice: 0, confidence: "sure" }],
       "ui",
     );
     const path = "/api/tracks/" + track.id + "/analytics";
@@ -76,15 +73,13 @@ export function analyticsHttpTests(
         { dontKnowRate: 0, confidentWrongRate: 1 },
       ],
     });
-    expect(
-      (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent.answers,
-    ).toMatchObject([
+    const detail = (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent;
+    expect(detail.answers).toMatchObject([
       { unknown: true, correct: null },
-      { confidence: "sure", reasoning: "It looks like a duration." },
+      { confidence: "sure" },
     ]);
-    expect(
-      (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent.learner.handle,
-    ).toBe(reader.handle);
+    for (const answer of detail.answers) expect(answer).not.toHaveProperty("reasoning");
+    expect(detail.learner.handle).toBe(reader.handle);
     expect((await call(readerToken, { id: track.id })).structuredContent).toEqual({
       error: "Not found",
     });

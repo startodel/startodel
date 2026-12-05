@@ -239,11 +239,11 @@ export function learningMcpTests(
       const gap = await call("record_quiz_result", {
         lessonId: lesson.id,
         blockId: "q",
-        answers: [{ unknown: true, reasoning: "I need a trace." }],
+        answers: [{ unknown: true }],
       });
       expect(gap).toMatchObject({
         answers: [null],
-        questionResults: [{ unknown: true, correct: null, reasoning: "I need a trace." }],
+        questionResults: [{ unknown: true, correct: null }],
       });
       const guess = await call("record_quiz_result", {
         lessonId: lesson.id,
@@ -2798,6 +2798,14 @@ export function learningMcpTests(
         ["update_grill", { sessionId: id, title: "Title", ownerId: id }],
         ["judge_grill_answer", { questionId: id, verdict: "excellent" }],
         ["record_review_result", { topic: "sql", verdict: "wrong" }],
+        [
+          "record_quiz_result",
+          { lessonId: id, blockId: "q", answers: [{ choice: 0, reasoning: "A guess" }] },
+        ],
+        [
+          "record_quiz_result",
+          { lessonId: id, blockId: "q", answers: [{ unknown: true, reasoning: "A gap" }] },
+        ],
         ["set_mastery", { topic: "sql", level: 5 }],
         ["update_profile", { yearsOfExperience: 61 }],
         ["get_track_graph", {}],

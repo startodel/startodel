@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { quizAnswersMessage } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 
@@ -996,13 +997,15 @@ export function practiceHttpTests(
     for (const answer of [
       { unknown: true, confidence: "sure" },
       { choice: 0, unknown: true },
+      { unknown: true, reasoning: "A guess" },
+      { choice: 0, extra: "A guess" },
     ]) {
       const bad = await request(practiceUrl(topic.id), b.cookie, "POST", {
         ...submission,
         answers: submission.answers.map((a) => ({ ...a, answers: [answer] })),
       });
       expect(bad.status).toBe(400);
-      expect(await bad.text()).toContain("unknown");
+      expect((await bad.json()).message).toContain(quizAnswersMessage);
     }
     const rejected = await request(practiceUrl(topic.id), b.cookie, "POST", invalid);
     expect(rejected.status).toBe(400);

@@ -36,10 +36,7 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const lessonRead = ref(false);
-const { t } = useI18n();
-const quizOpen = ref<QuizDraft[]>([
-  { choice: 1, confidence: "unsure", reasoning: t("quizSample.reasoning") },
-]);
+const quizOpen = ref<QuizDraft[]>([{ choice: 1, confidence: "unsure" }, { unknown: true }]);
 const quizDone = ref<QuizDraft[]>(
   quiz.questions.map((q, i) => (i ? { unknown: true } : { choice: q.correct, confidence: "sure" })),
 );

@@ -10,7 +10,7 @@ A learner can revisit a scheduled Topic and answer Grill Questions in a Session.
 
 ## Decision
 
-A Practice Quiz includes every Quiz question in the ReviewItem's Topic. Shuffle questions while preserving option order. Count each question once across Lessons and Blocks. All correct gives a strong Verdict, at least half correct gives partial, and fewer than half correct gives weak. A Topic needs at least one Quiz to use this workflow. For other Topics the learner asks their external agent to conduct the review.
+A Practice Quiz includes every Quiz question in the ReviewItem's Topic. Shuffle questions across the Topic. [ADR 0042](0042-quiz-answer-signals.md) defines option order in the Practice Quiz. Count each question once across Lessons and Blocks. All correct gives a strong Verdict, at least half correct gives partial, and fewer than half correct gives weak. A Topic needs at least one Quiz to use this workflow. For other Topics the learner asks their external agent to conduct the review.
 
 Score against the stored Quizzes and record the UI Quiz Attempts, resulting Mastery and one ReviewItem update in one transaction. Apply the existing Mastery and Review Box rules. A revision identifies the presented Lessons and review. An edit or a completed review invalidates the revision and requires a fresh submission.
 

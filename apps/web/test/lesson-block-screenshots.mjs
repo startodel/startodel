@@ -323,7 +323,15 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
               Math.abs(drawing.top + drawing.height / 2 - (bounds.top + bounds.height / 2)) <= 1
             );
           });
-        assert.ok(await fitsStage(), "diagram fits the dialog at its natural size");
+        // The viewport fits on mount and again after the dialog finishes resizing.
+        const settled = async () => {
+          for (let attempt = 0; attempt < 30; attempt++) {
+            if (await fitsStage()) return true;
+            await page.waitForTimeout(100);
+          }
+          return false;
+        };
+        assert.ok(await settled(), "diagram fits the dialog at its natural size");
         if (reader === "public" && locale === "en" && width === 1440)
           await shot("lesson-diagram-light-1440-expand", { fullPage: false });
         const [zoomOut, zoomIn, fit] =
