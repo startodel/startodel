@@ -18,6 +18,7 @@ import { localGitHub } from "./github";
 import { publicHttpTests } from "./public-http";
 import { lessonLockHttpTests } from "./lesson-lock-http";
 import { readingHttpTests } from "./reading-http";
+import { analyticsHttpTests } from "./analytics-http";
 import { flagHttpTests } from "./flag-http";
 import { practiceHttpTests } from "./practice-http";
 import { topicSelectionHttpTests } from "./topic-selection-http";
@@ -51,6 +52,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     request,
     signIn,
   );
+  analyticsHttpTests(() => db, request, signIn, rpc);
   flagHttpTests(() => db, request, signIn, rpc);
   publicHttpTests(() => ({ db, origin }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn);
@@ -800,6 +802,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "get_progress",
         "get_topic",
         "get_track",
+        "get_track_analytics",
         "get_track_content",
         "get_track_graph",
         "get_translation_status",

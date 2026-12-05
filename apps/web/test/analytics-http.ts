@@ -1,0 +1,68 @@
+import { forUser, type Database } from "@startodel/db";
+import { expect, test } from "vite-plus/test";
+
+export function analyticsHttpTests(
+  database: () => Database,
+  request: (path: string, cookie?: string, method?: string, body?: unknown) => Promise<Response>,
+  signIn: (login: string) => Promise<string>,
+  rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
+) {
+  test("only the original Track Owner can read Author Analytics through Session and MCP", async () => {
+    const a = await signIn("analytics-author"),
+      b = await signIn("analytics-reader");
+    const me = await (await request("/api/me", a)).json();
+    const db = database();
+    const author = forUser(db, me.user.id);
+    const track = await author.createTrack({
+      title: "Query costs",
+      slug: "cost-" + crypto.randomUUID(),
+    });
+    await db.$client.query("update tracks set public=true where id=$1", [track.id]);
+    const fork = await (
+      await request("/api/tracks/fork", b, "POST", { login: me.handle, slug: track.slug })
+    ).json();
+    const reader = await (await request("/api/me", b)).json();
+    const path = "/api/tracks/" + track.id + "/analytics";
+    for (const suffix of ["", "/" + fork.id]) {
+      expect((await request(path + suffix)).status).toBe(401);
+      expect((await request(path + suffix, b)).status).toBe(404);
+      expect((await request(path + suffix, a)).status).toBe(200);
+    }
+    const token = async (cookie: string) =>
+      (
+        await (
+          await request("/api/mcp-tokens", cookie, "POST", { name: "Author Analytics" })
+        ).json()
+      ).token;
+    const call = async (token: string, args: Record<string, unknown>) =>
+      (
+        await (
+          await rpc(
+            "tools/call",
+            { name: "get_track_analytics", arguments: args },
+            { authorization: "Bearer " + token },
+          )
+        ).json()
+      ).result;
+    const ownerToken = await token(a),
+      readerToken = await token(b);
+    expect((await call(ownerToken, { slug: track.slug })).structuredContent.counts.forks).toBe(1);
+    expect(
+      (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent.learner.handle,
+    ).toBe(reader.handle);
+    expect((await call(readerToken, { id: track.id })).structuredContent).toEqual({
+      error: "Not found",
+    });
+    expect((await call(readerToken, { id: fork.id, forkId: fork.id })).structuredContent).toEqual({
+      error: "Not found",
+    });
+    const slug = "published-" + fork.id;
+    await db.$client.query("update tracks set public=true,slug=$1 where id=$2", [slug, fork.id]);
+    const nested = await request("/api/tracks/fork", a, "POST", { login: reader.handle, slug });
+    expect(nested.status).toBe(400);
+    expect(await nested.text()).toContain("A Fork cannot be forked");
+    expect(await (await request("/t/" + slug)).text()).toContain(
+      "Only the original Track can be forked",
+    );
+  });
+}

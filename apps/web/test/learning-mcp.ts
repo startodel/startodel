@@ -433,6 +433,7 @@ export function learningMcpTests(
         "get_progress",
         "get_topic",
         "get_track",
+        "get_track_analytics",
         "get_track_content",
         "get_track_graph",
         "get_translation_status",

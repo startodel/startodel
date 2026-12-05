@@ -85,6 +85,16 @@ export function createToolServer(data: UserData, origin: string) {
     },
     { readOnlyHint: true },
   );
+  register(
+    "get_track_analytics",
+    "Read Author Analytics for your original Track by id or slug. Pass a forkId from its learner list for that direct Fork’s learning results and Lesson edits.",
+    TrackLookup.safeExtend({ forkId: id.optional() }),
+    async ({ forkId, ...ref }) =>
+      forkId
+        ? data.getLearnerAnalytics(catalogKey(ref), forkId)
+        : data.getTrackAnalytics(catalogKey(ref)),
+    { readOnlyHint: true },
+  );
   const track = z.strictObject({
     title,
     slug: TrackSlug.optional(),
