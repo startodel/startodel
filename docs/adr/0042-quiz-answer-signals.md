@@ -12,6 +12,8 @@ An option index alone gives the same record for a guess and a reasoned choice. L
 
 Lesson Quizzes, Practice Quizzes and `record_quiz_result` accept either an array of zero-based option indices or an array of response objects in the original order of each Quiz. Every question requires exactly one `choice` or `unknown: true`. A chosen option accepts optional Confidence (`sure` or `unsure`).
 
+Lesson and Practice Quizzes show “I don’t know” as the last radio option after the author’s options. Selecting it clears Confidence. Practice shuffles the author’s options for display and submits choices in the original order. It maps the returned correct index back to the displayed option. Only the authored options contribute to the Question Hash.
+
 For example, `[{"choice": 1, "confidence": "unsure"}, {"unknown": true}]` stores `[1, null]` in `quiz_attempts.answers`. Each new question snapshot includes the existing Question Hash, prompt, chosen text and correctness, an `unknown` boolean, and any supplied Confidence. “I don’t know” stores JSON null for both chosen text and correctness.
 
 The score counts correct choices out of all questions. Choices score the same at either Confidence level. The latest attempt on every Quiz must be fully correct for automatic Mastery 2. Levels 3 and 4 and their evidence remain agent assessments under [ADR 0013](0013-mastery-auto-raise.md).

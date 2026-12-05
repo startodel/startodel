@@ -9,6 +9,7 @@ type PracticeQuestion = PublicQuizQuestion & {
   lessonId: string;
   blockId: string;
   index: number;
+  optionOrder: number[];
 };
 type QuizFeedback = { correctIndex: number; explanation?: string };
 type BlockResult = {
@@ -28,7 +29,7 @@ export function practiceSubmissions(questions: PracticeQuestion[], answers: Quiz
     const answer = answers[i];
     if (answer?.unknown) block.answers[q.index] = { unknown: true };
     else if (answer?.choice !== undefined)
-      block.answers[q.index] = { ...answer, choice: answer.choice };
+      block.answers[q.index] = { ...answer, choice: q.optionOrder[answer.choice]! };
     else throw new RangeError("Expected an answer to every Practice Quiz question");
     blocks.set(key, block);
   }
@@ -37,12 +38,15 @@ export function practiceSubmissions(questions: PracticeQuestion[], answers: Quiz
 
 /** Keep transport metadata out of UiQuiz. Only a successful submission supplies outcomes. */
 export function practiceQuizProps(questions: PracticeQuestion[], results?: BlockResult[]) {
-  const visible = questions.map(publicQuizQuestion);
+  const visible = questions.map((q) =>
+    publicQuizQuestion({ ...q, options: q.optionOrder.map((index) => q.options[index]!) }),
+  );
   if (!results) return { questions: visible, result: undefined };
   const blocks = new Map(results.map((block) => [block.lessonId + "/" + block.blockId, block]));
   const ordered = questions.map((q) => ({
     block: blocks.get(q.lessonId + "/" + q.blockId)!,
     index: q.index,
+    optionOrder: q.optionOrder,
   }));
   const perQuestion = ordered.map(({ block, index }) => {
     const outcome = block.perQuestion[index];
@@ -50,7 +54,10 @@ export function practiceQuizProps(questions: PracticeQuestion[], results?: Block
     return outcome;
   });
   const questionResults = ordered.map(({ block, index }) => block.questionResults[index]!);
-  const feedback = ordered.map(({ block, index }) => block.feedback?.[index]);
+  const feedback = ordered.map(({ block, index, optionOrder }) => {
+    const item = block.feedback?.[index];
+    return item && { ...item, correctIndex: optionOrder.indexOf(item.correctIndex) };
+  });
   const complete = feedback.filter((item): item is QuizFeedback => item !== undefined);
   return {
     questions: visible,
