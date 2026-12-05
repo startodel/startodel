@@ -1695,13 +1695,13 @@ async function exercise() {
   for (const prefix of ["", "/ru"]) {
     const path = prefix + "/lessons/" + lesson.id;
     await visit(path + "?track=" + track.slug);
+    await page.locator(".lesson-end").scrollIntoViewIfNeeded();
+    await shot("lesson-cabinet-share-" + (prefix ? "ru" : "en") + "-1440", { fullPage: false });
     await checkShare(prefix + publicPath + "/lessons/" + lesson.id, lesson.title, {
       ru: !!prefix,
       topics: false,
       root: ".lesson-end",
     });
-    await page.locator(".lesson-end").scrollIntoViewIfNeeded();
-    await shot("lesson-cabinet-share-" + (prefix ? "ru" : "en") + "-1440", { fullPage: false });
   }
   await context.clearCookies();
   const noJs = await browser.newPage({ javaScriptEnabled: false });
