@@ -5,7 +5,6 @@ import { lessonEndAction } from "../../ui-types/lesson";
  * The primary action marks the Lesson read. Completing a Topic reveals the next destination.
  */
 const props = defineProps<{
-  share?: { url: string; title: string };
   read?: boolean;
   /** Marking the Lesson read failed. */
   failed?: boolean;
@@ -38,7 +37,7 @@ function press(button: "mark" | "advance") {
   <UiNotice v-if="completion" tone="success" :title="$t('lesson.topicComplete')">
     <p v-for="(title, i) in completion.unlocked" :key="i">{{ $t("lesson.unlocked", { title }) }}</p>
   </UiNotice>
-  <nav class="lesson-end" :class="{ 'lesson-end--share': share }" :aria-label="$t('topic.lessons')">
+  <nav class="lesson-end" :aria-label="$t('topic.lessons')">
     <div class="lesson-end__next">
       <UiButton
         v-if="read"
@@ -84,7 +83,6 @@ function press(button: "mark" | "advance") {
         @click="press('mark')"
         >{{ $t("lesson.mark") }}</UiButton
       >
-      <UiShare v-if="share" v-bind="share" size="sm" />
     </div>
   </nav>
 </template>
@@ -95,9 +93,6 @@ function press(button: "mark" | "advance") {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: start;
   gap: var(--s-3) var(--s-4);
-}
-.lesson-end--share {
-  grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
 }
 .lesson-end__next {
   grid-area: 1 / 2;

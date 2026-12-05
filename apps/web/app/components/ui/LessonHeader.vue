@@ -1,8 +1,17 @@
 <script setup lang="ts">
-defineProps<{ title: string; minutes: number; lang?: string }>();
+defineProps<{
+  title: string;
+  minutes: number;
+  lang?: string;
+  /** Canonical public URL, shown to the right of the title. */
+  share?: { url: string; title: string };
+}>();
 </script>
 <template>
   <UiPageHeader :title="title" voice="content" :lang="lang">
+    <template v-if="share" #titleActions>
+      <UiShare v-bind="share" />
+    </template>
     <template #meta>
       <span class="lesson-meta">
         {{ $t("lesson.minutes", { n: $n(minutes) }) }}

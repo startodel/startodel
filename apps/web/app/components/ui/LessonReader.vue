@@ -38,6 +38,8 @@ const props = defineProps<{
     opening?: boolean;
     failed?: boolean;
   };
+  /** Canonical public URL, shown to the right of the title on the cabinet page. */
+  share?: { url: string; title: string };
   /** Language of the Lesson title. */
   lang?: string;
   /** Language of each Block, keyed by Block id. */
@@ -110,7 +112,12 @@ const outline = computed(() =>
             :current="readingLanguage"
           />
         </div>
-        <UiLessonHeader :title="title" :minutes="minutes ?? lessonMinutes(blocks)" :lang="lang">
+        <UiLessonHeader
+          :title="title"
+          :minutes="minutes ?? lessonMinutes(blocks)"
+          :lang="lang"
+          :share="share"
+        >
           <template v-if="$slots.meta" #default><slot name="meta" /></template>
         </UiLessonHeader>
       </div>

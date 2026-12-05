@@ -18,7 +18,13 @@ withDefaults(
   <header class="s-page-header">
     <div class="s-page-header__main">
       <p v-if="kicker" class="s-page-header__kicker">{{ kicker }}</p>
-      <h1 class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
+      <div v-if="$slots.titleActions" class="s-page-header__title-row">
+        <h1 class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
+          {{ title }}
+        </h1>
+        <div class="s-page-header__title-actions"><slot name="titleActions" /></div>
+      </div>
+      <h1 v-else class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
         {{ title }}
       </h1>
       <UiClampedDescription
@@ -58,9 +64,26 @@ withDefaults(
   text-transform: uppercase;
   color: var(--s-copper);
 }
+.s-page-header__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--s-3) var(--s-4);
+}
 .s-page-header__title {
   overflow-wrap: anywhere;
   text-wrap: balance;
+}
+.s-page-header__title-row .s-page-header__title {
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+.s-page-header__title-actions {
+  flex: 0 1 auto;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2);
 }
 .s-page-header__title--system {
   font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.08 var(--s-font-mono);

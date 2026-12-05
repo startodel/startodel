@@ -1695,14 +1695,22 @@ async function exercise() {
   for (const prefix of ["", "/ru"]) {
     const path = prefix + "/lessons/" + lesson.id;
     await visit(path + "?track=" + track.slug);
-    await page.locator(".lesson-end").scrollIntoViewIfNeeded();
-    await shot("lesson-cabinet-share-" + (prefix ? "ru" : "en") + "-1440", { fullPage: false });
+    const header = page.locator(".lesson .s-page-header");
+    await header.scrollIntoViewIfNeeded();
+    await shot("lesson-cabinet-share-header-" + (prefix ? "ru" : "en") + "-1440", {
+      fullPage: false,
+    });
     await checkShare(prefix + publicPath + "/lessons/" + lesson.id, lesson.title, {
       ru: !!prefix,
       topics: false,
-      root: ".lesson-end",
+      root: ".s-page-header__title-actions",
     });
   }
+  await visit("/ru/lessons/" + lesson.id + "?track=" + track.slug);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator(".lesson .s-page-header").scrollIntoViewIfNeeded();
+  await shot("lesson-cabinet-share-header-ru-390", { fullPage: false });
+  await page.setViewportSize({ width: 1440, height: 900 });
   await context.clearCookies();
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   for (const prefix of ["", "/ru"]) {

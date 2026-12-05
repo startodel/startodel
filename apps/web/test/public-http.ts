@@ -366,7 +366,7 @@ export function publicHttpTests(
           );
         }
         const path = "/lessons/" + copy.lessonId;
-        await share(path, source + "/lessons/" + lesson.id, ".lesson-end");
+        await share(path, source + "/lessons/" + lesson.id, ".s-page-header__title-actions");
         await share("/tracks/" + copy.slug, source, ".s-page-header__actions");
         const copied = (await recipient.getLesson(copy.lessonId))!;
         const extra = (await recipient.createLesson({
@@ -374,14 +374,14 @@ export function publicHttpTests(
           title: "My notes",
           blocks: [{ type: "theory", markdown: "A personal reading note." }],
         }))!;
-        await share("/lessons/" + extra.id, null, ".lesson-end");
+        await share("/lessons/" + extra.id, null, ".s-page-header__title-actions");
         await recipient.updateTrack(copy.id, { slug: "shared-fork" });
         await recipient.setTrackVisibility(copy.id, true, true);
-        await share(path, "/t/shared-fork" + path, ".lesson-end");
+        await share(path, "/t/shared-fork" + path, ".s-page-header__title-actions");
         await share("/tracks/shared-fork", "/t/shared-fork", ".s-page-header__actions");
         await owner.setTrackVisibility(track.id, false);
         await recipient.setTrackVisibility(copy.id, false);
-        await share(path, null, ".lesson-end");
+        await share(path, null, ".s-page-header__title-actions");
         await share("/tracks/shared-fork", null, ".s-page-header__actions");
       } finally {
         await browser.close();
