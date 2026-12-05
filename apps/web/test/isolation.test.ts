@@ -7,7 +7,7 @@ import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 
 import { createDatabase, forUser } from "@startodel/db";
-import { LEGAL_TERMS_VERSION } from "@startodel/core";
+import { LEGAL_TERMS_VERSION, quizAnswersMessage } from "@startodel/core";
 import legal from "../app/utils/legal.generated.json";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
@@ -540,23 +540,24 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     for (const response of [
       { choice: 1, unknown: true },
       { unknown: true, confidence: "sure" },
-      { choice: 1, reasoning: "x".repeat(501) },
+      { choice: 1, reasoning: "A guess" },
+      { unknown: true, extra: "A guess" },
     ]) {
       const bad = await request(own[4][0], b, "POST", { answers: [response] });
       expect(bad.status).toBe(400);
-      expect(await bad.text()).toContain("unknown");
+      expect((await bad.json()).message).toContain(quizAnswersMessage);
     }
     expect(
       await (
         await request(own[4][0], b, "POST", {
-          answers: [{ unknown: true, reasoning: "I need a hint." }],
+          answers: [{ unknown: true }],
         })
       ).json(),
     ).toMatchObject({
       correct: 0,
       total: 1,
       perQuestion: [null],
-      questionResults: [{ unknown: true, reasoning: "I need a hint." }],
+      questionResults: [{ unknown: true }],
       mastery: 1,
     });
     expect(await (await request(own[4][0], b, "POST", { answers: [1] })).json()).toEqual({

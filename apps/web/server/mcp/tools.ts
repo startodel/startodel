@@ -87,7 +87,7 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "get_track_analytics",
-    "Read Author Analytics for your original Track by id or slug. Inspect first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass a forkId from its learner list for that direct Fork’s answers, reported Confidence and Reasoning, and Lesson edits.",
+    "Read Author Analytics for your original Track by id or slug. Inspect first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass a forkId from its learner list for that direct Fork’s answers, reported Confidence and Lesson edits.",
     TrackLookup.safeExtend({ forkId: id.optional() }),
     async ({ forkId, ...ref }) =>
       forkId

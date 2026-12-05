@@ -1304,28 +1304,21 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       [{ choice: 0, unknown: true }],
       [{ unknown: true, confidence: "sure" }],
       [{ choice: 2 }],
-      [{ choice: 0, reasoning: "x".repeat(501) }],
+      [{ choice: 0, reasoning: "A guess" }],
     ] as const)
       await expect(
         // @ts-expect-error Exercise runtime validation of malformed Quiz responses.
         alice.recordQuizAttempt(lesson.id, "check", [...answers], "ui"),
       ).rejects.toThrow();
     await alice.setMastery(topic.id, 1, "Read the example");
-    const gap = await alice.recordQuizAttempt(
-      lesson.id,
-      "check",
-      [{ unknown: true, reasoning: "  I need an example.  " }],
-      "ui",
-    );
+    const gap = await alice.recordQuizAttempt(lesson.id, "check", [{ unknown: true }], "ui");
     expect(gap).toMatchObject({
       answers: [null],
       correct: 0,
       total: 1,
       mastery: 1,
       perQuestion: [null],
-      questionResults: [
-        { unknown: true, chosen: null, correct: null, reasoning: "I need an example." },
-      ],
+      questionResults: [{ unknown: true, chosen: null, correct: null }],
     });
     expect(gap!.questionResults[0]).not.toHaveProperty("confidence");
     expect((await alice.getProgress()).recentQuizAttempts[0]).toMatchObject({
@@ -1335,7 +1328,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const wrong = await alice.recordQuizAttempt(
       lesson.id,
       "check",
-      [{ choice: 0, confidence: "sure", reasoning: "  " }],
+      [{ choice: 0, confidence: "sure" }],
       "ui",
     );
     expect(wrong).toMatchObject({
@@ -1369,12 +1362,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       const track = await alice.createTrack(title);
       await alice.attachTopicToTrack(track.id, topic.id, 0);
       await alice.setMastery(topic.id, 3, "Explained");
-      await alice.recordQuizAttempt(
-        lesson.id,
-        "check",
-        [{ unknown: true, reasoning: "Gap" }],
-        "ui",
-      );
+      await alice.recordQuizAttempt(lesson.id, "check", [{ unknown: true }], "ui");
       expect(await alice.getMastery(topic.id)).toMatchObject({ level: 3, evidence: "Explained" });
       expect(await alice.getTrackGraph(track.id)).toMatchObject({
         topics: [{ id: topic.id, lessonCount: 1, level: 3 }],

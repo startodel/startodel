@@ -41,8 +41,7 @@ function update(question: number, draft: QuizDraft) {
   answers.value = next;
 }
 function pick(question: number, choice?: number) {
-  const reasoning = answers.value[question]?.reasoning;
-  update(question, choice === undefined ? { unknown: true, reasoning } : { choice, reasoning });
+  update(question, choice === undefined ? { unknown: true } : { choice });
 }
 function signals(i: number) {
   return props.result?.questionResults?.[i] ?? answers.value[i];
@@ -154,17 +153,6 @@ function optionState(question: number, option: number) {
               >
             </div>
           </div>
-          <details class="s-quiz__reasoning" :open="!!answers[i]?.reasoning">
-            <summary>{{ $t("quiz.addReasoning") }}</summary>
-            <UiTextarea
-              :model-value="answers[i]?.reasoning"
-              :aria-label="$t('quiz.reasoning')"
-              :rows="2"
-              :maxlength="500"
-              :disabled="locked"
-              @update:model-value="update(i, { ...answers[i], reasoning: $event })"
-            />
-          </details>
         </template>
         <div v-if="result?.perQuestion" class="s-quiz__feedback">
           <p class="s-quiz__outcome">
@@ -186,7 +174,6 @@ function optionState(question: number, option: number) {
               signals(i)?.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
             }}</UiBadge>
           </p>
-          <p v-if="signals(i)?.reasoning" class="s-quiz__echo">{{ signals(i)?.reasoning }}</p>
           <UiProse
             v-if="result.feedback?.[i]?.explanation"
             :markdown="result.feedback[i]!.explanation!"
@@ -401,27 +388,15 @@ function optionState(question: number, option: number) {
 .s-quiz__signals {
   gap: var(--s-3);
 }
-.s-quiz__confidence,
-.s-quiz__reasoning,
-.s-quiz__echo {
+.s-quiz__confidence {
   font-size: var(--s-text-sm);
   color: var(--s-ink-2);
-}
-.s-quiz__reasoning summary {
-  cursor: pointer;
-  padding-block: var(--s-2);
-  width: fit-content;
 }
 .is-unknown .s-quiz__feedback {
   background: var(--s-sunken);
 }
-.s-quiz__echo {
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-}
 @media (pointer: coarse) {
-  .s-quiz__signals .s-button,
-  .s-quiz__reasoning summary {
+  .s-quiz__signals .s-button {
     min-height: 44px;
   }
 }

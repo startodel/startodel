@@ -618,6 +618,39 @@ test.skipIf(!url)(
         ],
         legacy: [{ chosen: "Two", correct: true, unknown: false }],
       });
+      const choice = { ...rows[0].question_results[0], unknown: false, confidence: "unsure" };
+      const unknown = {
+        ...rows[0].question_results[0],
+        chosen: null,
+        correct: null,
+        unknown: true,
+      };
+      await client.query(
+        "insert into quiz_attempts(user_id,lesson_id,block_id,answers,question_results) values(2,1,'mixed','[null,0,0]',$1)",
+        [
+          JSON.stringify([
+            { ...unknown, reasoning: "I need an example." },
+            choice,
+            { ...choice, reasoning: "A guess" },
+          ]),
+        ],
+      );
+      await client.query(
+        await readFile(
+          new URL("../migrations/0029_remove_quiz_reasoning.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      expect(
+        (
+          await client.query(
+            "select context, question_results from quiz_attempts order by block_id",
+          )
+        ).rows,
+      ).toEqual([{ context: "lesson", question_results: [unknown, choice, choice] }, ...rows]);
+      const fresh = await client.query(`select quiz_question_results(blocks->0->'questions',
+        '[{"choice":0,"confidence":"unsure","reasoning":"Old input"}]') as result from lessons`);
+      expect(fresh.rows[0].result).toEqual([choice]);
     } finally {
       await client.query("rollback");
       client.release();

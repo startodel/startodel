@@ -230,18 +230,15 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
   expect(
     practiceSubmissions(questions, [
       { choice: 0, confidence: "unsure" },
-      { unknown: true, reasoning: "Which rule applies?" },
-      { choice: 1, confidence: "sure", reasoning: "By elimination." },
+      { unknown: true },
+      { choice: 1, confidence: "sure" },
     ]),
   ).toEqual([
     { lessonId: "b", blockId: "quiz", answers: [{ choice: 0, confidence: "unsure" }] },
     {
       lessonId: "a",
       blockId: "quiz",
-      answers: [
-        { choice: 1, confidence: "sure", reasoning: "By elimination." },
-        { unknown: true, reasoning: "Which rule applies?" },
-      ],
+      answers: [{ choice: 1, confidence: "sure" }, { unknown: true }],
     },
   ]);
   const submitted = practiceQuizProps(questions, [
@@ -249,10 +246,7 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
       lessonId: "a",
       blockId: "quiz",
       perQuestion: [true, null],
-      questionResults: [
-        { confidence: "sure", reasoning: "By elimination." },
-        { reasoning: "Which rule applies?" },
-      ],
+      questionResults: [{ confidence: "sure" }, {}],
       feedback: [
         { correctIndex: 1, explanation: "first on a" },
         { correctIndex: 1, explanation: "second on a" },
@@ -268,11 +262,7 @@ test("Practice Quiz props carry snippets and hide the answer key, even for an en
   ]);
   expect(submitted.result).toEqual({
     perQuestion: [true, null, true],
-    questionResults: [
-      { confidence: "unsure" },
-      { reasoning: "Which rule applies?" },
-      { confidence: "sure", reasoning: "By elimination." },
-    ],
+    questionResults: [{ confidence: "unsure" }, {}, { confidence: "sure" }],
     feedback: [
       { correctIndex: 0, explanation: "only b" },
       { correctIndex: 1, explanation: "second on a" },

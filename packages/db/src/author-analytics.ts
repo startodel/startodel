@@ -302,14 +302,13 @@ async function learnerResults(db: Connection, base: SQL) {
     choice: number | null;
     unknown: boolean | null;
     confidence: QuizConfidence | null;
-    reasoning: string | null;
     correct: boolean | null;
     context: "lesson" | "practice";
     outdated: boolean;
     at: string;
   }>(sql`
     with ${base},${questions} select a.id,a.lesson_title as lesson,a.idx as index,a.choice,a.context,a.created_at as at,
-      (result->>'unknown')::boolean as unknown,result->>'confidence' as confidence,result->>'reasoning' as reasoning,
+      (result->>'unknown')::boolean as unknown,result->>'confidence' as confidence,
       result->>'prompt' as prompt,result->>'chosen' as chosen,(result->>'correct')::boolean as correct,
       (q.hash is null or result->>'hash' is distinct from q.hash) as outdated
     from answers a left join source_questions q using(lesson_id,block_id,idx) order by a.created_at,a.id,a.idx`);

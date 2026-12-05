@@ -15,7 +15,7 @@ type BlockResult = {
   lessonId: string;
   blockId: string;
   perQuestion: (boolean | null)[];
-  questionResults: { confidence?: QuizConfidence; reasoning?: string }[];
+  questionResults: { confidence?: QuizConfidence }[];
   feedback?: QuizFeedback[];
 };
 
@@ -26,7 +26,7 @@ export function practiceSubmissions(questions: PracticeQuestion[], answers: Quiz
     const key = q.lessonId + "/" + q.blockId;
     const block = blocks.get(key) ?? { lessonId: q.lessonId, blockId: q.blockId, answers: [] };
     const answer = answers[i];
-    if (answer?.unknown) block.answers[q.index] = { unknown: true, reasoning: answer.reasoning };
+    if (answer?.unknown) block.answers[q.index] = { unknown: true };
     else if (answer?.choice !== undefined)
       block.answers[q.index] = { ...answer, choice: answer.choice };
     else throw new RangeError("Expected an answer to every Practice Quiz question");

@@ -462,7 +462,6 @@ export const quizAttempts = pgTable(
           chosen: string | null;
           unknown?: boolean;
           confidence?: QuizConfidence;
-          reasoning?: string;
           correct: boolean | null;
         }[]
       >()

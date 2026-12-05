@@ -29,8 +29,7 @@
 | Quiz                     | A Block with one to ten multiple-choice questions. Each has two to six options and one correct index.                                                                                                                                       |
 | “I don’t know”           | An explicit Quiz answer signal that identifies a gap and carries no Confidence.                                                                                                                                                             |
 | Confidence               | The learner’s optional assessment of a chosen Quiz option as sure or unsure.                                                                                                                                                                |
-| Reasoning                | The learner’s optional explanation of a Quiz response in their own words.                                                                                                                                                                   |
-| Quiz Attempt             | One submission covering every question of a Quiz, with choices or “I don’t know”, any reported Confidence and Reasoning, its Answer Source, score and Quiz Attempt context.                                                                 |
+| Quiz Attempt             | One submission covering every question of a Quiz, with choices or “I don’t know”, any reported Confidence, its Answer Source, score and Quiz Attempt context.                                                                               |
 | Exercise                 | A Block with a Markdown prompt and solution, plus optional hints. The Owner can save an answer and assess it.                                                                                                                               |
 | Exercise Attempt         | One saved answer to an Exercise, with an optional self-assessment by its Owner.                                                                                                                                                             |
 | Flag                     | A learner’s feedback on a Lesson or Block in a Track. The Track Owner can resolve it. A Flag on copied content can also reach the Owner of the source Public Track.                                                                         |
@@ -107,7 +106,6 @@ Each Quiz Attempt has its own row. A Grill Question retains its answer and judgm
 | Diagram Block            | схема                                                                         |
 | “I don’t know”           | Не знаю                                                                       |
 | Confidence               | Уверенность                                                                   |
-| Reasoning                | Рассуждение                                                                   |
 | Quiz / Practice Quiz     | тест / тренировочный тест                                                     |
 | Grill / GrillSession     | разбор                                                                        |
 | Review                   | повторение                                                                    |

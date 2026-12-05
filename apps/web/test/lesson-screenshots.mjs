@@ -58,11 +58,8 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       const unknown = gap.getByRole("button", { name: messages.unknown, exact: true });
       const confidence = (field, level) =>
         field.getByRole("button", { name: messages[level], exact: true });
-      const reasoning = "120 + 2 × 10 = 140";
       await right.getByRole("radio").nth(interval.correctIndex).press("Space");
       await confidence(right, "unsure").press("Enter");
-      await right.locator("summary").press("Enter");
-      await right.getByRole("textbox").fill(reasoning);
       await wrong
         .getByRole("radio")
         .nth(1 - questions[1].correctIndex)
@@ -85,7 +82,6 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       await quiz.locator(".is-unknown .s-quiz__outcome").getByText(messages.unknown).waitFor();
       assert.equal(await quiz.locator("fieldset.is-wrong").count(), 1);
       assert.equal(await quiz.locator("fieldset.is-correct").count(), 1);
-      await right.getByText(reasoning, { exact: true }).waitFor();
       await right.getByText(messages.unsure, { exact: true }).waitFor();
       await wrong.getByText(messages.sure, { exact: true }).waitFor();
       await gap.getByText(climb.solution, { exact: true }).waitFor();
@@ -93,12 +89,7 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       await quiz.getByRole("button", { name: messages.retry }).press("Enter");
       await submit.waitFor();
       assert.ok(await submit.isDisabled());
-      assert.equal(
-        await quiz.locator('input:checked, details[open], [aria-pressed="true"]').count(),
-        0,
-      );
-      await right.locator("summary").press("Enter");
-      assert.equal(await right.getByRole("textbox").inputValue(), "");
+      assert.equal(await quiz.locator('input:checked, [aria-pressed="true"]').count(), 0);
     }
   }
 }
