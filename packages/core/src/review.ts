@@ -48,17 +48,21 @@ export function lessonMastery(
   return 0;
 }
 
-export function practiceVerdict(correct: number, total: number): Verdict {
+export function practiceVerdict(correct: number, total: number, unknown = 0): Verdict {
   if (
     !Number.isInteger(total) ||
     !Number.isInteger(correct) ||
     total < 1 ||
     correct < 0 ||
-    correct > total
+    !Number.isInteger(unknown) ||
+    unknown < 0 ||
+    correct > total - unknown
   )
     throw new RangeError("Expected a score for a nonempty Practice Quiz");
   if (correct === total) return "strong";
-  return correct * 2 >= total ? "partial" : "weak";
+  const chosen = total - unknown;
+  if (correct === chosen) return "partial";
+  return correct * 2 >= chosen ? "partial" : "weak";
 }
 
 export const DEFAULT_TIME_ZONE = "UTC";

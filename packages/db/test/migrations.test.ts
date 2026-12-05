@@ -596,6 +596,28 @@ test.skipIf(!url)(
         },
         { context: "lesson", question_results: [] },
       ]);
+      await client.query(
+        await readFile(
+          new URL("../migrations/0028_quiz_answer_signals.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      expect(
+        (
+          await client.query(
+            "select context, question_results from quiz_attempts order by block_id",
+          )
+        ).rows,
+      ).toEqual(rows);
+      const snapshot =
+        await client.query(`select quiz_question_results(blocks->0->'questions','[null]') as gap,
+        quiz_question_results(blocks->0->'questions','[1]') as legacy from lessons`);
+      expect(snapshot.rows[0]).toMatchObject({
+        gap: [
+          { hash: rows[0].question_results[0].hash, chosen: null, correct: null, unknown: true },
+        ],
+        legacy: [{ chosen: "Two", correct: true, unknown: false }],
+      });
     } finally {
       await client.query("rollback");
       client.release();

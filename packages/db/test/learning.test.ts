@@ -9,6 +9,7 @@ import {
   lessonCharChange,
   lessonCharCounts,
   type LessonBlocks,
+  type QuizAnswers,
   type ProfileQuestionnaire,
 } from "@startodel/core";
 import { inArray, sql } from "drizzle-orm";
@@ -345,7 +346,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.markLessonRead(lesson.id);
     // An earlier oral Review advanced the Review Box while Mastery stayed at level 1.
     await alice.recordReviewResult(topic.id, "strong");
-    async function practice(answers: number[]) {
+    async function practice(answers: QuizAnswers) {
       const quiz = (await alice.getPractice(topic.id))!;
       return alice.submitPractice(topic.id, quiz.revision, [
         { lessonId: lesson.id, blockId: "q", answers },
@@ -357,13 +358,30 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const [retry] = (await alice.listReviews()).upcoming;
     expect(retry!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000);
     expect(retry!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 86400000);
+    for (const answers of [
+      [{ unknown: true }, { unknown: true }],
+      [{ choice: 1 }, { unknown: true }],
+    ] as const) {
+      expect(await practice([...answers])).toMatchObject({
+        verdict: "partial",
+        box: 1,
+        mastery: 1,
+        total: 2,
+      });
+    }
+    const [gapReview] = (await alice.listReviews()).upcoming;
+    expect(gapReview).toMatchObject({ practiceCorrect: 1, practiceTotal: 2 });
     const passedAt = Date.now();
     expect(await practice([1, 0])).toMatchObject({ verdict: "strong", mastery: 2, box: 2 });
     const [next] = (await alice.listReviews(new Date(Date.now() + 86400000))).upcoming;
     expect(next!.dueAt.getTime()).toBeGreaterThanOrEqual(passedAt + 7 * 86400000);
     expect(next!.dueAt.getTime()).toBeLessThanOrEqual(Date.now() + 7 * 86400000);
     expect((await alice.getMastery(topic.id))?.level).toBe(2);
-    expect(await practice([0, 1])).toMatchObject({ verdict: "weak", mastery: 2, box: 0 });
+    expect(await practice([{ unknown: true }, { choice: 1, confidence: "sure" }])).toMatchObject({
+      verdict: "weak",
+      mastery: 2,
+      box: 0,
+    });
   });
 
   test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
@@ -1281,6 +1299,62 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.recordQuizAttempt(lesson.id, "intro", [0], "ui")).toBeUndefined();
     for (const answers of [[], [2], [-1], [0.5], [1, 1]])
       await expect(alice.recordQuizAttempt(lesson.id, "check", answers, "ui")).rejects.toThrow();
+    for (const answers of [
+      [{}],
+      [{ choice: 0, unknown: true }],
+      [{ unknown: true, confidence: "sure" }],
+      [{ choice: 2 }],
+      [{ choice: 0, reasoning: "x".repeat(501) }],
+    ] as const)
+      await expect(
+        // @ts-expect-error Exercise runtime validation of malformed Quiz responses.
+        alice.recordQuizAttempt(lesson.id, "check", [...answers], "ui"),
+      ).rejects.toThrow();
+    await alice.setMastery(topic.id, 1, "Read the example");
+    const gap = await alice.recordQuizAttempt(
+      lesson.id,
+      "check",
+      [{ unknown: true, reasoning: "  I need an example.  " }],
+      "ui",
+    );
+    expect(gap).toMatchObject({
+      answers: [null],
+      correct: 0,
+      total: 1,
+      mastery: 1,
+      perQuestion: [null],
+      questionResults: [
+        { unknown: true, chosen: null, correct: null, reasoning: "I need an example." },
+      ],
+    });
+    expect(gap!.questionResults[0]).not.toHaveProperty("confidence");
+    expect((await alice.getProgress()).recentQuizAttempts[0]).toMatchObject({
+      answers: [null],
+      questionResults: gap!.questionResults,
+    });
+    const wrong = await alice.recordQuizAttempt(
+      lesson.id,
+      "check",
+      [{ choice: 0, confidence: "sure", reasoning: "  " }],
+      "ui",
+    );
+    expect(wrong).toMatchObject({
+      mastery: 1,
+      questionResults: [{ chosen: "one", correct: false, unknown: false, confidence: "sure" }],
+    });
+    expect(wrong!.questionResults[0]).not.toHaveProperty("reasoning");
+    expect(
+      await alice.recordQuizAttempt(
+        lesson.id,
+        "check",
+        [{ choice: 1, confidence: "unsure" }],
+        "ui",
+      ),
+    ).toMatchObject({ mastery: 2, correct: 1 });
+    expect(await alice.getMastery(topic.id)).toMatchObject({
+      level: 2,
+      evidence: "Read the example",
+    });
     expect(await alice.recordQuizAttempt(lesson.id, "check", [1], "mcp")).toMatchObject({
       correct: 1,
       total: 1,
@@ -1295,6 +1369,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       const track = await alice.createTrack(title);
       await alice.attachTopicToTrack(track.id, topic.id, 0);
       await alice.setMastery(topic.id, 3, "Explained");
+      await alice.recordQuizAttempt(
+        lesson.id,
+        "check",
+        [{ unknown: true, reasoning: "Gap" }],
+        "ui",
+      );
+      expect(await alice.getMastery(topic.id)).toMatchObject({ level: 3, evidence: "Explained" });
       expect(await alice.getTrackGraph(track.id)).toMatchObject({
         topics: [{ id: topic.id, lessonCount: 1, level: 3 }],
       });

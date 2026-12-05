@@ -71,6 +71,10 @@ test("Practice Quiz scores every question equally, including the halfway boundar
   expect(practiceVerdict(2, 3)).toBe("partial");
   expect(practiceVerdict(1, 3)).toBe("weak");
   expect(practiceVerdict(0, 1)).toBe("weak");
+  expect(practiceVerdict(0, 3, 3)).toBe("partial");
+  expect(practiceVerdict(1, 3, 2)).toBe("partial");
+  expect(practiceVerdict(1, 3, 1)).toBe("partial");
+  expect(practiceVerdict(0, 3, 1)).toBe("weak");
   expect(() => practiceVerdict(0, 0)).toThrow();
 });
 

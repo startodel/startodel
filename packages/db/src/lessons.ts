@@ -13,6 +13,8 @@ import {
   BlockInput,
   LessonBlocks,
   AnswerSource,
+  QuizAnswers,
+  quizAnswersMessage,
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
   lessonMastery,
@@ -34,7 +36,7 @@ import {
   type LessonTranslationBlocks,
 } from "@startodel/core";
 import { presentLessons, saveLessonTranslation } from "./translations.ts";
-import { and, desc, eq, getTableColumns, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import {
@@ -182,7 +184,7 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
       .values({ userId, topicId, level })
       .onConflictDoUpdate({
         target: [topicMastery.userId, topicMastery.topicId],
-        set: { level, evidence: null, updatedAt: new Date() },
+        set: { level, updatedAt: new Date() },
         setWhere: and(eq(topicMastery.userId, userId), sql`${topicMastery.level} < ${level}`),
       });
   }
@@ -194,29 +196,31 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     await enrollLevelOneReviews(tx, userId, new Date(), topicId);
   return assessment?.level ?? 0;
 }
-const { questionResults: _snapshots, ...quizAttemptFields } = getTableColumns(quizAttempts);
 
 export async function recordQuizAttempt(
   tx: Transaction,
   userId: string,
   lessonId: string,
   quiz: Extract<Block, { type: "quiz" }>,
-  answers: number[],
+  answers: QuizAnswers,
   source: AnswerSource,
   context: "lesson" | "practice" = "lesson",
 ) {
+  const parsed = QuizAnswers.safeParse(answers);
+  if (!parsed.success) throw new RangeError(quizAnswersMessage);
+  const responses = parsed.data.map((answer) =>
+    typeof answer === "number" ? { choice: answer } : answer,
+  );
+  const choices = responses.map((answer) => ("choice" in answer ? answer.choice : null));
   const total = quiz.questions.length;
   if (
-    answers.length !== total ||
-    !quiz.questions.every((q, i) => {
-      const index = answers[i];
-      return (
-        index !== undefined && Number.isInteger(index) && index >= 0 && index < q.options.length
-      );
-    })
+    choices.length !== total ||
+    choices.some((index, i) => index !== null && index >= quiz.questions[i]!.options.length)
   )
-    throw new RangeError("Expected one valid option index per Quiz question");
-  const perQuestion = quiz.questions.map((q, i) => q.correctIndex === answers[i]);
+    throw new RangeError("Expected one valid option index or unknown: true per Quiz question");
+  const perQuestion = choices.map((choice, i) =>
+    choice === null ? null : choice === quiz.questions[i]!.correctIndex,
+  );
   const correct = perQuestion.filter(Boolean).length;
   const [attempt] = await tx
     .insert(quizAttempts)
@@ -224,15 +228,15 @@ export async function recordQuizAttempt(
       userId,
       lessonId,
       blockId: quiz.id,
-      answers,
+      answers: choices,
       context,
-      questionResults: sql`quiz_question_results(${JSON.stringify(quiz.questions)}::jsonb, ${JSON.stringify(answers)}::jsonb)`,
+      questionResults: sql`quiz_question_results(${JSON.stringify(quiz.questions)}::jsonb, ${JSON.stringify(responses)}::jsonb)`,
       source: AnswerSource.parse(source),
       createdAt: sql`clock_timestamp()`,
       correct,
       total,
     })
-    .returning(quizAttemptFields);
+    .returning();
   return {
     ...attempt!,
     perQuestion,
@@ -1113,7 +1117,12 @@ export function lessonsForUser(db: Connection, userId: string) {
         return { ...progress!, mastery: await raiseMastery(tx, userId, topicId) };
       });
     },
-    recordQuizAttempt(lessonId: string, blockId: string, answers: number[], source: AnswerSource) {
+    recordQuizAttempt(
+      lessonId: string,
+      blockId: string,
+      answers: QuizAnswers,
+      source: AnswerSource,
+    ) {
       return db.transaction(async (tx) => {
         const topicId = await lockLessonTopic(tx, userId, lessonId);
         if (!topicId) return undefined;
