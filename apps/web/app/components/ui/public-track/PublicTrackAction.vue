@@ -17,6 +17,7 @@ defineEmits<{ fork: [] }>();
     :to="viewer.workspaceTo"
     >{{ $t("public.workspace") }}</UiButton
   >
+  <p v-else-if="viewer.isFork && !viewer.forked">{{ $t("analytics.cannotFork") }}</p>
   <UiForkButton
     v-else
     :size="size"

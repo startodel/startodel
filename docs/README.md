@@ -46,3 +46,4 @@
 - [ADR 0038. Define Terms in the Lesson that introduces them](adr/0038-lesson-terms.md)
 - [ADR 0039. Present due Reviews on the learner's calendar day](adr/0039-review-due-calendar-day.md)
 - [ADR 0040. Keep the Next Step in the active Track](adr/0040-active-track-next-step.md)
+- [ADR 0041. Author Analytics for direct Forks](adr/0041-author-analytics.md)

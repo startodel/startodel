@@ -18,6 +18,7 @@ export async function forkTrack(
         async (tx) => {
           const [source] = await forkSource(tx, login, slug, userId).for("share");
           if (!source) return undefined;
+          if (source.isFork) throw new RangeError("A Fork cannot be forked.");
           if (source.isOwner) throw new RangeError("You already own this Track.");
           const own = forUser(tx, userId);
           const existing = await own.getFork(source.id);

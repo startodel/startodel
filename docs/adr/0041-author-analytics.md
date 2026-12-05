@@ -1,0 +1,29 @@
+# 41. Author Analytics for direct Forks
+
+## Status
+
+Accepted
+
+## Context
+
+An author can see that people forked a Public Track. To improve its Lessons, the author needs to see where learners stop, what they chose and how they changed the material. Topics belong to each Owner’s Topic Catalog and may be reused across Tracks. Quiz questions have positions within Blocks and can change after a submission.
+
+## Decision
+
+Creating a Fork grants the source Track Owner access to Author Analytics for that copy, including private and existing Forks. Only an original Track can be forked. Either surviving Forked From marker identifies a Fork, even after its source disappears. Existing second-generation Forks retain their content.
+
+Both the Session and the read-only MCP Tool use the authenticated Owner’s reader. Within one consistent snapshot it verifies ownership of an original Track and selects other Owners’ Tracks that reference that exact Track as their source. It projects the public handle, avatar and Fork date. The author sees progress and activity for the copy, Quiz answers and context, Exercise answers and self-assessments, Grill and Review results, and Lesson edits. Profile answers, notes, email and provider identities stay outside the projection. Unpublishing either Track does not revoke this relationship.
+
+Each direct Fork contributes one learner. Any recorded learning activity starts a Topic and the Fork. Activity includes Lesson reads, Quiz and Exercise Attempts, Topic opens, earned Mastery, Grill answers or judgments and Review results. Seven- and thirty-day counts use rolling intervals. A finished Fork satisfies the existing Track completion rule. Topic reach follows source order and maps the copy’s attached Topics by slug, as Fork creation does. Mastery distributions use current levels, including zero, and the lower middle observed level for an even population. Exercise completion counts copied Exercise Blocks with a saved attempt.
+
+Use fork_lesson_sources to identify copied Lessons. Compare title, summary, Terms and ordered Blocks with the current source Lesson. Show a newly created Lesson in the copy against an empty original. A reused Topic can bring pre-existing personal Lessons into a Fork. Their text and earlier answers are outside the edit history. A Fork with no mapping contributes summary and Topic reach only.
+
+The Question Hash is lowercase hexadecimal SHA-256 over UTF-8 bytes of PostgreSQL’s JSONB text serialization of the ordered array `[prompt, code.language, code.source, options, correctIndex]`. Each absent code field is JSON null. Preserve strings, whitespace inside strings and option order. Block title and explanation are outside the hash. One immutable function computes every hash for migration, submission and comparison. Use the original-language Quiz Block that grades the submission. Save the hash, prompt, chosen option text and correctness per question at submission so later edits cannot relabel an answer.
+
+Group attempts by direct Fork, mapped source Lesson, Block ID and zero-based question index. Rank by submission time and then attempt ID across Lesson and Practice. Include the first response in accuracy and wrong-option frequency only if its Question Hash matches the current source question. Ties for most frequent wrong option use the lower option index. Count each mismatching response as outdated, including responses to removed questions. A retry never substitutes for the first answer.
+
+## Consequences
+
+The migration backfills question results from the current Quiz Block of the Lesson where each historical attempt occurred. It cannot reconstruct earlier text. A missing chosen option, question or Block leaves the answer’s version unknown and the response counts as outdated. Historical attempts default to Lesson context because the two submission paths previously wrote indistinguishable records. New Practice submissions record Practice explicitly and preserve their score with the Review result. The latest historical Practice score can be recovered when the ReviewItem still identifies the matching result.
+
+Existing Forks are visible immediately, with no learner threshold or new acceptance flow. The updated legal document version applies to future publication through the existing Terms Acceptance rules.

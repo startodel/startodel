@@ -562,3 +562,79 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url)(
+  "Quiz Attempt upgrade fingerprints available questions and preserves missing versions",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create schema analytics_upgrade");
+      await client.query("set local search_path to analytics_upgrade");
+      await client.query(`create table quiz_attempts(user_id int, lesson_id int, block_id text, answers jsonb);
+      create table lessons(id int,user_id int,blocks jsonb);
+      insert into lessons values(1,2,'[{"id":"q","type":"quiz","questions":[{"correctIndex":1,"options":["One","Two"],"prompt":"How many?"}]}]');
+      insert into quiz_attempts values(2,1,'q','[0]'),(2,1,'removed','[1]');`);
+      await client.query(
+        await readFile(new URL("../migrations/0026_author_analytics.sql", import.meta.url), "utf8"),
+      );
+      const { rows } = await client.query(
+        "select context, question_results from quiz_attempts order by block_id",
+      );
+      expect(rows).toEqual([
+        {
+          context: "lesson",
+          question_results: [
+            {
+              hash: "eae07d445c65064d9976caaf790424bedc5672799240b1d3868fe574a60d5dd2",
+              prompt: "How many?",
+              chosen: "One",
+              correct: false,
+            },
+          ],
+        },
+        { context: "lesson", question_results: [] },
+      ]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);
+
+test.skipIf(!url)(
+  "Review upgrade recovers only the Practice score of the matching Review result",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create schema practice_score_upgrade");
+      await client.query("set local search_path to practice_score_upgrade");
+      await client.query(`create table review_items(user_id int,topic_id int,last_reviewed_at timestamptz,last_result text,practice_correct int,practice_total int);
+      create table review_results(user_id int,topic_id int,created_at timestamptz,verdict text);
+      insert into review_items values(1,2,'2026-11-02','partial',2,3);
+      insert into review_results values(1,2,'2026-11-01','weak'),(1,2,'2026-11-02','partial'),(3,2,'2026-11-02','partial');`);
+      await client.query(
+        await readFile(
+          new URL("../migrations/0027_practice_result_scores.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      const { rows } = await client.query(
+        "select practice_correct,practice_total from review_results order by user_id,created_at",
+      );
+      expect(rows).toEqual([
+        { practice_correct: null, practice_total: null },
+        { practice_correct: 2, practice_total: 3 },
+        { practice_correct: null, practice_total: null },
+      ]);
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);

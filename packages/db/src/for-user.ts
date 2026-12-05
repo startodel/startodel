@@ -1,3 +1,4 @@
+import { analyticsForAuthor } from "./author-analytics.ts";
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
 import { ownerTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
@@ -132,6 +133,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     },
     ...catalog,
     ...flagsForUser(db, userId),
+    ...analyticsForAuthor(db, userId),
     ...translationsForUser(db, userId),
     ...readingForUser(db, userId),
     ...checks,

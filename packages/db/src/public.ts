@@ -33,6 +33,7 @@ import {
 } from "./schema.ts";
 
 const author = { login: users.handle, name: users.name, avatarUrl: users.avatarUrl };
+const isFork = sql<boolean>`tracks.forked_from_track_id is not null or tracks.forked_from_login is not null`;
 const visible = eq(tracks.public, true);
 const fork = alias(tracks, "fork");
 // Qualify both sides of correlated subqueries, including in a single-table projection.
@@ -114,7 +115,7 @@ export function forkSource(
   recipient: string,
 ) {
   return tx
-    .select({ id: tracks.id, isOwner: eq(tracks.userId, recipient) })
+    .select({ id: tracks.id, isOwner: eq(tracks.userId, recipient), isFork })
     .from(tracks)
     .where(publicTrack(tx, login, slug));
 }
@@ -206,6 +207,7 @@ async function readTrack(
       sources: tracks.sources,
       author: { ...author, profileEnabled: profiles.publicProfileEnabled },
       forkedFrom,
+      isFork,
     })
     .from(tracks)
     .innerJoin(users, eq(users.id, tracks.userId))
@@ -281,9 +283,10 @@ async function readTrack(
     forkRows.map((row) => row.id),
     urlLocale ?? "en",
   );
-  const { id: _trackId, ...published } = track;
+  const { id: _trackId, isFork: forked, ...published } = track;
   return {
     ...published,
+    ...(forked && { isFork: true as const }),
     title: reading?.title ?? track.title,
     description: reading?.description ?? track.description,
     visibleLanguages: reading?.visibleLanguages ?? [track.language],
@@ -314,6 +317,7 @@ async function readLesson(
 ): Promise<PublicLesson | undefined> {
   const where = publicTrack(db, login, slug);
   const [lesson] = await trackLessons(db, {
+    isFork,
     blocks: previewBlocks,
     terms: lessons.terms,
     trackId: tracks.id,
@@ -353,11 +357,12 @@ async function readLesson(
   ]);
   const index = studyOrder(members, edges).findIndex((member) => member.id === lesson.topic);
   if (index < 0) return;
-  const { trackId: _trackId, ...published } = lesson;
+  const { trackId: _trackId, isFork: forked, ...published } = lesson;
   const originalLanguage = text?.originalLanguage ?? lesson.language;
   const readingLanguage = reading?.readingLanguage ?? lesson.language;
   return {
     ...published,
+    ...(forked && { isFork: true as const }),
     title: text?.title ?? lesson.title,
     summary: text?.summary ?? lesson.summary,
     originalLanguage,

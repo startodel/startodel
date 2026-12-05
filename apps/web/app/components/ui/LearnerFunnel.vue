@@ -3,7 +3,7 @@ import { NuxtLinkLocale } from "#components";
 import type { FunnelStep } from "../../ui-types/analytics";
 import { usePercent } from "../../ui-types/analytics";
 /**
- * How far learners get, step by step. Each bar is drawn against the first step, with the share
+ * How far learners get, step by step. Each bar is drawn against the most-reached step, with the share
  * lost since the step before. The largest loss is marked with a shape and words.
  */
 const props = withDefaults(defineProps<{ steps: FunnelStep[]; kind?: "topic" | "lesson" }>(), {
@@ -13,14 +13,14 @@ const { t, n } = useI18n();
 const indexTag = useIndexTag();
 const percent = usePercent();
 const rows = computed(() => {
-  const first = props.steps[0]?.learners ?? 0;
+  const peak = props.steps.reduce((n, step) => Math.max(n, step.learners), 0);
   const rows = props.steps.map((step, i) => {
     const before = props.steps[i - 1]?.learners;
     return {
       ...step,
       tag: indexTag(props.kind, i + 1),
-      share: first ? Math.min(step.learners / first, 1) : 0,
-      before: first && before !== undefined ? Math.min(before / first, 1) : undefined,
+      share: peak ? step.learners / peak : 0,
+      before: peak && before !== undefined ? before / peak : undefined,
       lost: before ? Math.max(1 - step.learners / before, 0) : undefined,
       biggest: false,
     };

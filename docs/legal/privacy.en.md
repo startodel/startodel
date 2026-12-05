@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-02
-updated: 2026-12-02
+version: 2026-12-05
+updated: 2026-12-05
 ---
 
 ## Operator
@@ -32,6 +32,8 @@ Anyone can see a Public Track's author, description, sources, member Topics and 
 Other people and search engines can copy and index public material. Unpublishing closes the public Track page. Existing Forks stay with their owners.
 
 ## Who receives data
+
+By forking a Public Track, you agree that the original Track’s author can see your public handle, avatar, Fork date and progress in that copy, including your Quiz answers, Exercise attempts and self-assessments, Grill and review results for the Track’s Topics, and your edits to the copied material. This applies to private and public Forks, including existing copies. Your email, sign-in identities, Profile questionnaire answers and notes remain private. A published Fork can be read but cannot be forked again.
 
 GitHub and Google take part in sign-in only if you choose them. They act under their own policies and may process data in other countries. An email delivery provider receives your address and the sign-in message. Infrastructure and hosting providers process data to run the service.
 

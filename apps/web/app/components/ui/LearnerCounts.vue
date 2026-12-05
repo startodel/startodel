@@ -9,21 +9,17 @@ const props = withDefaults(
   defineProps<{
     counts?: LearnerCounts;
     change?: LearnerChange;
-    state?: "ready" | "loading" | "empty";
-    /** How many learners a Track needs before the readouts mean anything. */
-    min?: number;
+    state?: "ready" | "loading";
   }>(),
-  { state: "ready", min: 5 },
+  { state: "ready" },
 );
 const { t, n } = useI18n();
-const countArgs = useCountArgs();
 const readouts = computed(() => {
   const counts = props.counts;
   if (!counts) return [];
-  const rate = counts.started ? Math.round((counts.completed / counts.started) * 100) : 0;
-  const delta = (value: number | undefined, points = false) => {
+  const delta = (value: number | undefined) => {
     if (value === undefined) return undefined;
-    const size = points ? t("analytics.points", { n: n(Math.abs(value)) }) : n(Math.abs(value));
+    const size = n(Math.abs(value));
     return {
       icon:
         value > 0 ? ("sort-up" as const) : value < 0 ? ("sort-down" as const) : ("steady" as const),
@@ -37,6 +33,7 @@ const readouts = computed(() => {
     };
   };
   return [
+    { id: "forks", label: t("analytics.forks"), value: n(counts.forks) },
     {
       id: "started",
       label: t("analytics.started"),
@@ -61,33 +58,26 @@ const readouts = computed(() => {
     {
       id: "completion",
       label: t("analytics.completion"),
-      value: n(rate),
-      unit: "%",
-      hint: t("analytics.completionHint", {
-        done: n(counts.completed),
-        total: n(counts.started),
-      }),
-      change: delta(props.change?.completion, true),
+      value: n(counts.completed),
+      hint: t("analytics.completionHint"),
+      change: delta(props.change?.completion),
     },
   ];
 });
 </script>
 <template>
-  <UiEmptyState v-if="state === 'empty'" compact icon="user" :title="t('analytics.tooFew')">
-    {{ t("analytics.tooFewHint", countArgs(min)) }}
-  </UiEmptyState>
   <div
-    v-else-if="state === 'loading' || !counts"
+    v-if="state === 'loading' || !counts"
     class="s-learner-counts"
     role="status"
     :aria-label="t('ui.loading')"
   >
-    <div v-for="i in 4" :key="i" class="s-learner-counts__wait" aria-hidden="true">
+    <div v-for="i in 5" :key="i" class="s-learner-counts__wait" aria-hidden="true">
       <UiSkeleton :lines="3" />
     </div>
   </div>
   <dl v-else class="s-learner-counts">
-    <UiStat v-for="r in readouts" :key="r.id" :label="r.label" :value="r.value" :unit="r.unit">
+    <UiStat v-for="r in readouts" :key="r.id" :label="r.label" :value="r.value">
       <span class="s-learner-counts__hint">{{ r.hint }}</span>
       <span v-if="r.change" class="s-learner-counts__change">
         <span class="s-sr">{{ r.change.text }}</span>

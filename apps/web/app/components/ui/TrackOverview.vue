@@ -171,6 +171,14 @@ async function selectAction(id: string) {
         v-if="!details || details.topic.id !== selected || topicFailed"
         :sources="track.sources"
       />
+      <div v-if="$slots.analytics" id="author-analytics" class="s-track-analytics">
+        <slot name="analytics" />
+      </div>
     </template>
   </div>
 </template>
+<style scoped>
+.s-track-analytics {
+  scroll-margin-top: var(--s-16);
+}
+</style>

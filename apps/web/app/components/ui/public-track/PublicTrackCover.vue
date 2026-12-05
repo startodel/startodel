@@ -40,6 +40,8 @@ const time = computed(() => studyTime(props.effort.minutes));
 const terms = computed(() => {
   const { role, forked } = props.viewer;
   if (role === "owner") return { facts: [languageName.value], text: t("public.cover.owner") };
+  if (props.viewer.isFork && !forked)
+    return { facts: [languageName.value], text: t("analytics.publicFork") };
   if (forked) return { facts: [languageName.value], text: t("public.cover.forked") };
   return {
     facts: [t("public.cover.free"), languageName.value],

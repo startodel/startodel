@@ -68,7 +68,11 @@ function fork() {
       :edges="sampleEdges"
       :sources="track.sources"
       :peek="peek"
-      :forked-from="{ ...track.forkedFrom, to: screenPath('public-track') }"
+      :forked-from="
+        state === 'public-fork'
+          ? { ...track.forkedFrom, to: screenPath('public-track') }
+          : undefined
+      "
       :progress="
         state === 'forked' || state === 'owner'
           ? [

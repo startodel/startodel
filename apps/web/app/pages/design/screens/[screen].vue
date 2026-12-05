@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { useShowcaseScreens } from "../../../components/showcase/screens";
 import {
+  ShowcaseScreensAnalytics,
   ShowcaseScreensSignin,
   ShowcaseScreensConsent,
   ShowcaseScreensConnect,
@@ -22,6 +23,7 @@ import {
 const screens = useShowcaseScreens();
 definePageMeta({ middleware: "design" });
 const views = {
+  analytics: ShowcaseScreensAnalytics,
   signin: ShowcaseScreensSignin,
   consent: ShowcaseScreensConsent,
   landing: ShowcaseScreensLanding,

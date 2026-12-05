@@ -1,7 +1,7 @@
 ---
 title: Terms of Use
-version: 2026-12-02
-updated: 2026-12-02
+version: 2026-12-05
+updated: 2026-12-05
 ---
 
 ## Who operates the service
@@ -34,7 +34,9 @@ This permission extends only as far as needed to operate, secure and improve the
 
 ## License to other users and Forks
 
-By making a Track public, you let other users view it and create Forks, their own copies inside the service. They may use and adapt a Fork for their own learning and publish it on Startodel with attribution.
+By making an original Track public, you let other users view it and create Forks, their own copies inside the service. They may use and adapt a Fork for their own learning and publish it on Startodel with attribution.
+
+By forking a Public Track, you agree that the original Track’s author can see your public handle, avatar, Fork date and progress in that copy, including your Quiz answers, Exercise attempts and self-assessments, Grill and review results for the Track’s Topics, and your edits to the copied material. This applies to private and public Forks, including existing copies. Your email, sign-in identities, Profile questionnaire answers and notes remain private. A published Fork can be read but cannot be forked again.
 
 A Fork keeps the source author's login and identifies the source Track, linking to it while it is public. Attribution to the original author must stay. Anyone publishing a Fork answers for what they publish, including their right to redistribute the source under these terms. Unpublishing closes the public page. Existing Forks stay with their owners.
 

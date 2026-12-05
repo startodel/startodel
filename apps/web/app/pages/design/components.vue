@@ -16,6 +16,7 @@ const sections = [
   { id: "comparisons-and-diagrams", title: "Comparisons and diagrams" },
   { id: "grill", title: "Grill and review" },
   { id: "progress", title: "Progress" },
+  { id: "analytics", title: "Author Analytics" },
   { id: "account", title: "Account and sign-in" },
   { id: "public", title: "Public pages" },
   { id: "story", title: "Story pages" },
@@ -46,6 +47,7 @@ const sections = [
     <ShowcaseSectionsLessonBlocks />
     <ShowcaseSectionsGrill />
     <ShowcaseSectionsProgress />
+    <ShowcaseSectionsAnalytics />
     <ShowcaseSectionsAccount />
     <ShowcaseSectionsPublic />
     <ShowcaseSectionsStory />

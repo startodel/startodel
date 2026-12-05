@@ -2,13 +2,14 @@ import type { LinkTarget } from "./nav";
 
 /** The headline numbers of a Track for its author. */
 export interface LearnerCounts {
+  forks: number;
   started: number;
   active7: number;
   active30: number;
   /** Learners who have read every Lesson. */
   completed: number;
 }
-/** The difference from the previous period. `completion` is in percentage points. */
+/** Optional differences in learner counts from the previous period. */
 export type LearnerChange = Partial<
   Record<"started" | "active7" | "active30" | "completion", number>
 >;
@@ -57,14 +58,9 @@ export interface CohortLearner {
   read: number;
   lessons: number;
   /** The median Mastery level over the Topics of the Track. */
-  mastery: number;
-  lastActiveAt: string;
-}
-export interface CohortSummary {
-  learners: number;
-  /** The average share of Lessons read, from 0 to 1. */
-  progress: number;
-  mastery: number;
+  mastery: number | null;
+  lastActiveAt: string | null;
+  to?: LinkTarget;
 }
 
 /** A share from 0 to 1 as a whole percent in the active locale. */
@@ -72,3 +68,7 @@ export function usePercent() {
   const { n } = useI18n();
   return (share: number) => n(Math.round(share * 100)) + "%";
 }
+
+type AuthorData = ReturnType<typeof import("@startodel/db").forUser>;
+export type TrackAnalytics = NonNullable<Awaited<ReturnType<AuthorData["getTrackAnalytics"]>>>;
+export type LearnerAnalytics = NonNullable<Awaited<ReturnType<AuthorData["getLearnerAnalytics"]>>>;

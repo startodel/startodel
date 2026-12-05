@@ -31,6 +31,24 @@ export function lineDiff(before: string, after: string): DiffLine[] {
     tail++;
   const rows = a.length - head - tail;
   const columns = b.length - head - tail;
+  // A full Lesson can be much larger than a Comparison Block. Keep the shared
+  // boundaries and emit one replacement when exact alignment would exceed 16 MiB.
+  if ((rows + 1) * (columns + 1) > 4_194_304) {
+    const lines: DiffLine[] = [];
+    for (let i = 0; i < head; i++) lines.push({ type: "same", text: a[i]!, before: i, after: i });
+    for (let i = head; i < head + rows; i++)
+      lines.push({ type: "removed", text: a[i]!, before: i });
+    for (let i = head; i < head + columns; i++)
+      lines.push({ type: "added", text: b[i]!, after: i });
+    for (let k = tail; k > 0; k--)
+      lines.push({
+        type: "same",
+        text: a[a.length - k]!,
+        before: a.length - k,
+        after: b.length - k,
+      });
+    return lines;
+  }
   // common[i][j] is the length of the longest common subsequence of a[head + i..] and b[head + j..].
   const common = Array.from({ length: rows + 1 }, () => new Uint32Array(columns + 1));
   for (let i = rows - 1; i >= 0; i--)
@@ -47,7 +65,8 @@ export function lineDiff(before: string, after: string): DiffLine[] {
   let removed: DiffLine[] = [];
   let added: DiffLine[] = [];
   const flush = () => {
-    result.push(...removed, ...added);
+    for (const line of removed) result.push(line);
+    for (const line of added) result.push(line);
     removed = [];
     added = [];
   };

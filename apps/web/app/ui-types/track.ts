@@ -54,6 +54,7 @@ export interface PublicTrackViewer {
   signInTo: LinkTarget;
   /** The reader's Fork, once they have one. */
   forked?: LinkTarget;
+  isFork?: boolean;
   forking?: boolean;
 }
 

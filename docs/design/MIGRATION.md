@@ -133,7 +133,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/tracks/[slug]`
 
 - Step 9 · `app` layout · `track` screen
-- Shared components — `UiTrackOverview`, `UiTrackVisibility`
+- Shared components — `UiTrackOverview`, `UiTrackVisibility`, `UiAuthorAnalytics` and `UiLearnerAnalytics`. The `analytics` screen covers the original Owner’s overview and learner detail.
 - Migration — `TrackGraph.client` → `UiTrackBoard`. `TrackVisibility` → `UiModal` with `UiCheckbox`.
 
 ### `/topics/[id]`

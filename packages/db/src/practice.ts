@@ -176,7 +176,15 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           total = 0;
         for (const { lessonId, quiz } of content.quizzes) {
           const choices = submitted.get(lessonId + "/" + quiz.id)!;
-          const attempt = await recordQuizAttempt(tx, userId, lessonId, quiz, choices, "ui");
+          const attempt = await recordQuizAttempt(
+            tx,
+            userId,
+            lessonId,
+            quiz,
+            choices,
+            "ui",
+            "practice",
+          );
           correct += attempt.correct;
           total += attempt.total;
           results.push({

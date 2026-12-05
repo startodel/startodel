@@ -146,7 +146,7 @@ function beforeFork() {
   return existingTo.value;
 }
 async function fork() {
-  if (busy.value) return;
+  if (busy.value || (track?.isFork && !existingTo.value)) return;
   const target = beforeFork();
   if (target) return navigateTo(localePath(target), { replace: true });
   busy.value = true;
@@ -161,7 +161,7 @@ async function fork() {
     busy.value = false;
   }
 }
-if (import.meta.server && route.fullPath === returnTo) {
+if (import.meta.server && (!track.isFork || existingTo.value) && route.fullPath === returnTo) {
   const target = beforeFork();
   if (target) await navigateTo(localePath(target), { replace: true });
 }
@@ -193,6 +193,7 @@ const forks = track.forks.map((f) => ({
 </script>
 <template>
   <UiPublicTrack
+    :is-fork="track.isFork"
     :title="track.title"
     :slug="slug"
     :description="description"

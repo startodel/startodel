@@ -11,6 +11,17 @@ export interface ScreenInfo {
 }
 const screens: ScreenInfo[] = [
   {
+    id: "analytics",
+    title: "Author Analytics",
+    group: "Learning",
+    route: "/tracks/:slug",
+    note: "Direct Forks of an original Track, with progress, answers and Lesson edits.",
+    states: [
+      { id: "overview", label: "Overview" },
+      { id: "learner", label: "Learner" },
+    ],
+  },
+  {
     id: "consent",
     title: "Connect an app",
     group: "Account",
@@ -56,6 +67,7 @@ const screens: ScreenInfo[] = [
       { id: "visitor", label: "Guest" },
       { id: "learner", label: "Signed-in learner" },
       { id: "forked", label: "Existing Fork" },
+      { id: "public-fork", label: "Public Fork" },
       { id: "owner", label: "Owner" },
       { id: "stale", label: "Translation out of date" },
     ],

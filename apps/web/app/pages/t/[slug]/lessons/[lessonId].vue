@@ -120,7 +120,7 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
       <UiPublicLessonEnd
         :track-title="data.trackTitle"
         :track-to="path"
-        :start-to="{ path, query: { start: '1' } }"
+        :start-to="data.isFork ? undefined : { path, query: { start: '1' } }"
         :locale="trackSeo?.shownLanguage"
         :share-url="publicUrl"
         :share-title="data.title"
