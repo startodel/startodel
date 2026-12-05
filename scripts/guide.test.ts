@@ -241,7 +241,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   const lesson = workflow("lessons-and-blocks");
   const contract = lesson.split("## Lesson contract")[1].split("## Match the learner")[0];
   expect(contract).toMatch(
-    /theory.*why.*theory.*one idea.*analogy.*worked example.*line by line.*second example.*quiz.*2–4.*right or wrong.*Exercise with hints.*three recap bullets.*next Lesson/is,
+    /theory.*why.*theory.*one idea.*analogy.*worked example.*line by line.*second example.*quiz.*2–4.*after the idea has been taught.*wrong option.*misconception.*Exercise with hints.*three recap bullets.*next Lesson/is,
   );
   expect(lesson).toMatch(
     /beginner.*scenario before code.*one new term per Block.*100–150 words.*worked example before any Exercise.*tip.*citations in Track Sources/is,
@@ -275,10 +275,10 @@ test("the worked opening explains the score before the Quiz", () => {
   expect(good).toMatch(/`theory`.*scorecard.*```js\n.+?```.*`theory`.*prints 3.*`quiz`/s);
 });
 
-test("prediction and reflection follow teaching and stay out of Callouts", () => {
+test("think prompts may precede teaching and stay out of Callouts", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
-    /prediction in a `quiz` only after teaching.*unscored reflection.*`theory`/i,
+    /unscored prompt to think or predict may come before the walkthrough.*`theory` Block.*Do not use a graded `quiz` for that prompt.*Lesson Quiz only after the behavior has been taught/is,
   );
   expect(lesson).toMatch(/beginners.*`tip`.*confident learners.*production caveat/i);
   expect(lesson).toMatch(/non-obvious condition.*detect or address/i);
@@ -354,6 +354,12 @@ test("free-text assessment uses the learner's level, quoted evidence and the Mas
     expect(body).toMatch(/quote.*answer/i);
   }
   expect(workflow("rules")).toMatch(/Mastery 3.*mechanism.*4.*internals/i);
+  expect(workflow("grill-session")).toMatch(/upper edge/i);
+  expect(workflow("grill-session")).toMatch(/confident wrong answer as a misconception/i);
+  expect(workflow("review-loop")).toMatch(
+    /repair that misconception before introducing a new idea/i,
+  );
+  expect(workflow("rules")).toMatch(/confident wrong answer as a misconception/i);
 });
 
 test("the README describes MCP capabilities without a fixed Tool count", async () => {
