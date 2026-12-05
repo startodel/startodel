@@ -184,7 +184,7 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
       .values({ userId, topicId, level })
       .onConflictDoUpdate({
         target: [topicMastery.userId, topicMastery.topicId],
-        set: { level, updatedAt: new Date() },
+        set: { level, evidence: null, updatedAt: new Date() },
         setWhere: and(eq(topicMastery.userId, userId), sql`${topicMastery.level} < ${level}`),
       });
   }

@@ -1353,7 +1353,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ).toMatchObject({ mastery: 2, correct: 1 });
     expect(await alice.getMastery(topic.id)).toMatchObject({
       level: 2,
-      evidence: "Read the example",
+      evidence: null,
     });
     expect(await alice.recordQuizAttempt(lesson.id, "check", [1], "mcp")).toMatchObject({
       correct: 1,
