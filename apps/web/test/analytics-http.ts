@@ -17,11 +17,33 @@ export function analyticsHttpTests(
       title: "Query costs",
       slug: "cost-" + crypto.randomUUID(),
     });
+    const topic = await author.upsertTopic({ slug: "plan-cost", title: "Plan cost" });
+    const q = { prompt: "What does cost estimate?", options: ["Time", "Work"], correctIndex: 1 };
+    await author.createLesson({
+      topicId: topic.id,
+      title: "Costs",
+      blocks: [
+        { id: "q", type: "quiz", questions: [q, { ...q, prompt: "Which unit is relative?" }] },
+      ],
+    });
+    await author.attachTopics(track.id, [topic.slug]);
     await db.$client.query("update tracks set public=true where id=$1", [track.id]);
     const fork = await (
       await request("/api/tracks/fork", b, "POST", { login: me.handle, slug: track.slug })
     ).json();
     const reader = await (await request("/api/me", b)).json();
+    const learner = forUser(db, reader.user.id);
+    const copy = (await learner.getTopicBySlug(topic.slug))!;
+    const [lesson] = await learner.listLessonSummaries(copy.id);
+    await learner.recordQuizAttempt(
+      lesson!.id,
+      "q",
+      [
+        { unknown: true },
+        { choice: 0, confidence: "sure", reasoning: "It looks like a duration." },
+      ],
+      "ui",
+    );
     const path = "/api/tracks/" + track.id + "/analytics";
     for (const suffix of ["", "/" + fork.id]) {
       expect((await request(path + suffix)).status).toBe(401);
@@ -46,7 +68,20 @@ export function analyticsHttpTests(
       ).result;
     const ownerToken = await token(a),
       readerToken = await token(b);
-    expect((await call(ownerToken, { slug: track.slug })).structuredContent.counts.forks).toBe(1);
+    expect((await call(ownerToken, { slug: track.slug })).structuredContent).toMatchObject({
+      counts: { forks: 1 },
+      quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
+      questions: [
+        { accuracy: null, dontKnowRate: 1, confidentWrongRate: null },
+        { dontKnowRate: 0, confidentWrongRate: 1 },
+      ],
+    });
+    expect(
+      (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent.answers,
+    ).toMatchObject([
+      { unknown: true, correct: null },
+      { confidence: "sure", reasoning: "It looks like a duration." },
+    ]);
     expect(
       (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent.learner.handle,
     ).toBe(reader.handle);

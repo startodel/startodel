@@ -5,6 +5,7 @@ import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
 import {
   checkLessonInteractions,
+  checkQuizSignals,
   checkSidebarProgress,
   checkTopicCompletion,
 } from "./lesson-screenshots.mjs";
@@ -38,6 +39,7 @@ const flows = [
   "--progress",
   "--lesson-blocks",
   "--topic-completion",
+  "--quiz-signals",
   "--lesson-flags",
   "--author-analytics",
   "--overlay",
@@ -190,6 +192,7 @@ async function exercise() {
       !onboardingOnly &&
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
+      !name.startsWith("quiz-signals-") &&
       !name.startsWith("track-header-") &&
       !name.startsWith("pr12-") &&
       !name.startsWith("pr11-") &&
@@ -208,6 +211,11 @@ async function exercise() {
     } else await page.screenshot({ ...options, fullPage });
     console.log(name);
   };
+  if (flow === "--quiz-signals") {
+    await checkQuizSignals({ page, owner, visit, shot });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--topic-completion") {
     await checkTopicCompletion({ page, owner, visit, shot });
     assert.deepEqual(errors, []);
@@ -1913,8 +1921,10 @@ async function exercise() {
   await page.locator('main a[hreflang="en"]').click();
   await page.waitForURL(origin + englishPath);
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
-  if (!cascade && !pr12 && !process.argv.includes("--pr11"))
+  if (!cascade && !pr12 && !process.argv.includes("--pr11")) {
     await checkLessonInteractions({ page, owner, visit, shot });
+    await checkQuizSignals({ page, owner, visit, shot });
+  }
   // Populate dated Quiz Attempts on the local fixture so the rolling calendar spans all seasons.
   await db.$client.query(
     `insert into quiz_attempts

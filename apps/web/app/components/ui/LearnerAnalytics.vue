@@ -75,6 +75,8 @@ const assessment = (value: string | null) =>
           { key: 'prompt', label: t('analytics.question') },
           { key: 'chosen', label: t('analytics.chosen') },
           { key: 'correct', label: t('analytics.result') },
+          { key: 'confidence', label: t('quiz.confidence') },
+          { key: 'reasoning', label: t('quiz.reasoning') },
           { key: 'context', label: t('analytics.context') },
         ]"
       >
@@ -82,11 +84,25 @@ const assessment = (value: string | null) =>
           row.prompt ?? t("analytics.questionNumber", { n: n(row.index + 1) })
         }}</template>
         <template #cell-chosen="{ row }">{{
-          row.chosen ?? t("analytics.optionNumber", { n: n(row.choice + 1) })
+          row.unknown
+            ? t("quiz.unknown")
+            : (row.chosen ??
+              (row.choice === null ? "—" : t("analytics.optionNumber", { n: n(row.choice + 1) })))
         }}</template>
         <template #cell-correct="{ row }"
           >{{ row.correct === null ? "—" : row.correct ? t("quiz.right") : t("quiz.wrong") }}
           <UiBadge v-if="row.outdated">{{ t("analytics.outdated") }}</UiBadge></template
+        >
+        <template #cell-confidence="{ row }"
+          ><UiBadge v-if="row.confidence">{{
+            row.confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")
+          }}</UiBadge
+          ><template v-else>—</template></template
+        >
+        <template #cell-reasoning="{ row }"
+          ><UiClampedDescription v-if="row.reasoning" :text="row.reasoning" /><template v-else
+            >—</template
+          ></template
         >
         <template #cell-context="{ row }">{{
           row.context === "practice" ? t("analytics.practice") : t("analytics.stepLesson")

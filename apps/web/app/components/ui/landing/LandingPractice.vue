@@ -1,8 +1,9 @@
 <script setup lang="ts">
+import type { QuizDraft } from "../../../ui-types/quiz";
 defineProps<{ tag: string; applied: boolean }>();
 const emit = defineEmits<{ apply: [] }>();
 const { t } = useI18n();
-const answers = ref<(number | undefined)[]>([]);
+const answers = ref<QuizDraft[]>([]);
 const submitted = ref(false);
 const questions = computed(() => [
   {
@@ -13,14 +14,14 @@ const questions = computed(() => [
 const result = computed(() =>
   submitted.value
     ? {
-        perQuestion: [answers.value[0] === 1],
+        perQuestion: [answers.value[0]?.unknown ? null : answers.value[0]?.choice === 1],
         feedback: [{ correctIndex: 1, explanation: t("home.quiz.feedback") }],
       }
     : undefined,
 );
 function submit() {
   submitted.value = true;
-  if (answers.value[0] === 1) emit("apply");
+  if (answers.value[0]?.choice === 1) emit("apply");
 }
 function retry() {
   answers.value = [];

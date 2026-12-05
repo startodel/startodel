@@ -5,6 +5,7 @@ import {
   publicQuizQuestion,
   practiceVerdict,
   type MasteryLevel,
+  type QuizAnswers,
 } from "@startodel/core";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -13,7 +14,7 @@ import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
 import { lessons, reviewItems, topicMastery, topics, trackTopics } from "./schema.ts";
 
-type Submission = { lessonId: string; blockId: string; answers: number[] };
+type Submission = { lessonId: string; blockId: string; answers: QuizAnswers };
 
 async function practiceContent(tx: Transaction, userId: string, topicId: string, lock: boolean) {
   if (lock) {
@@ -173,7 +174,8 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           throw new RangeError("Expected one submission per Quiz");
         const results = [];
         let correct = 0,
-          total = 0;
+          total = 0,
+          unknown = 0;
         for (const { lessonId, quiz } of content.quizzes) {
           const choices = submitted.get(lessonId + "/" + quiz.id)!;
           const attempt = await recordQuizAttempt(
@@ -187,15 +189,17 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           );
           correct += attempt.correct;
           total += attempt.total;
+          unknown += attempt.answers.filter((choice) => choice === null).length;
           results.push({
             lessonId,
             blockId: quiz.id,
             perQuestion: attempt.perQuestion,
             feedback: attempt.feedback,
+            questionResults: attempt.questionResults,
           });
         }
         const mastery = await raiseMastery(tx, userId, topicId);
-        const verdict = practiceVerdict(correct, total);
+        const verdict = practiceVerdict(correct, total, unknown);
         const review = await recordReview(tx, userId, topicId, verdict, {
           correct,
           total,

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { QuizDraft } from "../../../ui-types/quiz";
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
 const route = useRoute();
@@ -23,21 +24,14 @@ if (error.value?.statusCode === 404)
     message: t("common.error"),
   });
 useHead({ title: t("review.practice") });
-const answers = ref<(number | undefined)[]>([]);
+const answers = ref<QuizDraft[]>([]);
 const busy = ref(false);
 const message = ref("");
 const stale = ref(false);
 async function send(quiz: NonNullable<typeof data.value>) {
-  const blocks = new Map<string, { lessonId: string; blockId: string; answers: number[] }>();
-  quiz.questions.forEach((q, i) => {
-    const key = q.lessonId + "/" + q.blockId;
-    const block = blocks.get(key) ?? { lessonId: q.lessonId, blockId: q.blockId, answers: [] };
-    block.answers[q.index] = answers.value[i]!;
-    blocks.set(key, block);
-  });
   return $fetch(url, {
     method: "POST",
-    body: { revision: quiz.revision, answers: [...blocks.values()] },
+    body: { revision: quiz.revision, answers: practiceSubmissions(quiz.questions, answers.value) },
     headers: readingHeaders(locale.value, trackRef),
   });
 }
@@ -48,7 +42,9 @@ async function submit() {
     stale.value ||
     busy.value ||
     result.value ||
-    data.value.questions.some((_, i) => answers.value[i] === undefined)
+    data.value.questions.some(
+      (_, i) => answers.value[i]?.choice === undefined && !answers.value[i]?.unknown,
+    )
   )
     return;
   busy.value = true;
@@ -68,11 +64,16 @@ async function submit() {
   }
 }
 async function reload() {
-  await refresh();
   result.value = undefined;
   answers.value = [];
   message.value = "";
   stale.value = false;
+  busy.value = true;
+  try {
+    await refresh();
+  } finally {
+    busy.value = false;
+  }
 }
 
 const quiz = computed(() => practiceQuizProps(data.value?.questions ?? [], result.value?.results));

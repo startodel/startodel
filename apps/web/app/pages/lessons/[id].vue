@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { QuizDraft, QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock, type ExerciseAssessment } from "@startodel/core";
-import type { QuizResult } from "../../components/ui/Quiz.vue";
 import type { LinkTarget } from "../../ui-types/nav";
 import { lessonLock } from "../../utils/lesson-lock";
 const indexTag = useIndexTag();
@@ -166,7 +166,7 @@ async function advance(to: LinkTarget) {
   if (data.value?.readAt && !completion.value) await navigateTo(localePath(to));
 }
 
-const answers = reactive<Record<string, (number | undefined)[]>>(Object.create(null));
+const answers = reactive<Record<string, QuizDraft[]>>(Object.create(null));
 const results = reactive(
   new Map<string, QuizResult>(
     data.value?.quizAttempts.map(({ blockId, correct, total }) => [blockId, { correct, total }]),

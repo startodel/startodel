@@ -236,7 +236,7 @@ describe.skipIf(!url)("Author Analytics", () => {
     await learner.forkTrack(members[0]!.handle, source.slug);
     const localTopic = (await learner.getTopicBySlug(topic.slug))!;
     const [copy] = await learner.listLessonSummaries(localTopic.id);
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [1], "ui");
+    await learner.recordQuizAttempt(copy!.id, quiz.id, [{ unknown: true }], "ui");
     const newQuiz = {
       ...quiz,
       questions: [
@@ -247,7 +247,14 @@ describe.skipIf(!url)("Author Analytics", () => {
     await learner.updateLesson(copy!.id, { blocks: [newQuiz] });
     await learner.recordQuizAttempt(copy!.id, quiz.id, [1], "ui");
     expect((await author.getTrackAnalytics(source.id))?.questions).toMatchObject([
-      { firstAttempts: 0, correct: 0, outdated: 1, wrongOption: null },
+      {
+        firstAttempts: 0,
+        correct: 0,
+        outdated: 1,
+        wrongOption: null,
+        dontKnowRate: null,
+        confidentWrongRate: null,
+      },
     ]);
     await author.updateLesson(sourceLesson.id, { blocks: [] });
     expect(await author.getTrackAnalytics(source.id)).toMatchObject({ questions: [], outdated: 2 });
@@ -267,7 +274,13 @@ describe.skipIf(!url)("Author Analytics", () => {
     await author.createLesson({
       topicId: topic.id,
       title: "Costs",
-      blocks: [{ type: "quiz", id: "cost", questions: [q] }],
+      blocks: [
+        {
+          type: "quiz",
+          id: "cost",
+          questions: [q, { ...q, prompt: "Which estimate changes with page cost?" }],
+        },
+      ],
     });
     await author.attachTopics(source.id, [topic.slug]);
     const copies = [learner, other, forUser(db, third!.id)];
@@ -279,14 +292,64 @@ describe.skipIf(!url)("Author Analytics", () => {
         await own.markLessonRead(l!.id);
         const practice = (await own.getPractice(t.id))!;
         await own.submitPractice(t.id, practice.revision, [
-          { lessonId: l!.id, blockId: "cost", answers: [1] },
+          {
+            lessonId: l!.id,
+            blockId: "cost",
+            answers: [
+              { choice: 1 },
+              { choice: 0, confidence: "sure", reasoning: "I expected a time unit." },
+            ],
+          },
         ]);
-      } else await own.recordQuizAttempt(l!.id, "cost", [i], "ui");
-      await own.recordQuizAttempt(l!.id, "cost", [0], "ui");
-      await own.recordQuizAttempt(l!.id, "cost", [2], "ui");
+      } else
+        await own.recordQuizAttempt(
+          l!.id,
+          "cost",
+          [
+            { choice: i },
+            i === 0
+              ? { unknown: true, reasoning: "I need a unit." }
+              : { choice: 2, confidence: "unsure" },
+          ],
+          "ui",
+        );
+      await own.recordQuizAttempt(l!.id, "cost", [0, 0], "ui");
+      await own.recordQuizAttempt(l!.id, "cost", [2, 2], "ui");
     }
-    expect((await author.getTrackAnalytics(source.id))?.questions).toMatchObject([
+    const overview = (await author.getTrackAnalytics(source.id))!;
+    expect(overview.quizTotals).toMatchObject({
+      firstAttempts: 6,
+      chosenAttempts: 5,
+      correct: 1,
+      unknown: 1,
+      confidentWrong: 1,
+      dontKnowRate: 1 / 6,
+      confidentWrongRate: 1 / 5,
+    });
+    expect(overview.topics[0]!.quizAccuracy).toBe(1 / 5);
+    expect(overview.questions).toMatchObject([
       { firstAttempts: 3, correct: 0, wrongOption: "Time", outdated: 0 },
+      {
+        firstAttempts: 3,
+        chosenAttempts: 2,
+        correct: 1,
+        accuracy: 0.5,
+        wrongOption: "Rows",
+        unknown: 1,
+        confidentWrong: 1,
+        dontKnowRate: 1 / 3,
+        confidentWrongRate: 0.5,
+      },
     ]);
+    const fork = overview.learners.find((row) => row.handle === members[1]!.handle)!;
+    const detail = await author.getLearnerAnalytics(source.id, fork.id);
+    expect(detail?.answers[1]).toMatchObject({
+      choice: null,
+      chosen: null,
+      unknown: true,
+      correct: null,
+      reasoning: "I need a unit.",
+      outdated: false,
+    });
   });
 });

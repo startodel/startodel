@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { QuizResult } from "../../ui/Quiz.vue";
+import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
   type SampleBlock,
   sampleLesson,
@@ -36,10 +36,17 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const lessonRead = ref(false);
-const quizOpen = ref<(number | undefined)[]>([1]);
-const quizDone = ref<(number | undefined)[]>(quiz.questions.map((q, i) => (i ? 0 : q.correct)));
+const { t } = useI18n();
+const quizOpen = ref<QuizDraft[]>([
+  { choice: 1, confidence: "unsure", reasoning: t("quizSample.reasoning") },
+]);
+const quizDone = ref<QuizDraft[]>(
+  quiz.questions.map((q, i) => (i ? { unknown: true } : { choice: q.correct, confidence: "sure" })),
+);
 const quizResult: QuizResult = {
-  perQuestion: quiz.questions.map((q, i) => quizDone.value[i] === q.correct),
+  perQuestion: quiz.questions.map((q, i) =>
+    quizDone.value[i]?.unknown ? null : quizDone.value[i]?.choice === q.correct,
+  ),
   feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
 };
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
@@ -133,7 +140,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-quiz-judged"
       label="Quiz · judged"
-      note="One right, one wrong"
+      note="One correct choice and one reported gap"
       layout="block"
     >
       <UiQuiz

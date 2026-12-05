@@ -266,7 +266,13 @@ export function readingHttpTests(
       "POST",
       {
         revision: practice.revision,
-        answers: [{ lessonId: lesson.id, blockId: "check", answers: [1] }],
+        answers: [
+          {
+            lessonId: lesson.id,
+            blockId: "check",
+            answers: [{ unknown: true, reasoning: "How does it exit?" }],
+          },
+        ],
       },
     );
     expect(practiceResult.status).toBe(200);
@@ -276,7 +282,8 @@ export function readingHttpTests(
       results: [
         {
           blockId: "check",
-          perQuestion: [false],
+          perQuestion: [null],
+          questionResults: [{ unknown: true, correct: null, reasoning: "How does it exit?" }],
           feedback: [{ correctIndex: 0, explanation: "break leaves the loop." }],
         },
       ],

@@ -1,7 +1,7 @@
 <script setup lang="ts">
+import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock } from "@startodel/core";
-import type { QuizResult } from "../../ui/Quiz.vue";
 import {
   sampleLesson,
   sampleLessonNeighbours,
@@ -35,14 +35,18 @@ const crumbs = lessonCrumbs(
   { label: sampleTrack.title, to: parentScreen },
 );
 
-const answers = ref<(number | undefined)[]>(
-  props.state === "answered" ? [quiz.questions[0]!.correct, 0] : [],
+const answers = ref<QuizDraft[]>(
+  props.state === "answered"
+    ? [{ choice: quiz.questions[0]!.correct, confidence: "unsure" }, { unknown: true }]
+    : [],
 );
 const result = ref<QuizResult>();
 const busy = ref(false);
 function judge() {
   result.value = {
-    perQuestion: quiz.questions.map((q, i) => answers.value[i] === q.correct),
+    perQuestion: quiz.questions.map((q, i) =>
+      answers.value[i]?.unknown ? null : answers.value[i]?.choice === q.correct,
+    ),
     feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
   };
 }

@@ -24,7 +24,7 @@ export interface FunnelStep {
 
 /** Why a Lesson or a Topic counts as a weak spot. `dropoff` and `accuracy` are shares from 0 to 1. */
 export interface DropOffSignal {
-  type: "dropoff" | "accuracy" | "comments";
+  type: "dropoff" | "accuracy" | "comments" | "dontknow" | "confident-wrong";
   value: number;
 }
 export interface DropOffItem {

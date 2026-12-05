@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  QuizConfidence,
   FlagKind,
   ExerciseAssessment,
   ProfileLink,
@@ -459,12 +460,15 @@ export const quizAttempts = pgTable(
           hash: string | null;
           prompt: string | null;
           chosen: string | null;
+          unknown?: boolean;
+          confidence?: QuizConfidence;
+          reasoning?: string;
           correct: boolean | null;
         }[]
       >()
       .notNull()
       .default([]),
-    answers: jsonb("answers").$type<number[]>().notNull(),
+    answers: jsonb("answers").$type<(number | null)[]>().notNull(),
     correct: integer("correct").notNull(),
     total: integer("total").notNull(),
     source: sourceColumn("source").notNull(),
@@ -473,6 +477,10 @@ export const quizAttempts = pgTable(
     parentKey(t.userId, t.lessonId, lessons),
     index("quiz_attempts_owner_lesson").on(t.userId, t.lessonId),
     check("quiz_attempts_context", sql`${t.context} in ('lesson','practice')`),
+    check(
+      "quiz_attempts_answer_types",
+      sql`jsonb_typeof(${t.answers}) = 'array' and not jsonb_path_exists(${t.answers}, '$[*] ? (@.type() != "number" && @.type() != "null")')`,
+    ),
     validSource("quiz_attempts_source_check", t.source),
   ],
 );

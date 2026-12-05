@@ -1,4 +1,4 @@
-import { QuizAnswers } from "@startodel/core";
+import { QuizAnswers, quizAnswersMessage } from "@startodel/core";
 import { defineHandler, readBody, createError } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../lib/database";
@@ -21,7 +21,11 @@ export default defineHandler(async (event) => {
   const topicId = rowId(event, "topicId");
   const input = submission.safeParse(await readBody(event));
   if (!input.success)
-    throw createError({ status: 400, message: "Expected a Practice Quiz submission" });
+    throw createError({
+      status: 400,
+      message:
+        "Expected a Practice Quiz revision and a submission for every Quiz. " + quizAnswersMessage,
+    });
   try {
     const result = found(
       await data.submitPractice(topicId, input.data.revision, input.data.answers),

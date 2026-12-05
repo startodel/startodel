@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { QuizDraft } from "../../../ui-types/quiz";
 import { MasteryLevel, practiceVerdict, scheduleReview } from "@startodel/core";
 import { samplePracticeQuestions, sampleReviewQueue, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
@@ -13,19 +14,33 @@ const practice = (state: string) => ({ path: localePath(screenPath("reviews")), 
 const practising = computed(() => props.state === "practice" || props.state === "result");
 
 const topic = sampleReviewQueue(today.value).due[0]!;
-const answers = ref<(number | undefined)[]>(props.state === "result" ? [1, 1, 0, 2, 1] : [1, 1]);
+const answers = ref<QuizDraft[]>(
+  props.state === "result"
+    ? [
+        { choice: 1, confidence: "sure" },
+        { unknown: true },
+        { choice: 0 },
+        { choice: 2 },
+        { choice: 1 },
+      ]
+    : [{ choice: 1, confidence: "unsure" }, { unknown: true }],
+);
 const quiz = computed(() => ({
   questions: samplePracticeQuestions.map(({ prompt, options }) => ({ prompt, options })),
   result:
     props.state === "result"
-      ? { perQuestion: samplePracticeQuestions.map((q, i) => answers.value[i] === q.correct) }
+      ? {
+          perQuestion: samplePracticeQuestions.map((q, i) =>
+            answers.value[i]?.unknown ? null : answers.value[i]?.choice === q.correct,
+          ),
+        }
       : undefined,
 }));
 const outcome = computed(() => {
   const marks = quiz.value.result?.perQuestion;
   if (!marks) return;
   const correct = marks.filter(Boolean).length;
-  const verdict = practiceVerdict(correct, marks.length);
+  const verdict = practiceVerdict(correct, marks.length, marks.filter((m) => m === null).length);
   const mastery = MasteryLevel.parse(topic.level);
   const { box, dueAt } = scheduleReview(topic, verdict, new Date(today.value), mastery);
   return {

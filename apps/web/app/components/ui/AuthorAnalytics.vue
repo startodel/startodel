@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { DropOffItem, TrackAnalytics } from "../../ui-types/analytics";
+import type { DropOffItem, DropOffSignal, TrackAnalytics } from "../../ui-types/analytics";
 import { usePercent } from "../../ui-types/analytics";
 import type { LinkTarget } from "../../ui-types/nav";
 const props = defineProps<{ data: TrackAnalytics; learnerTo: (forkId: string) => LinkTarget }>();
@@ -28,15 +28,30 @@ const weak = computed<DropOffItem[]>(() => {
     ];
   });
   const errors = props.data.questions
-    .filter((q) => q.correct < q.firstAttempts)
-    .sort((a, b) => a.correct / a.firstAttempts - b.correct / b.firstAttempts)
-    .map<DropOffItem>((q) => ({
-      id: key(q),
-      ref: { topic: topicNumbers.get(q.topicId)! },
-      title: q.prompt,
-      signals: [{ type: "accuracy", value: q.correct / q.firstAttempts }],
-      reading: t("analytics.commonWrong", { option: q.wrongOption }),
-    }));
+    .flatMap((q) => {
+      const signals: DropOffSignal[] = [];
+      if (q.accuracy !== null && q.accuracy < 1)
+        signals.push({ type: "accuracy", value: q.accuracy });
+      if (q.dontKnowRate !== null && q.dontKnowRate >= 0.25)
+        signals.push({ type: "dontknow", value: q.dontKnowRate });
+      if (q.confidentWrongRate !== null && q.confidentWrongRate >= 0.25)
+        signals.push({ type: "confident-wrong", value: q.confidentWrongRate });
+      if (!signals.length) return [];
+      return [
+        {
+          severity: Math.max(1 - (q.accuracy ?? 1), q.dontKnowRate ?? 0),
+          id: key(q),
+          ref: { topic: topicNumbers.get(q.topicId)! },
+          title: q.prompt,
+          signals,
+          reading:
+            q.wrongOption !== null
+              ? t("analytics.commonWrong", { option: q.wrongOption })
+              : t("analytics.gapReading"),
+        },
+      ];
+    })
+    .sort((a, b) => b.severity - a.severity);
   return [...losses, ...errors];
 });
 </script>
@@ -58,6 +73,8 @@ const weak = computed<DropOffItem[]>(() => {
           :columns="[
             { key: 'prompt', label: t('analytics.question') },
             { key: 'score', label: t('analytics.firstAccuracy') },
+            { key: 'dontKnowRate', label: t('analytics.dontKnowRate') },
+            { key: 'confidentWrongRate', label: t('analytics.confidentWrongRate') },
             { key: 'wrongOption', label: t('analytics.wrongOption') },
             { key: 'outdated', label: t('analytics.outdated') },
           ]"
@@ -66,14 +83,15 @@ const weak = computed<DropOffItem[]>(() => {
           :caption="t('analytics.firstAccuracy')"
         >
           <template #cell-score="{ row }">{{
-            row.firstAttempts
-              ? percent(row.correct / row.firstAttempts) +
-                " (" +
-                n(row.correct) +
-                "/" +
-                n(row.firstAttempts) +
-                ")"
+            row.accuracy !== null
+              ? percent(row.accuracy) + " (" + n(row.correct) + "/" + n(row.chosenAttempts) + ")"
               : "—"
+          }}</template>
+          <template #cell-dontKnowRate="{ row }">{{
+            row.dontKnowRate === null ? "—" : percent(row.dontKnowRate)
+          }}</template>
+          <template #cell-confidentWrongRate="{ row }">{{
+            row.confidentWrongRate === null ? "—" : percent(row.confidentWrongRate)
           }}</template>
           <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? "—" }}</template>
           <template #empty>{{ t("analytics.noResults") }}</template>
