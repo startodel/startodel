@@ -60,7 +60,8 @@ const alternative = (topic: MasteryTopic) =>
         </span>
         <span class="s-mastery-stats__cell s-mastery-stats__cell--median">
           <span class="s-mastery-stats__word">{{ t("analytics.median") }}</span>
-          <UiMastery :level="topic.median" size="sm" />
+          <UiMastery v-if="total(topic)" :level="topic.median" size="sm" />
+          <span v-else>{{ t("analytics.noneInTopic") }}</span>
         </span>
         <span class="s-mastery-stats__cell s-mastery-stats__cell--quiz">
           <span class="s-mastery-stats__word">{{ t("analytics.quizAccuracy") }}</span>

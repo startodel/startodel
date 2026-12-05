@@ -1,3 +1,4 @@
+import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
 import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
@@ -38,6 +39,7 @@ const flows = [
   "--lesson-blocks",
   "--topic-completion",
   "--lesson-flags",
+  "--author-analytics",
   "--overlay",
 ];
 const selected = flows.filter((flow) => flags.has(flow));
@@ -146,6 +148,21 @@ async function exercise() {
       directory,
       cascade,
     });
+    return;
+  }
+  const captureAnalytics = () =>
+    checkAuthorAnalytics({
+      db,
+      page,
+      signIn,
+      visit,
+      request,
+      origin,
+      directory: resolve(directory, "author-analytics"),
+    });
+  if (flow === "--author-analytics") {
+    await captureAnalytics();
+    assert.deepEqual(errors, []);
     return;
   }
   if (flow === "--lesson-flags") {
@@ -1950,6 +1967,7 @@ async function exercise() {
   }
   await checkSidebarProgress(page, owner, origin);
   await checkLessonBlocks({ page, owner, visit, shot, cascade });
+  if (!flow && !cascade) await captureAnalytics();
   assert.deepEqual(errors, []);
 }
 let fixtureLock;

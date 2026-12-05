@@ -52,3 +52,17 @@ test("a trailing line break and Windows line endings do not count as changes", (
   expect(render("a\r\nb\r\n", "a\nb")).toEqual([" a", " b"]);
   expect(textLines("a\n\n")).toEqual(["a", ""]);
 });
+
+test("whole-Lesson replacements preserve both texts and shared boundaries", () => {
+  const part = (prefix: string) => [
+    "title",
+    ...Array.from({ length: 3000 }, (_, i) => prefix + i),
+    "summary",
+  ];
+  const before = part("source"),
+    after = part("copy");
+  const diff = lineDiff(before.join("\n"), after.join("\n"));
+  expect(diff.filter((l) => l.type !== "added").map((l) => l.text)).toEqual(before);
+  expect(diff.filter((l) => l.type !== "removed").map((l) => l.text)).toEqual(after);
+  expect(diff.filter((l) => l.type === "same").map((l) => l.text)).toEqual(["title", "summary"]);
+});

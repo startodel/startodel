@@ -8,16 +8,15 @@ Read [the design concept](CONCEPT.md) and [ADR 0017](../adr/0017-design-system.m
 
 ## Components by roadmap issue
 
-| Issue                                                   | Section          | Components                                                                                |
-| ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                                     |
-| [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`                               |
-| [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentFit`                                                                              |
-| [#58](https://github.com/startodel/startodel/issues/58) | Change proposals | `UiChangeProposal`, `UiChangeProposalList`                                                |
-| [#56](https://github.com/startodel/startodel/issues/56) | Versions, export | `UiTrackVersions`, `UiTrackExport`, `UiTrackImport`                                       |
-| [#53](https://github.com/startodel/startodel/issues/53) | Gated access     | `UiTrackAccess`, `UiTrackSyllabus`, `UiAccessRequest`, `UiAccessGrants`                   |
-| [#59](https://github.com/startodel/startodel/issues/59) | Author analytics | `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats`, `UiLearnerTable` |
-| [#37](https://github.com/startodel/startodel/issues/37) | Points, ranking  | `UiPoints`, `UiLeaderboard`                                                               |
+| Issue                                                   | Section          | Components                                                              |
+| ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
+| [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                   |
+| [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`             |
+| [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentFit`                                                            |
+| [#58](https://github.com/startodel/startodel/issues/58) | Change proposals | `UiChangeProposal`, `UiChangeProposalList`                              |
+| [#56](https://github.com/startodel/startodel/issues/56) | Versions, export | `UiTrackVersions`, `UiTrackExport`, `UiTrackImport`                     |
+| [#53](https://github.com/startodel/startodel/issues/53) | Gated access     | `UiTrackAccess`, `UiTrackSyllabus`, `UiAccessRequest`, `UiAccessGrants` |
+| [#37](https://github.com/startodel/startodel/issues/37) | Points, ranking  | `UiPoints`, `UiLeaderboard`                                             |
 
 Issues without an interface of their own are left out: the MCP health view of #61 is an operator tool, #18 is an import through the agent, #19 is a page for a stream overlay, #20 changes who judges and not what the learner sees, #91 is a directory listing.
 
@@ -29,7 +28,6 @@ Issues without an interface of their own are left out: the MCP health view of #6
 - **`UiChangeProposal`** shows an edit from a Fork as a Block-level difference with Accept and Decline. **`UiChangeProposalList`** lists proposals by status.
 - **`UiTrackVersions`** lists published versions with their notes. **`UiTrackExport`** and **`UiTrackImport`** move a Track as a file and report validation errors by path.
 - **`UiTrackAccess`** says how a Track is shared. **`UiTrackSyllabus`** lists Topics and Lessons with locked and preview Lessons. **`UiAccessRequest`** is the visitor's panel. **`UiAccessGrants`** is the author's list of requests and grants.
-- **`UiLearnerCounts`**, **`UiLearnerFunnel`**, **`UiDropOffList`**, **`UiMasteryStats`** and **`UiLearnerTable`** are the author's readouts. They use bars and words, no chart library.
 - **`UiPoints`** and **`UiLeaderboard`** show points and a ranking without medals.
 
 ## Proposed terms
@@ -47,9 +45,7 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 | Gated Track              | Private, Public, By request                 | Закрытый, Публичный, По доступу                   |
 | Syllabus                 | Syllabus · Preview, Locked                  | Программа трека · Открыт, Закрыт                  |
 | Access request and grant | Request access · Learners with access       | Запросить доступ · Ученики с доступом             |
-| Learner                  | Learner                                     | Ученик                                            |
 | Agent fit                | Works well, Needs attention, Poor fit       | Работает хорошо, Стоит поправить, Плохо подходит  |
-| Funnel                   | Progression funnel · Biggest drop           | Воронка прохождения · Больше всего уходят здесь   |
 | Points and ranking       | Points · Leaderboard                        | Очки · Рейтинг                                    |
 
 ## From specimen to feature
@@ -61,6 +57,8 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 5. Move the section from `/design/planned` to `/design/components` once the feature ships.
 
 Lesson and Block flags from #58 use `UiBlockComments` in the Lesson reader and `UiFeedbackInbox` at `/flags`. Both have live specimens under `/design/components#feedback` or `/design/screens/flags`.
+
+Author Analytics ships on the Owner’s Track page. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The overview and learner detail share their product components with `/design/screens/analytics`.
 
 ## Known limits
 

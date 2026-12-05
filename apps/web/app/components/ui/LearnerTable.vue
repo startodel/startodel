@@ -1,17 +1,11 @@
 <script setup lang="ts">
-import type { CohortLearner, CohortSummary } from "../../ui-types/analytics";
+import type { CohortLearner } from "../../ui-types/analytics";
 import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
-/**
- * The learners of a Track for its author. A gated Track lists them, because each one asked for
- * access. A Public Track shows totals only and says why: its learners never agreed to be listed.
- */
+/** One row per direct Fork, including private Forks, visible to the original Track Owner. */
 const props = withDefaults(
   defineProps<{
-    access: "gated" | "public";
-    learners?: CohortLearner[];
-    /** The totals a Public Track shows in place of the list. */
-    summary?: CohortSummary;
+    learners: CohortLearner[];
     perPage?: number;
   }>(),
   { learners: () => [], perPage: 10 },
@@ -43,80 +37,69 @@ watch(sort, () => (page.value = 1));
 </script>
 <template>
   <div ref="root" class="s-learner-table">
-    <template v-if="access === 'public'">
-      <UiNotice icon="eye-off" :title="t('analytics.hiddenTitle')">{{
-        t("analytics.hiddenText")
-      }}</UiNotice>
-      <dl v-if="summary" class="s-learner-table__totals">
-        <UiStat :label="t('analytics.learners')" :value="n(summary.learners)" />
-        <UiStat
-          :label="t('analytics.averageProgress')"
-          :value="n(Math.round(summary.progress * 100))"
-          unit="%"
-        />
-        <div class="s-learner-table__median">
-          <dt>{{ t("analytics.medianMastery") }}</dt>
-          <dd><UiMastery :level="summary.mastery" size="lg" show="full" /></dd>
-        </div>
-      </dl>
-    </template>
-    <template v-else>
-      <UiTable
-        v-model:sort="sort"
-        :columns="columns"
-        :rows="learners"
-        :row-key="(row) => row.id"
-        :caption="t('analytics.cohort')"
-        :sort-locale="locale"
-        :page="page"
+    <UiTable
+      v-model:sort="sort"
+      :columns="columns"
+      :rows="learners"
+      :row-key="(row) => row.id"
+      :caption="t('analytics.cohort')"
+      :sort-locale="locale"
+      :page="page"
+      :per-page="perPage"
+    >
+      <template #cell-handle="{ row }">
+        <span class="s-learner-table__learner">
+          <UiAvatar v-if="!narrow" :name="row.handle" :src="row.avatarUrl" :size="24" />
+          <span class="s-learner-table__name">
+            <NuxtLinkLocale v-if="row.to" :to="row.to" class="s-learner-table__handle"
+              ><bdi>@{{ row.handle }}</bdi></NuxtLinkLocale
+            ><bdi v-else class="s-learner-table__handle">@{{ row.handle }}</bdi>
+            <time
+              v-if="narrow && row.lastActiveAt"
+              :datetime="row.lastActiveAt"
+              class="s-learner-table__when"
+              >{{ displayDate(row.lastActiveAt) }}</time
+            >
+          </span>
+        </span>
+      </template>
+      <template #cell-progress="{ row }">
+        <span class="s-learner-table__progress">
+          <UiProgress
+            :value="row.read"
+            :max="row.lessons"
+            size="sm"
+            tone="neutral"
+            :label="t('analytics.lessonsRead', { read: n(row.read), total: n(row.lessons) })"
+          />
+          <span class="s-learner-table__read" aria-hidden="true">{{
+            t("analytics.readOf", { read: n(row.read), total: n(row.lessons) })
+          }}</span>
+          <UiMastery v-if="narrow && row.mastery !== null" :level="row.mastery" size="sm" />
+        </span>
+      </template>
+      <template #cell-mastery="{ row }">
+        <UiMastery v-if="row.mastery !== null" :level="row.mastery" size="sm" show="full" />
+      </template>
+      <template #cell-lastActiveAt="{ row }">
+        <time v-if="row.lastActiveAt" :datetime="row.lastActiveAt">{{
+          displayDate(row.lastActiveAt)
+        }}</time
+        ><span v-else>—</span>
+      </template>
+      <template #empty>{{ t("analytics.noLearners") }}</template>
+    </UiTable>
+    <div v-if="learners.length" class="s-learner-table__foot">
+      <p class="s-learner-table__count">
+        {{ t("analytics.learnerCount", countArgs(learners.length)) }}
+      </p>
+      <UiPagination
+        v-if="learners.length > perPage"
+        v-model:page="page"
+        :total="learners.length"
         :per-page="perPage"
-      >
-        <template #cell-handle="{ row }">
-          <span class="s-learner-table__learner">
-            <UiAvatar v-if="!narrow" :name="row.handle" :src="row.avatarUrl" :size="24" />
-            <span class="s-learner-table__name">
-              <bdi class="s-learner-table__handle">@{{ row.handle }}</bdi>
-              <time v-if="narrow" :datetime="row.lastActiveAt" class="s-learner-table__when">{{
-                displayDate(row.lastActiveAt)
-              }}</time>
-            </span>
-          </span>
-        </template>
-        <template #cell-progress="{ row }">
-          <span class="s-learner-table__progress">
-            <UiProgress
-              :value="row.read"
-              :max="row.lessons"
-              size="sm"
-              tone="neutral"
-              :label="t('analytics.lessonsRead', { read: n(row.read), total: n(row.lessons) })"
-            />
-            <span class="s-learner-table__read" aria-hidden="true">{{
-              t("analytics.readOf", { read: n(row.read), total: n(row.lessons) })
-            }}</span>
-            <UiMastery v-if="narrow" :level="row.mastery" size="sm" />
-          </span>
-        </template>
-        <template #cell-mastery="{ row }">
-          <UiMastery :level="row.mastery" size="sm" show="full" />
-        </template>
-        <template #cell-lastActiveAt="{ row }">
-          <time :datetime="row.lastActiveAt">{{ displayDate(row.lastActiveAt) }}</time>
-        </template>
-        <template #empty>{{ t("analytics.noLearners") }}</template>
-      </UiTable>
-      <div v-if="learners.length" class="s-learner-table__foot">
-        <p class="s-learner-table__count">
-          {{ t("analytics.learnerCount", countArgs(learners.length)) }}
-        </p>
-        <UiPagination
-          v-if="learners.length > perPage"
-          v-model:page="page"
-          :total="learners.length"
-          :per-page="perPage"
-        />
-      </div>
-    </template>
+      />
+    </div>
   </div>
 </template>
 <style scoped>
@@ -174,29 +157,5 @@ watch(sort, () => (page.value = 1));
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--s-ink-3);
-}
-.s-learner-table__totals {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
-  gap: var(--s-5) var(--s-4);
-  margin: 0;
-}
-.s-learner-table__median {
-  display: grid;
-  align-content: start;
-  gap: var(--s-2);
-  min-width: 0;
-  padding-left: var(--s-3);
-  border-left: 1px solid var(--s-line-strong);
-}
-.s-learner-table__median dt {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
-}
-.s-learner-table__median dd {
-  margin: 0;
 }
 </style>

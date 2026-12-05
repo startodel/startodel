@@ -30,6 +30,37 @@ const track = computed(() => {
     },
   };
 });
+const sourceId = computed(() => {
+  const track = data.value?.track;
+  return track && !track.forkedFromTrackId && !track.forkedFromLogin ? track.id : undefined;
+});
+const forkId = computed(() =>
+  typeof route.query.learner === "string" ? route.query.learner : undefined,
+);
+const {
+  data: analytics,
+  error: analyticsError,
+  refresh: refreshAnalytics,
+} = await useAsyncData(
+  () => `author-analytics/${sourceId.value}/${forkId.value ?? ""}`,
+  async () => {
+    const id = sourceId.value;
+    if (!id) return { overview: null, detail: null };
+    if (forkId.value)
+      return {
+        overview: null,
+        detail: await request(`/api/tracks/${id}/analytics/${encodeURIComponent(forkId.value)}`),
+      };
+    return { overview: await request(`/api/tracks/${id}/analytics`), detail: null };
+  },
+);
+function analyticsTo(learner?: string) {
+  return {
+    path: "/tracks/" + track.value!.slug,
+    query: { ...route.query, learner },
+    hash: "#author-analytics",
+  };
+}
 const topics = computed(
   () =>
     data.value?.topics.map(({ id, title, level, readCount, lessonCount, blocked }, i) => ({
@@ -192,5 +223,21 @@ async function save() {
       :issues="publishIssues"
       @save="save"
     />
+    <template v-if="sourceId" #analytics>
+      <UiNotice v-if="analyticsError" :title="t('common.error')" tone="danger">
+        <UiButton @click="refreshAnalytics()">{{ t("common.retry") }}</UiButton>
+        <UiButton v-if="forkId" :to="analyticsTo()">{{ t("analytics.cohort") }}</UiButton>
+      </UiNotice>
+      <UiLearnerAnalytics
+        v-else-if="analytics?.detail"
+        :detail="analytics.detail"
+        :back-to="analyticsTo()"
+      />
+      <UiAuthorAnalytics
+        v-else-if="analytics?.overview"
+        :data="analytics.overview"
+        :learner-to="analyticsTo"
+      />
+    </template>
   </UiTrackOverview>
 </template>

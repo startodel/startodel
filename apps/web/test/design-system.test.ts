@@ -217,6 +217,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
   // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
   // components page lists the component with a link to that screen instead.
   const screens: Record<string, string> = {
+    UiAuthorAnalytics: "analytics",
+    UiLearnerAnalytics: "analytics",
     UiDashboardOverview: "dashboard",
     UiFeedbackInbox: "flags",
     UiLanding: "landing",

@@ -25,9 +25,13 @@ const copy = computed(() => {
     return { title: t("public.start.ownerTitle"), lead: t("public.start.ownerLead") };
   if (props.viewer.forked)
     return { title: t("public.start.forkedTitle"), lead: t("public.start.forkedLead") };
+  if (props.viewer.isFork)
+    return { title: t("analytics.publicFork"), lead: t("analytics.cannotFork") };
   return { title: t("public.start.title"), lead: t("public.start.lead") };
 });
-const pitch = computed(() => props.viewer.role !== "owner" && !props.viewer.forked);
+const pitch = computed(
+  () => props.viewer.role !== "owner" && !props.viewer.forked && !props.viewer.isFork,
+);
 const completed = computed(() => {
   const completedSlugs = new Set(
     props.progress?.filter(isTopicComplete).map((topic) => topic.slug),

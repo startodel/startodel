@@ -41,6 +41,7 @@ const props = withDefaults(
     viewer: "owner" | "learner" | "guest";
     forking?: boolean;
     forkFailed?: boolean;
+    isFork?: boolean;
     forks: PublicFork[];
     /** The Owner's own Track page. */
     workspaceTo: LinkTarget;
@@ -65,6 +66,7 @@ const countArgs = useCountArgs();
 const studyTime = useStudyTime();
 const reader = computed<PublicTrackViewer>(() => ({
   role: props.viewer,
+  isFork: props.isFork || !!props.forkedFrom,
   workspaceTo: props.workspaceTo,
   signInTo: props.signInTo,
   forked: props.forked,

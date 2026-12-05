@@ -2,7 +2,6 @@
 import {
   ShowcasePlannedAccess,
   ShowcasePlannedAgent,
-  ShowcasePlannedAnalytics,
   ShowcasePlannedCodePractice,
   ShowcasePlannedLeaderboard,
   ShowcasePlannedMedia,
@@ -54,13 +53,6 @@ const sections = [
     issue: 53,
     lead: "A public syllabus with locked Lessons, a request for access and the author's grants.",
     view: ShowcasePlannedAccess,
-  },
-  {
-    id: "analytics",
-    title: "Author analytics",
-    issue: 59,
-    lead: "How many learners started, where they stall and how Mastery is distributed.",
-    view: ShowcasePlannedAnalytics,
   },
   {
     id: "leaderboard",
