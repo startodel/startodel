@@ -24,7 +24,12 @@ withDefaults(
         </h1>
         <div class="s-page-header__title-actions"><slot name="titleActions" /></div>
       </div>
-      <h1 v-else class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
+      <h1
+        v-else
+        class="s-page-header__title"
+        :class="'s-page-header__title--' + voice"
+        :lang="lang"
+      >
         {{ title }}
       </h1>
       <UiClampedDescription

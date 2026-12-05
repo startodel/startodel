@@ -304,9 +304,7 @@ const feedback = useLessonFeedback(
     :lang="data.lesson.lang"
     :block-lang="data.lesson.blockLanguages"
     :translation="notice"
-    :share="
-      data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }
-    "
+    :share="data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }"
     @open="openAnyway"
   >
     <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
