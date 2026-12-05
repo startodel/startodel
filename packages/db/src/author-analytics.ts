@@ -1,4 +1,4 @@
-import { isTopicComplete, studyOrder } from "@startodel/core";
+import { isTopicComplete, studyOrder, type QuizConfidence } from "@startodel/core";
 import { and, isNull, sql, type SQL } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
@@ -137,20 +137,44 @@ const questions = sql`source_questions as (
   select l.fork_id,l.source_lesson_id as lesson_id,l.topic_id,l.lesson_title,a.id,a.created_at,a.block_id,
     a.context,(i-1)::int as idx,answer::int as choice,
     case when a.question_results->(i::int-1)->>'chosen' is not null
+      or (a.question_results->(i::int-1)->>'unknown')::boolean
       then a.question_results->(i::int-1) end as result
   from copy_lessons l join quiz_attempts a on a.user_id=l.user_id and a.lesson_id=l.lesson_id
-  cross join lateral jsonb_array_elements(a.answers) with ordinality as choice(answer,i)
+  cross join lateral jsonb_array_elements_text(a.answers) with ordinality as choice(answer,i)
   where l.mapped and (l.source_lesson_id is not null or l.added) and a.created_at>=l.created_at
 )`;
 
-type QuestionStat = {
+type QuizCounts = {
+  firstAttempts: number;
+  correct: number;
+  unknown: number;
+  confidentWrong: number;
+};
+function rates(counts: QuizCounts) {
+  const chosenAttempts = counts.firstAttempts - counts.unknown;
+  return {
+    chosenAttempts,
+    accuracy: chosenAttempts ? counts.correct / chosenAttempts : null,
+    dontKnowRate: counts.firstAttempts ? counts.unknown / counts.firstAttempts : null,
+    confidentWrongRate: chosenAttempts ? counts.confidentWrong / chosenAttempts : null,
+  };
+}
+function quizTotals(questions: QuizCounts[]) {
+  const counts = { firstAttempts: 0, correct: 0, unknown: 0, confidentWrong: 0 };
+  for (const q of questions) {
+    counts.firstAttempts += q.firstAttempts;
+    counts.correct += q.correct;
+    counts.unknown += q.unknown;
+    counts.confidentWrong += q.confidentWrong;
+  }
+  return { ...counts, ...rates(counts) };
+}
+type QuestionStat = QuizCounts & {
   lessonId: string;
   topicId: string;
   blockId: string;
   index: number;
   prompt: string;
-  firstAttempts: number;
-  correct: number;
   wrongOption: string | null;
   outdated: number;
 };
@@ -158,19 +182,25 @@ async function questionStats(db: Connection, base: SQL) {
   const { rows } = await db.execute<QuestionStat>(sql`with ${base},${questions},
     ranked as (select a.*, row_number() over(partition by fork_id,lesson_id,block_id,idx order by created_at,id) as attempt
       from answers a where lesson_id is not null),
+    versions as (select r.*,q.hash, (result->>'correct')::boolean as correct,
+      attempt=1 and result->>'hash'=q.hash as first_match
+      from ranked r left join source_questions q using(lesson_id,block_id,idx)),
     stats as (select lesson_id,block_id,idx,
-      count(*) filter(where attempt=1 and result->>'hash'=q.hash)::int as total,
-      count(*) filter(where attempt=1 and result->>'hash'=q.hash and (result->>'correct')::boolean)::int as correct,
-      mode() within group(order by choice) filter(where attempt=1 and result->>'hash'=q.hash and not (result->>'correct')::boolean) as wrong,
-      count(*) filter(where result->>'hash' is distinct from q.hash or q.hash is null)::int as outdated
-      from ranked left join source_questions q using(lesson_id,block_id,idx) group by 1,2,3)
+      count(*) filter(where first_match)::int as total,
+      count(*) filter(where first_match and correct)::int as correct,
+      count(*) filter(where first_match and (result->>'unknown')::boolean)::int as unknown,
+      count(*) filter(where first_match and not correct and result->>'confidence'='sure')::int as confident_wrong,
+      mode() within group(order by choice) filter(where first_match and not correct) as wrong,
+      count(*) filter(where result->>'hash' is distinct from hash or hash is null)::int as outdated
+      from versions group by 1,2,3)
     select lesson_id as "lessonId",q.topic_id as "topicId",block_id as "blockId",idx as index,q.q->>'prompt' as prompt,
       coalesce(s.total,0) as "firstAttempts",coalesce(s.correct,0) as correct,
+      coalesce(s.unknown,0) as unknown,coalesce(s.confident_wrong,0) as "confidentWrong",
       q.q->'options'->>s.wrong as "wrongOption",coalesce(s.outdated,0) as outdated
     from source_questions q full join stats s using(lesson_id,block_id,idx)
     order by lesson_id,block_id,idx`);
   return {
-    questions: rows.filter((r) => r.prompt != null),
+    questions: rows.filter((r) => r.prompt != null).map((q) => ({ ...q, ...rates(q) })),
     outdated: rows.reduce((n, r) => n + r.outdated, 0),
   };
 }
@@ -210,6 +240,7 @@ export function analyticsForAuthor(db: Connection, author: string) {
             active30: active(since(30)),
             completed: rows.filter((r) => r.completed).length,
           },
+          quizTotals: quizTotals(questions),
           learners: rows,
           questions,
           outdated,
@@ -219,14 +250,13 @@ export function analyticsForAuthor(db: Connection, author: string) {
             const counts = [0, 0, 0, 0, 0];
             for (const t of measured) counts[t.level] = counts[t.level]! + 1;
             const qs = byQuestionTopic.get(topic.id) ?? [];
-            const total = qs.reduce((n, q) => n + q.firstAttempts, 0);
             const exercises = measured.reduce((n, t) => n + t.exercises, 0);
             return {
               ...topic,
               learners: all.filter((t) => t.lastActiveAt).length,
               counts,
               median: median(measured.map((t) => t.level)),
-              quizAccuracy: total ? qs.reduce((n, q) => n + q.correct, 0) / total : null,
+              quizAccuracy: quizTotals(qs).accuracy,
               exerciseCompletion: exercises
                 ? measured.reduce((n, t) => n + t.attempted, 0) / exercises
                 : null,
@@ -269,13 +299,17 @@ async function learnerResults(db: Connection, base: SQL) {
     index: number;
     prompt: string | null;
     chosen: string | null;
-    choice: number;
+    choice: number | null;
+    unknown: boolean | null;
+    confidence: QuizConfidence | null;
+    reasoning: string | null;
     correct: boolean | null;
     context: "lesson" | "practice";
     outdated: boolean;
     at: string;
   }>(sql`
     with ${base},${questions} select a.id,a.lesson_title as lesson,a.idx as index,a.choice,a.context,a.created_at as at,
+      (result->>'unknown')::boolean as unknown,result->>'confidence' as confidence,result->>'reasoning' as reasoning,
       result->>'prompt' as prompt,result->>'chosen' as chosen,(result->>'correct')::boolean as correct,
       (q.hash is null or result->>'hash' is distinct from q.hash) as outdated
     from answers a left join source_questions q using(lesson_id,block_id,idx) order by a.created_at,a.id,a.idx`);

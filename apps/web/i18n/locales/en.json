@@ -1240,7 +1240,12 @@
     "edited": "Edited",
     "original": "Source Lesson",
     "learnerCopy": "Learner’s copy",
-    "fewerReached": "{n} fewer learner reached this Topic than {previous}. | {n} fewer learners reached this Topic than {previous}."
+    "fewerReached": "{n} fewer learner reached this Topic than {previous}. | {n} fewer learners reached this Topic than {previous}.",
+    "dontKnowRate": "“I don’t know” rate",
+    "confidentWrongRate": "Confident wrong rate",
+    "signalDontKnow": "“I don’t know” {n}",
+    "signalConfidentWrong": "Confident wrong {n}",
+    "gapReading": "Learners reported a gap on this question."
   },
   "points": {
     "title": "Points",
@@ -1412,6 +1417,7 @@
   "analyticsSample": {
     "topic": "Planner estimates",
     "prompt": "What does plan cost estimate?",
-    "wrong": "Elapsed milliseconds"
+    "wrong": "Elapsed milliseconds",
+    "reasoning": "I thought cost was measured in milliseconds."
   }
 }

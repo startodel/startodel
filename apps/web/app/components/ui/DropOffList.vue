@@ -17,13 +17,23 @@ const icons: Record<DropOffSignal["type"], IconName> = {
   dropoff: "sort-down",
   accuracy: "quiz",
   comments: "comment",
+  dontknow: "quiz",
+  "confident-wrong": "quiz",
 };
-const signalText = (signal: DropOffSignal) =>
-  signal.type === "dropoff"
-    ? t("analytics.signalDropoff", { n: percent(signal.value) })
-    : signal.type === "accuracy"
-      ? t("analytics.signalAccuracy", { n: percent(signal.value) })
-      : t("analytics.signalComments", countArgs(signal.value));
+function signalText(signal: DropOffSignal) {
+  switch (signal.type) {
+    case "dropoff":
+      return t("analytics.signalDropoff", { n: percent(signal.value) });
+    case "accuracy":
+      return t("analytics.signalAccuracy", { n: percent(signal.value) });
+    case "dontknow":
+      return t("analytics.signalDontKnow", { n: percent(signal.value) });
+    case "confident-wrong":
+      return t("analytics.signalConfidentWrong", { n: percent(signal.value) });
+    case "comments":
+      return t("analytics.signalComments", countArgs(signal.value));
+  }
+}
 const designator = (ref: DropOffItem["ref"]) =>
   indexTag("topic", ref.topic) + (ref.lesson ? " · " + indexTag("lesson", ref.lesson) : "");
 </script>

@@ -80,7 +80,16 @@ export async function checkAuthorAnalytics({
       const [lesson] = await own.listLessonSummaries(t.id);
       await own.markLessonRead(lesson.id);
       if (slug !== "scan-cost") continue;
-      await own.recordQuizAttempt(lesson.id, quiz.id, [i === 1 ? 1 : 0], "ui");
+      const first = [
+        {
+          choice: 0,
+          confidence: "sure",
+          reasoning: "I thought EXPLAIN measured the elapsed time.",
+        },
+        { choice: 1, confidence: "unsure" },
+        { unknown: true },
+      ];
+      await own.recordQuizAttempt(lesson.id, quiz.id, [first[i]], "ui");
       if (i !== 0) continue;
       detailed = { id: fork.id, handle: await own.getPublicHandle() };
       const practice = await own.getPractice(t.id);
@@ -110,7 +119,12 @@ export async function checkAuthorAnalytics({
           exercise,
         ],
       });
-      await own.recordQuizAttempt(lesson.id, quiz.id, [1], "ui");
+      await own.recordQuizAttempt(
+        lesson.id,
+        quiz.id,
+        [{ unknown: true, reasoning: "I need to compare two plans." }],
+        "ui",
+      );
     }
   }
   await signIn("analytics-author");
@@ -136,6 +150,11 @@ export async function checkAuthorAnalytics({
     await visit((locale === "ru" ? "/ru" : "") + "/tracks/" + track.slug + "#author-analytics");
     const table = page.locator(".s-learner-table");
     assert.equal(await table.locator("tbody tr").count(), 4);
+    await page
+      .locator("#author-analytics")
+      .getByRole("cell", { name: "33%", exact: true })
+      .waitFor();
+    await capture("analytics-signals-overview-" + locale + "-1440");
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();
     const diff = page.locator("#author-analytics .s-diff");
@@ -151,6 +170,8 @@ export async function checkAuthorAnalytics({
       await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
       1,
     );
+    await page.getByText("I thought EXPLAIN measured the elapsed time.", { exact: true }).waitFor();
+    await capture("analytics-signals-learner-" + locale + "-1440");
     await capture("learner-" + locale + "-1440");
     await diff.locator(".s-diff__switch button").last().click();
     await highlightedChange.waitFor();
