@@ -149,6 +149,7 @@ const lock = computed(() =>
             ? { status: 'missing' }
             : undefined
       "
+      :share="{ url: publicUrl, title: lesson.title }"
       @open="dismissed = true"
     >
       <template #meta>
@@ -183,7 +184,6 @@ const lock = computed(() =>
       </template>
       <template #end>
         <UiLessonEnd
-          :share="{ url: publicUrl, title: lesson.title }"
           :read="read"
           :completion="
             read
