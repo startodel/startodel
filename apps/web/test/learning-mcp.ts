@@ -468,7 +468,7 @@ export function learningMcpTests(
           /leave out another framework’s code, terminology.*side-by-side comparisons unless the learner explicitly asks/i,
         );
         expect(description, name).toMatch(
-          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*right or wrong.*optional tiny exercise.*three recap bullets.*next Lesson/i,
+          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*after the idea is taught.*misconception.*optional tiny exercise.*three recap bullets.*next Lesson/i,
         );
         expect(description, name).toMatch(
           /beginner.*scenario before code.*one new term.*100–150 words.*citations in Track Sources/i,
