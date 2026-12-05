@@ -1689,8 +1689,21 @@ async function exercise() {
   const copy = await recipient.getTrackBySlug(track.slug);
   await recipient.updateTrack(copy.id, { slug: "reader-" + copy.slug });
   await recipient.setTrackVisibility(copy.id, true, true);
-  await context.clearCookies();
   await addRussianReading();
+  await signIn("bob");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  for (const prefix of ["", "/ru"]) {
+    const path = prefix + "/lessons/" + lesson.id;
+    await visit(path + "?track=" + track.slug);
+    await page.locator(".lesson-end").scrollIntoViewIfNeeded();
+    await shot("lesson-cabinet-share-" + (prefix ? "ru" : "en") + "-1440", { fullPage: false });
+    await checkShare(prefix + publicPath + "/lessons/" + lesson.id, lesson.title, {
+      ru: !!prefix,
+      topics: false,
+      root: ".lesson-end",
+    });
+  }
+  await context.clearCookies();
   const noJs = await browser.newPage({ javaScriptEnabled: false });
   for (const prefix of ["", "/ru"]) {
     const path = prefix + publicPath;

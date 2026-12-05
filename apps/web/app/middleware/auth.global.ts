@@ -1,6 +1,5 @@
-import { isUuid, TrackSlug, type Track } from "@startodel/core";
 import { trackReturnTo } from "../../shared/return-to";
-import { isPublicPage } from "../../shared/public-pages";
+import { cabinetResourceKind, isPublicPage } from "../../shared/public-pages";
 import {
   basePath,
   localizedPath,
@@ -47,6 +46,29 @@ export default defineNuxtRouteMiddleware(async (to) => {
     return;
   }
   const me = useMe();
+  const kind = cabinetResourceKind(to.path);
+  if (kind) {
+    const ref = String(kind === "lessons" ? to.params.id : to.params.slug);
+    const language = to.query.language;
+    const requested = language === "en" || language === "ru" ? language : locale;
+    const member = typeof to.query.track === "string" ? to.query.track : undefined;
+    const destination = await useRequestFetch()(`/api/cabinet/${kind}/${encodeURIComponent(ref)}`, {
+      headers: readingHeaders(requested, member),
+    });
+    if (!destination.owned) {
+      if (destination.publicPath)
+        return navigateTo(destination.publicPath + to.hash, { redirectCode: 302, replace: true });
+      if (loggedIn.value) throw createError({ statusCode: 404, statusMessage: "Not Found" });
+    } else if ("slug" in destination && destination.slug !== ref) {
+      // Preserve the original query encoding and repeated keys in legacy UUID bookmarks.
+      const tail = import.meta.server ? useRequestURL().search : to.fullPath.slice(to.path.length);
+      return navigateTo(privateTrackPath(destination.slug, locale) + tail, {
+        external: true,
+        redirectCode: 301,
+        replace: true,
+      });
+    }
+  }
   if (!loggedIn.value) {
     me.value = undefined;
     if (/^\/login\/?$/.test(path)) return redirectEntry("/");
@@ -55,33 +77,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (path === "/consent" || path === "/flags") return;
   const account = await fetchMe();
   me.value = account;
-  const ref = to.params.slug;
-  if (
-    /^\/tracks\/[^/]+\/?$/.test(path) &&
-    typeof ref === "string" &&
-    (isUuid(ref) || (!account.onboarded && TrackSlug.safeParse(ref).success))
-  ) {
-    const owned = await useRequestFetch()<Pick<Track, "id" | "slug" | "forkedFromLogin">>(
-      `/api/tracks/${encodeURIComponent(ref)}`,
-    ).catch((error) => {
-      if (error.statusCode !== 404) throw error;
-    });
-    // A learner can start with a Fork before completing the questionnaire.
-    if (owned && (account.onboarded || owned.forkedFromLogin)) {
-      if (owned.id === ref.toLowerCase() && owned.slug !== ref) {
-        // A document redirect preserves the bookmark's original query encoding and repeated keys.
-        const tail = import.meta.server
-          ? useRequestURL().search
-          : to.fullPath.slice(to.path.length);
-        return navigateTo(privateTrackPath(owned.slug, locale) + tail, {
-          external: true,
-          redirectCode: 301,
-          replace: true,
-        });
-      }
-      return;
-    }
-  }
+  if (kind) return;
   // An OAuth Client can connect before onboarding. Its Owner must be able to disconnect it.
   if (!account.onboarded && /^\/settings\/?$/.test(path)) {
     const connections = await useRequestFetch()("/api/connections");

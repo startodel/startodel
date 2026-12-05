@@ -11,13 +11,16 @@ const { t, locale } = useI18n();
 const route = useRoute();
 await rememberReadingLanguageFromQuery(() => refresh());
 const lessonId = String(route.params.id);
-const trackRef = typeof route.query.track === "string" ? route.query.track : undefined;
-const headers = readingHeaders(locale.value, trackRef);
+const trackRef = computed(() =>
+  typeof route.query.track === "string" ? route.query.track : undefined,
+);
+const headers = computed(() => readingHeaders(locale.value, trackRef.value));
+const origin = usePublicOrigin();
 const url = `/api/lessons/${lessonId}` as const;
 const { data, error, refresh } = await useFetch(url, {
   deep: true,
   headers,
-  key: "lesson:" + lessonId + ":" + (trackRef ?? "") + ":" + locale.value,
+  key: () => "lesson:" + lessonId + ":" + (trackRef.value ?? "") + ":" + locale.value,
   transform: ({ lesson, ...details }) => ({
     ...details,
     lesson: { ...lesson, blocks: lesson.blocks.map(publicBlock) },
@@ -181,7 +184,7 @@ async function submit(id: string) {
     const scored = await $fetch(`${url}/quiz/${encodeURIComponent(id)}`, {
       method: "POST",
       body: { answers: answers[id] },
-      headers,
+      headers: headers.value,
     });
     results.set(id, scored);
     details.mastery = Math.max(details.mastery, scored.mastery);
@@ -202,7 +205,7 @@ async function reveal(id: string) {
   failed.delete(id);
   try {
     const { solution } = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
-      headers,
+      headers: headers.value,
     });
     solutions.set(id, solution);
   } catch {
@@ -223,7 +226,7 @@ async function saveExercise(id: string, answer: string) {
     const attempt = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/attempts`, {
       method: "POST",
       body: { answer },
-      headers,
+      headers: headers.value,
     });
     details.exerciseAttempts = [
       ...details.exerciseAttempts.filter((a) => a.blockId !== id),
@@ -248,7 +251,7 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
       {
         method: "PATCH",
         body: { assessment },
-        headers,
+        headers: headers.value,
       },
     );
     details.exerciseAttempts = details.exerciseAttempts.map((a) =>
@@ -345,6 +348,9 @@ const feedback = useLessonFeedback(
     </template>
     <template #end>
       <UiLessonEnd
+        :share="
+          data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }
+        "
         :read="!!data.readAt"
         :completion="completion"
         :failed="readError"

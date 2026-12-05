@@ -257,8 +257,141 @@ export function publicHttpTests(
       });
     }
   });
+  test("cabinet links to published content redirect guests and non-owners to its visible language", async () => {
+    const { track, topic, lesson, owner, page, a, b } = await curriculum();
+    await owner.setTrackVisibility(track.id, true, true);
+    for (const prefix of ["", "/ru"]) {
+      for (const [cabinet, canonical] of [
+        ["/tracks/" + track.slug, page],
+        ["/lessons/" + lesson.id, page + "/lessons/" + lesson.id],
+      ]) {
+        for (const cookie of ["", b]) {
+          const response = await requestPage(
+            prefix + cabinet + "?track=private&learner=private",
+            cookie,
+          );
+          expect(response.status).toBe(302);
+          expect(response.headers.get("location")).toBe(canonical);
+          expect(response.headers.get("cache-control")).toBe("private, no-store");
+        }
+        expect((await requestPage(prefix + cabinet, a)).status).toBe(200);
+      }
+    }
+    const second = await owner.createTrack("Another public membership");
+    await owner.attachTopics(second.id, [topic.slug]);
+    await owner.setTrackVisibility(second.id, true, true);
+    for (const member of [second.slug, second.id]) {
+      const cabinet = "/lessons/" + lesson.id + "?track=" + member;
+      const response = await requestPage(cabinet);
+      expect(response.headers.get("location")).toBe("/t/" + second.slug + "/lessons/" + lesson.id);
+    }
+    expect((await requestPage("/lessons/" + lesson.id.toUpperCase(), a)).status).toBe(200);
+  });
+  test("copied Lesson links follow current Fork and source membership and publication", async () => {
+    const { owner, recipient, lesson, track, a, b, page, fork } = await curriculum();
+    await owner.setTrackVisibility(track.id, true, true);
+    const copy = await (await fork(b)).json();
+    const copiedLesson = (await recipient.getLesson(copy.lessonId))!;
+    const extra = (await recipient.createLesson({
+      topicId: copiedLesson.topicId,
+      title: "Fork addition",
+      blocks: [{ type: "theory", markdown: "An additional worked example." }],
+    }))!;
+    const cabinet = "/lessons/" + copiedLesson.id;
+    const sourcePath = page + "/lessons/" + lesson.id;
+    async function redirects(path: string, canonical: string) {
+      for (const cookie of ["", a]) {
+        const response = await requestPage(path, cookie);
+        expect(response.status).toBe(302);
+        expect(response.headers.get("location")).toBe(canonical);
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+      }
+    }
+    async function unavailable(path: string) {
+      const guest = await requestPage(path);
+      expect(guest.status).toBe(302);
+      expect(guest.headers.get("location")).toBe("/ru");
+      expect((await requestPage(path, a)).status).toBe(404);
+    }
+    expect(copy.slug).toBe(track.slug);
+    const collision = await requestPage("/tracks/" + copy.slug);
+    expect(collision.status).toBe(302);
+    expect(collision.headers.get("location")).toBe(page);
+    expect((await requestPage("/tracks/" + copy.slug, b)).status).toBe(200);
+    expect((await requestPage(cabinet, b)).status).toBe(200);
+    expect((await requestPage(sourcePath, b)).headers.get("location")).toBe(
+      cabinet + "?track=" + copy.slug,
+    );
+    await redirects(cabinet, sourcePath);
+    await unavailable("/ru/lessons/" + extra.id);
+    await recipient.updateTrack(copy.id, { slug: "published-fork" });
+    await recipient.setTrackVisibility(copy.id, true, true);
+    await redirects(cabinet, "/t/published-fork/lessons/" + copiedLesson.id);
+    await owner.setTrackVisibility(track.id, false);
+    await redirects(cabinet, "/t/published-fork/lessons/" + copiedLesson.id);
+    await recipient.setTrackVisibility(copy.id, false);
+    await unavailable("/ru" + cabinet);
+    await unavailable("/ru/tracks/published-fork");
+    await owner.setTrackVisibility(track.id, true, true);
+    await owner.detachTopicFromTrack(track.id, lesson.topicId);
+    await unavailable("/ru" + cabinet);
+  });
+  test.runIf(!!chromePath())(
+    "cabinet Share offers the public destination for a Track and its Lessons",
+    async () => {
+      const { origin, owner, recipient, track, lesson, page: source, b, fork } = await curriculum();
+      await owner.setTrackVisibility(track.id, true, true);
+      const copy = await (await fork(b)).json();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = b.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        async function share(path: string, canonical: string | null, root: string) {
+          expect((await page.goto(origin + path))?.status()).toBe(200);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const button = page
+            .locator(root)
+            .getByRole("button", { name: en.share.label, exact: true });
+          if (!canonical) {
+            expect(await button.count()).toBe(0);
+            return;
+          }
+          await button.click();
+          const telegram = await page
+            .getByRole("menuitem", { name: "Telegram" })
+            .getAttribute("href");
+          expect(new URL(telegram!).searchParams.get("url")).toBe(
+            "https://startodel.example" + canonical,
+          );
+        }
+        const path = "/lessons/" + copy.lessonId;
+        await share(path, source + "/lessons/" + lesson.id, ".lesson-end");
+        await share("/tracks/" + copy.slug, source, ".s-page-header__actions");
+        const copied = (await recipient.getLesson(copy.lessonId))!;
+        const extra = (await recipient.createLesson({
+          topicId: copied.topicId,
+          title: "My notes",
+          blocks: [{ type: "theory", markdown: "A personal reading note." }],
+        }))!;
+        await share("/lessons/" + extra.id, null, ".lesson-end");
+        await recipient.updateTrack(copy.id, { slug: "shared-fork" });
+        await recipient.setTrackVisibility(copy.id, true, true);
+        await share(path, "/t/shared-fork" + path, ".lesson-end");
+        await share("/tracks/shared-fork", "/t/shared-fork", ".s-page-header__actions");
+        await owner.setTrackVisibility(track.id, false);
+        await recipient.setTrackVisibility(copy.id, false);
+        await share(path, null, ".lesson-end");
+        await share("/tracks/shared-fork", null, ".s-page-header__actions");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
   test("private pages redirect guests to the locale Landing regardless of resource existence", async () => {
-    const { track, topic, lesson } = await curriculum();
+    const { owner, track, hidden, topic, privateLesson } = await curriculum();
+    await owner.setTrackVisibility(track.id, true, true);
     const missing = crypto.randomUUID();
     for (const prefix of ["", "/ru"]) {
       for (const path of [
@@ -266,11 +399,11 @@ export function publicHttpTests(
         "/onboarding/connect",
         "/grills/" + missing,
         "/reviews/" + missing + "/practice",
-        "/tracks/" + track.slug,
+        "/tracks/" + hidden.slug,
         "/tracks/missing",
         "/topics/" + topic.id,
         "/topics/" + missing,
-        "/lessons/" + lesson.id,
+        "/lessons/" + privateLesson.id,
         "/lessons/" + missing,
       ]) {
         const res = await requestPage(prefix + path);
@@ -1803,6 +1936,18 @@ export function publicHttpTests(
     for (const path of [trackPath, stalePath])
       await expectPermanentRedirect(path.replace("/t/", "/ru/u/publisher/"), path);
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
+    for (const [from, to] of [
+      ["/ru/tracks/" + bilingual.slug, ruTrack],
+      ["/ru/lessons/" + translated.id, "/ru" + stalePath],
+      ["/ru/lessons/" + missing.id, missingPath],
+      ["/tracks/" + russian.slug, onlyRu],
+      ["/lessons/" + ruLesson.id, onlyRu + "/lessons/" + ruLesson.id],
+      ["/tracks/" + bilingual.slug + "?language=ru&learner=private", ruTrack],
+    ]) {
+      const cabinet = await requestPage(from);
+      expect(cabinet.status).toBe(302);
+      expect(cabinet.headers.get("location")).toBe(to);
+    }
     const enPage = await requestPage(trackPath);
     for (const path of [trackPath, stalePath]) {
       const alias = path.replace("/t/", "/u/publisher/");

@@ -8,3 +8,8 @@ export function isPublicPage(path: string) {
     /^\/(rules|terms|privacy|overlay)\/?$/.test(path)
   );
 }
+
+/** A workspace page that can redirect to a public Track or Lesson. */
+export function cabinetResourceKind(path: string) {
+  return /^\/(lessons|tracks)\/[^/]+\/?$/.exec(basePath(path))?.[1];
+}
