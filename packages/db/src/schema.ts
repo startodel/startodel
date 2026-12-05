@@ -452,6 +452,18 @@ export const quizAttempts = pgTable(
     ...ownedColumns(),
     lessonId: uuid("lesson_id").notNull(),
     blockId: text("block_id").notNull(),
+    context: text("context").$type<"lesson" | "practice">().notNull().default("lesson"),
+    questionResults: jsonb("question_results")
+      .$type<
+        {
+          hash: string | null;
+          prompt: string | null;
+          chosen: string | null;
+          correct: boolean | null;
+        }[]
+      >()
+      .notNull()
+      .default([]),
     answers: jsonb("answers").$type<number[]>().notNull(),
     correct: integer("correct").notNull(),
     total: integer("total").notNull(),
@@ -459,6 +471,8 @@ export const quizAttempts = pgTable(
   },
   (t) => [
     parentKey(t.userId, t.lessonId, lessons),
+    index("quiz_attempts_owner_lesson").on(t.userId, t.lessonId),
+    check("quiz_attempts_context", sql`${t.context} in ('lesson','practice')`),
     validSource("quiz_attempts_source_check", t.source),
   ],
 );
@@ -521,11 +535,18 @@ export const reviewResults = pgTable(
   {
     ...ownedColumns(),
     topicId: uuid("topic_id").notNull(),
+    practiceCorrect: integer("practice_correct"),
+    practiceTotal: integer("practice_total"),
     scheduledFor: time("scheduled_for"),
     verdict: verdictColumn("verdict").notNull(),
   },
   (t) => [
     parentKey(t.userId, t.topicId, topics),
+    check(
+      "review_results_practice_score",
+      sql`(${t.practiceCorrect} is null and ${t.practiceTotal} is null) or
+      (${t.practiceCorrect} is not null and ${t.practiceTotal} is not null and ${t.practiceTotal}>0 and ${t.practiceCorrect} between 0 and ${t.practiceTotal})`,
+    ),
     validVerdict("review_results_verdict_check", t.verdict),
     index("review_results_owner_time_idx").on(t.userId, t.createdAt),
   ],

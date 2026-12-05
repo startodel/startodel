@@ -34,7 +34,7 @@ import {
   type LessonTranslationBlocks,
 } from "@startodel/core";
 import { presentLessons, saveLessonTranslation } from "./translations.ts";
-import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import {
@@ -194,6 +194,8 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     await enrollLevelOneReviews(tx, userId, new Date(), topicId);
   return assessment?.level ?? 0;
 }
+const { questionResults: _snapshots, ...quizAttemptFields } = getTableColumns(quizAttempts);
+
 export async function recordQuizAttempt(
   tx: Transaction,
   userId: string,
@@ -201,6 +203,7 @@ export async function recordQuizAttempt(
   quiz: Extract<Block, { type: "quiz" }>,
   answers: number[],
   source: AnswerSource,
+  context: "lesson" | "practice" = "lesson",
 ) {
   const total = quiz.questions.length;
   if (
@@ -222,12 +225,14 @@ export async function recordQuizAttempt(
       lessonId,
       blockId: quiz.id,
       answers,
+      context,
+      questionResults: sql`quiz_question_results(${JSON.stringify(quiz.questions)}::jsonb, ${JSON.stringify(answers)}::jsonb)`,
       source: AnswerSource.parse(source),
       createdAt: sql`clock_timestamp()`,
       correct,
       total,
     })
-    .returning();
+    .returning(quizAttemptFields);
   return {
     ...attempt!,
     perQuestion,

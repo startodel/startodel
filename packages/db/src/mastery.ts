@@ -70,9 +70,15 @@ export async function recordReview(
     lastReviewedAt: now,
   };
   if (origin === "review")
-    await tx
-      .insert(reviewResults)
-      .values({ userId, topicId, createdAt: now, scheduledFor: previous?.dueAt, verdict: result });
+    await tx.insert(reviewResults).values({
+      userId,
+      topicId,
+      createdAt: now,
+      scheduledFor: previous?.dueAt,
+      verdict: result,
+      practiceCorrect: values.practiceCorrect,
+      practiceTotal: values.practiceTotal,
+    });
   return (
     await tx
       .insert(reviewItems)

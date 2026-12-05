@@ -200,6 +200,7 @@ export interface PublicTopic {
   lessons: PublicLessonSummary[];
 }
 export interface PublicTrack extends PublicTrackSummary {
+  isFork?: true;
   sources: TrackSources;
   author: PublicAuthor & { profileEnabled: boolean };
   forkedFrom: ForkedFrom | null;
@@ -220,6 +221,7 @@ export interface PublicTrack extends PublicTrackSummary {
   }[];
 }
 export interface PublicLesson extends PublicLessonSummary {
+  isFork?: true;
   login: string;
   topic: string;
   profileEnabled: boolean;
