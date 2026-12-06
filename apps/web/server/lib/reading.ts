@@ -106,16 +106,12 @@ export async function presentLessonPage(
   const track = member ? await data.getTrack(member.id) : undefined;
   const readingLanguage = track ? resolveReadingLanguage(track, uiLocale) : details.lesson.language;
   const canTranslate = TranslationLanguage.safeParse(readingLanguage).success;
-  const [lesson] = withLang(
-    canTranslate
-      ? await data.presentLessons([details.lesson], readingLanguage)
-      : untranslated([details.lesson], readingLanguage),
-    readingLanguage,
-  );
-  const overlay =
-    lesson!.translation === "up_to_date" || lesson!.translation === "stale"
-      ? await data.lessonTranslationBlocks(details.lesson.id, readingLanguage)
-      : null;
+  const {
+    lesson: presented,
+    quizRevision,
+    overlay,
+  } = await data.lessonReading(details.lesson, readingLanguage);
+  const [lesson] = withLang([presented], readingLanguage);
   const blockLanguages = Object.fromEntries(
     details.lesson.blocks.map((block) => {
       const translated = overlay?.[block.id];
@@ -184,6 +180,7 @@ export async function presentLessonPage(
         ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)
         : undefined,
     readingLanguage,
+    quizRevision,
     lesson: { ...lesson!, blockLanguages },
     topic: {
       id: details.topic.id,
@@ -318,32 +315,6 @@ export async function presentPractice(
       availableLanguages: track.availableLanguages,
     },
   };
-}
-
-export async function translatedQuizFeedback(
-  data: UserData,
-  lessonId: string,
-  blockId: string,
-  feedback: { correctIndex: number; explanation?: string }[],
-  trackRef: string | undefined,
-  uiLocale: string,
-) {
-  const lesson = await data.getLesson(lessonId);
-  if (!lesson) return feedback;
-  const track = await data.trackForTopic(lesson.topicId, trackRef);
-  const readingLanguage = track ? resolveReadingLanguage(track, uiLocale) : lesson.language;
-  const [presented] = withLang(
-    TranslationLanguage.safeParse(readingLanguage).success
-      ? await data.presentLessons([lesson], readingLanguage)
-      : untranslated([lesson], readingLanguage),
-    readingLanguage,
-  );
-  const quiz = presented?.blocks.find((block) => block.id === blockId && block.type === "quiz");
-  if (quiz?.type !== "quiz") return feedback;
-  return feedback.map((item, index) => ({
-    correctIndex: item.correctIndex,
-    explanation: quiz.questions[index]?.explanation ?? item.explanation,
-  }));
 }
 
 export async function translatedSolution(

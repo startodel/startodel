@@ -1,14 +1,20 @@
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
-import ru from "../i18n/locales/ru.json" with { type: "json" };
+import ruCopy from "../i18n/locales/ru.json" with { type: "json" };
 import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
-async function checkPracticeTurns({ page, questions, locale, shot }) {
-  const { review, quiz } = locale === "ru" ? ru : en;
+async function checkQuizTurns({ page, questions, locale, kind, shot }) {
+  const { review, quiz } = locale === "ru" ? ruCopy : en;
+  const practice = kind === "practice";
   const form = page.locator("form.s-quiz");
   const field = form.locator("fieldset");
-  const prompts = [];
+  const feedback = field.locator(".s-quiz__feedback");
+  const button = (name) => form.getByRole("button", { name, exact: true });
+  const sure = button(quiz.submitSure);
+  const unsure = button(quiz.submitUnsure);
+  const answer = button(quiz.answer);
+  const firstTurns = [];
   async function capture(state) {
     for (const width of locale === "ru" ? [1440, 390] : [1440]) {
       await page.setViewportSize({ width, height: 1000 });
@@ -16,60 +22,139 @@ async function checkPracticeTurns({ page, questions, locale, shot }) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      await shot(`practice-reask-${state}-${locale}-${width}`);
-      if (width === 1440 && (state === "answering" || state === "result"))
-        await shot(`quiz-signals-practice-${state}-${locale}-${width}`);
+      if (state === "selected") {
+        assert.ok((await sure.isEnabled()) && (await unsure.isEnabled()));
+        const a = await sure.boundingBox(),
+          b = await unsure.boundingBox();
+        assert.ok(a.height >= 44 && b.height >= 44);
+        assert.equal(a.y, b.y);
+        assert.equal(await sure.getAttribute("class"), await unsure.getAttribute("class"));
+      }
+      const prefix = state === "variant" ? "practice-reask" : "quiz-flow-" + kind;
+      await shot(`${prefix}-${state}-${locale}-${width}`, { fullPage: false });
     }
     await page.setViewportSize({ width: 1440, height: 1000 });
   }
-  for (let turn = 0; turn < 5; turn++) {
-    await field.locator(".s-quiz__text").waitFor();
+  async function focused(locator) {
+    assert.ok(await locator.evaluate((el) => document.activeElement === el));
+  }
+  const turns = practice ? 5 : 3;
+  for (let turn = 0; turn < turns; turn++) {
+    await field.locator("input:enabled").first().waitFor();
     assert.equal(await field.count(), 1);
     const prompt = await field.locator(".s-quiz__text").innerText();
     const q = questions.find((q) => q.prompt === prompt || q.variants[0].prompt === prompt);
     assert.ok(q, prompt);
     if (turn < 3) {
       assert.equal(q.prompt, prompt);
-      assert.ok(!prompts.includes(q));
-      prompts.push(q);
+      assert.ok(!firstTurns.includes(q));
+      if (!practice) assert.equal(q, questions[turn]);
+      firstTurns.push(q);
     } else {
-      assert.equal(q, prompts[turn - 3]);
+      assert.equal(q, firstTurns[turn - 3]);
       assert.equal(prompt, q.variants[0].prompt);
+      if (turn === 3) await capture("variant");
     }
-    if (turn === 3) await capture("variant");
+    assert.ok((await sure.isDisabled()) && (await unsure.isDisabled()));
+    const gap = field.getByRole("radio").last();
+    assert.equal(await field.locator(".s-quiz__option-text").last().innerText(), quiz.unknown);
     const unknown = turn === 1 || turn === 4;
-    const choice = unknown
-      ? quiz.unknown
-      : q.options[turn === 0 ? (q.correctIndex + 1) % q.options.length : q.correctIndex];
-    await field.getByRole("radio", { name: choice, exact: true }).press("Space");
-    if (unknown) assert.equal(await field.getByRole("group", { name: quiz.confidence }).count(), 0);
-    else await field.getByRole("button", { name: quiz.sure, exact: true }).press("Enter");
-    if (!turn) await capture("answering");
-    await form.getByRole("button", { name: review.checkAnswer }).press("Enter");
-    await field.locator(".s-quiz__feedback").getByText(q.explanation, { exact: true }).waitFor();
+    const choice = q.options[turn === 0 ? (q.correctIndex + 1) % q.options.length : q.correctIndex];
+    const option = field.getByRole("radio", { name: choice, exact: true });
+    await option.press("Enter");
+    assert.ok(await option.isChecked());
+    if (!turn) await capture("selected");
+    await gap.press("Space");
+    assert.ok(await gap.isChecked());
+    assert.equal((await sure.count()) + (await unsure.count()), 0);
+    assert.ok(await answer.isEnabled());
+    if (unknown && turn === 1) await capture("unknown");
+    if (!unknown) await option.press("Space");
+    await page.keyboard.press("Tab");
+    await focused(unknown ? answer : sure);
+    const confident = turn !== 2;
+    if (!unknown && !confident) await page.keyboard.press("Tab");
+    await focused(unknown ? answer : confident ? sure : unsure);
+    await page.keyboard.press(turn % 2 ? "Enter" : "Space");
+    await feedback.getByText(q.explanation, { exact: true }).waitFor();
+    await focused(feedback);
     await field
       .locator(".is-correct .s-quiz__option-text")
       .getByText(q.options[q.correctIndex], { exact: true })
       .waitFor();
-    if (!turn) {
-      assert.ok((await field.locator(".s-quiz__outcome").textContent()).includes(quiz.wrong));
-      await capture("feedback");
-    }
-    await form
-      .getByRole("button", { name: turn === 4 ? review.submit : review.nextQuestion, exact: true })
-      .press("Enter");
+    if (!unknown)
+      await feedback.getByText(confident ? quiz.sure : quiz.unsure, { exact: true }).waitFor();
+    if (!turn) await capture("feedback");
+    await page.keyboard.press("Tab");
+    await focused(
+      button(turn === turns - 1 ? (practice ? review.submit : quiz.submit) : review.nextQuestion),
+    );
+    await page.keyboard.press("Enter");
   }
-  await page.locator(".outcome__title").waitFor();
+  await button(quiz.retry).waitFor();
   assert.equal(await field.count(), 3);
-  assert.match(await page.locator(".outcome__title").innerText(), /1 (of|из) 3/);
-  await page
-    .getByText(locale === "ru" ? "При повторе исправлен 1 ответ" : "1 fixed on re-ask", {
-      exact: true,
-    })
-    .waitFor();
-  await form.getByText(review.reaskRight, { exact: true }).waitFor();
-  await form.getByText(review.reaskMissed, { exact: true }).waitFor();
+  assert.match(await form.locator(".s-quiz__score").innerText(), /1 (of|из) 3/);
+  assert.equal(await form.locator(".is-wrong input:checked").count(), 1);
+  assert.equal(await form.locator(".is-unknown input:checked").count(), 1);
+  assert.equal(await form.locator(".is-correct input:checked").count(), 1);
+  await field.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
+  await field.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
+  if (practice) {
+    await page.locator(".outcome__title").waitFor();
+    await form.getByText(review.reaskRight, { exact: true }).waitFor();
+    await form.getByText(review.reaskMissed, { exact: true }).waitFor();
+  }
   await capture("result");
+  await button(quiz.retry).press("Enter");
+  await sure.waitFor();
+  assert.ok(await sure.isDisabled());
+  assert.equal(await field.count(), 1);
+  assert.equal(await field.locator("input:checked").count(), 0);
+}
+
+async function checkIndependentQuizzes({ page, owner, visit, topicId, questions }) {
+  const lesson = await owner.createLesson({
+    topicId,
+    title: "Two Quiz Blocks",
+    blocks: [
+      { type: "quiz", id: "first", questions: questions.slice(0, 2) },
+      { type: "quiz", id: "second", questions: questions.slice(2) },
+    ],
+  });
+  const path = "/lessons/" + lesson.id;
+  const first = page.locator("#lesson-block-first"),
+    second = page.locator("#lesson-block-second");
+  const button = (block, name) => block.getByRole("button", { name, exact: true });
+  async function check(block) {
+    await block.getByRole("radio").first().check();
+    await button(block, en.quiz.submitSure).click();
+    await block.locator(".s-quiz__feedback").waitFor();
+  }
+  await visit(path);
+  await check(first);
+  await visit(path);
+  assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
+  assert.ok(await button(first, en.quiz.submitSure).isDisabled());
+  await check(first);
+  await button(first, en.review.nextQuestion).click();
+  await check(second);
+  await button(second, en.quiz.submit).click();
+  await button(second, en.quiz.retry).waitFor();
+  assert.deepEqual(
+    (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
+    ["second"],
+  );
+  assert.equal(await first.locator(".s-quiz__text").innerText(), questions[1].prompt);
+  await check(first);
+  await owner.updateLesson(lesson.id, { title: "Updated lesson" });
+  await button(first, en.quiz.submit).click();
+  await first.getByRole("alert").getByText(en.quiz.stale).waitFor();
+  assert.deepEqual(
+    (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
+    ["second"],
+  );
+  await button(first, en.quiz.retry).click();
+  await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
@@ -77,7 +162,6 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const track of contourTracks) {
     const locale = track.language;
-    const messages = locale === "ru" ? ru.quiz : en.quiz;
     const prefix = locale === "ru" ? "/ru" : "";
     const [elevation, gradient, ascent] = track.topics;
     const interval = elevation.blocks.find((b) => b.type === "quiz").questions[0];
@@ -128,93 +212,10 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       ["practice", "/reviews/" + topic.id + "/practice"],
     ]) {
       await visit(prefix + path);
-      if (kind === "practice") {
-        await checkPracticeTurns({ page, questions, locale, shot });
-        continue;
-      }
-      const quiz = page.locator("form.s-quiz");
-      const fields = questions.map((q) =>
-        quiz
-          .locator("fieldset")
-          .filter({ has: page.locator("legend").filter({ hasText: q.prompt }) }),
-      );
-      const [right, wrong, gap] = fields;
-      for (const [i, field] of fields.entries()) {
-        const radios = field.getByRole("radio");
-        assert.equal(await radios.count(), questions[i].options.length + 1);
-        const last = field.locator(".s-quiz__option").last();
-        assert.equal(await last.locator(".s-quiz__option-text").innerText(), messages.unknown);
-        assert.equal(
-          await last.locator(".s-quiz__letter").innerText(),
-          String.fromCharCode(65 + questions[i].options.length),
-        );
-      }
-      const submit = quiz.locator('button[type="submit"]');
-      const unknown = gap.getByRole("radio", { name: messages.unknown, exact: true });
-      const confidence = (field, level) =>
-        field.getByRole("button", { name: messages[level], exact: true });
-      await right
-        .getByRole("radio", { name: interval.options[interval.correctIndex], exact: true })
-        .press("Space");
-      await confidence(right, "unsure").press("Enter");
-      await wrong
-        .getByRole("radio", {
-          name: questions[1].options[1 - questions[1].correctIndex],
-          exact: true,
-        })
-        .press("Space");
-      await confidence(wrong, "sure").press("Space");
-      assert.ok(await submit.isDisabled());
-
-      const firstChoice = gap.getByRole("radio").first();
-      await firstChoice.press("Space");
-      await confidence(gap, "sure").press("Enter");
-      await firstChoice.press("ArrowLeft");
-      assert.ok(await unknown.isChecked());
-      assert.equal(await gap.getByRole("group", { name: messages.confidence }).count(), 0);
-      await unknown.press("ArrowRight");
-      assert.ok(await firstChoice.isChecked());
-      assert.equal(await confidence(gap, "sure").getAttribute("aria-pressed"), "false");
-      await unknown.press("Space");
-      assert.ok(await unknown.isChecked());
-      assert.equal(await gap.getByRole("radio", { checked: true }).count(), 1);
-      assert.ok(await submit.isEnabled());
-
-      async function capture(state) {
-        const size = page.viewportSize();
-        const widths = locale === "ru" && kind === "lesson" ? [1440, 390] : [1440];
-        for (const width of widths) {
-          await page.setViewportSize({ width, height: size.height });
-          const height = await page.evaluate(() => document.documentElement.scrollHeight);
-          // Frame all answers between the fixed navigation bars.
-          await page.setViewportSize({ width, height });
-          await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-          assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-          await shot(`quiz-signals-${kind}-${state}-${locale}-${width}`, { fullPage: false });
-        }
-        await page.setViewportSize(size);
-      }
-      await capture("answering");
-      await submit.press("Enter");
-      await gap.locator(".s-quiz__outcome").getByText(messages.unknown).waitFor();
-      assert.equal(await quiz.locator("fieldset.is-wrong").count(), 1);
-      assert.equal(await quiz.locator("fieldset.is-correct").count(), 1);
-      assert.equal(await gap.locator(".s-quiz__option.is-wrong").count(), 0);
-      assert.ok(await unknown.isChecked());
-      assert.ok(await unknown.isDisabled());
-      await gap
-        .locator(".s-quiz__option.is-correct")
-        .getByText(questions[2].options[questions[2].correctIndex], { exact: true })
-        .waitFor();
-      await right.getByText(messages.unsure, { exact: true }).waitFor();
-      await wrong.getByText(messages.sure, { exact: true }).waitFor();
-      await gap.getByText(climb.solution, { exact: true }).waitFor();
-      await capture("result");
-      await quiz.getByRole("button", { name: messages.retry }).press("Enter");
-      await submit.waitFor();
-      assert.ok(await submit.isDisabled());
-      assert.equal(await quiz.locator('input:checked, [aria-pressed="true"]').count(), 0);
+      await checkQuizTurns({ page, questions, locale, kind, shot });
     }
+    if (locale === "en")
+      await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id, questions });
   }
 }
 
@@ -379,6 +380,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       );
       await capture("editor-reset", exercise);
 
+      const messages = ru ? ruCopy : en;
       const gaps = [];
       for (const [i, q] of questions.entries()) {
         const group = quiz.getByRole("group", { name: `0${i + 1} ${q.prompt}` });
@@ -388,12 +390,17 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         const promptBounds = await legend.boundingBox();
         gaps.push((await options.boundingBox()).y - promptBounds.y - promptBounds.height);
         assert.equal(await legend.evaluate((el) => getComputedStyle(el).alignItems), "baseline");
+        if (i === 0) {
+          await capture("quiz-alignment", quiz);
+          await group.getByRole("radio").first().check();
+          await quiz.getByRole("button", { name: messages.quiz.submitSure }).click();
+          await quiz.getByRole("button", { name: messages.review.nextQuestion }).click();
+        }
       }
       assert.ok(
         gaps[0] > 0 && Math.abs(gaps[0] - gaps[1]) <= 1,
         "Both legends have the same gap above their options",
       );
-      await capture("quiz-alignment", quiz);
       assert.ok(await mark.isEnabled());
       assert.equal(await footer.locator(".s-button--primary").count(), 1);
       const navBox = await footer.getByRole("navigation").boundingBox();

@@ -1,4 +1,4 @@
-import type { QuizConfidence } from "@startodel/core";
+import type { QuestionVariant, QuizConfidence } from "@startodel/core";
 
 export interface QuizDraft {
   choice?: number;
@@ -6,10 +6,17 @@ export interface QuizDraft {
   confidence?: QuizConfidence;
 }
 
+export type QuizFeedback = { correctIndex: number; explanation?: string };
+
+export type QuizCheck = QuizFeedback & {
+  correct: boolean | null;
+  variant?: (QuestionVariant & { index: number }) | null;
+};
+
 export type QuizResult =
   | {
       perQuestion: (boolean | null)[];
-      feedback?: { correctIndex: number; explanation?: string }[];
+      feedback?: QuizFeedback[];
       questionResults?: { confidence?: QuizConfidence }[];
     }
   | {

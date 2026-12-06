@@ -506,7 +506,6 @@
     "return": "Return to reviews",
     "step": "Question {step} of {total}",
     "reask": "Re-ask",
-    "checkAnswer": "Check answer",
     "nextQuestion": "Next",
     "fixed": "{n} fixed on re-ask | {n} fixed on re-ask",
     "reaskRight": "Correct on re-ask",
@@ -662,11 +661,14 @@
     "error": "Could not record your answers. Try again.",
     "yours": "your answer",
     "retry": "Try again",
-    "answered": "{answered} of {total} answered",
     "unknown": "I don't know",
-    "confidence": "Confidence",
     "sure": "Sure",
-    "unsure": "Unsure"
+    "unsure": "Unsure",
+    "submitSure": "I'm sure",
+    "submitUnsure": "I think so",
+    "answer": "Answer",
+    "stale": "The Lesson has changed. Restart the Quiz.",
+    "checkError": "Could not check your answer. Try again."
   },
   "token": {
     "title": "MCP tokens",
@@ -1168,6 +1170,7 @@
     "revokeText": "The learner will no longer open the Lessons of the Track. Their progress is kept, and you can grant access again."
   },
   "analytics": {
+    "confidence": "Confidence",
     "recovery": "Correct on re-ask",
     "recoveryStat": "{fixed} / {total} ({rate})",
     "started": "Started",

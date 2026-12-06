@@ -1,10 +1,16 @@
-import { QuizAnswers, quizAnswersMessage } from "@startodel/core";
+import { StaleLessonQuiz, QuizAnswers, quizAnswersMessage } from "@startodel/core";
 import { defineHandler, readBody, getRouterParam, createError } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../lib/database";
-import { requestTrackRef, requestUiLocale, translatedQuizFeedback } from "../../../../lib/reading";
+import { requestTrackRef, requestUiLocale } from "../../../../lib/reading";
 import { found, rowId } from "../../../../utils/input";
-const submission = z.strictObject({ answers: QuizAnswers });
+const submission = z.strictObject({
+  answers: QuizAnswers,
+  revision: z
+    .string()
+    .regex(/^[a-f0-9]{64}$/)
+    .optional(),
+});
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const input = submission.safeParse(await readBody(event));
@@ -13,24 +19,23 @@ export default defineHandler(async (event) => {
     const lessonId = rowId(event);
     const blockId = getRouterParam(event, "blockId")!;
     const { correct, total, perQuestion, feedback, questionResults, mastery } = found(
-      await data.recordQuizAttempt(lessonId, blockId, input.data.answers, "ui"),
+      await data.recordQuizAttempt(lessonId, blockId, input.data.answers, "ui", undefined, {
+        revision: input.data.revision,
+        uiLocale: requestUiLocale(event),
+        trackRef: requestTrackRef(event),
+      }),
     );
     return {
       correct,
       total,
       perQuestion,
       questionResults,
-      feedback: await translatedQuizFeedback(
-        data,
-        lessonId,
-        blockId,
-        feedback,
-        requestTrackRef(event),
-        requestUiLocale(event),
-      ),
+      feedback,
       mastery,
     };
   } catch (error) {
+    if (error instanceof StaleLessonQuiz)
+      throw createError({ status: 409, message: error.message });
     if (error instanceof RangeError) throw createError({ status: 400, message: error.message });
     throw error;
   }

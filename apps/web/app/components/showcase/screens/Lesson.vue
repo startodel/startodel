@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import { useSampleFlags } from "../sample-flags";
-import type { PublicBlock } from "@startodel/core";
+import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
   sampleLessonNeighbours,
@@ -42,6 +42,14 @@ const answers = ref<QuizDraft[]>(
 );
 const result = ref<QuizResult>();
 const busy = ref(false);
+function check(index: number, response: QuizResponse) {
+  const q = quiz.questions[index]!;
+  return Promise.resolve({
+    correct: "choice" in response ? response.choice === q.correct : null,
+    correctIndex: q.correct,
+    explanation: q.explanation,
+  });
+}
 function judge() {
   result.value = {
     perQuestion: quiz.questions.map((q, i) =>
@@ -161,13 +169,22 @@ const lock = computed(() =>
       </template>
       <template #quiz="{ block: b }">
         <UiQuiz
+          v-if="result"
           v-model="answers"
           :name="b.id"
           :questions="b.questions"
           :result="result"
-          :busy="busy"
-          @submit="submit"
           @retry="((result = undefined), (answers = []))"
+        />
+        <UiQuizSession
+          v-else
+          mode="lesson"
+          v-model="answers"
+          :name="b.id"
+          :questions="b.questions"
+          :busy="busy"
+          :check="check"
+          @finish="submit"
         />
       </template>
       <template #exercise="{ block: b }">

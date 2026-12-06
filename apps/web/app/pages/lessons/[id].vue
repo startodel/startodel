@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { QuizDraft, QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
-import { publicBlock, type ExerciseAssessment } from "@startodel/core";
+import { publicBlock, type QuizResponse, type ExerciseAssessment } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
 import { lessonLock } from "../../utils/lesson-lock";
 const indexTag = useIndexTag();
@@ -175,22 +175,53 @@ const results = reactive(
 const solutions = reactive(new Map<string, string>());
 const pending = reactive(new Set<string>());
 const failed = reactive(new Set<string>());
+const staleQuizzes = reactive(new Set<string>());
+const quizErrors = reactive(new Map<string, string>());
+function quizFailure(id: string, error: unknown, fallback: string) {
+  if (error && typeof error === "object" && "statusCode" in error && error.statusCode === 409) {
+    staleQuizzes.add(id);
+    quizErrors.set(id, t("quiz.stale"));
+  } else quizErrors.set(id, fallback);
+}
+async function check(id: string, questionIndex: number, response: QuizResponse) {
+  quizErrors.delete(id);
+  try {
+    return await $fetch(`${url}/quiz/${encodeURIComponent(id)}/check`, {
+      method: "POST",
+      body: { lessonId, blockId: id, revision: data.value!.quizRevision, questionIndex, response },
+      headers: headers.value,
+    });
+  } catch (error) {
+    quizFailure(id, error, t("quiz.checkError"));
+  }
+}
+watch(
+  () => data.value?.quizRevision,
+  () => {
+    for (const id of Object.keys(answers)) delete answers[id];
+    quizErrors.clear();
+    staleQuizzes.clear();
+    results.clear();
+    for (const { blockId, correct, total } of data.value?.quizAttempts ?? [])
+      results.set(blockId, { correct, total });
+  },
+);
 async function submit(id: string) {
   const details = data.value;
   if (!details || pending.has(id) || results.has(id)) return;
   pending.add(id);
-  failed.delete(id);
+  quizErrors.delete(id);
   try {
     const scored = await $fetch(`${url}/quiz/${encodeURIComponent(id)}`, {
       method: "POST",
-      body: { answers: answers[id] },
+      body: { answers: answers[id], revision: details.quizRevision },
       headers: headers.value,
     });
     results.set(id, scored);
     details.mastery = Math.max(details.mastery, scored.mastery);
     await Promise.all([refresh(), refreshDashboard()]);
-  } catch {
-    failed.add(id);
+  } catch (error) {
+    quizFailure(id, error, t("quiz.error"));
   } finally {
     pending.delete(id);
   }
@@ -310,15 +341,27 @@ const feedback = useLessonFeedback(
     <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
     <template #quiz="{ block: b }">
       <UiQuiz
+        v-if="results.has(b.id)"
         v-model="answers[b.id]"
         :name="b.id"
         :questions="b.questions"
         :result="results.get(b.id)"
-        :busy="pending.has(b.id)"
-        :error="failed.has(b.id) ? $t('quiz.error') : undefined"
-        @submit="submit(b.id)"
         @retry="retry(b.id)"
       />
+      <UiQuizSession
+        v-else
+        :key="data.quizRevision + b.id"
+        v-model="answers[b.id]"
+        mode="lesson"
+        :name="b.id"
+        :questions="b.questions"
+        :check="(index, response) => check(b.id, index, response)"
+        :busy="pending.has(b.id)"
+        :disabled="staleQuizzes.has(b.id)"
+        :error="quizErrors.get(b.id)"
+        @finish="submit(b.id)"
+      />
+      <UiButton v-if="staleQuizzes.has(b.id)" @click="refresh()">{{ $t("quiz.retry") }}</UiButton>
     </template>
     <template #exercise="{ block: b }">
       <UiExercise

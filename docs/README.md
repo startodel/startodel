@@ -47,5 +47,5 @@
 - [ADR 0039. Present due Reviews on the learner's calendar day](adr/0039-review-due-calendar-day.md)
 - [ADR 0040. Keep the Next Step in the active Track](adr/0040-active-track-next-step.md)
 - [ADR 0041. Author Analytics for direct Forks](adr/0041-author-analytics.md)
-- [ADR 0042. Quiz answer signals](adr/0042-quiz-answer-signals.md)
+- [ADR 0042. Quiz answer signals](adr/0042-quiz-answer-signals.md) — Confidence at submit, per-question feedback and complete Quiz Attempts.
 - [ADR 0043. Practice Re-asks and Question Variants](adr/0043-practice-reask-and-question-variants.md)

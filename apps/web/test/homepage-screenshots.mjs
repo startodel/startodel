@@ -175,7 +175,7 @@ export async function checkHomepage({ browser, origin, directory }) {
           const live = () => page.locator("#track .s-exhibit.is-live").count();
           const quiz = page.locator("#practice form");
           await quiz.getByRole("radio").first().check();
-          await quiz.getByRole("button", { name: copy.quiz.submit }).click();
+          await quiz.getByRole("button", { name: copy.quiz.submitSure }).click();
           await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
           assert.equal(
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
@@ -190,7 +190,7 @@ export async function checkHomepage({ browser, origin, directory }) {
           await page.locator("#mastery").getByText(copy.home.mastery.beforeQuiz).waitFor();
           await quiz.getByRole("button", { name: copy.quiz.retry }).click();
           await quiz.getByRole("radio").nth(1).check();
-          await quiz.getByRole("button", { name: copy.quiz.submit }).click();
+          await quiz.getByRole("button", { name: copy.quiz.submitSure }).click();
           await quiz.getByRole("link", { name: copy.home.practice.next }).click();
           assert.equal(
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),

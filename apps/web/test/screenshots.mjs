@@ -15,6 +15,8 @@ import { checkOAuth } from "./oauth-screenshots.mjs";
 import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
 import { checkProgress } from "./progress-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
+import en from "../i18n/locales/en.json" with { type: "json" };
+import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { icons } from "../app/ui-types/icons.ts";
 import { localGoogle } from "./google.ts";
 import { localGitHub } from "./github.ts";
@@ -192,7 +194,7 @@ async function exercise() {
       !onboardingOnly &&
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
-      !name.startsWith("quiz-signals-") &&
+      !name.startsWith("quiz-flow-") &&
       !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&
       !name.startsWith("pr12-") &&
@@ -887,7 +889,8 @@ async function exercise() {
   await page.setViewportSize(previousSize);
   await page.emulateMedia({ colorScheme: null });
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
-  await timersQuiz.getByRole("button", { name: "Submit answers" }).click();
+  await timersQuiz.getByRole("button", { name: en.quiz.submitSure }).click();
+  await timersQuiz.getByRole("button", { name: en.quiz.submit }).click();
   await timersQuiz.getByText("1 of 1 correct").waitFor();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await timersQuiz.getByRole("button", { name: "Copy" }).click();
@@ -1002,6 +1005,7 @@ async function exercise() {
   await page.getByRole("link", { name: "Practice Quiz" }).click();
   async function answerPracticeQuiz({ miss = false, capture = false } = {}) {
     const form = page.locator("form.s-quiz");
+    const copy = new URL(page.url()).pathname.startsWith("/ru/") ? ru : en;
     const seen = new Set();
     for (let turn = 0; turn < (miss ? 3 : 2); turn++) {
       const field = form.locator("fieldset");
@@ -1026,7 +1030,7 @@ async function exercise() {
         await shot("pr9-review-practice");
         if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
       }
-      await form.locator('button[type="submit"]').click();
+      await form.getByRole("button", { name: copy.quiz.submitSure, exact: true }).click();
       await field.locator(".s-quiz__feedback").waitFor();
       const next = form.getByRole("button", { name: /^(Next|Дальше)$/ });
       if (turn + 1 < (miss ? 3 : 2)) await next.click();
