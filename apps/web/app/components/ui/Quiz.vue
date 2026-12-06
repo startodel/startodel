@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PublicQuizQuestion } from "@startodel/core";
+import type { PublicQuizQuestion, QuizConfidence, QuizResponse } from "@startodel/core";
 import type { QuizDraft, QuizResult } from "../../ui-types/quiz";
 const props = withDefaults(
   defineProps<{
@@ -15,19 +15,20 @@ const props = withDefaults(
     error?: string;
     /** A unique prefix for input names when several quizzes share a page. */
     name: string;
-    submitLabel?: string;
     /** Number questions from this value. A Practice Quiz spans several Lessons. */
     startAt?: number;
   }>(),
   { startAt: 1 },
 );
 const answers = defineModel<QuizDraft[]>({ default: () => [] });
-const emit = defineEmits<{ submit: []; retry: [] }>();
-const answered = computed(
-  () =>
-    props.questions.filter(
-      (_, i) => answers.value[i]?.choice !== undefined || answers.value[i]?.unknown,
-    ).length,
+const emit = defineEmits<{ submit: [response: QuizResponse]; retry: [] }>();
+const feedbackRegions = useTemplateRef("feedbackRegions");
+watch(
+  () => props.result,
+  (result) => {
+    if (result?.perQuestion) feedbackRegions.value?.[0]?.focus();
+  },
+  { flush: "post" },
 );
 const correct = computed(() =>
   props.result?.perQuestion
@@ -43,8 +44,15 @@ function update(question: number, draft: QuizDraft) {
 function signals(i: number) {
   return props.result?.questionResults?.[i] ?? answers.value[i];
 }
-function submit() {
-  if (!locked.value && answered.value === props.questions.length) emit("submit");
+function submit(confidence?: QuizConfidence) {
+  const draft = answers.value[0];
+  if (locked.value || !draft) return;
+  if (draft.unknown) emit("submit", { unknown: true });
+  else if (draft.choice !== undefined && confidence) {
+    const response = { choice: draft.choice, confidence };
+    update(0, response);
+    emit("submit", response);
+  }
 }
 const letter = (index: number) => String.fromCharCode(65 + index);
 function optionState(question: number, choice: number | null, picked: boolean) {
@@ -82,7 +90,7 @@ const options = computed(() =>
     </div>
     <p class="s-quiz__score">{{ readOnlyNote ?? $t("lesson.forkPractice") }}</p>
   </section>
-  <form v-else class="s-quiz" :class="{ 'is-judged': result }" @submit.prevent="submit">
+  <form v-else class="s-quiz" :class="{ 'is-judged': result }" @submit.prevent>
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item">
       <fieldset
         class="s-quiz__question"
@@ -115,6 +123,9 @@ const options = computed(() =>
               :checked="option.picked"
               :disabled="locked"
               required
+              @keydown.enter.prevent="
+                update(i, option.choice === null ? { unknown: true } : { choice: option.choice })
+              "
               @change="
                 update(i, option.choice === null ? { unknown: true } : { choice: option.choice })
               "
@@ -135,34 +146,19 @@ const options = computed(() =>
           </label>
         </div>
         <div
-          v-if="!result && answers[i]?.choice !== undefined"
-          class="s-quiz__confidence"
-          role="group"
-          :aria-label="$t('quiz.confidence')"
-        >
-          <span>{{ $t("quiz.confidence") }}</span>
-          <UiButton
-            v-for="level in ['sure', 'unsure'] as const"
-            :key="level"
-            size="sm"
-            :aria-pressed="answers[i]?.confidence === level"
-            :disabled="locked"
-            :icon="answers[i]?.confidence === level ? 'check' : undefined"
-            @click="
-              update(i, {
-                ...answers[i],
-                confidence: answers[i]?.confidence === level ? undefined : level,
-              })
-            "
-            >{{ level === "sure" ? $t("quiz.sure") : $t("quiz.unsure") }}</UiButton
-          >
-        </div>
-        <div
           v-if="result?.perQuestion"
-          :id="$slots.continue ? name + '-feedback-' + i : undefined"
+          ref="feedbackRegions"
+          :tabindex="$slots.continue ? -1 : undefined"
+          :role="$slots.continue ? 'region' : undefined"
+          :aria-describedby="
+            $slots.continue && result.feedback?.[i]?.explanation
+              ? name + '-explanation-' + i
+              : undefined
+          "
+          :aria-labelledby="$slots.continue ? name + '-outcome-' + i : undefined"
           class="s-quiz__feedback"
         >
-          <p class="s-quiz__outcome">
+          <p :id="name + '-outcome-' + i" class="s-quiz__outcome">
             <UiIcon v-if="result.perQuestion[i] === null" name="info" :size="16" />
             <UiVerdict
               v-else
@@ -183,6 +179,7 @@ const options = computed(() =>
           </p>
           <UiProse
             v-if="result.feedback?.[i]?.explanation"
+            :id="name + '-explanation-' + i"
             :markdown="result.feedback[i]!.explanation!"
             size="sm"
           />
@@ -206,22 +203,24 @@ const options = computed(() =>
           $t("quiz.retry")
         }}</UiButton>
       </template>
-      <template v-else>
-        <UiButton
-          type="submit"
-          variant="primary"
-          :loading="busy"
-          :disabled="disabled || answered < questions.length"
-        >
-          {{ submitLabel ?? $t("quiz.submit") }}
-        </UiButton>
-        <p v-if="error || !$slots.continue" class="s-quiz__score" role="status">
-          <template v-if="error"><span class="s-quiz__error">{{ error }}</span></template>
-          <template v-else>{{
-            $t("quiz.answered", { answered, total: questions.length })
-          }}</template>
-        </p>
-      </template>
+      <div v-else class="s-quiz__actions">
+        <UiButton v-if="answers[0]?.unknown" :disabled="locked" @click="submit()">{{
+          $t("quiz.answer")
+        }}</UiButton>
+        <template v-else>
+          <UiButton
+            :disabled="locked || answers[0]?.choice === undefined"
+            @click="submit('sure')"
+            >{{ $t("quiz.submitSure") }}</UiButton
+          >
+          <UiButton
+            :disabled="locked || answers[0]?.choice === undefined"
+            @click="submit('unsure')"
+            >{{ $t("quiz.submitUnsure") }}</UiButton
+          >
+        </template>
+      </div>
+      <p v-if="error" class="s-quiz__error" role="alert">{{ error }}</p>
     </footer>
   </form>
 </template>
@@ -389,19 +388,24 @@ const options = computed(() =>
   font-size: var(--s-text-sm);
   font-weight: 600;
 }
-.s-quiz__confidence {
+.s-quiz__actions {
   display: flex;
-  align-items: center;
   flex-wrap: wrap;
   gap: var(--s-2);
-  font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+}
+.s-quiz__actions .s-button {
+  flex: 1 0 auto;
+  min-height: 44px;
+}
+@media (max-width: 40rem) {
+  .s-quiz__actions {
+    width: 100%;
+  }
 }
 .is-unknown .s-quiz__feedback {
   background: var(--s-sunken);
 }
 @media (pointer: coarse) {
-  .s-quiz__confidence .s-button,
   .s-quiz__option {
     min-height: 44px;
   }

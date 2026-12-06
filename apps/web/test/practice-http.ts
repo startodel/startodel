@@ -35,6 +35,20 @@ function expectShellNavigation(html: string, href: string, label: string, parent
   }
 }
 
+function initialQuizForm(html: string) {
+  const form = html.split('class="s-quiz"')[1]!.split("</form>")[0]!.replaceAll("&#39;", "'");
+  expect(form.match(/<fieldset\b/g)).toHaveLength(1);
+  const buttons = [...form.matchAll(/<button\b[^>]*>[\s\S]*?<\/button>/g)].map(
+    ([button]) => button,
+  );
+  expect(buttons).toHaveLength(2);
+  for (const [i, label] of [en.quiz.submitSure, en.quiz.submitUnsure].entries()) {
+    expect(buttons[i]).toContain(label);
+    expect(buttons[i]).toMatch(/<button\b[^>]*\bdisabled\b/);
+  }
+  return form;
+}
+
 export function practiceHttpTests(
   env: () => { db: Database; origin: string },
   request: Request,
@@ -158,6 +172,7 @@ export function practiceHttpTests(
               correctIndex: 0,
               explanation: "Private explanation",
             },
+            { prompt: "Choose again", options: ["X", "Y"], correctIndex: 1 },
           ],
         },
         {
@@ -202,6 +217,7 @@ export function practiceHttpTests(
     expect(await page("/lessons/" + lesson.id + "?track=" + track.id, "/ru")).toContain(
       'href="/ru' + trackPath + '"',
     );
+    expect(initialQuizForm(lessonPage)).not.toContain("Choose again");
     expect(lessonPage).toContain(en.lesson.mark);
     expect(lessonPage).toMatch(/<pre\b[^>]*\bs-editor__fallback\b[^>]*>select 42<\/pre>/);
     expect(lessonPage).not.toMatch(/Private explanation|Private solution|class="s-quiz__feedback"/);
@@ -1126,8 +1142,7 @@ export function practiceHttpTests(
           link.includes(en.nav.reviews),
       );
     expect(practiceBack).toBeTruthy();
-    const quizForm = practicePage.split('class="s-quiz"')[1]?.split("</form>")[0];
-    expect(quizForm?.match(/<fieldset\b/g)).toHaveLength(1);
+    const quizForm = initialQuizForm(practicePage);
     expect(quizForm).toMatch(/Which is a duplicate\?|Select first delivery/);
     expect(quizForm).not.toMatch(/private key|correctIndex|explanation|is-judged/);
     const dashboard = await (await request("/dashboard", b.cookie)).text();

@@ -231,13 +231,18 @@ test("Practice restores shuffled questions and options for grading and reveals f
     result: undefined,
   });
   expect(
-    practiceSubmissions(questions, [
-      { choice: 1, confidence: "unsure" },
-      { unknown: true },
-      { choice: 2, confidence: "sure" },
-    ]),
+    practiceSubmissions(
+      questions,
+      [{ choice: 1, confidence: "unsure" }, { unknown: true }, { choice: 2, confidence: "sure" }],
+      [{ index: 0, variant: null, response: { choice: 0, confidence: "sure" } }],
+    ),
   ).toEqual([
-    { lessonId: "b", blockId: "quiz", answers: [{ choice: 0, confidence: "unsure" }] },
+    {
+      lessonId: "b",
+      blockId: "quiz",
+      answers: [{ choice: 0, confidence: "unsure" }],
+      reasks: [{ questionIndex: 0, variant: null, response: { choice: 2, confidence: "sure" } }],
+    },
     {
       lessonId: "a",
       blockId: "quiz",

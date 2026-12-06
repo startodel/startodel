@@ -36,7 +36,22 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const lessonRead = ref(false);
-const quizOpen = ref<QuizDraft[]>([{ choice: 1, confidence: "unsure" }, { unknown: true }]);
+const specimenAnswers = ref<QuizDraft[]>([]);
+const specimenComplete = ref(false);
+function checkSpecimen(index: number, response: import("@startodel/core").QuizResponse) {
+  const question = quizQuestions[index]!;
+  return Promise.resolve({
+    correct: "choice" in response ? response.choice === question.correct : null,
+    correctIndex: question.correct,
+    explanation: question.explanation,
+  });
+}
+const specimenResult = computed(() => ({
+  perQuestion: specimenAnswers.value.map((a, i) =>
+    a.unknown ? null : a.choice === quizQuestions[i]!.correct,
+  ),
+  feedback: quizResult.feedback,
+}));
 const quizDone = ref<QuizDraft[]>(
   quiz.questions.map((q, i) => (i ? { unknown: true } : { choice: q.correct, confidence: "sure" })),
 );
@@ -132,7 +147,23 @@ const prompt =
       note="The correct option arrives with the result, never with the questions"
       layout="block"
     >
-      <UiQuiz v-model="quizOpen" name="specimen-open" :questions="quizQuestions" />
+      <UiQuizSession
+        v-if="!specimenComplete"
+        mode="lesson"
+        name="specimen-open"
+        v-model="specimenAnswers"
+        :questions="quizQuestions"
+        :check="checkSpecimen"
+        @finish="specimenComplete = true"
+      />
+      <UiQuiz
+        v-else
+        v-model="specimenAnswers"
+        name="specimen-open"
+        :questions="quizQuestions"
+        :result="specimenResult"
+        @retry="((specimenComplete = false), (specimenAnswers = []))"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-quiz-judged"

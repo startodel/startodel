@@ -76,7 +76,7 @@ const assessment = (value: string | null) =>
           { key: 'chosen', label: t('analytics.chosen') },
           { key: 'correct', label: t('analytics.result') },
           { key: 'reaskCorrect', label: t('review.reask') },
-          { key: 'confidence', label: t('quiz.confidence') },
+          { key: 'confidence', label: t('analytics.confidence') },
           { key: 'context', label: t('analytics.context') },
         ]"
       >

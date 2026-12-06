@@ -3,17 +3,15 @@ import {
   type PublicQuizQuestion,
   type QuizResponse,
   type QuizReasks,
-  type QuestionVariant,
   type QuizConfidence,
 } from "@startodel/core";
-import type { QuizDraft } from "../ui-types/quiz";
+import type { QuizDraft, QuizFeedback } from "../ui-types/quiz";
 export type PracticeQuestion = PublicQuizQuestion & {
   lessonId: string;
   blockId: string;
   index: number;
   optionOrder: number[];
 };
-type QuizFeedback = { correctIndex: number; explanation?: string };
 export type BlockResult = {
   lessonId: string;
   blockId: string;
@@ -23,10 +21,6 @@ export type BlockResult = {
   reasks?: { questionIndex: number; correct: boolean }[];
 };
 
-export type PracticeCheck = QuizFeedback & {
-  correct: boolean | null;
-  variant: (QuestionVariant & { index: number }) | null;
-};
 export type PracticeRepeat = { index: number; variant: number | null; response: QuizResponse };
 
 export function practiceResponse(q: PracticeQuestion, answer: QuizDraft | undefined): QuizResponse {
@@ -58,7 +52,11 @@ export function practiceSubmissions(
   for (const { index, variant, response } of repeats) {
     const q = questions[index]!;
     const block = blocks.get(q.lessonId + "/" + q.blockId)!;
-    (block.reasks ??= []).push({ questionIndex: q.index, variant, response });
+    (block.reasks ??= []).push({
+      questionIndex: q.index,
+      variant,
+      response: practiceResponse(q, response),
+    });
   }
   return [...blocks.values()];
 }
