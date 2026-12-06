@@ -214,6 +214,86 @@ export function learningMcpTests(
       expect(error).toContain("6001 characters of code");
     });
 
+    test("Question Variants round-trip through authoring, translation and learner Re-asks", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "pairs", title: "Pairs" }] });
+      const q = {
+        prompt: "How many?",
+        options: ["One", "Two"],
+        correctIndex: 1,
+        variants: [{ prompt: "Count these shoes." }, { code: { language: "js", source: "1 + 1" } }],
+      };
+      const quiz = { id: "q", type: "quiz", questions: [q] };
+      const { id } = await call("create_lesson", {
+        topic: "pairs",
+        language: "en",
+        title: "Counting",
+        blocks: [quiz],
+      });
+      expect((await call("get_lesson", { id })).blocks).toEqual([quiz]);
+      q.variants[0] = { prompt: "Count the wheels on a bicycle." };
+      expect((await call("update_lesson", { id, blocks: [quiz] })).blocks).toEqual([quiz]);
+      await call("edit_lesson_blocks", {
+        id,
+        ops: [
+          { op: "patch", blockId: "q", set: { "questions[0].variants[1].code.source": "2 * 1" } },
+        ],
+      });
+      const translated = {
+        ...q,
+        prompt: "Сколько?",
+        options: ["Один", "Два"],
+        variants: [{ prompt: "Сколько колёс у велосипеда?" }],
+      };
+      await call("update_lesson", {
+        id,
+        language: "ru",
+        blocks: [{ ...quiz, questions: [translated] }],
+      });
+      const read = () => call("get_lesson", { id, language: "ru" });
+      expect((await read()).blocks[0].questions[0].variants).toEqual([
+        ...translated.variants,
+        { code: { language: "js", source: "2 * 1" } },
+      ]);
+      await call("edit_lesson_blocks", {
+        id,
+        language: "ru",
+        ops: [
+          {
+            op: "patch",
+            blockId: "q",
+            set: { "questions[0].variants[1].code.source": "2 * 1 // пара" },
+          },
+        ],
+      });
+      expect((await read()).blocks[0].questions[0].variants[1].code.source).toBe("2 * 1 // пара");
+      await call("update_lesson", { id, title: "Counting pairs" });
+      expect((await read()).translation).toBe("stale");
+      const perfect = await call("record_quiz_result", {
+        id,
+        blockId: "q",
+        answers: [1],
+        reasks: [],
+      });
+      expect(perfect).toMatchObject({ correct: 1, total: 1, context: "practice", reasks: [] });
+      const reask = { questionIndex: 0, variant: 1, response: { choice: 1, confidence: "sure" } };
+      const attempt = await call("record_quiz_result", {
+        id,
+        blockId: "q",
+        answers: [{ unknown: true }],
+        reasks: [reask],
+      });
+      expect(attempt).toMatchObject({
+        correct: 0,
+        total: 1,
+        reasks: [{ ...reask, correct: true }],
+      });
+      expect((await call("get_progress")).recentQuizAttempts[0]).toMatchObject({
+        id: attempt.id,
+        reasks: attempt.reasks,
+      });
+    });
+
     test("an Owner changes one Block while the others, read time and Quiz id stay put", async () => {
       const { call } = await connect();
       const other = await connect();

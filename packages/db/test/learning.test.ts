@@ -10,6 +10,7 @@ import {
   lessonCharCounts,
   type LessonBlocks,
   type QuizAnswers,
+  type QuizReasks,
   type ProfileQuestionnaire,
 } from "@startodel/core";
 import { inArray, sql } from "drizzle-orm";
@@ -346,14 +347,47 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.markLessonRead(lesson.id);
     // An earlier oral Review advanced the Review Box while Mastery stayed at level 1.
     await alice.recordReviewResult(topic.id, "strong");
-    async function practice(answers: QuizAnswers) {
+    async function practice(answers: QuizAnswers, reasks?: QuizReasks) {
       const quiz = (await alice.getPractice(topic.id))!;
       return alice.submitPractice(topic.id, quiz.revision, [
-        { lessonId: lesson.id, blockId: "q", answers },
+        { lessonId: lesson.id, blockId: "q", answers, reasks },
       ]);
     }
     const before = Date.now();
-    const partial = await practice([1, 1]);
+    const recovered = {
+      questionIndex: 1,
+      variant: null,
+      response: { choice: 0, confidence: "unsure" },
+    } as const;
+    const partial = await practice([1, 1], [recovered]);
+    expect(partial).toMatchObject({
+      correct: 1,
+      total: 2,
+      results: [{ reasks: [{ ...recovered, correct: true }] }],
+    });
+    const [attempt] = (await alice.getProgress()).recentQuizAttempts;
+    expect(attempt?.reasks).toEqual([{ ...recovered, correct: true }]);
+    expect((await bob.getProgress()).recentQuizAttempts).toEqual([]);
+    await expect(
+      db.$client.query(
+        "insert into quiz_reasks(user_id,attempt_id,question_index,position,choice,correct) values($1,$2,0,0,0,true)",
+        [owners[1], attempt!.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+    for (const [questionIndex, position, variant, choice, confidence, correct, code] of [
+      [1, 1, null, 0, null, true, "23505"],
+      [0, 0, null, 0, null, true, "23505"],
+      [0, 1, 3, 0, null, true, "23514"],
+      [0, 1, null, null, "sure", false, "23514"],
+      [0, 1, null, null, null, true, "23514"],
+    ]) {
+      await expect(
+        db.$client.query(
+          "insert into quiz_reasks(user_id,attempt_id,question_index,position,variant,choice,confidence,correct) values($1,$2,$3,$4,$5,$6,$7,$8)",
+          [owners[0], attempt!.id, questionIndex, position, variant, choice, confidence, correct],
+        ),
+      ).rejects.toMatchObject({ code });
+    }
     expect(partial).toMatchObject({ verdict: "partial", mastery: 1, box: 1 });
     const [retry] = (await alice.listReviews()).upcoming;
     expect(retry!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000);
@@ -1973,6 +2007,75 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await alice.getLesson(lesson.id))?.blocks[0]).toEqual(code);
   });
 
+  test("Practice checks and grades the same revision of the Reading Language", async () => {
+    const topic = await alice.upsertTopic({ slug: "count", title: "Count", language: "en" });
+    const question = {
+      prompt: "How many wheels?",
+      options: ["One", "Two"],
+      correctIndex: 1,
+      explanation: "A bicycle has two wheels.",
+      variants: [{ prompt: "Count the wheels on this bicycle." }],
+    };
+    const block = { id: "q", type: "quiz", questions: [question] };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Bicycles",
+      blocks: [block],
+    }))!;
+    const translate = (prompt: string) =>
+      alice.updateLesson(
+        lesson.id,
+        {
+          blocks: [
+            {
+              ...block,
+              questions: [
+                {
+                  ...question,
+                  prompt: "Сколько колёс?",
+                  options: ["Одно", "Два"],
+                  explanation: "У велосипеда два колеса.",
+                  variants: [{ prompt }],
+                },
+              ],
+            },
+          ],
+        },
+        "ru",
+      );
+    await translate("Посчитайте колёса велосипеда.");
+    await alice.markLessonRead(lesson.id);
+    const practice = (await alice.getPractice(topic.id, "ru"))!;
+    expect(practice.questions[0]).toMatchObject({ prompt: "Сколько колёс?" });
+    const input = {
+      revision: practice.revision,
+      lessonId: lesson.id,
+      blockId: "q",
+      questionIndex: 0,
+      response: { unknown: true } as const,
+    };
+    expect(await alice.checkPracticeAnswer(topic.id, input, "ru")).toMatchObject({
+      correct: null,
+      correctIndex: 1,
+      explanation: "У велосипеда два колеса.",
+      variant: { index: 0, prompt: "Посчитайте колёса велосипеда." },
+    });
+    await translate("Сколько колёс у этого велосипеда?");
+    const answers = [{ lessonId: lesson.id, blockId: "q", answers: [1] }];
+    expect(await alice.checkPracticeAnswer(topic.id, input, "ru")).toBe("stale");
+    expect(await alice.submitPractice(topic.id, practice.revision, answers, "ru")).toBe("stale");
+    expect((await alice.getProgress()).recentQuizAttempts).toEqual([]);
+    const current = (await alice.getPractice(topic.id, "ru"))!;
+    expect(await alice.submitPractice(topic.id, current.revision, answers, "ru")).toMatchObject({
+      correct: 1,
+      results: [
+        {
+          questionResults: [{ prompt: question.prompt, chosen: "Two" }],
+          feedback: [{ explanation: "У велосипеда два колеса." }],
+        },
+      ],
+    });
+  });
   test("a screenshot seed repeats the Practice Quiz order across reads", async () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     const questions = Array.from({ length: 8 }, (_, i) => ({

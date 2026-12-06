@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import en from "../i18n/locales/en.json" with { type: "json" };
+import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { forUser } from "@startodel/db";
@@ -41,6 +43,7 @@ export async function checkAuthorAnalytics({
     prompt: "What does a plan’s cost estimate?",
     options: ["Elapsed milliseconds", "Relative work", "Number of rows"],
     correctIndex: 1,
+    variants: [{ prompt: "Two plans have different costs. Which quantity is being compared?" }],
   };
   const quiz = { type: "quiz", id: "cost", questions: [question] };
   const exercise = {
@@ -93,8 +96,14 @@ export async function checkAuthorAnalytics({
       detailed = { id: fork.id, handle: await own.getPublicHandle() };
       const practice = await own.getPractice(t.id);
       await own.submitPractice(t.id, practice.revision, [
-        { lessonId: lesson.id, blockId: quiz.id, answers: [1] },
+        {
+          lessonId: lesson.id,
+          blockId: quiz.id,
+          answers: [0],
+          reasks: [{ questionIndex: 0, variant: 0, response: { choice: 1 } }],
+        },
       ]);
+      await own.recordQuizAttempt(lesson.id, quiz.id, [1], "ui");
       const attempt = await own.saveExerciseAttempt(
         lesson.id,
         exercise.id,
@@ -148,6 +157,8 @@ export async function checkAuthorAnalytics({
       .locator("#author-analytics")
       .getByRole("cell", { name: "33%", exact: true })
       .waitFor();
+    await page.getByRole("cell", { name: "1 / 1 (100%)", exact: true }).waitFor();
+    await capture("analytics-reask-overview-" + locale + "-1440");
     await capture("analytics-signals-overview-" + locale + "-1440");
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();
@@ -164,6 +175,13 @@ export async function checkAuthorAnalytics({
       await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
       1,
     );
+    const messages = locale === "ru" ? ru : en;
+    const recovered = page
+      .getByRole("row")
+      .filter({ has: page.getByRole("cell", { name: messages.analytics.practice, exact: true }) })
+      .filter({ has: page.getByRole("cell", { name: "Elapsed milliseconds", exact: true }) });
+    await recovered.getByRole("cell", { name: messages.quiz.wrong, exact: true }).waitFor();
+    await recovered.getByRole("cell", { name: messages.quiz.right, exact: true }).waitFor();
     await capture("analytics-signals-learner-" + locale + "-1440");
     await capture("learner-" + locale + "-1440");
     await diff.locator(".s-diff__switch button").last().click();

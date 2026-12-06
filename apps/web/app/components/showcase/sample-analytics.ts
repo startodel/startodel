@@ -19,6 +19,9 @@ export function useSampleAnalytics() {
     lastActiveAt: "2026-12-04",
   }));
   const quizTotals = {
+    reasks: 2,
+    recovered: 1,
+    recoveredRate: 0.5,
     firstAttempts: 3,
     chosenAttempts: 2,
     correct: 1,
@@ -81,9 +84,10 @@ export function useSampleAnalytics() {
         chosen: wrong,
         choice: 0,
         correct: false,
+        reaskCorrect: true,
         unknown: false,
         confidence: "sure",
-        context: "lesson",
+        context: "practice",
         outdated: false,
         at: "2026-12-03",
       },

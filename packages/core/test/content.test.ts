@@ -332,3 +332,32 @@ test("a Lesson assigns stable Term ids and validates the whole glossary", () => 
   ])
     expect(() => prepareLessonTerms(invalid)).toThrow();
 });
+
+test("Question Variants are distinct wordings of the same options", () => {
+  const code = { language: "js", source: "print(2)" };
+  const question = { prompt: "What prints?", code, options: ["1", "2"], correctIndex: 1 };
+  const quiz = (variants: unknown[]) => ({
+    type: "quiz",
+    id: "q",
+    questions: [{ ...question, variants }],
+  });
+  expect(
+    Block.parse(
+      quiz([{ prompt: "Which value appears?" }, { code: { ...code, source: "print(1+1)" } }]),
+    ).type,
+  ).toBe("quiz");
+  for (const variants of [
+    [{}],
+    [{ prompt: question.prompt }],
+    [{ code }],
+    [{ prompt: "X" }, { prompt: "X", code }],
+    [{ prompt: "X", options: ["x"] }],
+    [{ prompt: "A\nB" }],
+    [{ code: { source: "x" } }],
+    ["A", "B", "C", "D"].map((prompt) => ({ prompt })),
+  ])
+    expect(Block.safeParse(quiz(variants)).success).toBe(false);
+  expect(publicBlock(Block.parse(quiz([{ prompt: "Which value appears?" }])))).not.toHaveProperty(
+    "questions.0.variants",
+  );
+});

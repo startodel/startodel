@@ -39,7 +39,8 @@ export function analyticsHttpTests(
       lesson!.id,
       "q",
       [{ unknown: true }, { choice: 0, confidence: "sure" }],
-      "ui",
+      "mcp",
+      [{ questionIndex: 0, variant: null, response: { choice: 1 } }],
     );
     const path = "/api/tracks/" + track.id + "/analytics";
     for (const suffix of ["", "/" + fork.id]) {
@@ -69,13 +70,20 @@ export function analyticsHttpTests(
       counts: { forks: 1 },
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
-        { accuracy: null, dontKnowRate: 1, confidentWrongRate: null },
+        {
+          accuracy: null,
+          dontKnowRate: 1,
+          confidentWrongRate: null,
+          reasks: 1,
+          recovered: 1,
+          recoveredRate: 1,
+        },
         { dontKnowRate: 0, confidentWrongRate: 1 },
       ],
     });
     const detail = (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent;
     expect(detail.answers).toMatchObject([
-      { unknown: true, correct: null },
+      { unknown: true, correct: null, reaskCorrect: true },
       { confidence: "sure" },
     ]);
     for (const answer of detail.answers) expect(answer).not.toHaveProperty("reasoning");

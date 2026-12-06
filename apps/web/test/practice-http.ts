@@ -786,6 +786,73 @@ export function practiceHttpTests(
     expect(html).toContain("JSX and components");
     expect(html).not.toContain("You’re up to date.");
   });
+  test("Practice checks a single answer without writing and validates Re-asks on final submission", async () => {
+    const { data, cookie } = await owner("practice-reask");
+    const topic = await data.upsertTopic({ slug: "practice-reasks", title: "Loops" });
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Counting",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [
+            {
+              prompt: "How many?",
+              options: ["One", "Two"],
+              correctIndex: 1,
+              explanation: "Count both.",
+              variants: [{ prompt: "Count the pair." }],
+            },
+          ],
+        },
+      ],
+    }))!;
+    await data.markLessonRead(lesson.id);
+    const url = "/api/reviews/" + topic.id + "/practice";
+    const quiz = await (await request(url, cookie)).json();
+    expect(JSON.stringify(quiz)).not.toMatch(/Count the pair|Count both|correctIndex/);
+    const answer = {
+      revision: quiz.revision,
+      lessonId: lesson.id,
+      blockId: "q",
+      questionIndex: 0,
+      response: { unknown: true },
+    };
+    expect((await request(url + "/check", "", "POST", answer)).status).toBe(401);
+    expect(
+      (await request(url + "/check", (await owner("reader")).cookie, "POST", answer)).status,
+    ).toBe(404);
+    expect(await (await request(url + "/check", cookie, "POST", answer)).json()).toMatchObject({
+      correct: null,
+      correctIndex: 1,
+      explanation: "Count both.",
+      variant: { index: 0, prompt: "Count the pair." },
+    });
+    const repeat = { questionIndex: 0, variant: 0, response: { choice: 1 } };
+    const submit = (answers: number[], reasks: unknown[]) =>
+      request(url, cookie, "POST", {
+        revision: quiz.revision,
+        answers: [{ lessonId: lesson.id, blockId: "q", answers, reasks }],
+      });
+    for (const reasks of [
+      [{ ...repeat, questionIndex: 1 }],
+      [{ ...repeat, variant: 1 }],
+      [repeat, repeat],
+      Array(11).fill(repeat),
+      [{ ...repeat, response: { choice: 2 } }],
+    ])
+      expect((await submit([0], reasks)).status).toBe(400);
+    expect((await submit([1], [repeat])).status).toBe(400);
+    expect((await data.getProgress()).recentQuizAttempts).toHaveLength(0);
+    expect(await (await submit([0], [repeat])).json()).toMatchObject({
+      correct: 0,
+      total: 1,
+      mastery: 1,
+      results: [{ perQuestion: [false], reasks: [{ ...repeat, correct: true }] }],
+    });
+    expect((await request(url + "/check", cookie, "POST", answer)).status).toBe(409);
+  });
   test("every practice route requires a Session and isolates GrillSessions, answers, ReviewItems, practice, solutions and Activity", async () => {
     const a = await owner("reader"),
       b = await owner("practice");
@@ -1060,7 +1127,8 @@ export function practiceHttpTests(
       );
     expect(practiceBack).toBeTruthy();
     const quizForm = practicePage.split('class="s-quiz"')[1]?.split("</form>")[0];
-    expect(quizForm).toContain("Which is a duplicate?");
+    expect(quizForm?.match(/<fieldset\b/g)).toHaveLength(1);
+    expect(quizForm).toMatch(/Which is a duplicate\?|Select first delivery/);
     expect(quizForm).not.toMatch(/private key|correctIndex|explanation|is-judged/);
     const dashboard = await (await request("/dashboard", b.cookie)).text();
     expect(dashboard).toContain('class="s-trackstrip__cells"');

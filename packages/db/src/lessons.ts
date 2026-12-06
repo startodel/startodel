@@ -14,6 +14,7 @@ import {
   LessonBlocks,
   AnswerSource,
   QuizAnswers,
+  QuizReasks,
   quizAnswersMessage,
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
@@ -45,6 +46,7 @@ import {
   lessonProgress,
   lessonTranslations,
   quizAttempts,
+  quizReasks,
   topicEdges,
   topicMastery,
   topicOpens,
@@ -205,6 +207,7 @@ export async function recordQuizAttempt(
   answers: QuizAnswers,
   source: AnswerSource,
   context: "lesson" | "practice" = "lesson",
+  reasks: QuizReasks = [],
 ) {
   const parsed = QuizAnswers.safeParse(answers);
   if (!parsed.success) throw new RangeError(quizAnswersMessage);
@@ -221,6 +224,25 @@ export async function recordQuizAttempt(
   const perQuestion = choices.map((choice, i) =>
     choice === null ? null : choice === quiz.questions[i]!.correctIndex,
   );
+  const parsedReasks = QuizReasks.safeParse(reasks);
+  if (!parsedReasks.success) throw new RangeError("Invalid Quiz Re-ask response");
+  const used = new Set<number>();
+  const scored = parsedReasks.data.map(({ questionIndex, variant, response }) => {
+    const question = quiz.questions[questionIndex];
+    if (!question || perQuestion[questionIndex] || used.has(questionIndex))
+      throw new RangeError("Each missed Quiz question accepts one Re-ask");
+    if (variant !== null && !question.variants?.[variant])
+      throw new RangeError("Unknown Question Variant");
+    if ("choice" in response && response.choice >= question.options.length)
+      throw new RangeError("Invalid Re-ask option");
+    used.add(questionIndex);
+    return {
+      questionIndex,
+      variant,
+      response,
+      correct: "choice" in response && response.choice === question.correctIndex,
+    };
+  });
   const correct = perQuestion.filter(Boolean).length;
   const [attempt] = await tx
     .insert(quizAttempts)
@@ -237,8 +259,22 @@ export async function recordQuizAttempt(
       total,
     })
     .returning();
+  if (scored.length)
+    await tx.insert(quizReasks).values(
+      scored.map(({ questionIndex, variant, response, correct }, position) => ({
+        userId,
+        attemptId: attempt!.id,
+        position,
+        questionIndex,
+        variant,
+        correct,
+        choice: "choice" in response ? response.choice : null,
+        confidence: "confidence" in response ? response.confidence : null,
+      })),
+    );
   return {
     ...attempt!,
+    reasks: scored,
     perQuestion,
     feedback: quiz.questions.map(({ correctIndex, explanation }) => ({
       correctIndex,
@@ -1122,6 +1158,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       blockId: string,
       answers: QuizAnswers,
       source: AnswerSource,
+      reasks?: QuizReasks,
     ) {
       return db.transaction(async (tx) => {
         const topicId = await lockLessonTopic(tx, userId, lessonId);
@@ -1133,7 +1170,16 @@ export function lessonsForUser(db: Connection, userId: string) {
           .for("share");
         const quiz = lesson?.blocks.find((b) => b.id === blockId);
         if (quiz?.type !== "quiz") return undefined;
-        const result = await recordQuizAttempt(tx, userId, lessonId, quiz, answers, source);
+        const result = await recordQuizAttempt(
+          tx,
+          userId,
+          lessonId,
+          quiz,
+          answers,
+          source,
+          reasks === undefined ? "lesson" : "practice",
+          reasks,
+        );
         return { ...result, mastery: await raiseMastery(tx, userId, topicId) };
       });
     },

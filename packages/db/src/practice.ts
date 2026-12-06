@@ -1,22 +1,40 @@
 import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
 import {
+  applyLessonTranslation,
+  translationStatus,
+  type QuizResponse,
   endOfCalendarDay,
   publicQuizQuestion,
   practiceVerdict,
+  shufflePractice,
   type MasteryLevel,
   type QuizAnswers,
+  type QuizReasks,
 } from "@startodel/core";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
-import { lessons, reviewItems, topicMastery, topics, trackTopics } from "./schema.ts";
+import {
+  lessonTranslations,
+  lessons,
+  reviewItems,
+  topicMastery,
+  topics,
+  trackTopics,
+} from "./schema.ts";
 
-type Submission = { lessonId: string; blockId: string; answers: QuizAnswers };
+type Submission = { lessonId: string; blockId: string; answers: QuizAnswers; reasks?: QuizReasks };
 
-async function practiceContent(tx: Transaction, userId: string, topicId: string, lock: boolean) {
+async function practiceContent(
+  tx: Transaction,
+  userId: string,
+  topicId: string,
+  lock: boolean,
+  language?: string,
+) {
   if (lock) {
     const [topic] = await tx
       .select({ id: topics.id })
@@ -32,19 +50,61 @@ async function practiceContent(tx: Transaction, userId: string, topicId: string,
     .where(ownedId(topics, userId, topicId));
   if (!item) return;
   const lessonQuery = tx
-    .select({ id: lessons.id, blocks: lessons.blocks, version: sql<string>`${lessons}.xmin::text` })
+    .select({
+      id: lessons.id,
+      blocks: lessons.blocks,
+      language: lessons.language,
+      revision: lessons.revision,
+      overlay: lessonTranslations.blocks,
+      sourceRevision: lessonTranslations.sourceRevision,
+      overlayVersion: sql<string | null>`${lessonTranslations}.xmin::text`,
+      version: sql<string>`${lessons}.xmin::text`,
+    })
     .from(lessons)
+    .leftJoin(
+      lessonTranslations,
+      and(
+        eq(lessonTranslations.userId, userId),
+        eq(lessonTranslations.lessonId, lessons.id),
+        sql`${lessonTranslations.language} = ${language ?? ""} and ${lessonTranslations.language} <> ${lessons.language}`,
+      ),
+    )
     .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
     .orderBy(lessons.id);
-  const rows = await (lock ? lessonQuery.for("share") : lessonQuery);
-  const quizzes = rows.flatMap((lesson) =>
-    lesson.blocks.flatMap((block) =>
-      block.type === "quiz" ? [{ lessonId: lesson.id, quiz: block }] : [],
-    ),
-  );
+  const rows = await (lock ? lessonQuery.for("share", { of: lessons }) : lessonQuery);
+  const quizzes = rows.flatMap((lesson) => {
+    const presented = applyLessonTranslation(lesson.blocks, lesson.overlay);
+    return lesson.blocks.flatMap((quiz, i) => {
+      const shown = presented[i];
+      return quiz.type === "quiz" && shown?.type === "quiz"
+        ? [
+            {
+              lessonId: lesson.id,
+              quiz,
+              shown,
+              translation: translationStatus(
+                lesson.language,
+                language,
+                lesson.sourceRevision,
+                lesson.revision,
+              ),
+            },
+          ]
+        : [];
+    });
+  });
   if (!quizzes.length) return;
   const revision = createHash("sha256")
-    .update(JSON.stringify([item.version, rows.map((row) => [row.id, row.version])]))
+    .update(
+      JSON.stringify([
+        item.version,
+        rows.map((row) => [
+          row.id,
+          row.version,
+          ...(row.overlayVersion ? [language, row.overlayVersion] : []),
+        ]),
+      ]),
+    )
     .digest("hex");
   return { title: item.title, revision, quizzes };
 }
@@ -127,14 +187,6 @@ function practiceIndex(limit: number) {
   return digest.readUInt32BE() % limit;
 }
 
-function shuffle<T>(items: T[]) {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = practiceIndex(i + 1);
-    [items[i], items[j]] = [items[j]!, items[i]!];
-  }
-  return items;
-}
-
 export function practiceForUser(db: Connection, userId: string, timeZone = "UTC") {
   return {
     async listReviews(now = new Date()) {
@@ -146,35 +198,75 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         upcoming: rows.filter((r) => r.dueAt > dueBy),
       };
     },
-    getPractice(topicId: string) {
+    getPractice(topicId: string, language?: string) {
       return db.transaction(
         async (tx) => {
-          const content = await practiceContent(tx, userId, topicId, false);
+          const content = await practiceContent(tx, userId, topicId, false, language);
           if (!content) return;
-          const questions = content.quizzes.flatMap(({ lessonId, quiz }) =>
+          const questions = content.quizzes.flatMap(({ lessonId, shown: quiz }) =>
             quiz.questions.map((question, index) => ({
               lessonId,
               blockId: quiz.id,
               index,
               ...publicQuizQuestion(question),
-              optionOrder: shuffle(question.options.map((_, i) => i)),
+              optionOrder: shufflePractice(
+                question.options.map((_, i) => i),
+                practiceIndex,
+              ),
             })),
           );
           return {
             title: content.title,
             revision: content.revision,
-            questions: shuffle(questions),
+            questions: shufflePractice(questions, practiceIndex),
+            translations: content.quizzes.map((q) => q.translation),
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
     },
-    submitPractice(topicId: string, revision: string, answers: Submission[]) {
+    checkPracticeAnswer(
+      topicId: string,
+      input: {
+        revision: string;
+        lessonId: string;
+        blockId: string;
+        questionIndex: number;
+        response: QuizResponse;
+      },
+      language?: string,
+    ) {
+      return db.transaction(
+        async (tx) => {
+          const content = await practiceContent(tx, userId, topicId, false, language);
+          if (!content) return;
+          if (input.revision !== content.revision) return "stale" as const;
+          const block = content.quizzes.find(
+            (b) => b.lessonId === input.lessonId && b.quiz.id === input.blockId,
+          );
+          if (!block) return;
+          const q = block.shown.questions[input.questionIndex];
+          if (!q || ("choice" in input.response && input.response.choice >= q.options.length))
+            throw new RangeError("Invalid Practice question or option");
+          const correct =
+            "choice" in input.response ? input.response.choice === q.correctIndex : null;
+          const variant = !correct && q.variants?.length ? practiceIndex(q.variants.length) : null;
+          return {
+            correct,
+            correctIndex: q.correctIndex,
+            explanation: q.explanation,
+            variant: variant === null ? null : { index: variant, ...q.variants![variant] },
+          };
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
+    submitPractice(topicId: string, revision: string, answers: Submission[], language?: string) {
       return db.transaction(async (tx) => {
-        const content = await practiceContent(tx, userId, topicId, true);
+        const content = await practiceContent(tx, userId, topicId, true, language);
         if (!content) return;
         if (content.revision !== revision) return "stale" as const;
-        const submitted = new Map(answers.map((a) => [a.lessonId + "/" + a.blockId, a.answers]));
+        const submitted = new Map(answers.map((a) => [a.lessonId + "/" + a.blockId, a]));
         const expected = new Set(
           content.quizzes.map(({ lessonId, quiz }) => lessonId + "/" + quiz.id),
         );
@@ -185,16 +277,17 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         let correct = 0,
           total = 0,
           unknown = 0;
-        for (const { lessonId, quiz } of content.quizzes) {
-          const choices = submitted.get(lessonId + "/" + quiz.id)!;
+        for (const { lessonId, quiz, shown } of content.quizzes) {
+          const submission = submitted.get(lessonId + "/" + quiz.id)!;
           const attempt = await recordQuizAttempt(
             tx,
             userId,
             lessonId,
             quiz,
-            choices,
+            submission.answers,
             "ui",
             "practice",
+            submission.reasks,
           );
           correct += attempt.correct;
           total += attempt.total;
@@ -202,8 +295,12 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           results.push({
             lessonId,
             blockId: quiz.id,
+            reasks: attempt.reasks,
             perQuestion: attempt.perQuestion,
-            feedback: attempt.feedback,
+            feedback: shown.questions.map(({ correctIndex, explanation }) => ({
+              correctIndex,
+              explanation,
+            })),
             questionResults: attempt.questionResults,
           });
         }

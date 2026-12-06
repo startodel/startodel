@@ -135,16 +135,19 @@ const questions = sql`source_questions as (
   where b->>'type'='quiz'
 ), answers as (
   select l.fork_id,l.source_lesson_id as lesson_id,l.topic_id,l.lesson_title,a.id,a.created_at,a.block_id,
-    a.context,(i-1)::int as idx,answer::int as choice,
+    r.correct as reask_correct,a.context,(i-1)::int as idx,answer::int as choice,
     case when a.question_results->(i::int-1)->>'chosen' is not null
       or (a.question_results->(i::int-1)->>'unknown')::boolean
       then a.question_results->(i::int-1) end as result
   from copy_lessons l join quiz_attempts a on a.user_id=l.user_id and a.lesson_id=l.lesson_id
   cross join lateral jsonb_array_elements_text(a.answers) with ordinality as choice(answer,i)
+  left join quiz_reasks r on r.user_id=a.user_id and r.attempt_id=a.id and r.question_index=i-1
   where l.mapped and (l.source_lesson_id is not null or l.added) and a.created_at>=l.created_at
 )`;
 
 type QuizCounts = {
+  reasks: number;
+  recovered: number;
   firstAttempts: number;
   correct: number;
   unknown: number;
@@ -154,16 +157,26 @@ function rates(counts: QuizCounts) {
   const chosenAttempts = counts.firstAttempts - counts.unknown;
   return {
     chosenAttempts,
+    recoveredRate: counts.reasks ? counts.recovered / counts.reasks : null,
     accuracy: chosenAttempts ? counts.correct / chosenAttempts : null,
     dontKnowRate: counts.firstAttempts ? counts.unknown / counts.firstAttempts : null,
     confidentWrongRate: chosenAttempts ? counts.confidentWrong / chosenAttempts : null,
   };
 }
 function quizTotals(questions: QuizCounts[]) {
-  const counts = { firstAttempts: 0, correct: 0, unknown: 0, confidentWrong: 0 };
+  const counts = {
+    reasks: 0,
+    recovered: 0,
+    firstAttempts: 0,
+    correct: 0,
+    unknown: 0,
+    confidentWrong: 0,
+  };
   for (const q of questions) {
     counts.firstAttempts += q.firstAttempts;
     counts.correct += q.correct;
+    counts.reasks += q.reasks;
+    counts.recovered += q.recovered;
     counts.unknown += q.unknown;
     counts.confidentWrong += q.confidentWrong;
   }
@@ -186,6 +199,8 @@ async function questionStats(db: Connection, base: SQL) {
       attempt=1 and result->>'hash'=q.hash as first_match
       from ranked r left join source_questions q using(lesson_id,block_id,idx)),
     stats as (select lesson_id,block_id,idx,
+      count(reask_correct) filter(where result->>'hash'=hash)::int as reasks,
+      count(*) filter(where result->>'hash'=hash and reask_correct)::int as recovered,
       count(*) filter(where first_match)::int as total,
       count(*) filter(where first_match and correct)::int as correct,
       count(*) filter(where first_match and (result->>'unknown')::boolean)::int as unknown,
@@ -194,6 +209,7 @@ async function questionStats(db: Connection, base: SQL) {
       count(*) filter(where result->>'hash' is distinct from hash or hash is null)::int as outdated
       from versions group by 1,2,3)
     select lesson_id as "lessonId",q.topic_id as "topicId",block_id as "blockId",idx as index,q.q->>'prompt' as prompt,
+      coalesce(s.reasks,0) as reasks, coalesce(s.recovered,0) as recovered,
       coalesce(s.total,0) as "firstAttempts",coalesce(s.correct,0) as correct,
       coalesce(s.unknown,0) as unknown,coalesce(s.confident_wrong,0) as "confidentWrong",
       q.q->'options'->>s.wrong as "wrongOption",coalesce(s.outdated,0) as outdated
@@ -303,11 +319,12 @@ async function learnerResults(db: Connection, base: SQL) {
     unknown: boolean | null;
     confidence: QuizConfidence | null;
     correct: boolean | null;
+    reaskCorrect: boolean | null;
     context: "lesson" | "practice";
     outdated: boolean;
     at: string;
   }>(sql`
-    with ${base},${questions} select a.id,a.lesson_title as lesson,a.idx as index,a.choice,a.context,a.created_at as at,
+    with ${base},${questions} select a.id,a.lesson_title as lesson,a.idx as index,a.choice,a.reask_correct as "reaskCorrect",a.context,a.created_at as at,
       (result->>'unknown')::boolean as unknown,result->>'confidence' as confidence,
       result->>'prompt' as prompt,result->>'chosen' as chosen,(result->>'correct')::boolean as correct,
       (q.hash is null or result->>'hash' is distinct from q.hash) as outdated

@@ -75,6 +75,7 @@ const weak = computed<DropOffItem[]>(() => {
             { key: 'score', label: t('analytics.firstAccuracy') },
             { key: 'dontKnowRate', label: t('analytics.dontKnowRate') },
             { key: 'confidentWrongRate', label: t('analytics.confidentWrongRate') },
+            { key: 'recovery', label: t('analytics.recovery') },
             { key: 'wrongOption', label: t('analytics.wrongOption') },
             { key: 'outdated', label: t('analytics.outdated') },
           ]"
@@ -92,6 +93,15 @@ const weak = computed<DropOffItem[]>(() => {
           }}</template>
           <template #cell-confidentWrongRate="{ row }">{{
             row.confidentWrongRate === null ? "—" : percent(row.confidentWrongRate)
+          }}</template>
+          <template #cell-recovery="{ row }">{{
+            row.recoveredRate === null
+              ? "—"
+              : t("analytics.recoveryStat", {
+                  fixed: $n(row.recovered),
+                  total: $n(row.reasks),
+                  rate: percent(row.recoveredRate),
+                })
           }}</template>
           <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? "—" }}</template>
           <template #empty>{{ t("analytics.noResults") }}</template>

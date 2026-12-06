@@ -504,6 +504,13 @@
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
     "return": "Return to reviews",
+    "step": "Question {step} of {total}",
+    "reask": "Re-ask",
+    "checkAnswer": "Check answer",
+    "nextQuestion": "Next",
+    "fixed": "{n} fixed on re-ask | {n} fixed on re-ask",
+    "reaskRight": "Correct on re-ask",
+    "reaskMissed": "Missed on re-ask",
     "submit": "Submit Practice Quiz",
     "reload": "Load current questions",
     "stale": "This review has changed. Load the current questions to practice again.",
@@ -1161,6 +1168,8 @@
     "revokeText": "The learner will no longer open the Lessons of the Track. Their progress is kept, and you can grant access again."
   },
   "analytics": {
+    "recovery": "Correct on re-ask",
+    "recoveryStat": "{fixed} / {total} ({rate})",
     "started": "Started",
     "startedHint": "Recorded learning activity",
     "active7": "Active in 7 days",

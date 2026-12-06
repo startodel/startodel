@@ -157,7 +157,11 @@ const options = computed(() =>
             >{{ level === "sure" ? $t("quiz.sure") : $t("quiz.unsure") }}</UiButton
           >
         </div>
-        <div v-if="result?.perQuestion" class="s-quiz__feedback">
+        <div
+          v-if="result?.perQuestion"
+          :id="$slots.continue ? name + '-feedback-' + i : undefined"
+          class="s-quiz__feedback"
+        >
           <p class="s-quiz__outcome">
             <UiIcon v-if="result.perQuestion[i] === null" name="info" :size="16" />
             <UiVerdict
@@ -184,9 +188,11 @@ const options = computed(() =>
           />
         </div>
       </fieldset>
+      <slot name="after-question" :index="i" />
     </div>
     <footer class="s-quiz__foot">
-      <template v-if="result">
+      <slot v-if="result && $slots.continue" name="continue" />
+      <template v-else-if="result">
         <p class="s-quiz__score" role="status">
           <strong>{{
             $t("quiz.score", {
@@ -209,7 +215,7 @@ const options = computed(() =>
         >
           {{ submitLabel ?? $t("quiz.submit") }}
         </UiButton>
-        <p class="s-quiz__score" role="status">
+        <p v-if="error || !$slots.continue" class="s-quiz__score" role="status">
           <template v-if="error"><span class="s-quiz__error">{{ error }}</span></template>
           <template v-else>{{
             $t("quiz.answered", { answered, total: questions.length })

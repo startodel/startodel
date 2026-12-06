@@ -3,7 +3,7 @@ import { catalogForUser, topicCompletedSql } from "./catalog.ts";
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
-import { and, count, desc, eq, isNotNull, isNull, lte, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
 import { endOfCalendarDay, type MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
@@ -16,6 +16,7 @@ import {
   topicMastery,
   topics,
   quizAttempts,
+  quizReasks,
   reviewItems,
 } from "./schema.ts";
 
@@ -202,6 +203,22 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             .where(eq(quizAttempts.userId, userId))
             .orderBy(desc(quizAttempts.createdAt), quizAttempts.id)
             .limit(10);
+          const reasks = recentQuizAttempts.length
+            ? await tx
+                .select()
+                .from(quizReasks)
+                .where(
+                  and(
+                    eq(quizReasks.userId, userId),
+                    inArray(
+                      quizReasks.attemptId,
+                      recentQuizAttempts.map((a) => a.id),
+                    ),
+                  ),
+                )
+                .orderBy(quizReasks.position)
+            : [];
+          const byAttempt = Map.groupBy(reasks, (r) => r.attemptId);
           const recentExerciseAttempts = await tx
             .select()
             .from(exerciseAttempts)
@@ -213,7 +230,18 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             masteryDistribution,
             perTrack,
             dueReviewsCount,
-            recentQuizAttempts,
+            recentQuizAttempts: recentQuizAttempts.map((a) => ({
+              ...a,
+              reasks: (byAttempt.get(a.id) ?? []).map((r) => ({
+                questionIndex: r.questionIndex,
+                variant: r.variant,
+                correct: r.correct,
+                response:
+                  r.choice === null
+                    ? { unknown: true }
+                    : { choice: r.choice, ...(r.confidence && { confidence: r.confidence }) },
+              })),
+            })),
             recentExerciseAttempts,
             openGrills,
           };

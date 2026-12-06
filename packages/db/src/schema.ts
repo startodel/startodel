@@ -474,6 +474,7 @@ export const quizAttempts = pgTable(
   },
   (t) => [
     parentKey(t.userId, t.lessonId, lessons),
+    unique().on(t.userId, t.id),
     index("quiz_attempts_owner_lesson").on(t.userId, t.lessonId),
     check("quiz_attempts_context", sql`${t.context} in ('lesson','practice')`),
     check(
@@ -481,6 +482,34 @@ export const quizAttempts = pgTable(
       sql`jsonb_typeof(${t.answers}) = 'array' and not jsonb_path_exists(${t.answers}, '$[*] ? (@.type() != "number" && @.type() != "null")')`,
     ),
     validSource("quiz_attempts_source_check", t.source),
+  ],
+);
+
+export const quizReasks = pgTable(
+  "quiz_reasks",
+  {
+    userId: owner(),
+    attemptId: uuid("attempt_id").notNull(),
+    questionIndex: smallint("question_index").notNull(),
+    position: smallint("position").notNull(),
+    variant: smallint("variant"),
+    choice: smallint("choice"),
+    confidence: text("confidence").$type<QuizConfidence>(),
+    correct: boolean("correct").notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.userId, t.attemptId, t.questionIndex] }),
+    unique().on(t.userId, t.attemptId, t.position),
+    parentKey(t.userId, t.attemptId, quizAttempts),
+    check(
+      "quiz_reasks_indices",
+      sql`${t.questionIndex} between 0 and 9 and ${t.position} between 0 and 9 and (${t.variant} is null or ${t.variant} between 0 and 2)`,
+    ),
+    check(
+      "quiz_reasks_response",
+      sql`(${t.choice} is null and ${t.confidence} is null and not ${t.correct}) or (${t.choice} is not null and ${t.choice} between 0 and 5 and (${t.confidence} is null or ${t.confidence} in ('sure','unsure')))`,
+    ),
   ],
 );
 

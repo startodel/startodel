@@ -4,6 +4,74 @@ import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
+async function checkPracticeTurns({ page, questions, locale, shot }) {
+  const { review, quiz } = locale === "ru" ? ru : en;
+  const form = page.locator("form.s-quiz");
+  const field = form.locator("fieldset");
+  const prompts = [];
+  async function capture(state) {
+    for (const width of locale === "ru" ? [1440, 390] : [1440]) {
+      await page.setViewportSize({ width, height: 1000 });
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      await shot(`practice-reask-${state}-${locale}-${width}`);
+      if (width === 1440 && (state === "answering" || state === "result"))
+        await shot(`quiz-signals-practice-${state}-${locale}-${width}`);
+    }
+    await page.setViewportSize({ width: 1440, height: 1000 });
+  }
+  for (let turn = 0; turn < 5; turn++) {
+    await field.locator(".s-quiz__text").waitFor();
+    assert.equal(await field.count(), 1);
+    const prompt = await field.locator(".s-quiz__text").innerText();
+    const q = questions.find((q) => q.prompt === prompt || q.variants[0].prompt === prompt);
+    assert.ok(q, prompt);
+    if (turn < 3) {
+      assert.equal(q.prompt, prompt);
+      assert.ok(!prompts.includes(q));
+      prompts.push(q);
+    } else {
+      assert.equal(q, prompts[turn - 3]);
+      assert.equal(prompt, q.variants[0].prompt);
+    }
+    if (turn === 3) await capture("variant");
+    const unknown = turn === 1 || turn === 4;
+    const choice = unknown
+      ? quiz.unknown
+      : q.options[turn === 0 ? (q.correctIndex + 1) % q.options.length : q.correctIndex];
+    await field.getByRole("radio", { name: choice, exact: true }).press("Space");
+    if (unknown) assert.equal(await field.getByRole("group", { name: quiz.confidence }).count(), 0);
+    else await field.getByRole("button", { name: quiz.sure, exact: true }).press("Enter");
+    if (!turn) await capture("answering");
+    await form.getByRole("button", { name: review.checkAnswer }).press("Enter");
+    await field.locator(".s-quiz__feedback").getByText(q.explanation, { exact: true }).waitFor();
+    await field
+      .locator(".is-correct .s-quiz__option-text")
+      .getByText(q.options[q.correctIndex], { exact: true })
+      .waitFor();
+    if (!turn) {
+      assert.ok((await field.locator(".s-quiz__outcome").textContent()).includes(quiz.wrong));
+      await capture("feedback");
+    }
+    await form
+      .getByRole("button", { name: turn === 4 ? review.submit : review.nextQuestion, exact: true })
+      .press("Enter");
+  }
+  await page.locator(".outcome__title").waitFor();
+  assert.equal(await field.count(), 3);
+  assert.match(await page.locator(".outcome__title").innerText(), /1 (of|из) 3/);
+  await page
+    .getByText(locale === "ru" ? "При повторе исправлен 1 ответ" : "1 fixed on re-ask", {
+      exact: true,
+    })
+    .waitFor();
+  await form.getByText(review.reaskRight, { exact: true }).waitFor();
+  await form.getByText(review.reaskMissed, { exact: true }).waitFor();
+  await capture("result");
+}
+
 export async function checkQuizSignals({ page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   await page.setViewportSize({ width: 1440, height: 1000 });
@@ -15,6 +83,18 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
     const interval = elevation.blocks.find((b) => b.type === "quiz").questions[0];
     const slope = gradient.blocks.find((b) => b.type === "exercise");
     const climb = ascent.blocks.find((b) => b.type === "exercise");
+    const variants =
+      locale === "ru"
+        ? [
+            "Отметка на карте равна 120 м. Какова высота через две горизонтали вверх при сечении 10 м?",
+            "Две тропы поднимаются на 40 м. Какова длина на карте у более крутой тропы?",
+            "Сколько метров набрано за весь путь, если считать только участки подъёма?",
+          ]
+        : [
+            "A benchmark reads 120 m. What elevation is two contour lines uphill at a 10 m interval?",
+            "Two routes gain 40 m. Which horizontal distance belongs to the gentler route?",
+            "How much climbing would a hiker log if only the uphill legs count?",
+          ];
     const questions = [
       interval,
       {
@@ -30,7 +110,7 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
         correctIndex: 1,
         explanation: climb.solution,
       },
-    ];
+    ].map((q, i) => ({ ...q, variants: [{ prompt: variants[i] }] }));
     const topic = await owner.upsertTopic({
       slug: "quiz-signals-" + locale,
       title: track.title,
@@ -48,6 +128,10 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       ["practice", "/reviews/" + topic.id + "/practice"],
     ]) {
       await visit(prefix + path);
+      if (kind === "practice") {
+        await checkPracticeTurns({ page, questions, locale, shot });
+        continue;
+      }
       const quiz = page.locator("form.s-quiz");
       const fields = questions.map((q) =>
         quiz

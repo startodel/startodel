@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import type { QuizResponse } from "@startodel/core";
+import type { PracticeQuestion, PracticeRepeat } from "../../../utils/practice-quiz";
 import type { QuizDraft } from "../../../ui-types/quiz";
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
@@ -28,55 +30,71 @@ const answers = ref<QuizDraft[]>([]);
 const busy = ref(false);
 const message = ref("");
 const stale = ref(false);
-async function send(quiz: NonNullable<typeof data.value>) {
+const reloading = ref(false);
+function failed(error: unknown) {
+  const failure = practiceFailure(
+    error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined,
+    t,
+  );
+  stale.value = failure.stale;
+  message.value = failure.message;
+}
+async function check(q: PracticeQuestion, response: QuizResponse) {
+  message.value = "";
+  try {
+    return await $fetch(`/api/reviews/${id}/practice/check`, {
+      method: "POST",
+      body: {
+        revision: data.value!.revision,
+        lessonId: q.lessonId,
+        blockId: q.blockId,
+        questionIndex: q.index,
+        response,
+      },
+      headers: readingHeaders(locale.value, trackRef),
+    });
+  } catch (error) {
+    failed(error);
+  }
+}
+async function send(quiz: NonNullable<typeof data.value>, repeats: PracticeRepeat[]) {
   return $fetch(url, {
     method: "POST",
-    body: { revision: quiz.revision, answers: practiceSubmissions(quiz.questions, answers.value) },
+    body: {
+      revision: quiz.revision,
+      answers: practiceSubmissions(quiz.questions, answers.value, repeats),
+    },
     headers: readingHeaders(locale.value, trackRef),
   });
 }
 const result = ref<Awaited<ReturnType<typeof send>>>();
-async function submit() {
-  if (
-    !data.value ||
-    stale.value ||
-    busy.value ||
-    result.value ||
-    data.value.questions.some(
-      (_, i) => answers.value[i]?.choice === undefined && !answers.value[i]?.unknown,
-    )
-  )
-    return;
+async function submit(repeats: PracticeRepeat[]) {
+  if (!data.value || stale.value || busy.value || result.value) return;
   busy.value = true;
   message.value = "";
   try {
-    result.value = await send(data.value);
+    result.value = await send(data.value, repeats);
     await Promise.all([refreshSchedule(), refreshDashboard()]);
   } catch (error) {
-    const failure = practiceFailure(
-      error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined,
-      t,
-    );
-    stale.value = failure.stale;
-    message.value = failure.message;
+    failed(error);
   } finally {
     busy.value = false;
   }
 }
 async function reload() {
-  result.value = undefined;
-  answers.value = [];
-  message.value = "";
-  stale.value = false;
-  busy.value = true;
+  if (reloading.value) return;
+  reloading.value = true;
   try {
     await refresh();
+    result.value = undefined;
+    answers.value = [];
+    message.value = "";
+    stale.value = false;
   } finally {
-    busy.value = false;
+    reloading.value = false;
   }
 }
 
-const quiz = computed(() => practiceQuizProps(data.value?.questions ?? [], result.value?.results));
 const notice = computed(() => {
   const quiz = data.value;
   if (!quiz?.translation || !quiz.track) return translationNotice(quiz?.translation);
@@ -100,7 +118,7 @@ const notice = computed(() => {
     :title="data?.title"
     :question-count="data?.questions.length"
     :item="item"
-    :loading="!data"
+    :loading="!data || reloading"
     :load-failed="!!error"
     :lang="data?.lang"
     :translation="notice"
@@ -110,19 +128,21 @@ const notice = computed(() => {
     :stale="stale"
     @reload="reload"
   >
-    <UiQuiz
+    <UiPracticeQuiz
+      v-if="data"
+      :key="data.revision"
       v-model="answers"
-      name="practice"
-      v-bind="quiz"
+      :questions="data.questions"
+      :results="result?.results"
+      :check="check"
       :busy="busy"
       :disabled="stale"
-      :submit-label="$t('review.submit')"
-      @submit="submit"
+      @finish="submit"
       @retry="reload"
     >
       <template #result
         ><UiButton to="/reviews" icon="arrow-left">{{ $t("review.return") }}</UiButton></template
       >
-    </UiQuiz>
+    </UiPracticeQuiz>
   </UiPractice>
 </template>
