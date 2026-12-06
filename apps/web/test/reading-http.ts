@@ -38,6 +38,64 @@ export function readingHttpTests(
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
 ) {
+  test("Lesson Quiz checks disclose one answer to its Owner and only final submission records it", async () => {
+    const cookie = await signIn("lesson-viewer");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    const topic = await data.upsertTopic({ slug: "lesson-quiz-check", title: "Loops" });
+    const lesson = (await data.createLesson({
+      topicId: topic.id,
+      title: "Loop control",
+      blocks: [quiz, exercise],
+    }))!;
+    const path = "/api/lessons/" + lesson.id;
+    const url = path + "/quiz/check";
+    const view = async () => (await request(path, cookie)).json();
+    const { quizRevision: revision } = await view();
+    const body = {
+      lessonId: lesson.id,
+      blockId: quiz.id,
+      revision,
+      questionIndex: 0,
+      response: { choice: 1, confidence: "unsure" },
+    };
+    const check = (input: unknown, session = cookie) =>
+      request(url + "/check", session, "POST", input);
+    expect((await check(body, "")).status).toBe(401);
+    expect((await check(body, await signIn("reader"))).status).toBe(404);
+    expect(
+      (await request(path + "/quiz/try/check", cookie, "POST", { ...body, blockId: "try" })).status,
+    ).toBe(404);
+    expect((await check({ ...body, questionIndex: 1 })).status).toBe(400);
+    expect((await check({ ...body, response: { choice: 2 } })).status).toBe(400);
+    expect((await check({ ...body, response: { unknown: true, confidence: "sure" } })).status).toBe(
+      400,
+    );
+    expect(await (await check(body)).json()).toEqual({
+      correct: false,
+      correctIndex: 0,
+      explanation: quiz.questions[0]!.explanation,
+    });
+    expect(
+      (await (await check({ ...body, response: { unknown: true } })).json()).correct,
+    ).toBeNull();
+    await data.updateLesson(lesson.id, { summary: "Updated" });
+    expect((await check(body)).status).toBe(409);
+    const submit = (revision: string) =>
+      request(url, cookie, "POST", { revision, answers: [body.response] });
+    expect((await submit(revision)).status).toBe(409);
+    expect(await data.latestQuizAttempts(lesson.id)).toEqual([]);
+    expect(await (await submit((await view()).quizRevision)).json()).toMatchObject({
+      correct: 0,
+      total: 1,
+      perQuestion: [false],
+      questionResults: [{ confidence: "unsure" }],
+    });
+    expect(
+      (await data.getProgress()).recentQuizAttempts.filter((a) => a.lessonId === lesson.id),
+    ).toHaveLength(1);
+  });
+
   test("the reader keeps a Reading Language per Track and shows translation banners", async () => {
     const cookie = await signIn("reading-lang");
     const { user } = await (await request("/api/me", cookie)).json();
@@ -171,6 +229,25 @@ export function readingHttpTests(
     expect(viewed.lesson.blocks[3]).not.toHaveProperty("solution");
     expect(viewed.topic.title).toBe("Циклы");
 
+    const checkPath = "/api/lessons/" + lesson.id + "/quiz/check/check";
+    const checkBody = {
+      revision: viewed.quizRevision,
+      lessonId: lesson.id,
+      blockId: "check",
+      questionIndex: 0,
+      response: { choice: 0, confidence: "sure" },
+    };
+    expect((await api(checkPath, "ru", track.slug, "POST", checkBody)).status).toBe(200);
+    await data.updateLesson(lesson.id, { title: viewed.lesson.title }, "ru");
+    expect((await api(checkPath, "ru", track.slug, "POST", checkBody)).status).toBe(409);
+    expect(
+      (
+        await api("/api/lessons/" + lesson.id + "/quiz/check", "ru", track.slug, "POST", {
+          revision: viewed.quizRevision,
+          answers: [0],
+        })
+      ).status,
+    ).toBe(409);
     const stale = await (await api("/api/lessons/" + staleLesson.id, "ru", track.slug)).json();
     expect(stale.lesson).toMatchObject({
       title: "Смещение",

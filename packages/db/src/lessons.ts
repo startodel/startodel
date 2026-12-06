@@ -15,6 +15,10 @@ import {
   AnswerSource,
   QuizAnswers,
   QuizReasks,
+  checkQuizResponse,
+  StaleLessonQuiz,
+  resolveReadingLanguage,
+  type QuizResponse,
   quizAnswersMessage,
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
@@ -36,7 +40,8 @@ import {
   type LessonCharChange,
   type LessonTranslationBlocks,
 } from "@startodel/core";
-import { presentLessons, saveLessonTranslation } from "./translations.ts";
+import { readingForUser } from "./reading.ts";
+import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
@@ -503,6 +508,24 @@ function applyLessonBlockEdit(
       return next;
     }
   }
+}
+
+type QuizReading = { uiLocale: string; trackRef?: string; revision?: string };
+
+async function presentedQuiz(
+  tx: Transaction,
+  userId: string,
+  lesson: typeof lessons.$inferSelect,
+  blockId: string,
+  reading: QuizReading,
+) {
+  const track = await readingForUser(tx, userId).trackForTopic(lesson.topicId, reading.trackRef);
+  const language = track ? resolveReadingLanguage(track, reading.uiLocale) : lesson.language;
+  const shown = await lessonReading(tx, userId, lesson, language);
+  if (reading.revision !== undefined && reading.revision !== shown.quizRevision)
+    throw new StaleLessonQuiz();
+  const quiz = shown.lesson.blocks.find((block) => block.id === blockId);
+  return quiz?.type === "quiz" ? quiz : undefined;
 }
 
 export function lessonsForUser(db: Connection, userId: string) {
@@ -1153,23 +1176,47 @@ export function lessonsForUser(db: Connection, userId: string) {
         return { ...progress!, mastery: await raiseMastery(tx, userId, topicId) };
       });
     },
+    checkLessonQuizAnswer(
+      lessonId: string,
+      blockId: string,
+      questionIndex: number,
+      response: QuizResponse,
+      reading: QuizReading & { revision: string },
+    ) {
+      return db.transaction(
+        async (tx) => {
+          const [lesson] = await tx
+            .select()
+            .from(lessons)
+            .where(ownedId(lessons, userId, lessonId));
+          if (!lesson) return;
+          const quiz = await presentedQuiz(tx, userId, lesson, blockId, reading);
+          if (!quiz) return;
+          return checkQuizResponse(quiz.questions[questionIndex], response);
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
     recordQuizAttempt(
       lessonId: string,
       blockId: string,
       answers: QuizAnswers,
       source: AnswerSource,
       reasks?: QuizReasks,
+      reading?: QuizReading,
     ) {
       return db.transaction(async (tx) => {
         const topicId = await lockLessonTopic(tx, userId, lessonId);
         if (!topicId) return undefined;
         const [lesson] = await tx
-          .select({ blocks: lessons.blocks })
+          .select()
           .from(lessons)
           .where(ownedId(lessons, userId, lessonId))
           .for("share");
-        const quiz = lesson?.blocks.find((b) => b.id === blockId);
-        if (quiz?.type !== "quiz") return undefined;
+        if (!lesson) return;
+        const shown = reading && (await presentedQuiz(tx, userId, lesson, blockId, reading));
+        const quiz = lesson.blocks.find((b) => b.id === blockId);
+        if (quiz?.type !== "quiz") return;
         const result = await recordQuizAttempt(
           tx,
           userId,
@@ -1180,7 +1227,16 @@ export function lessonsForUser(db: Connection, userId: string) {
           reasks === undefined ? "lesson" : "practice",
           reasks,
         );
-        return { ...result, mastery: await raiseMastery(tx, userId, topicId) };
+        return {
+          ...result,
+          feedback: shown
+            ? shown.questions.map(({ correctIndex, explanation }) => ({
+                correctIndex,
+                explanation,
+              }))
+            : result.feedback,
+          mastery: await raiseMastery(tx, userId, topicId),
+        };
       });
     },
   };

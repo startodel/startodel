@@ -12,7 +12,8 @@ import {
   type LessonTranslationBlocks,
   type TranslationStatus,
 } from "@startodel/core";
-import { and, eq, inArray } from "drizzle-orm";
+import { createHash } from "node:crypto";
+import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import { lessonTranslations, topicTranslations, trackTranslations } from "./schema.ts";
@@ -88,7 +89,10 @@ async function topicTranslationRows(db: Db, userId: string, ids: string[], langu
 async function lessonTranslationRows(db: Db, userId: string, ids: string[], language: string) {
   if (!ids.length) return [];
   return db
-    .select()
+    .select({
+      ...getTableColumns(lessonTranslations),
+      version: sql<string>`${lessonTranslations}.xmin::text`,
+    })
     .from(lessonTranslations)
     .where(
       and(
@@ -196,25 +200,50 @@ export async function presentLessons<T extends LessonText>(
     language,
   );
   const byId = new Map(translated.map((row) => [row.lessonId, row]));
-  return rows.map((row) => {
-    const translation = byId.get(row.id);
-    const status = translationStatus(
-      row.language,
-      language,
-      translation?.sourceRevision,
-      row.revision,
-    );
-    if (!translation || status === "original" || status === "missing")
-      return { ...row, translation: status };
-    return {
-      ...row,
-      title: translation.title ?? row.title,
-      summary: translation.summary ?? row.summary,
-      terms: applyTermTranslation(row.terms, translation.terms),
-      blocks: applyLessonTranslation(row.blocks, translation.blocks),
-      translation: status,
-    };
-  });
+  return rows.map((row) => presentLessonText(row, language, byId.get(row.id)));
+}
+
+function presentLessonText<T extends LessonText>(
+  row: T,
+  language: string,
+  translation?: LessonTranslationCopy,
+) {
+  const status = translationStatus(
+    row.language,
+    language,
+    translation?.sourceRevision,
+    row.revision,
+  );
+  if (!translation || status === "original" || status === "missing")
+    return { ...row, translation: status };
+  return {
+    ...row,
+    title: translation.title ?? row.title,
+    summary: translation.summary ?? row.summary,
+    terms: applyTermTranslation(row.terms, translation.terms),
+    blocks: applyLessonTranslation(row.blocks, translation.blocks),
+    translation: status,
+  };
+}
+
+export async function lessonReading<T extends LessonText>(
+  db: Db,
+  userId: string,
+  row: T,
+  language: string,
+) {
+  const [overlay] =
+    language !== row.language && TranslationLanguage.safeParse(language).success
+      ? await lessonTranslationRows(db, userId, [row.id], language)
+      : [];
+  const quizRevision = createHash("sha256")
+    .update(JSON.stringify([row.id, row.revision, language, overlay?.version]))
+    .digest("hex");
+  return {
+    lesson: presentLessonText(row, language, overlay),
+    overlay: overlay?.blocks,
+    quizRevision,
+  };
 }
 
 export async function presentLessonSummaries<T extends LessonSummary>(
@@ -452,10 +481,8 @@ export function translationsForUser(db: Connection, userId: string) {
     presentLessonSummaries<T extends LessonSummary>(rows: T[], language?: string) {
       return presentLessonSummaries(db, userId, rows, language);
     },
-    async lessonTranslationBlocks(lessonId: string, language: string) {
-      if (!TranslationLanguage.safeParse(language).success) return null;
-      const [row] = await lessonTranslationRows(db, userId, [lessonId], language);
-      return row?.blocks ?? null;
+    lessonReading<T extends LessonText>(row: T, language: string) {
+      return lessonReading(db, userId, row, language);
     },
     copyTrackTranslations: (trackId: string, rows: TrackTranslationCopy[]) =>
       copyTrackTranslations(db, userId, trackId, rows),

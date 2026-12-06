@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
 import {
   applyLessonTranslation,
+  checkQuizResponse,
   translationStatus,
   type QuizResponse,
   endOfCalendarDay,
@@ -246,16 +247,13 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           );
           if (!block) return;
           const q = block.shown.questions[input.questionIndex];
-          if (!q || ("choice" in input.response && input.response.choice >= q.options.length))
-            throw new RangeError("Invalid Practice question or option");
-          const correct =
-            "choice" in input.response ? input.response.choice === q.correctIndex : null;
-          const variant = !correct && q.variants?.length ? practiceIndex(q.variants.length) : null;
+          const feedback = checkQuizResponse(q, input.response);
+          const variants = q?.variants;
+          const variant =
+            !feedback.correct && variants?.length ? practiceIndex(variants.length) : null;
           return {
-            correct,
-            correctIndex: q.correctIndex,
-            explanation: q.explanation,
-            variant: variant === null ? null : { index: variant, ...q.variants![variant] },
+            ...feedback,
+            variant: variant === null ? null : { index: variant, ...variants![variant] },
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },

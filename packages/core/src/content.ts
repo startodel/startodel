@@ -116,6 +116,25 @@ export const QuizResponse = z.union([
   z.strictObject({ unknown: z.literal(true) }),
 ]);
 export type QuizResponse = z.infer<typeof QuizResponse>;
+
+export class StaleLessonQuiz extends Error {
+  constructor() {
+    super("The Lesson has changed. Restart the Quiz.");
+  }
+}
+
+export function checkQuizResponse(
+  question: { options: string[]; correctIndex: number; explanation?: string } | undefined,
+  response: QuizResponse,
+) {
+  if (!question || ("choice" in response && question.options[response.choice] === undefined))
+    throw new RangeError("Invalid Quiz question or option");
+  return {
+    correct: "choice" in response ? response.choice === question.correctIndex : null,
+    correctIndex: question.correctIndex,
+    explanation: question.explanation,
+  };
+}
 export const quizAnswersMessage =
   "Submit one option index per question, or one response with either choice or unknown: true. Only a choice accepts confidence (sure or unsure).";
 export const QuizAnswers = z.union(

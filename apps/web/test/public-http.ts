@@ -968,6 +968,23 @@ export function publicHttpTests(
       [author.id],
     );
     await owner.setTrackVisibility(track.id, true, true);
+    const lessonApi = "/api/lessons/" + lesson.id;
+    const { quizRevision } = await (await request(lessonApi, a)).json();
+    const check = {
+      lessonId: lesson.id,
+      blockId: "q",
+      questionIndex: 0,
+      response: { unknown: true },
+      revision: quizRevision,
+    };
+    for (const [session, status] of [
+      [undefined, 401],
+      [b, 404],
+    ] as const) {
+      expect((await request(lessonApi + "/quiz/q/check", session, "POST", check)).status).toBe(
+        status,
+      );
+    }
     for (const suffix of [
       "/publisher",
       "/publisher/" + track.slug,
@@ -982,7 +999,7 @@ export function publicHttpTests(
       expect(await signedInApi.json()).toEqual(data);
       const json = JSON.stringify(data);
       expect(json).not.toMatch(
-        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion|publishedTermsVersion|published_terms_version)"\s*:/,
+        /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion|publishedTermsVersion|published_terms_version|quizRevision)"\s*:/,
       );
       const profile = suffix === "/publisher";
       const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
