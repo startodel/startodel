@@ -193,6 +193,7 @@ async function exercise() {
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
       !name.startsWith("quiz-signals-") &&
+      !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&
       !name.startsWith("pr12-") &&
       !name.startsWith("pr11-") &&
@@ -999,26 +1000,44 @@ async function exercise() {
   await page.getByRole("link", { name: "Practice Quiz" }).waitFor();
   await shot("pr9-reviews");
   await page.getByRole("link", { name: "Practice Quiz" }).click();
-  async function answerPracticeQuiz() {
-    const practice = page.locator(".s-quiz");
-    await practice.getByRole("radio", { name: /message from the last line$/ }).check();
-    await practice.getByRole("radio", { name: /\bsync$/ }).check();
+  async function answerPracticeQuiz({ miss = false, capture = false } = {}) {
+    const form = page.locator("form.s-quiz");
+    const seen = new Set();
+    for (let turn = 0; turn < (miss ? 3 : 2); turn++) {
+      const field = form.locator("fieldset");
+      await field.locator('input[type="radio"]:enabled').first().waitFor();
+      assert.equal(await field.count(), 1);
+      const prompt = await field.locator(".s-quiz__text").innerText();
+      const snippet = prompt === "What will this print?";
+      if (snippet)
+        assert.equal(
+          (await field.locator(".s-code__pre").textContent()).trimEnd(),
+          quizSnippet.source,
+        );
+      const wrong = !snippet && miss && !seen.has(prompt);
+      const option = snippet
+        ? /\bsync$/
+        : wrong
+          ? /message from the timer$/
+          : /message from the last line$/;
+      await field.getByRole("radio", { name: option }).check();
+      seen.add(prompt);
+      if (capture && turn === 0) {
+        await shot("pr9-review-practice");
+        if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
+      }
+      await form.locator('button[type="submit"]').click();
+      await field.locator(".s-quiz__feedback").waitFor();
+      const next = form.getByRole("button", { name: /^(Next|Дальше)$/ });
+      if (turn + 1 < (miss ? 3 : 2)) await next.click();
+    }
   }
-  await answerPracticeQuiz();
-  const practiceSnippet = page.getByRole("group", { name: "What will this print?" });
-  const practiceSource = practiceSnippet.locator(".s-code__pre");
-  assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
-  await shot("pr9-review-practice");
-  if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
+  await answerPracticeQuiz({ capture: true });
   await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
   await page.locator(".outcome__title").filter({ hasText: "2 of 2 correct" }).waitFor();
-  assert.equal((await practiceSource.textContent()).trimEnd(), quizSnippet.source);
-  assert.ok(await practiceSnippet.locator(".s-code__copy").isEnabled());
   if (cascade) await checkCascade(page, "/reviews/" + by.tasks.id + "/practice");
   await page.getByRole("button", { name: "Try again" }).click();
-  const retried = page.locator(".s-quiz");
-  await retried.getByRole("radio", { name: /message from the timer$/ }).check();
-  await retried.getByRole("radio", { name: /\bsync$/ }).check();
+  await answerPracticeQuiz({ miss: true });
   await page.getByRole("button", { name: "Submit Practice Quiz" }).click();
   await page.locator(".outcome__title").filter({ hasText: "1 of 2 correct" }).waitFor();
   const missed = page.getByRole("group", { name: /Which message does this code print first/ });
