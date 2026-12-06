@@ -7,6 +7,7 @@ import {
   endOfCalendarDay,
   publicQuizQuestion,
   practiceVerdict,
+  shufflePractice,
   type MasteryLevel,
   type QuizAnswers,
   type QuizReasks,
@@ -186,14 +187,6 @@ function practiceIndex(limit: number) {
   return digest.readUInt32BE() % limit;
 }
 
-function shuffle<T>(items: T[]) {
-  for (let i = items.length - 1; i > 0; i--) {
-    const j = practiceIndex(i + 1);
-    [items[i], items[j]] = [items[j]!, items[i]!];
-  }
-  return items;
-}
-
 export function practiceForUser(db: Connection, userId: string, timeZone = "UTC") {
   return {
     async listReviews(now = new Date()) {
@@ -216,13 +209,16 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
               blockId: quiz.id,
               index,
               ...publicQuizQuestion(question),
-              optionOrder: shuffle(question.options.map((_, i) => i)),
+              optionOrder: shufflePractice(
+                question.options.map((_, i) => i),
+                practiceIndex,
+              ),
             })),
           );
           return {
             title: content.title,
             revision: content.revision,
-            questions: shuffle(questions),
+            questions: shufflePractice(questions, practiceIndex),
             translations: content.quizzes.map((q) => q.translation),
           };
         },

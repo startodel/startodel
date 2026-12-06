@@ -617,7 +617,9 @@ export function sampleReviewQueue(today: string): ReviewQueue {
 /** The Practice Quiz of the first due sample Topic. `correct` stands in for the server's scoring. */
 export const samplePracticeQuestions = [
   {
-    variant: "A promise is already fulfilled. How many times does awaiting it yield?",
+    variants: [
+      { prompt: "A promise is already fulfilled. How many times does awaiting it yield?" },
+    ],
     prompt:
       "How many times does `await` yield to the microtask queue when it awaits a native promise?",
     options: ["Never", "Once", "Three times", "It depends on the promise"],

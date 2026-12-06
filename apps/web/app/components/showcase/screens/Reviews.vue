@@ -18,9 +18,9 @@ const topic = sampleReviewQueue(today.value).due[0]!;
 const answers = ref<QuizDraft[]>(
   props.state === "result"
     ? [
-        { choice: 1, confidence: "sure" },
+        { choice: 0, confidence: "sure" },
+        { choice: 1 },
         { unknown: true },
-        { choice: 0 },
         { choice: 2 },
         { choice: 1 },
       ]
@@ -33,16 +33,24 @@ const questions = samplePracticeQuestions.map((q, index) => ({
   index,
   optionOrder: q.options.map((_, j) => j),
 }));
-const repeats = ref<PracticeRepeat[]>([]);
+const repeats = ref<PracticeRepeat[]>(
+  props.state === "result"
+    ? [
+        { index: 0, variant: 0, response: { choice: 1 } },
+        { index: 2, variant: null, response: { unknown: true } },
+      ]
+    : [],
+);
 const completed = ref(props.state === "result");
 const run = ref(0);
 function check(q: PracticeQuestion, response: QuizResponse) {
   const item = questions[q.index]!;
+  const correct = "choice" in response ? response.choice === item.correct : null;
   return Promise.resolve({
-    correct: "choice" in response ? response.choice === item.correct : null,
+    correct,
     correctIndex: item.correct,
     explanation: item.explanation,
-    variant: item.variant ? { index: 0, prompt: item.variant } : null,
+    variant: !correct && item.variants?.[0] ? { index: 0, ...item.variants[0] } : null,
   });
 }
 function finish(items: PracticeRepeat[]) {

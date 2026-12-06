@@ -55,11 +55,7 @@ const feedback = computed(
 const nextQueue = computed(() => {
   const check = checked.value;
   return check
-    ? afterPracticeAnswer(
-        queue.value,
-        check.correct === true,
-        check.variant ? [check.variant.index] : [],
-      )
+    ? afterPracticeAnswer(queue.value, check.correct, check.variant?.index ?? null)
     : queue.value;
 });
 const outcomes = computed(() => {
@@ -118,7 +114,13 @@ async function advance() {
     </UiQuiz>
   </div>
   <div v-else-if="current" class="s-stack">
-    <p ref="progress" tabindex="-1" aria-live="polite" class="s-label">
+    <p
+      ref="progress"
+      tabindex="-1"
+      aria-live="polite"
+      :aria-describedby="checked ? 'practice-feedback-0' : undefined"
+      class="s-label"
+    >
       {{
         $t("review.step", {
           step: $n(step),

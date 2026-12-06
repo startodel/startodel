@@ -30,7 +30,7 @@ const answers = ref<QuizDraft[]>([]);
 const busy = ref(false);
 const message = ref("");
 const stale = ref(false);
-const session = ref(0);
+const reloading = ref(false);
 function failed(error: unknown) {
   const failure = practiceFailure(
     error && typeof error === "object" && "statusCode" in error ? error.statusCode : undefined,
@@ -82,16 +82,16 @@ async function submit(repeats: PracticeRepeat[]) {
   }
 }
 async function reload() {
-  result.value = undefined;
-  answers.value = [];
-  message.value = "";
-  stale.value = false;
-  busy.value = true;
+  if (reloading.value) return;
+  reloading.value = true;
   try {
     await refresh();
-    session.value++;
+    result.value = undefined;
+    answers.value = [];
+    message.value = "";
+    stale.value = false;
   } finally {
-    busy.value = false;
+    reloading.value = false;
   }
 }
 
@@ -118,7 +118,7 @@ const notice = computed(() => {
     :title="data?.title"
     :question-count="data?.questions.length"
     :item="item"
-    :loading="!data"
+    :loading="!data || reloading"
     :load-failed="!!error"
     :lang="data?.lang"
     :translation="notice"
@@ -130,7 +130,7 @@ const notice = computed(() => {
   >
     <UiPracticeQuiz
       v-if="data"
-      :key="data.revision + session"
+      :key="data.revision"
       v-model="answers"
       :questions="data.questions"
       :results="result?.results"
