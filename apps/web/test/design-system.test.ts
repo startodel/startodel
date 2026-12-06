@@ -225,6 +225,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiLegalDocument: "legal",
     UiLessonReader: "lesson",
     UiPractice: "reviews",
+    UiPracticeQuiz: "reviews",
     UiProgressOverview: "progress",
     UiPublicProfile: "public-profile",
     UiPublicProfileSettings: "settings",
@@ -396,14 +397,6 @@ test.each([
   const file = "pages/" + page + ".vue";
   expect(productPages).toContain(file);
   expect(sourceOf(file)).toContain('layout: "' + layout + '"');
-});
-
-test("the practice page binds the projected questions and submission result to UiQuiz", () => {
-  const page = sourceOf("pages/reviews/[topicId]/practice.vue");
-  const quiz = page.match(/<UiQuiz\b[^>]+>/)?.[0];
-  expect(quiz).toContain('v-bind="quiz"');
-  expect(quiz).not.toMatch(/:(?:questions|result)=/);
-  expect(page).toContain("practiceQuizProps(data.value?.questions ?? [], result.value?.results)");
 });
 
 test("the Lesson page binds projected Blocks and supplies feedback only from submission or reveal", () => {
@@ -635,9 +628,7 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
   for (const view of [list, specimen]) expect(view).toContain("<UiReviewsOverview");
   for (const view of [practice, specimen]) {
     expect(view).toContain("<UiPractice");
-    const quiz = view.match(/<UiQuiz\b[^>]+>/)?.[0];
-    expect(quiz).toContain('v-bind="quiz"');
-    expect(quiz).toContain(":submit-label=\"$t('review.submit')\"");
+    expect(view).toContain("<UiPracticeQuiz");
   }
   for (const view of [list, practice, specimen])
     expect(view).not.toMatch(

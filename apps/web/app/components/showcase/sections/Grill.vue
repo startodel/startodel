@@ -20,6 +20,11 @@ const reviewScreens = [
   },
   {
     screen: "reviews",
+    component: "UiPracticeQuiz",
+    note: "Answer one question, inspect its feedback and revisit a missed idea.",
+  },
+  {
+    screen: "reviews",
     component: "UiPractice",
     note: "A Practice Quiz with its outcome. The page passes the Quiz itself.",
   },

@@ -2,36 +2,63 @@ import {
   publicQuizQuestion,
   type PublicQuizQuestion,
   type QuizResponse,
+  type QuizReasks,
+  type QuestionVariant,
   type QuizConfidence,
 } from "@startodel/core";
 import type { QuizDraft } from "../ui-types/quiz";
-type PracticeQuestion = PublicQuizQuestion & {
+export type PracticeQuestion = PublicQuizQuestion & {
   lessonId: string;
   blockId: string;
   index: number;
   optionOrder: number[];
 };
 type QuizFeedback = { correctIndex: number; explanation?: string };
-type BlockResult = {
+export type BlockResult = {
   lessonId: string;
   blockId: string;
   perQuestion: (boolean | null)[];
   questionResults: { confidence?: QuizConfidence }[];
   feedback?: QuizFeedback[];
+  reasks?: { questionIndex: number; correct: boolean }[];
 };
 
-/** Restore each Quiz's original order before it is graded. */
-export function practiceSubmissions(questions: PracticeQuestion[], answers: QuizDraft[]) {
-  const blocks = new Map<string, { lessonId: string; blockId: string; answers: QuizResponse[] }>();
+export type PracticeCheck = QuizFeedback & {
+  correct: boolean | null;
+  variant: (QuestionVariant & { index: number }) | null;
+};
+export type PracticeRepeat = { index: number; variant: number | null; response: QuizResponse };
+
+export function practiceResponse(q: PracticeQuestion, answer: QuizDraft | undefined): QuizResponse {
+  if (answer?.unknown) return { unknown: true };
+  if (answer?.choice !== undefined && q.optionOrder[answer.choice] !== undefined)
+    return {
+      choice: q.optionOrder[answer.choice]!,
+      ...(answer.confidence && { confidence: answer.confidence }),
+    };
+  throw new RangeError("Expected an answer to every Practice Quiz question");
+}
+
+/** Restore each Quiz's original order before it is graded. Re-asks retain encounter order. */
+export function practiceSubmissions(
+  questions: PracticeQuestion[],
+  answers: QuizDraft[],
+  repeats: PracticeRepeat[] = [],
+) {
+  const blocks = new Map<
+    string,
+    { lessonId: string; blockId: string; answers: QuizResponse[]; reasks?: QuizReasks }
+  >();
   for (const [i, q] of questions.entries()) {
     const key = q.lessonId + "/" + q.blockId;
     const block = blocks.get(key) ?? { lessonId: q.lessonId, blockId: q.blockId, answers: [] };
-    const answer = answers[i];
-    if (answer?.unknown) block.answers[q.index] = { unknown: true };
-    else if (answer?.choice !== undefined)
-      block.answers[q.index] = { ...answer, choice: q.optionOrder[answer.choice]! };
-    else throw new RangeError("Expected an answer to every Practice Quiz question");
+    block.answers[q.index] = practiceResponse(q, answers[i]);
     blocks.set(key, block);
+  }
+  for (const { index, variant, response } of repeats) {
+    const q = questions[index]!;
+    const block = blocks.get(q.lessonId + "/" + q.blockId)!;
+    (block.reasks ??= []).push({ questionIndex: q.index, variant, response });
   }
   return [...blocks.values()];
 }

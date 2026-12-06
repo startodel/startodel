@@ -2,8 +2,6 @@ import { publicLink } from "./public-link";
 import type { forUser } from "@startodel/db";
 import {
   blockShownLanguage,
-  publicQuizQuestion,
-  type PublicQuizQuestion,
   resolveReadingLanguage,
   shownLanguage,
   TranslationLanguage,
@@ -271,17 +269,34 @@ export async function presentTopicPage(
   };
 }
 
+export async function practiceReading(
+  data: UserData,
+  topicId: string,
+  trackRef: string | undefined,
+  uiLocale: string,
+) {
+  const topic = await data.getTopic(topicId);
+  if (!topic) return;
+  const track = await data.trackForTopic(topicId, trackRef);
+  return {
+    topic,
+    track,
+    readingLanguage: track ? resolveReadingLanguage(track, uiLocale) : topic.language,
+  };
+}
+
 export async function presentPractice(
   data: UserData,
   topicId: string,
   trackRef: string | undefined,
   uiLocale: string,
 ) {
-  const practice = await data.getPractice(topicId);
-  const topic = await data.getTopic(topicId);
-  if (!practice || !topic) return;
-  const track = await data.trackForTopic(topicId, trackRef);
-  const readingLanguage = track ? resolveReadingLanguage(track, uiLocale) : topic.language;
+  const reading = await practiceReading(data, topicId, trackRef, uiLocale);
+  if (!reading) return;
+  const { topic, track, readingLanguage } = reading;
+  const result = await data.getPractice(topicId, readingLanguage);
+  if (!result) return;
+  const { translations, ...practice } = result;
   const canTranslate = TranslationLanguage.safeParse(readingLanguage).success;
   const [presentedTopic] = withLang(
     canTranslate
@@ -289,34 +304,10 @@ export async function presentPractice(
       : untranslated([topic], readingLanguage),
     readingLanguage,
   );
-  const lessonRows = (await data.listLessonsForTopic(topicId)) ?? [];
-  const presentedLessons = withLang(
-    canTranslate
-      ? await data.presentLessons(lessonRows, readingLanguage)
-      : untranslated(lessonRows, readingLanguage),
-    readingLanguage,
-  );
-  const byKey = new Map<string, PublicQuizQuestion>();
-  for (const lesson of presentedLessons)
-    for (const block of lesson.blocks)
-      if (block.type === "quiz")
-        block.questions.forEach((question, index) => {
-          byKey.set(lesson.id + "/" + block.id + "/" + index, publicQuizQuestion(question));
-        });
-  const quizLessonIds = new Set(practice.questions.map((question) => question.lessonId));
   return {
     ...practice,
     title: presentedTopic!.title,
-    questions: practice.questions.map((question) => {
-      const next = byKey.get(question.lessonId + "/" + question.blockId + "/" + question.index);
-      return next ? { ...question, ...next } : question;
-    }),
-    translation: combinedStatus([
-      presentedTopic!.translation,
-      ...presentedLessons
-        .filter((lesson) => quizLessonIds.has(lesson.id))
-        .map((lesson) => lesson.translation),
-    ]),
+    translation: combinedStatus([presentedTopic!.translation, ...translations]),
     language: topic.language,
     readingLanguage,
     lang: presentedTopic!.lang,

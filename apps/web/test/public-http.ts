@@ -170,6 +170,7 @@ export function publicHttpTests(
               options: ["First", "Second"],
               correctIndex: 1,
               explanation: "Hidden-explanation-sentinel",
+              variants: [{ prompt: "Hidden-variant-sentinel" }],
             },
           ],
         },
@@ -1028,6 +1029,8 @@ export function publicHttpTests(
             '"userId"',
             "senior",
             "correctIndex",
+            "Hidden-variant-sentinel",
+            '"variants"',
             '"solution"',
             '"explanation"',
           ]) {

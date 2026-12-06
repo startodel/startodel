@@ -1,6 +1,7 @@
 <script setup lang="ts">
+import type { BlockResult, PracticeQuestion, PracticeRepeat } from "../../../utils/practice-quiz";
 import type { QuizDraft } from "../../../ui-types/quiz";
-import { MasteryLevel, practiceVerdict, scheduleReview } from "@startodel/core";
+import { type QuizResponse, MasteryLevel, practiceVerdict, scheduleReview } from "@startodel/core";
 import { samplePracticeQuestions, sampleReviewQueue, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
 const { today } = useReviewSchedule(() => undefined);
@@ -23,25 +24,58 @@ const answers = ref<QuizDraft[]>(
         { choice: 2 },
         { choice: 1 },
       ]
-    : [{ choice: 1, confidence: "unsure" }, { unknown: true }],
+    : [],
 );
-const quiz = computed(() => ({
-  questions: samplePracticeQuestions.map(({ prompt, options }) => ({ prompt, options })),
-  result:
-    props.state === "result"
-      ? {
-          feedback: samplePracticeQuestions.map((q) => ({
-            correctIndex: q.correct,
-            explanation: q.explanation,
-          })),
-          perQuestion: samplePracticeQuestions.map((q, i) =>
+const questions = samplePracticeQuestions.map((q, index) => ({
+  ...q,
+  lessonId: "jobs",
+  blockId: "tasks",
+  index,
+  optionOrder: q.options.map((_, j) => j),
+}));
+const repeats = ref<PracticeRepeat[]>([]);
+const completed = ref(props.state === "result");
+const run = ref(0);
+function check(q: PracticeQuestion, response: QuizResponse) {
+  const item = questions[q.index]!;
+  return Promise.resolve({
+    correct: "choice" in response ? response.choice === item.correct : null,
+    correctIndex: item.correct,
+    explanation: item.explanation,
+    variant: item.variant ? { index: 0, prompt: item.variant } : null,
+  });
+}
+function finish(items: PracticeRepeat[]) {
+  repeats.value = items;
+  completed.value = true;
+}
+function retry() {
+  answers.value = [];
+  repeats.value = [];
+  completed.value = false;
+  run.value++;
+}
+const results = computed<BlockResult[] | undefined>(() =>
+  completed.value
+    ? [
+        {
+          lessonId: "jobs",
+          blockId: "tasks",
+          perQuestion: questions.map((q, i) =>
             answers.value[i]?.unknown ? null : answers.value[i]?.choice === q.correct,
           ),
-        }
-      : undefined,
-}));
+          questionResults: answers.value,
+          feedback: questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
+          reasks: repeats.value.map((r) => ({
+            questionIndex: r.index,
+            correct: "choice" in r.response && r.response.choice === questions[r.index]!.correct,
+          })),
+        },
+      ]
+    : undefined,
+);
 const outcome = computed(() => {
-  const marks = quiz.value.result?.perQuestion;
+  const marks = results.value?.[0]?.perQuestion;
   if (!marks) return;
   const correct = marks.filter(Boolean).length;
   const verdict = practiceVerdict(correct, marks.length, marks.filter((m) => m === null).length);
@@ -75,20 +109,21 @@ const outcome = computed(() => {
       :boxes="boxes"
       :back-to="practice('due')"
     >
-      <UiQuiz
+      <UiPracticeQuiz
+        :key="run"
         v-model="answers"
-        name="practice"
-        v-bind="quiz"
-        :submit-label="$t('review.submit')"
-        @submit="navigateTo(practice('result'))"
-        @retry="navigateTo(practice('practice'))"
+        :questions="questions"
+        :results="results"
+        :check="check"
+        @finish="finish"
+        @retry="retry"
       >
         <template #result
           ><UiButton :to="practice('due')" icon="arrow-left">{{
             $t("review.return")
           }}</UiButton></template
         >
-      </UiQuiz>
+      </UiPracticeQuiz>
     </UiPractice>
     <UiReviewsOverview
       v-else

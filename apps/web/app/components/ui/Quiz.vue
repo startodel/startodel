@@ -184,9 +184,11 @@ const options = computed(() =>
           />
         </div>
       </fieldset>
+      <slot name="after-question" :index="i" />
     </div>
     <footer class="s-quiz__foot">
-      <template v-if="result">
+      <slot v-if="result && $slots.continue" name="continue" />
+      <template v-else-if="result">
         <p class="s-quiz__score" role="status">
           <strong>{{
             $t("quiz.score", {
