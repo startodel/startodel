@@ -132,9 +132,34 @@ export const QuizCode = z.strictObject({ language: codeLanguage, source: markdow
 
 const quizInlineDescription =
   "Single-line inline text: `code`, **bold**, *italic* or _italic_; put code snippets in `code`.";
+const quizPrompt = z.string().min(1).max(50_000).describe(quizInlineDescription);
+export const QuestionVariant = z.strictObject({
+  prompt: quizPrompt.optional(),
+  code: QuizCode.optional(),
+});
+export type QuestionVariant = z.infer<typeof QuestionVariant>;
+
+export const QuizReasks = z
+  .array(
+    z.strictObject({
+      questionIndex: optionIndex.max(maxQuizQuestions - 1),
+      variant: optionIndex.max(2).nullable(),
+      response: QuizResponse,
+    }),
+  )
+  .max(maxQuizQuestions);
+export type QuizReasks = z.infer<typeof QuizReasks>;
+
 const question = z
   .strictObject({
-    prompt: z.string().min(1).max(50_000).describe(quizInlineDescription),
+    prompt: quizPrompt,
+    variants: z
+      .array(QuestionVariant)
+      .max(3)
+      .optional()
+      .describe(
+        "Alternative prompts or snippets testing the same idea with the same options and correct answer.",
+      ),
     code: QuizCode.optional().describe(
       'Snippet shown between prompt and options, for example {"language":"js","source":"console.log(42)"} for "What will this print?".',
     ),
@@ -145,6 +170,21 @@ const question = z
   .refine((q) => q.correctIndex < q.options.length, {
     path: ["correctIndex"],
     message: "Expected an option index",
+  })
+  .superRefine((q, ctx) => {
+    const key = ({ prompt = q.prompt, code = q.code }: QuestionVariant) =>
+      JSON.stringify([prompt.trim(), code?.language, code?.source]);
+    const used = new Set([key(q)]);
+    q.variants?.forEach((variant, index) => {
+      const wording = key(variant);
+      if (used.has(wording))
+        ctx.addIssue({
+          code: "custom",
+          path: ["variants", index],
+          message: "Expected a distinct prompt or code snippet",
+        });
+      used.add(wording);
+    });
   });
 
 function lessonBlock<T extends z.ZodType>(idSchema: T) {

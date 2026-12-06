@@ -6,6 +6,7 @@ import {
   practiceVerdict,
   type MasteryLevel,
   type QuizAnswers,
+  type QuizReasks,
 } from "@startodel/core";
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -14,7 +15,7 @@ import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
 import { lessons, reviewItems, topicMastery, topics, trackTopics } from "./schema.ts";
 
-type Submission = { lessonId: string; blockId: string; answers: QuizAnswers };
+type Submission = { lessonId: string; blockId: string; answers: QuizAnswers; reasks?: QuizReasks };
 
 async function practiceContent(tx: Transaction, userId: string, topicId: string, lock: boolean) {
   if (lock) {
@@ -174,7 +175,7 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
         const content = await practiceContent(tx, userId, topicId, true);
         if (!content) return;
         if (content.revision !== revision) return "stale" as const;
-        const submitted = new Map(answers.map((a) => [a.lessonId + "/" + a.blockId, a.answers]));
+        const submitted = new Map(answers.map((a) => [a.lessonId + "/" + a.blockId, a]));
         const expected = new Set(
           content.quizzes.map(({ lessonId, quiz }) => lessonId + "/" + quiz.id),
         );
@@ -186,15 +187,16 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           total = 0,
           unknown = 0;
         for (const { lessonId, quiz } of content.quizzes) {
-          const choices = submitted.get(lessonId + "/" + quiz.id)!;
+          const submission = submitted.get(lessonId + "/" + quiz.id)!;
           const attempt = await recordQuizAttempt(
             tx,
             userId,
             lessonId,
             quiz,
-            choices,
+            submission.answers,
             "ui",
             "practice",
+            submission.reasks,
           );
           correct += attempt.correct;
           total += attempt.total;
@@ -202,6 +204,7 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
           results.push({
             lessonId,
             blockId: quiz.id,
+            reasks: attempt.reasks,
             perQuestion: attempt.perQuestion,
             feedback: attempt.feedback,
             questionResults: attempt.questionResults,

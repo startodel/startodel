@@ -66,6 +66,15 @@ export function* quizTextIssues(questions: unknown) {
     if (!item || typeof item !== "object") continue;
     const question = item as Record<string, unknown>;
     yield* fieldIssue(question.prompt, questionIndex);
+    if (Array.isArray(question.variants))
+      for (const [index, variant] of question.variants.entries()) {
+        for (const issue of fieldIssue(variant?.prompt, questionIndex))
+          yield {
+            ...issue,
+            path: ["questions", questionIndex, "variants", index, "prompt"],
+            patchPath: `questions[${questionIndex}].variants[${index}].prompt`,
+          };
+      }
     if (Array.isArray(question.options))
       for (const [optionIndex, option] of question.options.entries())
         yield* fieldIssue(option, questionIndex, optionIndex);

@@ -78,3 +78,4 @@ export * from "./track-check.ts";
 export * from "./track-graph.ts";
 export * from "./public-profile.ts";
 export * from "./lesson-terms.ts";
+export * from "./practice-queue.ts";

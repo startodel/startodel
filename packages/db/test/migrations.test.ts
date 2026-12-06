@@ -29,6 +29,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "profiles",
       "provider_identities",
       "quiz_attempts",
+      "quiz_reasks",
       "review_items",
       "review_results",
       "terms_acceptances",
@@ -689,6 +690,28 @@ test.skipIf(!url)(
     } finally {
       await client.query("rollback");
       client.release();
+      await db.$client.end();
+    }
+  },
+);
+
+test.skipIf(!url)(
+  "Question Variants retain the historical Question Hash after migration",
+  async () => {
+    const db = createDatabase(url!);
+    try {
+      const original = { prompt: "How many?", options: ["One", "Two"], correctIndex: 1 };
+      for (const q of [
+        original,
+        { ...original, variants: [{ prompt: "Count them." }] },
+        { ...original, variants: [{ code: { language: "js", source: "1+1" } }] },
+      ]) {
+        const result = await db.$client.query("select quiz_question_hash($1::jsonb) as hash", [q]);
+        expect(result.rows[0].hash).toBe(
+          "eae07d445c65064d9976caaf790424bedc5672799240b1d3868fe574a60d5dd2",
+        );
+      }
+    } finally {
       await db.$client.end();
     }
   },

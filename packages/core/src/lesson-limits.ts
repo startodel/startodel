@@ -113,6 +113,16 @@ export function visitBlockFields(
         if (!question) continue;
         field(`questions[${i}].prompt`, question.prompt);
         field(`questions[${i}].code.source`, asRecord(question.code)?.source, "code");
+        if (Array.isArray(question.variants))
+          for (const [j, value] of question.variants.entries()) {
+            const variant = asRecord(value);
+            field(`questions[${i}].variants[${j}].prompt`, variant?.prompt);
+            field(
+              `questions[${i}].variants[${j}].code.source`,
+              asRecord(variant?.code)?.source,
+              "code",
+            );
+          }
         if (Array.isArray(question.options))
           for (const [j, option] of question.options.entries())
             field(`questions[${i}].options[${j}]`, option);

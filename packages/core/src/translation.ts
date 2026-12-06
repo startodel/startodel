@@ -7,6 +7,7 @@ import {
   TermText,
   PreferredLanguage,
   QuizCode,
+  QuestionVariant,
   ReadableBlock,
   parseLessonWrite,
   TrackLanguage,
@@ -21,6 +22,7 @@ export const TranslationStatus = z.enum(["original", "up_to_date", "stale", "mis
 export type TranslationStatus = z.infer<typeof TranslationStatus>;
 
 export interface TranslatedQuizQuestion {
+  variants?: QuestionVariant[];
   prompt: string;
   options: string[];
   explanation?: string;
@@ -335,7 +337,7 @@ function quizQuestions(
     const question = original.questions[index]!;
     const record = asRecord(item, `quiz question ${index + 1}`);
     for (const key of Object.keys(record)) {
-      if (!["prompt", "options", "explanation", "correctIndex", "code"].includes(key)) {
+      if (!["prompt", "options", "explanation", "correctIndex", "code", "variants"].includes(key)) {
         throw new RangeError(`Translation cannot include ${key} in question ${index + 1}`);
       }
     }
@@ -368,6 +370,15 @@ function quizQuestions(
       );
     }
     const translated: TranslatedQuizQuestion = { prompt, options };
+    if (record.variants !== undefined) {
+      const parsed = z
+        .array(QuestionVariant)
+        .max(question.variants?.length ?? 0)
+        .safeParse(record.variants);
+      if (!parsed.success)
+        throw new RangeError(`Invalid translated variants in question ${index + 1}`);
+      translated.variants = parsed.data;
+    }
     if (typeof record.explanation === "string") translated.explanation = record.explanation;
     return translated;
   });
@@ -545,6 +556,9 @@ function applyBlockTranslation(original: LessonBlock, translated: TranslatedBloc
             ...question,
             prompt: next.prompt,
             options: next.options,
+            ...(question.variants && {
+              variants: question.variants.map((v, i) => ({ ...v, ...next.variants?.[i] })),
+            }),
             ...(next.explanation !== undefined ? { explanation: next.explanation } : {}),
           };
         }),

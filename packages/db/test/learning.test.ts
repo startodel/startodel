@@ -10,6 +10,7 @@ import {
   lessonCharCounts,
   type LessonBlocks,
   type QuizAnswers,
+  type QuizReasks,
   type ProfileQuestionnaire,
 } from "@startodel/core";
 import { inArray, sql } from "drizzle-orm";
@@ -346,14 +347,33 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.markLessonRead(lesson.id);
     // An earlier oral Review advanced the Review Box while Mastery stayed at level 1.
     await alice.recordReviewResult(topic.id, "strong");
-    async function practice(answers: QuizAnswers) {
+    async function practice(answers: QuizAnswers, reasks?: QuizReasks) {
       const quiz = (await alice.getPractice(topic.id))!;
       return alice.submitPractice(topic.id, quiz.revision, [
-        { lessonId: lesson.id, blockId: "q", answers },
+        { lessonId: lesson.id, blockId: "q", answers, reasks },
       ]);
     }
     const before = Date.now();
-    const partial = await practice([1, 1]);
+    const recovered = {
+      questionIndex: 1,
+      variant: null,
+      response: { choice: 0, confidence: "unsure" },
+    } as const;
+    const partial = await practice([1, 1], [recovered]);
+    expect(partial).toMatchObject({
+      correct: 1,
+      total: 2,
+      results: [{ reasks: [{ ...recovered, correct: true }] }],
+    });
+    const [attempt] = (await alice.getProgress()).recentQuizAttempts;
+    expect(attempt?.reasks).toEqual([{ ...recovered, correct: true }]);
+    expect((await bob.getProgress()).recentQuizAttempts).toEqual([]);
+    await expect(
+      db.$client.query(
+        "insert into quiz_reasks(user_id,attempt_id,question_index,position,choice,correct) values($1,$2,0,0,0,true)",
+        [owners[1], attempt!.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
     expect(partial).toMatchObject({ verdict: "partial", mastery: 1, box: 1 });
     const [retry] = (await alice.listReviews()).upcoming;
     expect(retry!.dueAt.getTime()).toBeGreaterThanOrEqual(before + 86400000);
