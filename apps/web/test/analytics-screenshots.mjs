@@ -41,6 +41,7 @@ export async function checkAuthorAnalytics({
     prompt: "What does a plan’s cost estimate?",
     options: ["Elapsed milliseconds", "Relative work", "Number of rows"],
     correctIndex: 1,
+    variants: [{ prompt: "Two plans have different costs. Which quantity is being compared?" }],
   };
   const quiz = { type: "quiz", id: "cost", questions: [question] };
   const exercise = {
@@ -93,7 +94,12 @@ export async function checkAuthorAnalytics({
       detailed = { id: fork.id, handle: await own.getPublicHandle() };
       const practice = await own.getPractice(t.id);
       await own.submitPractice(t.id, practice.revision, [
-        { lessonId: lesson.id, blockId: quiz.id, answers: [1] },
+        {
+          lessonId: lesson.id,
+          blockId: quiz.id,
+          answers: [0],
+          reasks: [{ questionIndex: 0, variant: 0, response: { choice: 1 } }],
+        },
       ]);
       const attempt = await own.saveExerciseAttempt(
         lesson.id,
@@ -148,6 +154,7 @@ export async function checkAuthorAnalytics({
       .locator("#author-analytics")
       .getByRole("cell", { name: "33%", exact: true })
       .waitFor();
+    await capture("analytics-reask-overview-" + locale + "-1440");
     await capture("analytics-signals-overview-" + locale + "-1440");
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();

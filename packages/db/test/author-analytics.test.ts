@@ -157,6 +157,59 @@ describe.skipIf(!url)("Author Analytics", () => {
       reviews: [],
     });
   });
+  test("variant edits keep recovery under one question and changed originals exclude it", async () => {
+    const topic = await author.upsertTopic({ slug: "count", title: "Count" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const q = {
+      prompt: "How many?",
+      options: ["One", "Two"],
+      correctIndex: 1,
+      variants: [{ prompt: "Count the pair." }],
+    };
+    const quiz = { type: "quiz", id: "q", questions: [q] };
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Pairs",
+      blocks: [quiz],
+    }))!;
+    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
+    const copy = (
+      await learner.listLessonSummaries((await learner.getTopicBySlug(topic.slug))!.id)
+    )[0]!;
+    const repeat = { questionIndex: 0, variant: 0, response: { choice: 1 } };
+    await learner.recordQuizAttempt(copy.id, quiz.id, [{ choice: 0, confidence: "sure" }], "mcp", [
+      repeat,
+    ]);
+    await learner.recordQuizAttempt(copy.id, quiz.id, [{ unknown: true }], "mcp", [
+      { ...repeat, variant: null, response: { unknown: true } },
+    ]);
+    await author.updateLesson(lesson.id, {
+      blocks: [{ ...quiz, questions: [{ ...q, variants: [] }] }],
+    });
+    expect((await author.getTrackAnalytics(source.id))?.questions).toMatchObject([
+      {
+        firstAttempts: 1,
+        correct: 0,
+        accuracy: 0,
+        confidentWrongRate: 1,
+        dontKnowRate: 0,
+        reasks: 2,
+        recovered: 1,
+        recoveredRate: 0.5,
+        outdated: 0,
+      },
+    ]);
+    expect((await author.getLearnerAnalytics(source.id, fork.id))?.answers).toMatchObject([
+      { reaskCorrect: true },
+      { reaskCorrect: false },
+    ]);
+    await author.updateLesson(lesson.id, {
+      blocks: [{ ...quiz, questions: [{ ...q, prompt: "Which count?" }] }],
+    });
+    expect((await author.getTrackAnalytics(source.id))?.questions).toMatchObject([
+      { firstAttempts: 0, reasks: 0, recovered: 0, recoveredRate: null, outdated: 2 },
+    ]);
+  });
   test("the original author sees only results for this Fork and no account or Profile fields", async () => {
     const topic = await author.upsertTopic({ slug: "estimates", title: "Estimates" });
     const task = {

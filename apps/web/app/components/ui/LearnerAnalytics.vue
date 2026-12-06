@@ -75,6 +75,7 @@ const assessment = (value: string | null) =>
           { key: 'prompt', label: t('analytics.question') },
           { key: 'chosen', label: t('analytics.chosen') },
           { key: 'correct', label: t('analytics.result') },
+          { key: 'reaskCorrect', label: t('review.reask') },
           { key: 'confidence', label: t('quiz.confidence') },
           { key: 'context', label: t('analytics.context') },
         ]"
@@ -92,6 +93,9 @@ const assessment = (value: string | null) =>
           >{{ row.correct === null ? "—" : row.correct ? t("quiz.right") : t("quiz.wrong") }}
           <UiBadge v-if="row.outdated">{{ t("analytics.outdated") }}</UiBadge></template
         >
+        <template #cell-reaskCorrect="{ row }">{{
+          row.reaskCorrect === null ? "—" : row.reaskCorrect ? t("quiz.right") : t("quiz.wrong")
+        }}</template>
         <template #cell-confidence="{ row }"
           ><UiBadge v-if="row.confidence">{{
             row.confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")

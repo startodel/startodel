@@ -1168,6 +1168,8 @@
     "revokeText": "The learner will no longer open the Lessons of the Track. Their progress is kept, and you can grant access again."
   },
   "analytics": {
+    "recovery": "Correct on re-ask",
+    "recoveryStat": "{fixed} / {total} ({rate})",
     "started": "Started",
     "startedHint": "Recorded learning activity",
     "active7": "Active in 7 days",
