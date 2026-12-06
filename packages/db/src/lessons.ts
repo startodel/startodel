@@ -1177,7 +1177,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           quiz,
           answers,
           source,
-          reasks?.length ? "practice" : "lesson",
+          reasks === undefined ? "lesson" : "practice",
           reasks,
         );
         return { ...result, mastery: await raiseMastery(tx, userId, topicId) };

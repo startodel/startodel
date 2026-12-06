@@ -20,6 +20,8 @@ The score counts correct choices out of all questions. Choices score the same at
 
 For a Practice Quiz, a perfect score earns strong. If every response is “I don’t know”, or every chosen option is correct and at least one question is unknown, the Verdict is partial. In every other case, at least half the chosen options correct earns partial and fewer than half earns weak. The ReviewItem and Review result retain the score out of all questions. Apply the existing Review Box and level-one retry rules to the derived Verdict.
 
+Re-asks accept the same choice, gap and Confidence signals. Store them separately from the first responses used for the score, Verdict and automatic Mastery assessment. [ADR 0043](0043-practice-reask-and-question-variants.md)
+
 ## Consequences
 
 The learner can review a gap with the question’s explanation. An agent can close the gap and ask again or address the misconception behind a confident wrong answer. Author Analytics uses separate denominators for choices and gaps. [ADR 0041](0041-author-analytics.md)

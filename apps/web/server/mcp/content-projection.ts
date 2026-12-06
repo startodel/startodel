@@ -28,7 +28,10 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
         ...block,
         questions: block.questions.map((question) => ({
           ...question,
-          ...(exclude.includes("code") && { code: undefined }),
+          ...(exclude.includes("code") && {
+            code: undefined,
+            variants: question.variants?.map((v) => ({ ...v, code: undefined })),
+          }),
           ...(exclude.includes("solutions") && { correctIndex: undefined, explanation: undefined }),
         })),
       };
@@ -103,6 +106,14 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
         }
         if (question.explanation)
           lines.push("", indent + question.explanation.replaceAll("\n", "\n" + indent));
+        for (const [j, v] of (question.variants ?? []).entries()) {
+          lines.push("", indent + `Variant ${j + 1}` + (v.prompt ? " — " + v.prompt : ""));
+          if (v.code)
+            lines.push(
+              "",
+              indent + fenced(v.code.source, v.code.language).replaceAll("\n", "\n" + indent),
+            );
+        }
         parts.push(lines.join("\n"));
       }
       break;

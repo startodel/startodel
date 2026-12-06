@@ -497,7 +497,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing.",
+    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, including authored Question Variants, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing.",
     lessonLookup.safeExtend({ language: TrackLanguage.optional() }),
     async ({ lessonId, id, language }) => {
       const row = await data.getLesson(lessonId ?? id!);

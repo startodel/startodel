@@ -26,6 +26,8 @@ Group attempts by direct Fork, mapped source Lesson, Block ID and zero-based que
 
 After Topic drop-offs, show questions with any first-attempt error, a don’t-know rate of at least 25%, or a confident-wrong rate of at least 25%. A quarter flags a recurring signal even when the remaining choices are correct. Sort these questions by the larger of the error rate among choices and the don’t-know rate, descending. Ties keep question order.
 
+Group Question Variants under the original question index and Question Hash. Count all Re-asks whose parent response matches the current Question Hash. Divide correct Re-asks by that count to measure recovery. Show the Re-ask outcome beside its first response in learner detail. [ADR 0043](0043-practice-reask-and-question-variants.md)
+
 ## Consequences
 
 The migration backfills question results from the current Quiz Block of the Lesson where each historical attempt occurred. It cannot reconstruct earlier text. In those historical rows, a missing chosen option, question or Block leaves the answer’s version unknown and the response counts as outdated. Historical attempts default to Lesson context because the two submission paths previously wrote indistinguishable records. New Practice submissions record Practice explicitly and preserve their score with the Review result. The latest historical Practice score can be recovered when the ReviewItem still identifies the matching result.

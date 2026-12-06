@@ -1,4 +1,10 @@
-import { QuizAnswers, DEFAULT_GRILL_SIZE, MasteryLevel, Verdict } from "@startodel/core";
+import {
+  QuizReasks,
+  QuizAnswers,
+  DEFAULT_GRILL_SIZE,
+  MasteryLevel,
+  Verdict,
+} from "@startodel/core";
 import { z } from "zod";
 import {
   entityUrl,
@@ -27,7 +33,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps and Confidence, five latest Exercise attempts with answers and self-assessments, and open GrillSessions.",
+    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise attempts with answers and self-assessments, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
@@ -43,13 +49,14 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "record_quiz_result",
-    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. Ask whether the learner is sure. Only a choice accepts optional confidence (sure or unsure). Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
+    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. Ask whether the learner is sure. Only a choice accepts optional confidence (sure or unsure). For Practice, pass reasks (an empty list if there were none) in encounter order with questionIndex, variant (zero-based or null for original wording), and response. Use each missed question at most once. Only first answers determine the score and Mastery. Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
     lessonLookup.safeExtend({
       blockId: z.string().min(1).max(64),
       answers: QuizAnswers,
+      reasks: QuizReasks.optional(),
     }),
-    ({ lessonId, id, blockId, answers }) =>
-      data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp"),
+    ({ lessonId, id, blockId, answers, reasks }) =>
+      data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks),
   );
   register(
     "mark_lesson_read",
