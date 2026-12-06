@@ -49,7 +49,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "record_quiz_result",
-    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. Ask whether the learner is sure. Only a choice accepts optional confidence (sure or unsure). For Practice, pass reasks (an empty list if there were none) in encounter order with questionIndex, variant (zero-based or null for original wording), and response. Use each missed question at most once. Only first answers determine the score and Mastery. Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
+    "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. For each choice, record the learner’s own confidence if reported: “I'm sure” (sure) or “I think so” (unsure). An unknown response carries no confidence. For Practice, pass reasks (an empty list if there were none) in encounter order with questionIndex, variant (zero-based or null for original wording), and response. Use each missed question at most once. Only first answers determine the score and Mastery. Omit unreported signals. Returns the stored scored Quiz Attempt, questionResults and Topic Mastery.",
     lessonLookup.safeExtend({
       blockId: z.string().min(1).max(64),
       answers: QuizAnswers,

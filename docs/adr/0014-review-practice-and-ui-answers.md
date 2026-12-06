@@ -16,10 +16,10 @@ Score against the stored Quizzes and record the UI Quiz Attempts, resulting Mast
 
 The UI accepts the first answer to an unanswered Grill Question in an open GrillSession. A saved answer is read-only in the UI. A repeat submission, a judged question or a finished session returns 409. Both interfaces preserve judged answers. Only the external agent adds questions and assesses free text. It can judge an existing answer after the session finishes.
 
-Present one question at a time. Checking an answer reveals its correct option and explanation before the learner continues. A missed question receives one delayed Re-ask. Only first responses determine the attempt and Review outcome. [ADR 0043](0043-practice-reask-and-question-variants.md)
+Both Lesson and Practice Quizzes present one question at a time. Checking an answer reveals its correct option and explanation before the learner continues. In Practice, a missed question receives one delayed Re-ask. Only first responses determine the attempt and Review outcome. [ADR 0043](0043-practice-reask-and-question-variants.md)
 
 ## Consequences
 
-The Lesson and Practice Quiz responses expose prompts and options before submission. Submitting a Lesson Quiz or a Practice Quiz returns the same per-question feedback: the correct option and its explanation. An Exercise solution is fetched when the learner opens it. Quiz-based reviews and agent-led reviews use the same Review Box schedule. [ADR 0009](0009-mastery-and-leitner-reviews.md) · [ADR 0010](0010-grill-sessions.md) · [ADR 0013](0013-mastery-auto-raise.md)
+The Lesson and Practice Quiz responses expose prompts and options before submission. The Owner receives feedback when checking an answer. The final submission records the complete Quiz and returns feedback for every question. An Exercise solution is fetched when the learner opens it. Quiz-based reviews and agent-led reviews use the same Review Box schedule. [ADR 0009](0009-mastery-and-leitner-reviews.md) · [ADR 0010](0010-grill-sessions.md) · [ADR 0013](0013-mastery-auto-raise.md)
 
 [ADR 0031](0031-exercise-attempts-and-review-enrollment.md) extends this decision with saved Exercise Attempts, self-assessment and automatic review enrollment.
