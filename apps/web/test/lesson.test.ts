@@ -34,18 +34,22 @@ test.each([
   },
 );
 
-test("a due Review is the primary destination even with an unread Lesson available", () => {
-  expect(
-    lessonEndAction(
-      { ...context, step: { kind: "review", title: "Events", href: "/reviews/events/practice" } },
-      t,
-    ),
-  ).toMatchObject({
-    label: "Next: Review · Events",
-    to: "/reviews/events/practice",
-    back: "/topics/events",
-  });
-});
+test.each([
+  [context.track, "/reviews/events/practice?track=node"],
+  [undefined, "/reviews/events/practice"],
+  [context.track, "/reviews"],
+] as const)(
+  "the Lesson end follows the presented Review destination with its Track scope",
+  (track, href) => {
+    expect(
+      lessonEndAction({ ...context, track, step: { kind: "review", title: "Events", href } }, t),
+    ).toMatchObject({
+      label: "Next: Review · Events",
+      to: href,
+      back: "/topics/events",
+    });
+  },
+);
 
 test("a stale study target pointing to this Lesson and a finished graph lead back to the Track", () => {
   for (const step of [{ ...context.step, lessonId: "first" }, { kind: "plan" }] as const) {

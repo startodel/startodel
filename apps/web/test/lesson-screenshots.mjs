@@ -528,7 +528,11 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     await review.waitFor();
     if (ru) await captureLessonEnd(page, footer, shot, "lesson-end-next-review-ru-1440", 1440);
     await review.click();
-    await page.waitForURL((url) => url.pathname === prefix + "/reviews/" + topic.id + "/practice");
+    await page.waitForURL(
+      (url) =>
+        url.pathname === prefix + "/reviews/" + topic.id + "/practice" &&
+        url.searchParams.get("track") === track.slug,
+    );
   }
 }
 
@@ -581,7 +585,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await quiz.getByRole("button", { name: "Пройти ещё раз" }).waitFor();
   assert.match(await quiz.locator(".s-quiz__score").innerText(), /2.*3/);
   const footer = page.locator(".lesson-end");
-  const review = "/ru/reviews/" + events.id + "/practice";
+  const review = "/ru/reviews/" + events.id + "/practice?track=" + track.slug;
   const reviewName = ruCopy.lesson.next.replace(
     "{destination}",
     ruCopy.lesson.reviewDestination.replace("{title}", events.title),
@@ -622,7 +626,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await shot("track-header-topic-unlocked", { fullPage: false });
   await go.click();
   await footer.getByRole("button", { name: reviewName }).click();
-  await page.waitForURL((url) => url.pathname === review);
+  await page.waitForURL((url) => url.pathname + url.search === review);
   // Return to the completed Topic after passing its Quiz. Its Review is still due.
   await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 0], "ui");
   await visit(lessonPath(lesson.id));

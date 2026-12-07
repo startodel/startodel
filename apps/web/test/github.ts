@@ -51,6 +51,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "lesson-order-options",
       "lesson-order-questions",
       "practice-order",
+      "shared-review",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,

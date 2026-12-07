@@ -25,6 +25,7 @@ import {
   reviewItems,
   topicMastery,
   topics,
+  tracks,
   trackTopics,
 } from "./schema.ts";
 
@@ -154,6 +155,7 @@ export async function nextDueReview(
       title: topics.title,
       hasQuiz: topicHasQuiz(userId),
       inTrack: sql<boolean>`${inTrack}`,
+      trackSlug: tracks.slug,
       total: sql<number>`count(*) over ()`.mapWith(Number),
       outsideTrack:
         sql<number>`count(*) filter (where ${trackTopics.topicId} is null) over ()`.mapWith(Number),
@@ -168,6 +170,7 @@ export async function nextDueReview(
         trackId ? eq(trackTopics.trackId, trackId) : sql`false`,
       ),
     )
+    .leftJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
     .where(scope ? inTrack : undefined)
     .orderBy(desc(inTrack), due.dueAt, topics.id)
     .limit(1);

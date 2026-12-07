@@ -153,13 +153,16 @@ export async function learningNextStep(
         unanswered: grill.questionCount - grill.answered,
         waiting: grill.answered - grill.judged,
       } as const;
-    if (review && (!active || review.inTrack))
+    if (review && (!active || review.inTrack)) {
+      const query =
+        trackId && review.trackSlug ? "?track=" + encodeURIComponent(review.trackSlug) : "";
       return {
         kind: "review",
         topicId: review.topicId,
         title: review.title,
-        href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" : "/reviews",
+        href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" + query : "/reviews",
       } as const;
+    }
     if (active) return active.nextStep;
     const topic = await nextStudyTopic(tx, userId, trackId, readingLessonId);
     if (topic) return { kind: "study", topic } as const;

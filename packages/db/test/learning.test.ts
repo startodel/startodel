@@ -85,7 +85,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       ],
     }))!;
     const preview = await alice.getLessonNextStep(track.id, lesson.id);
-    expect(preview).toMatchObject({ kind: "review", topicId: topic.id });
+    expect(preview).toMatchObject({
+      kind: "review",
+      topicId: topic.id,
+      href: "/reviews/" + topic.id + "/practice?track=" + track.slug,
+    });
     expect((await alice.getLessonDetails(lesson.id))?.readAt).toBeNull();
     expect(await alice.getMastery(topic.id)).toBeUndefined();
     expect(await alice.getPractice(topic.id)).toBeUndefined();
