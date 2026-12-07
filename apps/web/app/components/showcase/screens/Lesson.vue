@@ -169,13 +169,11 @@ const lock = computed(() =>
         <UiMastery :level="quizPassed ? 2 : lesson.topic.level" size="sm" />
       </template>
       <template #quiz="{ block: b }">
-        <UiQuiz
+        <UiLessonQuizResult
           v-if="result"
-          v-model="answers"
-          :name="b.id"
+          :answers="answers"
           :questions="b.questions"
           :result="result"
-          lesson-attempt
           @retry="((result = undefined), (answers = []))"
         />
         <UiQuizSession

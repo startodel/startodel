@@ -560,7 +560,7 @@ async function exercise() {
     ]);
     assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
     assert.equal(
-      (await page.locator("#lesson-block-timers .s-quiz pre").textContent()).trimEnd(),
+      (await page.locator("#lesson-block-timers .s-code__pre").textContent()).trimEnd(),
       blocks.find((block) => block.id === "timers").questions[0].code.source,
     );
     await shot("lesson-" + (isPublic ? "public-" : "private-") + (prefix ? "ru" : "en"));
@@ -836,7 +836,7 @@ async function exercise() {
     await route.fulfill({ response, json });
   });
   await header.getByRole("link", { name: "Start" }).click();
-  const timersQuiz = page.locator("#lesson-block-timers .s-quiz");
+  const timersQuiz = page.locator("#lesson-block-timers");
   await timersQuiz.waitFor();
   assert.ok(enriched);
   const projected = await page.evaluate((id) => {
@@ -893,7 +893,6 @@ async function exercise() {
   await page.emulateMedia({ colorScheme: null });
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
   await timersQuiz.getByRole("button", { name: en.quiz.submitSure }).click();
-  await timersQuiz.getByRole("button", { name: en.quiz.submit }).click();
   await timersQuiz.getByText("Passed · 1 of 1", { exact: true }).waitFor();
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await timersQuiz.getByRole("button", { name: "Copy" }).click();
@@ -1413,14 +1412,14 @@ async function exercise() {
     await page.route("**/api/reviews/*/practice", (route) => route.continue({ postData: "{}" }), {
       times: 1,
     });
-    await page.getByRole("button", { name: "Проверить ответы" }).click();
+    await page.getByRole("button", { name: ru.review.submit }).click();
     await page
       .getByText("Проверьте, что для каждого вопроса выбран один из предложенных ответов.", {
         exact: true,
       })
       .waitFor();
     await owner.recordReviewResult(by.tasks.id, "strong", "Discussed with the learner");
-    await page.getByRole("button", { name: "Проверить ответы" }).click();
+    await page.getByRole("button", { name: ru.review.submit }).click();
     await page
       .getByText("Вопросы изменились. Загрузите новую версию теста.", { exact: true })
       .waitFor();

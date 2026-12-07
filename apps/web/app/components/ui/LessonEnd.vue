@@ -34,8 +34,7 @@ function press(button: "mark" | "advance") {
         <template v-if="action.hint">
           <p :id="hintId">{{ $t("lesson.markHint") }}</p>
           <UiButton
-            variant="ghost"
-            size="sm"
+            variant="secondary"
             :loading="marking && pressed === 'mark'"
             :disabled="marking && pressed !== 'mark'"
             @click="press('mark')"

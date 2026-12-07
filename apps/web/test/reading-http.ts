@@ -1,5 +1,7 @@
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
+import { chromePath, chromium } from "./browser";
+import { checkIndependentQuizzes } from "./lesson-screenshots.mjs";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
@@ -191,6 +193,32 @@ export function readingHttpTests(
       (await data.getProgress()).recentQuizAttempts.filter((a) => a.lessonId === lesson.id),
     ).toHaveLength(1);
   });
+
+  test.runIf(!!chromePath())(
+    "the final Lesson check submits once and a failed submission retains the checked answers",
+    async () => {
+      const cookie = await signIn("lesson-viewer");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const topic = await owner.upsertTopic({ slug: "counting", title: "Counting" });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        async function visit(path: string) {
+          await page.goto(origin + path);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        }
+        await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id });
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
 
   async function countingQuiz(name: string) {
     const cookie = await signIn(name);

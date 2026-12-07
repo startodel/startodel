@@ -152,12 +152,48 @@ async function advance() {
   if (!readError.value && action && !action.marks) await navigateTo(localePath(action.to));
 }
 
-const answers = reactive<Record<string, QuizDraft[]>>(Object.create(null));
-const results = reactive(
-  new Map<string, QuizResult>(
-    data.value?.quizAttempts.map(({ blockId, correct, total }) => [blockId, { correct, total }]),
-  ),
-);
+function draftsFromAttempt(attempt: {
+  answers?: (number | null)[];
+  questionResults?: { confidence?: QuizDraft["confidence"] }[];
+}) {
+  return attempt.answers?.map((choice, i) => {
+    const confidence = attempt.questionResults?.[i]?.confidence;
+    return choice === null
+      ? { unknown: true as const }
+      : { choice, ...(confidence && { confidence }) };
+  });
+}
+
+function resultFromAttempt(attempt: {
+  correct: number;
+  total: number;
+  perQuestion?: QuizResult["perQuestion"];
+  feedback?: QuizResult["feedback"];
+  questionResults?: QuizResult["questionResults"];
+}): QuizResult {
+  return attempt.perQuestion
+    ? {
+        perQuestion: attempt.perQuestion,
+        feedback: attempt.feedback,
+        questionResults: attempt.questionResults,
+      }
+    : { correct: attempt.correct, total: attempt.total };
+}
+
+function loadAttempts(attempts: NonNullable<typeof data.value>["quizAttempts"] = []) {
+  const next = new Map<string, QuizResult>();
+  const drafts: Record<string, QuizDraft[]> = Object.create(null);
+  for (const attempt of attempts) {
+    next.set(attempt.blockId, resultFromAttempt(attempt));
+    const loaded = draftsFromAttempt(attempt);
+    if (loaded) drafts[attempt.blockId] = loaded;
+  }
+  return { next, drafts };
+}
+
+const loadedAttempts = loadAttempts(data.value?.quizAttempts);
+const answers = reactive<Record<string, QuizDraft[]>>(loadedAttempts.drafts);
+const results = reactive(loadedAttempts.next);
 const solutions = reactive(new Map<string, string>());
 const pending = reactive(new Set<string>());
 const failed = reactive(new Set<string>());
@@ -188,8 +224,9 @@ watch(
     quizErrors.clear();
     staleQuizzes.clear();
     results.clear();
-    for (const { blockId, correct, total } of data.value?.quizAttempts ?? [])
-      results.set(blockId, { correct, total });
+    const loaded = loadAttempts(data.value?.quizAttempts ?? []);
+    for (const [id, result] of loaded.next) results.set(id, result);
+    Object.assign(answers, loaded.drafts);
   },
 );
 async function submit(id: string) {
@@ -283,7 +320,8 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
   }
 }
 const done = (id: string) => {
-  const result = results.get(id) ?? data.value?.quizAttempts.find((a) => a.blockId === id);
+  const stored = data.value?.quizAttempts.find((attempt) => attempt.blockId === id);
+  const result = results.get(id) ?? (stored ? resultFromAttempt(stored) : undefined);
   return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
 };
 const endAction = computed(() => {
@@ -331,13 +369,13 @@ const feedback = useLessonFeedback(
   >
     <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
     <template #quiz="{ block: b }">
-      <UiQuiz
+      <UiLessonQuizResult
         v-if="results.has(b.id)"
-        v-model="answers[b.id]"
-        :name="b.id"
+        :answers="answers[b.id]"
         :questions="b.questions"
-        :result="results.get(b.id)"
-        lesson-attempt
+        :result="results.get(b.id)!"
+        :disabled="pending.has(b.id)"
+        focus-score
         @retry="retry(b.id)"
       />
       <UiQuizSession

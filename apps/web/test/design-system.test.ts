@@ -402,9 +402,9 @@ test.each([
 test("the Lesson page binds projected Blocks and supplies feedback only from submission or reveal", () => {
   const page = sourceOf("pages/lessons/[id].vue");
   expect(page).toContain("blocks: lesson.blocks.map(publicBlock)");
-  const quiz = page.match(/<UiQuiz\b[^>]+>/)?.[0];
+  const quiz = page.match(/<UiLessonQuizResult\b[^>]+>/)?.[0];
   expect(quiz).toContain(':questions="b.questions"');
-  expect(quiz).toContain(':result="results.get(b.id)"');
+  expect(quiz).toContain(':result="results.get(b.id)!"');
   const session = page.match(/<UiQuizSession\b[^>]+[\s\S]*?\/>/)?.[0];
   expect(session).toContain('mode="lesson"');
   expect(session).toContain("check(b.id, index, response)");

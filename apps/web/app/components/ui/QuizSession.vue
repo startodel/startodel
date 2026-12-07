@@ -50,13 +50,17 @@ const nextQueue = computed(() => {
     ? afterQuizAnswer(props.mode, queue.value, check.correct, check.variant?.index ?? null)
     : queue.value;
 });
+let active = true;
+onScopeDispose(() => {
+  active = false;
+});
 async function answer(response: QuizResponse) {
   if (checking.value || checked.value || props.disabled) return;
   const { index, reask, variant } = current.value;
   checking.value = true;
   try {
     const check = await props.check(index, response);
-    if (!check) return;
+    if (!check || !active) return;
     if (reask) repeats.value.push({ index, variant, response });
     else {
       const answers = [...firstAnswers.value];
@@ -68,6 +72,7 @@ async function answer(response: QuizResponse) {
       }
     }
     checked.value = check;
+    if (props.mode === "lesson" && !nextQueue.value.length) emit("finish", repeats.value);
   } finally {
     checking.value = false;
   }
@@ -106,15 +111,20 @@ async function advance() {
       :error="error"
       @submit="answer"
     >
-      <template #continue
-        ><UiButton variant="primary" :disabled="disabled" :loading="busy" @click="advance">{{
-          nextQueue.length
-            ? $t("review.nextQuestion")
-            : mode === "practice"
-              ? $t("review.submit")
-              : $t("quiz.submit")
-        }}</UiButton></template
-      >
+      <template #continue>
+        <UiButton
+          v-if="nextQueue.length || mode === 'practice'"
+          variant="primary"
+          :disabled="disabled"
+          :loading="busy"
+          @click="advance"
+          >{{ nextQueue.length ? $t("review.nextQuestion") : $t("review.submit") }}</UiButton
+        >
+        <UiPending v-else-if="busy" :label="$t('ui.loading')" />
+        <UiButton v-else-if="error && !disabled" @click="advance">{{
+          $t("common.retry")
+        }}</UiButton>
+      </template>
     </UiQuiz>
   </div>
 </template>

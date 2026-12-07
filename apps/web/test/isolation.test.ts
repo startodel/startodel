@@ -578,7 +578,18 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       mastery: 2,
     });
     expect((await (await request(own[2][0], b)).json()).quizAttempts).toEqual([
-      { lessonId: lesson.id, blockId: "q", answers: [1], correct: 1, total: 1 },
+      {
+        lessonId: lesson.id,
+        blockId: "q",
+        answers: [1],
+        questionResults: [
+          { hash: expect.any(String), prompt: "Pick", chosen: "B", correct: true, unknown: false },
+        ],
+        perQuestion: [true],
+        feedback: [{ correctIndex: 1 }],
+        correct: 1,
+        total: 1,
+      },
     ]);
     expect((await bob.getProgress()).recentQuizAttempts[0]).toMatchObject({ source: "ui" });
     expect((await (await request("/api/dashboard", b)).json()).tracks).toContainEqual(
