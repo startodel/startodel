@@ -479,6 +479,8 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         "Both legends have the same gap above their options",
       );
       assert.ok(await mark.isEnabled());
+      assert.match(await mark.getAttribute("class"), /s-button--secondary/);
+      assert.match(await mark.getAttribute("class"), /s-button--md/);
       assert.equal(await footer.locator(".s-button--primary").count(), 1);
       const navBox = await footer.getByRole("navigation").boundingBox();
       const nextBox = await forwardButton.boundingBox();
