@@ -320,7 +320,8 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
   }
 }
 const done = (id: string) => {
-  const result = results.get(id) ?? data.value?.quizAttempts.find((a) => a.blockId === id);
+  const stored = data.value?.quizAttempts.find((attempt) => attempt.blockId === id);
+  const result = results.get(id) ?? (stored ? resultFromAttempt(stored) : undefined);
   return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
 };
 const endAction = computed(() => {
