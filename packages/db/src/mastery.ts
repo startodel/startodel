@@ -19,16 +19,42 @@ export const reviewItemFields = {
   lastReviewedAt: reviewItems.lastReviewedAt,
 };
 
+export function levelOneReviewTopics(
+  db: Connection,
+  userId: string,
+  topicId?: string,
+  pending?: { lessonId: string; topicId: string; earnedLevel: MasteryLevel },
+) {
+  const level = pending
+    ? sql`case when ${topics.id} = ${pending.topicId}
+        then greatest(${topicMastery.level}, ${pending.earnedLevel}::integer)
+        else ${topicMastery.level} end`
+    : topicMastery.level;
+  return db
+    .select({ topicId: topics.id })
+    .from(topics)
+    .leftJoin(
+      topicMastery,
+      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+    )
+    .where(
+      and(
+        eq(topics.userId, userId),
+        topicId ? eq(topics.id, topicId) : undefined,
+        sql`${level} = 1`,
+        topicCompletedSql(db, userId, topics.id, pending?.lessonId),
+        sql`exists (select 1 from lessons l where l.user_id = ${userId} and l.topic_id = ${topics.id}
+        and l.blocks @? '$[*] ? (@.type == "quiz").questions[0]')`,
+        sql`not exists (select 1 from review_items r where r.user_id = ${userId} and r.topic_id = ${topics.id})`,
+      ),
+    );
+}
+
 export function enrollLevelOneReviews(db: Connection, userId: string, now: Date, topicId?: string) {
+  const eligible = levelOneReviewTopics(db, userId, topicId).as("eligible");
   return db.execute(sql`insert into review_items (user_id, topic_id, box, due_at)
-    select user_id, topic_id, 0, ${now.toISOString()}::timestamptz from ${topicMastery}
-    where user_id = ${userId} and level = 1
-      ${topicId ? sql`and topic_id = ${topicId}` : sql.empty()}
-      and not exists (select 1 from review_items r where r.user_id = ${userId} and r.topic_id = ${topicMastery.topicId})
-      and ${topicCompletedSql(db, userId, topicMastery.topicId)}
-      and exists (select 1 from lessons l where l.user_id = ${userId} and l.topic_id = ${topicMastery.topicId}
-        and l.blocks @? '$[*] ? (@.type == "quiz").questions[0]')
-    order by topic_id
+    select ${userId}, ${eligible.topicId}, 0, ${now.toISOString()}::timestamptz
+    from ${eligible} order by ${eligible.topicId}
     on conflict (user_id, topic_id) do nothing`);
 }
 

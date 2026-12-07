@@ -1,5 +1,20 @@
 import { expect, test } from "vite-plus/test";
 import { checkMessages } from "./i18n.mjs";
+import en from "../apps/web/i18n/locales/en.json";
+import ru from "../apps/web/i18n/locales/ru.json";
+
+test("Mastery 2 hints give the passing score for each Quiz in both languages", () => {
+  for (const hint of [en.review.levelTwoHint, en.mastery.evidence2]) {
+    expect(hint).toContain("at least 80%");
+    expect(hint).toContain("latest attempt at each Lesson Quiz");
+  }
+  for (const hint of [ru.review.levelTwoHint, ru.mastery.evidence2]) {
+    expect(hint).toContain("не менее 80 %");
+    expect(hint).toContain("последней попытке каждого теста");
+  }
+  expect(en.mastery.evidence2).toContain("“Got it”");
+  expect(ru.mastery.evidence2).toContain("«Получилось»");
+});
 
 test("reports missing, extra, empty, unknown and unused messages", () => {
   expect(

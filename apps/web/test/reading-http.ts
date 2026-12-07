@@ -93,8 +93,45 @@ export function readingHttpTests(
     expect((await view(first.slug)).nextStep).toEqual({
       kind: "review",
       title: topic.title,
-      href: "/reviews/" + topic.id + "/practice",
+      href: "/reviews/" + topic.id + "/practice?track=" + first.slug,
     });
+  });
+
+  test("the Lesson-end Review opens shared Topic Practice in the selected Track's Reading Language", async () => {
+    const cookie = await signIn("shared-review");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    await data.updateProfile({ onboardedAt: new Date() });
+    const first = await data.createTrack({ title: "Loops", language: "en" });
+    const second = await data.createTrack({
+      title: "Control flow",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    await data.setReadingLanguage(first.id, "en");
+    await data.setReadingLanguage(second.id, "ru");
+    const topic = await data.upsertTopic({ slug: "loops", title: "Loops", language: "en" });
+    await data.updateTopic(topic.id, { language: "ru", title: "Циклы" });
+    for (const track of [first, second]) await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({ topicId: topic.id, title: "Stop", blocks: [quiz] }))!;
+    const path = "/api/lessons/" + lesson.id;
+    const view = async () =>
+      (
+        await fetch(env().origin + path, {
+          headers: { cookie, "x-startodel-track": second.slug },
+        })
+      ).json();
+    const { nextStep } = await view();
+    expect(nextStep).toEqual({
+      kind: "review",
+      title: "Циклы",
+      href: "/reviews/" + topic.id + "/practice?track=" + second.slug,
+    });
+    expect((await request(path + "/read", cookie, "POST")).status).toBe(200);
+    expect((await view()).nextStep).toEqual(nextStep);
+    const practice = await request(nextStep.href, cookie);
+    expect(practice.status).toBe(200);
+    expect(await practice.text()).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
   });
 
   test("Lesson Quiz checks disclose one answer to its Owner and only final submission records it", async () => {

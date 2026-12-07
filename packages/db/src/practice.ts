@@ -17,14 +17,15 @@ import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion } from "./translations.ts";
-import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
-import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
+import { earnedLessonMastery, raiseMastery, recordQuizAttempt } from "./lessons.ts";
+import { enrollLevelOneReviews, levelOneReviewTopics, recordReview } from "./mastery.ts";
 import {
   lessonTranslations,
   lessons,
   reviewItems,
   topicMastery,
   topics,
+  tracks,
   trackTopics,
 } from "./schema.ts";
 
@@ -119,26 +120,48 @@ const topicHasQuiz = (userId: string) =>
   sql<boolean>`exists(select 1 from ${lessons} where ${lessons.userId}=${userId} and ${lessons.topicId}=${topics.id} and ${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb)`;
 
 export async function nextDueReview(
-  db: Connection,
+  db: Transaction,
   userId: string,
   until: Date,
   activeTrackId?: string,
   scope?: string,
+  readingLessonId?: string,
 ) {
   const trackId = scope ?? activeTrackId;
   const inTrack = isNotNull(trackTopics.topicId);
+  const dueItems = db
+    .select({ topicId: reviewItems.topicId, dueAt: reviewItems.dueAt })
+    .from(reviewItems)
+    .where(and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, until)));
+  if (readingLessonId) {
+    const [lesson] = await db
+      .select({ topicId: lessons.topicId })
+      .from(lessons)
+      .where(ownedId(lessons, userId, readingLessonId));
+    const pending = lesson && {
+      lessonId: readingLessonId,
+      topicId: lesson.topicId,
+      earnedLevel: (await earnedLessonMastery(db, userId, lesson.topicId, readingLessonId)).level,
+    };
+    const eligible = levelOneReviewTopics(db, userId, undefined, pending).as("eligible");
+    dueItems.unionAll(
+      db.select({ topicId: eligible.topicId, dueAt: sql<Date>`now()` }).from(eligible),
+    );
+  }
+  const due = dueItems.as("due");
   const [review] = await db
     .select({
       topicId: topics.id,
       title: topics.title,
       hasQuiz: topicHasQuiz(userId),
       inTrack: sql<boolean>`${inTrack}`,
+      trackSlug: tracks.slug,
       total: sql<number>`count(*) over ()`.mapWith(Number),
       outsideTrack:
         sql<number>`count(*) filter (where ${trackTopics.topicId} is null) over ()`.mapWith(Number),
     })
-    .from(reviewItems)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, reviewItems.topicId)))
+    .from(due)
+    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, due.topicId)))
     .leftJoin(
       trackTopics,
       and(
@@ -147,14 +170,9 @@ export async function nextDueReview(
         trackId ? eq(trackTopics.trackId, trackId) : sql`false`,
       ),
     )
-    .where(
-      and(
-        eq(reviewItems.userId, userId),
-        lte(reviewItems.dueAt, until),
-        scope ? inTrack : undefined,
-      ),
-    )
-    .orderBy(desc(inTrack), reviewItems.dueAt, topics.id)
+    .leftJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
+    .where(scope ? inTrack : undefined)
+    .orderBy(desc(inTrack), due.dueAt, topics.id)
     .limit(1);
   return review;
 }
