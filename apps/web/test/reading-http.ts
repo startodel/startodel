@@ -50,7 +50,16 @@ export function readingHttpTests(
     const current = (await data.createLesson({
       topicId: topic.id,
       title: "Send",
-      blocks: [quiz],
+      blocks: [
+        {
+          ...quiz,
+          questions: Array.from({ length: 5 }, (_, i) => ({
+            prompt: `Which number follows ${i}?`,
+            options: [String(i), String(i + 1)],
+            correctIndex: 1,
+          })),
+        },
+      ],
     }))!;
     const next = (await data.createLesson({ topicId: topic.id, title: "Receive" }))!;
     const grill = (await data.startGrill({ trackId: second.id, title: "Recall" }))!;
@@ -64,6 +73,18 @@ export function readingHttpTests(
     expect((await view(second.id)).nextStep).toMatchObject({ kind: "grill", id: grill.id });
     expect((await request(path + "/read", cookie, "POST")).status).toBe(200);
     expect(await view(first.id)).toMatchObject({ readAt: expect.any(String), nextStep: step });
+    const footer = async () => {
+      const html = await (
+        await request("/lessons/" + current.id + "?track=" + first.slug, cookie)
+      ).text();
+      return html.match(/<footer[^>]*class="lesson__end"[^>]*>([\s\S]*?)<\/footer>/)?.[1];
+    };
+    await data.recordQuizAttempt(current.id, quiz.id, [1, 1, 1, 0, 0], "ui");
+    expect(await footer()).toContain(en.lesson.quizPending);
+    await data.recordQuizAttempt(current.id, quiz.id, [1, 1, 1, 1, 0], "ui");
+    const passed = await footer();
+    expect(passed).toContain(en.lesson.read);
+    expect(passed).not.toContain(en.lesson.quizPending);
     await data.recordReviewResult(topic.id, "weak");
     await env().db.$client.query(
       "update review_items set due_at=now() where user_id=$1 and topic_id=$2",

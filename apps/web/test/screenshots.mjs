@@ -194,7 +194,7 @@ async function exercise() {
     if (
       !onboardingOnly &&
       !name.startsWith("public-profile-") &&
-      !name.startsWith("lesson-") &&
+      !name.startsWith("lesson-") && // Includes the lesson-end-final- walkthroughs.
       !name.startsWith("quiz-flow-") &&
       !name.startsWith("quiz-buttons-") &&
       !name.startsWith("publish-quiz-wording-warning-") &&
@@ -905,7 +905,7 @@ async function exercise() {
     page.getByRole("button", { name: "Mark as read" }).click(),
   ]);
   assert.ok(read.ok());
-  await page.locator(".lesson__end").getByRole("status").getByText("Marked as read").waitFor();
+  await page.locator(".lesson__end").getByRole("status").getByText(en.lesson.read).waitFor();
   await page.locator("figure pre code span").first().waitFor();
   await shot("lesson");
   await page.locator(".s-video__poster").click();
@@ -1958,6 +1958,7 @@ async function exercise() {
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11")) {
     await checkLessonInteractions({ page, owner, visit, shot });
+    await checkTopicCompletion({ page, owner, visit, shot });
     await checkQuizSignals({ page, owner, visit, shot });
   }
   // Populate dated Quiz Attempts on the local fixture so the rolling calendar spans all seasons.

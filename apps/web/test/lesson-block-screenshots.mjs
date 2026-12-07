@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import en from "../i18n/locales/en.json" with { type: "json" };
+import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
 async function checkFades(code, at, left, right) {
@@ -139,6 +141,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
     title: "Prepare an invoice for delivery through an asynchronous message queue",
     blocks: [{ type: "theory", markdown: "Give each invoice a message ID." }],
   });
+  await owner.markLessonRead(previous.id);
   const lesson = await owner.createLesson({
     topicId: topic.id,
     title: "Deliver an invoice",
@@ -173,7 +176,11 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
     for (const locale of ["en", "ru"]) {
       const prefix = locale === "ru" ? "/ru" : "";
       const path =
-        prefix + (reader === "public" ? "/t/" + track.slug : "") + "/lessons/" + lesson.id;
+        prefix +
+        (reader === "public" ? "/t/" + track.slug : "") +
+        "/lessons/" +
+        lesson.id +
+        (reader === "owner" ? "?track=" + track.slug : "");
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
@@ -190,7 +197,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
                   }),
                 ]
               : [
-                  footer.getByRole("link", { name: previous.title }),
+                  footer.getByRole("link", { name: (locale === "en" ? en : ru).lesson.toTopic }),
                   footer.getByRole("button", { name: next.title }),
                 ];
           const bounds = await footer.boundingBox();
@@ -449,12 +456,12 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
       if (cascade) await checkCascade(page, path);
     }
     if (reader === "owner") {
-      await visit("/lessons/" + lesson.id);
+      await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
       const mark = footer.getByRole("button", { name: "Mark as read" });
       await mark.click();
       const status = footer.getByRole("status");
-      await status.getByText("Marked as read").waitFor();
+      await status.getByText(en.lesson.read).waitFor();
       assert.equal(await mark.count(), 0);
       const forward = footer.getByRole("link", { name: next.title });
       assert.equal(
@@ -464,13 +471,16 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
       for (const width of [390, 1440]) {
         await page.setViewportSize({ width, height: 900 });
         const bounds = await footer.boundingBox();
-        const back = await footer.getByRole("link", { name: previous.title }).boundingBox();
+        const back = await footer.getByRole("link", { name: en.lesson.toTopic }).boundingBox();
         const primary = await forward.boundingBox();
         const read = await status.boundingBox();
         for (const box of [back, primary, read]) {
           assert.ok(box.x >= bounds.x - 1 && box.x + box.width <= bounds.x + bounds.width + 1);
         }
-        assert.ok(read.width < primary.width && read.height < primary.height);
+        if (width === 390) {
+          assert.ok(read.y + read.height <= primary.y);
+          assert.ok(Math.abs(primary.width - bounds.width) <= 1);
+        }
         assert.ok(
           width === 390 ? primary.y + primary.height <= back.y : back.x + back.width <= primary.x,
           "long navigation titles fit side by side on desktop and the primary action leads on mobile",
