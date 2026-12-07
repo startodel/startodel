@@ -501,7 +501,7 @@
     "upcoming": "Upcoming · next 7 days",
     "done": "You’re up to date.",
     "none": "No reviews scheduled for the next seven days.",
-    "levelTwoHint": "Score 100% on the Practice Quiz to reach level 2 in this Topic.",
+    "levelTwoHint": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic.",
     "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
@@ -758,7 +758,7 @@
     "level4": "internals",
     "evidence0": "Mark every Lesson as read to reach level 1.",
     "evidence1": "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.",
-    "evidence2": "For level 2, score 100% on every Quiz. If the Topic has no Quizzes, choose “Got it” for every Exercise.",
+    "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. If the Topic has no Quizzes, choose “Got it” on your latest attempt at each Exercise.",
     "evidence3": "Explain how the Topic works in a Grill to confirm level 3.",
     "evidence4": "Walk through the internals in a Grill to confirm level 4.",
     "scale": "Mastery levels"

@@ -294,13 +294,13 @@ export function practiceHttpTests(
         prefix: "",
         metric: "Topics completed: 1 of 1",
         oldMetric: "Mastered (level 2+)",
-        hint: "Score 100% on the Practice Quiz to reach level 2 in this Topic.",
+        hint: en.review.levelTwoHint,
       },
       {
         prefix: "/ru",
         metric: "Пройдено 1 из 1",
         oldMetric: "Освоено (уровень 2+)",
-        hint: "Пройдите тренировочный тест на 100%, чтобы поднять тему до уровня 2.",
+        hint: ru.review.levelTwoHint,
       },
     ];
     async function html(path: string) {
