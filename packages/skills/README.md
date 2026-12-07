@@ -6,7 +6,7 @@ Each folder under [skills](skills/) contains a generated `SKILL.md` with workflo
 
 ## Install
 
-1. Connect the client to your installation’s `/mcp` endpoint with Streamable HTTP and a Bearer credential from **Settings → MCP tokens**. [Connection instructions](../../README.md#connect-your-agent)
+1. Connect the client to your installation’s `/mcp` endpoint with Streamable HTTP and a Bearer credential from **Settings → MCP tokens**. [Connection instructions](../../README.md#connect-your-agent-in-3-steps)
 2. From the root of a Startodel checkout, copy the **whole skill folders** to your client’s user or project skills directory. For a client that reads user skills from `~/.agents/skills/`, run the following command.
 
    ```sh
