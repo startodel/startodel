@@ -1,0 +1,159 @@
+import { normalizedTerm, type LessonTerms } from "./content.ts";
+import { visitBlockFields } from "./lesson-limits.ts";
+import { lessonMarkdownText } from "./lesson-terms.ts";
+import { quizInlineTokens, quizTextFields } from "./quiz-text.ts";
+
+const MAX_REPORTED_TERMS = 5;
+const vocabularyToken = /[\p{L}\p{M}\p{N}_]+(?:\.[\p{L}\p{M}\p{N}_]+)*/gu;
+const identifierShape = /[._\p{N}]|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}|^\p{Lu}{2,}$/u;
+
+function termKey(word: string) {
+  const lower = normalizedTerm(word);
+  return /^\p{Script=Latin}+s$/u.test(lower) ? lower.slice(0, -1) : lower;
+}
+
+function addWords(words: Set<string>, text: string) {
+  for (const [word] of text.normalize("NFC").matchAll(vocabularyToken)) {
+    words.add(termKey(word));
+    if (word.includes(".")) for (const part of word.split(".")) words.add(termKey(part));
+  }
+}
+
+function* distinctiveWordsIn(text: string, inlineCode: boolean) {
+  const content = text.normalize("NFC");
+  for (const match of content.matchAll(vocabularyToken)) {
+    const word = match[0];
+    if (
+      /\p{L}/u.test(word) &&
+      (inlineCode || identifierShape.test(word) || content[match.index + word.length] === "(")
+    )
+      yield word;
+  }
+}
+
+function* distinctiveWords(text: string) {
+  let prose = "";
+  for (const token of quizInlineTokens(text)) {
+    if (token.type === "text") prose += token.content;
+    else if (token.type === "code_inline") {
+      yield* distinctiveWordsIn(prose, false);
+      yield* distinctiveWordsIn(token.content, true);
+      prose = "";
+    }
+  }
+  yield* distinctiveWordsIn(prose, false);
+}
+
+function snippetWords(code: unknown) {
+  const words = new Set<string>();
+  if (code && typeof code === "object" && "source" in code && typeof code.source === "string")
+    addWords(words, code.source);
+  return words;
+}
+
+function questionSnippets(question: Record<string, unknown>) {
+  const original = snippetWords(question.code);
+  const variants = (Array.isArray(question.variants) ? question.variants : []).map((variant) => ({
+    inheritsPrompt: typeof variant?.prompt !== "string",
+    words: variant?.code ? snippetWords(variant.code) : original,
+  }));
+  return { original, variants };
+}
+
+type Question = Record<string, unknown>;
+export type UntaughtQuizTerm = { term: string; optionIndex?: number; variantIndex?: number };
+
+/** Advance the Topic vocabulary in Lesson order. Question snippets apply only in this Lesson. */
+export function collectLessonVocabulary(
+  taught: Set<string>,
+  blocks: readonly unknown[],
+  terms: LessonTerms,
+) {
+  const snippets = new Map<Question, ReturnType<typeof questionSnippets>>();
+  // null marks words shared by snippets on different questions.
+  const snippetQuestion = new Map<string, Question | null>();
+  for (const block of blocks) {
+    if (!block || typeof block !== "object" || !("type" in block)) continue;
+    if (block.type === "quiz") {
+      if ("title" in block && typeof block.title === "string") addWords(taught, block.title);
+      if (!("questions" in block) || !Array.isArray(block.questions)) continue;
+      for (const question of block.questions) {
+        if (!question || typeof question !== "object") continue;
+        const entry = questionSnippets(question);
+        snippets.set(question, entry);
+        for (const words of new Set([entry.original, ...entry.variants.map((v) => v.words)]))
+          for (const word of words)
+            snippetQuestion.set(
+              word,
+              snippetQuestion.has(word) && snippetQuestion.get(word) !== question ? null : question,
+            );
+      }
+    } else {
+      visitBlockFields(block, (path, value) => {
+        if (
+          ["markdown", "explanation", "note", "prompt", "solution"].includes(path) ||
+          path.startsWith("hints[")
+        )
+          for (const text of lessonMarkdownText(value)) addWords(taught, text);
+        else if (path === "source" && block.type === "diagram") {
+          // Diagram labels can be bare node names. Skip comments and the diagram header.
+          addWords(
+            taught,
+            value
+              .replace(/^\s*%%[^\n]*$/gm, "")
+              .trimStart()
+              .replace(/^[^;\n]*[;\n]?/, ""),
+          );
+        } else addWords(taught, value);
+      });
+    }
+  }
+  for (const { term, aliases, definition } of terms)
+    for (const text of [term, ...(aliases ?? []), definition]) addWords(taught, text);
+
+  return { taught, snippets, snippetQuestion };
+}
+
+export function quizTermWarning(
+  { taught, snippets, snippetQuestion }: ReturnType<typeof collectLessonVocabulary>,
+  question: Question,
+  questionIndex: number,
+) {
+  const entry = snippets.get(question);
+  if (!entry) return;
+  const missing = new Map<string, UntaughtQuizTerm>();
+  let firstField: { patchPath: string; optionIndex?: number } | undefined;
+  for (const { text, patchPath, optionIndex, variantIndex } of quizTextFields(
+    question,
+    questionIndex,
+  )) {
+    const shown =
+      variantIndex !== undefined
+        ? [entry.variants[variantIndex]!.words]
+        : [
+            entry.original,
+            ...entry.variants
+              .filter((v) => optionIndex !== undefined || v.inheritsPrompt)
+              .map((v) => v.words),
+          ];
+    for (const term of distinctiveWords(text)) {
+      const key = termKey(term);
+      if (
+        missing.has(key) ||
+        taught.has(key) ||
+        (snippetQuestion.has(key) && snippetQuestion.get(key) !== question) ||
+        shown.every((words) => words.has(key))
+      )
+        continue;
+      firstField ??= { patchPath, ...(optionIndex !== undefined && { optionIndex }) };
+      missing.set(key, {
+        term,
+        ...(optionIndex !== undefined && { optionIndex }),
+        ...(variantIndex !== undefined && { variantIndex }),
+      });
+      if (missing.size === MAX_REPORTED_TERMS) break;
+    }
+    if (missing.size === MAX_REPORTED_TERMS) break;
+  }
+  if (firstField) return { ...firstField, untaughtTerms: [...missing.values()] };
+}
