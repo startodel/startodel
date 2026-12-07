@@ -3,12 +3,14 @@ import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
   type SampleBlock,
   sampleLesson,
+  useSampleLessonEnd,
   sampleTopicLessons,
   sampleTrack,
   screenPath,
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
-const indexTag = useIndexTag();
+const end = useSampleLessonEnd();
+const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
 const lessonScreens = [
   {
@@ -251,42 +253,17 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-end"
       label="Lesson end"
-      note="The main button goes on and marks the Lesson read. Press either button to see it read. Below: read, the last Lesson, and a failed mark"
+      note="Mark the first Lesson read to stay here. The other examples show an unfinished Quiz, a completed Topic with a due Review, and a failed mark."
       layout="stack"
     >
       <UiLessonEnd
-        :read="lessonRead"
-        :previous="{
-          label: indexTag('lesson', 1) + ' Tasks and timers',
-          to: { hash: '#lesson' },
-        }"
-        :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
-        :topic-to="{ hash: '#lesson' }"
+        :action="end(lessonRead, true)"
         @mark="lessonRead = true"
-        @advance="lessonRead = true"
+        @advance="navigateTo(localePath(screenPath('lesson')))"
       />
-      <UiLessonEnd
-        read
-        :completion="{
-          unlocked: ['Microtasks'],
-          next: { label: $t('track.continue'), to: { hash: '#lesson' } },
-        }"
-        :previous="{
-          label: indexTag('lesson', 1) + ' Tasks and timers',
-          to: { hash: '#lesson' },
-        }"
-        :next="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
-        :topic-to="{ hash: '#lesson' }"
-      />
-      <UiLessonEnd
-        :previous="{ label: indexTag('lesson', 3) + ' Microtasks', to: { hash: '#lesson' } }"
-        :topic-to="{ hash: '#lesson' }"
-      />
-      <UiLessonEnd
-        failed
-        :next="{ label: indexTag('lesson', 2) + ' Promises', to: { hash: '#lesson' } }"
-        :topic-to="{ hash: '#lesson' }"
-      />
+      <UiLessonEnd :action="end(true, true)" />
+      <UiLessonEnd :action="end(true, false, true)" :unlocked="['Microtasks']" />
+      <UiLessonEnd :action="end(false, false)" failed />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-agent-prompt"

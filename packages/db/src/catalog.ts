@@ -71,14 +71,21 @@ function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) 
 
 const level = sql<MasteryLevel>`coalesce(${topicMastery.level},0)`;
 
-function prerequisiteUnmet(db: Connection, userId: string) {
+/** In the Lesson reader, preview graph readiness after its pending mark without writing progress. */
+export function effectiveReadAt(readingLessonId?: string) {
+  return readingLessonId
+    ? sql<Date | null>`case when ${lessons.id} = ${readingLessonId} then now() else ${lessonProgress.readAt} end`
+    : lessonProgress.readAt;
+}
+
+function prerequisiteUnmet(db: Connection, userId: string, readingLessonId?: string) {
   return and(
     lt(level, PREREQUISITE_MASTERY_LEVEL),
-    not(topicCompletedSql(db, userId, topicEdges.fromTopicId)),
+    not(topicCompletedSql(db, userId, topicEdges.fromTopicId, readingLessonId)),
   );
 }
 
-function blockedTopics(db: Connection, userId: string) {
+function blockedTopics(db: Connection, userId: string, readingLessonId?: string) {
   return db
     .selectDistinct({ id: topicEdges.toTopicId })
     .from(topicEdges)
@@ -86,7 +93,7 @@ function blockedTopics(db: Connection, userId: string) {
       topicMastery,
       and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicEdges.fromTopicId)),
     )
-    .where(and(eq(topicEdges.userId, userId), prerequisiteUnmet(db, userId)));
+    .where(and(eq(topicEdges.userId, userId), prerequisiteUnmet(db, userId, readingLessonId)));
 }
 
 function topicLessons(db: Connection, userId: string, topicId: AnyPgColumn = topics.id) {
@@ -96,7 +103,12 @@ function topicLessons(db: Connection, userId: string, topicId: AnyPgColumn = top
     .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)));
 }
 
-function unreadLessons(db: Connection, userId: string, topicId: string | AnyPgColumn) {
+function unreadLessons(
+  db: Connection,
+  userId: string,
+  topicId: string | AnyPgColumn,
+  readingLessonId?: string,
+) {
   return db
     .select({ id: lessons.id })
     .from(lessons)
@@ -105,32 +117,55 @@ function unreadLessons(db: Connection, userId: string, topicId: string | AnyPgCo
       and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
     )
     .where(
-      and(eq(lessons.userId, userId), eq(lessons.topicId, topicId), isNull(lessonProgress.readAt)),
+      and(
+        eq(lessons.userId, userId),
+        eq(lessons.topicId, topicId),
+        isNull(effectiveReadAt(readingLessonId)),
+      ),
     );
 }
 
-export function topicCompletedSql(db: Connection, userId: string, topicId: AnyPgColumn) {
+export function topicCompletedSql(
+  db: Connection,
+  userId: string,
+  topicId: AnyPgColumn,
+  readingLessonId?: string,
+) {
   return and(
     exists(topicLessons(db, userId, topicId)),
-    notExists(unreadLessons(db, userId, topicId)),
+    notExists(unreadLessons(db, userId, topicId, readingLessonId)),
   )!;
 }
 
-function firstStudyLesson(db: Connection, userId: string, topicId: string | AnyPgColumn) {
-  return unreadLessons(db, userId, topicId).orderBy(lessons.position, lessons.id).limit(1);
+function firstStudyLesson(
+  db: Connection,
+  userId: string,
+  topicId: string | AnyPgColumn,
+  readingLessonId?: string,
+) {
+  return unreadLessons(db, userId, topicId, readingLessonId)
+    .orderBy(lessons.position, lessons.id)
+    .limit(1);
 }
 
-export function trackStudyTopics(db: Connection, userId: string, trackIds: string[]) {
+export function trackStudyTopics(
+  db: Connection,
+  userId: string,
+  trackIds: string[],
+  readingLessonId?: string,
+) {
   return db
     .select({
       trackId: trackTopics.trackId,
       position: trackTopics.position,
       topic: topics,
       level,
-      readCount: count(lessonProgress.readAt),
+      readCount: count(effectiveReadAt(readingLessonId)),
       lessonCount: count(lessons.id),
-      firstUnreadId: sql<string | null>`(${firstStudyLesson(db, userId, topics.id)})`,
-      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId))}`,
+      firstUnreadId: sql<
+        string | null
+      >`(${firstStudyLesson(db, userId, topics.id, readingLessonId)})`,
+      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId, readingLessonId))}`,
     })
     .from(trackTopics)
     .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
@@ -171,8 +206,13 @@ export function unmetLessonSources(db: Connection, userId: string, topicId: stri
     .orderBy(topics.slug);
 }
 
-function eligibleTopics(db: Connection, userId: string, trackId?: string) {
-  const study = firstStudyLesson(db, userId, topics.id).as("study");
+function eligibleTopics(
+  db: Connection,
+  userId: string,
+  trackId?: string,
+  readingLessonId?: string,
+) {
+  const study = firstStudyLesson(db, userId, topics.id, readingLessonId).as("study");
   return db
     .select({
       id: topics.id,
@@ -193,15 +233,20 @@ function eligibleTopics(db: Connection, userId: string, trackId?: string) {
       and(
         eq(topics.userId, userId),
         trackId ? eq(trackTopics.trackId, trackId) : undefined,
-        notInArray(topics.id, blockedTopics(db, userId)),
+        notInArray(topics.id, blockedTopics(db, userId, readingLessonId)),
       ),
     )
     .groupBy(topics.id, topicMastery.level, study.id)
     .orderBy(sql`min(${trackTopics.position})`, topics.slug);
 }
 
-export async function nextStudyTopic(db: Connection, userId: string, trackId?: string) {
-  const ready = eligibleTopics(db, userId, trackId).limit(1).as("ready");
+export async function nextStudyTopic(
+  db: Connection,
+  userId: string,
+  trackId?: string,
+  readingLessonId?: string,
+) {
+  const ready = eligibleTopics(db, userId, trackId, readingLessonId).limit(1).as("ready");
   const [topic] = await db
     .select({
       id: ready.id,
@@ -220,7 +265,12 @@ export async function nextStudyTopic(db: Connection, userId: string, trackId?: s
   return topic;
 }
 
-export async function nextUnwrittenTopic(db: Connection, userId: string, trackId?: string) {
+export async function nextUnwrittenTopic(
+  db: Connection,
+  userId: string,
+  trackId?: string,
+  readingLessonId?: string,
+) {
   const [topic] = await db
     .select({
       id: topics.id,
@@ -237,7 +287,7 @@ export async function nextUnwrittenTopic(db: Connection, userId: string, trackId
         eq(trackTopics.userId, userId),
         trackId ? eq(tracks.id, trackId) : undefined,
         notExists(topicLessons(db, userId)),
-        notInArray(topics.id, blockedTopics(db, userId)),
+        notInArray(topics.id, blockedTopics(db, userId, readingLessonId)),
       ),
     )
     .orderBy(trackTopicOrder, tracks.createdAt, tracks.id)

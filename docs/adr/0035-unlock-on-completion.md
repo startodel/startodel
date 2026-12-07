@@ -17,3 +17,5 @@ A Track is finished when it contains at least one Topic and every member Topic i
 ## Consequences
 
 The Track, Dashboard and Lesson reader compute progress from the Owner's current Lesson Progress and Mastery. Existing Owners see the new path on their next read request. Quiz Attempts and Exercise Attempts continue to provide evidence for Mastery, Review scheduling and Practice under ADRs 0013 and 0031.
+
+The Lesson reader shows “Lesson read” and names any Topics unlocked by that read. A pending Quiz takes precedence over the Topic completion detail in this status line. The learner can continue with any score. The destination follows the [Next Step decision](0040-active-track-next-step.md).

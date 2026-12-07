@@ -2,9 +2,8 @@
 import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock, type QuizResponse, type ExerciseAssessment } from "@startodel/core";
-import type { LinkTarget } from "../../ui-types/nav";
+import { lessonEndAction } from "../../ui-types/lesson";
 import { lessonLock } from "../../utils/lesson-lock";
-const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
 const { t, locale } = useI18n();
@@ -26,6 +25,7 @@ const { data, error, refresh } = await useFetch(url, {
     lesson: { ...lesson, blocks: lesson.blocks.map(publicBlock) },
   }),
 });
+refreshWhenTimeZoneArrives(() => refresh());
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.lesson.title });
@@ -117,23 +117,7 @@ async function openAnyway() {
 const marking = ref(false);
 const readError = ref(false);
 const localePath = useLocalePath();
-const completedHere = ref(false);
 const unlocked = ref<string[]>([]);
-const completion = computed(() => {
-  const details = data.value;
-  if (!details?.readAt || !details.topicComplete || (details.next && !completedHere.value)) return;
-  const action = graph.value?.nextAction;
-  const member = track.value;
-  return {
-    unlocked: unlocked.value,
-    next:
-      action?.kind === "lesson"
-        ? { label: t("track.continue"), to: lessonLink(action.lessonId) }
-        : member
-          ? { label: t("next.openTrack"), to: privateTrackPath(member.slug) }
-          : { label: t("lesson.toTopic"), to: "/topics/" + details.topic.id },
-  };
-});
 async function read() {
   const details = data.value;
   if (!details || marking.value || details.readAt) return;
@@ -142,10 +126,11 @@ async function read() {
   try {
     const before = graph.value;
     await $fetch(`${url}/read`, { method: "POST" });
-    await Promise.all([refresh(), refreshDashboard()]);
+    void refreshDashboard();
+    await refresh();
     const after = graph.value;
-    completedHere.value = !!data.value?.topicComplete;
-    if (before && after && completedHere.value) {
+    if (error.value || !data.value?.readAt) throw new Error("Lesson progress was not refreshed");
+    if (before && after) {
       const dependents = new Set(
         before.edges.filter((e) => e.from === details.topic.id).map((e) => e.to),
       );
@@ -160,10 +145,11 @@ async function read() {
     marking.value = false;
   }
 }
-/** Show the completion notice before continuing into another Topic. */
-async function advance(to: LinkTarget) {
+async function advance() {
+  if (marking.value) return;
   await read();
-  if (data.value?.readAt && !completion.value) await navigateTo(localePath(to));
+  const action = endAction.value;
+  if (!readError.value && action && !action.marks) await navigateTo(localePath(action.to));
 }
 
 const answers = reactive<Record<string, QuizDraft[]>>(Object.create(null));
@@ -296,15 +282,26 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
     saving.delete(id);
   }
 }
-const done = (id: string) =>
-  lessonQuizPassed(results.get(id)) || attempts.value.get(id)?.assessment === "got-it";
-const neighbour = (lesson: { id: string; title: string } | null | undefined, step: number) =>
-  lesson && data.value
-    ? {
-        label: indexTag("lesson", data.value.lessonOrdinal + step) + " " + lesson.title,
-        to: lessonLink(lesson.id),
-      }
-    : undefined;
+const done = (id: string) => {
+  const result = results.get(id) ?? data.value?.quizAttempts.find((a) => a.blockId === id);
+  return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
+};
+const endAction = computed(() => {
+  const details = data.value;
+  if (!details) return;
+  return lessonEndAction(
+    {
+      lessonId,
+      topic: details.topic,
+      track: track.value,
+      step: details.nextStep,
+      read: !!details.readAt,
+      topicComplete: details.topicComplete,
+      quizPending: details.lesson.blocks.some((block) => block.type === "quiz" && !done(block.id)),
+    },
+    t,
+  );
+});
 const feedback = useLessonFeedback(
   "fork",
   () => (track.value?.isFork ? track.value.id : undefined),
@@ -387,13 +384,11 @@ const feedback = useLessonFeedback(
     </template>
     <template #end>
       <UiLessonEnd
-        :read="!!data.readAt"
-        :completion="completion"
+        v-if="endAction"
+        :action="endAction"
+        :unlocked="unlocked"
         :failed="readError"
         :marking="marking"
-        :previous="neighbour(data.previous, -1)"
-        :next="neighbour(data.next, 1)"
-        :topic-to="'/topics/' + data.topic.id"
         @mark="read"
         @advance="advance"
       />

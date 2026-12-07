@@ -4,14 +4,15 @@ import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
-  sampleLessonNeighbours,
+  useSampleLessonEnd,
   sampleTrack,
   sampleUser,
   screenPath,
   type SampleBlock,
 } from "../sample";
 const { feedback } = useSampleFlags();
-const indexTag = useIndexTag();
+const end = useSampleLessonEnd();
+const localePath = useLocalePath();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
@@ -206,26 +207,10 @@ const lock = computed(() =>
       </template>
       <template #end>
         <UiLessonEnd
-          :read="read"
-          :completion="
-            read
-              ? {
-                  unlocked: ['Microtasks'],
-                  next: { label: $t('track.continue'), to: screenPath('lesson') },
-                }
-              : undefined
-          "
-          :previous="{
-            label: indexTag('lesson', lesson.ordinal - 1) + ' ' + sampleLessonNeighbours.previous,
-            to: screenPath('lesson'),
-          }"
-          :next="{
-            label: indexTag('lesson', lesson.ordinal + 1) + ' ' + sampleLessonNeighbours.next,
-            to: screenPath('lesson'),
-          }"
-          :topic-to="screenPath('track')"
+          :action="end(read, !done(quiz.id), true)"
+          :unlocked="read ? ['Microtasks'] : []"
           @mark="read = true"
-          @advance="read = true"
+          @advance="navigateTo(localePath(screenPath('reviews')))"
         />
       </template>
     </UiLessonReader>

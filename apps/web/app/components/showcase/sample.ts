@@ -1,3 +1,4 @@
+import { lessonEndAction } from "../../ui-types/lesson";
 import type { PublicBlock, PublicQuizQuestion } from "@startodel/core";
 import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../../ui-types/board";
@@ -418,12 +419,34 @@ In production, prefer \`perf_hooks.monitorEventLoopDelay()\`. It samples in nati
   ] satisfies SampleBlock[] as SampleBlock[],
 };
 
-// Lesson
-/** The Lessons before and after the sample Lesson, by their short titles. */
-export const sampleLessonNeighbours = {
-  previous: "The timers phase",
-  next: "setImmediate and nextTick",
-};
+export function useSampleLessonEnd() {
+  const { t } = useI18n();
+  return (read: boolean, quizPending: boolean, topicComplete = false) => {
+    const action = lessonEndAction(
+      {
+        lessonId: topicComplete ? sampleLesson.id : "first",
+        topic: sampleLesson.topic,
+        step: topicComplete
+          ? { kind: "review", title: sampleLesson.topic.title, href: screenPath("reviews") }
+          : {
+              kind: "study",
+              lessonId: sampleLesson.id,
+              title: sampleLesson.title,
+              trackSlug: "node",
+            },
+        read,
+        quizPending,
+        topicComplete,
+      },
+      t,
+    );
+    return {
+      ...action,
+      to: topicComplete ? screenPath("reviews") : screenPath("lesson"),
+      back: screenPath("track") + "?state=topic",
+    };
+  };
+}
 
 export interface SampleQuestion {
   topic: string;

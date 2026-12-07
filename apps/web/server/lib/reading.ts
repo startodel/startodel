@@ -1,3 +1,4 @@
+import type { LessonNextStep } from "../../shared/next-step";
 import { publicLink } from "./public-link";
 import type { forUser } from "@startodel/db";
 import {
@@ -97,12 +98,10 @@ export async function presentLessonPage(
 ) {
   const details = await data.getLessonDetails(id);
   if (!details) return;
-  const member =
-    (trackRef &&
-      details.tracks.find(
-        (item) => item.id === trackRef.toLowerCase() || item.slug === trackRef,
-      )) ||
-    details.tracks[0];
+  const selected = details.tracks.find(
+    (item) => item.id === trackRef?.toLowerCase() || item.slug === trackRef,
+  );
+  const member = selected ?? details.tracks[0];
   const track = member ? await data.getTrack(member.id) : undefined;
   const readingLanguage = track ? resolveReadingLanguage(track, uiLocale) : details.lesson.language;
   const canTranslate = TranslationLanguage.safeParse(readingLanguage).success;
@@ -135,15 +134,19 @@ export async function presentLessonPage(
         readingLanguage,
       )
     : [];
-  const summaries = withLang(
-    canTranslate
-      ? await data.presentLessonSummaries(
-          await data.listLessonSummaries(details.topic.id),
-          readingLanguage,
-        )
-      : untranslated(await data.listLessonSummaries(details.topic.id), readingLanguage),
-    readingLanguage,
-  );
+  async function lessonSummaries(topicId: string) {
+    const rows = await data.listLessonSummaries(topicId);
+    return withLang(
+      canTranslate
+        ? await data.presentLessonSummaries(rows, readingLanguage)
+        : untranslated(rows, readingLanguage),
+      readingLanguage,
+    );
+  }
+  const [summaries, step] = await Promise.all([
+    lessonSummaries(details.topic.id),
+    data.getLessonNextStep(selected?.id, details.readAt ? undefined : id),
+  ]);
   const summaryById = new Map(summaries.map((row) => [row.id, row]));
   const titled = <T extends { id: string; title: string }>(row: T | undefined) => {
     if (!row) return row;
@@ -173,8 +176,46 @@ export async function presentLessonPage(
     readingLanguage,
   );
   const trackById = new Map(trackRows.map((item) => [item.id, item]));
+  async function presentNextStep(): Promise<LessonNextStep> {
+    switch (step.kind) {
+      case "study": {
+        const rows =
+          step.topic.id === details!.topic.id ? summaries : await lessonSummaries(step.topic.id);
+        const target = rows.find((row) => row.id === step.topic.firstLessonId);
+        return target
+          ? {
+              kind: "study",
+              lessonId: target.id,
+              title: target.title,
+              trackSlug: step.topic.trackSlug,
+            }
+          : { kind: "plan" };
+      }
+      case "awaiting_author":
+        return step.topic
+          ? {
+              kind: step.kind,
+              title: graphById.get(step.topic.id)?.title ?? step.topic.title,
+              trackSlug: step.topic.trackSlug,
+            }
+          : {
+              kind: step.kind,
+              title: trackById.get(step.track.id)?.title ?? step.track.title,
+              trackSlug: step.track.slug,
+            };
+      case "review":
+        return {
+          kind: step.kind,
+          title: graphById.get(step.topicId)?.title ?? step.title,
+          href: step.href,
+        };
+      default:
+        return step;
+    }
+  }
   return {
     ...details,
+    nextStep: await presentNextStep(),
     publicLink:
       track && (track.public || track.forkedFromTrackId)
         ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)

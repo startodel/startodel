@@ -1,6 +1,11 @@
 import { trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
-import { nextStudyTopic, nextUnwrittenTopic, trackStudyTopics } from "./catalog.ts";
+import {
+  effectiveReadAt,
+  nextStudyTopic,
+  nextUnwrittenTopic,
+  trackStudyTopics,
+} from "./catalog.ts";
 import { nextDueReview } from "./practice.ts";
 import type { Transaction } from "./owned.ts";
 import {
@@ -38,31 +43,41 @@ export function openGrillCounts(tx: Transaction, userId: string, trackId?: strin
     .orderBy(desc(grillSessions.createdAt), grillSessions.id);
 }
 
-async function activeTrack(tx: Transaction, userId: string, trackId?: string) {
+async function activeTrack(
+  tx: Transaction,
+  userId: string,
+  trackId?: string,
+  readingLessonId?: string,
+) {
   const studied = await tx
     .select({ id: tracks.id, slug: tracks.slug, title: tracks.title })
     .from(tracks)
     .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)))
     .innerJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, trackTopics.topicId)))
-    .innerJoin(
+    .leftJoin(
       lessonProgress,
       and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
     )
     .where(
       and(
         eq(tracks.userId, userId),
-        isNotNull(lessonProgress.readAt),
+        isNotNull(effectiveReadAt(readingLessonId)),
         trackId ? eq(tracks.id, trackId) : undefined,
       ),
     )
     .groupBy(tracks.id)
-    .orderBy(sql`max(${lessonProgress.readAt}) desc`, desc(tracks.createdAt), desc(tracks.id));
+    .orderBy(
+      sql`max(${effectiveReadAt(readingLessonId)}) desc`,
+      desc(tracks.createdAt),
+      desc(tracks.id),
+    );
   if (!studied.length) return null;
   // Load graph rows in one batch, then visit studied Tracks most recent first.
   const members = await trackStudyTopics(
     tx,
     userId,
     studied.map((t) => t.id),
+    readingLessonId,
   );
   const byTrack = Map.groupBy(members, (m) => m.trackId);
   for (const track of studied) {
@@ -108,6 +123,7 @@ export async function learningNextStep(
   trackCount: number,
   dueBy: Date,
   trackId?: string,
+  readingLessonId?: string,
 ) {
   const [profile] = await tx
     .select({
@@ -122,7 +138,7 @@ export async function learningNextStep(
     .from(profiles)
     .where(eq(profiles.userId, userId));
   const grills = await openGrillCounts(tx, userId, trackId);
-  const active = await activeTrack(tx, userId, trackId);
+  const active = await activeTrack(tx, userId, trackId, readingLessonId);
   const review = await nextDueReview(tx, userId, dueBy, active?.trackId, trackId);
 
   async function primary() {
@@ -145,9 +161,9 @@ export async function learningNextStep(
         href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" : "/reviews",
       } as const;
     if (active) return active.nextStep;
-    const topic = await nextStudyTopic(tx, userId, trackId);
+    const topic = await nextStudyTopic(tx, userId, trackId, readingLessonId);
     if (topic) return { kind: "study", topic } as const;
-    const unwritten = await nextUnwrittenTopic(tx, userId, trackId);
+    const unwritten = await nextUnwrittenTopic(tx, userId, trackId, readingLessonId);
     if (unwritten) return { kind: "awaiting_author", topic: unwritten } as const;
     return { kind: "plan" } as const;
   }

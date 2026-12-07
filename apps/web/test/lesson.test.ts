@@ -1,38 +1,81 @@
+import { createRequire } from "node:module";
+import en from "../i18n/locales/en.json";
 import { expect, test } from "vite-plus/test";
 import { lessonCrumbs } from "../app/utils/lesson";
 import { lessonEndAction } from "../app/ui-types/lesson";
 
-test("the main button at the end of an unread Lesson marks it read and goes to the next Lesson", () => {
-  const next = { label: "02 Render", to: "/lessons/2" };
-  const previous = { label: "00 Intro", to: "/lessons/0" };
-  expect(lessonEndAction({ previous, next, topicTo: "/topics/1" })).toEqual({
-    to: "/lessons/2",
-    label: "02 Render",
-    marks: true,
-    hint: true,
-    back: true,
-  });
-  // Once read the hint goes and the button only navigates.
-  expect(lessonEndAction({ read: true, previous, next, topicTo: "/topics/1" })).toMatchObject({
-    to: "/lessons/2",
-    marks: false,
-    hint: false,
+const web = createRequire(new URL("../package.json", import.meta.url));
+const { createI18n } = createRequire(web.resolve("@nuxtjs/i18n/package.json"))("vue-i18n");
+const { t } = createI18n({ legacy: false, locale: "en", messages: { en } }).global;
+const context = {
+  lessonId: "first",
+  topic: { id: "events", title: "Events" },
+  track: { slug: "node", title: "Node" },
+  step: { kind: "study", lessonId: "second", trackSlug: "node", title: "Timers" },
+} as const;
+
+test.each([
+  [false, false, false, undefined],
+  [true, false, true, "Lesson read · Quiz not yet passed"],
+  [true, false, false, "Lesson read"],
+  [true, true, true, "Lesson read · Quiz not yet passed"],
+  [true, true, false, "Lesson read · Topic completed"],
+] as const)(
+  "Lesson read=%s, Topic complete=%s, Quiz pending=%s",
+  (read, topicComplete, quizPending, status) => {
+    expect(lessonEndAction({ ...context, read, topicComplete, quizPending }, t)).toEqual({
+      status,
+      label: "Next: Timers",
+      to: { path: "/lessons/second", query: { track: "node" } },
+      back: "/topics/events",
+      marks: !read,
+      hint: !read,
+    });
+  },
+);
+
+test("a due Review is the primary destination even with an unread Lesson available", () => {
+  expect(
+    lessonEndAction(
+      { ...context, step: { kind: "review", title: "Events", href: "/reviews/events/practice" } },
+      t,
+    ),
+  ).toMatchObject({
+    label: "Next: Review · Events",
+    to: "/reviews/events/practice",
+    back: "/topics/events",
   });
 });
 
-test("after the last Lesson the main button goes back to the Topic, and a lone Lesson drops the back link", () => {
-  const previous = { label: "02 Render", to: "/lessons/2" };
-  expect(lessonEndAction({ previous, topicTo: "/topics/1" })).toEqual({
-    to: "/topics/1",
-    label: undefined,
-    marks: true,
-    hint: true,
-    back: true,
+test("a stale study target pointing to this Lesson and a finished graph lead back to the Track", () => {
+  for (const step of [{ ...context.step, lessonId: "first" }, { kind: "plan" }] as const) {
+    for (const read of [true, false]) {
+      expect(lessonEndAction({ ...context, read, step }, t)).toMatchObject({
+        label: "Next: Node",
+        to: "/tracks/node",
+        back: "/topics/events",
+      });
+    }
+  }
+  expect(
+    lessonEndAction({ ...context, track: undefined, step: { kind: "plan" } }, t),
+  ).toMatchObject({
+    label: "Next: Events",
+    to: "/topics/events",
+    back: "/topics/events",
   });
-  expect(lessonEndAction({ read: true, topicTo: "/topics/1" })).toMatchObject({
-    to: "/topics/1",
-    hint: false,
-    back: false,
+});
+
+test("an awaiting-author step opens its Track and names the chosen Topic", () => {
+  expect(
+    lessonEndAction(
+      { ...context, step: { kind: "awaiting_author", title: "Scheduling", trackSlug: "node" } },
+      t,
+    ),
+  ).toMatchObject({
+    label: "Next: Scheduling",
+    to: "/tracks/node",
+    back: "/topics/events",
   });
 });
 
