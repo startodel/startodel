@@ -173,10 +173,10 @@ export async function checkHomepage({ browser, origin, directory }) {
           await page.keyboard.press("Escape");
           // Reading already opened Pipelines and enrolled Backpressure. The Lesson Quiz raises Mastery.
           const live = () => page.locator("#track .s-exhibit.is-live").count();
-          const quiz = page.locator("#practice form");
+          const quiz = page.locator("#practice");
           await quiz.getByRole("radio").first().check();
           await quiz.getByRole("button", { name: copy.quiz.submitSure }).click();
-          await quiz.locator(".is-wrong .s-quiz__feedback").waitFor();
+          await quiz.getByText(copy.home.quiz.feedback, { exact: true }).waitFor();
           assert.equal(
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
             0,

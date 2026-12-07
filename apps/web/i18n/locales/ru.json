@@ -658,7 +658,7 @@
   "quiz": {
     "right": "Верно",
     "wrong": "Неверно",
-    "submit": "Проверить ответы",
+    "correctAnswer": "Правильный ответ",
     "score": "Верных ответов: {correct} из {total}",
     "passedScore": "Пройден · верно {correct} из {total}",
     "failedScore": "Не пройден · верно {correct} из {total}",

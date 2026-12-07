@@ -658,7 +658,7 @@
   "quiz": {
     "right": "Correct",
     "wrong": "Incorrect",
-    "submit": "Submit answers",
+    "correctAnswer": "Correct answer",
     "score": "{correct} of {total} correct",
     "passedScore": "Passed · {correct} of {total}",
     "failedScore": "Not passed · {correct} of {total}",

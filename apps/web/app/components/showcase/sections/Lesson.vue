@@ -158,13 +158,11 @@ const prompt =
         :check="checkSpecimen"
         @finish="specimenComplete = true"
       />
-      <UiQuiz
+      <UiLessonQuizResult
         v-else
-        v-model="specimenAnswers"
-        name="specimen-open"
+        :answers="specimenAnswers"
         :questions="quizQuestions"
         :result="specimenResult"
-        lesson-attempt
         @retry="((specimenComplete = false), (specimenAnswers = []))"
       />
     </ShowcaseSpecimen>
@@ -174,13 +172,7 @@ const prompt =
       note="One correct choice and one reported gap"
       layout="block"
     >
-      <UiQuiz
-        v-model="quizDone"
-        name="specimen-done"
-        :questions="quizQuestions"
-        :result="quizResult"
-        lesson-attempt
-      />
+      <UiLessonQuizResult :answers="quizDone" :questions="quizQuestions" :result="quizResult" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-quiz-read-only"

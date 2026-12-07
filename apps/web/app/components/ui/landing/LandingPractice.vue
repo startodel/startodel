@@ -54,19 +54,17 @@ function retry() {
         </li>
       </ul>
     </template>
-    <UiQuiz
-      v-model="answers"
-      name="home-quiz"
+    <UiLessonQuizResult
+      v-if="result"
+      :answers="answers"
       :questions="questions"
       :result="result"
-      lesson-attempt
-      @submit="submit"
+      focus-score
       @retry="retry"
     >
-      <template v-if="passed" #result>
-        <a class="s-link" href="#mastery">{{ $t("home.practice.next") }}</a>
-      </template>
-    </UiQuiz>
+      <a v-if="passed" class="s-link" href="#mastery">{{ $t("home.practice.next") }}</a>
+    </UiLessonQuizResult>
+    <UiQuiz v-else v-model="answers" name="home-quiz" :questions="questions" @submit="submit" />
   </UiExhibit>
 </template>
 <style scoped>

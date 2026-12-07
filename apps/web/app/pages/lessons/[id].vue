@@ -331,13 +331,13 @@ const feedback = useLessonFeedback(
   >
     <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
     <template #quiz="{ block: b }">
-      <UiQuiz
+      <UiLessonQuizResult
         v-if="results.has(b.id)"
-        v-model="answers[b.id]"
-        :name="b.id"
+        :answers="answers[b.id]"
         :questions="b.questions"
-        :result="results.get(b.id)"
-        lesson-attempt
+        :result="results.get(b.id)!"
+        :disabled="pending.has(b.id)"
+        focus-score
         @retry="retry(b.id)"
       />
       <UiQuizSession

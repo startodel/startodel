@@ -62,11 +62,6 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         if (kind === "lesson")
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
-      if (lessonResult && locale === "en" && width === 390) {
-        const score = await form.locator(".s-quiz__score").boundingBox();
-        const retry = await button(quiz.retry).boundingBox();
-        assert.ok(score.y < retry.y + retry.height && retry.y < score.y + score.height);
-      }
       const prefix = state === "variant" ? "practice-reask" : "quiz-flow-" + kind;
       await shot(`${prefix}-${state}-${locale}-${width}`, { fullPage: false });
     }
@@ -113,6 +108,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     if (!unknown && !confident) await page.keyboard.press("Tab");
     await focused(unknown ? answer : confident ? sure : unsure);
     await page.keyboard.press(turn % 2 ? "Enter" : "Space");
+    if (!practice && turn === turns - 1) break;
     await feedback.getByText(q.explanation, { exact: true }).waitFor();
     await focused(feedback);
     await field
@@ -123,52 +119,75 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
       await feedback.getByText(confident ? quiz.sure : quiz.unsure, { exact: true }).waitFor();
     if (!turn) await capture("feedback");
     await page.keyboard.press("Tab");
-    await focused(
-      button(turn === turns - 1 ? (practice ? review.submit : quiz.submit) : review.nextQuestion),
-    );
+    await focused(button(turn === turns - 1 ? review.submit : review.nextQuestion));
     await page.keyboard.press("Enter");
   }
-  await button(quiz.retry).waitFor();
-  assert.equal(await field.count(), 3);
-  const score = practice ? quiz.score : quiz.failedScore;
-  assert.equal(
-    await form.locator(".s-quiz__score").innerText(),
-    score.replace("{correct}", "1").replace("{total}", "3"),
-  );
-  assert.equal(await form.locator(".is-wrong input:checked").count(), 1);
-  assert.equal(await form.locator(".is-unknown input:checked").count(), 1);
-  assert.equal(await form.locator(".is-correct input:checked").count(), 1);
-  await field.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
-  await field.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
+  const result = practice ? form : page.locator(".quiz-result");
+  const retry = result.getByRole("button", { name: quiz.retry, exact: true });
+  await retry.waitFor();
   if (practice) {
+    assert.equal(await field.count(), 3);
+    assert.equal(
+      await form.locator(".s-quiz__score").innerText(),
+      quiz.score.replace("{correct}", "1").replace("{total}", "3"),
+    );
+    assert.equal(await form.locator(".is-wrong input:checked").count(), 1);
+    assert.equal(await form.locator(".is-unknown input:checked").count(), 1);
+    assert.equal(await form.locator(".is-correct input:checked").count(), 1);
+    await field.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
+    await field.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
     await page.locator(".outcome__title").waitFor();
     await form.getByText(review.reaskRight, { exact: true }).waitFor();
     await form.getByText(review.reaskMissed, { exact: true }).waitFor();
+  } else {
+    const score = result.getByRole("heading", {
+      name: quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
+    });
+    await focused(score);
+    const rows = result.locator("details");
+    assert.equal(await rows.count(), 3);
+    assert.equal(await result.locator("details[open]").count(), 3);
+    await rows
+      .nth(0)
+      .locator("dd")
+      .getByText(
+        questions[0].options[(questions[0].correctIndex + 1) % questions[0].options.length],
+        { exact: true },
+      )
+      .waitFor();
+    await rows.nth(1).locator("dd").getByText(quiz.unknown, { exact: true }).waitFor();
+    for (const [i, q] of questions.entries()) {
+      await rows
+        .nth(i)
+        .locator("dd")
+        .getByText(q.options[q.correctIndex], { exact: true })
+        .waitFor();
+      await rows.nth(i).getByText(q.explanation, { exact: true }).waitFor();
+    }
+    await rows.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
+    await rows.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
   }
   await capture("result");
-  await button(quiz.retry).press("Enter");
+  await retry.press("Enter");
   await sure.waitFor();
   assert.ok(await sure.isDisabled());
   assert.equal(await field.count(), 1);
   assert.equal(await field.locator("input:checked").count(), 0);
 }
 
-async function checkIndependentQuizzes({ page, owner, visit, topicId, questions }) {
+export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
+  const questions = Array.from({ length: 8 }, (_, i) => ({
+    prompt: `What follows ${i}?`,
+    options: [String(i + 1), String(i)],
+    correctIndex: 0,
+    explanation: `Add one to ${i} to get ${i + 1}.`,
+  }));
   const lesson = await owner.createLesson({
     topicId,
     title: "Two Quiz Blocks",
     blocks: [
       { type: "quiz", id: "first", questions: questions.slice(0, 2) },
-      {
-        type: "quiz",
-        id: "second",
-        questions: Array.from({ length: 8 }, (_, i) => ({
-          prompt: `What follows ${i}?`,
-          options: [String(i + 1), String(i)],
-          correctIndex: 0,
-          explanation: `Add one to ${i} to get ${i + 1}.`,
-        })),
-      },
+      { type: "quiz", id: "second", questions },
     ],
   });
   const path = "/lessons/" + lesson.id;
@@ -178,33 +197,52 @@ async function checkIndependentQuizzes({ page, owner, visit, topicId, questions 
   async function check(block, choice = 0) {
     await block.getByRole("radio").nth(choice).check();
     await button(block, en.quiz.submitSure).click();
-    await block.locator(".s-quiz__feedback").waitFor();
   }
   await visit(path);
   await check(first);
+  await first.locator(".s-quiz__feedback").waitFor();
   await visit(path);
   assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
   assert.ok(await button(first, en.quiz.submitSure).isDisabled());
   await check(first);
   await button(first, en.review.nextQuestion).click();
-  for (let i = 0; i < 8; i++) {
-    await check(second, i === 7 ? 1 : 0);
-    await button(second, i === 7 ? en.quiz.submit : en.review.nextQuestion).click();
+  for (let i = 0; i < 7; i++) {
+    await check(second);
+    await button(second, en.review.nextQuestion).click();
   }
-  await button(second, en.quiz.retry).waitFor();
-  const passed = second.locator(".s-quiz__score");
+  const endpoint = "**/api/lessons/" + lesson.id + "/quiz/second";
+  await page.route(endpoint, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await check(second, 1);
+  await second.getByRole("alert").getByText(en.quiz.error).waitFor();
+  await second.locator(".s-quiz__feedback").getByText(questions[7].explanation).waitFor();
+  assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
+  await button(second, en.common.retry).click();
+  const passed = second.getByRole("heading", { name: "Passed · 7 of 8" });
+  await passed.waitFor();
+  const rows = second.locator("details");
+  assert.equal(await rows.count(), 8);
+  assert.equal(await second.locator("details[open]").count(), 1);
+  await rows.last().getByText(questions[7].explanation).waitFor();
+  await rows.first().locator("summary").press("Enter");
+  await rows.first().getByText(questions[0].explanation).waitFor();
   const mark = page.locator('a[href="#lesson-block-second"] .s-index__done');
-  assert.equal(await passed.innerText(), "Passed · 7 of 8");
   await mark.waitFor({ state: "attached" });
-  await second.locator(".is-wrong").getByText("Add one to 7 to get 8.").waitFor();
   assert.deepEqual(
-    (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
+    (await owner.getProgress()).recentQuizAttempts
+      .filter((a) => a.lessonId === lesson.id)
+      .map((a) => a.blockId),
     ["second"],
   );
   assert.equal(await first.locator(".s-quiz__text").innerText(), questions[1].prompt);
+  await page.route(
+    "**/api/lessons/" + lesson.id + "/quiz/first",
+    async (route) => {
+      await owner.updateLesson(lesson.id, { title: "Updated lesson" });
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await check(first);
-  await owner.updateLesson(lesson.id, { title: "Updated lesson" });
-  await button(first, en.quiz.submit).click();
   await first.getByRole("alert").getByText(en.quiz.stale).waitFor();
   assert.deepEqual(
     (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
@@ -274,8 +312,7 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       await visit(prefix + path);
       await checkQuizTurns({ page, questions, locale, kind, shot });
     }
-    if (locale === "en")
-      await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id, questions });
+    if (locale === "en") await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id });
   }
 }
 
@@ -583,9 +620,9 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await owner.recordQuizAttempt(lesson.id, "q", [0, 0, 1], "ui");
   const lessonPath = (id) => "/ru/lessons/" + id + "?track=" + track.slug;
   await visit(lessonPath(lesson.id));
-  const quiz = page.locator(".s-quiz");
-  await quiz.getByRole("button", { name: "Пройти ещё раз" }).waitFor();
-  assert.match(await quiz.locator(".s-quiz__score").innerText(), /2.*3/);
+  const quiz = page.locator(".quiz-result");
+  await quiz.getByRole("button", { name: ruCopy.quiz.retry }).waitFor();
+  assert.match(await quiz.getByRole("heading").innerText(), /2.*3/);
   const footer = page.locator(".lesson-end");
   const review = "/ru/reviews/" + events.id + "/practice?track=" + track.slug;
   const reviewName = ruCopy.lesson.next.replace(
