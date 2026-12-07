@@ -1,3 +1,4 @@
+import { capturePublishQuizWording } from "./publish-screenshots.mjs";
 import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
 import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
@@ -195,6 +196,7 @@ async function exercise() {
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
       !name.startsWith("quiz-flow-") &&
+      !name.startsWith("publish-quiz-wording-warning-") &&
       !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&
       !name.startsWith("pr12-") &&
@@ -1451,8 +1453,17 @@ async function exercise() {
     await visit("/tracks/" + track.slug);
     const actions = header.getByRole("button", { name: "Track actions" });
     await actions.click();
-    await page.getByRole("menuitem", { name: "Make public" }).click();
-    await page.getByRole("dialog").waitFor();
+    const [preview] = await Promise.all([
+      page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/visibility") && response.request().method() === "GET",
+      ),
+      page.getByRole("menuitem", { name: "Make public" }).click(),
+    ]);
+    assert.deepEqual(await preview.json(), []);
+    const dialog = page.getByRole("dialog");
+    await dialog.waitFor();
+    assert.equal(await dialog.getByRole("status").count(), 0);
     await shot("pr11-publish-dialog");
     assert.equal(await page.getByRole("dialog").getByRole("checkbox").count(), 0);
     assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isEnabled());
@@ -2021,6 +2032,18 @@ async function exercise() {
   }
   await checkSidebarProgress(page, owner, origin);
   await checkLessonBlocks({ page, owner, visit, shot, cascade });
+  if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
+    await signIn("publisher");
+    const account = await (await request.get(origin + "/api/me")).json();
+    await capturePublishQuizWording({
+      db,
+      userId: account.user.id,
+      page,
+      visit,
+      shot,
+      deterministic,
+    });
+  }
   if (!flow && !cascade) await captureAnalytics();
   assert.deepEqual(errors, []);
 }

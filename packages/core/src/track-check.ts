@@ -1,3 +1,4 @@
+import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { lessonTermOccurrences } from "./lesson-terms.ts";
 import type { LessonTerms } from "./content.ts";
@@ -40,6 +41,7 @@ export type TrackCheckIssueCode =
   | "answer_skew_track"
   | "quiz_correct_longer"
   | "quiz_duplicate_question"
+  | "quiz_term_not_taught"
   | "quiz_question_needs_code"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
@@ -67,6 +69,8 @@ export interface TrackCheckIssue {
   optionIndex?: number;
   /** Relative to blockId for a Block patch, or to the Lesson for glossary warnings. */
   patchPath?: string;
+  /** First occurrence of each reported term, in authored wording. */
+  untaughtTerms?: UntaughtQuizTerm[];
   /** Available Language this Translation warning is about. */
   language?: string;
   message: string;
@@ -100,6 +104,7 @@ export interface TrackCheckTopic {
   language?: string;
   revision?: number;
   translations?: readonly TrackCheckTranslationRef[];
+  /** In Lesson position order within this Topic. */
   lessons: readonly TrackCheckLesson[];
 }
 
@@ -153,6 +158,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "answer_skew_track",
   "quiz_correct_longer",
   "quiz_duplicate_question",
+  "quiz_term_not_taught",
   "quiz_question_needs_code",
   "exercise_empty_prompt",
   "exercise_solution_without_code",
@@ -453,6 +459,7 @@ function translationIssues(input: {
 }
 
 function quizIssues(
+  vocabulary: ReturnType<typeof collectLessonVocabulary>,
   block: Record<string, unknown>,
   followsExample: boolean,
   exampleIdentifiers: ReadonlySet<string>,
@@ -501,6 +508,31 @@ function quizIssues(
       ...place,
       questionIndex: index,
     };
+    const wording = row && quizTermWarning(vocabulary, row, index);
+    if (wording) {
+      const locations = wording.untaughtTerms.map(({ term, optionIndex, variantIndex }) => {
+        const field =
+          optionIndex !== undefined
+            ? `option ${optionIndex + 1}`
+            : variantIndex !== undefined
+              ? `variant ${variantIndex + 1} prompt`
+              : "prompt";
+        return `“${term}” (${field})`;
+      });
+      issues.push(
+        draft(
+          {
+            ...base,
+            ...wording,
+            code: "quiz_term_not_taught",
+            severity: "warning",
+            message: `${where} uses unfamiliar wording: ${locations.join(", ")}. Use the Lesson’s wording, teach the term in the Lesson, or add it to the Lesson glossary.`,
+          },
+          topicIndex,
+          lessonIndex,
+        ),
+      );
+    }
     const source = asRecord(row?.code)?.source;
     if (
       !(typeof source === "string" && source.trim()) &&
@@ -790,8 +822,10 @@ function contentIssues(input: {
         ),
       );
     }
+    const taught = new Set<string>();
     for (const [lessonIndex, lesson] of topic.lessons.entries()) {
       const blocks = blocksOf(lesson);
+      const vocabulary = collectLessonVocabulary(taught, blocks ?? [], lesson.terms ?? []);
       const place = {
         slugs: [topic.slug],
         topicId: topic.topicId,
@@ -876,6 +910,7 @@ function contentIssues(input: {
         const followsExample = previousType === "code" || previousType === "comparison";
         issues.push(
           ...quizIssues(
+            vocabulary,
             record,
             followsExample,
             exampleIdentifiers,

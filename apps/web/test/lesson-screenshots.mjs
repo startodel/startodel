@@ -268,9 +268,17 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         {
           id: "intro",
           type: "theory",
-          markdown: ru
-            ? "Первый рендер создаёт представление. Следующий рендер обновляет его."
-            : "The first render creates the view. A later render updates it.",
+          markdown: [
+            ru
+              ? "Первый рендер создаёт представление. Следующий рендер обновляет его."
+              : "The first render creates the view. A later render updates it.",
+            "",
+            "```js",
+            "const [count, setCount] = useState(0);",
+            "const doubled = useMemo(() => count * 2, [count]);",
+            "useEffect(() => { document.title = String(doubled); }, [doubled]);",
+            "```",
+          ].join("\n"),
         },
         {
           id: "counter",
@@ -449,7 +457,11 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     topicId: events.id,
     title: "Порядок событий",
     blocks: [
-      { type: "theory", markdown: "Задачи в очереди выполняются в порядке поступления." },
+      {
+        type: "theory",
+        markdown:
+          "Задачи в очереди выполняются в порядке поступления.\n\n`FIFO: A B C → A B C`\n\n`LIFO: A B C → C B A`",
+      },
       {
         id: "q",
         type: "quiz",

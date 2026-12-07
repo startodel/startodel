@@ -2519,7 +2519,7 @@ export function learningMcpTests(
       }
     });
 
-    test("a Topic Lesson-count warning does not block publishing", async () => {
+    test("Lesson count and untaught Quiz terms warn without blocking publication", async () => {
       const { call, user } = await connect();
       await finishOnboarding(user.id);
       const track = await call("create_track", {
@@ -2530,7 +2530,7 @@ export function learningMcpTests(
         topics: [{ slug: "timers", title: "Timers" }],
       });
       await call("attach_topics_to_track", { trackId: track.id, slugs: ["timers"] });
-      await call("create_lesson", {
+      const lesson = await call("create_lesson", {
         topic: "timers",
         title: "Delay",
         blocks: [
@@ -2540,7 +2540,7 @@ export function learningMcpTests(
             id: "q",
             questions: [
               { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
-              { prompt: "Where?", options: ["Queue", "Stack"], correctIndex: 0 },
+              { prompt: "Where?", options: ["FIFO queue", "Stack"], correctIndex: 0 },
             ],
           },
         ],
@@ -2554,6 +2554,18 @@ export function learningMcpTests(
           slugs: ["timers"],
           topicId: ids.timers,
           message: expect.stringMatching(/1 Lesson/),
+        }),
+        expect.objectContaining({
+          code: "quiz_term_not_taught",
+          severity: "warning",
+          slugs: ["timers"],
+          topicId: ids.timers,
+          lessonId: lesson.id,
+          blockId: "q",
+          questionIndex: 1,
+          optionIndex: 0,
+          patchPath: "questions[1].options[0]",
+          message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
       ]);
       expect(report.issues[0].message).toMatch(/2–4/);

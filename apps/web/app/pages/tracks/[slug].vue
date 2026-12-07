@@ -93,6 +93,16 @@ const publicLink = computed(() => {
   return { ...link, url: origin.value + link.to };
 });
 const open = ref(route.query.visibility === "edit");
+const { data: termWarnings } = await useAsyncData(
+  () => "publish-warnings:" + data.value?.track.id,
+  async () => {
+    const track = data.value?.track;
+    return open.value && track && !track.public
+      ? request(`/api/tracks/${track.id}/visibility`)
+      : [];
+  },
+  { watch: [open] },
+);
 const agree = ref(false);
 const saving = ref(false);
 const saveError = ref(false);
@@ -220,7 +230,7 @@ async function save() {
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
-      :issues="publishIssues"
+      :issues="saveError ? publishIssues : (termWarnings ?? [])"
       @save="save"
     />
     <template v-if="sourceId" #analytics>

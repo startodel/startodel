@@ -709,6 +709,8 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
   },
 );
 
+const temperaturePrompt = "Какая температура выше?";
+
 test("standalone conceptual questions can refer to their own options and numeric thresholds", () => {
   const result = report([
     lesson([
@@ -718,7 +720,7 @@ test("standalone conceptual questions can refer to their own options and numeric
           "Water boils",
           "Ice forms",
         ]),
-        asked("Какая температура выше?", 1, ["Холодная", "Горячая"]),
+        asked(temperaturePrompt, 1, ["Холодная", "Горячая"]),
       ]),
     ]),
     lesson([quiz([question(0)])], "lesson-2"),
@@ -810,7 +812,7 @@ test("only whole, distinctive identifiers in earlier examples belong to a Quiz q
   const result = report([
     lesson([
       example,
-      theory(),
+      theory("terms", "Compare readValue with unreadValue."),
       quiz([
         asked("Which function reads the input?", 1, ["readValues", "readValue"]),
         asked("Which function reads props?", 0, [
@@ -942,7 +944,7 @@ test("track answer skew warns above 40% once enough questions exist, and a fair 
       [
         quiz(
           indexes.map((correctIndex, index) =>
-            asked(`Prompt ${id} ${index} ${correctIndex}`, correctIndex, choices),
+            asked(`Prompt ${spreadNumber} ${index} ${correctIndex}`, correctIndex, choices),
           ),
         ),
       ],
@@ -1276,4 +1278,241 @@ test("unused Terms and missing glossary Translations are advisory and identify t
       severity: "warning",
     }),
   );
+});
+
+test("a Quiz option that renames a network socket points to the wording to edit", () => {
+  const result = report([
+    lesson([
+      theory("idea", "The kernel reads network sockets."),
+      quiz([asked("Which read uses the network?", 1, ["A file read", "Reading a TCP socket"])]),
+    ]),
+  ]);
+  expect(result.ok).toBe(true);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([
+    expect.objectContaining({
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      lessonId,
+      blockId: "check",
+      questionIndex: 0,
+      optionIndex: 1,
+      patchPath: "questions[0].options[1]",
+      message: expect.stringMatching(/Quiz question 1.*TCP.*option 2/),
+    }),
+  ]);
+});
+
+test.each([
+  "UDP",
+  "fs.readFile",
+  "openSocket",
+  "SocketReader",
+  "socket_id",
+  "IPv6",
+  "poll()",
+  "`kernel`",
+])("a distinctive spelling %s warns until the Lesson uses it", (term) => {
+  const block = quiz([asked(`Which step uses ${term}?`, 0, ["The first", "The last"])]);
+  const check = (text: string) =>
+    report([lesson([theory("idea", text), block])]).issues.filter(
+      (issue) => issue.code === "quiz_term_not_taught",
+    );
+  expect(check("Read the socket.")).toMatchObject([{ patchPath: "questions[0].prompt" }]);
+  expect(check("Read " + term.replaceAll("`", "").toLowerCase())).toEqual([]);
+});
+
+test("emphasis inside a Quiz term preserves the visible spelling", () => {
+  const block = quiz([asked("Will **T**CP carry a packet?", 0, ["Yes", "No"])]);
+  const result = report([lesson([theory("term", "A TCP socket."), block])]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("dotted abbreviations in ordinary prose are not mistaken for member access", () => {
+  const block = quiz([asked("At what time, e.g. 3 p.m., would a.b run?", 0, ["Early", "Late"])]);
+  const result = report([lesson([block])]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    { untaughtTerms: [{ term: "a.b" }] },
+  ]);
+});
+
+test("ordinary vocabulary, title casing and numeric literals do not signal terminology", () => {
+  const result = report([
+    lesson([
+      quiz([asked("Which Module has 42 sockets?", 0, ["The small module", "The large module"])]),
+    ]),
+  ]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("inline code matches trivial Latin plurals and visible Markdown across emphasis", () => {
+  const block = quiz([asked("Which `SOCKET` sends `packets`?", 0, ["One", "Two"])]);
+  const result = report([lesson([block, theory("idea", "Open **sock**ets and send a packet.")])]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("Unicode acronym shapes work in Russian prose without stemming", () => {
+  const word = temperaturePrompt.split(" ")[1]!;
+  const acronym = word.slice(0, 3).toUpperCase();
+  const block = quiz([asked(temperaturePrompt + " TCP " + acronym, 0, [word, word + "?"])]);
+  const check = (markdown: string) =>
+    report([lesson([theory("idea", markdown), block])]).issues.filter(
+      (issue) => issue.code === "quiz_term_not_taught",
+    );
+  expect(check(temperaturePrompt)).toMatchObject([
+    { untaughtTerms: [{ term: "TCP" }, { term: acronym }] },
+  ]);
+  expect(check("tcp " + acronym.toLowerCase())).toEqual([]);
+});
+
+test("only this and earlier Lessons in the Topic teach a Quiz term", () => {
+  const tcp = theory("read", "Read a TCP socket.");
+  const block = quiz([asked("What does TCP carry?", 1, ["A file", "Data"])]);
+  const other = { topicId: "other", slug: "other", lessons: [lesson([tcp], "other-lesson")] };
+  const result = checkTrack({
+    topics: [other.slug, topic.slug],
+    edges: [],
+    topicsContent: [
+      other,
+      { ...topic, lessons: [lesson([block]), lesson([tcp], "middle"), lesson([block], "last")] },
+    ],
+  });
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    { lessonId },
+  ]);
+});
+
+test("glossary names, aliases and definitions teach terms in this and later Lessons", () => {
+  const block = quiz([asked("Which API accepts a URI in UTF8?", 0, ["One", "Two"])]);
+  const terms = [
+    { id: "api", term: "API", aliases: ["URI"], definition: "The interface uses UTF8." },
+  ];
+  const first = { ...lesson([block]), terms };
+  const result = report([first, lesson([block], "next")]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("includes learner-facing Block fields and excludes markup destinations and Quiz feedback", () => {
+  const blocks = [
+    {
+      type: "theory",
+      markdown: "# HeadingTerm\nSee [LabelTerm](https://example.test/HiddenTerm).",
+    },
+    { type: "callout", markdown: "CalloutTerm" },
+    { type: "code", code: "CodeTerm", explanation: "ExplainTerm" },
+    { type: "comparison", before: "BeforeTerm", after: "AfterTerm", explanation: "DiffTerm" },
+    {
+      type: "exercise",
+      prompt: "PromptTerm",
+      hints: ["HintTerm"],
+      starterCode: "StartTerm",
+      solution: "```\nSolveTerm\n```",
+    },
+    { type: "diagram", caption: "CaptionTerm", source: "flowchart LR\nA[NodeTerm] --> B" },
+    { type: "link", note: "NoteTerm" },
+    {
+      ...quiz([
+        {
+          ...asked(
+            "HeadingTerm LabelTerm CalloutTerm CodeTerm ExplainTerm BeforeTerm AfterTerm DiffTerm PromptTerm HintTerm StartTerm SolveTerm CaptionTerm NodeTerm NoteTerm TitleTerm HiddenTerm FeedbackTerm",
+            0,
+            ["One", "Two"],
+          ),
+          explanation: "FeedbackTerm",
+        },
+      ]),
+      title: "TitleTerm",
+    },
+  ];
+  const result = report([lesson(blocks)]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    { untaughtTerms: [{ term: "HiddenTerm" }, { term: "FeedbackTerm" }] },
+  ]);
+});
+
+test("Question Variants use their effective snippet and other questions can supply a term", () => {
+  const code = (source: string) => ({ language: "js", source });
+  const result = report([
+    lesson([
+      quiz([
+        {
+          ...asked("Which call uses ownName and sharedName?", 0, ["One", "Two"]),
+          code: code("ownName()"),
+          variants: [
+            { prompt: "When does ownName return?" },
+            { prompt: "Which call uses variantName and absentName?", code: code("variantName()") },
+          ],
+        },
+      ]),
+      quiz(
+        [
+          {
+            ...asked("Which call uses variantName?", 0, ["One", "Two"]),
+            code: code("sharedName()"),
+          },
+        ],
+        "next",
+      ),
+    ]),
+  ]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    {
+      blockId: "check",
+      patchPath: "questions[0].variants[1].prompt",
+      untaughtTerms: [{ term: "absentName", variantIndex: 1 }],
+      message: expect.stringContaining("variant 2 prompt"),
+    },
+  ]);
+});
+
+test("one warning lists the first five distinct terms and the field of each first occurrence", () => {
+  const result = report([
+    lesson([
+      quiz([asked("Read TCP or TCP over UDP?", 0, ["Use HTTP with DNS", "Use TLS over SSH"])]),
+    ]),
+  ]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    {
+      patchPath: "questions[0].prompt",
+      untaughtTerms: [
+        { term: "TCP" },
+        { term: "UDP" },
+        { term: "HTTP", optionIndex: 0 },
+        { term: "DNS", optionIndex: 0 },
+        { term: "TLS", optionIndex: 1 },
+      ],
+    },
+  ]);
+});
+
+test("Quiz wording and teaching text both come from the original Lesson", () => {
+  const block = quiz([asked("Read TCP?", 0, ["Yes", "No"])]);
+  const original = {
+    ...lesson([theory("idea", "Network sockets carry data."), block]),
+    translations: [
+      {
+        language: "en",
+        sourceRevision: 1,
+        blocks: {
+          idea: { type: "theory", markdown: "TCP carries data." },
+          check: { type: "quiz", questions: [{ prompt: "Read UDP?", options: ["Yes", "No"] }] },
+        },
+      },
+    ],
+  };
+  expect(
+    report([original]).issues.filter((issue) => issue.code === "quiz_term_not_taught"),
+  ).toMatchObject([{ untaughtTerms: [{ term: "TCP" }] }]);
+});
+
+test("a variant-only snippet cannot teach a term in the primary prompt", () => {
+  const block = quiz([
+    {
+      ...asked("Which step needs a DNS lookup?", 0, ["One", "Two"]),
+      variants: [{ prompt: "Why does DNS run?", code: { language: "text", source: "DNS lookup" } }],
+    },
+  ]);
+  expect(
+    report([lesson([block])]).issues.filter((issue) => issue.code === "quiz_term_not_taught"),
+  ).toMatchObject([{ patchPath: "questions[0].prompt", untaughtTerms: [{ term: "DNS" }] }]);
 });

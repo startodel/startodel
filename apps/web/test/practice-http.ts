@@ -506,7 +506,7 @@ export function practiceHttpTests(
           type: "quiz",
           questions: [
             {
-              prompt: "Which is FIFO?",
+              prompt: "Which serves the first item added?",
               options: ["Queue", "Stack"],
               correctIndex: 0,
               explanation: "A queue.",

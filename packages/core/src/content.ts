@@ -330,7 +330,7 @@ export const TermText = z.strictObject({
 });
 export const LessonTerm = TermText.extend({ id });
 export type LessonTerm = z.infer<typeof LessonTerm>;
-function normalizedTerm(name: string) {
+export function normalizedTerm(name: string) {
   return name.normalize("NFC").toLowerCase();
 }
 function uniqueTermNames(terms: { term: string }[]) {

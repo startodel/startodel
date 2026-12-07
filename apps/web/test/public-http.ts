@@ -1,3 +1,4 @@
+import { socketLesson } from "./publish-screenshots.mjs";
 import { chromePath, chromium } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
@@ -893,6 +894,108 @@ export function publicHttpTests(
     expect(again.status).toBe(200);
     expect(await again.json()).toMatchObject({ public: true });
   });
+
+  async function trackWithUntaughtTerm() {
+    const fixture = await curriculum();
+    const { owner, topic } = fixture;
+    const lesson = (await owner.createLesson({
+      topicId: topic.id,
+      ...socketLesson,
+    }))!;
+    return { ...fixture, lesson };
+  }
+
+  test("the publish dialog gets an Owner’s Quiz wording warning and publishing succeeds", async () => {
+    const { lesson, a, b, visibility } = await trackWithUntaughtTerm();
+    expect((await request(visibility, b)).status).toBe(404);
+    expect((await request(visibility)).status).toBe(401);
+    expect(await (await request(visibility, a)).json()).toEqual([
+      {
+        code: "quiz_term_not_taught",
+        params: { lesson: lesson.id, block: "read", question: 1 },
+        untaughtTerms: [{ term: "TCP", optionIndex: 1 }],
+      },
+    ]);
+    const published = await request(visibility, a, "PATCH", { public: true, acceptTerms: true });
+    expect(published.status).toBe(200);
+    expect(await published.json()).toMatchObject({ public: true });
+  });
+
+  test.runIf(!!chromePath())(
+    "the publish dialog formats the Quiz term and option in both languages",
+    async () => {
+      const { owner, track, lesson, origin, a } = await trackWithUntaughtTerm();
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = a.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        for (const [prefix, messages] of [
+          ["", en],
+          ["/ru", ru],
+        ] as const) {
+          await page.goto(origin + prefix + "/tracks/" + track.slug + "?visibility=edit");
+          const dialog = page.getByRole("dialog");
+          const option = messages.visibility.termOption
+            .replace("{term}", "TCP")
+            .replace("{option}", "2");
+          const expected = messages.visibility.issues.quiz_term_not_taught
+            .replace("{block}", "read")
+            .replace("{lesson}", lesson.id)
+            .replace("{question}", "1")
+            .replace("{terms}", option);
+          await dialog.getByText(expected, { exact: true }).waitFor();
+          await dialog.getByRole("checkbox").check();
+          expect(
+            await dialog
+              .getByRole("button", { name: messages.visibility.publish, exact: true })
+              .isEnabled(),
+          ).toBe(true);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+
+  test.runIf(!!chromePath())(
+    "the publish dialog opens without a wording notice and shows blocking errors in the danger tone",
+    async () => {
+      const { owner, track, topic, sourceLesson, kept, origin, a } = await curriculum();
+      await owner.updateProfile({ onboardedAt: new Date() });
+      await owner.deleteLesson(sourceLesson.id);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = a.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/tracks/" + track.slug + "?visibility=edit");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        expect(await dialog.getByText(en.visibility.wordingWarning).count()).toBe(0);
+        expect(await dialog.getByRole("status").count()).toBe(0);
+        await dialog.getByRole("button", { name: en.common.cancel }).click();
+
+        await owner.createLesson({ topicId: topic.id, ...socketLesson });
+        await page.getByRole("button", { name: en.track.actions }).click();
+        await page.getByRole("menuitem", { name: en.visibility.makePublic }).click();
+        await dialog.getByText(en.visibility.wordingWarning, { exact: true }).waitFor();
+        await dialog.getByRole("checkbox").check();
+        await dialog.getByRole("button", { name: en.visibility.publish, exact: true }).click();
+        const alert = dialog.getByRole("alert");
+        await alert.getByText(en.visibility.blocked, { exact: true }).waitFor();
+        expect(await alert.getAttribute("class")).toContain("s-notice--danger");
+        expect(await alert.getByRole("listitem").allTextContents()).toEqual([
+          en.visibility.issues.topic_without_lessons.replace("{topic}", kept.slug),
+        ]);
+        expect(await dialog.getByText(en.visibility.wordingWarning).count()).toBe(0);
+      } finally {
+        await browser.close();
+      }
+    },
+  );
 
   test("publishing checks Session ownership and records current Terms Acceptance", async () => {
     const { a, b, owner, api, visibility, fork } = await curriculum();

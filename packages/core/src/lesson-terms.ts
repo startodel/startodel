@@ -98,6 +98,20 @@ function markText(token: Token, scan: Scan, left = "", right = "", caption = fal
   return result;
 }
 
+function visibleText(token: Token) {
+  return token.nesting ? "" : token.type.endsWith("break") ? " " : token.content;
+}
+
+const prose = lessonMarkdownParser();
+
+/** Rendered wording, including headings, link labels and code, without markup destinations. */
+export function* lessonMarkdownText(source: string) {
+  for (const token of prose.parse(source, {})) {
+    if (token.type === "inline") yield token.children?.map(visibleText).join("") ?? "";
+    else if (token.type === "fence" || token.type === "code_block") yield token.content;
+  }
+}
+
 const parser = lessonMarkdownParser();
 parser.core.ruler.push("lesson_terms", (state) => {
   const scan = state.env.termScan as Scan;
@@ -110,9 +124,7 @@ parser.core.ruler.push("lesson_terms", (state) => {
       continue;
     const children = token.children;
     // Emphasis delimiters are invisible and cannot create a word boundary.
-    const visible = children.map((child) =>
-      child.nesting ? "" : child.type.endsWith("break") ? " " : child.content,
-    );
+    const visible = children.map(visibleText);
     let left = "";
     let inLink = false;
     token.children = children.flatMap((child, i) => {
