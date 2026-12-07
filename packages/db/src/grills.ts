@@ -1,12 +1,12 @@
 import {
   AnswerSource,
   DEFAULT_GRILL_SIZE,
-  endOfCalendarDay,
+  startOfNextLocalDay,
   NonemptyText,
   type MasteryLevel,
   Verdict,
 } from "@startodel/core";
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, max, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { recordReview, reviewItemFields } from "./mastery.ts";
 import { ownedId, referencedRow, referencedRows, type Transaction } from "./owned.ts";
@@ -74,7 +74,7 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
         and(
           eq(reviewItems.userId, userId),
           eq(reviewItems.topicId, topics.id),
-          lte(reviewItems.dueAt, endOfCalendarDay(new Date(), timeZone)),
+          lt(reviewItems.dueAt, startOfNextLocalDay(new Date(), timeZone)),
         ),
       )
       .leftJoin(

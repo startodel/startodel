@@ -1,7 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   calendarDay,
-  endOfCalendarDay,
+  startOfNextLocalDay,
   isReviewDue,
   lessonMastery,
   practiceVerdict,
@@ -139,23 +139,17 @@ test("a Review just after local midnight is not due the previous evening", () =>
   expect(isReviewDue(evening, afterMidnight, "America/Los_Angeles")).toBe(true);
 });
 
-test("the inclusive end of today covers later instants on the same local date", () => {
+test("today's exclusive bound is the start of tomorrow in the learner's time zone", () => {
   const now = new Date("2026-12-04T08:20:00Z");
-  const later = new Date("2026-12-04T22:00:00Z");
-  const tomorrowBerlin = new Date("2026-12-04T23:30:00Z");
-  const end = endOfCalendarDay(now, "Europe/Berlin");
-  expect(later <= end).toBe(true);
-  expect(tomorrowBerlin <= end).toBe(false);
-  expect(calendarDay(end, "Europe/Berlin")).toBe("2026-12-04");
-  expect(calendarDay(new Date(end.getTime() + 1), "Europe/Berlin")).toBe("2026-12-05");
+  const midnight = new Date("2026-12-04T23:00:00Z");
+  expect(startOfNextLocalDay(now, "Europe/Berlin")).toEqual(midnight);
+  expect(isReviewDue(new Date("2026-12-04T22:59:59.999Z"), now, "Europe/Berlin")).toBe(true);
+  expect(isReviewDue(midnight, now, "Europe/Berlin")).toBe(false);
 });
 
-test("the 7-day horizon ends at the last instant of today plus six local days", () => {
-  const now = new Date("2026-12-04T15:00:00Z");
-  const horizon = endOfCalendarDay(now, "UTC", 6);
-  expect(calendarDay(horizon, "UTC")).toBe("2026-12-10");
-  expect(isReviewDue(new Date("2026-12-10T23:00:00Z"), horizon, "UTC")).toBe(true);
-  expect(new Date("2026-12-11T00:00:00Z") <= horizon).toBe(false);
+test("the 7-day horizon excludes midnight seven local dates from today", () => {
+  const now = new Date("2026-03-27T15:00:00Z");
+  expect(startOfNextLocalDay(now, "Europe/Berlin", 6)).toEqual(new Date("2026-04-02T22:00:00Z"));
 });
 
 test("calendar day bounds survive Berlin DST transitions", () => {
@@ -163,14 +157,10 @@ test("calendar day bounds survive Berlin DST transitions", () => {
   const autumn = startOfCalendarDay("2026-10-25", "Europe/Berlin");
   expect(calendarDay(spring, "Europe/Berlin")).toBe("2026-03-29");
   expect(calendarDay(new Date(spring.getTime() - 1), "Europe/Berlin")).toBe("2026-03-28");
-  expect(calendarDay(endOfCalendarDay(spring, "Europe/Berlin"), "Europe/Berlin")).toBe(
-    "2026-03-29",
-  );
+  expect(startOfNextLocalDay(spring, "Europe/Berlin")).toEqual(new Date("2026-03-29T22:00:00Z"));
   expect(calendarDay(autumn, "Europe/Berlin")).toBe("2026-10-25");
   expect(calendarDay(new Date(autumn.getTime() - 1), "Europe/Berlin")).toBe("2026-10-24");
-  expect(calendarDay(endOfCalendarDay(autumn, "Europe/Berlin"), "Europe/Berlin")).toBe(
-    "2026-10-25",
-  );
+  expect(startOfNextLocalDay(autumn, "Europe/Berlin")).toEqual(new Date("2026-10-25T23:00:00Z"));
 });
 
 test("extreme offsets still split days at the learner's midnight", () => {

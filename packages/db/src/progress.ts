@@ -3,8 +3,8 @@ import { catalogForUser, topicCompletedSql } from "./catalog.ts";
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
-import { and, count, desc, eq, inArray, isNotNull, isNull, lte, sql } from "drizzle-orm";
-import { endOfCalendarDay, type MasteryLevel } from "@startodel/core";
+import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
+import { startOfNextLocalDay, type MasteryLevel } from "@startodel/core";
 import type { Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
@@ -58,7 +58,7 @@ async function progressMetrics(tx: Transaction, userId: string) {
 }
 
 export function progressForUser(db: Connection, userId: string, timeZone = "UTC") {
-  const dueBy = (now: Date) => endOfCalendarDay(now, timeZone);
+  const dueBefore = (now: Date) => startOfNextLocalDay(now, timeZone);
   async function trackProgress(tx: Transaction) {
     const completed = topicCompletedSql(tx, userId, trackTopics.topicId);
     return tx
@@ -93,7 +93,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             tx,
             userId,
             await countTracks(tx, trackId),
-            dueBy(now),
+            dueBefore(now),
             trackId,
             readingLessonId,
           );
@@ -115,7 +115,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
               )
             : await tx.$count(topics, eq(topics.userId, userId));
           const { nextStep, secondaryReview, continueTrack, profile, openGrills, dueReviewsCount } =
-            await learningNextStep(tx, userId, trackCount, dueBy(now), trackId);
+            await learningNextStep(tx, userId, trackCount, dueBefore(now), trackId);
           const state = {
             onboarded: !!profile?.onboardedAt,
             tracks: trackCount,
@@ -142,7 +142,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         async (tx) => {
           const perTrack = await trackProgress(tx);
           const { continueTrack, nextStep, secondaryReview, dueReviewsCount } =
-            await learningNextStep(tx, userId, perTrack.length, dueBy(now));
+            await learningNextStep(tx, userId, perTrack.length, dueBefore(now));
           const usedTokens = await tx
             .select({ id: mcpTokens.id })
             .from(mcpTokens)
@@ -212,7 +212,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
           const perTrack = await trackProgress(tx);
           const dueReviewsCount = await tx.$count(
             reviewItems,
-            and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, dueBy(new Date()))),
+            and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, dueBefore(new Date()))),
           );
           const recentQuizAttempts = await tx
             .select()

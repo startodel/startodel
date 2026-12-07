@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { eq } from "drizzle-orm";
+import { isReviewDue } from "@startodel/core";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { reviewItems, users } from "@startodel/db/schema";
 
@@ -45,6 +46,30 @@ describe.skipIf(!url)("Reviews due on the learner's calendar day", () => {
       upcoming: [],
     });
     expect(await own.listDueReviews(now, 10)).toMatchObject([{ topicId: topic.id }]);
+  });
+
+  test("the due list and seven-day window include microseconds before their midnight cutoffs", async () => {
+    const now = new Date("2026-12-04T08:20:00Z");
+    const own = forUser(db, ownerId, "UTC");
+    async function reviewAt(slug: string, dueAt: string) {
+      const topic = await own.upsertTopic({ slug, title: slug });
+      await db.$client.query(
+        "insert into review_items(user_id, topic_id, box, due_at) values ($1,$2,0,$3)",
+        [ownerId, topic.id, dueAt],
+      );
+      return { topicId: topic.id };
+    }
+    const today = await reviewAt("today", "2026-12-04T23:59:59.999500Z");
+    const tomorrow = await reviewAt("tomorrow", "2026-12-05T00:00:00Z");
+    const lastDay = await reviewAt("last-day", "2026-12-10T23:59:59.999500Z");
+    await reviewAt("outside", "2026-12-11T00:00:00Z");
+
+    expect(await own.listDueReviews(now, 10)).toMatchObject([today]);
+    const { due, upcoming } = await own.listReviews(now);
+    expect(due).toMatchObject([today]);
+    expect(upcoming).toMatchObject([tomorrow, lastDay]);
+    expect(isReviewDue(due[0]!.dueAt, now, "UTC")).toBe(true);
+    expect(isReviewDue(upcoming[0]!.dueAt, now, "UTC")).toBe(false);
   });
 
   test("the active Track's Review later today takes priority over an older Review outside it", async () => {
