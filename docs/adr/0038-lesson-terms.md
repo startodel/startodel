@@ -16,6 +16,8 @@ Matching uses the normalized name and aliases. Identity across edits and Transla
 
 Mark the first whole-word occurrence of each Term or alias in teaching prose, in Lesson order. Match Unicode text case-insensitively and reserve longer spellings first when matches overlap. Equal lengths are resolved in reading order, with glossary order breaking ties for identical aliases. The reader and `check_track` share the Markdown token scan. It covers Theory and Callout text, Code and Comparison explanations, Link and Video notes, and Diagram captions. Skip headings, links, images, code and all Quiz and Exercise fields. An unused Term is an authoring warning.
 
+Term names, aliases and definitions count as taught wording in the Quiz check. When a question needs a new spelling, define the Term in the Lesson glossary or add the spelling to an existing Term’s aliases. [ADR 0025](0025-track-content-checks.md#amendment--quiz-terms-taught-in-the-lesson)
+
 The shared Lesson reader shows a dotted underline on the marked word. It opens a definition popover on click, tap, Enter or Space. Escape returns focus to the word. The workspace and public pages render the glossary as a definition list before the Lesson end actions. Without JavaScript each marked word links to its entry. The list and the public JSON contain only authored content.
 
 ## Consequences
