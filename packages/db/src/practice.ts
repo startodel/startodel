@@ -5,7 +5,7 @@ import {
   checkQuizResponse,
   translationStatus,
   type QuizResponse,
-  endOfCalendarDay,
+  startOfNextLocalDay,
   publicQuizQuestion,
   practiceVerdict,
   shufflePractice,
@@ -13,7 +13,7 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion } from "./translations.ts";
@@ -122,7 +122,7 @@ const topicHasQuiz = (userId: string) =>
 export async function nextDueReview(
   db: Transaction,
   userId: string,
-  until: Date,
+  before: Date,
   activeTrackId?: string,
   scope?: string,
   readingLessonId?: string,
@@ -132,7 +132,7 @@ export async function nextDueReview(
   const dueItems = db
     .select({ topicId: reviewItems.topicId, dueAt: reviewItems.dueAt })
     .from(reviewItems)
-    .where(and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, until)));
+    .where(and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, before)));
   if (readingLessonId) {
     const [lesson] = await db
       .select({ topicId: lessons.topicId })
@@ -177,7 +177,7 @@ export async function nextDueReview(
   return review;
 }
 
-export function reviewsThrough(db: Connection, userId: string, until: Date) {
+function reviewsBefore(db: Connection, userId: string, before: Date) {
   return db
     .select({
       topicId: topics.id,
@@ -197,7 +197,7 @@ export function reviewsThrough(db: Connection, userId: string, until: Date) {
       topicMastery,
       and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
     )
-    .where(and(eq(reviewItems.userId, userId), lte(reviewItems.dueAt, until)))
+    .where(and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, before)))
     .orderBy(reviewItems.dueAt, topics.id);
 }
 
@@ -215,11 +215,11 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
   return {
     async listReviews(now = new Date()) {
       await enrollLevelOneReviews(db, userId, now);
-      const dueBy = endOfCalendarDay(now, timeZone);
-      const rows = await reviewsThrough(db, userId, endOfCalendarDay(now, timeZone, 6));
+      const dueBefore = startOfNextLocalDay(now, timeZone);
+      const rows = await reviewsBefore(db, userId, startOfNextLocalDay(now, timeZone, 6));
       return {
-        due: rows.filter((r) => r.dueAt <= dueBy),
-        upcoming: rows.filter((r) => r.dueAt > dueBy),
+        due: rows.filter((r) => r.dueAt < dueBefore),
+        upcoming: rows.filter((r) => r.dueAt >= dueBefore),
       };
     },
     getPractice(topicId: string, language?: string) {

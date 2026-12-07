@@ -6,6 +6,7 @@ import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 
 import { practiceFailure } from "../app/utils/practice-failure";
+import { chromePath, chromium } from "./browser";
 import { sidebarProgressFixture } from "./sidebar-progress";
 import { checkSidebarProgress } from "./lesson-screenshots.mjs";
 import en from "../i18n/locales/en.json";
@@ -345,29 +346,30 @@ export function practiceHttpTests(
     ]);
   });
 
-  test.runIf(process.env.PLAYWRIGHT_MODULE)(
-    "the mounted sidebar refreshes on the final Lesson read",
-    async () => {
-      const { cookie, data } = await owner("sidebar-browser");
-      await data.updateProfile({ onboardedAt: new Date() });
-      const { chromium } = await import(process.env.PLAYWRIGHT_MODULE!);
-      const browser = await chromium.launch({ executablePath: process.env.CHROME });
-      try {
-        const { origin } = env();
-        const page = await browser.newPage();
-        const separator = cookie.indexOf("=");
-        await page
-          .context()
-          .addCookies([
-            { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
-          ]);
-        await checkSidebarProgress(page, data, origin);
-      } finally {
-        await browser.close();
-      }
-    },
-    30_000,
-  );
+  test("the mounted sidebar refreshes on the final Lesson read", async ({ skip }) => {
+    const executablePath = chromePath();
+    if (!executablePath) {
+      const reason = "Skipping the mounted sidebar test because no Chromium executable was found";
+      console.warn(reason);
+      skip(reason);
+    }
+    const { cookie, data } = await owner("sidebar-browser");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const browser = await chromium.launch({ executablePath });
+    try {
+      const { origin } = env();
+      const page = await browser.newPage();
+      const separator = cookie.indexOf("=");
+      await page
+        .context()
+        .addCookies([
+          { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+        ]);
+      await checkSidebarProgress(page, data, origin);
+    } finally {
+      await browser.close();
+    }
+  }, 30_000);
 
   const dashboardLocales = [
     ["/ru", ru],

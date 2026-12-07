@@ -1,5 +1,5 @@
-import { endOfCalendarDay, MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
-import { and, eq, lte, sql } from "drizzle-orm";
+import { startOfNextLocalDay, MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
+import { and, eq, lt, sql } from "drizzle-orm";
 import { topicCompletedSql } from "./catalog.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
@@ -155,7 +155,7 @@ export function masteryForUser(db: Connection, userId: string, timeZone = "UTC")
         .where(
           and(
             eq(reviewItems.userId, userId),
-            lte(reviewItems.dueAt, endOfCalendarDay(now, timeZone)),
+            lt(reviewItems.dueAt, startOfNextLocalDay(now, timeZone)),
           ),
         )
         .orderBy(reviewItems.dueAt, reviewItems.topicId)

@@ -129,18 +129,14 @@ export function startOfCalendarDay(day: string, timeZone: string): Date {
   return new Date(hi);
 }
 
-/**
- * Inclusive last millisecond of the local calendar day `daysAhead` after `at`.
- * `daysAhead` 0 is the end of today in `timeZone`.
- */
-export function endOfCalendarDay(at: Date, timeZone: string, daysAhead = 0): Date {
+/** Exclusive upper bound of the local calendar day `daysAhead` after `at`. */
+export function startOfNextLocalDay(at: Date, timeZone: string, daysAhead = 0): Date {
   const zone = resolveTimeZone(timeZone);
   const nextDay = addUtcDays(calendarDay(at, zone), daysAhead + 1);
-  return new Date(startOfCalendarDay(nextDay, zone).getTime() - 1);
+  return startOfCalendarDay(nextDay, zone);
 }
 
 /** True when `dueAt` falls on or before the local calendar date of `now`. */
 export function isReviewDue(dueAt: Date, now: Date, timeZone: string): boolean {
-  const zone = resolveTimeZone(timeZone);
-  return calendarDay(dueAt, zone) <= calendarDay(now, zone);
+  return dueAt < startOfNextLocalDay(now, timeZone);
 }

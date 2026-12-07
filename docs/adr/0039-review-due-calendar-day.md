@@ -16,7 +16,7 @@ A Review is due when the calendar date of `dueAt` in the learner's time zone is 
 
 The scheduler itself is unchanged. It still stores `dueAt` as an elapsed-interval instant.
 
-The shared helpers live in `@startodel/core` (`calendarDay`, `endOfCalendarDay`, `isReviewDue`). The data layer cuts off due rows at the last instant of today in the learner's zone, and the 7-day horizon at the last instant of today plus six local days, so the window matches the strip.
+The shared helpers live in `@startodel/core` (`calendarDay`, `startOfNextLocalDay`, `isReviewDue`). Due rows have `dueAt` strictly before the start of tomorrow in the learner's zone. The 7-day strip uses the same exclusive bound at the start of the seventh local day after today.
 
 The learner's IANA time zone is the `startodel_timezone` cookie, written from the browser's `Intl` resolved zone, the same way the language preference is stored. Signed-in HTTP requests may also send `X-Time-Zone`; the server validates the value as an IANA zone and falls back to UTC when it is missing or invalid. After the cookie exists, SSR and the client use the same zone. On the first visit the due list is computed in UTC until the client writes the cookie and refetches. Agent credentials have no browser zone, so MCP due lists stay in UTC unless a later profile field carries one.
 

@@ -1,8 +1,17 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
-import { expect, onTestFinished, test as suiteTest } from "vite-plus/test";
+import { expect, onTestFinished, test as suiteTest, vi } from "vite-plus/test";
 
 const test = suiteTest.skipIf(!process.env.DATABASE_URL_TEST);
+
+function pinCalendarClock() {
+  const now = new Date("2026-01-01T01:30:00Z");
+  vi.useFakeTimers({ now, toFake: ["Date"] });
+  onTestFinished(() => {
+    vi.useRealTimers();
+  });
+  return now.toISOString().slice(0, 10);
+}
 
 async function account() {
   const db = createDatabase(process.env.DATABASE_URL_TEST!);
@@ -17,6 +26,7 @@ async function account() {
 }
 
 test("the heatmap counts dated observations once, in UTC, within the selected visibility", async () => {
+  const today = pinCalendarClock();
   const { db, id, own, profile } = await account();
   const topic = await own.upsertTopic({ slug: "shared", title: "Shared" });
   const hidden = await own.upsertTopic({ slug: "private-topic", title: "Private title" });
@@ -36,9 +46,8 @@ test("the heatmap counts dated observations once, in UTC, within the selected vi
     await own.markLessonRead(lesson.id);
   }
   for (const track of [first!, second!]) await own.setTrackVisibility(track.id, true, true);
-  const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
   await db.$client.query("update lesson_progress set read_at=$1 where user_id=$2", [
-    yesterday + "T23:30:00-02:00",
+    "2025-12-31T23:30:00-02:00",
     id,
   ]);
   const grill = (await own.startGrill({ title: "Round", trackId: first!.id }))!;
@@ -49,7 +58,6 @@ test("the heatmap counts dated observations once, in UTC, within the selected vi
   await own.finishGrill(grill.id);
   await own.setMastery(topic.id, 3, "Private evidence");
   await own.recordReviewResult(topic.id, "weak", "Private reason");
-  const today = new Date().toISOString().slice(0, 10);
   expect((await profile())?.heatmap).toMatchObject({ total: 3, days: [{ date: today, count: 3 }] });
   expect(await profile()).not.toHaveProperty("learningProgress");
   await own.updatePublicProfile({ includePrivateActivity: true, showLearningProgress: true });
@@ -105,16 +113,16 @@ test("pins are ordered, limited to six and cleared on unpublishing", async () =>
 });
 
 test("the 52-week window includes its first UTC day and ignores earlier and future observations", async () => {
+  const today = pinCalendarClock();
   const { db, id, own, profile } = await account();
   const topic = await own.upsertTopic({ slug: "sql", title: "SQL" });
   const lesson = (await own.createLesson({ topicId: topic.id, title: "Read" }))!;
   await own.updatePublicProfile({ includePrivateActivity: true });
   await db.$client.query(
     `insert into quiz_attempts(user_id, lesson_id, block_id, answers, correct,total,source,created_at)
-    select $1,$2,'test','[0]',1,1,'ui',(((now() at time zone 'UTC')::date + offset_days)::timestamp at time zone 'UTC')
+    select $1,$2,'test','[0]',1,1,'ui',(($3::date + offset_days)::timestamp at time zone 'UTC')
       from unnest(array[-364,-363,-363,1]) offset_days`,
-    [id, lesson.id],
+    [id, lesson.id, today],
   );
-  const first = new Date(Date.now() - 363 * 86400000).toISOString().slice(0, 10);
-  expect((await profile())?.heatmap?.days).toEqual([{ date: first, count: 2 }]);
+  expect((await profile())?.heatmap?.days).toEqual([{ date: "2025-01-03", count: 2 }]);
 });
