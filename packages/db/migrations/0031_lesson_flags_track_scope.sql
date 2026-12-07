@@ -1,0 +1,2 @@
+DROP INDEX "lesson_flags_open_target";--> statement-breakpoint
+CREATE UNIQUE INDEX "lesson_flags_open_target" ON "lesson_flags" USING btree ("user_id","track_id","lesson_id",coalesce("block_id", ''),"kind") WHERE "lesson_flags"."resolved_at" is null;

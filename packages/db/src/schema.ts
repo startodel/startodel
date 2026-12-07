@@ -339,7 +339,7 @@ export const lessonFlags = pgTable(
     parentKey(t.trackOwnerId, t.trackId, tracks),
     parentKey(t.trackOwnerId, t.lessonId, lessons),
     uniqueIndex("lesson_flags_open_target")
-      .on(t.userId, t.lessonId, sql`coalesce(${t.blockId}, '')`, t.kind)
+      .on(t.userId, t.trackId, t.lessonId, sql`coalesce(${t.blockId}, '')`, t.kind)
       .where(sql`${t.resolvedAt} is null`),
     index("lesson_flags_track_status").on(t.trackId, t.resolvedAt),
     index("lesson_flags_source_status").on(t.sourceTrackId, t.resolvedAt),
