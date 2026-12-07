@@ -73,6 +73,10 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   white-space: nowrap;
 }
 .s-block__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  row-gap: var(--s-4);
   min-width: 0;
   overflow-wrap: anywhere;
   max-width: var(--s-read-measure);
