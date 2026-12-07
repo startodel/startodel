@@ -1,3 +1,4 @@
+import { socketLesson } from "./publish-screenshots.mjs";
 import { chromePath, chromium } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
@@ -899,21 +900,7 @@ export function publicHttpTests(
     const { owner, topic } = fixture;
     const lesson = (await owner.createLesson({
       topicId: topic.id,
-      title: "Reading a socket",
-      blocks: [
-        { type: "theory", markdown: "Read from a network socket." },
-        {
-          type: "quiz",
-          id: "read",
-          questions: [
-            {
-              prompt: "Which read uses the network?",
-              options: ["File read", "TCP socket"],
-              correctIndex: 1,
-            },
-          ],
-        },
-      ],
+      ...socketLesson,
     }))!;
     return { ...fixture, lesson };
   }
@@ -966,6 +953,44 @@ export function publicHttpTests(
               .isEnabled(),
           ).toBe(true);
         }
+      } finally {
+        await browser.close();
+      }
+    },
+  );
+
+  test.runIf(!!chromePath())(
+    "the publish dialog opens without a wording notice and shows blocking errors in the danger tone",
+    async () => {
+      const { owner, track, topic, sourceLesson, kept, origin, a } = await curriculum();
+      await owner.updateProfile({ onboardedAt: new Date() });
+      await owner.deleteLesson(sourceLesson.id);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = a.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/tracks/" + track.slug + "?visibility=edit");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        expect(await dialog.getByText(en.visibility.wordingWarning).count()).toBe(0);
+        expect(await dialog.getByRole("status").count()).toBe(0);
+        await dialog.getByRole("button", { name: en.common.cancel }).click();
+
+        await owner.createLesson({ topicId: topic.id, ...socketLesson });
+        await page.getByRole("button", { name: en.track.actions }).click();
+        await page.getByRole("menuitem", { name: en.visibility.makePublic }).click();
+        await dialog.getByText(en.visibility.wordingWarning, { exact: true }).waitFor();
+        await dialog.getByRole("checkbox").check();
+        await dialog.getByRole("button", { name: en.visibility.publish, exact: true }).click();
+        const alert = dialog.getByRole("alert");
+        await alert.getByText(en.visibility.blocked, { exact: true }).waitFor();
+        expect(await alert.getAttribute("class")).toContain("s-notice--danger");
+        expect(await alert.getByRole("listitem").allTextContents()).toEqual([
+          en.visibility.issues.topic_without_lessons.replace("{topic}", kept.slug),
+        ]);
+        expect(await dialog.getByText(en.visibility.wordingWarning).count()).toBe(0);
       } finally {
         await browser.close();
       }
