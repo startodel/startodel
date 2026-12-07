@@ -2,6 +2,7 @@ import {
   applyLessonTranslation,
   applyTermTranslation,
   type LessonTerms,
+  type QuizTranslationFallback,
   type LessonTranslationTerms,
   assertTranslationQuizText,
   assertRequestedLanguage,
@@ -189,7 +190,9 @@ export async function presentLessons<T extends LessonText>(
   userId: string,
   rows: T[],
   language?: string,
-): Promise<(T & { translation: TranslationStatus })[]> {
+): Promise<
+  (T & { translation: TranslationStatus; quizTranslationFallbacks?: QuizTranslationFallback[] })[]
+> {
   if (!rows.length) return [];
   if (!language || !TranslationLanguage.safeParse(language).success)
     return rows.map((row) => withStatus(row, language, null));
@@ -200,13 +203,14 @@ export async function presentLessons<T extends LessonText>(
     language,
   );
   const byId = new Map(translated.map((row) => [row.lessonId, row]));
-  return rows.map((row) => presentLessonText(row, language, byId.get(row.id)));
+  return rows.map((row) => presentLessonText(row, language, byId.get(row.id), []));
 }
 
 function presentLessonText<T extends LessonText>(
   row: T,
   language: string,
   translation?: LessonTranslationCopy,
+  quizTranslationFallbacks?: QuizTranslationFallback[],
 ) {
   const status = translationStatus(
     row.language,
@@ -216,14 +220,27 @@ function presentLessonText<T extends LessonText>(
   );
   if (!translation || status === "original" || status === "missing")
     return { ...row, translation: status };
+  const blocks = applyLessonTranslation(
+    row.blocks,
+    translation.blocks,
+    translation.sourceRevision === row.revision,
+    quizTranslationFallbacks,
+  );
   return {
     ...row,
     title: translation.title ?? row.title,
     summary: translation.summary ?? row.summary,
     terms: applyTermTranslation(row.terms, translation.terms),
-    blocks: applyLessonTranslation(row.blocks, translation.blocks),
+    blocks,
+    ...(quizTranslationFallbacks?.length && { quizTranslationFallbacks }),
     translation: status,
   };
+}
+
+// A Quiz opened before source alignment may have shown different option labels
+// for the same database versions. Require a new presentation for that Translation.
+export function quizTranslationVersion(rowVersion?: string | null) {
+  return rowVersion ? ["source-aligned", rowVersion] : null;
 }
 
 export async function lessonReading<T extends LessonText>(
@@ -237,7 +254,9 @@ export async function lessonReading<T extends LessonText>(
       ? await lessonTranslationRows(db, userId, [row.id], language)
       : [];
   const quizRevision = createHash("sha256")
-    .update(JSON.stringify([row.id, row.revision, language, overlay?.version]))
+    .update(
+      JSON.stringify([row.id, row.revision, language, quizTranslationVersion(overlay?.version)]),
+    )
     .digest("hex");
   return {
     lesson: presentLessonText(row, language, overlay),
@@ -362,7 +381,7 @@ export async function saveTopicTranslation(
     });
 }
 
-/** Return the previous translated Blocks so a guarded edit can compare both versions. */
+/** Return the previous Translation so a guarded edit can compare both presentations. */
 export async function saveLessonTranslation(
   db: Db,
   userId: string,
@@ -397,7 +416,19 @@ export async function saveLessonTranslation(
       ? patch.blocks
       : patch.block
         ? { ...existing?.blocks, [patch.block.id]: patch.block.value }
-        : (existing?.blocks ?? {});
+        : { ...existing?.blocks };
+  // Advancing the row revision must not certify untouched legacy Quiz text.
+  if (existing && existing.sourceRevision !== sourceRevision) {
+    for (const [id, block] of Object.entries(blocks)) {
+      if (block.questions?.some((q) => q.sourceHash === undefined))
+        blocks[id] = {
+          ...block,
+          questions: block.questions.map((q) =>
+            q.sourceHash === undefined ? { ...q, sourceHash: null } : q,
+          ),
+        };
+    }
+  }
   const where = and(
     eq(lessonTranslations.userId, userId),
     eq(lessonTranslations.lessonId, lessonId),
@@ -412,7 +443,7 @@ export async function saveLessonTranslation(
   ) {
     if (existing) await db.delete(lessonTranslations).where(where);
     else throw new RangeError("A Lesson Translation needs a title, summary, Block or Term");
-    return existing.blocks;
+    return existing;
   }
   await db
     .insert(lessonTranslations)
@@ -421,7 +452,7 @@ export async function saveLessonTranslation(
       target: [lessonTranslations.lessonId, lessonTranslations.language],
       set: { title, summary, blocks, terms, sourceRevision, updatedAt: new Date() },
     });
-  return existing?.blocks;
+  return existing;
 }
 
 export async function copyTrackTranslations(

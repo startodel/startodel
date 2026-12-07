@@ -2,7 +2,6 @@ import {
   lessonEffort,
   applyTermTranslation,
   overlayPublicBlocks,
-  publicBlock,
   shownLanguage,
   studyOrder,
   TrackSources,
@@ -73,7 +72,7 @@ function publicTrack(db: Connection, login: string | undefined, slug: string) {
 // preserves the authored order of both Blocks and questions.
 const previewBlocks = sql<PublicBlock[]>`(select coalesce(jsonb_agg(case b->>'type'
   when 'quiz' then jsonb_strip_nulls(jsonb_build_object('type','quiz','id',b->'id','title',b->'title','questions',
-    (select jsonb_agg(jsonb_build_object('prompt',q->'prompt','options',q->'options','code',q->'code') order by qi)
+    (select jsonb_agg(jsonb_build_object('prompt',q->'prompt','options',q->'options','code',q->'code','sourceHash',quiz_question_hash(q)) order by qi)
      from jsonb_array_elements(b->'questions') with ordinality as questions(q,qi))))
   when 'exercise' then b - 'solution'
   else b end order by bi),'[]'::jsonb)
@@ -320,6 +319,7 @@ async function readLesson(
   const [lesson] = await trackLessons(db, {
     isFork,
     blocks: previewBlocks,
+    revision: lessons.revision,
     terms: lessons.terms,
     trackId: tracks.id,
     login: sql<string>`(select handle from users where id = tracks.user_id)`,
@@ -335,16 +335,17 @@ async function readLesson(
   const topic = reading?.topics.find((item) => item.slug === lesson.topic);
   const text = topic?.lessons.find((item) => item.id === lesson.id);
   const translation = text?.translation ?? "original";
-  let terms = lesson.terms;
-  let blocks = lesson.blocks.map(publicBlock);
-  const effort = lessonEffort(blocks);
-  if (reading && translation !== "original" && translation !== "missing") {
-    const content = await lessonTranslationContent(db, lesson.id, reading.readingLanguage);
-    if (content) {
-      blocks = overlayPublicBlocks(blocks, content.blocks);
-      terms = applyTermTranslation(terms, content.terms);
-    }
-  }
+  const content =
+    reading && translation !== "original" && translation !== "missing"
+      ? await lessonTranslationContent(db, lesson.id, reading.readingLanguage)
+      : undefined;
+  const blocks = overlayPublicBlocks(
+    lesson.blocks,
+    content?.blocks,
+    content?.sourceRevision === lesson.revision,
+  );
+  const effort = lessonEffort(lesson.blocks);
+  const terms = content ? applyTermTranslation(lesson.terms, content.terms) : lesson.terms;
   // The Public Track numbers its syllabus in prerequisite order, retaining membership order on ties.
   const [members, edges] = await Promise.all([
     db
@@ -358,7 +359,7 @@ async function readLesson(
   ]);
   const index = studyOrder(members, edges).findIndex((member) => member.id === lesson.topic);
   if (index < 0) return;
-  const { trackId: _trackId, isFork: forked, ...published } = lesson;
+  const { trackId: _trackId, revision: _revision, isFork: forked, ...published } = lesson;
   const originalLanguage = text?.originalLanguage ?? lesson.language;
   const readingLanguage = reading?.readingLanguage ?? lesson.language;
   return {

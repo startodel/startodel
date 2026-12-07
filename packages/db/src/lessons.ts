@@ -3,6 +3,7 @@ import { enrollLevelOneReviews } from "./mastery.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
+  parsePatchPath,
   applyBlockReplacement,
   applyLessonTranslation,
   assertOriginalLanguage,
@@ -40,6 +41,7 @@ import {
   type BlockPatchReplace,
   type LessonCharChange,
   type LessonTranslationBlocks,
+  type TranslatedBlock,
 } from "@startodel/core";
 import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
@@ -372,6 +374,41 @@ function patchBlock(block: unknown, edit: Extract<LessonBlockEdit, { op: "patch"
     : applyBlockReplacement(block, edit.replace);
 }
 
+// A patch starts from the reader's presentation, which may contain original-language
+// fallbacks. Only a patch to that wording can replace its stored Translation.
+function keepUnpatchedQuizText(
+  next: TranslatedBlock,
+  previous: TranslatedBlock | undefined,
+  op: Extract<LessonBlockEdit, { op: "patch" }>,
+) {
+  if (!next.questions) return next;
+  const paths = ("set" in op ? Object.keys(op.set) : [op.replace.path])
+    .map(parsePatchPath)
+    .filter(([field]) => field === "questions");
+  if (!paths.length) return { ...next, questions: previous?.questions };
+  const questions = next.questions.map((question, index) => {
+    const old = previous?.questions?.[index];
+    if (!old) return question;
+    const edits = paths.filter(([, i]) => i === undefined || i === index);
+    if (!edits.length) return old;
+    if (
+      edits.some((path) => path.length <= 2) ||
+      !old.variants ||
+      old.sourceHash !== question.sourceHash
+    )
+      return question;
+    return {
+      ...question,
+      variants: question.variants?.map((variant, i) =>
+        edits.some(([, , field, v]) => field === "variants" && (v === undefined || v === i))
+          ? variant
+          : (old.variants?.[i] ?? variant),
+      ),
+    };
+  });
+  return { ...next, questions };
+}
+
 type LessonWriteOptions = { expectedRevision?: number; dryRun?: boolean; failOnWarning?: boolean };
 
 type LessonEditResult = {
@@ -419,10 +456,14 @@ function settleLesson<T extends { blocks: unknown; revision: number; updatedAt: 
   row: T,
   options: LessonWriteOptions | undefined,
   original: { blocks: LessonBlocks; revision: number; updatedAt: Date },
-  previousTranslation?: LessonTranslationBlocks,
+  previousTranslation?: { blocks: LessonTranslationBlocks; sourceRevision: number },
 ): T {
   if (options?.failOnWarning) {
-    const before = applyLessonTranslation(original.blocks, previousTranslation);
+    const before = applyLessonTranslation(
+      original.blocks,
+      previousTranslation?.blocks,
+      previousTranslation?.sourceRevision === original.revision,
+    );
     const warnings = lessonSizeWarnings(row.blocks, lessonSizeMetrics(before));
     if (warnings.length > 0) throw new RangeError(warnings.join(" "));
   }
@@ -818,7 +859,10 @@ export function lessonsForUser(db: Connection, userId: string) {
         if (language && language !== row.language) {
           const tag = assertTranslationLanguage(row.language, language);
           const [existing] = await tx
-            .select({ blocks: lessonTranslations.blocks })
+            .select({
+              blocks: lessonTranslations.blocks,
+              sourceRevision: lessonTranslations.sourceRevision,
+            })
             .from(lessonTranslations)
             .where(
               and(
@@ -829,7 +873,11 @@ export function lessonsForUser(db: Connection, userId: string) {
             )
             .for("update");
           let stored: LessonTranslationBlocks = { ...existing?.blocks };
-          let presentedBlocks = applyLessonTranslation(row.blocks, stored);
+          let presentedBlocks = applyLessonTranslation(
+            row.blocks,
+            stored,
+            existing?.sourceRevision === row.revision,
+          );
           const counts = previewCounts(presentedBlocks, options?.dryRun);
           const results: LessonEditResult[] = [];
           for (const [index, op] of ops.entries()) {
@@ -845,8 +893,19 @@ export function lessonsForUser(db: Connection, userId: string) {
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
               const input = op.op === "patch" ? patchBlock(before, op) : op.block;
-              stored = { ...stored, [op.blockId]: validateBlockTranslation(original, input, id) };
-              presentedBlocks = applyLessonTranslation(row.blocks, stored);
+              const translated = validateBlockTranslation(original, input, id);
+              stored = {
+                ...stored,
+                [op.blockId]:
+                  op.op === "patch"
+                    ? keepUnpatchedQuizText(translated, stored[op.blockId], op)
+                    : translated,
+              };
+              presentedBlocks = applyLessonTranslation(
+                row.blocks,
+                stored,
+                existing?.sourceRevision === row.revision,
+              );
               const after = presentedBlocks.find((item) => item.id === op.blockId);
               results.push(editResult(index, op.op, op.blockId, before, after, options?.dryRun));
             } catch (error) {

@@ -16,6 +16,7 @@ import {
 import { and, desc, eq, isNotNull, lte, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
+import { quizTranslationVersion } from "./translations.ts";
 import { raiseMastery, recordQuizAttempt } from "./lessons.ts";
 import { enrollLevelOneReviews, recordReview } from "./mastery.ts";
 import {
@@ -74,7 +75,11 @@ async function practiceContent(
     .orderBy(lessons.id);
   const rows = await (lock ? lessonQuery.for("share", { of: lessons }) : lessonQuery);
   const quizzes = rows.flatMap((lesson) => {
-    const presented = applyLessonTranslation(lesson.blocks, lesson.overlay);
+    const presented = applyLessonTranslation(
+      lesson.blocks,
+      lesson.overlay,
+      lesson.sourceRevision === lesson.revision,
+    );
     return lesson.blocks.flatMap((quiz, i) => {
       const shown = presented[i];
       return quiz.type === "quiz" && shown?.type === "quiz"
@@ -102,7 +107,7 @@ async function practiceContent(
         rows.map((row) => [
           row.id,
           row.version,
-          ...(row.overlayVersion ? [language, row.overlayVersion] : []),
+          ...(row.overlayVersion ? [language, quizTranslationVersion(row.overlayVersion)] : []),
         ]),
       ]),
     )
