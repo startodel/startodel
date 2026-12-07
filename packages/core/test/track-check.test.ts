@@ -1328,6 +1328,14 @@ test("emphasis inside a Quiz term preserves the visible spelling", () => {
   expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
 });
 
+test("dotted abbreviations in ordinary prose are not mistaken for member access", () => {
+  const block = quiz([asked("At what time, e.g. 3 p.m., would a.b run?", 0, ["Early", "Late"])]);
+  const result = report([lesson([block])]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
+    { untaughtTerms: [{ term: "a.b" }] },
+  ]);
+});
+
 test("ordinary vocabulary, title casing and numeric literals do not signal terminology", () => {
   const result = report([
     lesson([
@@ -1475,4 +1483,36 @@ test("one warning lists the first five distinct terms and the field of each firs
       ],
     },
   ]);
+});
+
+test("Quiz wording and teaching text both come from the original Lesson", () => {
+  const block = quiz([asked("Read TCP?", 0, ["Yes", "No"])]);
+  const original = {
+    ...lesson([theory("idea", "Network sockets carry data."), block]),
+    translations: [
+      {
+        language: "en",
+        sourceRevision: 1,
+        blocks: {
+          idea: { type: "theory", markdown: "TCP carries data." },
+          check: { type: "quiz", questions: [{ prompt: "Read UDP?", options: ["Yes", "No"] }] },
+        },
+      },
+    ],
+  };
+  expect(
+    report([original]).issues.filter((issue) => issue.code === "quiz_term_not_taught"),
+  ).toMatchObject([{ untaughtTerms: [{ term: "TCP" }] }]);
+});
+
+test("a variant-only snippet cannot teach a term in the primary prompt", () => {
+  const block = quiz([
+    {
+      ...asked("Which step needs a DNS lookup?", 0, ["One", "Two"]),
+      variants: [{ prompt: "Why does DNS run?", code: { language: "text", source: "DNS lookup" } }],
+    },
+  ]);
+  expect(
+    report([lesson([block])]).issues.filter((issue) => issue.code === "quiz_term_not_taught"),
+  ).toMatchObject([{ patchPath: "questions[0].prompt", untaughtTerms: [{ term: "DNS" }] }]);
 });

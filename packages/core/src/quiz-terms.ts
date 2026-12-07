@@ -23,10 +23,9 @@ function* distinctiveWordsIn(text: string, inlineCode: boolean) {
   const content = text.normalize("NFC");
   for (const match of content.matchAll(vocabularyToken)) {
     const word = match[0];
-    if (
-      /\p{L}/u.test(word) &&
-      (inlineCode || identifierShape.test(word) || content[match.index + word.length] === "(")
-    )
+    const next = content[match.index + word.length];
+    if (!inlineCode && next === "." && /^(?:\p{Ll}\.)+\p{Ll}$/u.test(word)) continue;
+    if (/\p{L}/u.test(word) && (inlineCode || identifierShape.test(word) || next === "("))
       yield word;
   }
 }

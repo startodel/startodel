@@ -104,6 +104,7 @@ export interface TrackCheckTopic {
   language?: string;
   revision?: number;
   translations?: readonly TrackCheckTranslationRef[];
+  /** In Lesson position order within this Topic. */
   lessons: readonly TrackCheckLesson[];
 }
 
