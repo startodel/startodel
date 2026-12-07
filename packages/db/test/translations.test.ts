@@ -125,6 +125,94 @@ describe.skipIf(!url)("translations", () => {
     expect(stored?.blocks.sample).not.toHaveProperty("code");
   });
 
+  test("an unrelated Translation write preserves a stale unsigned Quiz fallback in the Lesson, public preview and Fork", async () => {
+    const track = await alice.createTrack({
+      title: "Runtime",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "en" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      title: "Stop",
+      topicId: topic.id,
+      blocks: [quiz],
+    }))!;
+    const text = {
+      prompt: "Что остановит цикл?",
+      options: ["break", "continue"],
+      explanation: "break прерывает цикл.",
+    };
+    await db.insert(lessonTranslations).values({
+      userId: owners[0]!,
+      lessonId: lesson.id,
+      language: "ru",
+      sourceRevision: lesson.revision,
+      blocks: { check: { type: "quiz", questions: [text] } },
+    });
+    await alice.setTrackVisibility(track.id, true, true);
+    const preview = async () =>
+      (await publicReader(db).lesson(handle, track.slug, lesson.id, "ru"))!.blocks[0];
+    const visible = (prompt: string, options: string[], title?: string) => ({
+      type: "quiz",
+      id: quiz.id,
+      title,
+      questions: [{ prompt, options }],
+    });
+    expect(await preview()).toEqual(visible(text.prompt, text.options));
+    const reordered = { ...quiz.questions[0]!, options: ["continue", "break"], correctIndex: 1 };
+    const current = (await alice.updateLessonBlock(lesson.id, quiz.id, {
+      ...quiz,
+      questions: [reordered],
+    }))!;
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options));
+    const partial = await alice.updateLesson(lesson.id, { title: "Остановка" }, "ru");
+    expect(partial).toMatchObject({
+      translation: "up_to_date",
+      quizTranslationFallbacks: [{ blockId: quiz.id, questionIndex: 0 }],
+      blocks: [{ questions: [reordered] }],
+    });
+    await alice.editLessonBlocks(
+      lesson.id,
+      [{ op: "patch", blockId: quiz.id, set: { title: "Проверка" } }],
+      "ru",
+    );
+    expect((await alice.checkTrack(track.id))!.issues).toContainEqual(
+      expect.objectContaining({
+        code: "translation_stale",
+        language: "ru",
+        lessonId: lesson.id,
+        blockId: quiz.id,
+        questionIndex: 0,
+        patchPath: "questions[0]",
+      }),
+    );
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "Проверка"));
+    await bob.forkTrack(handle, track.slug);
+    const copiedTopic = (await bob.getTopicBySlug(topic.slug))!;
+    const [copy] = (await bob.listLessonsForTopic(copiedTopic.id))!;
+    expect(copy!.revision).toBe(current.revision);
+    expect(await bob.presentLesson(copy!, "ru")).toMatchObject({
+      quizTranslationFallbacks: [{ blockId: quiz.id, questionIndex: 0 }],
+      blocks: [{ questions: [reordered] }],
+    });
+    await alice.editLessonBlocks(
+      lesson.id,
+      [
+        {
+          op: "update",
+          blockId: quiz.id,
+          block: { questions: [{ ...text, options: reordered.options }] },
+        },
+      ],
+      "ru",
+    );
+    expect(await preview()).toEqual(visible(text.prompt, reordered.options));
+    const changedKey = { ...reordered, correctIndex: 0 };
+    await alice.updateLessonBlock(lesson.id, quiz.id, { ...quiz, questions: [changedKey] });
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options));
+  });
+
   test("a broken Quiz translation or unknown Block id writes nothing", async () => {
     const topic = await alice.upsertTopic({ slug: "loops", title: "Loops", language: "ru" });
     const lesson = (await alice.createLesson({

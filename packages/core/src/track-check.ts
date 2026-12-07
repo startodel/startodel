@@ -1,7 +1,7 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { lessonTermOccurrences } from "./lesson-terms.ts";
-import type { LessonTerms } from "./content.ts";
+import { ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import jsTokens from "js-tokens";
 import * as languages from "linguist-languages";
@@ -18,7 +18,12 @@ import {
   MIN_TRACK_DESCRIPTION_LENGTH,
   TOPIC_LESSON_COUNT,
 } from "./lesson-limits.ts";
-import { translationStatus, untranslatedTermIds } from "./translation.ts";
+import {
+  applyQuizTranslation,
+  translationStatus,
+  untranslatedTermIds,
+  type QuizTranslationFallback,
+} from "./translation.ts";
 import {
   checkTrackGraph,
   type TrackGraphEdge,
@@ -374,7 +379,8 @@ function translationIssues(input: {
       language?: string;
       revision?: number;
       terms?: LessonTerms;
-      translations?: readonly TrackCheckTranslationRef[];
+      blocks?: unknown;
+      translations?: readonly (TrackCheckTranslationRef & { blocks?: LessonTranslationBlocks })[];
     },
     label: string,
     place: { slugs: string[]; topicId?: string; lessonId?: string },
@@ -387,6 +393,45 @@ function translationIssues(input: {
     for (const [languageIndex, language] of languages.entries()) {
       const row = entity.translations?.find((item) => item.language === language);
       const status = translationStatus(originalLanguage, language, row?.sourceRevision, revision);
+      if (row?.blocks && Array.isArray(entity.blocks)) {
+        const fallbacks: QuizTranslationFallback[] = [];
+        for (const block of entity.blocks) {
+          const record = asRecord(block);
+          if (record?.type !== "quiz" || typeof record.id !== "string") continue;
+          const overlay = row.blocks[record.id];
+          if (overlay?.type !== "quiz" || !overlay.questions) continue;
+          const original = ReadableBlock.safeParse(block);
+          if (original.success && original.data.type === "quiz")
+            applyQuizTranslation(
+              original.data,
+              overlay,
+              row.sourceRevision === revision,
+              fallbacks,
+            );
+        }
+        for (const { blockId, questionIndex, variantIndex } of fallbacks) {
+          const patchPath =
+            `questions[${questionIndex}]` +
+            (variantIndex === undefined ? "" : `.variants[${variantIndex}]`);
+          issues.push(
+            draft(
+              {
+                ...place,
+                code: "translation_stale",
+                severity: "warning",
+                language,
+                blockId,
+                questionIndex,
+                patchPath,
+                message: `${label} uses the original wording for ${blockId} ${patchPath} in ${language}. Rewrite the Quiz Translation.`,
+              },
+              topicIndex,
+              lessonIndex,
+              languageIndex,
+            ),
+          );
+        }
+      }
       if (row && entity.terms) {
         const missing = untranslatedTermIds(entity.terms, row.terms, status);
         if (missing.length)

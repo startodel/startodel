@@ -18,11 +18,11 @@ export function publicQuizQuestion({
   };
 }
 
-export type PublicBlock =
+export type PublicBlock<Q extends PublicQuizQuestion = PublicQuizQuestion> =
   | Exclude<Block, { type: "quiz" | "exercise" }>
   | Omit<Extract<Block, { type: "exercise" }>, "solution">
   | (Omit<Quiz, "questions"> & {
-      questions: PublicQuizQuestion[];
+      questions: Q[];
     });
 
 export function publicBlock(block: PublicBlock): PublicBlock {
@@ -84,18 +84,23 @@ function withTitle<T extends { title?: string }>(block: T, title: string | null 
 
 /** Translated learner-facing text on an already public Block. Answer keys stay omitted. */
 export function overlayPublicBlocks(
-  blocks: PublicBlock[],
+  blocks: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>[],
   translated: LessonTranslationBlocks | null | undefined,
+  current = false,
 ): PublicBlock[] {
-  if (!translated) return blocks;
   return blocks.map((block) => {
-    const overlay = translated[block.id];
-    if (!overlay || overlay.type !== block.type) return block;
-    return publicBlock(overlayPublicBlock(block, overlay));
+    const overlay = translated?.[block.id];
+    return publicBlock(
+      overlay?.type === block.type ? overlayPublicBlock(block, overlay, current) : block,
+    );
   });
 }
 
-function overlayPublicBlock(block: PublicBlock, translated: TranslatedBlock): PublicBlock {
+function overlayPublicBlock(
+  block: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>,
+  translated: TranslatedBlock,
+  current: boolean,
+): PublicBlock {
   const titled = withTitle(block, translated.title);
   switch (titled.type) {
     case "theory":
@@ -129,11 +134,16 @@ function overlayPublicBlock(block: PublicBlock, translated: TranslatedBlock): Pu
       return translated.note == null ? titled : { ...titled, note: translated.note };
     case "quiz": {
       const questions = translated.questions;
-      if (!questions || questions.length !== titled.questions.length) return titled;
+      if (!questions) return titled;
       return {
         ...titled,
         questions: titled.questions.map((question, index) => {
-          const text = compatibleQuizQuestion(titled.questions, questions, index);
+          const text = compatibleQuizQuestion(
+            question,
+            question.sourceHash,
+            questions[index],
+            current && questions.length === titled.questions.length,
+          );
           return text ? { ...question, prompt: text.prompt, options: text.options } : question;
         }),
       };

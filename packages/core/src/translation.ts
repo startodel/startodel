@@ -1,5 +1,7 @@
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
+import { sha256 } from "@noble/hashes/sha2.js";
+import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   Block,
   LessonBlocks,
@@ -21,8 +23,42 @@ export type TranslationLanguage = z.infer<typeof TranslationLanguage>;
 export const TranslationStatus = z.enum(["original", "up_to_date", "stale", "missing"]);
 export type TranslationStatus = z.infer<typeof TranslationStatus>;
 
+type QuizQuestion = Extract<LessonBlock, { type: "quiz" }>["questions"][number];
+
+// Match PostgreSQL quiz_question_hash: SHA-256 of the UTF-8 jsonb array text.
+// jsonb places a space after each array separator, including inside the options array.
+function sourceHash(fields: (string | string[] | number | null)[]) {
+  const values = fields.map((field) =>
+    Array.isArray(field)
+      ? "[" + field.map((text) => JSON.stringify(text)).join(", ") + "]"
+      : JSON.stringify(field),
+  );
+  return bytesToHex(sha256(utf8ToBytes("[" + values.join(", ") + "]")));
+}
+
+export function quizQuestionHash({ prompt, code, options, correctIndex }: QuizQuestion) {
+  return sourceHash([prompt, code?.language ?? null, code?.source ?? null, options, correctIndex]);
+}
+
+function variantHash(question: QuizQuestion, variant: QuestionVariant) {
+  const code = variant.code ?? question.code;
+  return sourceHash([
+    variant.prompt ?? question.prompt,
+    code?.language ?? null,
+    code?.source ?? null,
+  ]);
+}
+
+export interface QuizTranslationFallback {
+  blockId: string;
+  questionIndex: number;
+  variantIndex?: number;
+}
+
 export interface TranslatedQuizQuestion {
-  variants?: QuestionVariant[];
+  // A stale unsigned question carried across a partial Translation write has no verifiable source.
+  sourceHash?: string | null;
+  variants?: (QuestionVariant & { sourceHash?: string })[];
   prompt: string;
   options: string[];
   explanation?: string;
@@ -322,6 +358,17 @@ function diagramType(source: string) {
   return header?.split(/[\s{]/)[0]?.toLowerCase();
 }
 
+function assertInheritedCode(input: unknown, original: QuizQuestion["code"], path: string) {
+  const code = QuizCode.safeParse(input);
+  if (
+    !original ||
+    !code.success ||
+    code.data.language !== original.language ||
+    code.data.source !== original.source
+  )
+    throw new RangeError(`Translation cannot change code in ${path}`);
+}
+
 function quizQuestions(
   original: Extract<LessonBlock, { type: "quiz" }>,
   input: unknown,
@@ -341,17 +388,12 @@ function quizQuestions(
         throw new RangeError(`Translation cannot include ${key} in question ${index + 1}`);
       }
     }
-    if ("code" in record) {
-      const code = QuizCode.safeParse(record.code);
-      if (
-        !code.success ||
-        code.data.language !== question.code?.language ||
-        code.data.source !== question.code.source
-      )
-        throw new RangeError(
-          `Translation cannot change code in questions[${index}] on Block ${original.id}`,
-        );
-    }
+    if ("code" in record)
+      assertInheritedCode(
+        record.code,
+        question.code,
+        `questions[${index}] on Block ${original.id}`,
+      );
     if ("correctIndex" in record && !same(record.correctIndex, question.correctIndex)) {
       throw new RangeError(`Translation cannot change correctIndex in question ${index + 1}`);
     }
@@ -369,7 +411,11 @@ function quizQuestions(
         `Quiz translation must keep ${question.options.length} options in question ${index + 1}`,
       );
     }
-    const translated: TranslatedQuizQuestion = { prompt, options };
+    const translated: TranslatedQuizQuestion = {
+      prompt,
+      options,
+      sourceHash: quizQuestionHash(question),
+    };
     if (record.variants !== undefined) {
       const parsed = z
         .array(QuestionVariant)
@@ -377,7 +423,19 @@ function quizQuestions(
         .safeParse(record.variants);
       if (!parsed.success)
         throw new RangeError(`Invalid translated variants in question ${index + 1}`);
-      translated.variants = parsed.data;
+      translated.variants = parsed.data.map((item, i) => {
+        const variant = question.variants![i]!;
+        if (item.code !== undefined)
+          assertInheritedCode(
+            item.code,
+            variant.code ?? question.code,
+            `questions[${index}].variants[${i}] on Block ${original.id}`,
+          );
+        return {
+          ...(item.prompt !== undefined && { prompt: item.prompt }),
+          sourceHash: variantHash(question, variant),
+        };
+      });
     }
     if (typeof record.explanation === "string") translated.explanation = record.explanation;
     return translated;
@@ -490,16 +548,68 @@ export function validateLessonTranslation(
 }
 
 export function compatibleQuizQuestion(
-  originals: readonly { options: string[] }[],
-  translated: TranslatedQuizQuestion[] | undefined,
-  index: number,
+  question: { options: string[] },
+  sourceHash: string | undefined,
+  translated: TranslatedQuizQuestion | undefined,
+  trustUnsigned: boolean,
 ) {
-  if (translated?.length !== originals.length) return;
-  const question = translated[index];
-  if (question && question.options.length === originals[index]?.options.length) return question;
+  if (!translated || translated.options.length !== question.options.length) return;
+  if (translated.sourceHash === undefined ? trustUnsigned : translated.sourceHash === sourceHash)
+    return translated;
 }
 
-function applyBlockTranslation(original: LessonBlock, translated: TranslatedBlock): LessonBlock {
+export function applyQuizTranslation(
+  original: Extract<LessonBlock, { type: "quiz" }>,
+  translated: TranslatedBlock,
+  current: boolean,
+  fallbacks?: QuizTranslationFallback[],
+): Extract<LessonBlock, { type: "quiz" }> {
+  return {
+    ...original,
+    ...(translated.title !== undefined ? { title: translated.title } : {}),
+    questions: original.questions.map((question, index) => {
+      const stored = translated.questions?.[index];
+      if (!stored) return question;
+      const next = compatibleQuizQuestion(
+        question,
+        quizQuestionHash(question),
+        stored,
+        current && translated.questions?.length === original.questions.length,
+      );
+      if (!next) {
+        fallbacks?.push({ blockId: original.id, questionIndex: index });
+        return question;
+      }
+      return {
+        ...question,
+        prompt: next.prompt,
+        options: next.options,
+        ...(question.variants && {
+          variants: question.variants.map((variant, i) => {
+            const text = next.variants?.[i];
+            if (!text) return variant;
+            if (
+              text.sourceHash === undefined
+                ? current
+                : text.sourceHash === variantHash(question, variant)
+            )
+              return text.prompt === undefined ? variant : { ...variant, prompt: text.prompt };
+            fallbacks?.push({ blockId: original.id, questionIndex: index, variantIndex: i });
+            return { ...variant, prompt: variant.prompt ?? question.prompt };
+          }),
+        }),
+        ...(next.explanation !== undefined ? { explanation: next.explanation } : {}),
+      };
+    }),
+  };
+}
+
+function applyBlockTranslation(
+  original: LessonBlock,
+  translated: TranslatedBlock,
+  current = false,
+  fallbacks?: QuizTranslationFallback[],
+): LessonBlock {
   switch (original.type) {
     case "theory":
       return {
@@ -546,23 +656,7 @@ function applyBlockTranslation(original: LessonBlock, translated: TranslatedBloc
         ...(translated.note !== undefined ? { note: translated.note } : {}),
       };
     case "quiz":
-      return {
-        ...original,
-        ...(translated.title !== undefined ? { title: translated.title } : {}),
-        questions: original.questions.map((question, index) => {
-          const next = compatibleQuizQuestion(original.questions, translated.questions, index);
-          if (!next) return question;
-          return {
-            ...question,
-            prompt: next.prompt,
-            options: next.options,
-            ...(question.variants && {
-              variants: question.variants.map((v, i) => ({ ...v, ...next.variants?.[i] })),
-            }),
-            ...(next.explanation !== undefined ? { explanation: next.explanation } : {}),
-          };
-        }),
-      };
+      return applyQuizTranslation(original, translated, current, fallbacks);
     case "exercise":
       return {
         ...original,
@@ -577,12 +671,16 @@ function applyBlockTranslation(original: LessonBlock, translated: TranslatedBloc
 export function applyLessonTranslation(
   blocks: LessonBlocks,
   translated: LessonTranslationBlocks | null | undefined,
+  current = false,
+  fallbacks?: QuizTranslationFallback[],
 ): LessonBlocks {
   if (!translated) return blocks;
   return blocks.map((block) => {
     const overlay = translated[block.id];
     if (!overlay || overlay.type !== block.type) return block;
-    const parsed = ReadableBlock.safeParse(applyBlockTranslation(block, overlay));
+    const parsed = ReadableBlock.safeParse(
+      applyBlockTranslation(block, overlay, current, fallbacks),
+    );
     return parsed.success ? parsed.data : block;
   });
 }
