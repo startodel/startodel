@@ -255,20 +255,48 @@ export function learningMcpTests(
         ...translated.variants,
         { code: { language: "js", source: "2 * 1" } },
       ]);
+      const patchVariantCode = (source: string, reject = false) =>
+        call(
+          "edit_lesson_blocks",
+          {
+            id,
+            language: "ru",
+            ops: [
+              {
+                op: "patch",
+                blockId: "q",
+                set: { "questions[0].variants[1].code.source": source },
+              },
+            ],
+          },
+          reject,
+        );
+      expect((await patchVariantCode("2 * 1 // пара", true)).error).toContain("cannot change code");
+      await patchVariantCode("2 * 1");
+      expect((await read()).blocks[0].questions[0].variants[1].code.source).toBe("2 * 1");
       await call("edit_lesson_blocks", {
         id,
-        language: "ru",
         ops: [
+          { op: "patch", blockId: "q", set: { "questions[0].variants[1].code.source": "1 + 1" } },
+        ],
+      });
+      expect(await read()).toMatchObject({
+        translation: "stale",
+        quizTranslationFallbacks: [{ blockId: "q", questionIndex: 0, variantIndex: 1 }],
+        blocks: [
           {
-            op: "patch",
-            blockId: "q",
-            set: { "questions[0].variants[1].code.source": "2 * 1 // пара" },
+            questions: [
+              {
+                prompt: translated.prompt,
+                variants: [
+                  translated.variants[0],
+                  { prompt: q.prompt, code: { language: "js", source: "1 + 1" } },
+                ],
+              },
+            ],
           },
         ],
       });
-      expect((await read()).blocks[0].questions[0].variants[1].code.source).toBe("2 * 1 // пара");
-      await call("update_lesson", { id, title: "Counting pairs" });
-      expect((await read()).translation).toBe("stale");
       const perfect = await call("record_quiz_result", {
         id,
         blockId: "q",

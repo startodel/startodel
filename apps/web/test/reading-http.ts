@@ -155,6 +155,206 @@ export function readingHttpTests(
     ).toHaveLength(1);
   });
 
+  async function countingQuiz(name: string) {
+    const cookie = await signIn(name);
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    const track = await data.createTrack({
+      title: "Counting",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await data.upsertTopic({ slug: "sums", title: "Sums", language: "en" });
+    await data.attachTopics(track.id, [topic.slug]);
+    await data.setReadingLanguage(track.id, "ru");
+    const sum = {
+      prompt: "What is 2 + 2?",
+      options: ["4", "5"],
+      correctIndex: 0,
+      explanation: "Two pairs make four.",
+      variants: [{ prompt: "Count two pairs." }],
+    };
+    const next = {
+      prompt: "What follows 5?",
+      options: ["5", "6"],
+      correctIndex: 1,
+      explanation: "Add one.",
+    };
+    const lesson = (await data.createLesson({
+      title: "Count",
+      topicId: topic.id,
+      blocks: [{ ...quiz, questions: [sum, next] }],
+    }))!;
+    const texts = [
+      {
+        ...sum,
+        prompt: "Сколько будет 2 + 2?",
+        explanation: "Две пары дают четыре.",
+        variants: [{ prompt: "Посчитайте две пары." }],
+      },
+      { ...next, prompt: "Что идёт после 5?", explanation: "Прибавьте один." },
+    ];
+    await data.updateLessonBlock(lesson.id, quiz.id, { questions: texts }, "ru");
+    const lessonPath = "/api/lessons/" + lesson.id;
+    const reordered = { ...sum, options: ["5", "4"], correctIndex: 1 };
+    return { data, cookie, lesson, topic, sum, next, texts, reordered, lessonPath };
+  }
+
+  test.each(["options", "questions"])(
+    "Lesson checks and stores original answers after reordering %s",
+    async (order) => {
+      const { data, cookie, lesson, sum, next, texts, reordered, lessonPath } = await countingQuiz(
+        "lesson-order-" + order,
+      );
+      const view = async () => (await request(lessonPath, cookie)).json();
+      const before = await view();
+      expect(before.lesson.blocks[0].questions).toMatchObject(
+        texts.map(({ prompt, options }) => ({ prompt, options })),
+      );
+      const questions = order === "options" ? [reordered, next] : [next, sum];
+      await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions }] });
+      const shown = await view();
+      const expected = order === "options" ? [reordered, texts[1]!] : questions;
+      expect(shown.lesson.blocks[0].questions).toEqual(
+        expected.map(({ prompt, options }) => ({ prompt, options })),
+      );
+      const answers = questions.map((q) => q.correctIndex);
+      const endpoint = lessonPath + "/quiz/check";
+      expect(
+        (await request(endpoint, cookie, "POST", { revision: before.quizRevision, answers }))
+          .status,
+      ).toBe(409);
+      for (const [questionIndex, q] of expected.entries()) {
+        const result = await request(endpoint + "/check", cookie, "POST", {
+          lessonId: lesson.id,
+          blockId: quiz.id,
+          revision: shown.quizRevision,
+          questionIndex,
+          response: { choice: answers[questionIndex] },
+        });
+        expect(await result.json()).toMatchObject({
+          correct: true,
+          correctIndex: q.correctIndex,
+          explanation: q.explanation,
+        });
+      }
+      const result = await request(endpoint, cookie, "POST", {
+        revision: shown.quizRevision,
+        answers,
+      });
+      expect(await result.json()).toMatchObject({
+        correct: 2,
+        total: 2,
+        questionResults: questions.map((q) => ({
+          prompt: q.prompt,
+          chosen: q.options[q.correctIndex],
+          correct: true,
+        })),
+      });
+      expect(await data.latestQuizAttempts(lesson.id)).toMatchObject([
+        { answers, correct: 2, total: 2 },
+      ]);
+      const refreshed =
+        order === "options"
+          ? [{ ...texts[0]!, options: reordered.options, correctIndex: 1 }, texts[1]!]
+          : [texts[1]!, texts[0]!];
+      await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: refreshed }] }, "ru");
+      expect((await view()).lesson.blocks[0].questions).toEqual(
+        refreshed.map(({ prompt, options }) => ({ prompt, options })),
+      );
+    },
+  );
+
+  test("Practice checks a reordered Quiz and records first responses separately from its Re-ask", async () => {
+    const { data, cookie, lesson, topic, reordered, next, texts } =
+      await countingQuiz("practice-order");
+    await data.markLessonRead(lesson.id);
+    const path = "/api/reviews/" + topic.id + "/practice";
+    const view = async () => (await request(path, cookie)).json();
+    const before = await view();
+    expect(before.questions).toContainEqual(expect.objectContaining({ prompt: texts[0]!.prompt }));
+    await data.editLessonBlocks(lesson.id, [
+      { op: "update", blockId: quiz.id, block: { ...quiz, questions: [reordered, next] } },
+    ]);
+    const shown = await view();
+    expect(shown.questions).toContainEqual(
+      expect.objectContaining({ index: 0, prompt: reordered.prompt, options: ["5", "4"] }),
+    );
+    expect(shown.questions).toContainEqual(
+      expect.objectContaining({ index: 1, prompt: texts[1]!.prompt }),
+    );
+    const answer = {
+      lessonId: lesson.id,
+      blockId: quiz.id,
+      questionIndex: 0,
+      response: { choice: 0 },
+    };
+    const check = (revision: string, choice: number) =>
+      request(path + "/check", cookie, "POST", { ...answer, revision, response: { choice } });
+    const reask = { questionIndex: 0, variant: 0, response: { choice: 1 } };
+    const submit = (revision: string) =>
+      request(path, cookie, "POST", {
+        revision,
+        answers: [{ lessonId: lesson.id, blockId: quiz.id, answers: [0, 1], reasks: [reask] }],
+      });
+    expect((await check(before.revision, 0)).status).toBe(409);
+    expect((await submit(before.revision)).status).toBe(409);
+    expect(await (await check(shown.revision, 0)).json()).toEqual({
+      correct: false,
+      correctIndex: 1,
+      explanation: reordered.explanation,
+      variant: { index: 0, prompt: "Count two pairs." },
+    });
+    expect(await (await check(shown.revision, 1)).json()).toMatchObject({
+      correct: true,
+      correctIndex: 1,
+    });
+    expect(await data.latestQuizAttempts(lesson.id)).toEqual([]);
+    expect(await (await submit(shown.revision)).json()).toMatchObject({
+      correct: 1,
+      total: 2,
+      mastery: 1,
+      verdict: "partial",
+      results: [
+        {
+          perQuestion: [false, true],
+          reasks: [{ ...reask, correct: true }],
+          questionResults: [
+            { prompt: reordered.prompt, chosen: "5", correct: false },
+            { prompt: next.prompt, chosen: "6", correct: true },
+          ],
+        },
+      ],
+    });
+    expect(await data.latestQuizAttempts(lesson.id)).toMatchObject([
+      { answers: [0, 1], correct: 1, total: 2 },
+    ]);
+    const reviews = await data.listReviews();
+    expect([...reviews.due, ...reviews.upcoming]).toContainEqual(
+      expect.objectContaining({
+        topicId: topic.id,
+        lastResult: "partial",
+        practiceCorrect: 1,
+        practiceTotal: 2,
+      }),
+    );
+    const previousRevision = (await view()).revision;
+    const refreshed = { ...texts[0]!, options: reordered.options, correctIndex: 1 };
+    await data.updateLessonBlock(lesson.id, quiz.id, { questions: [refreshed, texts[1]] }, "ru");
+    expect((await check(previousRevision, 0)).status).toBe(409);
+    expect((await submit(previousRevision)).status).toBe(409);
+    const fresh = await view();
+    expect(fresh.questions).toContainEqual(
+      expect.objectContaining({ index: 0, prompt: refreshed.prompt, options: reordered.options }),
+    );
+    expect(await (await check(fresh.revision, 0)).json()).toMatchObject({
+      correct: false,
+      correctIndex: 1,
+      explanation: refreshed.explanation,
+      variant: { index: 0, prompt: "Посчитайте две пары." },
+    });
+  });
+
   test("the reader keeps a Reading Language per Track and shows translation banners", async () => {
     const cookie = await signIn("reading-lang");
     const { user } = await (await request("/api/me", cookie)).json();
