@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This worked Lesson uses seven Block types for a learner who already writes JavaScript. The snippet runs in a browser console.
+This worked Lesson uses seven Block types for a learner who already writes JavaScript. The snippet runs in a browser console. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
 
 ```json
 [
@@ -41,14 +41,14 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
     "id": "docs",
     "title": "WHATWG HTML Living Standard: Event loop processing model",
     "url": "https://html.spec.whatwg.org/multipage/webappapis.html#event-loop-processing-model",
-    "note": "Accessed 27 November 2026. In the processing steps, find where the browser runs the task it just selected. Follow the loop back to where it chooses the next one."
+    "note": "In the processing steps, find where the browser runs the task it just selected. Follow the loop back to where it chooses the next one."
   },
   {
     "type": "video",
     "id": "talk",
     "title": "What the heck is the event loop anyway?",
     "url": "https://www.youtube.com/watch?v=8aGhZQkoFbQ",
-    "note": "Watch how Philip Roberts draws a timer waiting while other code runs in this 2014 talk. The linked HTML standard gives the current rules."
+    "note": "Watch how Philip Roberts draws a timer waiting while other code runs. Identify the task that must finish before the timer callback can run."
   },
   {
     "type": "quiz",
