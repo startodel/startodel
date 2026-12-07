@@ -560,7 +560,7 @@ async function exercise() {
     ]);
     assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
     assert.equal(
-      (await page.locator("#lesson-block-timers .s-quiz pre").textContent()).trimEnd(),
+      (await page.locator("#lesson-block-timers .s-code__pre").textContent()).trimEnd(),
       blocks.find((block) => block.id === "timers").questions[0].code.source,
     );
     await shot("lesson-" + (isPublic ? "public-" : "private-") + (prefix ? "ru" : "en"));
