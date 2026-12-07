@@ -1089,6 +1089,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           lessonId: quizAttempts.lessonId,
           blockId: quizAttempts.blockId,
           answers: quizAttempts.answers,
+          questionResults: quizAttempts.questionResults,
           correct: quizAttempts.correct,
           total: quizAttempts.total,
         })

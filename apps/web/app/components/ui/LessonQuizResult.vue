@@ -16,8 +16,8 @@ onMounted(() => {
   if (props.focusScore && props.result.perQuestion) heading.value?.focus();
 });
 const rows = computed(() =>
-  props.result.perQuestion?.map((correct, i) => {
-    const question = props.questions[i]!;
+  props.questions.map((question, i) => {
+    const correct = props.result.perQuestion?.[i];
     const answer = props.answers?.[i];
     const feedback = props.result.feedback?.[i];
     return {
