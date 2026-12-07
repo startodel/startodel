@@ -10,7 +10,7 @@ const props = defineProps<{
   accepted?: string | false | null;
   saving?: boolean;
   failed?: boolean;
-  /** Error messages that blocked publishing. */
+  /** Advisory wording before publishing, or errors from a failed save. */
   issues?: PublishIssue[];
 }>();
 defineEmits<{ save: [] }>();
@@ -18,6 +18,18 @@ const open = defineModel<boolean>("open", { default: false });
 const agree = defineModel<boolean>("agree", { default: false });
 const displayDate = useDisplayDate();
 const ready = computed(() => !!(props.published || props.accepted || agree.value));
+const { t } = useI18n();
+function issueParams(issue: PublishIssue) {
+  if (!issue.untaughtTerms) return issue.params;
+  const terms = issue.untaughtTerms.map(({ term, optionIndex, variantIndex }) => {
+    if (optionIndex !== undefined)
+      return t("visibility.termOption", { term, option: optionIndex + 1 });
+    if (variantIndex !== undefined)
+      return t("visibility.termVariant", { term, variant: variantIndex + 1 });
+    return t("visibility.termPrompt", { term });
+  });
+  return { ...issue.params, terms: terms.join(", ") };
+}
 </script>
 <template>
   <UiModal
@@ -35,13 +47,19 @@ const ready = computed(() => !!(props.published || props.accepted || agree.value
       <UiTermsCheckbox v-else v-model="agree" />
     </template>
     <UiNotice
-      v-if="failed"
-      tone="danger"
-      :title="issues?.length ? $t('visibility.blocked') : $t('visibility.error')"
+      v-if="failed || issues?.length"
+      :tone="failed ? 'danger' : 'warning'"
+      :title="
+        failed
+          ? issues?.length
+            ? $t('visibility.blocked')
+            : $t('visibility.error')
+          : $t('visibility.wordingWarning')
+      "
     >
       <ul v-if="issues?.length" class="s-visibility__issues">
         <li v-for="(issue, index) in issues" :key="index">
-          {{ $t(`visibility.issues.${issue.code}`, issue.params) }}
+          {{ $t(`visibility.issues.${issue.code}`, issueParams(issue)) }}
         </li>
       </ul>
     </UiNotice>

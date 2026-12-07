@@ -707,6 +707,10 @@
     "dueReviews": "View {n} due review | View {n} due reviews"
   },
   "visibility": {
+    "wordingWarning": "Quiz wording to review before publishing",
+    "termOption": "“{term}” (option {option})",
+    "termVariant": "“{term}” (variant {variant} prompt)",
+    "termPrompt": "“{term}” (prompt)",
     "issues": {
       "public_slug_conflict": "Public Track slug “{slug}” is already used by {'@'}{login}.",
       "cycle": "The Topics form a cycle: {path}.",
@@ -716,6 +720,7 @@
       "quiz_empty": "Quiz {block} in Lesson {lesson} has no questions.",
       "quiz_too_few_options": "Question {question} in Quiz {block} of Lesson {lesson} needs at least two options.",
       "quiz_correct_index": "Choose a valid correct answer for question {question} in Quiz {block} of Lesson {lesson}.",
+      "quiz_term_not_taught": "Question {question} in Quiz {block} of Lesson {lesson} uses unfamiliar wording: {terms}. Use the Lesson’s wording, teach the term in the Lesson, or add it to the Lesson glossary.",
       "quiz_invalid_text": "Edit {path} in Quiz {block} of Lesson {lesson}. Use one line with inline code, bold or italic. Put code snippets in the question’s code field.",
       "quiz_duplicate_options": "Question {question} in Quiz {block} of Lesson {lesson} has duplicate options.",
       "invalid_content": "Review the Track content before publishing."
