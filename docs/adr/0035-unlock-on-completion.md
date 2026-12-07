@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Revises the completion and prerequisite rules in [ADR 0013](0013-mastery-auto-raise.md).
 
 ## Context
 

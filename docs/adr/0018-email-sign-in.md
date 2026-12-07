@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0004](0004-authentication-and-per-user-isolation.md).
+Accepted. Extends [ADR 0004](0004-authentication-and-per-user-isolation.md). [ADR 0028](0028-provider-identities.md) supersedes the storage of provider identities on the User.
 
 ## Context
 
@@ -10,7 +10,7 @@ A learner can own Tracks without a GitHub account. The same User needs to keep t
 
 ## Decision
 
-A User has an internal UUID and at least one Sign-in Method. The database enforces uniqueness of the GitHub numeric ID and the normalized email address (trimmed and lowercased), and requires one of them on each User. A Session still carries the UUID and display fields. Private data access and MCP Token ownership continue to use that UUID.
+A User has an internal UUID and at least one Sign-in Method. The original schema required a GitHub numeric ID or a normalized email address (trimmed and lowercased) on each User and enforced uniqueness for both. Migration 0017 moved GitHub IDs to `provider_identities`. The normalized email address remains unique on the User. A Session still carries the UUID and display fields. Private data access and MCP Token ownership continue to use that UUID.
 
 An email sign-in request reserves an Email Challenge and sends one message with a six-digit code and a link containing 32 random bytes. Both expire after 15 minutes. Store a separate HMAC-SHA256 digest for each proof, using an email-specific key derived from the private app secret. Bind each digest to its proof type and challenge ID. Compare fixed-length digests in constant time. The link carries the proof in a URL fragment. Its localized page removes the fragment and submits the proof by POST. HTTP access logs therefore only see the page path. The first successful verification consumes the challenge under a database row lock in the account transaction.
 
