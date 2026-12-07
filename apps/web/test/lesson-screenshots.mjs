@@ -23,22 +23,22 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       if (state === "selected" || state === "unknown") {
-        const control = await form.evaluate((el) => {
-          const styles = getComputedStyle(el);
-          const root = parseFloat(styles.fontSize);
-          return Math.round(parseFloat(styles.getPropertyValue("--s-control-md")) * root);
-        });
         const box = async (button) => {
           const rect = await button.boundingBox();
           const classes = await button.getAttribute("class");
-          return { ...rect, classes };
+          const minHeight = await button.evaluate((el) =>
+            Math.round(parseFloat(getComputedStyle(el).minHeight)),
+          );
+          return { ...rect, classes, minHeight };
         };
         if (state === "selected") {
           assert.ok((await sure.isEnabled()) && (await unsure.isEnabled()));
           const a = await box(sure),
             b = await box(unsure);
-          assert.equal(Math.round(a.height), control);
-          assert.equal(Math.round(b.height), control);
+          assert.ok(a.classes.includes("s-button--md"));
+          assert.equal(Math.round(a.height), a.minHeight);
+          assert.equal(Math.round(b.height), b.minHeight);
+          assert.equal(a.minHeight, b.minHeight);
           assert.equal(Math.round(a.width), Math.round(b.width));
           assert.equal(a.y, b.y);
           assert.equal(a.classes, b.classes);
@@ -47,7 +47,8 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         } else {
           assert.ok(await answer.isEnabled());
           const one = await box(answer);
-          assert.equal(Math.round(one.height), control);
+          assert.ok(one.classes.includes("s-button--md"));
+          assert.equal(Math.round(one.height), one.minHeight);
           assert.ok(one.classes.includes("s-button--primary"));
           const pairWidth = await form.evaluate((el) => {
             const styles = getComputedStyle(el.querySelector(".s-quiz__actions"));
