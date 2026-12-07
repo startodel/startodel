@@ -52,6 +52,23 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  test("the Lesson end previews the selected Track after reading without changing progress", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const track = await alice.createTrack("Queues");
+    const start = await alice.upsertTopic({ slug: "send", title: "Send" });
+    const end = await alice.upsertTopic({ slug: "receive", title: "Receive" });
+    await alice.attachTopics(track.id, [start.slug, end.slug]);
+    await alice.addEdge(start.id, end.id);
+    const first = (await alice.createLesson({ topicId: start.id, title: "Enqueue" }))!;
+    const next = (await alice.createLesson({ topicId: end.id, title: "Dequeue" }))!;
+    const step = { kind: "study", topic: { firstLessonId: next.id, trackId: track.id } };
+    expect(await alice.getLessonNextStep(track.id, first.id)).toMatchObject(step);
+    expect((await alice.getLessonDetails(first.id))?.readAt).toBeNull();
+    await alice.markLessonRead(first.id);
+    expect(await alice.getLessonNextStep(track.id)).toMatchObject(step);
+    expect(await alice.getLessonNextStep(track.id, next.id)).toEqual({ kind: "plan" });
+  });
+
   test("Exercise attempts keep the Owner's answers and only count the latest per Block toward Mastery", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const track = await alice.createTrack("Events");

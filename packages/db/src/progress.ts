@@ -81,16 +81,33 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       .groupBy(tracks.id)
       .orderBy(tracks.createdAt, tracks.id);
   }
+  const countTracks = (tx: Transaction, trackId?: string) =>
+    tx.$count(tracks, and(eq(tracks.userId, userId), trackId ? eq(tracks.id, trackId) : undefined));
   return {
+    async getLessonNextStep(trackId?: string, readingLessonId?: string) {
+      const now = new Date();
+      await enrollLevelOneReviews(db, userId, now);
+      return db.transaction(
+        async (tx) => {
+          const { nextStep } = await learningNextStep(
+            tx,
+            userId,
+            await countTracks(tx, trackId),
+            dueBy(now),
+            trackId,
+            readingLessonId,
+          );
+          return nextStep;
+        },
+        { isolationLevel: "repeatable read", accessMode: "read only" },
+      );
+    },
     async getNextStepState(trackId?: string) {
       const now = new Date();
       await enrollLevelOneReviews(db, userId, now);
       return db.transaction(
         async (tx) => {
-          const trackCount = await tx.$count(
-            tracks,
-            and(eq(tracks.userId, userId), trackId ? eq(tracks.id, trackId) : undefined),
-          );
+          const trackCount = await countTracks(tx, trackId);
           const topicCount = trackId
             ? await tx.$count(
                 trackTopics,

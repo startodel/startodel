@@ -38,6 +38,44 @@ export function readingHttpTests(
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
 ) {
+  test("the Lesson payload follows the selected Track before and after a read, including due Reviews", async () => {
+    const cookie = await signIn("reader-next-step");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    await data.updateProfile({ onboardedAt: new Date() });
+    const first = await data.createTrack("Queues");
+    const second = await data.createTrack("Consumers");
+    const topic = await data.upsertTopic({ slug: "events", title: "Events" });
+    for (const track of [first, second]) await data.attachTopics(track.id, [topic.slug]);
+    const current = (await data.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [quiz],
+    }))!;
+    const next = (await data.createLesson({ topicId: topic.id, title: "Receive" }))!;
+    const grill = (await data.startGrill({ trackId: second.id, title: "Recall" }))!;
+    const path = "/api/lessons/" + current.id;
+    const view = async (track: string) =>
+      (
+        await fetch(env().origin + path, { headers: { cookie, "x-startodel-track": track } })
+      ).json();
+    const step = { kind: "study", lessonId: next.id, title: next.title, trackSlug: first.slug };
+    expect(await view(first.slug)).toMatchObject({ readAt: null, nextStep: step });
+    expect((await view(second.id)).nextStep).toMatchObject({ kind: "grill", id: grill.id });
+    expect((await request(path + "/read", cookie, "POST")).status).toBe(200);
+    expect(await view(first.id)).toMatchObject({ readAt: expect.any(String), nextStep: step });
+    await data.recordReviewResult(topic.id, "weak");
+    await env().db.$client.query(
+      "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
+      [user.id, topic.id],
+    );
+    expect((await view(first.slug)).nextStep).toEqual({
+      kind: "review",
+      title: topic.title,
+      href: "/reviews/" + topic.id + "/practice",
+    });
+  });
+
   test("Lesson Quiz checks disclose one answer to its Owner and only final submission records it", async () => {
     const cookie = await signIn("lesson-viewer");
     const { user } = await (await request("/api/me", cookie)).json();
