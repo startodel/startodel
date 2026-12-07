@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { QuizDraft } from "../../../ui-types/quiz";
+import { lessonQuizPassed, type QuizDraft } from "../../../ui-types/quiz";
 defineProps<{ tag: string; applied: boolean }>();
 const emit = defineEmits<{ apply: [] }>();
 const { t } = useI18n();
@@ -19,9 +19,10 @@ const result = computed(() =>
       }
     : undefined,
 );
+const passed = computed(() => lessonQuizPassed(result.value));
 function submit() {
   submitted.value = true;
-  if (answers.value[0]?.choice === 1) emit("apply");
+  if (passed.value) emit("apply");
 }
 function retry() {
   answers.value = [];
@@ -58,10 +59,11 @@ function retry() {
       name="home-quiz"
       :questions="questions"
       :result="result"
+      lesson-attempt
       @submit="submit"
       @retry="retry"
     >
-      <template v-if="result?.perQuestion[0]" #result>
+      <template v-if="passed" #result>
         <a class="s-link" href="#mastery">{{ $t("home.practice.next") }}</a>
       </template>
     </UiQuiz>

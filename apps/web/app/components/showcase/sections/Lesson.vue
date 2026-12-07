@@ -162,6 +162,7 @@ const prompt =
         name="specimen-open"
         :questions="quizQuestions"
         :result="specimenResult"
+        lesson-attempt
         @retry="((specimenComplete = false), (specimenAnswers = []))"
       />
     </ShowcaseSpecimen>
@@ -176,6 +177,7 @@ const prompt =
         name="specimen-done"
         :questions="quizQuestions"
         :result="quizResult"
+        lesson-attempt
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

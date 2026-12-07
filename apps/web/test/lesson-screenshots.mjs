@@ -16,7 +16,8 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
   const answer = button(quiz.answer);
   const firstTurns = [];
   async function capture(state) {
-    for (const width of locale === "ru" ? [1440, 390] : [1440]) {
+    const lessonResult = state === "result" && !practice;
+    for (const width of locale === "ru" || lessonResult ? [1440, 390] : [1440]) {
       await page.setViewportSize({ width, height: 1000 });
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width, height });
@@ -60,6 +61,11 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         assert.equal(await foot.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
         if (kind === "lesson")
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
+      }
+      if (lessonResult && locale === "en" && width === 390) {
+        const score = await form.locator(".s-quiz__score").boundingBox();
+        const retry = await button(quiz.retry).boundingBox();
+        assert.ok(score.y < retry.y + retry.height && retry.y < score.y + score.height);
       }
       const prefix = state === "variant" ? "practice-reask" : "quiz-flow-" + kind;
       await shot(`${prefix}-${state}-${locale}-${width}`, { fullPage: false });
@@ -124,7 +130,11 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
   }
   await button(quiz.retry).waitFor();
   assert.equal(await field.count(), 3);
-  assert.match(await form.locator(".s-quiz__score").innerText(), /1 (of|из) 3/);
+  const score = practice ? quiz.score : quiz.failedScore;
+  assert.equal(
+    await form.locator(".s-quiz__score").innerText(),
+    score.replace("{correct}", "1").replace("{total}", "3"),
+  );
   assert.equal(await form.locator(".is-wrong input:checked").count(), 1);
   assert.equal(await form.locator(".is-unknown input:checked").count(), 1);
   assert.equal(await form.locator(".is-correct input:checked").count(), 1);
@@ -149,15 +159,24 @@ async function checkIndependentQuizzes({ page, owner, visit, topicId, questions 
     title: "Two Quiz Blocks",
     blocks: [
       { type: "quiz", id: "first", questions: questions.slice(0, 2) },
-      { type: "quiz", id: "second", questions: questions.slice(2) },
+      {
+        type: "quiz",
+        id: "second",
+        questions: Array.from({ length: 8 }, (_, i) => ({
+          prompt: `What follows ${i}?`,
+          options: [String(i + 1), String(i)],
+          correctIndex: 0,
+          explanation: `Add one to ${i} to get ${i + 1}.`,
+        })),
+      },
     ],
   });
   const path = "/lessons/" + lesson.id;
   const first = page.locator("#lesson-block-first"),
     second = page.locator("#lesson-block-second");
   const button = (block, name) => block.getByRole("button", { name, exact: true });
-  async function check(block) {
-    await block.getByRole("radio").first().check();
+  async function check(block, choice = 0) {
+    await block.getByRole("radio").nth(choice).check();
     await button(block, en.quiz.submitSure).click();
     await block.locator(".s-quiz__feedback").waitFor();
   }
@@ -168,9 +187,16 @@ async function checkIndependentQuizzes({ page, owner, visit, topicId, questions 
   assert.ok(await button(first, en.quiz.submitSure).isDisabled());
   await check(first);
   await button(first, en.review.nextQuestion).click();
-  await check(second);
-  await button(second, en.quiz.submit).click();
+  for (let i = 0; i < 8; i++) {
+    await check(second, i === 7 ? 1 : 0);
+    await button(second, i === 7 ? en.quiz.submit : en.review.nextQuestion).click();
+  }
   await button(second, en.quiz.retry).waitFor();
+  const passed = second.locator(".s-quiz__score");
+  const mark = page.locator('a[href="#lesson-block-second"] .s-index__done');
+  assert.equal(await passed.innerText(), "Passed · 7 of 8");
+  await mark.waitFor({ state: "attached" });
+  await second.locator(".is-wrong").getByText("Add one to 7 to get 8.").waitFor();
   assert.deepEqual(
     (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
     ["second"],
@@ -186,6 +212,9 @@ async function checkIndependentQuizzes({ page, owner, visit, topicId, questions 
   );
   await button(first, en.quiz.retry).click();
   await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
+  await visit(path);
+  assert.equal(await passed.innerText(), "Passed · 7 of 8");
+  await mark.waitFor({ state: "attached" });
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {

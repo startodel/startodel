@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
+import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../../ui-types/quiz";
 import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
@@ -66,7 +66,7 @@ function submit() {
     busy.value = false;
   }, 600);
 }
-const allCorrect = computed(() => result.value?.perQuestion?.every(Boolean));
+const quizPassed = computed(() => lessonQuizPassed(result.value));
 
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
@@ -82,7 +82,7 @@ function reveal() {
   }, 500);
 }
 const done = (id: string) =>
-  id === quiz.id ? allCorrect.value : id === exercise.id ? !!solution.value : undefined;
+  id === quiz.id ? quizPassed.value : id === exercise.id ? !!solution.value : undefined;
 const read = ref(props.state === "answered");
 const dismissed = ref(false);
 const lock = computed(() =>
@@ -165,7 +165,7 @@ const lock = computed(() =>
       @open="dismissed = true"
     >
       <template #meta>
-        <UiMastery :level="allCorrect ? 2 : lesson.topic.level" size="sm" />
+        <UiMastery :level="quizPassed ? 2 : lesson.topic.level" size="sm" />
       </template>
       <template #quiz="{ block: b }">
         <UiQuiz
@@ -174,6 +174,7 @@ const lock = computed(() =>
           :name="b.id"
           :questions="b.questions"
           :result="result"
+          lesson-attempt
           @retry="((result = undefined), (answers = []))"
         />
         <UiQuizSession

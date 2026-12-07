@@ -1,11 +1,19 @@
 <script setup lang="ts">
-import type { PublicQuizQuestion, QuizConfidence, QuizResponse } from "@startodel/core";
-import type { QuizDraft, QuizResult } from "../../ui-types/quiz";
+import {
+  quizAttemptPassed,
+  type PublicQuizQuestion,
+  type QuizConfidence,
+  type QuizResponse,
+} from "@startodel/core";
+import { quizScore, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
+const { t } = useI18n();
 const props = withDefaults(
   defineProps<{
     questions: PublicQuizQuestion[];
     /** Set after submission. While it is set the options are locked. */
     result?: QuizResult;
+    /** Include pass status in the score for a completed Lesson Quiz Attempt. */
+    lessonAttempt?: boolean;
     readOnly?: boolean;
     /** What a reader has to do to answer a read-only Quiz. Defaults to creating a Fork. */
     readOnlyNote?: string;
@@ -30,11 +38,14 @@ watch(
   },
   { flush: "post" },
 );
-const correct = computed(() =>
-  props.result?.perQuestion
-    ? props.result.perQuestion.filter(Boolean).length
-    : (props.result?.correct ?? 0),
-);
+const scoreLabel = computed(() => {
+  if (!props.result) return;
+  const score = quizScore(props.result);
+  if (!props.lessonAttempt) return t("quiz.score", score);
+  return quizAttemptPassed(score.correct, score.total)
+    ? t("quiz.passedScore", score)
+    : t("quiz.failedScore", score);
+});
 const locked = computed(() => props.disabled || props.busy || !!props.result);
 function update(question: number, draft: QuizDraft) {
   const next = [...answers.value];
@@ -191,12 +202,7 @@ const options = computed(() =>
       <slot v-if="result && $slots.continue" name="continue" />
       <template v-else-if="result">
         <p class="s-quiz__score" role="status">
-          <strong>{{
-            $t("quiz.score", {
-              correct,
-              total: result.perQuestion ? questions.length : result.total,
-            })
-          }}</strong>
+          <strong>{{ scoreLabel }}</strong>
         </p>
         <slot name="result" />
         <UiButton variant="ghost" size="sm" icon="review" @click="$emit('retry')">{{
