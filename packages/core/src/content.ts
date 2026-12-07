@@ -169,7 +169,7 @@ export const QuizReasks = z
   .max(maxQuizQuestions);
 export type QuizReasks = z.infer<typeof QuizReasks>;
 
-const question = z
+const readableQuestion = z
   .strictObject({
     prompt: quizPrompt,
     variants: z
@@ -189,24 +189,24 @@ const question = z
   .refine((q) => q.correctIndex < q.options.length, {
     path: ["correctIndex"],
     message: "Expected an option index",
-  })
-  .superRefine((q, ctx) => {
-    const key = ({ prompt = q.prompt, code = q.code }: QuestionVariant) =>
-      JSON.stringify([prompt.trim(), code?.language, code?.source]);
-    const used = new Set([key(q)]);
-    q.variants?.forEach((variant, index) => {
-      const wording = key(variant);
-      if (used.has(wording))
-        ctx.addIssue({
-          code: "custom",
-          path: ["variants", index],
-          message: "Expected a distinct prompt or code snippet",
-        });
-      used.add(wording);
-    });
   });
+const authoredQuestion = readableQuestion.superRefine((q, ctx) => {
+  const key = ({ prompt = q.prompt, code = q.code }: QuestionVariant) =>
+    JSON.stringify([prompt.trim(), code?.language, code?.source]);
+  const used = new Set([key(q)]);
+  q.variants?.forEach((variant, index) => {
+    const wording = key(variant);
+    if (used.has(wording))
+      ctx.addIssue({
+        code: "custom",
+        path: ["variants", index],
+        message: "Expected a distinct prompt or code snippet",
+      });
+    used.add(wording);
+  });
+});
 
-function lessonBlock<T extends z.ZodType>(idSchema: T) {
+function lessonBlock<T extends z.ZodType>(idSchema: T, question = authoredQuestion) {
   return z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("theory"), id: idSchema, title: shortTitle, markdown }),
     z.strictObject({
@@ -313,8 +313,9 @@ export const BlockPayload = lessonBlock(id.optional());
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
 // An existing Translation must stay readable and patchable while its author repairs legacy text.
-export const ReadableBlock = lessonBlock(id);
-export const Block = ReadableBlock.superRefine(validateQuiz);
+// A variant falling back to the original can coincide with a translated prompt.
+export const ReadableBlock = lessonBlock(id, readableQuestion);
+export const Block = lessonBlock(id).superRefine(validateQuiz);
 export type Block = z.infer<typeof Block>;
 
 const uniqueBlockIds = "Block ids must be unique within a Lesson";

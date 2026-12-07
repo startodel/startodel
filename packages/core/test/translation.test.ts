@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   applyLessonTranslation,
+  quizQuestionHash,
   assertOriginalLanguage,
   assertTranslationLanguage,
   blockShownLanguage,
@@ -47,6 +48,19 @@ const quiz = {
   ],
 };
 const blocks = [code, quiz] satisfies LessonBlocks;
+
+test("reordering 4 and 5 keeps the displayed answer to 2 + 2 aligned with its index", () => {
+  const question = { prompt: "What is 2 + 2?", options: ["4", "5"], correctIndex: 0 };
+  const original = { ...quiz, questions: [question] };
+  const overlay = validateBlockTranslation(original, {
+    questions: [{ prompt: "Сколько будет 2 + 2?", options: ["4", "5"] }],
+  });
+  const reordered = { ...question, options: ["5", "4"], correctIndex: 1 };
+  const [presented] = applyLessonTranslation([{ ...original, questions: [reordered] }], {
+    check: overlay,
+  });
+  expect(presented).toMatchObject({ questions: [reordered] });
+});
 
 test("the Reading Language is the remembered choice, then the UI language, then the Primary Language", () => {
   const track = { language: "en", availableLanguages: ["en", "ru"], readingLanguage: null };
@@ -110,6 +124,7 @@ test("a Block translation keeps code, structure and Quiz order and falls back pe
     explanation: "Крутится, пока не остановят.",
   });
   expect(stored.check?.questions?.[0]).toEqual({
+    sourceHash: quizQuestionHash(quiz.questions[0]!),
     prompt: "Что останавливает?",
     options: ["break", "continue"],
     explanation: "break выходит из цикла.",
@@ -148,7 +163,9 @@ test("translated Quiz prose inherits the current original snippet in private and
       overlayPublicBlocks([publicBlock(updated)], overlay),
     ])
       expect(result[0]).toMatchObject({
-        questions: [{ prompt, code: { language: "js", source: "console.log(43)" } }],
+        questions: [
+          { prompt: question.prompt, code: { language: "js", source: "console.log(43)" } },
+        ],
       });
   }
   expect(() =>
@@ -438,13 +455,203 @@ test("stale Quiz text falls back per question when its options change, or for al
       questions.length === 2
         ? [quiz.questions[0]!, { ...question, correctIndex: 0 }]
         : original.questions;
-    expect(applyLessonTranslation([original], translation)[0]).toMatchObject({
+    expect(applyLessonTranslation([original], translation, true)[0]).toMatchObject({
       questions: expected,
     });
-    expect(overlayPublicBlocks([publicBlock(original)], translation)[0]).toMatchObject({
+    expect(overlayPublicBlocks([publicBlock(original)], translation, true)[0]).toMatchObject({
       questions: expected.map(({ prompt, options }) => ({ prompt, options })),
     });
   }
+});
+
+const first = {
+  prompt: "Choose two.",
+  options: ["One", "Two", "Three"],
+  correctIndex: 1,
+  explanation: "Two is second.",
+};
+const second = { ...first, prompt: "Choose one.", correctIndex: 0 };
+const firstText = {
+  prompt: "Выберите два.",
+  options: ["Один", "Два", "Три"],
+  explanation: "Два на втором месте.",
+};
+const secondText = { ...firstText, prompt: "Выберите один." };
+const pair = { ...quiz, questions: [first, second] };
+const pairOverlay = validateBlockTranslation(pair, { questions: [firstText, secondText] });
+
+test.each([
+  { ...first, options: ["Two", "One", "Three"], correctIndex: 0 },
+  { ...first, prompt: "Choose the middle number." },
+  { ...first, options: ["One", "Two", "Four"] },
+  { ...first, correctIndex: 2 },
+  { ...first, options: ["One", "Two"] },
+  { ...first, options: ["One", "Two", "Three", "Four"] },
+])("editing a graded field falls back for that question alone: %j", (edited) => {
+  const block = { ...pair, questions: [edited, second] };
+  const expected = [edited, { ...second, ...secondText }];
+  expect(applyLessonTranslation([block], { check: pairOverlay })[0]).toEqual({
+    ...pair,
+    questions: expected,
+  });
+  const preview = {
+    ...block,
+    questions: block.questions.map((q) => ({ ...q, sourceHash: quizQuestionHash(q) })),
+  };
+  expect(overlayPublicBlocks([preview], { check: pairOverlay })).toEqual([
+    publicBlock({ ...block, questions: expected }),
+  ]);
+});
+
+test("reordering questions invalidates moved positions until the Quiz Translation is rewritten", () => {
+  const moved = { ...pair, questions: [second, first] };
+  expect(applyLessonTranslation([moved], { check: pairOverlay })).toEqual([moved]);
+  const refreshed = validateBlockTranslation(moved, { questions: [secondText, firstText] });
+  expect(applyLessonTranslation([moved], { check: refreshed })[0]).toMatchObject({
+    questions: [secondText, firstText],
+  });
+});
+
+test("appending or removing a question keeps signed translations at matching positions", () => {
+  for (const questions of [[first], [first, second, { ...first, prompt: "Choose again." }]]) {
+    const block = { ...pair, questions };
+    const texts = [
+      { ...first, ...firstText },
+      { ...second, ...secondText },
+    ];
+    expect(applyLessonTranslation([block], { check: pairOverlay })[0]).toEqual({
+      ...block,
+      questions: questions.map((q, i) => texts[i] ?? q),
+    });
+  }
+});
+
+test("unsigned Quiz text requires the current Lesson revision, including in the public preview", () => {
+  const overlay = { check: { type: "quiz" as const, questions: [firstText, secondText] } };
+  for (const current of [true, false]) {
+    const expected = current
+      ? [
+          { ...first, ...firstText },
+          { ...second, ...secondText },
+        ]
+      : pair.questions;
+    expect(applyLessonTranslation([pair], overlay, current)[0]).toEqual({
+      ...pair,
+      questions: expected,
+    });
+    expect(overlayPublicBlocks([pair], overlay, current)).toEqual([
+      publicBlock({ ...pair, questions: expected }),
+    ]);
+  }
+});
+
+test("variant Translations inherit effective original code and follow each variant's source wording", () => {
+  const code = { language: "js", source: "1 + 1" };
+  const ownCode = { ...code, source: "2 * 1" };
+  const variants = [{ prompt: "Count shoes." }, { code: ownCode }, { prompt: "Count wheels." }];
+  const question = { ...first, code, variants };
+  const original = { ...quiz, questions: [question] };
+  const translated = {
+    ...firstText,
+    variants: [
+      { prompt: "Посчитайте туфли.", code },
+      { prompt: "Вычислите.", code: ownCode },
+      { prompt: "Посчитайте колёса." },
+    ],
+  };
+  const stored = validateBlockTranslation(original, { questions: [translated] });
+  expect(stored.questions![0]!.variants![1]).not.toHaveProperty("code");
+  const overlay = { check: stored };
+  expect(applyLessonTranslation([original], overlay)[0]).toMatchObject({
+    questions: [
+      {
+        ...firstText,
+        code,
+        variants: [
+          { prompt: translated.variants[0]!.prompt },
+          { prompt: translated.variants[1]!.prompt, code: ownCode },
+          { prompt: translated.variants[2]!.prompt },
+        ],
+      },
+    ],
+  });
+  const reordered = [variants[1]!, variants[0]!, variants[2]!];
+  expect(
+    applyLessonTranslation(
+      [{ ...original, questions: [{ ...question, variants: reordered }] }],
+      overlay,
+    )[0],
+  ).toMatchObject({
+    questions: [
+      {
+        ...firstText,
+        variants: [
+          { prompt: first.prompt, code: ownCode },
+          variants[0],
+          { prompt: translated.variants[2]!.prompt },
+        ],
+      },
+    ],
+  });
+  for (const changed of [
+    { ...code, source: "2 + 2" },
+    { ...code, language: "text" },
+  ]) {
+    expect(() =>
+      validateBlockTranslation(original, {
+        questions: [{ ...translated, variants: [{ code: changed }] }],
+      }),
+    ).toThrow(/cannot change code/);
+  }
+  expect(() =>
+    validateBlockTranslation(
+      { ...original, questions: [{ ...first, variants }] },
+      {
+        questions: [{ ...translated, variants: [{ code }] }],
+      },
+    ),
+  ).toThrow(/cannot change code/);
+  const legacy = {
+    ...translated,
+    variants: [{ prompt: "Посчитайте туфли.", code: ownCode }, { code }],
+  };
+  expect(
+    applyLessonTranslation([original], { check: { type: "quiz", questions: [legacy] } }, true)[0],
+  ).toMatchObject({
+    questions: [
+      { code, variants: [{ prompt: "Посчитайте туфли." }, { code: ownCode }, variants[2]] },
+    ],
+  });
+  const result = applyLessonTranslation(
+    [original],
+    { check: { type: "quiz", questions: [legacy] } },
+    true,
+  )[0];
+  if (result?.type === "quiz") expect(result.questions[0]!.variants![0]).not.toHaveProperty("code");
+});
+
+test("an original variant that now reads like the translated prompt leaves other translations visible", () => {
+  const withVariant = { ...first, variants: [{ prompt: "Count the pair." }] };
+  const block = { ...pair, questions: [withVariant, second] };
+  const translated = { ...firstText, variants: [{ prompt: "Посчитайте пару." }] };
+  const stored = validateBlockTranslation(block, { questions: [translated, secondText] });
+  const changed = { ...withVariant, variants: [{ prompt: firstText.prompt }] };
+  expect(
+    applyLessonTranslation([{ ...block, questions: [changed, second] }], { check: stored })[0],
+  ).toMatchObject({
+    questions: [{ ...firstText, variants: changed.variants }, secondText],
+  });
+});
+
+test("a Translation cannot supply its own question or variant signature", () => {
+  const original = { ...quiz, questions: [{ ...first, variants: [{ prompt: "Count shoes." }] }] };
+  for (const fields of [
+    { sourceHash: "forged" },
+    { variants: [{ prompt: "Сколько туфель?", sourceHash: "forged" }] },
+  ])
+    expect(() =>
+      validateBlockTranslation(original, { questions: [{ ...firstText, ...fields }] }),
+    ).toThrow();
 });
 
 test("Term Translations follow stable ids through reordering, additions and removals", () => {

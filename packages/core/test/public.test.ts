@@ -19,15 +19,19 @@ const blocks: PublicBlock[] = [
 ];
 
 test("a public Translation replaces text and leaves answer keys out", () => {
-  const overlaid = overlayPublicBlocks(blocks, {
-    t: { type: "theory", markdown: "Перевод." },
-    q: {
-      type: "quiz",
-      questions: [{ prompt: "Выбери", options: ["А", "Б"], explanation: "secret" }],
+  const overlaid = overlayPublicBlocks(
+    blocks,
+    {
+      t: { type: "theory", markdown: "Перевод." },
+      q: {
+        type: "quiz",
+        questions: [{ prompt: "Выбери", options: ["А", "Б"], explanation: "secret" }],
+      },
+      e: { type: "exercise", prompt: "Сделай", hints: ["Начни"], solution: "secret" },
+      gone: { type: "theory", markdown: "Ignored." },
     },
-    e: { type: "exercise", prompt: "Сделай", hints: ["Начни"], solution: "secret" },
-    gone: { type: "theory", markdown: "Ignored." },
-  });
+    true,
+  );
   expect(overlaid[0]).toEqual({ type: "theory", id: "t", markdown: "Перевод." });
   expect(overlaid[1]).toEqual({
     type: "quiz",

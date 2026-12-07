@@ -4,6 +4,7 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@noble/hashes": "2.4.0",
     "js-tokens": "10.0.1",
     "linguist-languages": "9.5.0",
     "markdown-it": "15.0.3",

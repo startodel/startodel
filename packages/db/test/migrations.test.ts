@@ -1,3 +1,4 @@
+import { quizQuestionHash } from "@startodel/core";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vite-plus/test";
 import { createDatabase } from "@startodel/db";
@@ -710,6 +711,18 @@ test.skipIf(!url)(
         expect(result.rows[0].hash).toBe(
           "eae07d445c65064d9976caaf790424bedc5672799240b1d3868fe574a60d5dd2",
         );
+      }
+      const question = {
+        prompt: 'Сколько ", " и пробелов?',
+        code: { language: "js", source: "/* 😀 */\n  1 + 1" },
+        options: ["a, b", "a", "б"],
+        correctIndex: 2,
+      };
+      for (const q of [original, question]) {
+        const { rows } = await db.$client.query("select quiz_question_hash($1::jsonb) as hash", [
+          q,
+        ]);
+        expect(quizQuestionHash(q)).toBe(rows[0].hash);
       }
     } finally {
       await db.$client.end();
