@@ -1,3 +1,5 @@
+import { privateTrackPath } from "../../shared/locale";
+import type { LessonNextStep } from "../../shared/next-step";
 import type { PublicBlock } from "@startodel/core";
 
 export function blockIcon(block: PublicBlock) {
@@ -5,29 +7,63 @@ export function blockIcon(block: PublicBlock) {
   return block.type === "callout" ? block.variant : block.type;
 }
 
-/**
- * What the main button at the end of a Lesson does. It goes to the next Lesson, or back to the
- * Topic after the last one. Until the Lesson is read, pressing it marks the Lesson read first, and
- * a hint under it says so.
- */
-export function lessonEndAction<To>({
-  read,
-  previous,
-  next,
-  topicTo,
-}: {
-  read?: boolean;
-  previous?: { label: string; to: To };
-  next?: { label: string; to: To };
-  topicTo: To;
-}) {
+export function lessonEndAction(
+  {
+    lessonId,
+    topic,
+    track,
+    step,
+    read,
+    topicComplete,
+    quizPending,
+  }: {
+    lessonId: string;
+    topic: { id: string; title: string };
+    track?: { slug: string; title: string };
+    step: LessonNextStep;
+    read?: boolean;
+    topicComplete?: boolean;
+    quizPending?: boolean;
+  },
+  t: (key: string, values?: Record<string, string>) => string,
+) {
+  const back = "/topics/" + topic.id;
+  function destination() {
+    switch (step.kind) {
+      case "review":
+        return { title: t("lesson.reviewDestination", { title: step.title }), to: step.href };
+      case "study":
+        if (step.lessonId !== lessonId)
+          return {
+            title: step.title,
+            to: { path: "/lessons/" + step.lessonId, query: { track: step.trackSlug } },
+          };
+        break;
+      case "awaiting_author":
+        return { title: step.title, to: privateTrackPath(step.trackSlug) };
+      case "grill":
+        return { title: step.title, to: "/grills/" + step.id };
+      case "onboarding":
+        return { title: t("next.complete"), to: "/onboarding" };
+      case "first-track":
+        return { title: t("dashboard.first"), to: "/dashboard" };
+    }
+    return track
+      ? { title: track.title, to: privateTrackPath(track.slug) }
+      : { title: topic.title, to: back };
+  }
+  const { title, to } = destination();
+  const detail = quizPending
+    ? t("lesson.quizPending")
+    : topicComplete
+      ? t("lesson.topicComplete")
+      : undefined;
   return {
-    to: next?.to ?? topicTo,
-    label: next?.label,
-    /** Pressing the button marks the Lesson read before it leaves. */
+    status: read ? [t("lesson.read"), detail].filter(Boolean).join(" · ") : undefined,
+    label: t("lesson.next", { destination: title }),
+    to,
+    back,
     marks: !read,
     hint: !read,
-    /** A lone Lesson needs no back link: the main button already goes to the Topic. */
-    back: !!(previous || next),
-  } as const;
+  };
 }

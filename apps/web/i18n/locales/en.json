@@ -460,10 +460,9 @@
     "quizOutline": "Quiz · {count} question | Quiz · {count} questions",
     "exerciseOutline": "Exercise: {title}",
     "empty": "This Lesson has no Blocks yet.",
-    "read": "Marked as read",
+    "read": "Lesson read",
     "mark": "Mark as read",
     "markHint": "This Lesson will be marked read",
-    "finish": "Finish Lesson",
     "toTopic": "Back to Topic",
     "readError": "Could not save your read state. Try again.",
     "forkPractice": "Fork this track to practice",
@@ -491,7 +490,10 @@
     "lockOpen": "Open anyway",
     "lockError": "Could not remember that choice. Try again.",
     "topicComplete": "Topic completed",
-    "unlocked": "Unlocked: {title}"
+    "unlocked": "Unlocked: {title}",
+    "next": "Next: {destination}",
+    "quizPending": "Quiz not yet passed",
+    "reviewDestination": "Review · {title}"
   },
   "review": {
     "load": "Could not load your reviews.",

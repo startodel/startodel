@@ -684,16 +684,14 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
     expect(view).not.toMatch(/<UiLessonBlock|<UiLessonLayout|<UiLessonIndex|<UiProse|<style/);
   }
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
-  // The main button marks the Lesson read on the way out, so both views must handle it.
   for (const view of [own, specimen]) expect(view).toMatch(/<UiLessonEnd[^>]+@advance=/);
-  expect(own).toMatch(
-    /async function advance[^}]+await read\(\);\s+if \(data\.value\?\.readAt && !completion\.value\)/,
-  );
   const end = sourceOf("components/ui/LessonEnd.vue");
-  expect(end).toContain("@click=\"press('advance')\"");
-  expect(end).toContain('v-if="action.hint"');
-  expect(end).toContain("lesson.topicComplete");
-  expect(end).toContain("lesson.unlocked");
+  expect(end.match(/variant="primary"/g)).toHaveLength(1);
+  expect(end).toMatch(/<NuxtLinkLocale[^>]*class="s-link[^"]*"[^>]*:to="action.back"/);
+  expect(end).toContain('role="status"');
+  expect(end).toContain('t("lesson.unlocked"');
+  expect(end).toContain('tone="danger"');
+  expect(end).not.toMatch(/tone="success"|UiBadge|:to="previous/);
   expect(shared).not.toMatch(/<UiQuiz|<UiExercise/);
   const reader = sourceOf("components/ui/LessonReader.vue");
   const examples = sourceOf("components/showcase/sections/LessonBlocks.vue");
