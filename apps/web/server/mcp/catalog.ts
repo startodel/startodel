@@ -47,7 +47,7 @@ import {
 export function registerCatalog(register: Register, data: UserData, origin: string) {
   register(
     "list_flags",
-    "Read feedback on your Tracks. Filter by Track slug or ID and status (open by default). For feedback from a Fork, Lesson and Block references point to your own content. Read open flags before helping a learner study their Fork.",
+    "Read feedback on your Tracks. Each Flag belongs to the Track where it was submitted, even when Tracks share a Lesson. Filter by your Track slug or ID and status (open by default). Feedback routed from a Fork references your own Lesson and Block. Read open Flags before helping a learner study their Fork.",
     z.strictObject({ track: trackRef.optional(), status: FlagStatus.optional() }),
     async ({ track, status }) => {
       const owned = track ? await resolveTrack(track, data.getTrack) : undefined;
@@ -58,7 +58,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "resolve_flag",
-    "Mark feedback on your Track resolved once you have addressed it. Tell the author what changed.",
+    "Resolve the Flag ID returned by list_flags once you have addressed it. Flags submitted on the same Lesson in other Tracks have their own IDs. Tell the author what changed.",
     z.strictObject({ id }),
     ({ id }) => data.setFlagStatus(id, "resolved"),
   );
