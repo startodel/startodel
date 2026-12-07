@@ -41,6 +41,7 @@ jobs:
       - run: pnpm db:migrate
         env:
           DATABASE_URL: postgresql://startodel:startodel@127.0.0.1:5432/postgres
+      - run: pnpm --filter @startodel/web exec playwright install --with-deps chromium
       - run: pnpm test
 
   screenshots:
