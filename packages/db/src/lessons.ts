@@ -23,6 +23,7 @@ import {
   MAX_LESSON_BLOCK_OPS,
   lessonCharCounts,
   lessonMastery,
+  quizAttemptPassed,
   trackNextAction,
   lessonSizeMetrics,
   lessonSizeWarnings,
@@ -134,7 +135,8 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     .selectDistinctOn([quizAttempts.lessonId, quizAttempts.blockId], {
       lessonId: quizAttempts.lessonId,
       blockId: quizAttempts.blockId,
-      passed: sql<boolean>`${quizAttempts.correct} = ${quizAttempts.total}`,
+      correct: quizAttempts.correct,
+      total: quizAttempts.total,
     })
     .from(quizAttempts)
     .innerJoin(lessons, and(inTopic, eq(lessons.id, quizAttempts.lessonId)))
@@ -145,7 +147,11 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
       desc(quizAttempts.createdAt),
       desc(quizAttempts.id),
     );
-  const passed = new Set(latest.filter((a) => a.passed).map((a) => a.lessonId + "/" + a.blockId));
+  const passed = new Set(
+    latest
+      .filter((a) => quizAttemptPassed(a.correct, a.total))
+      .map((a) => a.lessonId + "/" + a.blockId),
+  );
   const quizzes = rows.flatMap((row) => row.quizIds.map((id) => row.id + "/" + id));
   // Keep the Quiz rule for Topics with Quizzes. In Exercise-only Topics the
   // latest saved answer to every current Exercise must be assessed as Got it.

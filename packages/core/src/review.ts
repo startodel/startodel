@@ -36,6 +36,19 @@ export function scheduleReview(
   return { box, dueAt: new Date(now.getTime() + days * 86_400_000) };
 }
 
+export const QUIZ_PASS_NUMERATOR = 4;
+export const QUIZ_PASS_DENOMINATOR = 5;
+
+export function quizAttemptPassed(correct: number, total: number): boolean {
+  return (
+    Number.isInteger(correct) &&
+    Number.isInteger(total) &&
+    total > 0 &&
+    correct <= total &&
+    correct * QUIZ_PASS_DENOMINATOR >= total * QUIZ_PASS_NUMERATOR
+  );
+}
+
 /** The highest level supported by the Topic's current reading and practice evidence. */
 export function lessonMastery(
   lessons: number,

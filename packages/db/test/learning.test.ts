@@ -418,6 +418,32 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test("a passing Quiz Attempt in Practice can raise Mastery with a partial Verdict", async () => {
+    const topic = await alice.upsertTopic({ slug: "counting", title: "Counting" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Count to five",
+      blocks: [
+        {
+          type: "quiz",
+          id: "count",
+          questions: [1, 2, 3, 4, 5].map((n) => ({
+            prompt: `What follows ${n}?`,
+            options: [String(n + 1), String(n)],
+            correctIndex: 0,
+          })),
+        },
+      ],
+    }))!;
+    await alice.markLessonRead(lesson.id);
+    const practice = (await alice.getPractice(topic.id))!;
+    expect(
+      await alice.submitPractice(topic.id, practice.revision, [
+        { lessonId: lesson.id, blockId: "count", answers: [0, 0, 0, 0, 1] },
+      ]),
+    ).toMatchObject({ correct: 4, total: 5, mastery: 2, verdict: "partial", box: 0 });
+  });
+
   test("a passed Lesson Quiz starts Practice and one Box 0 review without rescheduling it", async () => {
     const topic = await alice.upsertTopic({ slug: "timers", title: "Timers" });
     const lesson = (await alice.createLesson({
@@ -2103,36 +2129,65 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
-  test("only complete Topic evidence auto-raises Mastery, using the latest attempt for each Lesson and Block", async () => {
-    const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
-    const blocks: LessonBlocks = [
-      {
-        type: "quiz",
-        id: "check",
-        questions: [{ prompt: "First?", options: ["A", "B"], correctIndex: 0 }],
-      },
-    ];
-    const first = (await alice.createLesson({ topicId: topic.id, title: "First", blocks }))!;
-    const second = (await alice.createLesson({ topicId: topic.id, title: "Second", blocks }))!;
-    const reads = await Promise.all([
-      alice.markLessonRead(first.id),
-      alice.markLessonRead(second.id),
-    ]);
-    expect(reads.map((r) => r?.mastery)).toEqual(expect.arrayContaining([0, 1]));
-    const attempt = (id: string, answer: number) =>
-      alice.recordQuizAttempt(id, "check", [answer], "ui");
-    expect(await attempt(first.id, 0)).toMatchObject({ mastery: 1 });
-    await attempt(first.id, 1);
-    expect(await attempt(second.id, 0)).toMatchObject({ mastery: 1 });
-    expect(await attempt(first.id, 0)).toMatchObject({ mastery: 2 });
-    expect(await attempt(first.id, 1)).toMatchObject({ mastery: 2 });
-    for (const level of [3, 4] as const) {
-      await alice.setMastery(topic.id, level, "Explained");
-      expect(await alice.markLessonRead(first.id)).toMatchObject({ mastery: level });
-      expect(await attempt(first.id, 0)).toMatchObject({ mastery: level });
-      expect(await alice.getMastery(topic.id)).toMatchObject({ level, evidence: "Explained" });
-    }
-  });
+  test.each(["sure", "unsure"] as const)(
+    "only complete Topic evidence auto-raises Mastery, using the latest Quiz Attempt at %s Confidence",
+    async (confidence) => {
+      const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+      const blocks = (count: number): LessonBlocks => [
+        {
+          type: "quiz",
+          id: "check",
+          questions: Array.from({ length: count }, (_, i) => ({
+            prompt: `What follows ${i}?`,
+            options: [String(i + 1), String(i)],
+            correctIndex: 0,
+          })),
+        },
+      ];
+      const first = (await alice.createLesson({
+        topicId: topic.id,
+        title: "First",
+        blocks: blocks(4),
+      }))!;
+      const second = (await alice.createLesson({
+        topicId: topic.id,
+        title: "Second",
+        blocks: blocks(8),
+      }))!;
+      const reads = await Promise.all([
+        alice.markLessonRead(first.id),
+        alice.markLessonRead(second.id),
+      ]);
+      expect(reads.map((r) => r?.mastery)).toEqual(expect.arrayContaining([0, 1]));
+      const attempt = (id: string, answers: QuizAnswers) =>
+        alice.recordQuizAttempt(id, "check", answers, "ui");
+      const allFour = [0, 0, 0, 0];
+      expect(await attempt(first.id, allFour)).toMatchObject({ mastery: 1 });
+      await alice.setMastery(topic.id, 1, "Read both Lessons");
+      expect(
+        await attempt(first.id, [{ choice: 0 }, { choice: 0 }, { choice: 0 }, { unknown: true }]),
+      ).toMatchObject({ correct: 3, total: 4, mastery: 1 });
+      const answers: QuizAnswers = [
+        ...Array.from({ length: 7 }, () => ({ choice: 0, confidence })),
+        { unknown: true },
+      ];
+      expect(await attempt(second.id, answers)).toMatchObject({ correct: 7, total: 8, mastery: 1 });
+      expect(await alice.getMastery(topic.id)).toMatchObject({ evidence: "Read both Lessons" });
+      expect(await attempt(first.id, allFour)).toMatchObject({ mastery: 2 });
+      expect(await alice.getMastery(topic.id)).toMatchObject({ evidence: null });
+      expect(await attempt(first.id, [0, 0, 0, 1])).toMatchObject({
+        correct: 3,
+        total: 4,
+        mastery: 2,
+      });
+      for (const level of [3, 4] as const) {
+        await alice.setMastery(topic.id, level, "Explained");
+        expect(await alice.markLessonRead(first.id)).toMatchObject({ mastery: level });
+        expect(await attempt(first.id, allFour)).toMatchObject({ mastery: level });
+        expect(await alice.getMastery(topic.id)).toMatchObject({ level, evidence: "Explained" });
+      }
+    },
+  );
 
   test("Mastery and review scheduling isolate foreign Topics and serialize concurrent results", async () => {
     const topic = await bob.upsertTopic({ slug: "rust", title: "Rust" });

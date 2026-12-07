@@ -5,6 +5,7 @@ import {
   isReviewDue,
   lessonMastery,
   practiceVerdict,
+  quizAttemptPassed,
   resolveTimeZone,
   scheduleReview,
   startOfCalendarDay,
@@ -64,6 +65,39 @@ test.each([
     expect(lessonMastery(lessons!, read!, quizzes!, passed!)).toBe(level);
   },
 );
+
+test.each([
+  [7, 8, true],
+  [4, 5, true],
+  [8, 10, true],
+  [3, 4, false],
+  [2, 3, false],
+  [1, 1, true],
+  [0, 1, false],
+  [7, 9, false],
+  [8, 9, true],
+] as const)("a Quiz Attempt with %i of %i correct passes: %s", (correct, total, passed) => {
+  expect(quizAttemptPassed(correct, total)).toBe(passed);
+});
+
+test("unknown responses count toward the total questions in a Quiz Attempt", () => {
+  const correct = 4;
+  expect(quizAttemptPassed(correct, correct + 1)).toBe(true);
+  expect(quizAttemptPassed(correct, correct + 2)).toBe(false);
+});
+
+test.each([
+  [0, 0],
+  [0, -1],
+  [-1, 1],
+  [2, 1],
+  [0.8, 1],
+  [1, 1.2],
+  [NaN, 1],
+  [Infinity, Infinity],
+])("an invalid Quiz Attempt score of %s out of %s cannot pass", (correct, total) => {
+  expect(quizAttemptPassed(correct!, total!)).toBe(false);
+});
 
 test("Practice Quiz scores every question equally, including the halfway boundary", () => {
   expect(practiceVerdict(1, 1)).toBe("strong");
