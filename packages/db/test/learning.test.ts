@@ -225,9 +225,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.recordQuizAttempt(lesson.id, "a", [0], "ui");
     await alice.recordQuizAttempt(lesson.id, "b", [0], "ui");
     await alice.recordQuizAttempt(lesson.id, "a", [1], "ui");
+    const snapshot = (chosen: string, correct: boolean) => [
+      { prompt: "Which?", chosen, correct, unknown: false, hash: expect.any(String) },
+    ];
     expect(await alice.latestQuizAttempts(lesson.id)).toEqual([
-      { lessonId: lesson.id, blockId: "a", answers: [1], correct: 0, total: 1 },
-      { lessonId: lesson.id, blockId: "b", answers: [0], correct: 1, total: 1 },
+      {
+        lessonId: lesson.id,
+        blockId: "a",
+        answers: [1],
+        correct: 0,
+        total: 1,
+        questionResults: snapshot("B", false),
+      },
+      {
+        lessonId: lesson.id,
+        blockId: "b",
+        answers: [0],
+        correct: 1,
+        total: 1,
+        questionResults: snapshot("A", true),
+      },
     ]);
     expect(await bob.latestQuizAttempts(lesson.id)).toEqual([]);
   });
