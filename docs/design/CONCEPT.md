@@ -108,7 +108,7 @@ A Lesson is a single column at a measure of about 68 characters, set in Literata
 - A Code Block is set in the mono voice on a sunken plate, highlighted with the same metals as the interface.
 - A Callout Block has an icon, a word and a coloured edge: brass for a gotcha, steel for a production note and verdigris for a tip.
 - A Link Block and a Video Block are plates that state where they lead before the learner follows them. A video loads only when asked.
-- A Quiz offers options as keycaps numbered from 1, so it can be answered from the keyboard.
+- In an interactive Quiz, the learner answers one question at a time using keyboard-accessible radio options labelled A, B, C and so on. Checking an answer shows the correct option and any explanation before the learner continues.
 - An Exercise keeps its hints and solution closed until the learner asks for them.
 
 ## Grill flow
