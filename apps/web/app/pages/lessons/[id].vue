@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { QuizDraft, QuizResult } from "../../ui-types/quiz";
+import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock, type QuizResponse, type ExerciseAssessment } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
@@ -296,14 +296,8 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
     saving.delete(id);
   }
 }
-const done = (id: string) => {
-  const result = results.get(id);
-  return (
-    (result &&
-      (result.perQuestion ? result.perQuestion.every(Boolean) : result.correct === result.total)) ||
-    attempts.value.get(id)?.assessment === "got-it"
-  );
-};
+const done = (id: string) =>
+  lessonQuizPassed(results.get(id)) || attempts.value.get(id)?.assessment === "got-it";
 const neighbour = (lesson: { id: string; title: string } | null | undefined, step: number) =>
   lesson && data.value
     ? {
@@ -346,6 +340,7 @@ const feedback = useLessonFeedback(
         :name="b.id"
         :questions="b.questions"
         :result="results.get(b.id)"
+        lesson-attempt
         @retry="retry(b.id)"
       />
       <UiQuizSession

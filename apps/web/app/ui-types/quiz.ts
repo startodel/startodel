@@ -1,4 +1,4 @@
-import type { QuestionVariant, QuizConfidence } from "@startodel/core";
+import { quizAttemptPassed, type QuestionVariant, type QuizConfidence } from "@startodel/core";
 
 export interface QuizDraft {
   choice?: number;
@@ -26,3 +26,16 @@ export type QuizResult =
       feedback?: undefined;
       questionResults?: undefined;
     };
+
+export function quizScore(result: QuizResult) {
+  if (result.perQuestion) {
+    return { correct: result.perQuestion.filter(Boolean).length, total: result.perQuestion.length };
+  }
+  return { correct: result.correct, total: result.total };
+}
+
+export function lessonQuizPassed(result: QuizResult | undefined) {
+  if (!result) return false;
+  const { correct, total } = quizScore(result);
+  return quizAttemptPassed(correct, total);
+}

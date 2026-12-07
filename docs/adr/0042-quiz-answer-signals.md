@@ -18,7 +18,7 @@ Each Lesson Quiz Block presents its questions one at a time in authored order, u
 
 For example, `[{"choice": 1, "confidence": "unsure"}, {"unknown": true}]` stores `[1, null]` in `quiz_attempts.answers`. Each new question snapshot includes the existing Question Hash, prompt, chosen text and correctness, an `unknown` boolean, and any supplied Confidence. “I don’t know” stores JSON null for both chosen text and correctness.
 
-The score counts correct choices out of all questions. Choices score the same at either Confidence level. The latest attempt on every Quiz must be fully correct for automatic Mastery 2. Levels 3 and 4 and their evidence remain agent assessments under [ADR 0013](0013-mastery-auto-raise.md).
+The score counts correct choices out of all questions. An unknown response counts as incorrect. Choices score the same at either Confidence level. Automatic Mastery 2 requires a passing latest Quiz Attempt on every Quiz in the Topic’s current Lessons. Each Quiz Attempt passes with at least 80% correct on first responses. Levels 3 and 4 and their evidence remain agent assessments under [ADR 0013](0013-mastery-auto-raise.md).
 
 For a Practice Quiz, a perfect score earns strong. If every response is “I don’t know”, or every chosen option is correct and at least one question is unknown, the Verdict is partial. In every other case, at least half the chosen options correct earns partial and fewer than half earns weak. The ReviewItem and Review result retain the score out of all questions. Apply the existing Review Box and level-one retry rules to the derived Verdict.
 

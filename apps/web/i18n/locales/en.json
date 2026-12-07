@@ -658,6 +658,8 @@
     "wrong": "Incorrect",
     "submit": "Submit answers",
     "score": "{correct} of {total} correct",
+    "passedScore": "Passed · {correct} of {total}",
+    "failedScore": "Not passed · {correct} of {total}",
     "error": "Could not record your answers. Try again.",
     "yours": "your answer",
     "retry": "Try again",
