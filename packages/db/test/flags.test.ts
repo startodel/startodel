@@ -1,8 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { inArray } from "drizzle-orm";
+import { FlagAlreadyOpen } from "@startodel/core";
 import { createDatabase, forUser } from "@startodel/db";
-import { profiles, tracks, users } from "@startodel/db/schema";
+import { createFlagSource, forkFlagSource } from "./flag-fixtures.ts";
+import { profiles, type tracks, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("Lesson flags", () => {
@@ -24,27 +26,7 @@ describe.skipIf(!url)("Lesson flags", () => {
       typeof author,
       typeof author,
     ];
-    [track] = (await db
-      .insert(tracks)
-      .values({
-        userId: members[0]!.id,
-        slug: "flags-" + randomUUID(),
-        title: "Query plans",
-        language: "en",
-        availableLanguages: ["en"],
-        public: true,
-      })
-      .returning()) as [typeof track];
-    const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });
-    await author.attachTopics(track.id, [topic.slug]);
-    const lesson = (await author.createLesson({
-      title: "Cost",
-      topicId: topic.id,
-      blocks: [
-        { id: "cost", type: "theory", title: "Reading the plan", markdown: "Estimated cost." },
-      ],
-    }))!;
-    target = { scope: "public", track: track.slug, lessonId: lesson.id };
+    ({ track, target } = await createFlagSource(db, members[0]!.id));
   });
   afterEach(async () => {
     try {
@@ -70,6 +52,51 @@ describe.skipIf(!url)("Lesson flags", () => {
     expect(await author.withdrawFlag(block!.id)).toBeUndefined();
     expect(await learner.withdrawFlag(block!.id)).toEqual({ id: block!.id });
     expect(await learner.submitFlag(target, { kind: "error", blockId: "missing" })).toBeUndefined();
+  });
+
+  test("feedback follows the selected Fork when a later Fork reuses its Lesson", async () => {
+    const otherSource = await createFlagSource(db, owners[2]!);
+    const copied = await forkFlagSource(learner, author, track.slug);
+    const reused = await forkFlagSource(learner, outsider, otherSource.track.slug);
+    expect(reused.lessonId).toBe(copied.lessonId);
+    const input = { kind: "unclear" as const, blockId: "cost" };
+    const first = (await learner.submitFlag(copied, { ...input, comment: "First Fork" }))!;
+    expect(await learner.ownLessonFlags(reused)).toEqual([]);
+    const second = (await learner.submitFlag(reused, { ...input, comment: "Later Fork" }))!;
+    expect(second.id).not.toBe(first.id);
+
+    const editedFirst = { ...first, comment: "Updated first Fork" };
+    const editedSecond = { ...second, comment: "Updated later Fork" };
+    expect(await learner.submitFlag(copied, { ...input, comment: editedFirst.comment })).toEqual(
+      editedFirst,
+    );
+    expect(await learner.submitFlag(reused, { ...input, comment: editedSecond.comment })).toEqual(
+      editedSecond,
+    );
+    expect(await learner.ownLessonFlags(copied)).toEqual([editedFirst]);
+    expect(await learner.ownLessonFlags(reused)).toEqual([editedSecond]);
+    expect(await learner.listFlags("open", copied.track)).toMatchObject([editedFirst]);
+    expect(await learner.listFlags("open", reused.track)).toMatchObject([editedSecond]);
+    const direct = (await learner.submitFlag(otherSource.target, {
+      ...input,
+      comment: "Public Track",
+    }))!;
+    expect(await author.listFlags()).toMatchObject([
+      { ...editedFirst, trackId: track.id, lessonId: target.lessonId },
+    ]);
+    expect(await outsider.listFlags()).toMatchObject([
+      { ...direct, trackId: otherSource.track.id, lessonId: otherSource.target.lessonId },
+    ]);
+    expect(await learner.openFlagCount()).toBe(2);
+    expect(await author.openFlagCount()).toBe(1);
+    expect(await outsider.openFlagCount()).toBe(1);
+
+    await author.setFlagStatus(first.id, "resolved");
+    expect(await author.setFlagStatus(first.id, "open")).toEqual({ id: first.id, status: "open" });
+    await author.setFlagStatus(first.id, "resolved");
+    const replacement = await learner.submitFlag(copied, input);
+    expect(replacement!.id).not.toBe(first.id);
+    await expect(author.setFlagStatus(first.id, "open")).rejects.toBeInstanceOf(FlagAlreadyOpen);
   });
 
   test("only the two routed authors can read and resolve feedback on copied content", async () => {

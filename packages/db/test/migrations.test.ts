@@ -729,3 +729,49 @@ test.skipIf(!url)(
     }
   },
 );
+
+test.skipIf(!url).each([null, "cost"])(
+  "the Track-scoped Flag index preserves recipients and enforces open targets for Block %s",
+  async (blockId) => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query(`create temporary table lesson_flags (
+        user_id int, track_owner_id int, track_id int, lesson_id int, block_id text, kind text,
+        source_track_id int, source_lesson_id int, resolved_at timestamptz
+      );
+      create unique index lesson_flags_open_target on lesson_flags
+        (user_id, lesson_id, coalesce(block_id, ''), kind) where resolved_at is null`);
+      await client.query(
+        `insert into lesson_flags values
+          (1, 2, 10, 30, $1, 'error', 40, 50, null),
+          (1, 2, 10, 30, $1, 'error', 40, 50, '2026-01-01')`,
+        [blockId],
+      );
+      const rows = () => client.query("select * from lesson_flags order by resolved_at");
+      const before = await rows();
+      await client.query(
+        await readFile(
+          new URL("../migrations/0031_lesson_flags_track_scope.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      expect((await rows()).rows).toEqual(before.rows);
+      const insert = (trackId: number) =>
+        client.query(
+          "insert into lesson_flags values (1, 2, $1, 30, $2, 'error', null, null, null)",
+          [trackId, blockId],
+        );
+      expect((await insert(11)).rowCount).toBe(1);
+      await expect(insert(10)).rejects.toMatchObject({
+        code: "23505",
+        constraint: "lesson_flags_open_target",
+      });
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);

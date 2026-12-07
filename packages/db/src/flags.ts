@@ -101,11 +101,12 @@ export function flagsForUser(db: Connection, userId: string) {
         .values({ userId, trackId, lessonId, sourceLessonId, blockIds });
     },
     async ownLessonFlags(target: FlagTarget) {
-      if (!(await flagTarget(db, userId, target)).length) return;
+      const [place] = await flagTarget(db, userId, target);
+      if (!place) return;
       return db
         .select(personal)
         .from(flags)
-        .where(and(ownOpen, eq(flags.lessonId, target.lessonId)));
+        .where(and(ownOpen, eq(flags.trackId, place.trackId), eq(flags.lessonId, target.lessonId)));
     },
     async submitFlag(target: FlagTarget, input: FlagInput) {
       const { kind, blockId, comment = "" } = FlagInput.parse(input);
@@ -115,6 +116,7 @@ export function flagsForUser(db: Connection, userId: string) {
         if (!(await takeRateSlot(tx, "lesson-flag:" + userId, 20, 60))) throw new FlagRateLimit();
         const match = and(
           ownOpen,
+          eq(flags.trackId, place.trackId),
           eq(flags.lessonId, target.lessonId),
           eq(flags.kind, kind),
           blockId ? eq(flags.blockId, blockId) : isNull(flags.blockId),
@@ -252,6 +254,7 @@ export function flagsForUser(db: Connection, userId: string) {
             flags,
             and(
               eq(flags.userId, row.userId),
+              eq(flags.trackId, row.trackId),
               eq(flags.lessonId, row.lessonId),
               row.blockId ? eq(flags.blockId, row.blockId) : isNull(flags.blockId),
               eq(flags.kind, row.kind),
