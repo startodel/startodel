@@ -1,4 +1,9 @@
-import { topicCompletedSql, trackStudyTopics, unmetLessonSources } from "./catalog.ts";
+import {
+  effectiveReadAt,
+  topicCompletedSql,
+  trackStudyTopics,
+  unmetLessonSources,
+} from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
@@ -114,12 +119,17 @@ export async function lockLessonTopic(tx: Transaction, userId: string, lessonId:
   return row?.topicId;
 }
 
-export async function raiseMastery(tx: Transaction, userId: string, topicId: string) {
+export async function earnedLessonMastery(
+  tx: Transaction,
+  userId: string,
+  topicId: string,
+  readingLessonId?: string,
+) {
   const inTopic = and(eq(lessons.userId, userId), eq(lessons.topicId, topicId));
   const rows = await tx
     .select({
       id: lessons.id,
-      readAt: lessonProgress.readAt,
+      readAt: effectiveReadAt(readingLessonId),
       exerciseIds: sql<
         string[]
       >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise')`,
@@ -193,6 +203,11 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     required.length,
     required.filter((id) => passed.has(id)).length,
   );
+  return { level, hasQuiz: quizzes.length > 0 } as const;
+}
+
+export async function raiseMastery(tx: Transaction, userId: string, topicId: string) {
+  const { level, hasQuiz } = await earnedLessonMastery(tx, userId, topicId);
   if (level > 0) {
     await tx
       .insert(topicMastery)
@@ -207,7 +222,7 @@ export async function raiseMastery(tx: Transaction, userId: string, topicId: str
     .select({ level: topicMastery.level })
     .from(topicMastery)
     .where(and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicId)));
-  if (level === 1 && assessment?.level === 1 && quizzes.length)
+  if (level === 1 && assessment?.level === 1 && hasQuiz)
     await enrollLevelOneReviews(tx, userId, new Date(), topicId);
   return assessment?.level ?? 0;
 }

@@ -69,6 +69,77 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.getLessonNextStep(track.id, next.id)).toEqual({ kind: "plan" });
   });
 
+  test("the Lesson end previews the immediately due Review without marking or enrolling", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [
+        {
+          type: "quiz",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    const preview = await alice.getLessonNextStep(track.id, lesson.id);
+    expect(preview).toMatchObject({ kind: "review", topicId: topic.id });
+    expect((await alice.getLessonDetails(lesson.id))?.readAt).toBeNull();
+    expect(await alice.getMastery(topic.id)).toBeUndefined();
+    expect(await alice.getPractice(topic.id)).toBeUndefined();
+    await alice.markLessonRead(lesson.id);
+    expect(await alice.getLessonNextStep(track.id)).toEqual(preview);
+    expect(await alice.listDueReviews(new Date(), 10)).toMatchObject([
+      { topicId: topic.id, box: 0 },
+    ]);
+  });
+
+  test("the Lesson end respects current Quiz evidence and an existing Review schedule", async () => {
+    await alice.updateProfile({ onboardedAt: new Date() });
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const quiz = {
+      type: "quiz",
+      id: "order",
+      questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+    };
+    const first = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [quiz, { ...quiz, id: "retry" }],
+    }))!;
+    const last = (await alice.createLesson({ topicId: topic.id, title: "Delivery" }))!;
+    expect(await alice.getLessonNextStep(track.id, first.id)).toMatchObject({
+      kind: "study",
+      topic: { firstLessonId: last.id },
+    });
+    await alice.markLessonRead(first.id);
+    await alice.recordQuizAttempt(first.id, quiz.id, [1], "ui");
+    await alice.updateLesson(first.id, { blocks: [quiz] });
+    // The pending mark will earn level 2 directly after the unattempted Quiz was removed.
+    expect(await alice.getLessonNextStep(track.id, last.id)).toEqual({ kind: "plan" });
+    expect((await alice.markLessonRead(last.id))?.mastery).toBe(2);
+    expect(await alice.getLessonNextStep(track.id)).toEqual({ kind: "plan" });
+    const [scheduled] = (await alice.listReviews()).upcoming;
+    expect(scheduled?.topicId).toBe(topic.id);
+
+    const extra = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Retry",
+      blocks: [quiz],
+    }))!;
+    await alice.setMastery(topic.id, 1);
+    expect(await alice.getLessonNextStep(track.id, extra.id)).toEqual({ kind: "plan" });
+    await alice.markLessonRead(extra.id);
+    expect(await alice.getLessonNextStep(track.id)).toEqual({ kind: "plan" });
+    expect((await alice.listReviews()).upcoming).toMatchObject([
+      { topicId: topic.id, dueAt: scheduled!.dueAt, box: scheduled!.box },
+    ]);
+  });
+
   test("Exercise attempts keep the Owner's answers and only count the latest per Block toward Mastery", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const track = await alice.createTrack("Events");

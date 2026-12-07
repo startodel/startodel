@@ -518,11 +518,16 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       await shot(`lesson-footer-read-${locale}-${width}`, { locator: footer });
       if (ru) await captureLessonEnd(page, footer, shot, "lesson-end-final-mid-ru-" + width, width);
     }
-    // Reading the final Lesson enrolls this Topic for Review. Advance must use the refreshed decision.
+    // Completing this Topic makes its Review due. The unread button names that Review.
     await forward.click();
-    await footer
-      .getByRole("button", { name: messages.lesson.next.replace("{destination}", track.title) })
-      .click();
+    const reviewName = messages.lesson.next.replace(
+      "{destination}",
+      messages.lesson.reviewDestination.replace("{title}", topic.title),
+    );
+    const review = footer.getByRole("button", { name: reviewName, exact: true });
+    await review.waitFor();
+    if (ru) await captureLessonEnd(page, footer, shot, "lesson-end-next-review-ru-1440", 1440);
+    await review.click();
     await page.waitForURL((url) => url.pathname === prefix + "/reviews/" + topic.id + "/practice");
   }
 }

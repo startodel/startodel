@@ -139,7 +139,7 @@ export async function learningNextStep(
     .where(eq(profiles.userId, userId));
   const grills = await openGrillCounts(tx, userId, trackId);
   const active = await activeTrack(tx, userId, trackId, readingLessonId);
-  const review = await nextDueReview(tx, userId, dueBy, active?.trackId, trackId);
+  const review = await nextDueReview(tx, userId, dueBy, active?.trackId, trackId, readingLessonId);
 
   async function primary() {
     if (!profile?.onboardedAt) return { kind: "onboarding" } as const;

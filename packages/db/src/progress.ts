@@ -86,7 +86,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
   return {
     async getLessonNextStep(trackId?: string, readingLessonId?: string) {
       const now = new Date();
-      await enrollLevelOneReviews(db, userId, now);
+      if (!readingLessonId) await enrollLevelOneReviews(db, userId, now);
       return db.transaction(
         async (tx) => {
           const { nextStep } = await learningNextStep(
