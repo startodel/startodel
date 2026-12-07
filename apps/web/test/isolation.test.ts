@@ -176,7 +176,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
 
   test("health is public while Profile, Tracks and new API routes require a Session", async () => {
     expect(await (await fetch(origin + "/api/health")).json()).toEqual({ ok: true, db: "up" });
-    for (const path of ["/api/profile", "/api/tracks", "/api/new-route", "/api/health/private"]) {
+    for (const path of [
+      "/api/profile",
+      "/api/tracks",
+      "/api/flags",
+      "/api/new-route",
+      "/api/health/private",
+    ]) {
       const response = await fetch(origin + path);
       expect(response.status, path).toBe(401);
       expect(response.headers.get("cache-control"), path).toBe("private, no-store");
@@ -240,6 +246,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "/dashboard",
         "/settings",
         "/progress",
+        "/flags",
         "/grills",
         "/onboarding",
         "/reviews",

@@ -129,7 +129,7 @@ describe.skipIf(!url)("Lesson flags", () => {
         lessonId: target.lessonId,
         blockId: "cost",
         excerpt: "Estimated cost.",
-        login: "reader",
+        login: await learner.getPublicHandle(),
         fromFork: true,
       }),
     );

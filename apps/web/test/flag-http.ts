@@ -70,7 +70,10 @@ export function flagHttpTests(
 
   test("public Lesson feedback stays private and only routed authors can act over HTTP or MCP", async () => {
     const a = await signIn("flag-author");
-    const b = await signIn("flag-reader");
+    const providerLogin = "flag-reader";
+    const b = await signIn(providerLogin);
+    const handle = "public-learner";
+    expect((await request("/api/profile/public", b, "PATCH", { handle })).status).toBe(200);
     const { user } = await (await request("/api/me", a)).json();
     const db = database();
     const own = forUser(db, user.id);
@@ -108,10 +111,30 @@ export function flagHttpTests(
     const publicPath = "/api/public/catalog/tracks/" + track!.slug + "/lessons/" + lesson.id;
     const preview = await (await request(publicPath)).json();
     expect(preview.id).toBe(lesson.id);
-    expect(JSON.stringify(preview)).not.toContain("flag-reader");
+    expect(JSON.stringify(preview)).not.toContain(providerLogin);
+    expect(JSON.stringify(preview)).not.toContain(handle);
     expect(JSON.stringify(preview)).not.toContain(comment);
     expect(await (await request(publicPath, b)).json()).toEqual(preview);
     expect(await (await request("/api/flags", b)).json()).toEqual([]);
+    const inbox = await request("/api/flags", a);
+    expect(inbox.headers.get("cache-control")).toBe("private, no-store");
+    const flags = await inbox.json();
+    expect(flags).toMatchObject([{ id, login: handle }]);
+    expect(JSON.stringify(flags)).not.toContain(providerLogin);
+    for (const path of ["/flags", "/ru/flags"]) {
+      const page = await request(path, a);
+      expect(page.status, path).toBe(200);
+      expect(page.headers.get("cache-control"), path).toBe("private, no-store");
+      const html = await page.text();
+      expect(html).toContain("@" + handle);
+      expect(html).not.toContain(providerLogin);
+    }
+    for (const cookie of ["", a]) {
+      const redirect = await request("/en/flags", cookie);
+      expect(redirect.status).toBe(301);
+      expect(redirect.headers.get("location")).toBe("/flags");
+      expect(redirect.headers.get("cache-control")).toBe("private, no-store");
+    }
     expect((await request("/api/flags/" + id, b, "PATCH", { status: "resolved" })).status).toBe(
       404,
     );
@@ -135,15 +158,15 @@ export function flagHttpTests(
     expect((await call(reader, "list_flags", {})).structuredContent.items).toEqual([]);
     expect((await call(reader, "list_flags", { track: track!.id })).isError).toBe(true);
     expect((await call(reader, "resolve_flag", { id })).isError).toBe(true);
-    expect(
-      (await call(author, "list_flags", { track: track!.slug })).structuredContent.items,
-    ).toEqual([
+    const listed = await call(author, "list_flags", { track: track!.slug });
+    expect(JSON.stringify(listed)).not.toContain(providerLogin);
+    expect(listed.structuredContent.items).toEqual([
       expect.objectContaining({
         id,
         lessonId: lesson.id,
         blockId: "snap",
         excerpt: "A consistent snapshot.",
-        login: "flag-reader",
+        login: handle,
         status: "open",
       }),
     ]);

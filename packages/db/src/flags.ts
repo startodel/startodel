@@ -188,7 +188,7 @@ export function flagsForUser(db: Connection, userId: string) {
               from jsonb_array_elements(${lessons.blocks}) b where b->>'id' = ${flags.blockId}) target
           )`,
           fromFork: flags.fromFork,
-          login: users.login,
+          login: users.handle,
           createdAt: flags.createdAt,
           status: sql<FlagStatus>`case when ${flags.resolvedAt} is null then 'open' else 'resolved' end`,
           resolvedAt: flags.resolvedAt,
