@@ -196,6 +196,7 @@ async function exercise() {
       !name.startsWith("public-profile-") &&
       !name.startsWith("lesson-") &&
       !name.startsWith("quiz-flow-") &&
+      !name.startsWith("quiz-buttons-") &&
       !name.startsWith("publish-quiz-wording-warning-") &&
       !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&

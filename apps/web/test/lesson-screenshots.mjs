@@ -22,13 +22,44 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
       await page.setViewportSize({ width, height });
       await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-      if (state === "selected") {
-        assert.ok((await sure.isEnabled()) && (await unsure.isEnabled()));
-        const a = await sure.boundingBox(),
-          b = await unsure.boundingBox();
-        assert.ok(a.height >= 44 && b.height >= 44);
-        assert.equal(a.y, b.y);
-        assert.equal(await sure.getAttribute("class"), await unsure.getAttribute("class"));
+      if (state === "selected" || state === "unknown") {
+        const box = async (button) => {
+          const rect = await button.boundingBox();
+          const classes = await button.getAttribute("class");
+          const minHeight = await button.evaluate((el) =>
+            Math.round(parseFloat(getComputedStyle(el).minHeight)),
+          );
+          return { ...rect, classes, minHeight };
+        };
+        if (state === "selected") {
+          assert.ok((await sure.isEnabled()) && (await unsure.isEnabled()));
+          const a = await box(sure),
+            b = await box(unsure);
+          assert.ok(a.classes.includes("s-button--md"));
+          assert.equal(Math.round(a.height), a.minHeight);
+          assert.equal(Math.round(b.height), b.minHeight);
+          assert.equal(a.minHeight, b.minHeight);
+          assert.equal(Math.round(a.width), Math.round(b.width));
+          assert.equal(a.y, b.y);
+          assert.equal(a.classes, b.classes);
+          assert.ok(a.classes.includes("s-button--secondary"));
+          assert.ok(!a.classes.includes("s-button--primary"));
+        } else {
+          assert.ok(await answer.isEnabled());
+          const one = await box(answer);
+          assert.ok(one.classes.includes("s-button--md"));
+          assert.equal(Math.round(one.height), one.minHeight);
+          assert.ok(one.classes.includes("s-button--primary"));
+          const pairWidth = await form.evaluate((el) => {
+            const styles = getComputedStyle(el.querySelector(".s-quiz__actions"));
+            return Math.round(parseFloat(styles.width));
+          });
+          assert.equal(Math.round(one.width), pairWidth);
+        }
+        const foot = form.locator(".s-quiz__foot");
+        assert.equal(await foot.evaluate((el) => getComputedStyle(el).borderTopWidth), "0px");
+        if (kind === "lesson")
+          await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
       const prefix = state === "variant" ? "practice-reask" : "quiz-flow-" + kind;
       await shot(`${prefix}-${state}-${locale}-${width}`, { fullPage: false });

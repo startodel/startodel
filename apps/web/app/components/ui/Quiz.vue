@@ -204,16 +204,22 @@ const options = computed(() =>
         }}</UiButton>
       </template>
       <div v-else class="s-quiz__actions">
-        <UiButton v-if="answers[0]?.unknown" :disabled="locked" @click="submit()">{{
-          $t("quiz.answer")
-        }}</UiButton>
+        <UiButton
+          v-if="answers[0]?.unknown"
+          variant="primary"
+          :disabled="locked"
+          @click="submit()"
+          >{{ $t("quiz.answer") }}</UiButton
+        >
         <template v-else>
           <UiButton
+            variant="secondary"
             :disabled="locked || answers[0]?.choice === undefined"
             @click="submit('sure')"
             >{{ $t("quiz.submitSure") }}</UiButton
           >
           <UiButton
+            variant="secondary"
             :disabled="locked || answers[0]?.choice === undefined"
             @click="submit('unsure')"
             >{{ $t("quiz.submitUnsure") }}</UiButton
@@ -389,18 +395,13 @@ const options = computed(() =>
   font-weight: 600;
 }
 .s-quiz__actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
   gap: var(--s-2);
+  width: min(100%, calc(10rem * 2 + var(--s-2)));
 }
-.s-quiz__actions .s-button {
-  flex: 1 0 auto;
-  min-height: 44px;
-}
-@media (max-width: 40rem) {
-  .s-quiz__actions {
-    width: 100%;
-  }
+.s-quiz__actions:has(> :only-child) {
+  grid-template-columns: 1fr;
 }
 .is-unknown .s-quiz__feedback {
   background: var(--s-sunken);
@@ -415,8 +416,6 @@ const options = computed(() =>
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3) var(--s-4);
-  padding-top: var(--s-4);
-  border-top: 1px solid var(--s-line);
 }
 .s-quiz__score {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
