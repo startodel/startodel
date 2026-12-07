@@ -601,13 +601,16 @@ export function learningMcpTests(
           /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*after the idea is taught.*misconception.*optional tiny exercise.*three recap bullets.*next Lesson/i,
         );
         expect(description, name).toMatch(
-          /beginner.*scenario before code.*one new term.*100–150 words.*citations in Track Sources/i,
+          /beginner.*scenario before code.*one new term.*100–150 words/i,
         );
         expect(description, name).toMatch(
           /confident middle and senior.*colleague at a whiteboard/i,
         );
         expect(description, name).toMatch(
           /never put prediction questions, Quiz prompts or Exercise prompts in a Callout/i,
+        );
+        expect(description, name).toMatch(
+          /for every learner, keep all citations in Track Sources/i,
         );
         if (name === "create_lesson")
           expect(description).toMatch(/before calling.*check the draft.*Lesson contract.*rewrite/i);

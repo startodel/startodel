@@ -66,7 +66,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "list_due_reviews",
-    "List ReviewItems due now, oldest first. Defaults to 15 and accepts up to 100.",
+    "List ReviewItems due by the end of today in UTC, including overdue items and those due later today. Oldest due time first. Defaults to 15 and accepts up to 100.",
     z.strictObject({ limit: limit.default(15) }),
     ({ limit }) => data.listDueReviews(new Date(), limit),
     { readOnlyHint: true },
@@ -155,7 +155,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "submit_grill_answer",
-    "Save the learner's voice or chat answer to an open Grill Question with MCP Answer Source and the resulting Topic Mastery. Returns the question ready for judgment.",
+    "Save the learner's voice or chat answer to an unjudged Grill Question in an open GrillSession. Returns the Grill Question with the answer, MCP Answer Source and timestamps, ready for judgment.",
     questionId.extend({ answer: title }),
     ({ questionId, answer }) => data.answerGrillQuestion(questionId, answer, "mcp"),
   );

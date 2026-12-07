@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0036](0036-review-level-one-topics.md) sets the retry interval for a partial or weak Practice Quiz at Mastery level 1.
+Accepted. [ADR 0013](0013-mastery-auto-raise.md) adds automatic raises to Mastery levels 1 and 2. [ADR 0036](0036-review-level-one-topics.md) sets the retry interval for a partial or weak Practice Quiz at Mastery level 1.
 
 ## Context
 
@@ -20,4 +20,4 @@ Keep one ReviewItem per Owner and Topic. Start in Review Box 0. A strong result 
 
 ## Consequences
 
-The pure scheduler works in elapsed 24-hour days and needs only the previous box, Verdict and current time. How those instants are presented as due or upcoming is decided in [ADR 0039](0039-review-due-calendar-day.md). The data layer serializes results for the same Topic, including simultaneous first reviews. Mastery changes through explicit assessment.
+The pure scheduler works in elapsed 24-hour days and needs only the previous box, Verdict and current time. How those instants are presented as due or upcoming is decided in [ADR 0039](0039-review-due-calendar-day.md). The data layer serializes results for the same Topic, including simultaneous first reviews. Originally, every change to Mastery required explicit assessment. Levels 1 and 2 can now rise automatically. Levels 3 and 4 still require explicit assessment.

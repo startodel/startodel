@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0035](0035-unlock-on-completion.md) supersedes the use of Mastery to determine Topic and Track completion and prerequisite unlocking.
+Accepted. Extends [ADR 0009](0009-mastery-and-leitner-reviews.md) with automatic Mastery raises. [ADR 0035](0035-unlock-on-completion.md) revises the completion and prerequisite rules.
 
 ## Context
 
@@ -14,6 +14,6 @@ In the same transaction as marking a Lesson read or recording a Quiz Attempt, se
 
 ## Consequences
 
-Successful Quiz Attempts can raise Mastery before all Lessons are read. A later failing Quiz Attempt blocks a new raise based on that Quiz until a passing Quiz Attempt replaces it. Automatic updates never lower Mastery. An automatic raise clears the previous level’s evidence. If the level stays the same, its evidence is preserved. Only the external agent assesses levels 3 and 4 through `set_mastery`. Track completion reflects these updates wherever the Topic appears.
+Successful Quiz Attempts can raise Mastery before all Lessons are read. A later failing Quiz Attempt blocks a new raise based on that Quiz until a passing Quiz Attempt replaces it. Automatic updates never lower Mastery. An automatic raise clears the previous level’s evidence. If the level stays the same, its evidence is preserved. Only the external agent assesses levels 3 and 4 through `set_mastery`. Originally, a Mastery raise counted toward completion in every Track containing the Topic. Under ADR 0035, a Topic is complete when it has at least one Lesson and all its Lessons are read. A nonempty Track finishes when every member Topic is complete. Mastery 2 or higher still satisfies a prerequisite.
 
 [ADR 0031](0031-exercise-attempts-and-review-enrollment.md) extends this decision with saved Exercise Attempts, self-assessment and automatic review enrollment.
