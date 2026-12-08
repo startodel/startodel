@@ -13,6 +13,7 @@ import {
   unmetLessonSources,
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
+import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
   applyBlockPatch,
@@ -644,6 +645,25 @@ export function lessonsForUser(db: Connection, userId: string) {
       );
     return row;
   }
+  async function settleOriginal<
+    T extends { blocks: LessonBlocks; revision: number; updatedAt: Date },
+  >(
+    tx: Transaction,
+    stored: T,
+    options: LessonWriteOptions | undefined,
+    original: typeof lessons.$inferSelect,
+  ) {
+    const counts = await countQuestionAnswers(
+      tx,
+      userId,
+      questionsAtRisk(original.id, original.blocks, stored.blocks),
+    );
+    const warnings = counts.map(
+      ({ blockId, questionIndex, count }) =>
+        `Block ${blockId}, question ${questionIndex + 1}: ${count} ${count === 1 ? "answer" : "answers"} will become outdated`,
+    );
+    return settleLesson({ ...stored, ...(warnings.length > 0 && { warnings }) }, options, original);
+  }
   // One locked read-modify-write so a Block edit cannot drop a concurrent edit.
   async function rewriteLesson(
     id: string,
@@ -668,7 +688,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(ownedId(lessons, userId, id))
         .returning();
       if (!stored) return undefined;
-      return settleLesson(stored, options, row);
+      return settleOriginal(tx, stored, options, row);
     });
   }
   function lessonLanguage(explicit: string | undefined, topicLanguage: string) {
@@ -797,7 +817,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           })
           .where(ownedId(lessons, userId, id))
           .returning();
-        return stored && settleLesson(stored, options, current);
+        return stored && settleOriginal(tx, stored, options, current);
       });
     },
     updateLessonBlock(
@@ -832,7 +852,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             .where(ownedId(lessons, userId, id))
             .returning();
           if (!stored) return undefined;
-          return settleLesson(stored, options, current);
+          return settleOriginal(tx, stored, options, current);
         }
         assertTranslationLanguage(current.language, language);
         const original = current.blocks.find((item) => item.id === blockId);
@@ -1000,7 +1020,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .where(ownedId(lessons, userId, id))
           .returning();
         if (!stored) return undefined;
-        return settleLesson({ ...stored, results, ...counts }, options, row);
+        return settleOriginal(tx, { ...stored, results, ...counts }, options, row);
       });
     },
     async moveLesson(

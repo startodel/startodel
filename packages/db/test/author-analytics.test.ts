@@ -1,6 +1,7 @@
+import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
-import { eq, inArray } from "drizzle-orm";
+import { eq, inArray, sql } from "drizzle-orm";
 import { createDatabase, forUser } from "@startodel/db";
 import { profiles, tracks, users } from "@startodel/db/schema";
 
@@ -47,15 +48,195 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     }
   });
 
+  test("invite requires a Lesson and the latest green audit of every current Block", async () => {
+    await expect(author.setTrackVisibility(source.id, "invite", true)).rejects.toThrow("Lesson");
+    const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Plans",
+      blocks: ["a", "b", "c"].map((id) => ({ type: "theory", id, markdown: "An example." })),
+    }))!;
+    const run = (await author.startAuditRun(source.id))!;
+    const audit = (await author.getTrackAudit(source.id))!;
+    const [a, b, c] = audit.lessons[0]!.blocks.map(({ blockId, hash }) => ({
+      lessonId: lesson.id,
+      blockId,
+      hash,
+    }));
+    await author.recordBlockAudits(run.id, [
+      { ...a!, level: "red", category: "facts", comment: "Incorrect definition" },
+      { ...b!, level: "yellow", category: "gaps", comment: "Missing example" },
+    ]);
+    const invite = () => author.setTrackVisibility(source.id, "invite", true);
+    await expect(invite()).rejects.toThrow(/a.*red[\s\S]*b.*yellow[\s\S]*c.*unchecked/);
+    await author.updateLessonBlock(lesson.id, "a", { type: "theory", markdown: "Corrected." });
+    const next = (await author.startAuditRun(source.id))!;
+    await expect(author.recordBlockAudits(next.id, [{ ...a!, level: "green" }])).rejects.toThrow(
+      /hash/i,
+    );
+    const changed = (await author.getTrackAudit(source.id))!.lessons[0]!.blocks[0]!;
+    expect(changed).toMatchObject({ level: "unchecked", comment: "Incorrect definition" });
+    await author.recordBlockAudits(
+      next.id,
+      [changed, b!, c!].map(({ blockId, hash }) => ({
+        lessonId: lesson.id,
+        blockId,
+        hash,
+        level: "green",
+      })),
+    );
+    await author.moveLessonBlock(lesson.id, "c");
+    await author.updateLesson(lesson.id, {
+      title: "Plan selection",
+      summary: "Planning a scan.",
+      terms: [{ id: "scan", term: "Scan", definition: "Visiting rows." }],
+    });
+    await author.updateLessonBlock(lesson.id, "b", { type: "theory", markdown: "Пример." }, "ru");
+    const empty = await author.upsertTopic({ slug: "empty", title: "Empty" });
+    await author.attachTopics(source.id, [empty.slug]);
+    await expect(invite()).rejects.toThrow(/empty/i);
+    await author.detachTopicFromTrack(source.id, empty.id);
+    expect(await invite()).toMatchObject({ visibility: "invite" });
+    await author.updateLessonBlock(lesson.id, "c", { type: "theory", markdown: "Later." });
+    expect((await author.getTrackAudit(source.id))!.lessons[0]!.blocks[0]!.level).toBe("unchecked");
+    expect(await author.getTrack(source.id)).toMatchObject({ visibility: "invite" });
+    expect(await author.setTrackVisibility(source.id, "public")).toMatchObject({
+      visibility: "public",
+    });
+  });
+
+  test("moving to invite waits for a concurrent Lesson edit and checks the committed Block", async () => {
+    const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Indexes",
+      blocks: [{ type: "theory", id: "index", markdown: "Original" }],
+    }))!;
+    await auditTrackGreen(author, source.id);
+    const ownerId = members[0]!.id;
+    const waiter = Promise.withResolvers<number>();
+    let transition!: Promise<void>;
+    await db.transaction(async (edit) => {
+      await forUser(edit, ownerId).updateLessonBlock(lesson.id, "index", {
+        type: "theory",
+        markdown: "Changed",
+      });
+      transition = expect(
+        db.transaction(async (opening) => {
+          const { rows } = await opening.execute<{ pid: number }>(
+            sql`select pg_backend_pid() as pid`,
+          );
+          waiter.resolve(rows[0]!.pid);
+          return forUser(opening, ownerId).setTrackVisibility(source.id, "invite", true);
+        }),
+      ).rejects.toThrow("unchecked");
+      const pid = await waiter.promise;
+      await expect
+        .poll(
+          async () =>
+            (
+              await edit.execute<{ blocked: boolean }>(
+                sql`select pg_backend_pid() = any(pg_blocking_pids(${pid})) as blocked`,
+              )
+            ).rows[0]!.blocked,
+        )
+        .toBe(true);
+    });
+    await transition;
+    expect((await author.getTrack(source.id))?.visibility).toBe("public");
+  });
+
+  async function auditedLesson(trackId: string) {
+    const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
+    await author.attachTopics(trackId, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Scans",
+      blocks: [{ id: "scan", type: "theory", markdown: "Visit each row." }],
+    }))!;
+    await auditTrackGreen(author, trackId);
+    return lesson;
+  }
+
+  test.each(["yellow", "red", "unchecked"] as const)(
+    "a single %s Block prevents invite access",
+    async (level) => {
+      const lesson = await auditedLesson(source.id);
+      if (level === "unchecked") {
+        const original = lesson.blocks[0]!;
+        await author.updateLessonBlock(lesson.id, original.id, {
+          type: "theory",
+          markdown: "Second version",
+        });
+        await auditTrackGreen(author, source.id);
+        // The matching green audit of the first version is no longer the latest one.
+        await author.updateLessonBlock(lesson.id, original.id, original);
+      } else {
+        const block = (await author.getTrackAudit(source.id))!.lessons[0]!.blocks[0]!;
+        const run = (await author.startAuditRun(source.id))!;
+        await author.recordBlockAudits(run.id, [
+          {
+            lessonId: lesson.id,
+            blockId: block.blockId,
+            hash: block.hash,
+            level,
+            category: "code",
+            comment: "Correct the example.",
+          },
+        ]);
+      }
+      await expect(author.setTrackVisibility(source.id, "invite", true)).rejects.toThrow(
+        "Block scan: " + level,
+      );
+      expect((await author.getTrack(source.id))?.visibility).toBe("public");
+    },
+  );
+
+  test("audit parents enforce ownership and deleting a Lesson or Track removes its Block Audits", async () => {
+    const lesson = await auditedLesson(source.id);
+    const [run] = (await author.listAuditRuns(source.id))!;
+    const foreign = await other.createTrack({ title: "Other" });
+    const theirs = (await other.startAuditRun(foreign.id))!;
+    const { rows } = await db.$client.query("select * from block_audits where run_id=$1", [
+      run!.id,
+    ]);
+    const audit = rows[0];
+    const insert = (runId: string, ownerId: string) =>
+      db.$client.query(
+        "insert into block_audits(run_id, owner_id, lesson_id, block_id, block_hash, level) values ($1,$2,$3,'another',$4,'green')",
+        [runId, ownerId, lesson.id, audit.block_hash],
+      );
+    await expect(insert(theirs.id, members[0]!.id)).rejects.toMatchObject({ code: "23503" });
+    await expect(insert(theirs.id, members[2]!.id)).rejects.toMatchObject({ code: "23503" });
+    expect(
+      await other.recordBlockAudits(theirs.id, [
+        { lessonId: lesson.id, blockId: "scan", hash: audit.block_hash, level: "green" },
+      ]),
+    ).toBeUndefined();
+    await author.deleteLesson(lesson.id);
+    expect(
+      (await db.$client.query("select id from block_audits where id=$1", [audit.id])).rows,
+    ).toEqual([]);
+    const shared = await auditedLesson(source.id);
+    await author.deleteTrack(source.id);
+    expect(await author.getLesson(shared.id)).toBeDefined();
+    expect(
+      (await db.$client.query("select id from audit_runs where track_id=$1", [source.id])).rows,
+    ).toEqual([]);
+    expect(
+      (await db.$client.query("select id from block_audits where lesson_id=$1", [shared.id])).rows,
+    ).toEqual([]);
+  });
+
   test("an Invite Code binds once, revocation keeps history, and a fresh code resumes it", async () => {
     const login = members[0]!.handle;
+    const lesson = await auditedLesson(source.id);
     await expect(author.setTrackVisibility(source.id, "invite")).rejects.toThrow(
       "Publishing rules",
     );
     await author.setTrackVisibility(source.id, "invite", true);
-    const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
-    await author.attachTopics(source.id, [topic.slug]);
-    const lesson = (await author.createLesson({ topicId: topic.id, title: "Scans" }))!;
     const batch = { count: 2, label: "December" };
     expect(await other.issueInviteCodes(source.id, batch)).toBeUndefined();
     const [first, fresh] = (await author.issueInviteCodes(source.id, batch))!;
@@ -98,6 +279,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const batch = { label: "Readers", count: 1 };
     const [code] = (await author.issueInviteCodes(source.id, batch))!;
     expect(await other.enrollTrack(login, source.slug, code!.code)).toBeUndefined();
+    await auditedLesson(source.id);
     const publicStart = await learner.enrollTrack(login, source.slug);
     await author.setTrackVisibility(source.id, "invite", true);
     expect(await learner.enrollTrack(login, source.slug)).toMatchObject({
@@ -105,6 +287,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       created: false,
     });
     const second = await author.createTrack({ title: "Another invite" });
+    await author.attachTopics(second.id, ["indexes"]);
     await author.setTrackVisibility(second.id, "invite");
     expect(await other.enrollTrack(login, second.slug, code!.code)).toBeUndefined();
     expect((await author.listInviteCodes(source.id))![0]?.status).toBe("unused");

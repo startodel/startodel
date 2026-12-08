@@ -12,7 +12,9 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "select tablename from pg_tables where schemaname = 'public' order by tablename",
     );
     expect(tables.rows.map((row) => row.tablename)).toEqual([
+      "audit_runs",
       "auth_rate_events",
+      "block_audits",
       "email_challenges",
       "enrollments",
       "exercise_attempts",

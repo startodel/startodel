@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
+  BlockAudit,
   QuizConfidence,
   QuizReasks,
   FlagKind,
@@ -517,6 +518,7 @@ export const quizAttempts = pgTable(
       sql`(${t.submissionId} is null) = (${t.submissionResult} is null)`,
     ),
     index("quiz_attempts_owner_lesson").on(t.userId, t.lessonId),
+    index("quiz_attempts_authored_block_idx").on(t.lessonOwnerId, t.lessonId, t.blockId),
     check("quiz_attempts_context", sql`${t.context} in ('lesson','practice')`),
     check(
       "quiz_attempts_answer_types",
@@ -749,6 +751,68 @@ export const oauthConnections = pgTable(
     revokedAt: time("revoked_at"),
   },
   (t) => [unique().on(t.userId, t.id)],
+);
+
+export const auditRuns = pgTable(
+  "audit_runs",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    ownerId: uuid("owner_id").notNull(),
+    trackId: uuid("track_id").notNull(),
+    connectionId: uuid("connection_id"),
+    createdAt: time("created_at").defaultNow().notNull(),
+    finishedAt: time("finished_at"),
+  },
+  (t) => [
+    unique().on(t.ownerId, t.id),
+    parentKey(t.ownerId, t.trackId, tracks),
+    parentKey(t.ownerId, t.connectionId, oauthConnections),
+    index("audit_runs_track_idx").on(t.ownerId, t.trackId),
+  ],
+);
+
+export const blockAudits = pgTable(
+  "block_audits",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    runId: uuid("run_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id").notNull(),
+    blockHash: text("block_hash").notNull(),
+    level: text("level").$type<BlockAudit["level"]>().notNull(),
+    category: text("category").$type<NonNullable<BlockAudit["category"]>>(),
+    comment: text("comment"),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    parentKey(t.ownerId, t.lessonId, lessons),
+    foreignKey({
+      columns: [t.ownerId, t.runId],
+      foreignColumns: [auditRuns.ownerId, auditRuns.id],
+    }).onDelete("cascade"),
+    unique().on(t.runId, t.lessonId, t.blockId),
+    index("block_audits_latest_idx").on(
+      t.ownerId,
+      t.lessonId,
+      t.blockId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check("block_audits_hash", sql`${t.blockHash} ~ '^[0-9a-f]{64}$'`),
+    check("block_audits_level", sql`${t.level} in ('green','yellow','red')`),
+    check("block_audits_category", sql`${t.category} in ('facts','code','fluff','gaps')`),
+    check(
+      "block_audits_feedback",
+      sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
+    ),
+  ],
 );
 
 export const oauthRefreshTokens = pgTable(
