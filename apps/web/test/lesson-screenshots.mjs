@@ -172,12 +172,11 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         q.options[q.correctIndex],
       );
       assert.equal(await row.locator("label.is-correct .s-quiz__mark").textContent(), quiz.right);
-      assert.equal(
-        await row.locator(".quiz-result__note").innerText(),
-        [i === 0 ? quiz.sure : i === 2 ? quiz.unsure : undefined, q.explanation]
-          .filter(Boolean)
-          .join(" · "),
-      );
+      const note = row.locator(".quiz-result__note");
+      assert.equal(await note.locator(".s-prose").innerText(), q.explanation);
+      const confidence = i === 0 ? quiz.sure : i === 2 ? quiz.unsure : undefined;
+      if (confidence) assert.ok(await note.getByText(confidence, { exact: true }).isVisible());
+      else assert.equal(await note.locator("span").count(), 0);
     }
     await page.setViewportSize({ width: 390, height: 900 });
     const text = await rows.nth(2).locator(".quiz-result__text").boundingBox();
@@ -205,6 +204,8 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     correctIndex: 0,
     explanation: `Add one to ${i} to get ${i + 1}.`,
   }));
+  const link = "https://startodel.example/topics/" + topicId;
+  questions[7].explanation = `Add **one**. [Review counting](${link})`;
   const lesson = await owner.createLesson({
     topicId,
     title: "Two Quiz Blocks",
@@ -237,7 +238,10 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await page.route(endpoint, (route) => route.fulfill({ status: 503 }), { times: 1 });
   await check(second, 1);
   await second.getByRole("alert").getByText(en.quiz.error).waitFor();
-  await second.locator(".s-quiz__feedback").getByText(questions[7].explanation).waitFor();
+  await second
+    .locator(".s-quiz__feedback")
+    .getByRole("link", { name: "Review counting" })
+    .waitFor();
   assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
   await button(second, en.common.retry).click();
   const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
@@ -246,7 +250,9 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   assert.equal(await rows.count(), 8);
   assert.equal(await second.locator("details[open]").count(), 0);
   await rows.last().locator("summary").press("Enter");
-  await rows.last().getByText(questions[7].explanation).waitFor();
+  const explanationLink = rows.last().getByRole("link", { name: "Review counting" });
+  assert.equal(await explanationLink.count(), 1);
+  assert.equal(await explanationLink.getAttribute("href"), link);
   await rows.first().locator("summary").press("Enter");
   await rows.first().getByText(questions[0].explanation).waitFor();
   const mark = page.locator('a[href="#lesson-block-second"] .s-index__done');
@@ -279,11 +285,37 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   assert.equal(await second.locator("details[open]").count(), 0);
   await rows.last().locator("summary").press("Enter");
   await rows.last().locator(".is-wrong input:checked").waitFor();
-  await rows
-    .last()
-    .getByText(en.quiz.sure + " · " + questions[7].explanation)
-    .waitFor();
+  const note = rows.last().locator(".quiz-result__note");
+  await note.getByText(en.quiz.sure, { exact: true }).waitFor();
+  assert.equal(await note.locator("strong").innerText(), "one");
+  assert.ok(await explanationLink.isVisible());
   await mark.waitFor({ state: "attached" });
+
+  // Reordering two correct choices would turn 7/8 into 5/8 if regraded on reload.
+  const reordered = questions.map((q, i) =>
+    i < 2 ? { ...q, options: [...q.options].reverse(), correctIndex: 1 } : q,
+  );
+  await owner.updateLesson(lesson.id, {
+    blocks: [{ type: "quiz", id: "second", questions: reordered }],
+  });
+  await owner.markLessonRead(lesson.id);
+  await visit(path);
+  assert.equal(
+    (await second.locator(".quiz-result h3").textContent()).trim(),
+    "Quiz · Passed · 7 of 8",
+  );
+  assert.equal(
+    await second.locator("details, input, .quiz-result__note, .s-quiz__mark").count(),
+    0,
+  );
+  assert.deepEqual(
+    await second.locator(".quiz-result__text").allTextContents(),
+    questions.map((q) => q.prompt),
+  );
+  assert.equal(await mark.count(), 1);
+  const status = page.locator(".lesson-end__status");
+  assert.ok((await status.innerText()).includes(en.lesson.read));
+  assert.ok(!(await status.innerText()).includes(en.lesson.quizPending));
 
   // A stored score survives a change in the question count, without judging the new prompts.
   const revised = questions.slice(1);

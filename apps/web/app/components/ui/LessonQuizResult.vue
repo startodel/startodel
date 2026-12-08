@@ -11,7 +11,6 @@ const props = defineProps<{
 }>();
 defineEmits<{ retry: [] }>();
 const id = useId();
-const { t } = useI18n();
 const passed = computed(() => lessonQuizPassed(props.result));
 const score = computed(() => quizScore(props.result));
 const heading = useTemplateRef("heading");
@@ -36,12 +35,8 @@ const rows = computed(() =>
               perQuestion: [correct],
               feedback: feedback && [feedback],
             },
-      note: [
-        confidence && (confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")),
-        feedback?.explanation,
-      ]
-        .filter(Boolean)
-        .join(" · "),
+      confidence,
+      explanation: feedback?.explanation,
     };
   }),
 );
@@ -104,7 +99,13 @@ const rows = computed(() =>
           :result="row.judged"
         >
           <template #review-note>
-            <p v-if="row.note" class="quiz-result__note"><UiInline :text="row.note" /></p>
+            <div v-if="row.confidence || row.explanation" class="quiz-result__note">
+              <span v-if="row.confidence">{{
+                row.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
+              }}</span>
+              <span v-if="row.confidence && row.explanation" aria-hidden="true"> · </span>
+              <UiProse v-if="row.explanation" :markdown="row.explanation" />
+            </div>
           </template>
         </UiQuiz>
       </component>
@@ -195,5 +196,13 @@ details[open] > .quiz-result__prompt {
   font-size: var(--s-text-sm);
   text-wrap: pretty;
   overflow-wrap: anywhere;
+}
+.quiz-result__note > .s-prose {
+  display: inline;
+  font: inherit;
+  color: inherit;
+}
+.quiz-result__note :deep(.s-prose > p:first-child) {
+  display: inline;
 }
 </style>

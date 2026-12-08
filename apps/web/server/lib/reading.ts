@@ -92,12 +92,11 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
 
 export async function presentLessonPage(
   data: UserData,
-  id: string,
+  details: NonNullable<Awaited<ReturnType<UserData["getLessonDetails"]>>>,
   trackRef: string | undefined,
   uiLocale: string,
 ) {
-  const details = await data.getLessonDetails(id);
-  if (!details) return;
+  const id = details.lesson.id;
   const selected = details.tracks.find(
     (item) => item.id === trackRef?.toLowerCase() || item.slug === trackRef,
   );
@@ -180,7 +179,7 @@ export async function presentLessonPage(
     switch (step.kind) {
       case "study": {
         const rows =
-          step.topic.id === details!.topic.id ? summaries : await lessonSummaries(step.topic.id);
+          step.topic.id === details.topic.id ? summaries : await lessonSummaries(step.topic.id);
         const target = rows.find((row) => row.id === step.topic.firstLessonId);
         return target
           ? {

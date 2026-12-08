@@ -265,6 +265,42 @@ export function readingHttpTests(
     return { data, cookie, lesson, topic, sum, next, texts, reordered, lessonPath };
   }
 
+  test("reloading a translated Quiz shows feedback only for a matching original snapshot", async () => {
+    const { data, cookie, lesson, next, texts, reordered, lessonPath } =
+      await countingQuiz("saved-quiz");
+    const view = async () => (await (await request(lessonPath, cookie)).json()).quizAttempts;
+    await data.updateProfile({ onboardedAt: new Date() });
+    await data.markLessonRead(lesson.id);
+    const saved = (await data.recordQuizAttempt(lesson.id, quiz.id, [1, 1], "ui"))!;
+    expect(await view()).toMatchObject([
+      {
+        correct: 1,
+        total: 2,
+        perQuestion: [false, true],
+        feedback: texts.map(({ correctIndex, explanation }) => ({ correctIndex, explanation })),
+      },
+    ]);
+    const scoreOnly = [{ lessonId: lesson.id, blockId: quiz.id, correct: 1, total: 2 }];
+    await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: [reordered, next] }] });
+    expect(await view()).toEqual(scoreOnly);
+    const html = await (await request("/lessons/" + lesson.id, cookie)).text();
+    const footer = html.match(/<footer[^>]*class="lesson__end"[^>]*>([\s\S]*?)<\/footer>/)?.[1];
+    expect(footer).toContain(en.lesson.quizPending);
+    expect((await data.getLessonDetails(lesson.id))?.mastery).toBe(1);
+    await data.updateLesson(lesson.id, { blocks: lesson.blocks });
+    // Older Attempts can have an empty snapshot or an unknown Question Hash.
+    for (const snapshot of [
+      [],
+      saved.questionResults.map((q, i) => (i ? q : { ...q, hash: null })),
+    ]) {
+      await env().db.$client.query("update quiz_attempts set question_results=$1 where id=$2", [
+        JSON.stringify(snapshot),
+        saved.id,
+      ]);
+      expect(await view()).toEqual(scoreOnly);
+    }
+  });
+
   test.each(["options", "questions"])(
     "Lesson checks and stores original answers after reordering %s",
     async (order) => {

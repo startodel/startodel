@@ -111,7 +111,7 @@ Set `questions[0].code` to the whole object when adding a snippet. Once it exist
 
 Read the Lesson with `get_lesson` and use the Block `id`.
 
-- `update_lesson_block` replaces that Block and keeps its `id`. Block ids are immutable on update. Quiz Attempts for that id still apply. Omit `id` on the replacement, or send the same `blockId`. A different id is rejected, and the error names both ids. Lesson Progress, the read time for the whole Lesson, stays.
+- `update_lesson_block` replaces that Block and keeps its `id`. Block ids are immutable on update. Quiz Attempts for that id keep their recorded scores. The Lesson shows the saved choices only while every Question Hash matches the current question at its position in the Original Language. Reordering options can therefore leave a score with only the current prompts and a retry button. Omit `id` on the replacement, or send the same `blockId`. A different id is rejected, and the error names both ids. Lesson Progress, the read time for the whole Lesson, stays.
 - `insert_lesson_block` adds one Block. Pass `afterBlockId` to place it after that Block, or omit `afterBlockId` to insert it at the start. Omit `id` to assign one. A supplied `id` must be unique in the Lesson.
 - `delete_lesson_block` removes one Block. Lesson Progress stays. Quiz Attempts for that `blockId` remain stored. A deleted Quiz no longer counts toward Mastery, and Mastery is not lowered.
 - `move_lesson_block` reorders one Block. Pass `afterBlockId`, or omit it to move the Block to the start. The `id` and content stay the same, so Quiz Attempts still apply.

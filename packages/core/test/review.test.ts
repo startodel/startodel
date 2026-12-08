@@ -67,6 +67,8 @@ test.each([
 );
 
 test.each([
+  [79, 100, false],
+  [80, 100, true],
   [7, 8, true],
   [4, 5, true],
   [8, 10, true],
