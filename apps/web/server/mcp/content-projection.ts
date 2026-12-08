@@ -132,6 +132,7 @@ export function projectLessonContent(
   lesson: { title: string; summary: string | null; terms: LessonTerms },
   blocks: Block[],
   options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
+  audits?: Map<string, { hash: string; audit: string }>,
 ) {
   const { exclude = [] } = options;
   const projected = blocks.map((block) => projectBlock(block, exclude));
@@ -141,7 +142,11 @@ export function projectLessonContent(
       markdown: [
         heading,
         lesson.summary,
-        ...projected.map(blockMarkdown),
+        ...projected.map((block) => {
+          const content = blockMarkdown(block);
+          const audit = audits?.get(block.id);
+          return audit ? content + "\n\nBlock Hash: " + audit.hash + " · " + audit.audit : content;
+        }),
         ...(lesson.terms.length
           ? [
               "## Terms",
@@ -156,5 +161,8 @@ export function projectLessonContent(
         .join("\n\n"),
     };
   }
-  return { blocks: projected, terms: lesson.terms };
+  return {
+    blocks: projected.map((block) => ({ ...block, ...audits?.get(block.id) })),
+    terms: lesson.terms,
+  };
 }

@@ -3,7 +3,12 @@ import { z } from "zod";
 import { userData } from "../../../lib/database";
 import { found, rowId } from "../../../utils/input";
 import { publishIssue } from "../../../../shared/publish-issue";
-import { PublicSlugConflict, TrackPublishError, TrackVisibility } from "@startodel/core";
+import {
+  InviteAuditError,
+  PublicSlugConflict,
+  TrackPublishError,
+  TrackVisibility,
+} from "@startodel/core";
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const input = z
@@ -14,6 +19,19 @@ export default defineHandler(async (event) => {
   try {
     return found(await data.setTrackVisibility(id, input.data.visibility, input.data.acceptTerms));
   } catch (error) {
+    if (error instanceof InviteAuditError)
+      throw createError({
+        status: 409,
+        message: error.message,
+        data: {
+          issues: error.blocks.length
+            ? error.blocks.map(({ lessonId, blockId, level }) => ({
+                code: "audit_" + level,
+                params: { lesson: lessonId, block: blockId },
+              }))
+            : [{ code: "invite_needs_lesson", params: {} }],
+        },
+      });
     if (error instanceof PublicSlugConflict)
       throw createError({
         status: 409,

@@ -2,6 +2,8 @@ import { ownerPublicTrackLink } from "../lib/reading";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
   TrackPublishError,
+  InviteAuditError,
+  BlockAudit,
   TrackVisibility,
   InviteCodeBatch,
   PublicSlugConflict,
@@ -30,7 +32,7 @@ import { registerCatalog } from "./catalog";
 import { registerPractice } from "./practice";
 import { guide, instructions, sections } from "./guide";
 
-export function createToolServer(data: UserData, origin: string) {
+export function createToolServer(data: UserData, origin: string, connectionId?: string) {
   const server = new McpServer(
     { name: "Startodel", version: "1.0.0", icons: serverIcons(origin) },
     { instructions },
@@ -150,13 +152,18 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "set_track_visibility",
-    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to public runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
+    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to invite also needs a Lesson and green audits on every current Block. Moving to invite or public runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
     z.strictObject({ trackId: id, visibility: TrackVisibility }),
     async ({ trackId, visibility }) => {
       try {
         return await data.setTrackVisibility(trackId, visibility);
       } catch (error) {
-        if (error instanceof TrackPublishError || error instanceof PublicSlugConflict) throw error;
+        if (
+          error instanceof InviteAuditError ||
+          error instanceof TrackPublishError ||
+          error instanceof PublicSlugConflict
+        )
+          throw error;
         if (error instanceof RangeError) {
           const track = await data.getTrack(trackId);
           if (!track) return;
@@ -186,6 +193,39 @@ export function createToolServer(data: UserData, origin: string) {
     "Revoke a code on your Track and end its learner’s access. Study history is preserved.",
     z.strictObject({ trackId: id, codeId: id }),
     ({ trackId, codeId }) => data.revokeInviteCode(trackId, codeId),
+  );
+  const auditTrack = z.strictObject({ trackId: id });
+  register(
+    "start_audit_run",
+    "Start a Content Audit of your Track before recording Block Audits.",
+    auditTrack,
+    ({ trackId }) => data.startAuditRun(trackId, connectionId),
+  );
+  register(
+    "record_block_audits",
+    "Record one result per Block per Audit Run. Use the hash from get_track_content. For yellow or red, give the most important category and a comment. A stale hash rejects the entire batch.",
+    z.strictObject({ runId: id, audits: z.array(BlockAudit).min(1) }),
+    ({ runId, audits }) => data.recordBlockAudits(runId, audits),
+  );
+  register(
+    "finish_audit_run",
+    "Close an Audit Run after recording its results.",
+    z.strictObject({ runId: id }),
+    ({ runId }) => data.finishAuditRun(runId),
+  );
+  register(
+    "get_track_audit",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson.",
+    auditTrack,
+    ({ trackId }) => data.getTrackAudit(trackId),
+    { readOnlyHint: true },
+  );
+  register(
+    "list_audit_runs",
+    "Read the history of Content Audits on your Track, newest first.",
+    auditTrack,
+    ({ trackId }) => data.listAuditRuns(trackId),
+    { readOnlyHint: true },
   );
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);

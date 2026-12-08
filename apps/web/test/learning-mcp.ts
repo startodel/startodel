@@ -94,6 +94,60 @@ export function learningMcpTests(
       });
     });
 
+    test("Lesson edits warn about exactly the existing answers whose Question Hash will change", async () => {
+      const { call, user } = await connect();
+      const author = forUser(environment().db, user.id);
+      const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
+      const question = { prompt: "Which index?", options: ["A", "B"], correctIndex: 0 };
+      const quiz = {
+        type: "quiz",
+        id: "index",
+        questions: [question, { ...question, prompt: "Which scan?" }],
+      };
+      const lesson = (await author.createLesson({
+        topicId: topic.id,
+        title: "Scans",
+        blocks: [quiz],
+      }))!;
+      const lessonId = lesson.id;
+      const revised = {
+        ...quiz,
+        questions: [{ ...question, prompt: "Which tree?" }, quiz.questions[1]],
+      };
+      await author.recordQuizAttempt(lessonId, quiz.id, [0, 0], "ui");
+      await author.updateLessonBlock(lessonId, quiz.id, revised);
+      await author.recordQuizAttempt(lessonId, quiz.id, [0, 1], "ui");
+      await author.recordQuizAttempt(lessonId, quiz.id, [1, 0], "ui");
+      for (const [tool, edit] of [
+        ["update_lesson", { blocks: [quiz] }],
+        ["update_lesson_block", { blockId: quiz.id, block: quiz }],
+        ["edit_lesson_blocks", { ops: [{ op: "update", blockId: quiz.id, block: quiz }] }],
+      ] as const) {
+        expect((await call(tool, { lessonId, ...edit, dryRun: true })).warnings).toEqual([
+          "Block index, question 1: 2 answers will become outdated",
+        ]);
+      }
+      expect(
+        (await call("delete_lesson_block", { lessonId, blockId: quiz.id, dryRun: true })).warnings,
+      ).toEqual([
+        "Block index, question 1: 2 answers will become outdated",
+        "Block index, question 2: 3 answers will become outdated",
+      ]);
+      expect(
+        (
+          await call("update_lesson", {
+            lessonId,
+            blocks: [{ ...revised, title: "New title" }],
+            dryRun: true,
+          })
+        ).warnings,
+      ).toBeUndefined();
+      expect(
+        (await call("update_lesson_block", { lessonId, blockId: quiz.id, block: quiz })).warnings,
+      ).toEqual(["Block index, question 1: 2 answers will become outdated"]);
+      expect((await call("update_lesson", { lessonId, blocks: [quiz] })).warnings).toBeUndefined();
+    });
+
     test("an Owner creates, edits and reads Comparison and Diagram Blocks over MCP", async () => {
       const { call } = await connect();
       const other = await connect();
@@ -572,9 +626,11 @@ export function learningMcpTests(
         "get_topic",
         "get_track",
         "get_track_analytics",
+        "get_track_audit",
         "get_track_content",
         "get_track_graph",
         "get_translation_status",
+        "list_audit_runs",
         "list_due_reviews",
         "list_flags",
         "list_grills",
@@ -647,6 +703,7 @@ export function learningMcpTests(
         "grill-session",
         "review-loop",
         "rules",
+        "content-audit",
         "references/browser-tasks",
       ];
       expect(resources.map((r) => r.uri).sort()).toEqual(
@@ -3751,6 +3808,7 @@ export function learningMcpTests(
       const limits = { textChars: 6000, codeChars: 6000, blockCount: 12, codeBlockCount: 3 };
       const orderCounts = { textChars: 65, codeChars: 18, blockCount: 4, codeBlockCount: 1 };
       const full = await call("get_track_content", { track: "timer-track" });
+      const unchecked = { hash: expect.stringMatching(/^[0-9a-f]{64}$/), audit: "unchecked" };
       expect(full).toEqual({
         id: track.id,
         slug: "timer-track",
@@ -3774,7 +3832,7 @@ export function learningMcpTests(
                 blockCount: 1,
                 codeBlockCount: 0,
                 terms: [],
-                blocks: [gammaQuiz],
+                blocks: [{ ...gammaQuiz, ...unchecked }],
               },
             ],
           },
@@ -3793,7 +3851,7 @@ export function learningMcpTests(
                 summary: "Timer versus the current task.",
                 ...orderCounts,
                 terms: [],
-                blocks: [theory, quiz, code, exercise],
+                blocks: [theory, quiz, code, exercise].map((block) => ({ ...block, ...unchecked })),
               },
               {
                 id: second.id,
@@ -3806,7 +3864,14 @@ export function learningMcpTests(
                 blockCount: 1,
                 codeBlockCount: 0,
                 terms: [],
-                blocks: [{ ...theory, id: "later", markdown: "The callback runs afterwards." }],
+                blocks: [
+                  {
+                    ...theory,
+                    ...unchecked,
+                    id: "later",
+                    markdown: "The callback runs afterwards.",
+                  },
+                ],
               },
             ],
           },
@@ -3827,7 +3892,7 @@ export function learningMcpTests(
                 blockCount: 1,
                 codeBlockCount: 0,
                 terms: [],
-                blocks: [{ ...theory, id: "note", markdown: "Beta has no Quiz." }],
+                blocks: [{ ...theory, ...unchecked, id: "note", markdown: "Beta has no Quiz." }],
               },
             ],
           },
@@ -3873,7 +3938,7 @@ export function learningMcpTests(
           summary: "Timer versus the current task.",
           ...orderCounts,
           terms: [],
-          blocks: [quiz],
+          blocks: [{ ...quiz, ...unchecked }],
         },
       ]);
       const filtered = await call("get_track_content", {

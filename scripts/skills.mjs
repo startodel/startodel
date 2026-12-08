@@ -12,6 +12,7 @@ const workflows = {
     "lessons-and-blocks",
   ],
   "startodel-grill": ["grill-session"],
+  "startodel-content-audit": ["content-audit"],
   "startodel-review-loop": ["review-loop"],
 };
 

@@ -14,6 +14,7 @@ const workflows = {
     "Write a Lesson with Blocks",
   ],
   "startodel-grill": ["Continue a GrillSession"],
+  "startodel-content-audit": ["Run a Content Audit"],
   "startodel-review-loop": ["Review due Topics"],
 };
 const temporary: string[] = [];

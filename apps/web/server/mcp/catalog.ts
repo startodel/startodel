@@ -285,28 +285,28 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   function lessonLink<T extends { id: string }>(row: T) {
     return { ...row, url: entityUrl(origin, "lessons", row.id) };
   }
-  function writtenLesson(
-    row: NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & { translation?: string },
-  ) {
-    const warnings = [...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)];
+  type LessonCard = NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & {
+    translation?: string;
+    readAt?: Date | null;
+    warnings?: string[];
+  };
+  function writeWarnings(row: LessonCard) {
+    return [...(row.warnings ?? []), ...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)];
+  }
+  function writtenLesson(row: LessonCard) {
+    const warnings = writeWarnings(row);
     return {
       ...lessonLink(row),
       translation: row.translation ?? "original",
       ...(warnings.length > 0 && { warnings }),
     };
   }
-  type LessonCard = NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & {
-    translation?: string;
-    readAt?: Date | null;
-  };
   function lessonCard(
     row: LessonCard,
     topicSlug: string,
     options: { includeBlocks?: boolean; blockIds?: boolean; warn?: boolean },
   ) {
-    const warnings = options.warn
-      ? [...lessonSizeWarnings(row.blocks), ...lessonWarnings(row)]
-      : [];
+    const warnings = options.warn ? writeWarnings(row) : [];
     const counts = lessonCharCounts(row.blocks);
     const summary = {
       id: row.id,
