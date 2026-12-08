@@ -1,3 +1,4 @@
+import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { socketLesson } from "./publish-screenshots.mjs";
 import { chromePath, chromium } from "./browser";
 import en from "../i18n/locales/en.json";
@@ -674,6 +675,7 @@ export function publicHttpTests(
     }
     await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
     expect(await featured("/")).toContain("Revised runtime topic");
+    await auditTrackGreen(owner, track.id);
     await owner.setTrackVisibility(track.id, "invite");
     expect(await featured("/")).toBe("");
   });

@@ -86,5 +86,8 @@ export async function capturePublishQuizWording({ db, userId, page, visit, shot,
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
     await shot(`publish-quiz-wording-warning-${locale}-${width}`, { fullPage: false });
+    await dialog.getByText(messages.access.invite, { exact: true }).click();
+    await dialog.getByText(messages.audit.requirements).waitFor();
+    await shot(`invite-audit-required-${locale}-${width}`, { fullPage: false });
   }
 }

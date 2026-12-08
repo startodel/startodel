@@ -3,6 +3,7 @@ import type { PublishIssue } from "../../../shared/publish-issue";
 import { TrackVisibility } from "@startodel/core";
 const props = defineProps<{
   current: TrackVisibility;
+  inviteReady?: boolean | null;
   /** When the Owner accepted the current terms, if they have. */
   accepted?: string | false | null;
   saving?: boolean;
@@ -21,6 +22,11 @@ const ready = computed(
     (target.value === "private" || !!props.accepted || agree.value),
 );
 const { t } = useI18n();
+const noticeTitle = computed(() => {
+  if (!props.failed) return t("visibility.wordingWarning");
+  if (!props.issues?.length) return t("visibility.error");
+  return target.value === "invite" ? t("audit.blocked") : t("visibility.blocked");
+});
 function issueParams(issue: PublishIssue) {
   if (!issue.untaughtTerms) return issue.params;
   const terms = issue.untaughtTerms.map(({ term, optionIndex, variantIndex }) => {
@@ -47,6 +53,15 @@ function issueParams(issue: PublishIssue) {
         }))
       "
     />
+    <p v-if="inviteReady != null && (target === 'invite' || current === 'invite')">
+      {{
+        inviteReady
+          ? $t("audit.ready")
+          : current === "invite"
+            ? $t("audit.openNeedsReview")
+            : $t("audit.requirements")
+      }}
+    </p>
     <template v-if="target !== 'private'">
       <ul class="s-visibility__facts">
         <li v-if="target === 'public'">
@@ -61,13 +76,7 @@ function issueParams(issue: PublishIssue) {
     <UiNotice
       v-if="failed || issues?.length"
       :tone="failed ? 'danger' : 'warning'"
-      :title="
-        failed
-          ? issues?.length
-            ? $t('visibility.blocked')
-            : $t('visibility.error')
-          : $t('visibility.wordingWarning')
-      "
+      :title="noticeTitle"
     >
       <ul v-if="issues?.length" class="s-visibility__issues">
         <li v-for="(issue, index) in issues" :key="index">
