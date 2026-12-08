@@ -4,7 +4,7 @@ import type { LinkTarget } from "../../../ui-types/nav";
  * The actions of the Landing in the order the page asks for them: a star on GitHub, a Session,
  * and in the closing chapter a visit to the channel.
  */
-defineProps<{ signInTo: LinkTarget; stars?: number | null; final?: boolean }>();
+defineProps<{ signInTo?: LinkTarget; stars?: number | null; final?: boolean }>();
 defineEmits<{ signIn: [] }>();
 </script>
 <template>

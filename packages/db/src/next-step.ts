@@ -1,3 +1,4 @@
+import { readableTrack } from "./enrollment.ts";
 import { trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import {
@@ -52,15 +53,21 @@ async function activeTrack(
   const studied = await tx
     .select({ id: tracks.id, slug: tracks.slug, title: tracks.title })
     .from(tracks)
-    .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)))
-    .innerJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, trackTopics.topicId)))
+    .innerJoin(
+      trackTopics,
+      and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)),
+    )
+    .innerJoin(
+      lessons,
+      and(eq(lessons.userId, tracks.userId), eq(lessons.topicId, trackTopics.topicId)),
+    )
     .leftJoin(
       lessonProgress,
       and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
     )
     .where(
       and(
-        eq(tracks.userId, userId),
+        readableTrack(userId),
         isNotNull(effectiveReadAt(readingLessonId)),
         trackId ? eq(tracks.id, trackId) : undefined,
       ),

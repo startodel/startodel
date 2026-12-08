@@ -16,7 +16,6 @@ defineProps<{
     <UiButton v-if="startTo" variant="primary" :to="startTo" :locale="locale">{{
       $t("public.startTrack")
     }}</UiButton>
-    <span v-else>{{ $t("analytics.cannotFork") }}</span>
     <UiShare v-if="shareUrl" :url="shareUrl" :title="shareTitle ?? trackTitle" :text="shareText" />
     <UiButton :to="trackTo" :locale="locale" icon="arrow-left">{{ trackTitle }}</UiButton>
   </div>

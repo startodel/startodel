@@ -5,12 +5,12 @@ const screens = [
   {
     screen: "analytics",
     component: "UiAuthorAnalytics",
-    note: "Direct Forks, learning activity and first-attempt accuracy.",
+    note: "Learners, learning activity and first-attempt accuracy.",
   },
   {
     screen: "analytics",
     component: "UiLearnerAnalytics",
-    note: "One learner’s results and Lesson edits.",
+    note: "One learner’s progress and answers.",
   },
 ];
 </script>

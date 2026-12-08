@@ -1,9 +1,8 @@
 import { isUuid } from "@startodel/core";
 import { and, eq, sql } from "drizzle-orm";
-import { alias } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import { readPublicTracks } from "./public-language.ts";
-import { forkLessonSources, lessons, tracks, trackTopics } from "./schema.ts";
+import { lessons, tracks, trackTopics } from "./schema.ts";
 
 export type PublicLinkResource =
   | { slug: string }
@@ -55,33 +54,7 @@ async function linkCandidates(db: Connection, ref: PublicLinkResource) {
       tracks.createdAt,
       tracks.id,
     );
-  if (ref.memberId && direct.length) return direct;
-
-  // Follow provenance only while both Lessons still belong to the respective Fork and source.
-  const copy = alias(tracks, "copy");
-  const copiedLesson = alias(lessons, "copied_lesson");
-  const membership = alias(trackTopics, "copy_membership");
-  const mapped = await memberLessons(db)
-    .innerJoin(forkLessonSources, eq(forkLessonSources.sourceLessonId, lessons.id))
-    .innerJoin(
-      copy,
-      and(eq(copy.id, forkLessonSources.trackId), eq(copy.forkedFromTrackId, tracks.id)),
-    )
-    .innerJoin(copiedLesson, eq(copiedLesson.id, forkLessonSources.lessonId))
-    .innerJoin(
-      membership,
-      and(eq(membership.trackId, copy.id), eq(membership.topicId, copiedLesson.topicId)),
-    )
-    .where(
-      and(
-        eq(tracks.public, true),
-        eq(copy.public, false),
-        eq(copiedLesson.id, ref.lessonId),
-        ref.memberId ? eq(copy.id, ref.memberId) : undefined,
-      ),
-    )
-    .orderBy(tracks.createdAt, tracks.id);
-  return [...direct, ...mapped];
+  return direct;
 }
 
 /** Only the public destination and its language choices leave the public reader. */

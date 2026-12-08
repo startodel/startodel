@@ -1,3 +1,4 @@
+import { enrolledTrack, readableTopic } from "./enrollment.ts";
 import {
   applyLessonTranslation,
   applyTermTranslation,
@@ -15,10 +16,10 @@ import {
   type TranslationStatus,
 } from "@startodel/core";
 import { createHash } from "node:crypto";
-import { and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
+import { or, and, eq, inArray, getTableColumns, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
-import { lessonTranslations, topicTranslations, trackTranslations } from "./schema.ts";
+import { lessons, lessonTranslations, topicTranslations, trackTranslations } from "./schema.ts";
 
 type Db = Connection | Transaction;
 
@@ -39,19 +40,13 @@ type TopicText = {
 type LessonText = TopicText & { blocks: LessonBlocks; terms: LessonTerms };
 type LessonSummary = TopicText;
 
-export type TrackTranslationCopy = {
-  language: TranslationLanguage;
-  title: string | null;
-  description: string | null;
-  sourceRevision: number;
-};
-export type TopicTranslationCopy = {
+type TopicTranslationText = {
   language: TranslationLanguage;
   title: string | null;
   summary: string | null;
   sourceRevision: number;
 };
-export type LessonTranslationCopy = TopicTranslationCopy & {
+type LessonTranslationText = TopicTranslationText & {
   blocks: LessonTranslationBlocks;
   terms: LessonTranslationTerms;
 };
@@ -67,7 +62,7 @@ async function trackTranslationRows(db: Db, userId: string, ids: string[], langu
     .from(trackTranslations)
     .where(
       and(
-        eq(trackTranslations.userId, userId),
+        or(eq(trackTranslations.userId, userId), enrolledTrack(userId, trackTranslations.trackId)),
         eq(trackTranslations.language, languageTag(language)),
         inArray(trackTranslations.trackId, ids),
       ),
@@ -81,7 +76,7 @@ async function topicTranslationRows(db: Db, userId: string, ids: string[], langu
     .from(topicTranslations)
     .where(
       and(
-        eq(topicTranslations.userId, userId),
+        readableTopic(userId, topicTranslations.userId, topicTranslations.topicId),
         eq(topicTranslations.language, languageTag(language)),
         inArray(topicTranslations.topicId, ids),
       ),
@@ -96,9 +91,10 @@ async function lessonTranslationRows(db: Db, userId: string, ids: string[], lang
       version: sql<string>`${lessonTranslations}.xmin::text`,
     })
     .from(lessonTranslations)
+    .innerJoin(lessons, eq(lessons.id, lessonTranslations.lessonId))
     .where(
       and(
-        eq(lessonTranslations.userId, userId),
+        readableTopic(userId, lessons.userId, lessons.topicId),
         eq(lessonTranslations.language, languageTag(language)),
         inArray(lessonTranslations.lessonId, ids),
       ),
@@ -210,7 +206,7 @@ export async function presentLessons<T extends LessonText>(
 function presentLessonText<T extends LessonText>(
   row: T,
   language: string,
-  translation?: LessonTranslationCopy,
+  translation?: LessonTranslationText,
   quizTranslationFallbacks?: QuizTranslationFallback[],
   languages?: ReadingLanguages,
 ) {
@@ -461,37 +457,6 @@ export async function saveLessonTranslation(
   return existing;
 }
 
-export async function copyTrackTranslations(
-  db: Db,
-  userId: string,
-  trackId: string,
-  rows: TrackTranslationCopy[],
-) {
-  if (!rows.length) return;
-  await db.insert(trackTranslations).values(rows.map((row) => ({ ...row, userId, trackId })));
-}
-
-export async function copyTopicTranslations(
-  db: Db,
-  userId: string,
-  topicId: string,
-  rows: TopicTranslationCopy[],
-) {
-  if (!rows.length) return;
-  await db.insert(topicTranslations).values(rows.map((row) => ({ ...row, userId, topicId })));
-}
-
-export async function copyLessonTranslations(
-  db: Db,
-  userId: string,
-  lessonId: string,
-  rows: LessonTranslationCopy[],
-) {
-  if (!rows.length) return;
-  for (const row of rows) assertTranslationQuizText(row.blocks, lessonId);
-  await db.insert(lessonTranslations).values(rows.map((row) => ({ ...row, userId, lessonId })));
-}
-
 export function translationsForUser(db: Connection, userId: string) {
   return {
     presentTrack<T extends TrackText>(track: T, language?: string) {
@@ -521,11 +486,5 @@ export function translationsForUser(db: Connection, userId: string) {
     lessonReading<T extends LessonText>(row: T, language: string) {
       return lessonReading(db, userId, row, language);
     },
-    copyTrackTranslations: (trackId: string, rows: TrackTranslationCopy[]) =>
-      copyTrackTranslations(db, userId, trackId, rows),
-    copyTopicTranslations: (topicId: string, rows: TopicTranslationCopy[]) =>
-      copyTopicTranslations(db, userId, topicId, rows),
-    copyLessonTranslations: (lessonId: string, rows: LessonTranslationCopy[]) =>
-      copyLessonTranslations(db, userId, lessonId, rows),
   };
 }

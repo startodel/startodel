@@ -1536,7 +1536,7 @@ async function exercise() {
     });
     await page.locator("#topic-tasks summary").click();
     await page.getByRole("link", { name: new RegExp(lesson.title) }).click();
-    await page.locator("#lesson-block-timers").getByText("Fork this track to practice").waitFor();
+    await page.locator("#lesson-block-timers").getByText("Start the Track to practice").waitFor();
     assert.equal(await page.getByText("Show solution", { exact: true }).count(), 0);
     const preview = await page.evaluate(() =>
       Object.values(window.useNuxtApp().payload.data).find((entry) => entry?.blocks),
@@ -1569,7 +1569,7 @@ async function exercise() {
       );
     assert.ok(crumbs, "Breadcrumb links must fit inside their items on narrow screens");
     await page.setViewportSize({ width: 1440, height: 900 });
-    await signIn("forker");
+    await signIn("reader-member");
     const { user: reader } = await (await request.get(origin + "/api/me")).json();
     const recipient = forUser(db, reader.id);
     await recipient.updateProfile({ onboardedAt: new Date() });
@@ -1579,33 +1579,11 @@ async function exercise() {
       (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
     );
     await page.locator(".s-block").first().waitFor();
-    await shot("pr11-fork-result");
+    await shot("started-track");
     await signIn("bob");
     await visit("/tracks/" + track.slug);
-    await page.getByText("1 fork", { exact: true }).waitFor();
     await page.locator(".s-canvas .s-trace").first().waitFor();
     await shot("pr11-track-visibility");
-
-    for (const login of ["forker", "practice", "guide", "schedule", "hero"]) {
-      await signIn(login);
-      const { user } = await (await request.get(origin + "/api/me")).json();
-      const learner = forUser(db, user.id);
-      const copy = await learner.forkTrack(me.handle, track.slug);
-      await learner.updateTrack(copy.id, { slug: login + "-" + track.slug });
-      await learner.setTrackVisibility(copy.id, true, true);
-    }
-    await signIn("bob");
-    await visit(publicPath);
-    assert.equal(await page.getByRole("button", { name: "Start Track", exact: true }).count(), 0);
-    const links = page.locator("#forks .s-trackcard__link");
-    const targets = () => links.evaluateAll((items) => items.map((el) => el.href));
-    const first = await targets();
-    assert.equal(first.length, 4);
-    await page.getByRole("button", { name: "Next page" }).click();
-    assert.equal(await links.count(), 1);
-    assert.ok(!first.includes((await targets())[0]));
-    await page.getByRole("button", { name: "Previous page" }).click();
-    assert.deepEqual(await targets(), first);
   }
   await owner.setTrackVisibility(track.id, true, true);
   const publicPath = "/t/" + track.slug;
@@ -1735,9 +1713,6 @@ async function exercise() {
   await page.waitForURL(
     (url) => url.pathname.startsWith("/lessons/") && url.searchParams.get("track") === track.slug,
   );
-  const copy = await recipient.getTrackBySlug(track.slug);
-  await recipient.updateTrack(copy.id, { slug: "reader-" + copy.slug });
-  await recipient.setTrackVisibility(copy.id, true, true);
   await addRussianReading();
   await signIn("bob");
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -1856,11 +1831,6 @@ async function exercise() {
     await syllabus.getByRole("link", { name: new RegExp(paintLesson.title) }).waitFor();
     await syllabus.locator('#topic-rendering summary[aria-expanded="true"]').waitFor();
     assert.equal(await page.locator(".public__author").getAttribute("href"), prefix + profilePath);
-    await page
-      .locator("#forks")
-      .getByRole("link", { name: track.title, exact: true })
-      .first()
-      .waitFor();
     await noJs.goto(origin + path);
     const rendered = noJs.getByRole("region", {
       name: prefix ? "Программа трека" : "Course syllabus",
@@ -1970,8 +1940,8 @@ async function exercise() {
   // Populate dated Quiz Attempts on the local fixture so the rolling calendar spans all seasons.
   await db.$client.query(
     `insert into quiz_attempts
-    (user_id,lesson_id,block_id,answers,correct,total,source,created_at)
-    select $1,$2,$3,'[0]',0,1,'ui',now()-d * interval '1 day'
+    (user_id,lesson_owner_id,lesson_id,block_id,answers,correct,total,source,created_at)
+    select $1,$1,$2,$3,'[0]',0,1,'ui',now()-d * interval '1 day'
     from generate_series(1,363) d cross join lateral generate_series(1,1+(d*13)%9) n
     where (d*37)%17 < 5`,
     [me.user.id, lesson.id, blocks.find((b) => b.type === "quiz").id],

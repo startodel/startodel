@@ -10,7 +10,7 @@ Learners want to share selected Tracks. A Topic can belong to several Tracks, an
 
 ## Decision
 
-Keep Session and MCP access to private data scoped by `forUser`. A separate, read-only `publicReader` projects explicit columns into the public types in the core package. An enabled Public Profile is addressed by the Owner’s editable public handle. It shows the handle, name, avatar, optional headline, bio and links even when its list of Public Tracks is empty. By default its heatmap counts daily activity on Public Tracks. The Owner can hide the heatmap, include private activity in its daily totals, or show Topic counts by Mastery level for Public Tracks they have studied. Access to Author Analytics for direct Forks follows [ADR 0041](0041-author-analytics.md) independently of these settings.
+Keep Session and MCP access to private data scoped by `forUser`. A separate, read-only `publicReader` projects explicit columns into the public types in the core package. An enabled Public Profile is addressed by the Owner’s editable public handle. It shows the handle, name, avatar, optional headline, bio and links even when its list of Public Tracks is empty. By default its heatmap counts daily activity on Public Tracks. The Owner can hide the heatmap, include private activity in its daily totals, or show Topic counts by Mastery level for Public Tracks they have studied. Access to Author Analytics for learners follows [ADR 0041](0041-author-analytics.md) independently of these settings.
 
 Track reads check visibility, Topic membership and both endpoints of each TopicEdge. Lesson reads join through the requested Track to the Lesson’s Topic. Public Lesson Blocks omit Quiz answer keys and explanations and Exercise solutions. Public SSR omits the viewer’s Session payload.
 
@@ -30,4 +30,4 @@ Publishing requires Terms Acceptance for the current version. The Session operat
 
 ## Consequences
 
-Publishing a Track makes future edits to its member Topics’ Lessons visible too. Unpublishing closes public reads at the origin immediately. Cached previews and anonymous pages can remain visible until their cache windows expire. Existing Forks have independent content, and rights to existing copies survive under the published terms. Updating legal documents requires a version bump and acceptance before the next publication. Self-hosted operators govern their own instances.
+Publishing a Track makes future edits to its member Topics’ Lessons visible too. Unpublishing closes public reads at the origin immediately. Cached previews and anonymous pages can remain visible until their cache windows expire. Under ADR 0044, unpublishing also closes new Enrollments. Existing learners retain access to the author’s current Lessons. Updating legal documents requires a version bump and acceptance before the next publication. Self-hosted operators govern their own instances.

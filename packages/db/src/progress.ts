@@ -1,3 +1,4 @@
+import { readableTrack, enrolledTrack } from "./enrollment.ts";
 import { hasOAuthConnection } from "./oauth.ts";
 import { catalogForUser, topicCompletedSql } from "./catalog.ts";
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
@@ -65,7 +66,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       .select({
         trackId: tracks.id,
         trackSlug: tracks.slug,
-        isFork: sql<boolean>`${tracks.forkedFromSlug} is not null`,
+        enrolled: sql<boolean>`${tracks.userId}<>${userId}`,
         language: tracks.language,
         title: tracks.title,
         updatedAt: tracks.updatedAt,
@@ -75,14 +76,14 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       .from(tracks)
       .leftJoin(
         trackTopics,
-        and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, tracks.id)),
+        and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)),
       )
-      .where(eq(tracks.userId, userId))
+      .where(readableTrack(userId))
       .groupBy(tracks.id)
       .orderBy(tracks.createdAt, tracks.id);
   }
   const countTracks = (tx: Transaction, trackId?: string) =>
-    tx.$count(tracks, and(eq(tracks.userId, userId), trackId ? eq(tracks.id, trackId) : undefined));
+    tx.$count(tracks, and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined));
   return {
     async getLessonNextStep(
       trackId?: string,
@@ -125,7 +126,10 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
           const topicCount = trackId
             ? await tx.$count(
                 trackTopics,
-                and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, trackId)),
+                and(
+                  sql`(${trackTopics.userId}=${userId} or ${enrolledTrack(userId, trackTopics.trackId)})`,
+                  eq(trackTopics.trackId, trackId),
+                ),
               )
             : await tx.$count(topics, eq(topics.userId, userId));
           const { nextStep, secondaryReview, continueTrack, profile, openGrills, dueReviewsCount } =

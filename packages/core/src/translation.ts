@@ -123,7 +123,7 @@ export function untranslatedTermIds(
     : terms.filter(({ id }) => !Object.hasOwn(translated ?? {}, id)).map(({ id }) => id);
 }
 
-/** Forks can copy stale overlays that no longer match the original Block structure. */
+/** Validate Quiz wording even when an older overlay no longer matches the original Block structure. */
 export function assertTranslationQuizText(blocks: LessonTranslationBlocks, lessonId: string) {
   for (const issue of translatedQuizTextIssues(blocks))
     throw quizWriteError(

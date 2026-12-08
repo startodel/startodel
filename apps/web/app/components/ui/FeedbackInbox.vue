@@ -107,7 +107,6 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
                     <UiBadge :icon="flag.status === 'resolved' ? 'check' : 'comment'">{{
                       flag.status === "resolved" ? t("comments.resolved") : t("comments.open")
                     }}</UiBadge>
-                    <UiBadge v-if="flag.fromFork" icon="fork">{{ t("comments.fromFork") }}</UiBadge>
                   </p>
                   <p v-if="flag.comment" class="s-inbox__text">{{ flag.comment }}</p>
                   <p class="s-inbox__meta">

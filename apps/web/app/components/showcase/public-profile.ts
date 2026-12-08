@@ -3,7 +3,6 @@ import { sampleProfile, samplePublicTracks } from "./sample";
 export const specimenTracks = samplePublicTracks.map((track, i) => ({
   ...track,
   topicCount: track.topics,
-  forkCount: track.forks,
   pinOrder: i === 0 ? 1 : null,
   updatedAt: "2026-10-22",
   visibleLanguages: [track.language],

@@ -11,8 +11,10 @@ export default defineHandler(async (event) => {
   if (!input.success)
     throw createError({ status: 400, message: "Expected a login and Track Slug" });
   try {
-    const { created, ...copy } = found(await own.forkTrack(input.data.login, input.data.slug));
-    const graph = found(await own.getTrackGraph(copy.id));
+    const { created, ...enrollment } = found(
+      await own.enrollTrack(input.data.login, input.data.slug),
+    );
+    const graph = found(await own.getTrackGraph(enrollment.trackId));
     let lessonId = graph.nextLesson?.id;
     if (created) {
       const first = studyOrder(
@@ -22,7 +24,7 @@ export default defineHandler(async (event) => {
       lessonId = first && (await own.listLessonSummaries(first.id))[0]?.id;
     }
     setResponseStatus(event, created ? 201 : 200);
-    return { ...copy, lessonId };
+    return { ...enrollment, lessonId };
   } catch (error) {
     if (error instanceof RangeError) throw createError({ status: 400, message: error.message });
     throw error;

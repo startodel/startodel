@@ -40,7 +40,7 @@ defineProps<{ index: number }>();
       <UiCard padding="lg" as="article">
         <div class="s-stack">
           <h3 class="s-subtitle s-home-paths__title">
-            <UiIcon name="fork" :size="18" />{{ $t("home.paths.solo") }}
+            <UiIcon name="track" :size="18" />{{ $t("home.paths.solo") }}
           </h3>
           <UiSteps :label="$t('home.paths.solo')">
             <UiStep :title="$t('home.paths.open')" />

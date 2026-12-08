@@ -17,24 +17,12 @@ const { data, error, refresh } = await useFetch(url, {
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
-const track = computed(() => {
-  const track = data.value?.track;
-  if (!track) return;
-  const source = track.forkedFrom?.source;
-  return {
-    ...track,
-    forkedFrom: track.forkedFrom && {
-      login: track.forkedFrom.login,
-      slug: track.forkedFrom.slug,
-      to: source ? publicTrackPath(source.slug) : undefined,
-    },
-  };
-});
+const track = computed(() => data.value?.track);
 const sourceId = computed(() => {
   const track = data.value?.track;
-  return track && !track.forkedFromTrackId && !track.forkedFromLogin ? track.id : undefined;
+  return track && !track.enrolled ? track.id : undefined;
 });
-const forkId = computed(() =>
+const enrollmentId = computed(() =>
   typeof route.query.learner === "string" ? route.query.learner : undefined,
 );
 const {
@@ -42,14 +30,16 @@ const {
   error: analyticsError,
   refresh: refreshAnalytics,
 } = await useAsyncData(
-  () => `author-analytics/${sourceId.value}/${forkId.value ?? ""}`,
+  () => `author-analytics/${sourceId.value}/${enrollmentId.value ?? ""}`,
   async () => {
     const id = sourceId.value;
     if (!id) return { overview: null, detail: null };
-    if (forkId.value)
+    if (enrollmentId.value)
       return {
         overview: null,
-        detail: await request(`/api/tracks/${id}/analytics/${encodeURIComponent(forkId.value)}`),
+        detail: await request(
+          `/api/tracks/${id}/analytics/${encodeURIComponent(enrollmentId.value)}`,
+        ),
       };
     return { overview: await request(`/api/tracks/${id}/analytics`), detail: null };
   },
@@ -134,7 +124,7 @@ async function saveLanguage(language: TrackLanguage) {
 }
 const reading = computed(() => {
   const track = data.value?.track;
-  if (!track || track.availableLanguages.length < 2) return;
+  if (!track || track.enrolled || track.availableLanguages.length < 2) return;
   return {
     language: data.value!.readingLanguage,
     languages: track.availableLanguages,
@@ -179,6 +169,12 @@ const topicNotice = computed(() => {
     ),
   );
 });
+async function leave() {
+  if (!track.value?.enrolled) return;
+  await request(`/api/tracks/${track.value.id}/leave`, { method: "POST" });
+  await refreshDashboard();
+  await navigateTo(useLocalePath()("/dashboard"));
+}
 async function save() {
   if (!data.value || !canSave.value || saving.value) return;
   saving.value = true;
@@ -221,9 +217,10 @@ async function save() {
     @retry="refresh()"
     @retry-topic="retryTopic()"
     @visibility="editVisibility"
+    @leave="leave"
   >
     <UiTrackVisibility
-      v-if="data"
+      v-if="data && !data.track.enrolled"
       v-model:open="open"
       v-model:agree="agree"
       :published="data.track.public"
@@ -236,7 +233,7 @@ async function save() {
     <template v-if="sourceId" #analytics>
       <UiNotice v-if="analyticsError" :title="t('common.error')" tone="danger">
         <UiButton @click="refreshAnalytics()">{{ t("common.retry") }}</UiButton>
-        <UiButton v-if="forkId" :to="analyticsTo()">{{ t("analytics.cohort") }}</UiButton>
+        <UiButton v-if="enrollmentId" :to="analyticsTo()">{{ t("analytics.cohort") }}</UiButton>
       </UiNotice>
       <UiLearnerAnalytics
         v-else-if="analytics?.detail"

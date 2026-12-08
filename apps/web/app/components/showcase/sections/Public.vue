@@ -15,7 +15,7 @@ const publicScreens = [
   {
     screen: "public-track",
     component: "UiPublicTrack",
-    note: "A Public Track with its outline, sources and Forks.",
+    note: "A Public Track with its outline and sources.",
   },
   {
     screen: "legal",
@@ -23,7 +23,7 @@ const publicScreens = [
     note: "The Terms of Use and the Publishing rules.",
   },
 ];
-const forked = ref(false);
+const started = ref(false);
 const heatmap = specimenProfile.heatmap;
 </script>
 <template>
@@ -48,21 +48,16 @@ const heatmap = specimenProfile.heatmap;
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
-      id="specimen-forked-from"
-      label="Forked from"
-      note="Plain text once the source is no longer public"
+      id="specimen-start-track-button"
+      label="Start Track button"
+      note="Start a Track or continue studying"
     >
-      <UiForkedFrom login="mkarpov" slug="node-internals" :to="{ hash: '#public' }" />
-      <UiForkedFrom login="mkarpov" slug="node-internals" />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-fork-button"
-      label="Fork button"
-      note="A Public Track can be forked once"
-    >
-      <UiForkButton :forked="forked ? { hash: '#public' } : undefined" @fork="forked = true" />
-      <UiForkButton busy />
-      <UiForkButton disabled />
+      <UiStartTrackButton
+        :started="started ? { hash: '#public' } : undefined"
+        @start="started = true"
+      />
+      <UiStartTrackButton busy />
+      <UiStartTrackButton disabled />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-stream-overlay"
@@ -76,7 +71,7 @@ const heatmap = specimenProfile.heatmap;
     <ShowcaseSpecimen
       id="specimen-track-card"
       label="Track card"
-      note="Pinned on a Public Profile, and with its Owner in a list of Forks"
+      note="Pinned on a Public Profile, and with its Owner in a list of Tracks"
       layout="grid"
     >
       <UiTrackCard
@@ -86,14 +81,12 @@ const heatmap = specimenProfile.heatmap;
         :topics="12"
         pinned
         :lessons="31"
-        :forks="14"
         updated="3 days ago"
       />
       <UiTrackCard
         title="Node.js internals for SRE"
         :to="{ hash: '#public' }"
         :owner="{ login: 'lena', name: 'Lena Orlova', to: { hash: '#public' } }"
-        :forks="0"
         updated="last week"
       />
     </ShowcaseSpecimen>

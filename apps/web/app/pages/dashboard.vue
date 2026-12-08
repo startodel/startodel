@@ -127,7 +127,9 @@ const tracks = computed(() =>
     :next="hero"
     :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
-      data?.tracks.some((track) => track.isFork) && !data.hasConnectedAgent && !agentPromptDismissed
+      data?.tracks.some((track) => track.enrolled) &&
+      !data.hasConnectedAgent &&
+      !agentPromptDismissed
         ? '/onboarding/connect'
         : undefined
     "

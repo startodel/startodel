@@ -28,13 +28,12 @@ export function analyticsHttpTests(
     });
     await author.attachTopics(track.id, [topic.slug]);
     await db.$client.query("update tracks set public=true where id=$1", [track.id]);
-    const fork = await (
-      await request("/api/tracks/fork", b, "POST", { login: me.handle, slug: track.slug })
+    const enrollment = await (
+      await request("/api/tracks/enroll", b, "POST", { login: me.handle, slug: track.slug })
     ).json();
     const reader = await (await request("/api/me", b)).json();
     const learner = forUser(db, reader.user.id);
-    const copy = (await learner.getTopicBySlug(topic.slug))!;
-    const [lesson] = await learner.listLessonSummaries(copy.id);
+    const [lesson] = await learner.listLessonSummaries(topic.id);
     await learner.recordQuizAttempt(
       lesson!.id,
       "q",
@@ -43,7 +42,7 @@ export function analyticsHttpTests(
       [{ questionIndex: 0, variant: null, response: { choice: 1 } }],
     );
     const path = "/api/tracks/" + track.id + "/analytics";
-    for (const suffix of ["", "/" + fork.id]) {
+    for (const suffix of ["", "/" + enrollment.id]) {
       expect((await request(path + suffix)).status).toBe(401);
       expect((await request(path + suffix, b)).status).toBe(404);
       expect((await request(path + suffix, a)).status).toBe(200);
@@ -67,7 +66,7 @@ export function analyticsHttpTests(
     const ownerToken = await token(a),
       readerToken = await token(b);
     expect((await call(ownerToken, { slug: track.slug })).structuredContent).toMatchObject({
-      counts: { forks: 1 },
+      counts: { learners: 1 },
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
         {
@@ -81,7 +80,8 @@ export function analyticsHttpTests(
         { dontKnowRate: 0, confidentWrongRate: 1 },
       ],
     });
-    const detail = (await call(ownerToken, { id: track.id, forkId: fork.id })).structuredContent;
+    const detail = (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id }))
+      .structuredContent;
     expect(detail.answers).toMatchObject([
       { unknown: true, correct: null, reaskCorrect: true },
       { confidence: "sure" },
@@ -91,16 +91,27 @@ export function analyticsHttpTests(
     expect((await call(readerToken, { id: track.id })).structuredContent).toEqual({
       error: "Not found",
     });
-    expect((await call(readerToken, { id: fork.id, forkId: fork.id })).structuredContent).toEqual({
+    expect(
+      (await call(readerToken, { id: enrollment.id, enrollmentId: enrollment.id }))
+        .structuredContent,
+    ).toEqual({
       error: "Not found",
     });
-    const slug = "published-" + fork.id;
-    await db.$client.query("update tracks set public=true,slug=$1 where id=$2", [slug, fork.id]);
-    const nested = await request("/api/tracks/fork", a, "POST", { login: reader.handle, slug });
-    expect(nested.status).toBe(400);
-    expect(await nested.text()).toContain("A Fork cannot be forked");
-    expect(await (await request("/t/" + slug)).text()).toContain(
-      "Only the original Track can be forked",
-    );
+    const edit = (
+      await (
+        await rpc(
+          "tools/call",
+          { name: "update_lesson", arguments: { id: lesson!.id, title: "Foreign edit" } },
+          { authorization: "Bearer " + readerToken },
+        )
+      ).json()
+    ).result;
+    expect(edit.structuredContent).toEqual({ error: "Not found" });
+    expect((await author.getLesson(lesson!.id))?.title).toBe("Costs");
+    const left = await learner.leaveTrack(track.id);
+    expect(
+      (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id })).structuredContent
+        .learner.leftAt,
+    ).toBe(left!.leftAt!.toISOString());
   });
 }

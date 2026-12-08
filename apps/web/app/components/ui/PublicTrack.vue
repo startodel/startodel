@@ -4,7 +4,6 @@ import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type {
   LessonPeek,
-  PublicFork,
   PublicTrackTopic,
   PublicTrackViewer,
   TopicProgress,
@@ -13,14 +12,6 @@ import type { TranslationNotice } from "../../ui-types/reading";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import { totalEffort } from "../../utils/public-track";
 
-/**
- * A Public Track as anyone reads it. It is a story page: a cover that says what the Track
- * teaches and what it takes, then numbered chapters for the route, a Lesson, the programme and
- * the start, and a colophon with the author, the Track Sources and the Public Forks. One action
- * runs through it, in the cover, at the bottom edge and in the last chapter.
- * The cover and the last chapter also share the page, beside that action. The chapter about a
- * Lesson drops out when the Track has no Lesson to show.
- */
 const props = withDefaults(
   defineProps<{
     title: string;
@@ -35,21 +26,16 @@ const props = withDefaults(
     sources: TrackSources;
     /** The opening of the first Lesson, as a sample of how Lessons work. */
     peek?: LessonPeek | null;
-    /** The Track this one was forked from. It links to the source while the source is public. */
-    forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
     /** Who reads the page: the Owner, a signed-in learner or a guest. */
     viewer: "owner" | "learner" | "guest";
-    forking?: boolean;
-    forkFailed?: boolean;
-    isFork?: boolean;
-    forks: PublicFork[];
+    starting?: boolean;
+    startFailed?: boolean;
     /** The Owner's own Track page. */
     workspaceTo: LinkTarget;
     /** Where the Owner changes the visibility. */
     visibilityTo: LinkTarget;
-    /** Where a guest signs in to create a Fork. */
-    signInTo: LinkTarget;
-    forked?: LinkTarget;
+    signInTo?: LinkTarget;
+    started?: LinkTarget;
     contentLanguage: string;
     /** Visible Languages, each linking to this Track in that language. */
     languages?: PublicLanguageLink[];
@@ -60,17 +46,16 @@ const props = withDefaults(
   }>(),
   { languages: () => [] },
 );
-defineEmits<{ fork: [] }>();
+defineEmits<{ start: [] }>();
 const { t } = useI18n();
 const countArgs = useCountArgs();
 const studyTime = useStudyTime();
 const reader = computed<PublicTrackViewer>(() => ({
   role: props.viewer,
-  isFork: props.isFork || !!props.forkedFrom,
   workspaceTo: props.workspaceTo,
   signInTo: props.signInTo,
-  forked: props.forked,
-  forking: props.forking,
+  started: props.started,
+  starting: props.starting,
 }));
 const lessonCount = computed(() =>
   props.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
@@ -92,7 +77,7 @@ const between = useScrolledBetween(
 );
 const reach = computed(() =>
   [
-    props.viewer === "owner" || props.forked ? undefined : t("public.cover.free"),
+    props.viewer === "owner" || props.started ? undefined : t("public.cover.free"),
     t("count.topics", countArgs(props.topics.length)),
     effort.value.minutes ? studyTime(effort.value.minutes).text : undefined,
   ]
@@ -132,10 +117,10 @@ const shareLine = computed(() =>
       :viewer="reader"
       :content-language="contentLanguage"
       :translation="translation"
-      :fork-failed="forkFailed"
+      :start-failed="startFailed"
       :share-text="shareLine"
     >
-      <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
+      <UiPublicTrackAction :viewer="reader" size="lg" @start="$emit('start')" />
     </UiPublicTrackCover>
     <UiPublicTrackRoute
       v-if="topics.length"
@@ -166,7 +151,7 @@ const shareLine = computed(() =>
       :lesson-count="lessonCount"
       :progress="progress"
     >
-      <UiPublicTrackAction :viewer="reader" size="lg" @fork="$emit('fork')" />
+      <UiPublicTrackAction :viewer="reader" size="lg" @start="$emit('start')" />
       <UiShare :url="publicUrl" :title="title" :text="shareLine" size="lg" />
     </UiPublicTrackStart>
     <UiPublicTrackColophon
@@ -175,8 +160,6 @@ const shareLine = computed(() =>
       :profile-to="profileTo"
       :public-url="publicUrl"
       :sources="sources"
-      :forked-from="forkedFrom"
-      :forks="forks"
       :visibility-to="viewer === 'owner' ? visibilityTo : undefined"
       :languages="languages"
       :reading-language="readingLanguage"
@@ -189,7 +172,7 @@ const shareLine = computed(() =>
       :title="title"
       :text="reach"
     >
-      <UiPublicTrackAction :viewer="reader" @fork="$emit('fork')" />
+      <UiPublicTrackAction :viewer="reader" @start="$emit('start')" />
     </UiStickyAction>
   </article>
 </template>

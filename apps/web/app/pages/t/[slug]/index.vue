@@ -126,74 +126,57 @@ const returnTo = seo.canonicalPath + "?start=1";
 const signInTo = { path: "/signin", query: { returnTo } };
 const onboardingTo = { path: "/onboarding", query: { returnTo } };
 const busy = ref(false);
-const forkFailed = ref(false);
-function forkPath(copy: { slug: string; lessonId?: string }) {
-  return copy.lessonId
-    ? { path: "/lessons/" + copy.lessonId, query: { track: copy.slug } }
-    : privateTrackPath(copy.slug);
+const startFailed = ref(false);
+function studyPath(workspace: { slug: string; lessonId?: string }) {
+  return workspace.lessonId
+    ? { path: "/lessons/" + workspace.lessonId, query: { track: workspace.slug } }
+    : privateTrackPath(workspace.slug);
 }
 const existingTo = computed(() =>
-  viewer.value?.fork
+  viewer.value?.workspace
     ? viewer.value.onboarded
-      ? forkPath(viewer.value.fork)
+      ? studyPath(viewer.value.workspace)
       : onboardingTo
     : undefined,
 );
-function beforeFork() {
+function beforeStart() {
   if (!viewer.value) return signInTo;
   if (viewer.value.role === "owner") return privateTrackPath(slug);
   if (!viewer.value.onboarded) return onboardingTo;
   return existingTo.value;
 }
-async function fork() {
-  if (busy.value || (track?.isFork && !existingTo.value)) return;
-  const target = beforeFork();
+async function start() {
+  if (busy.value) return;
+  const target = beforeStart();
   if (target) return navigateTo(localePath(target), { replace: true });
   busy.value = true;
-  forkFailed.value = false;
+  startFailed.value = false;
   try {
-    const copy = await $fetch("/api/tracks/fork", { method: "POST", body: { login, slug } });
+    const workspace = await $fetch("/api/tracks/enroll", { method: "POST", body: { login, slug } });
     await refreshDashboard();
-    await navigateTo(localePath(forkPath(copy)), { replace: true });
+    await navigateTo(localePath(studyPath(workspace)), { replace: true });
   } catch {
-    forkFailed.value = true;
+    startFailed.value = true;
   } finally {
     busy.value = false;
   }
 }
-if (import.meta.server && (!track.isFork || existingTo.value) && route.fullPath === returnTo) {
-  const target = beforeFork();
+if (import.meta.server && route.fullPath === returnTo) {
+  const target = beforeStart();
   if (target) await navigateTo(localePath(target), { replace: true });
 }
 onMounted(() => {
   watch(
     () => route.fullPath,
     (current) => {
-      if (current === returnTo) void fork();
+      if (current === returnTo) void start();
     },
     { immediate: true },
   );
 });
-const source = track.forkedFrom?.source;
-const forkedFrom = track.forkedFrom && {
-  login: track.forkedFrom.login,
-  slug: track.forkedFrom.slug,
-  to: source ? publicTrackPath(source.slug) : undefined,
-};
-const forks = track.forks.map((f) => ({
-  login: f.login,
-  slug: f.slug,
-  title: f.title,
-  language: f.language,
-  visibleLanguages: f.visibleLanguages,
-  updated: displayDate(f.createdAt),
-  to: publicTrackPath(f.slug),
-  profileTo: f.profileEnabled ? "/u/" + encodeURIComponent(f.login) : undefined,
-}));
 </script>
 <template>
   <UiPublicTrack
-    :is-fork="track.isFork"
     :title="track.title"
     :slug="slug"
     :description="description"
@@ -211,20 +194,18 @@ const forks = track.forks.map((f) => ({
         locale: firstLesson?.locale,
       }
     "
-    :forked-from="forkedFrom"
     :progress="viewer?.progress"
     :viewer="viewer?.role ?? 'guest'"
-    :forked="existingTo"
-    :sign-in-to="signInTo"
+    :started="existingTo"
+    :sign-in-to="viewer ? undefined : signInTo"
     :content-language="track.shownLanguage"
-    :forking="busy"
-    :fork-failed="forkFailed"
-    :forks="forks"
+    :starting="busy"
+    :start-failed="startFailed"
     :languages="seo.languages"
     :reading-language="track.readingLanguage"
     :translation="translation"
     :workspace-to="privateTrackPath(slug)"
     :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"
-    @fork="fork"
+    @start="start"
   />
 </template>

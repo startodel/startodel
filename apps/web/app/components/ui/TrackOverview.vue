@@ -19,7 +19,6 @@ const props = defineProps<{
   details?: TopicDetails | null;
   topicFailed?: boolean;
   nextAction?: TrackNextAction;
-  /** This Public Track or the public source of a private Fork. */
   publicLink?: { to: LinkTarget; url: string; title?: string; locale?: "en" | "ru" };
   saveLanguage: (language: TrackLanguage) => Promise<void> | void;
   lessonTo?: (lessonId: string) => LinkTarget;
@@ -33,7 +32,7 @@ const props = defineProps<{
   /** The selected Topic fell back or its Translation is stale. */
   topicTranslation?: TranslationNotice;
 }>();
-const emit = defineEmits<{ retry: []; retryTopic: []; visibility: [] }>();
+const emit = defineEmits<{ retry: []; retryTopic: []; visibility: []; leave: [] }>();
 const selected = defineModel<string>("selected");
 const { t } = useI18n();
 const countArgs = useCountArgs();
@@ -46,6 +45,8 @@ const { copy } = useCopy();
 const { push: notify } = useToast();
 const actions = computed(() => {
   const isPublic = props.track?.public;
+  if (props.track?.enrolled)
+    return [{ id: "leave", label: t("track.leave"), icon: "arrow-left" as const }];
   const items: MenuItem[] = [
     {
       id: "visibility",
@@ -66,7 +67,8 @@ const actions = computed(() => {
   return items;
 });
 async function selectAction(id: string) {
-  if (id === "visibility") emit("visibility");
+  if (id === "leave") emit("leave");
+  else if (id === "visibility") emit("visibility");
   else if (id === "copy" && props.publicLink) {
     const url = props.publicLink.url;
     if (await copy(url)) notify({ tone: "success", title: t("share.linkCopied"), timeout: 3000 });
@@ -91,20 +93,17 @@ async function selectAction(id: string) {
       >
         <template #meta>
           <UiReadingLanguage v-if="reading" v-bind="reading" />
-          <UiTrackLanguageEditor :language="track.language" :save="saveLanguage" />
+          <UiTrackLanguageEditor
+            v-if="!track.enrolled"
+            :language="track.language"
+            :save="saveLanguage"
+          />
           <UiBadge tone="copper" pad>{{
             $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
           }}</UiBadge>
           <UiBadge :icon="track.public ? 'globe' : 'lock'">{{
             track.public ? $t("visibility.public") : $t("visibility.private")
           }}</UiBadge>
-          <UiBadge icon="fork">{{ $t("count.forks", countArgs(track.forkCount)) }}</UiBadge>
-          <UiForkedFrom
-            v-if="track.forkedFrom"
-            :login="track.forkedFrom.login"
-            :slug="track.forkedFrom.slug"
-            :to="track.forkedFrom.to"
-          />
         </template>
         <template #actions>
           <UiButton

@@ -87,7 +87,6 @@ export async function guide(data: UserData, track?: string) {
   relatedSections.delete(id);
   const tools = [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
   if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
-  if (selected?.forkedFromLogin) tools.unshift("list_flags");
   return {
     state,
     secondaryReview: step.secondaryReview,

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Superseded in part by [ADR 0044](0044-enrollment-replaces-fork.md): Author Analytics now counts one learner per Enrollment instead of per direct Fork and drops the Lesson edit history. The Question Hash rules stand.
+Accepted. [ADR 0044](0044-enrollment-replaces-fork.md) supersedes the direct-Fork scope and Lesson edit history. Each Enrollment contributes one learner, including those who left. Author Analytics shows their leave date and retains their results. Learner detail uses the Enrollment ID. The Question Hash rules still apply.
 
 ## Context
 

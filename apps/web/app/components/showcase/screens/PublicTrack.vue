@@ -2,7 +2,6 @@
 import type { PublicBlock } from "@startodel/core";
 import {
   sampleEdges,
-  sampleForks,
   sampleLesson,
   samplePublicTrack,
   sampleSyllabus,
@@ -19,7 +18,7 @@ const track = samplePublicTrack;
 const viewer = computed(() =>
   props.state === "owner"
     ? "owner"
-    : ["learner", "forked"].includes(props.state ?? "")
+    : ["learner", "started"].includes(props.state ?? "")
       ? "learner"
       : "guest",
 );
@@ -36,21 +35,11 @@ const peek = {
 };
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + localePath(screenPath("public-track"));
-const forks = sampleForks.map(({ login, name, slug, title, language, updated }) => ({
-  login,
-  name,
-  slug,
-  title,
-  language,
-  updated,
-  to: screenPath("public-track"),
-  profileTo: screenPath("public-profile"),
-}));
-const forking = ref(false);
-function fork() {
-  forking.value = true;
+const starting = ref(false);
+function start() {
+  starting.value = true;
   setTimeout(() => {
-    forking.value = false;
+    starting.value = false;
     navigateTo(localePath(screenPath("lesson")));
   }, 700);
 }
@@ -68,13 +57,8 @@ function fork() {
       :edges="sampleEdges"
       :sources="track.sources"
       :peek="peek"
-      :forked-from="
-        state === 'public-fork'
-          ? { ...track.forkedFrom, to: screenPath('public-track') }
-          : undefined
-      "
       :progress="
-        state === 'forked' || state === 'owner'
+        state === 'started' || state === 'owner'
           ? [
               { slug: 't01', level: 3, readCount: 3, lessonCount: 3 },
               { slug: 't02', level: 1, readCount: 1, lessonCount: 4 },
@@ -82,10 +66,9 @@ function fork() {
           : undefined
       "
       :viewer="viewer"
-      :forking="forking"
-      :forked="state === 'forked' ? screenPath('lesson') : undefined"
+      :starting="starting"
+      :started="state === 'started' ? screenPath('lesson') : undefined"
       content-language="en"
-      :forks="forks"
       :workspace-to="screenPath('track')"
       :visibility-to="{ path: screenPath('track'), query: { state: 'publish' } }"
       :sign-in-to="screenPath('signin')"
@@ -96,7 +79,7 @@ function fork() {
           ? { status: 'stale', originalTo: screenPath('public-track'), locale: 'en' }
           : undefined
       "
-      @fork="fork"
+      @start="start"
     />
   </ShowcaseSite>
 </template>

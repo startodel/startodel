@@ -16,9 +16,6 @@ const publicUrl = computed(
 );
 const shareText = computed(() => t("public.profileShareText", { name: displayName.value }));
 const displayDate = useDisplayDate();
-const forkTotal = computed(() =>
-  props.data.tracks.reduce((sum, track) => sum + track.forkCount, 0),
-);
 const { language, options, filtered } = useTrackLanguageFilter(() => props.data.tracks);
 const hostName = (url: string) => new URL(url).hostname;
 function cardLink(track: { slug: string; language: string; visibleLanguages?: readonly string[] }) {
@@ -47,7 +44,6 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
       </div>
       <dl class="profile__stats">
         <UiStat :label="$t('public.tracks')" :value="$n(data.tracks.length)" />
-        <UiStat :label="$t('public.totalForks')" :value="$n(forkTotal)" />
       </dl>
       <div v-if="data.bio || data.links.length" class="profile__intro">
         <p v-if="data.bio" class="profile__bio">{{ data.bio }}</p>
@@ -81,7 +77,6 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
           :description="splitTrackDescription(track.description).lead"
           :topics="track.topicCount"
           :pinned="track.pinOrder !== null"
-          :forks="track.forkCount"
           :updated="$t('ui.updated', { date: displayDate(track.updatedAt) })"
         />
       </div>

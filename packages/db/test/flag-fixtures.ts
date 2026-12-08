@@ -30,13 +30,11 @@ export async function createFlagSource(db: Database, userId: string) {
   };
 }
 
-export async function forkFlagSource(
+export async function startFlagTrack(
   learner: ReturnType<typeof forUser>,
   author: ReturnType<typeof forUser>,
-  sourceSlug: string,
+  source: Awaited<ReturnType<typeof createFlagSource>>,
 ) {
-  const fork = (await learner.forkTrack((await author.getPublicHandle())!, sourceSlug))!;
-  const topic = (await learner.getTopicBySlug("plans"))!;
-  const [lesson] = await learner.listLessonSummaries(topic.id);
-  return { scope: "fork" as const, track: fork.id, lessonId: lesson!.id };
+  await learner.enrollTrack((await author.getPublicHandle())!, source.track.slug);
+  return { scope: "workspace" as const, track: source.track.id, lessonId: source.target.lessonId };
 }

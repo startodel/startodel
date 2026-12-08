@@ -1,3 +1,5 @@
+import { lockIdentity } from "./sign-in.ts";
+import { enrolledTrack } from "./enrollment.ts";
 import {
   contentLanguageFromTitle,
   LEGAL_TERMS_VERSION,
@@ -11,7 +13,12 @@ import {
 } from "@startodel/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownerTrackColumns, ownedCatalogRow, type CatalogKey, type Transaction } from "./owned.ts";
+import {
+  workspaceTrackColumns,
+  ownedCatalogRow,
+  type CatalogKey,
+  type Transaction,
+} from "./owned.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackChecks } from "./track-check.ts";
 import {
@@ -40,7 +47,6 @@ type TrackInput = {
     description?: string | null;
   };
 };
-type ForkSource = { id: string; login: string; slug: string };
 
 function fields(input: Partial<TrackInput>) {
   return {
@@ -74,7 +80,7 @@ export function trackWrites(db: Connection, userId: string) {
   }
   const ownTrack = (id: string) => and(eq(tracks.userId, userId), eq(tracks.id, id));
   return {
-    async createTrack(input: string | TrackInput, source?: ForkSource) {
+    async createTrack(input: string | TrackInput) {
       const values = typeof input === "string" ? { title: input } : input;
       const parsed = fields(values);
       const language = parsed.language ?? (await defaultLanguage(values.title));
@@ -82,39 +88,51 @@ export function trackWrites(db: Connection, userId: string) {
         language,
       ]);
       const base = parsed.slug ?? trackSlugFromTitle(values.title);
-      for (let n = reservedTrackSlug(base) ? 2 : 1; ; n++) {
-        const suffix = n === 1 ? "" : "-" + n;
-        const slug = base.slice(0, 120 - suffix.length).replace(/-$/, "") + suffix;
-        const [track] = await db
-          .insert(tracks)
-          .values({
-            ...parsed,
-            language,
-            availableLanguages,
-            revision: values.revision ?? 1,
-            title: values.title,
-            slug,
-            userId,
-            forkedFromTrackId: source?.id,
-            forkedFromLogin: source?.login,
-            forkedFromSlug: source?.slug,
-          })
-          .onConflictDoNothing({ target: [tracks.userId, tracks.slug] })
-          .returning(ownerTrackColumns);
-        if (track) return track;
-      }
+      return db.transaction(async (tx) => {
+        await lockIdentity(tx, "workspace-slug:" + userId);
+        for (let n = reservedTrackSlug(base) ? 2 : 1; ; n++) {
+          const suffix = n === 1 ? "" : "-" + n;
+          const slug = base.slice(0, 120 - suffix.length).replace(/-$/, "") + suffix;
+          if (await tx.$count(tracks, and(eq(tracks.slug, slug), enrolledTrack(userId, tracks.id))))
+            continue;
+          const [track] = await tx
+            .insert(tracks)
+            .values({
+              ...parsed,
+              language,
+              availableLanguages,
+              revision: values.revision ?? 1,
+              title: values.title,
+              slug,
+              userId,
+            })
+            .onConflictDoNothing({ target: [tracks.userId, tracks.slug] })
+            .returning(workspaceTrackColumns(userId));
+          if (track) return track;
+        }
+      });
     },
     async updateTrack(key: CatalogKey, input: string | Partial<TrackInput>) {
       const values = typeof input === "string" ? { title: input } : input;
       const patch = fields(values);
       if (patch.slug && reservedTrackSlug(patch.slug)) throw new RangeError("Reserved Track Slug");
       return db.transaction(async (tx) => {
+        if (patch.slug) await lockIdentity(tx, "workspace-slug:" + userId);
         const [current] = await tx
-          .select(ownerTrackColumns)
+          .select(workspaceTrackColumns(userId))
           .from(tracks)
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
         if (!current) return undefined;
+        if (
+          patch.slug &&
+          patch.slug !== current.slug &&
+          (await tx.$count(
+            tracks,
+            and(eq(tracks.slug, patch.slug), enrolledTrack(userId, tracks.id)),
+          ))
+        )
+          throw new RangeError("Track slug already in use");
         if (current.public && patch.slug && patch.slug !== current.slug)
           await claimPublicSlug(tx, patch.slug);
         const language = patch.language ?? current.language;
@@ -161,7 +179,7 @@ export function trackWrites(db: Connection, userId: string) {
             updatedAt: new Date(),
           })
           .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
-          .returning(ownerTrackColumns);
+          .returning(workspaceTrackColumns(userId));
         if (!track) return undefined;
         if (values.translation) {
           await saveTrackTranslation(
@@ -186,7 +204,7 @@ export function trackWrites(db: Connection, userId: string) {
       }
       return db.transaction(async (tx) => {
         const [current] = await tx
-          .select(ownerTrackColumns)
+          .select(workspaceTrackColumns(userId))
           .from(tracks)
           .where(ownedCatalogRow(tracks, userId, key))
           .for("update");
@@ -198,7 +216,7 @@ export function trackWrites(db: Connection, userId: string) {
           .update(tracks)
           .set({ readingLanguage: tag, updatedAt: new Date() })
           .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
-          .returning(ownerTrackColumns);
+          .returning(workspaceTrackColumns(userId));
         return track;
       });
     },
@@ -228,7 +246,7 @@ export function trackWrites(db: Connection, userId: string) {
                 updatedAt: new Date(),
               })
               .where(ownTrack(id))
-              .returning(ownerTrackColumns)
+              .returning(workspaceTrackColumns(userId))
           )[0];
         if (!visible) return changeVisibility(null);
         const [user] = await tx

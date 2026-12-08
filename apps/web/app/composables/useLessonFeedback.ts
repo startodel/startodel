@@ -2,7 +2,7 @@ import type { FlagInput } from "@startodel/core";
 import type { LessonFeedback, PersonalFlag } from "../ui-types/comments";
 
 export function useLessonFeedback(
-  scope: "public" | "fork",
+  scope: "public" | "workspace",
   track: () => string | undefined,
   lessonId: string,
 ) {

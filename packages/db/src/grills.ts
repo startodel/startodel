@@ -1,3 +1,4 @@
+import { readableTrack, enrolledTrack, anchorIdForSlug, learnerTopic } from "./enrollment.ts";
 import {
   AnswerSource,
   DEFAULT_GRILL_SIZE,
@@ -11,6 +12,7 @@ import type { Connection } from "./index.ts";
 import { recordReview, reviewItemFields } from "./mastery.ts";
 import { ownedId, referencedRow, referencedRows, type Transaction } from "./owned.ts";
 import {
+  enrollments,
   grillQuestions,
   grillSessions,
   reviewItems,
@@ -40,13 +42,44 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
         .returning()
     )[0];
   }
-  function insertGrill(
-    connection: Connection | Transaction,
+  async function insertGrill(
+    connection: Transaction,
     { trackId, title, targetSize = DEFAULT_GRILL_SIZE }: GrillInput,
   ) {
+    const target = trackId && and(eq(tracks.id, trackId), readableTrack(userId));
+    if (target) {
+      const [track] = await connection
+        .select({ owner: tracks.userId })
+        .from(tracks)
+        .where(target)
+        .for("key share");
+      if (!track) return [];
+      if (track.owner !== userId) {
+        const [membership] = await connection
+          .select({ id: enrollments.id })
+          .from(enrollments)
+          .where(
+            and(
+              eq(enrollments.userId, userId),
+              eq(enrollments.trackId, trackId!),
+              isNull(enrollments.leftAt),
+            ),
+          )
+          .for("share");
+        if (!membership) return [];
+      }
+    }
     return connection
       .insert(grillSessions)
-      .values({ userId, trackId, title: NonemptyText.parse(title), targetSize })
+      .values({
+        userId,
+        trackId,
+        trackOwnerId: target
+          ? sql`(${connection.select({ owner: tracks.userId }).from(tracks).where(target)})`
+          : null,
+        title: NonemptyText.parse(title),
+        targetSize,
+      })
       .returning();
   }
   function rankedCandidates(tx: Transaction, trackId: string | undefined, limit: number) {
@@ -56,7 +89,12 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
           tx
             .select({ id: trackTopics.topicId })
             .from(trackTopics)
-            .where(and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, trackId))),
+            .where(
+              and(
+                sql`(${trackTopics.userId}=${userId} or ${enrolledTrack(userId, trackTopics.trackId)})`,
+                eq(trackTopics.trackId, trackId),
+              ),
+            ),
         )
       : undefined;
     const level = sql<MasteryLevel>`coalesce(${topicMastery.level},0)`;
@@ -73,15 +111,18 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
         reviewItems,
         and(
           eq(reviewItems.userId, userId),
-          eq(reviewItems.topicId, topics.id),
+          eq(reviewItems.topicId, anchorIdForSlug(userId, topics.slug)),
           lt(reviewItems.dueAt, startOfNextLocalDay(new Date(), timeZone)),
         ),
       )
       .leftJoin(
         topicMastery,
-        and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+        and(
+          eq(topicMastery.userId, userId),
+          eq(topicMastery.topicId, anchorIdForSlug(userId, topics.slug)),
+        ),
       )
-      .where(and(eq(topics.userId, userId), members))
+      .where(members ?? eq(topics.userId, userId))
       .orderBy(sql`${reviewItems.dueAt} asc nulls last`, level, topics.slug)
       .limit(limit);
   }
@@ -101,6 +142,14 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
           .select({ position: max(grillQuestions.position) })
           .from(grillQuestions)
           .where(and(ownQuestions, eq(grillQuestions.sessionId, sessionId)));
+        const anchors = new Map<string, string>();
+        for (const id of [
+          ...new Set(questions.flatMap((q) => (q.topicId ? [q.topicId] : []))),
+        ].sort()) {
+          const anchor = await learnerTopic(tx, userId, id);
+          if (!anchor) return [];
+          anchors.set(id, anchor);
+        }
         return tx
           .insert(grillQuestions)
           .values(
@@ -108,7 +157,7 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
               userId,
               sessionId,
               prompt,
-              topicId,
+              topicId: topicId ? anchors.get(topicId) : null,
               position: (last?.position ?? -1) + 1 + i,
             })),
           )
@@ -151,7 +200,7 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
   }
   return {
     startGrill(input: GrillInput) {
-      return referencedRow(insertGrill(db, input));
+      return referencedRow(db.transaction((tx) => insertGrill(tx, input)));
     },
     async updateGrill(id: string, title: string) {
       const [session] = await db
@@ -212,7 +261,7 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
           total: count(grillQuestions.id),
         })
         .from(grillSessions)
-        .leftJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, grillSessions.trackId)))
+        .leftJoin(tracks, and(readableTrack(userId), eq(tracks.id, grillSessions.trackId)))
         .leftJoin(grillQuestions, and(ownQuestions, eq(grillQuestions.sessionId, grillSessions.id)))
         .where(ownSessions)
         .groupBy(grillSessions.id, tracks.id)
@@ -321,7 +370,7 @@ export function grillsForUser(db: Connection, userId: string, timeZone = "UTC") 
             const [track] = await tx
               .select({ id: tracks.id })
               .from(tracks)
-              .where(ownedId(tracks, userId, trackId));
+              .where(and(eq(tracks.id, trackId), readableTrack(userId)));
             if (!track) return undefined;
           }
           return rankedCandidates(tx, trackId, limit);

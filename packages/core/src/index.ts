@@ -37,9 +37,6 @@ export interface Track extends OwnedRecord {
   readingLanguage: string | null;
   slug: string;
   public: boolean;
-  forkedFromTrackId: string | null;
-  forkedFromSlug: string | null;
-  forkedFromLogin: string | null;
   title: string;
   description: string | null;
   sources: TrackSources;

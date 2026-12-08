@@ -725,7 +725,7 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
     expect(view, file).toContain(':viewer="');
     expect(view, file).toContain(':peek="');
     expect(view, file).not.toMatch(
-      /<template #|<UiForkButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
+      /<template #|<UiStartTrackButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
     );
   }
 });
@@ -753,13 +753,7 @@ test("the Public Track is one story: a cover, numbered chapters and a colophon",
   const quiz = part("Lesson").match(/<UiQuiz\b[^>]+>/)?.[0];
   expect(quiz).toContain("read-only");
   expect(quiz).not.toMatch(/:result=|v-bind=/);
-  for (const tag of [
-    "UiForkedFrom",
-    "UiTrackSources",
-    "UiTrackCard",
-    "UiPagination",
-    "UiReportLink",
-  ])
+  for (const tag of ["UiTrackSources", "UiReportLink"])
     expect(part("Colophon")).toContain("<" + tag);
 });
 
@@ -771,7 +765,7 @@ test("the Public Track has one action, in its cover, at the bottom edge and in i
   const parts = vueFiles("components/ui/public-track/").map(sourceOf).join("\n");
   expect([...(screen + parts).matchAll(/variant="primary"/g)]).toHaveLength(1);
   const action = sourceOf("components/ui/public-track/PublicTrackAction.vue");
-  expect(action).toContain("<UiForkButton");
+  expect(action).toContain("<UiStartTrackButton");
   expect(action).toContain("viewer.role === 'owner'");
   // The cover keeps its facts in readouts and text, and shares the page from a secondary button.
   const cover = sourceOf("components/ui/public-track/PublicTrackCover.vue");

@@ -1,12 +1,14 @@
 import { quizAttempts, tracks } from "./schema.ts";
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./index.ts";
 
 // Legal evidence is internal, including in Owner-facing Track responses.
 const { publishedTermsVersion: _publishedTermsVersion, ...ownerTrackColumns } =
   getTableColumns(tracks);
-export { ownerTrackColumns };
+export function workspaceTrackColumns(userId: string) {
+  return { ...ownerTrackColumns, enrolled: sql<boolean>`${tracks.userId} <> ${userId}` };
+}
 
 // Keep delivery metadata out of the Quiz Attempt returned to callers.
 const {

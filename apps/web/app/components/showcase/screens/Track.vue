@@ -31,8 +31,6 @@ const track = computed(() => ({
   language: language.value,
   availableLanguages: multilingual.value ? ["en", "ru"] : ["en"],
   public: published.value,
-  forkCount: 3,
-  forkedFrom: { login: "mkarpov", slug: "node-internals", to: screenPath("public-track") },
   sources: sampleTrack.sources,
 }));
 const readingLanguage = ref("ru");

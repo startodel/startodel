@@ -77,11 +77,12 @@ export async function checkAuthorAnalytics({
   let detailed;
   for (const [i, name] of ["mira", "lev", "vera", "tim"].entries()) {
     const { own } = await account(name);
-    const fork = await own.forkTrack(me.handle, track.slug);
+    const enrollment = await own.enrollTrack(me.handle, track.slug);
     for (const [slug] of programme.slice(0, 3 - i)) {
-      const t = await own.getTopicBySlug(slug);
-      const [lesson] = await own.listLessonSummaries(t.id);
+      const sourceTopic = await author.getTopicBySlug(slug);
+      const [lesson] = await own.listLessonSummaries(sourceTopic.id);
       await own.markLessonRead(lesson.id);
+      const t = await own.getTopicBySlug(slug);
       if (slug !== "scan-cost") continue;
       const first = [
         {
@@ -93,7 +94,7 @@ export async function checkAuthorAnalytics({
       ];
       await own.recordQuizAttempt(lesson.id, quiz.id, [first[i]], "ui");
       if (i !== 0) continue;
-      detailed = { id: fork.id, handle: await own.getPublicHandle() };
+      detailed = { id: enrollment.id, handle: await own.getPublicHandle() };
       const practice = await own.getPractice(t.id);
       await own.submitPractice(t.id, practice.revision, [
         {
@@ -108,25 +109,16 @@ export async function checkAuthorAnalytics({
         lesson.id,
         exercise.id,
         "Reading the whole table in order avoids repeated index lookups.",
-        fork.id,
+        track.id,
       );
       await own.assessExerciseAttempt(lesson.id, exercise.id, attempt.id, "got-it");
-      const grill = await own.startGrill({ title: "Choosing a scan", trackId: fork.id });
+      const grill = await own.startGrill({ title: "Choosing a scan", trackId: track.id });
       const prompt = await own.addGrillQuestion(grill.id, {
         topicId: t.id,
         prompt: "When is a sequential scan cheaper?",
       });
       await own.answerGrillQuestion(prompt.id, "When most rows must be visited.", "ui");
       await own.judgeGrillQuestion(prompt.id, "strong");
-      await own.updateLesson(lesson.id, {
-        blocks: [
-          {
-            ...quiz,
-            questions: [{ ...question, prompt: "Which quantity does the planner compare?" }],
-          },
-          exercise,
-        ],
-      });
       await own.recordQuizAttempt(lesson.id, quiz.id, [{ unknown: true }], "ui");
     }
   }
@@ -162,15 +154,7 @@ export async function checkAuthorAnalytics({
     await capture("analytics-signals-overview-" + locale + "-1440");
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();
-    const diff = page.locator("#author-analytics .s-diff");
-    await diff.waitFor();
-    assert.equal(await diff.getByText("json", { exact: true }).count(), 1);
-    const highlightedChange = diff.locator('.is-added .s-diff__text span[style*="color"]').first();
-    assert.match(
-      await highlightedChange.evaluate((el) => getComputedStyle(el).fontFamily),
-      /monospace/,
-    );
-    assert.equal(await diff.locator("pre").count(), 2);
+    await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).waitFor();
     assert.equal(
       await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
       1,
@@ -184,8 +168,5 @@ export async function checkAuthorAnalytics({
     await recovered.getByRole("cell", { name: messages.quiz.right, exact: true }).waitFor();
     await capture("analytics-signals-learner-" + locale + "-1440");
     await capture("learner-" + locale + "-1440");
-    await diff.locator(".s-diff__switch button").last().click();
-    await highlightedChange.waitFor();
-    assert.equal(await diff.locator("pre").count(), 1);
   }
 }

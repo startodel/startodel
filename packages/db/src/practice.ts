@@ -1,3 +1,10 @@
+import {
+  lockStudyTopics,
+  studyTopicsForAnchor,
+  readableTrack,
+  readableLesson,
+  anchorIdForSlug,
+} from "./enrollment.ts";
 import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
 import {
@@ -40,6 +47,11 @@ async function practiceContent(
   language?: string,
 ) {
   if (lock) {
+    await lockStudyTopics(
+      tx,
+      userId,
+      sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topicId)})`,
+    );
     const [topic] = await tx
       .select({ id: topics.id })
       .from(topics)
@@ -56,6 +68,7 @@ async function practiceContent(
   const lessonQuery = tx
     .select({
       id: lessons.id,
+      topicId: lessons.topicId,
       blocks: lessons.blocks,
       language: lessons.language,
       revision: lessons.revision,
@@ -68,12 +81,12 @@ async function practiceContent(
     .leftJoin(
       lessonTranslations,
       and(
-        eq(lessonTranslations.userId, userId),
+        eq(lessonTranslations.userId, lessons.userId),
         eq(lessonTranslations.lessonId, lessons.id),
         sql`${lessonTranslations.language} = ${language ?? ""} and ${lessonTranslations.language} <> ${lessons.language}`,
       ),
     )
-    .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
+    .where(sql`${lessons.topicId} in (${studyTopicsForAnchor(userId, topicId)})`)
     .orderBy(lessons.id);
   const rows = await (lock ? lessonQuery.for("share", { of: lessons }) : lessonQuery);
   const quizzes = rows.flatMap((lesson) => {
@@ -90,6 +103,7 @@ async function practiceContent(
         ? [
             {
               lessonId: lesson.id,
+              sourceTopicId: lesson.topicId,
               quiz,
               shown,
               translation: translationStatus(
@@ -120,7 +134,7 @@ async function practiceContent(
 }
 
 const topicHasQuiz = (userId: string) =>
-  sql<boolean>`exists(select 1 from ${lessons} where ${lessons.userId}=${userId} and ${lessons.topicId}=${topics.id} and ${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb)`;
+  sql<boolean>`exists(select 1 from ${lessons} where ${lessons.topicId} in (${studyTopicsForAnchor(userId, topics.id)}) and ${lessons.blocks} @> '[{"type":"quiz"}]'::jsonb)`;
 
 export async function nextDueReview(
   db: Transaction,
@@ -138,14 +152,21 @@ export async function nextDueReview(
     .where(and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, before)));
   if (readingLessonId) {
     const [lesson] = await db
-      .select({ topicId: lessons.topicId })
+      .select({
+        topicId: lessons.topicId,
+        anchorId: sql<string | null>`${anchorIdForSlug(userId, topics.slug)}`,
+      })
       .from(lessons)
-      .where(ownedId(lessons, userId, readingLessonId));
-    const pending = lesson && {
-      lessonId: readingLessonId,
-      topicId: lesson.topicId,
-      earnedLevel: (await earnedLessonMastery(db, userId, lesson.topicId, readingLessonId)).level,
-    };
+      .innerJoin(topics, eq(lessons.topicId, topics.id))
+      .where(readableLesson(userId, readingLessonId));
+    const pending = lesson?.anchorId
+      ? {
+          lessonId: readingLessonId,
+          topicId: lesson.anchorId,
+          earnedLevel: (await earnedLessonMastery(db, userId, lesson.topicId, readingLessonId))
+            .level,
+        }
+      : undefined;
     const eligible = levelOneReviewTopics(db, userId, undefined, pending).as("eligible");
     dueItems.unionAll(
       db.select({ topicId: eligible.topicId, dueAt: sql<Date>`now()` }).from(eligible),
@@ -168,12 +189,11 @@ export async function nextDueReview(
     .leftJoin(
       trackTopics,
       and(
-        eq(trackTopics.userId, userId),
-        eq(trackTopics.topicId, topics.id),
+        sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topics.id)})`,
         trackId ? eq(trackTopics.trackId, trackId) : sql`false`,
       ),
     )
-    .leftJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
+    .leftJoin(tracks, and(readableTrack(userId), eq(tracks.id, trackTopics.trackId)))
     .where(scope ? inTrack : undefined)
     .orderBy(desc(inTrack), due.dueAt, topics.id)
     .limit(1);
@@ -330,7 +350,10 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
             questionResults: attempt.questionResults,
           });
         }
-        const mastery = await raiseMastery(tx, userId, topicId);
+        let mastery: MasteryLevel = 0;
+        for (const sourceTopicId of new Set(content.quizzes.map((q) => q.sourceTopicId))) {
+          mastery = await raiseMastery(tx, userId, topicId, sourceTopicId);
+        }
         const verdict = practiceVerdict(correct, total, unknown);
         const review = await recordReview(tx, userId, topicId, verdict, {
           correct,

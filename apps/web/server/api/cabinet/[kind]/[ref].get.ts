@@ -16,7 +16,7 @@ export default defineHandler(async (event) => {
   if ((await getUserSession(event)).user?.id) {
     const own = await userData(event);
     if (kind === "lessons") {
-      if (await own.ownsLesson(ref)) return { owned: true } as const;
+      if (await own.canReadLesson(ref)) return { owned: true } as const;
     } else {
       const byId = isUuid(ref) && (await own.getTrack(ref));
       if (byId) return { owned: true, slug: byId.slug } as const;

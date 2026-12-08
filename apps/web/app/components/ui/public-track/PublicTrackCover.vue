@@ -26,7 +26,7 @@ const props = defineProps<{
   viewer: PublicTrackViewer;
   contentLanguage: string;
   translation?: TranslationNotice;
-  forkFailed?: boolean;
+  startFailed?: boolean;
   shareText?: string;
 }>();
 const { t, locale } = useI18n();
@@ -38,14 +38,15 @@ const languageName = computed(() =>
 );
 const time = computed(() => studyTime(props.effort.minutes));
 const terms = computed(() => {
-  const { role, forked } = props.viewer;
+  const { role, started } = props.viewer;
   if (role === "owner") return { facts: [languageName.value], text: t("public.cover.owner") };
-  if (props.viewer.isFork && !forked)
-    return { facts: [languageName.value], text: t("analytics.publicFork") };
-  if (forked) return { facts: [languageName.value], text: t("public.cover.forked") };
+  if (started) return { facts: [languageName.value], text: t("public.cover.started") };
   return {
     facts: [t("public.cover.free"), languageName.value],
-    text: role === "guest" ? t("public.cover.guest") : t("public.cover.learner"),
+    text:
+      props.viewer.signInTo && role === "guest"
+        ? t("public.cover.guest")
+        : t("public.cover.learner"),
   };
 });
 const finish = computed(() => finalTopics(props.topics, props.edges).slice(0, 3));
@@ -98,10 +99,10 @@ const destination = computed(() =>
     </p>
     <UiTranslationBanner v-if="translation" class="s-public-cover__wide" v-bind="translation" />
     <UiNotice
-      v-if="forkFailed"
+      v-if="startFailed"
       class="s-public-cover__wide"
       tone="danger"
-      :title="$t('public.forkError')"
+      :title="$t('public.startError')"
     />
     <template v-if="outcomes.length || destination.length" #aside>
       <UiCard

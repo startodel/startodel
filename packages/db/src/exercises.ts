@@ -1,21 +1,22 @@
+import { readableLesson, readableTrack } from "./enrollment.ts";
 import { ExerciseAnswer, ExerciseAssessment } from "@startodel/core";
 import { and, desc, eq, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { lockLessonTopic, raiseMastery } from "./lessons.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { readingForUser } from "./reading.ts";
-import { exerciseAttempts, lessons } from "./schema.ts";
+import { exerciseAttempts, lessons, tracks } from "./schema.ts";
 
 async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, blockId: string) {
-  const topicId = await lockLessonTopic(tx, userId, lessonId);
-  if (!topicId) return;
+  const topic = await lockLessonTopic(tx, userId, lessonId);
+  if (!topic) return;
   const [lesson] = await tx
-    .select({ blocks: lessons.blocks })
+    .select({ blocks: lessons.blocks, topicId: lessons.topicId })
     .from(lessons)
-    .where(and(ownedId(lessons, userId, lessonId), eq(lessons.topicId, topicId)))
+    .where(readableLesson(userId, lessonId))
     .for("share");
   if (lesson?.blocks.some((block) => block.id === blockId && block.type === "exercise"))
-    return topicId;
+    return topic;
 }
 
 export function exercisesForUser(db: Connection, userId: string) {
@@ -47,13 +48,20 @@ export function exercisesForUser(db: Connection, userId: string) {
       return db.transaction(async (tx) => {
         const topicId = await exerciseTopic(tx, userId, lessonId, blockId);
         if (!topicId) return;
-        const track = await readingForUser(tx, userId).trackForTopic(topicId, trackRef);
+        const track = await readingForUser(tx, userId).trackForTopic(topicId.topicId, trackRef);
         if (trackRef && track?.slug !== trackRef && track?.id !== trackRef.toLowerCase()) return;
         const [attempt] = await tx
           .insert(exerciseAttempts)
           .values({
             userId,
             lessonId,
+            lessonOwnerId: sql`(${tx.select({ owner: lessons.userId }).from(lessons).where(readableLesson(userId, lessonId))})`,
+            trackOwnerId:
+              track &&
+              sql`(${tx
+                .select({ owner: tracks.userId })
+                .from(tracks)
+                .where(and(eq(tracks.id, track.id), readableTrack(userId)))})`,
             blockId,
             trackId: track?.id,
             answer,
@@ -83,7 +91,11 @@ export function exercisesForUser(db: Connection, userId: string) {
             ),
           )
           .returning();
-        if (attempt) return { attempt, mastery: await raiseMastery(tx, userId, topicId) };
+        if (attempt)
+          return {
+            attempt,
+            mastery: await raiseMastery(tx, userId, topicId.anchorId, topicId.topicId),
+          };
       });
     },
   };

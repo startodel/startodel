@@ -1,6 +1,11 @@
 import { startOfNextLocalDay, MasteryLevel, scheduleReview, Verdict } from "@startodel/core";
 import { and, eq, lt, sql } from "drizzle-orm";
-import { topicCompletedSql } from "./catalog.ts";
+import {
+  anchorIdForSlug,
+  readableTopic,
+  studyTopicsForAnchor,
+  learnerTopic,
+} from "./enrollment.ts";
 import type { Connection } from "./index.ts";
 import { ownedId, referencedRow, type Transaction } from "./owned.ts";
 import { topics, topicMastery, reviewItems, reviewResults } from "./schema.ts";
@@ -42,9 +47,10 @@ export function levelOneReviewTopics(
         eq(topics.userId, userId),
         topicId ? eq(topics.id, topicId) : undefined,
         sql`${level} = 1`,
-        topicCompletedSql(db, userId, topics.id, pending?.lessonId),
-        sql`exists (select 1 from lessons l where l.user_id = ${userId} and l.topic_id = ${topics.id}
-        and l.blocks @? '$[*] ? (@.type == "quiz").questions[0]')`,
+        sql`exists(select 1 from topics source where source.id in (${studyTopicsForAnchor(userId, topics.id)})
+          and exists(select 1 from lessons l where l.topic_id=source.id and l.blocks @? '$[*] ? (@.type == "quiz").questions[0]')
+          and not exists(select 1 from lessons l where l.topic_id=source.id and l.id is distinct from ${pending?.lessonId ?? null}::uuid
+            and not exists(select 1 from lesson_progress p where p.user_id=${userId} and p.lesson_id=l.id and p.read_at is not null)))`,
         sql`not exists (select 1 from review_items r where r.user_id = ${userId} and r.topic_id = ${topics.id})`,
       ),
     );
@@ -123,15 +129,17 @@ export function masteryForUser(db: Connection, userId: string, timeZone = "UTC")
       const values = { level: MasteryLevel.parse(level), evidence: evidence ?? null };
       return referencedRow(
         db.transaction(async (tx) => {
+          const anchor = await learnerTopic(tx, userId, topicId);
+          if (!anchor) return [];
           const rows = await tx
             .insert(topicMastery)
-            .values({ userId, topicId, ...values })
+            .values({ userId, topicId: anchor, ...values })
             .onConflictDoUpdate({
               target: [topicMastery.userId, topicMastery.topicId],
               set: { ...values, updatedAt: new Date() },
             })
             .returning();
-          if (level === 1) await enrollLevelOneReviews(tx, userId, new Date(), topicId);
+          if (level === 1) await enrollLevelOneReviews(tx, userId, new Date(), anchor);
           return rows;
         }),
       );
@@ -139,13 +147,23 @@ export function masteryForUser(db: Connection, userId: string, timeZone = "UTC")
     async getMastery(topicId: string) {
       return (
         await db
-          .select()
-          .from(topicMastery)
-          .where(and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicId)))
-      )[0];
+          .select({ mastery: topicMastery })
+          .from(topics)
+          .innerJoin(
+            topicMastery,
+            and(
+              eq(topicMastery.userId, userId),
+              eq(topicMastery.topicId, anchorIdForSlug(userId, topics.slug)),
+            ),
+          )
+          .where(and(eq(topics.id, topicId), readableTopic(userId, topics.userId, topics.id)))
+      )[0]?.mastery;
     },
     recordReviewResult(topicId: string, verdict: Verdict, reason?: string) {
-      return db.transaction((tx) => recordReview(tx, userId, topicId, verdict, reason));
+      return db.transaction(async (tx) => {
+        const anchor = await learnerTopic(tx, userId, topicId);
+        return anchor ? recordReview(tx, userId, anchor, verdict, reason) : undefined;
+      });
     },
     async listDueReviews(now: Date, limit: number) {
       await enrollLevelOneReviews(db, userId, now);

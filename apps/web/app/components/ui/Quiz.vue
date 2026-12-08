@@ -7,7 +7,6 @@ const props = withDefaults(
     /** Set after submission. While it is set the options are locked. */
     result?: QuizResult;
     readOnly?: boolean;
-    /** What a reader has to do to answer a read-only Quiz. Defaults to creating a Fork. */
     readOnlyNote?: string;
     disabled?: boolean;
     busy?: boolean;
@@ -85,7 +84,7 @@ const options = computed(() =>
         </li>
       </ol>
     </div>
-    <p class="s-quiz__score">{{ readOnlyNote ?? $t("lesson.forkPractice") }}</p>
+    <p class="s-quiz__score">{{ readOnlyNote ?? $t("lesson.startPractice") }}</p>
   </section>
   <form
     v-else

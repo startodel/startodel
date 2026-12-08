@@ -61,16 +61,14 @@ export function practiceHttpTests(
     const { user } = await (await request("/api/me", cookie)).json();
     return { cookie, data: forUser(env().db, user.id), id: user.id as string };
   }
-  test("Dashboard continues the most recently studied Fork at its next unread Lesson", async () => {
-    const { cookie, data } = await owner("continue-fork");
+  test("Dashboard continues the most recently studied Track at its next unread Lesson", async () => {
+    const { cookie, data } = await owner("continue-track");
     await data.updateProfile({ onboardedAt: new Date() });
     const dashboard = async () =>
       (await (await request("/api/dashboard", cookie)).json()).continueTrack;
     expect(await dashboard()).toBeNull();
-    const source = await data.createTrack("Source");
-    const attribution = { id: source.id, login: "author", slug: source.slug };
-    const first = await data.createTrack("First Fork", attribution);
-    const second = await data.createTrack("Second Fork", attribution);
+    const first = await data.createTrack("First Track");
+    const second = await data.createTrack("Second Track");
     const topic = await data.upsertTopic({ slug: "events", title: "Events" });
     await data.attachTopics(first.id, [topic.slug]);
     const one = (await data.createLesson({ topicId: topic.id, title: "First", position: 0 }))!;

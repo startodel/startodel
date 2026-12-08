@@ -69,7 +69,7 @@ const steps = [
       <UiLanguageSwitcher />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-pagination" label="Pagination" layout="stack">
-      <UiPagination v-model:page="page" :total="240" :per-page="20" label="Forks" />
+      <UiPagination v-model:page="page" :total="240" :per-page="20" label="Tracks" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-breadcrumbs"

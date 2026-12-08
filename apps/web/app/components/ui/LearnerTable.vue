@@ -2,7 +2,6 @@
 import type { CohortLearner } from "../../ui-types/analytics";
 import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
-/** One row per direct Fork, including private Forks, visible to the original Track Owner. */
 const props = withDefaults(
   defineProps<{
     learners: CohortLearner[];
@@ -54,6 +53,7 @@ watch(sort, () => (page.value = 1));
             <NuxtLinkLocale v-if="row.to" :to="row.to" class="s-learner-table__handle"
               ><bdi>@{{ row.handle }}</bdi></NuxtLinkLocale
             ><bdi v-else class="s-learner-table__handle">@{{ row.handle }}</bdi>
+            <span v-if="row.leftAt">{{ t("analytics.left") }} · {{ displayDate(row.leftAt) }}</span>
             <time
               v-if="narrow && row.lastActiveAt"
               :datetime="row.lastActiveAt"

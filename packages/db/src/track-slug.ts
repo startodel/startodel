@@ -48,7 +48,7 @@ export function trackSlugFromTitle(title: string) {
   );
 }
 
-const reserved = new Set(["new", "edit", "fork"]);
+const reserved = new Set(["new", "edit", "enroll"]);
 export function reservedTrackSlug(slug: string) {
   return reserved.has(slug) || isUuid(slug);
 }

@@ -2,47 +2,20 @@
 import { NuxtLinkLocale } from "#components";
 import type { PublicAuthor, TrackSources } from "@startodel/core";
 import type { LinkTarget } from "../../../ui-types/nav";
-import type { PublicFork } from "../../../ui-types/track";
-import {
-  publicReadingLocale,
-  publicContentLink,
-  type PublicLanguageLink,
-} from "../../../../shared/public-language";
+import { type PublicLanguageLink } from "../../../../shared/public-language";
 
-/**
- * What stands behind a Public Track, after its story: the longer description, the author, the
- * Track Sources, Forked From, the Visible Languages and the Public Forks. Links that leave the
- * site live here, below the action.
- */
-const props = defineProps<{
+defineProps<{
   overview?: string;
   author: PublicAuthor;
   profileTo?: string;
   publicUrl: string;
   sources: TrackSources;
-  forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
-  forks: PublicFork[];
   /** Where the Owner changes the visibility. Only the Owner gets it. */
   visibilityTo?: LinkTarget;
   languages: PublicLanguageLink[];
   readingLanguage?: string;
   contentLanguage: string;
 }>();
-const perPage = 4;
-const page = ref(1);
-const { language, options, filtered } = useTrackLanguageFilter(() => props.forks);
-watch(language, () => {
-  page.value = 1;
-});
-const visibleForks = computed(() =>
-  filtered.value.slice((page.value - 1) * perPage, page.value * perPage),
-);
-function forkLink(fork: PublicFork) {
-  if (!fork.visibleLanguages?.length) return { to: fork.to };
-  const chosen = language.value === "*" ? fork.language : language.value;
-  const locale = publicReadingLocale(fork.visibleLanguages, chosen);
-  return locale ? publicContentLink(fork.to, locale) : undefined;
-}
 </script>
 <template>
   <footer class="s-page s-stack public__colophon">
@@ -61,7 +34,6 @@ function forkLink(fork: PublicFork) {
           </span>
           <UiIcon v-if="profileTo" name="arrow-right" :size="16" />
         </component>
-        <UiForkedFrom v-if="forkedFrom" v-bind="forkedFrom" />
         <div v-if="visibilityTo">
           <UiButton variant="ghost" size="sm" icon="lock" :to="visibilityTo">{{
             $t("public.visibility")
@@ -76,30 +48,6 @@ function forkLink(fork: PublicFork) {
         <UiReportLink :public-url="publicUrl" />
       </section>
       <UiTrackSources :sources="sources" />
-      <section id="forks" class="s-stack">
-        <UiTrackFilterHeading
-          v-model="language"
-          :options="options"
-          :title="$t('public.forks')"
-          :count="filtered.length"
-        />
-        <UiTrackCard
-          v-for="f in visibleForks"
-          :key="f.login + '/' + f.slug"
-          :title="f.title"
-          v-bind="forkLink(f)"
-          :owner="{ login: f.login, name: f.name, to: f.profileTo }"
-          :updated="f.updated"
-        />
-        <UiEmptyState v-if="!forks.length" :title="$t('public.noForks')" icon="fork" compact />
-        <UiPagination
-          v-if="filtered.length > perPage"
-          v-model:page="page"
-          :total="filtered.length"
-          :per-page="perPage"
-          :label="$t('public.forks')"
-        />
-      </section>
     </div>
   </footer>
 </template>
