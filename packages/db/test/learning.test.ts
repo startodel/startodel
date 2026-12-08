@@ -1194,7 +1194,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       version: LEGAL_TERMS_VERSION,
       at: expect.any(Date),
     });
-    await db.$client.query("update users set accepted_terms_version='older' where id=$1", [
+    await db.$client.query("update users set accepted_terms_version='2026-12-08' where id=$1", [
       owners[0],
     ]);
     expect(await alice.setTrackVisibility(track.id, false)).toMatchObject({ public: false });
