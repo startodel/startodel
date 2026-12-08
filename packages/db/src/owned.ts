@@ -1,4 +1,4 @@
-import { tracks } from "./schema.ts";
+import { quizAttempts, tracks } from "./schema.ts";
 import { and, eq, getTableColumns } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./index.ts";
@@ -7,6 +7,14 @@ import type { Database } from "./index.ts";
 const { publishedTermsVersion: _publishedTermsVersion, ...ownerTrackColumns } =
   getTableColumns(tracks);
 export { ownerTrackColumns };
+
+// Keep delivery metadata out of the Quiz Attempt returned to callers.
+const {
+  submissionId: _submissionId,
+  submissionResult: _submissionResult,
+  ...quizAttemptColumns
+} = getTableColumns(quizAttempts);
+export { quizAttemptColumns };
 
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 export const ownedId = (

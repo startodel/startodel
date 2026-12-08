@@ -235,14 +235,24 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     await button(second, en.review.nextQuestion).click();
   }
   const endpoint = "**/api/lessons/" + lesson.id + "/quiz/second";
-  await page.route(endpoint, (route) => route.fulfill({ status: 503 }), { times: 1 });
+  await page.route(
+    endpoint,
+    async (route) => {
+      assert.equal((await route.fetch()).status(), 200);
+      await route.abort("connectionreset");
+    },
+    { times: 1 },
+  );
   await check(second, 1);
   await second.getByRole("alert").getByText(en.quiz.error).waitFor();
   await second
     .locator(".s-quiz__feedback")
     .getByRole("link", { name: "Review counting" })
     .waitFor();
-  assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
+  assert.deepEqual(
+    (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
+    ["second"],
+  );
   await button(second, en.common.retry).click();
   const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
   await passed.waitFor();
@@ -318,7 +328,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   assert.ok(!(await status.innerText()).includes(en.lesson.quizPending));
 
   // A stored score survives a change in the question count, without judging the new prompts.
-  const revised = questions.slice(1);
+  const revised = questions.slice(-1);
   await owner.updateLesson(lesson.id, {
     blocks: [{ type: "quiz", id: "second", questions: revised }],
   });
@@ -331,6 +341,11 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   assert.equal(await second.locator("details, input, .quiz-result__note").count(), 0);
   await button(second, en.quiz.retry).click();
   await second.getByText(revised[0].prompt, { exact: true }).waitFor();
+  await check(second);
+  await second.getByRole("heading", { name: /Quiz · Passed · 1 of 1/i }).waitFor();
+  await button(second, en.quiz.retry).click();
+  await check(second, 1);
+  await second.getByRole("heading", { name: /Quiz · Not passed · 0 of 1/i }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {

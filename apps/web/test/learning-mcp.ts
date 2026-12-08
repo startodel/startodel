@@ -307,17 +307,20 @@ export function learningMcpTests(
       });
       expect(perfect).toMatchObject({ correct: 1, total: 1, context: "practice", reasks: [] });
       const reask = { questionIndex: 0, variant: 1, response: { choice: 1, confidence: "sure" } };
-      const attempt = await call("record_quiz_result", {
+      const submission = {
         id,
         blockId: "q",
         answers: [{ unknown: true }],
         reasks: [reask],
-      });
+        submissionId: randomUUID(),
+      };
+      const attempt = await call("record_quiz_result", submission);
       expect(attempt).toMatchObject({
         correct: 0,
         total: 1,
         reasks: [{ ...reask, correct: true }],
       });
+      expect(await call("record_quiz_result", submission)).toEqual(attempt);
       expect((await call("get_progress")).recentQuizAttempts[0]).toMatchObject({
         id: attempt.id,
         reasks: attempt.reasks,
@@ -2680,7 +2683,8 @@ export function learningMcpTests(
         title: "Private Lesson",
         blocks,
       });
-      await b.call("record_quiz_result", { lessonId: lesson.id, blockId: "quiz", answers: [0] });
+      const submission = { blockId: "quiz", answers: [0], submissionId: randomUUID() };
+      await b.call("record_quiz_result", { lessonId: lesson.id, ...submission });
       await b.call("mark_lesson_read", { lessonId: lesson.id });
       await b.call("set_mastery", { topic: "private", level: 4 });
       const grill = (await b.call("start_grill", { title: "Private Grill" })).session;
@@ -2754,6 +2758,17 @@ export function learningMcpTests(
         ],
       });
       expect(shared).not.toBe(bIds.shared);
+      const ownLesson = await a.call("create_lesson", {
+        topic: "shared",
+        title: "My Quiz",
+        blocks,
+      });
+      expect(
+        await a.call("record_quiz_result", { lessonId: ownLesson.id, ...submission }),
+      ).toMatchObject({
+        lessonId: ownLesson.id,
+        correct: 1,
+      });
       const mine = await a.call("create_track", { title: "Mine" });
       const mineGrill = (await a.call("start_grill", { title: "Mine" })).session;
       const missing = randomUUID();
@@ -2833,7 +2848,7 @@ export function learningMcpTests(
             },
           ],
           ["mark_lesson_read", { lessonId }],
-          ["record_quiz_result", { lessonId, blockId: "quiz", answers: [0] }],
+          ["record_quiz_result", { lessonId, ...submission }],
           ["set_mastery", { topic, level: 1 }],
           ["record_review_result", { topic, verdict: "partial" }],
           ["start_grill", { trackId, title: "X" }],

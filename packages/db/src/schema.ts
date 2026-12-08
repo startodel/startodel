@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
   QuizConfidence,
+  QuizReasks,
   FlagKind,
   ExerciseAssessment,
   ProfileLink,
@@ -453,6 +454,12 @@ export const quizAttempts = pgTable(
     ...ownedColumns(),
     lessonId: uuid("lesson_id").notNull(),
     blockId: text("block_id").notNull(),
+    submissionId: uuid("submission_id"),
+    submissionResult: jsonb("submission_result").$type<{
+      feedback: { correctIndex: number; explanation?: string }[];
+      mastery: MasteryLevel;
+      reasks: (QuizReasks[number] & { correct: boolean })[];
+    }>(),
     context: text("context").$type<"lesson" | "practice">().notNull().default("lesson"),
     questionResults: jsonb("question_results")
       .$type<
@@ -475,6 +482,13 @@ export const quizAttempts = pgTable(
   (t) => [
     parentKey(t.userId, t.lessonId, lessons),
     unique().on(t.userId, t.id),
+    uniqueIndex("quiz_attempts_owner_submission")
+      .on(t.userId, t.submissionId)
+      .where(sql`${t.submissionId} is not null`),
+    check(
+      "quiz_attempts_submission_result",
+      sql`(${t.submissionId} is null) = (${t.submissionResult} is null)`,
+    ),
     index("quiz_attempts_owner_lesson").on(t.userId, t.lessonId),
     check("quiz_attempts_context", sql`${t.context} in ('lesson','practice')`),
     check(

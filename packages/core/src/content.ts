@@ -145,6 +145,7 @@ export const QuizAnswers = z.union(
   { error: quizAnswersMessage },
 );
 export type QuizAnswers = z.infer<typeof QuizAnswers>;
+export const QuizSubmissionId = z.uuid();
 
 const codeLanguage = z.string().min(1).max(100);
 export const QuizCode = z.strictObject({ language: codeLanguage, source: markdown });
