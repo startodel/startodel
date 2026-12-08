@@ -1,3 +1,4 @@
+import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { chromium, chromePath } from "./browser";
 import en from "../i18n/locales/en.json";
 import { forUser, type Database } from "@startodel/db";
@@ -134,6 +135,52 @@ export function enrollmentHttpTests(
     const codesPath = "/api/tracks/" + track.id + "/invite-codes";
     const ref = { trackId: track.id },
       batch = { count: 2, label: "December" };
+    const content = await call(0, "get_track_content", ref);
+    const block = content.topics[0].lessons[0].blocks[0];
+    const run = await call(0, "start_audit_run", ref);
+    expect(run.connectionId).toBeNull();
+    await author.updateLessonBlock(lesson.id, block.id, {
+      ...lesson.blocks[0],
+      title: "Choose an operation",
+    });
+    const outdated = { lessonId: lesson.id, blockId: block.id, hash: block.hash, level: "green" };
+    expect(
+      (await call(0, "record_block_audits", { runId: run.id, audits: [outdated] })).error,
+    ).toMatch(/Block Hash/);
+    const current = (await call(0, "get_track_content", ref)).topics[0].lessons[0].blocks[0];
+    const audit = {
+      lessonId: lesson.id,
+      blockId: block.id,
+      hash: current.hash,
+      level: "green",
+      comment: "Author audit sentinel",
+    };
+    const submission = { runId: run.id, audits: [audit] };
+    expect(block.audit).toBe("unchecked");
+    expect(await call(0, "record_block_audits", submission)).toEqual({ recorded: 1 });
+    expect((await call(0, "record_block_audits", submission)).error).toMatch(/only once/);
+    expect(await call(0, "finish_audit_run", { runId: run.id })).toMatchObject({
+      finishedAt: expect.any(String),
+    });
+    expect((await call(0, "record_block_audits", submission)).error).toMatch(/finished/);
+    expect((await call(0, "get_track_content", ref)).topics[0].lessons[0].blocks[0].audit).toBe(
+      "green",
+    );
+    expect((await call(0, "list_audit_runs", ref)).items).toMatchObject([
+      { id: run.id, trackId: track.id },
+    ]);
+    expect(await call(0, "get_track_audit", ref)).toMatchObject({
+      inviteReady: true,
+      lessons: [{ blocks: [{ comment: audit.comment }] }],
+    });
+    await author.setTrackVisibility(track.id, "public", true);
+    for (const publicPath of [api, api + "/lessons/" + lesson.id]) {
+      const response = await request(publicPath);
+      expect(response.status).toBe(200);
+      const projection = await response.json();
+      expect(JSON.stringify(projection)).not.toMatch(/Author audit sentinel|"audit"|"auditRuns"/);
+      for (const block of projection.blocks ?? []) expect(block).not.toHaveProperty("hash");
+    }
     expect(
       (
         await request("/api/tracks/" + track.id + "/visibility", a, "PATCH", {
@@ -209,12 +256,28 @@ export function enrollmentHttpTests(
       request("/api/tracks/enroll", b, "POST", { login: me.handle, slug: track.slug, code });
     expect((await enroll()).status).toBe(404);
     expect((await enroll(first.code)).status).toBe(201);
+    for (const [name, args] of [
+      ["start_audit_run", ref],
+      ["get_track_audit", ref],
+      ["list_audit_runs", ref],
+      ["record_block_audits", submission],
+      ["finish_audit_run", { runId: run.id }],
+    ] as const)
+      expect(await call(1, name, args)).toEqual({ error: "Not found" });
+    expect((await request("/api/tracks/" + track.id + "/audit", b)).status).toBe(404);
+    const shared = (await call(1, "get_track_content", ref)).topics[0].lessons[0].blocks[0];
+    expect(shared).not.toHaveProperty("audit");
+    expect(shared).not.toHaveProperty("hash");
+    const analytics = await call(0, "get_track_analytics", { id: track.id });
+    expect(analytics.counts.learners).toBe(1);
+    expect(JSON.stringify(analytics)).not.toMatch(/Author audit sentinel|blockAudits|auditRuns/);
     for (const cookie of [a, b]) {
       expect(await (await request(api, cookie)).json()).toMatchObject({
         topics: [{ title: topic.title }],
       });
       const preview = await (await request(api + "/lessons/" + lesson.id, cookie)).json();
       expect(preview.blocks[0].questions[0]).not.toHaveProperty("correctIndex");
+      expect(JSON.stringify(preview)).not.toMatch(/Author audit sentinel|"audit"|"blockHash"/);
       expect((await request(path + "/lessons/" + lesson.id, cookie)).status).toBe(302);
     }
     expect(await call(0, "revoke_invite_code", { ...ref, codeId: first.id })).toMatchObject({
@@ -255,6 +318,21 @@ export function enrollmentHttpTests(
           title: "Invitation workshop",
           slug: "workshop-" + crypto.randomUUID(),
         });
+        const topic = await owner.data.upsertTopic({ slug: "invitations", title: "Invitations" });
+        await owner.data.attachTopics(track.id, [topic.slug]);
+        const quiz = {
+          id: "invite",
+          type: "quiz",
+          questions: [
+            { prompt: "What grants access?", options: ["Code", "Title"], correctIndex: 0 },
+          ],
+        };
+        const lesson = (await owner.data.createLesson({
+          topicId: topic.id,
+          title: "Inviting a reader",
+          blocks: [quiz],
+        }))!;
+        await auditTrackGreen(owner.data, track.id);
         const { page } = owner;
         const workspace = origin() + "/tracks/" + track.slug;
         await page.goto(workspace);
@@ -263,6 +341,7 @@ export function enrollmentHttpTests(
         await page.getByRole("menuitem", { name: en.visibility.title }).click();
         const dialog = page.getByRole("dialog");
         await dialog.getByText(en.access.invite, { exact: true }).click();
+        await dialog.getByText(en.audit.ready).waitFor();
         await dialog.getByRole("checkbox").check();
         await dialog.getByRole("button", { name: en.common.save }).click();
         await dialog.waitFor({ state: "hidden" });
@@ -278,10 +357,19 @@ export function enrollmentHttpTests(
         await learner.page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await learner.page.getByLabel(en.invite.field).fill(code);
         await learner.page.getByRole("button", { name: en.public.startTrack }).click();
-        await learner.page.waitForURL(workspace);
+        await learner.page.waitForURL(origin() + "/lessons/" + lesson.id + "?track=" + track.slug);
+        await learner.page.goto(workspace);
+        expect(await learner.page.getByRole("heading", { name: en.audit.title }).count()).toBe(0);
+        await learner.data.recordQuizAttempt(lesson.id, quiz.id, [0], "ui");
+        await owner.data.updateLessonBlock(lesson.id, quiz.id, {
+          ...quiz,
+          title: "Using your code",
+        });
         expect(await learner.page.getByRole("heading", { name: en.invite.title }).count()).toBe(0);
         await page.reload();
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await page.getByText(en.audit.level.unchecked, { exact: true }).waitFor();
+        await page.getByText(/1 answer will become outdated/).waitFor();
         await page.getByText(en.invite.redeemed, { exact: true }).waitFor();
         await page.getByRole("button", { name: en.invite.revoke }).click();
         await dialog.getByRole("button", { name: en.common.cancel }).click();

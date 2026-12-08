@@ -10,6 +10,7 @@ import type {
 } from "./content.ts";
 import type { ReviewSchedule, Verdict } from "./review.ts";
 export * from "./content.ts";
+export * from "./content-audit.ts";
 export * from "./review.ts";
 export * from "./translation.ts";
 

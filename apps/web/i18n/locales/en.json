@@ -723,7 +723,11 @@
       "quiz_term_not_taught": "Question {question} in Quiz {block} of Lesson {lesson} uses unfamiliar wording: {terms}. Use the Lesson’s wording, teach the term in the Lesson, or add it to the Lesson glossary.",
       "quiz_invalid_text": "Edit {path} in Quiz {block} of Lesson {lesson}. Use one line with inline code, bold or italic. Put code snippets in the question’s code field.",
       "quiz_duplicate_options": "Question {question} in Quiz {block} of Lesson {lesson} has duplicate options.",
-      "invalid_content": "Review the Track content before publishing."
+      "invalid_content": "Review the Track content before publishing.",
+      "invite_needs_lesson": "Add at least one Lesson to open this Track by invitation.",
+      "audit_unchecked": "Lesson {lesson}, Block {block}: unchecked.",
+      "audit_yellow": "Lesson {lesson}, Block {block}: yellow.",
+      "audit_red": "Lesson {lesson}, Block {block}: red."
     },
     "copy": "Copy public URL",
     "open": "Open public page",
@@ -1418,5 +1422,39 @@
     "redeemer": "Redeemed by",
     "date": "Date",
     "usedOf": "{used} of {total} redeemed"
+  },
+  "audit": {
+    "previousComment": "Previous audit: {comment}",
+    "title": "Content audit",
+    "summary": "{green} of {total} Blocks green",
+    "ready": "All content checks for invite access pass.",
+    "openNeedsReview": "This Track remains open by invitation. Its content needs checking.",
+    "blocked": "Fix these issues before opening by invitation.",
+    "requirements": "Before opening by invitation, add at least one Lesson, fix publishing errors and audit every Block green.",
+    "columns": {
+      "block": "Block",
+      "status": "Status",
+      "category": "Category",
+      "comment": "Comment",
+      "started": "Started",
+      "finished": "Finished"
+    },
+    "level": {
+      "unchecked": "Unchecked",
+      "yellow": "Yellow",
+      "red": "Red"
+    },
+    "category": {
+      "facts": "Facts",
+      "code": "Code",
+      "fluff": "Filler",
+      "gaps": "Gaps"
+    },
+    "history": "Audit runs",
+    "noRuns": "No audits yet.",
+    "ifEdited": "If you edit Block {block}, question {question}:",
+    "outdated": "{n} answer will become outdated | {n} answers will become outdated",
+    "finished": "Finished",
+    "inProgress": "In progress"
   }
 }

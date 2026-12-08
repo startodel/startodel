@@ -40,7 +40,11 @@ export default defineHandler(async (event) => {
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
 
   const { data, credential } = authenticated;
-  const server = createToolServer(data, publicOrigin);
+  const server = createToolServer(
+    data,
+    publicOrigin,
+    credential.kind === "oauth" ? credential.id : undefined,
+  );
   const response = (await isLegacyRequest(req))
     ? await legacyJsonResponse(req, server)
     : await createMcpHandler(() => server, { legacy: "reject" }).fetch(req);

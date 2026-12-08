@@ -109,7 +109,7 @@ export function registerTrackContent(register: Register, data: UserData) {
   }
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. For the Owner, each Block includes its original hash and audit level (unchecked, green, yellow or red). Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     trackPage.safeExtend({
       exclude: z.array(z.enum(fieldGroups)).max(fieldGroups.length).optional(),
       format: z.enum(["json", "markdown"]).optional(),
@@ -124,6 +124,15 @@ export function registerTrackContent(register: Register, data: UserData) {
       const loaded = await loadPage(args);
       if (!loaded) return;
       const { track, page, byTopic, nextCursor } = loaded;
+      const audits = track.enrolled
+        ? []
+        : await data.lessonBlockAudits([...byTopic.values()].flat());
+      const byLesson = new Map(
+        audits.map((lesson) => [
+          lesson.id,
+          new Map(lesson.blocks.map((b) => [b.blockId, { hash: b.hash, audit: b.level }])),
+        ]),
+      );
       const types = args.blockTypes;
       const topics = page.flatMap((topic) => {
         const lessons = (byTopic.get(topic.id) ?? []).flatMap((row) => {
@@ -144,7 +153,7 @@ export function registerTrackContent(register: Register, data: UserData) {
               codeChars: metrics.codeChars,
               blockCount: metrics.blocks,
               codeBlockCount: metrics.codeBlocks,
-              ...projectLessonContent(row, blocks, args),
+              ...projectLessonContent(row, blocks, args, byLesson.get(row.id)),
             },
           ];
         });

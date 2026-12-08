@@ -8,7 +8,7 @@ import {
   sampleTrackRows,
   sampleTracks,
 } from "../sample";
-import { sampleSourcesLong, useSampleInviteCodes } from "../sample-specimens";
+import { sampleContentAudit, sampleSourcesLong, useSampleInviteCodes } from "../sample-specimens";
 const indexTag = useIndexTag();
 const sampleTopics = sampleBoardTopics(indexTag);
 const boardScreens = [
@@ -226,6 +226,14 @@ function saveLanguage(tag: string) {
         current="private"
         @save="visibilityOpen = false"
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-content-audit"
+      label="Content Audit"
+      note="Current Block Audits and run history on an owned Track."
+      layout="stack"
+    >
+      <UiContentAudit v-bind="sampleContentAudit" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-invite-codes"

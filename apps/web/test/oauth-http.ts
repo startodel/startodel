@@ -2,7 +2,7 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { createHash, randomBytes } from "node:crypto";
 import { test, expect } from "vite-plus/test";
-import type { Database } from "@startodel/db";
+import { forUser, type Database } from "@startodel/db";
 import {
   OAuthMetadataSchema,
   OAuthTokensSchema,
@@ -226,6 +226,21 @@ export function oauthHttpTests(
         userId: me.user.id,
         login: "bob",
       });
+      const owner = forUser(db, me.user.id);
+      const track = await owner.createTrack("Audit connection");
+      try {
+        const response = await rpc(
+          "tools/call",
+          {
+            name: "start_audit_run",
+            arguments: { trackId: track.id },
+          },
+          headers(first.access_token),
+        );
+        expect((await response.json()).result.structuredContent.connectionId).toBe(connected.id);
+      } finally {
+        await owner.deleteTrack(track.id);
+      }
       const refresh = {
         ...fields,
         grant_type: "refresh_token",

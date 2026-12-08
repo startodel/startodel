@@ -251,4 +251,4 @@ Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow
 
 The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connected apps list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.
 
-The Track workspace offers its Owner a visibility dialog and labeled Invite Code batches. Revocation asks for confirmation. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.
+The Track workspace offers its Owner a visibility dialog with invite readiness, a Content Audit summary by Lesson with answer counts and Audit Run history in `UiContentAudit`, and labeled Invite Code batches. Revocation asks for confirmation. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.

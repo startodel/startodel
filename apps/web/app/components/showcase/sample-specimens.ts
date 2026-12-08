@@ -240,3 +240,23 @@ export function useSampleInviteCodes() {
     },
   };
 }
+
+export const sampleContentAudit = {
+  lessons: [
+    {
+      id: "queues",
+      title: "Reading a queue",
+      blocks: [
+        { blockId: "example", level: "green" as const },
+        {
+          blockId: "quiz",
+          level: "yellow" as const,
+          category: "gaps" as const,
+          comment: "Explain the empty queue before asking about it.",
+        },
+      ],
+      answers: [{ blockId: "quiz", questionIndex: 0, count: 2 }],
+    },
+  ],
+  runs: [{ id: "first", createdAt: "2026-12-01T10:00:00Z", finishedAt: "2026-12-01T10:10:00Z" }],
+};

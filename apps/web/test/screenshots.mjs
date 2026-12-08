@@ -200,6 +200,7 @@ async function exercise() {
       !name.startsWith("quiz-flow-") &&
       !name.startsWith("quiz-buttons-") &&
       !name.startsWith("publish-quiz-wording-warning-") &&
+      !name.startsWith("invite-audit-required-") &&
       !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&
       !name.startsWith("pr12-") &&

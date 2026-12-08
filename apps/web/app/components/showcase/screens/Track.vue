@@ -7,7 +7,7 @@ import {
   sampleTrack,
   screenPath,
 } from "../sample";
-import { useSampleInviteCodes } from "../sample-specimens";
+import { sampleContentAudit, useSampleInviteCodes } from "../sample-specimens";
 const invites = useSampleInviteCodes();
 const props = defineProps<{ state?: string }>();
 const indexTag = useIndexTag();
@@ -125,6 +125,7 @@ const lessonTo = () => screenPath("lesson");
         :saving="saving"
         @save="save"
       />
+      <template #audit><UiContentAudit v-bind="sampleContentAudit" /></template>
       <template #invite-codes><UiInviteCodes v-bind="invites" /></template>
     </UiTrackOverview>
   </ShowcaseApp>

@@ -5,6 +5,8 @@ import {
   LEGAL_TERMS_VERSION,
   resolveAvailableLanguages,
   TrackPublishError,
+  inviteAuditIssues,
+  InviteAuditError,
   PublicSlugConflict,
   TrackLanguage,
   type TrackVisibility,
@@ -21,6 +23,7 @@ import {
   type Transaction,
 } from "./owned.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
+import { auditsForOwner } from "./content-audit.ts";
 import { trackChecks } from "./track-check.ts";
 import {
   lessons,
@@ -256,8 +259,7 @@ export function trackWrites(db: Connection, userId: string) {
           .where(eq(users.id, userId))
           .for("no key update");
         if (current.visibility === "private") await claimPublicSlug(tx, current.slug);
-        // Staged rollout: ADR 0045 adds the Invite Gate in part B.
-        if (visibility === "public" && current.visibility !== "public") {
+        if (visibility !== current.visibility) {
           // Parent row locks also exclude new memberships, Lessons and TopicEdges via their FKs.
           const members = await tx
             .select({ id: topics.id })
@@ -266,21 +268,27 @@ export function trackWrites(db: Connection, userId: string) {
             .where(and(eq(trackTopics.userId, userId), eq(trackTopics.trackId, id)))
             .orderBy(topics.id)
             .for("update");
-          if (members.length)
-            await tx
-              .select({ id: lessons.id })
-              .from(lessons)
-              .where(
-                and(
-                  eq(lessons.userId, userId),
-                  inArray(
-                    lessons.topicId,
-                    members.map((topic) => topic.id),
+          const locked = members.length
+            ? await tx
+                .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
+                .from(lessons)
+                .where(
+                  and(
+                    eq(lessons.userId, userId),
+                    inArray(
+                      lessons.topicId,
+                      members.map((topic) => topic.id),
+                    ),
                   ),
-                ),
-              )
-              .orderBy(lessons.id)
-              .for("share");
+                )
+                .orderBy(lessons.id)
+                .for("share")
+            : [];
+          if (visibility === "invite") {
+            const summary = await auditsForOwner(tx, userId).lessonBlockAudits(locked);
+            const blocked = inviteAuditIssues(summary);
+            if (!summary.length || blocked.length) throw new InviteAuditError(blocked);
+          }
           const report = await trackChecks(tx, userId).checkTrack(id);
           if (!report) throw new Error("Locked Track disappeared");
           if (!report.ok)

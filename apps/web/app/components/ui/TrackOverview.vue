@@ -172,6 +172,7 @@ async function selectAction(id: string) {
         v-if="!details || details.topic.id !== selected || topicFailed"
         :sources="track.sources"
       />
+      <slot name="audit" />
       <slot name="invite-codes" />
       <div v-if="$slots.analytics" id="author-analytics" class="s-track-analytics">
         <slot name="analytics" />

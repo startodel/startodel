@@ -27,6 +27,14 @@ const sourceId = computed(() => {
   const track = data.value?.track;
   return track && !track.enrolled ? track.id : undefined;
 });
+const {
+  data: audit,
+  error: auditError,
+  refresh: refreshAudit,
+} = await useAsyncData(
+  () => "content-audit:" + sourceId.value,
+  () => (sourceId.value ? request(`/api/tracks/${sourceId.value}/audit`) : Promise.resolve(null)),
+);
 const enrollmentId = computed(() =>
   typeof route.query.learner === "string" ? route.query.learner : undefined,
 );
@@ -128,6 +136,13 @@ const agree = ref(false);
 const saving = ref(false);
 const saveError = ref(false);
 const publishIssues = ref<PublishIssue[]>([]);
+const lessonTitles = computed(
+  () => new Map(audit.value?.lessons.map((lesson) => [lesson.id, lesson.title])),
+);
+const titled = (issue: PublishIssue) => {
+  const title = lessonTitles.value.get(String(issue.params.lesson));
+  return title ? { ...issue, params: { ...issue.params, lesson: title } } : issue;
+};
 const accepted = computed(
   () =>
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
@@ -230,6 +245,7 @@ async function save() {
     open.value = false;
   } catch (error) {
     publishIssues.value = issueList(error);
+    if (target.value === "invite") await refreshAudit();
     saveError.value = true;
   } finally {
     saving.value = false;
@@ -262,11 +278,12 @@ async function save() {
       v-model:open="open"
       v-model:agree="agree"
       :current="data.track.visibility"
+      :invite-ready="audit?.inviteReady ?? null"
       v-model:target="target"
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
-      :issues="saveError ? publishIssues : (termWarnings ?? [])"
+      :issues="(saveError ? publishIssues : (termWarnings ?? [])).map(titled)"
       @update:target="saveError = false"
       @save="save"
     />
@@ -276,6 +293,12 @@ async function save() {
       :busy="leaveBusy"
       @leave="leave"
     />
+    <template v-if="sourceId" #audit>
+      <UiNotice v-if="auditError" :title="t('common.error')" tone="danger">
+        <UiButton @click="refreshAudit()">{{ t("common.retry") }}</UiButton>
+      </UiNotice>
+      <UiContentAudit v-else-if="audit" :lessons="audit.lessons" :runs="audit.runs" />
+    </template>
     <template v-if="sourceId" #invite-codes>
       <UiNotice v-if="codesError" :title="t('common.error')" tone="danger">
         <UiButton @click="refreshCodes()">{{ t("common.retry") }}</UiButton>

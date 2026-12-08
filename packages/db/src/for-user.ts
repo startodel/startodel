@@ -1,4 +1,5 @@
 import { sharedTrackReader } from "./public.ts";
+import { auditsForOwner } from "./content-audit.ts";
 import { inviteCodesForOwner } from "./invite-codes.ts";
 import { analyticsForAuthor } from "./author-analytics.ts";
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
@@ -71,6 +72,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
   return {
     ...signInMethods(db, userId),
     sharedTracks: sharedTrackReader(db, userId),
+    ...auditsForOwner(db, userId),
     ...inviteCodesForOwner(db, userId),
     ...enrollmentForUser(db, userId),
     async publicTrackViewer(slug: string) {
