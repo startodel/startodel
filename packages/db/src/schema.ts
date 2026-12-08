@@ -192,11 +192,6 @@ export const tracks = pgTable(
     pinOrder: smallint("pin_order"),
     publishedTermsVersion: text("published_terms_version"),
     public: boolean("public").notNull().default(false),
-    forkedFromTrackId: uuid("forked_from_track_id").references((): AnyPgColumn => tracks.id, {
-      onDelete: "set null",
-    }),
-    forkedFromLogin: text("forked_from_login"),
-    forkedFromSlug: text("forked_from_slug"),
     title: text("title").notNull(),
     description: text("description"),
     language: text("language").$type<TrackLanguage>().notNull(),
@@ -229,7 +224,6 @@ export const tracks = pgTable(
       "tracks_reading_language_check",
       sql`${t.readingLanguage} is null or ${t.readingLanguage} = any(${t.availableLanguages})`,
     ),
-    index("tracks_fork_source_idx").on(t.forkedFromTrackId),
   ],
 );
 
@@ -300,23 +294,16 @@ export const lessons = pgTable(
   ],
 );
 
-// A Fork can reuse an existing Topic. Only Lessons actually copied have provenance.
-export const forkLessonSources = pgTable(
-  "fork_lesson_sources",
+export const enrollments = pgTable(
+  "enrollments",
   {
-    userId: owner(),
-    trackId: uuid("track_id").notNull(),
-    lessonId: uuid("lesson_id").notNull(),
-    sourceLessonId: uuid("source_lesson_id")
+    ...ownedColumns(),
+    trackId: uuid("track_id")
       .notNull()
-      .references(() => lessons.id, { onDelete: "cascade" }),
-    blockIds: text("block_ids").array().notNull(),
+      .references(() => tracks.id, { onDelete: "cascade" }),
+    leftAt: time("left_at"),
   },
-  (t) => [
-    primaryKey({ columns: [t.trackId, t.lessonId] }),
-    parentKey(t.userId, t.trackId, tracks),
-    parentKey(t.userId, t.lessonId, lessons),
-  ],
+  (t) => [unique().on(t.userId, t.trackId), index("enrollments_track_idx").on(t.trackId)],
 );
 
 export const lessonFlags = pgTable(
@@ -330,9 +317,6 @@ export const lessonFlags = pgTable(
     blockId: text("block_id"),
     kind: text("kind").$type<FlagKind>().notNull(),
     comment: varchar("comment", { length: 500 }).notNull().default(""),
-    fromFork: boolean("from_fork").notNull(),
-    sourceTrackId: uuid("source_track_id").references(() => tracks.id, { onDelete: "set null" }),
-    sourceLessonId: uuid("source_lesson_id").references(() => lessons.id, { onDelete: "set null" }),
     resolvedAt: time("resolved_at"),
     resolvedBy: uuid("resolved_by").references(() => users.id, { onDelete: "set null" }),
   },
@@ -343,7 +327,6 @@ export const lessonFlags = pgTable(
       .on(t.userId, t.trackId, t.lessonId, sql`coalesce(${t.blockId}, '')`, t.kind)
       .where(sql`${t.resolvedAt} is null`),
     index("lesson_flags_track_status").on(t.trackId, t.resolvedAt),
-    index("lesson_flags_source_status").on(t.sourceTrackId, t.resolvedAt),
     check("lesson_flags_kind_check", sql`${t.kind} in ('unclear','error','too-hard','outdated')`),
   ],
 );
@@ -417,25 +400,32 @@ export const lessonProgress = pgTable(
   "lesson_progress",
   {
     ...ownedColumns(),
+    lessonOwnerId: uuid("lesson_owner_id").notNull(),
     lessonId: uuid("lesson_id").notNull(),
     readAt: time("read_at"),
   },
-  (t) => [parentKey(t.userId, t.lessonId, lessons), unique().on(t.userId, t.lessonId)],
+  (t) => [parentKey(t.lessonOwnerId, t.lessonId, lessons), unique().on(t.userId, t.lessonId)],
 );
 
 export const exerciseAttempts = pgTable(
   "exercise_attempts",
   {
     ...ownedColumns(),
+    trackOwnerId: uuid("track_owner_id"),
     trackId: uuid("track_id"),
+    lessonOwnerId: uuid("lesson_owner_id").notNull(),
     lessonId: uuid("lesson_id").notNull(),
     blockId: text("block_id").notNull(),
     answer: text("answer").notNull(),
     assessment: text("assessment").$type<ExerciseAssessment>(),
   },
   (t) => [
-    parentKey(t.userId, t.trackId, tracks),
-    parentKey(t.userId, t.lessonId, lessons),
+    check(
+      "exercise_attempts_track_owner",
+      sql`(${t.trackId} is null) = (${t.trackOwnerId} is null)`,
+    ),
+    parentKey(t.trackOwnerId, t.trackId, tracks),
+    parentKey(t.lessonOwnerId, t.lessonId, lessons),
     index("exercise_attempts_latest").on(
       t.userId,
       t.lessonId,
@@ -452,6 +442,7 @@ export const quizAttempts = pgTable(
   "quiz_attempts",
   {
     ...ownedColumns(),
+    lessonOwnerId: uuid("lesson_owner_id").notNull(),
     lessonId: uuid("lesson_id").notNull(),
     blockId: text("block_id").notNull(),
     submissionId: uuid("submission_id"),
@@ -480,7 +471,7 @@ export const quizAttempts = pgTable(
     source: sourceColumn("source").notNull(),
   },
   (t) => [
-    parentKey(t.userId, t.lessonId, lessons),
+    parentKey(t.lessonOwnerId, t.lessonId, lessons),
     unique().on(t.userId, t.id),
     uniqueIndex("quiz_attempts_owner_submission")
       .on(t.userId, t.submissionId)
@@ -606,6 +597,7 @@ export const grillSessions = pgTable(
   "grill_sessions",
   {
     ...ownedColumns(),
+    trackOwnerId: uuid("track_owner_id"),
     trackId: uuid("track_id"),
     title: text("title").notNull(),
     status: text("status").$type<"open" | "finished">().default("open").notNull(),
@@ -614,7 +606,8 @@ export const grillSessions = pgTable(
   },
   (t) => [
     unique().on(t.userId, t.id),
-    parentKey(t.userId, t.trackId, tracks),
+    check("grill_sessions_track_owner", sql`(${t.trackId} is null) = (${t.trackOwnerId} is null)`),
+    parentKey(t.trackOwnerId, t.trackId, tracks),
     check("grill_sessions_status_check", sql`${t.status} in ('open','finished')`),
   ],
 );
