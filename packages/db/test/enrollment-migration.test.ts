@@ -115,7 +115,8 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
         { slug: "orphan", title: "Independent" },
       ]);
       expect(
-        (await client.query("select title from lesson_translations order by title")).rows,
+        (await client.query('select title from lesson_translations order by title collate "C"'))
+          .rows,
       ).toEqual([{ title: "Personal notes" }, { title: "author" }]);
       expect((await client.query("select title from track_translations")).rows).toEqual([
         { title: "author" },
@@ -151,11 +152,9 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
           ).rows,
         ).toEqual([{ slug: "author" }]);
       }
-      expect((await client.query("select title from lessons order by title")).rows).toEqual([
-        { title: "Independent" },
-        { title: "Personal notes" },
-        { title: "author" },
-      ]);
+      expect(
+        (await client.query('select title from lessons order by title collate "C"')).rows,
+      ).toEqual([{ title: "Independent" }, { title: "Personal notes" }, { title: "author" }]);
     } finally {
       await client.query("rollback");
       client.release();
