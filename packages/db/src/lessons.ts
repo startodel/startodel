@@ -60,7 +60,13 @@ import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedId, quizAttemptColumns, referencedRow, type Transaction } from "./owned.ts";
+import {
+  ownedId,
+  quizAttemptColumns,
+  visibleTo,
+  referencedRow,
+  type Transaction,
+} from "./owned.ts";
 import {
   lessons,
   exerciseAttempts,
@@ -1133,7 +1139,8 @@ export function lessonsForUser(db: Connection, userId: string) {
       return !!row;
     },
     async getLesson(id: string) {
-      return (await db.select().from(lessons).where(readableLesson(userId, id)))[0];
+      const [row] = await db.select().from(lessons).where(readableLesson(userId, id));
+      return row && visibleTo(userId, row);
     },
     async getLessonDetails(id: string) {
       const [row] = await db
@@ -1189,6 +1196,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       if (index < 0) return;
       return {
         ...row,
+        lesson: visibleTo(userId, row.lesson),
         tracks: memberships,
         graphs,
         opened,

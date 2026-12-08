@@ -1,6 +1,6 @@
 import { readableTrack, readableTopic, studyTopicsForAnchor } from "./enrollment.ts";
 import { sql, and, eq, inArray } from "drizzle-orm";
-import { workspaceTrackColumns } from "./owned.ts";
+import { visibleTo, workspaceTrackColumns } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import { topics, trackTopics, tracks } from "./schema.ts";
 
@@ -33,7 +33,8 @@ export function readingForUser(db: Connection, userId: string) {
       return db
         .select()
         .from(topics)
-        .where(and(readableTopic(userId, topics.userId, topics.id), inArray(topics.id, ids)));
+        .where(and(readableTopic(userId, topics.userId, topics.id), inArray(topics.id, ids)))
+        .then((rows) => rows.map((row) => visibleTo(userId, row)));
     },
     tracksByIds(ids: string[]) {
       if (!ids.length) return Promise.resolve([]);

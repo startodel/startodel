@@ -42,6 +42,8 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "afternoon",
       "analytics-author",
       "analytics-reader",
+      "enroll-author",
+      "enroll-learner",
       "mira",
       "lev",
       "vera",

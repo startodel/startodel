@@ -10,7 +10,13 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import type { CatalogKey } from "./owned.ts";
-import { lessonTranslations, lessons, topicTranslations, trackTranslations } from "./schema.ts";
+import {
+  lessonTranslations,
+  lessons,
+  topicTranslations,
+  trackTranslations,
+  tracks,
+} from "./schema.ts";
 
 type LessonRow = {
   id: string;
@@ -23,95 +29,92 @@ type LessonRow = {
 };
 
 export function trackChecks(db: Connection, userId: string) {
+  const catalog = catalogForUser(db, userId);
   async function load(ref: CatalogKey) {
-    return db.transaction(
-      async (tx) => {
-        const graph = await catalogForUser(tx, userId).getTrackGraph(ref);
-        if (!graph) return;
-        const topicIds = graph.topics.map((topic) => topic.id);
-        const lessonRows: LessonRow[] = topicIds.length
-          ? await tx
-              .select({
-                id: lessons.id,
-                topicId: lessons.topicId,
-                title: lessons.title,
-                blocks: lessons.blocks,
-                terms: lessons.terms,
-                language: lessons.language,
-                revision: lessons.revision,
-              })
-              .from(lessons)
-              .where(
-                and(eq(lessons.userId, graph.track.userId), inArray(lessons.topicId, topicIds)),
-              )
-              .orderBy(lessons.position, lessons.id)
-          : [];
-        const lessonIds = lessonRows.map((row) => row.id);
-        const trackRows = await tx
+    const graph = await catalog.getTrackGraph(ref);
+    if (!graph) return;
+    // An enrolled learner reads the author's Lessons and Translations of the Track.
+    const [owner] = await db
+      .select({ id: tracks.userId })
+      .from(tracks)
+      .where(eq(tracks.id, graph.track.id));
+    const ownerId = owner!.id;
+    const topicIds = graph.topics.map((topic) => topic.id);
+    const lessonRows: LessonRow[] = topicIds.length
+      ? await db
           .select({
-            language: trackTranslations.language,
-            sourceRevision: trackTranslations.sourceRevision,
-            title: trackTranslations.title,
-            description: trackTranslations.description,
+            id: lessons.id,
+            topicId: lessons.topicId,
+            title: lessons.title,
+            blocks: lessons.blocks,
+            terms: lessons.terms,
+            language: lessons.language,
+            revision: lessons.revision,
           })
-          .from(trackTranslations)
+          .from(lessons)
+          .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
+          .orderBy(lessons.position, lessons.id)
+      : [];
+    const lessonIds = lessonRows.map((row) => row.id);
+    const trackRows = await db
+      .select({
+        language: trackTranslations.language,
+        sourceRevision: trackTranslations.sourceRevision,
+        title: trackTranslations.title,
+        description: trackTranslations.description,
+      })
+      .from(trackTranslations)
+      .where(
+        and(eq(trackTranslations.userId, ownerId), eq(trackTranslations.trackId, graph.track.id)),
+      );
+    const topicRows = topicIds.length
+      ? await db
+          .select({
+            topicId: topicTranslations.topicId,
+            language: topicTranslations.language,
+            sourceRevision: topicTranslations.sourceRevision,
+            title: topicTranslations.title,
+          })
+          .from(topicTranslations)
           .where(
             and(
-              eq(trackTranslations.userId, graph.track.userId),
-              eq(trackTranslations.trackId, graph.track.id),
+              eq(topicTranslations.userId, ownerId),
+              inArray(topicTranslations.topicId, topicIds),
             ),
-          );
-        const topicRows = topicIds.length
-          ? await tx
-              .select({
-                topicId: topicTranslations.topicId,
-                language: topicTranslations.language,
-                sourceRevision: topicTranslations.sourceRevision,
-                title: topicTranslations.title,
-              })
-              .from(topicTranslations)
-              .where(
-                and(
-                  eq(topicTranslations.userId, graph.track.userId),
-                  inArray(topicTranslations.topicId, topicIds),
-                ),
-              )
-          : [];
-        const lessonTranslationRows = lessonIds.length
-          ? await tx
-              .select({
-                lessonId: lessonTranslations.lessonId,
-                language: lessonTranslations.language,
-                sourceRevision: lessonTranslations.sourceRevision,
-                blocks: lessonTranslations.blocks,
-                terms: lessonTranslations.terms,
-              })
-              .from(lessonTranslations)
-              .where(
-                and(
-                  eq(lessonTranslations.userId, graph.track.userId),
-                  inArray(lessonTranslations.lessonId, lessonIds),
-                ),
-              )
-          : [];
-        const translationsByTopic = Map.groupBy(topicRows, (row) => row.topicId);
-        const lessonsByTopic = Map.groupBy(lessonRows, (row) => row.topicId);
-        const translationsByLesson = Map.groupBy(lessonTranslationRows, (row) => row.lessonId);
-        const topics = graph.topics.map((topic) => ({
-          id: topic.id,
-          slug: topic.slug,
-          language: topic.language,
-          revision: topic.revision,
-          translations: translationsByTopic.get(topic.id) ?? [],
-          lessons: (lessonsByTopic.get(topic.id) ?? []).map((row) => ({
-            ...row,
-            translations: translationsByLesson.get(row.id) ?? [],
-          })),
-        }));
-        return { graph, topics, trackRows };
-      },
-      { isolationLevel: "repeatable read", accessMode: "read only" },
-    );
+          )
+      : [];
+    const lessonTranslationRows = lessonIds.length
+      ? await db
+          .select({
+            lessonId: lessonTranslations.lessonId,
+            language: lessonTranslations.language,
+            sourceRevision: lessonTranslations.sourceRevision,
+            blocks: lessonTranslations.blocks,
+            terms: lessonTranslations.terms,
+          })
+          .from(lessonTranslations)
+          .where(
+            and(
+              eq(lessonTranslations.userId, ownerId),
+              inArray(lessonTranslations.lessonId, lessonIds),
+            ),
+          )
+      : [];
+    const translationsByTopic = Map.groupBy(topicRows, (row) => row.topicId);
+    const lessonsByTopic = Map.groupBy(lessonRows, (row) => row.topicId);
+    const translationsByLesson = Map.groupBy(lessonTranslationRows, (row) => row.lessonId);
+    const topics = graph.topics.map((topic) => ({
+      id: topic.id,
+      slug: topic.slug,
+      language: topic.language,
+      revision: topic.revision,
+      translations: translationsByTopic.get(topic.id) ?? [],
+      lessons: (lessonsByTopic.get(topic.id) ?? []).map((row) => ({
+        ...row,
+        translations: translationsByLesson.get(row.id) ?? [],
+      })),
+    }));
+    return { graph, topics, trackRows };
   }
 
   function reportInput(
@@ -135,7 +138,8 @@ export function trackChecks(db: Connection, userId: string) {
       checkStarterTodo?: boolean,
     ) {
       const loaded = await load(ref);
-      if (!loaded) return;
+      // Checks are an authoring tool: a learner never receives the author's report.
+      if (!loaded || loaded.graph.track.enrolled) return;
       const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
       return checkTrack({
         topics: loaded.graph.topics.map((topic) => topic.slug),

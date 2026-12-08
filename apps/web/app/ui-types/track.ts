@@ -13,7 +13,6 @@ export interface TrackSummary {
   translation?: TranslationStatus;
   public: boolean;
   enrolled?: boolean;
-  /** The Track this one was started from. It links to the source while the source is public. */
   sources: TrackSources;
 }
 

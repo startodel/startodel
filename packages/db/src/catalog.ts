@@ -38,6 +38,7 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import {
   ownedCatalogRow,
+  visibleTo,
   type CatalogKey,
   ownedId,
   referencedRow,
@@ -356,7 +357,7 @@ export function catalogForUser(db: Connection, userId: string) {
           ? and(eq(topics.id, key), readableTopic(userId, topics.userId, topics.id))
           : ownedCatalogRow(topics, userId, key),
       );
-    return topic;
+    return topic && visibleTo(userId, topic);
   }
   async function resolveTopic(tx: Transaction, ref: string) {
     const slug = eq(topics.slug, ref);
@@ -532,8 +533,8 @@ export function catalogForUser(db: Connection, userId: string) {
         )
         .orderBy(topics.slug);
       return {
-        prerequisites: rows.filter((r) => r.fromId !== id).map((r) => r.topic),
-        dependents: rows.filter((r) => r.fromId === id).map((r) => r.topic),
+        prerequisites: rows.filter((r) => r.fromId !== id).map((r) => visibleTo(userId, r.topic)),
+        dependents: rows.filter((r) => r.fromId === id).map((r) => visibleTo(userId, r.topic)),
       };
     },
     async suggestedTopics(limit: number, trackId?: string) {
@@ -764,11 +765,14 @@ export function catalogForUser(db: Connection, userId: string) {
           const [track] = await workspaceTrack(tx, userId, ref);
           if (!track) return undefined;
           const members = await trackStudyTopics(tx, userId, [track.id]);
-          const edges = await edgesFor(
-            tx,
-            track.userId,
-            members.map((m) => m.topic.id),
-          );
+          const ownerId = members[0]?.topic.userId;
+          const edges = ownerId
+            ? await edgesFor(
+                tx,
+                ownerId,
+                members.map((m) => m.topic.id),
+              )
+            : [];
           const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
           return {
             nextAction,
@@ -779,17 +783,17 @@ export function catalogForUser(db: Connection, userId: string) {
                 : null,
             suggestedNextTopics: members
               .filter((t) => !t.blocked && !isTopicComplete(t))
-              .map((m) => m.topic),
+              .map((m) => visibleTo(userId, m.topic)),
             track,
             topics: members.map(({ topic, position, level, readCount, lessonCount, blocked }) => ({
-              ...topic,
+              ...visibleTo(userId, topic),
               position,
               level,
               readCount,
               lessonCount,
               blocked,
             })),
-            edges,
+            edges: edges.map((edge) => visibleTo(userId, edge)),
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
