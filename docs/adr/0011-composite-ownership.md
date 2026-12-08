@@ -4,6 +4,8 @@
 
 Accepted
 
+Learner state that references authored content uses the content Owner in the composite key. An active Enrollment and Track membership authorize a foreign Lesson or Track in the write statement. The learning record retains the learner as its Owner. See [ADR 0044](0044-enrollment-replaces-fork.md).
+
 ## Context
 
 A foreign key on an ID verifies that the parent exists. A row carrying an Owner could still reference another Owner's parent by ID alone. Lessons now belong to a Topic that may appear in multiple Tracks.

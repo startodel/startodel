@@ -676,6 +676,8 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   const dialog = sourceOf("components/ui/TrackVisibility.vue");
   expect(dialog).toContain("<UiModal");
   expect(dialog).toContain("<UiTermsCheckbox");
+  expect(track).toContain("<UiTrackLeave");
+  expect(sourceOf("components/ui/TrackLeave.vue")).toContain("<UiModal");
 });
 
 test("both Lesson pages and the specimen render one reader with the same Blocks", () => {
@@ -725,7 +727,7 @@ test("the Public Track and its specimen pass data to one screen and fill no slot
     expect(view, file).toContain(':viewer="');
     expect(view, file).toContain(':peek="');
     expect(view, file).not.toMatch(
-      /<template #|<UiForkButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
+      /<template #|<UiStartTrackButton|<UiTrackCard|<UiPagination|<UiModal|<style/,
     );
   }
 });
@@ -753,13 +755,7 @@ test("the Public Track is one story: a cover, numbered chapters and a colophon",
   const quiz = part("Lesson").match(/<UiQuiz\b[^>]+>/)?.[0];
   expect(quiz).toContain("read-only");
   expect(quiz).not.toMatch(/:result=|v-bind=/);
-  for (const tag of [
-    "UiForkedFrom",
-    "UiTrackSources",
-    "UiTrackCard",
-    "UiPagination",
-    "UiReportLink",
-  ])
+  for (const tag of ["UiTrackSources", "UiReportLink"])
     expect(part("Colophon")).toContain("<" + tag);
 });
 
@@ -771,13 +767,13 @@ test("the Public Track has one action, in its cover, at the bottom edge and in i
   const parts = vueFiles("components/ui/public-track/").map(sourceOf).join("\n");
   expect([...(screen + parts).matchAll(/variant="primary"/g)]).toHaveLength(1);
   const action = sourceOf("components/ui/public-track/PublicTrackAction.vue");
-  expect(action).toContain("<UiForkButton");
+  expect(action).toContain("<UiStartTrackButton");
   expect(action).toContain("viewer.role === 'owner'");
   // The cover keeps its facts in readouts and text, and shares the page from a secondary button.
   const cover = sourceOf("components/ui/public-track/PublicTrackCover.vue");
   expect(cover).toContain("<UiStat");
   expect(cover).toContain("<UiChecklist");
-  expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
+  expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|public\.created/);
   expect(cover).toMatch(/<UiShare\b[^>]+:url="publicUrl"/);
   // The last chapter shares the same URL beside its action. The sticky bar stays action-only.
   expect(screen).toMatch(/<UiPublicTrackStart[\s\S]*?<UiShare\b[^>]+:url="publicUrl"/);

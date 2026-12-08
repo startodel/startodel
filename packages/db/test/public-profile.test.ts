@@ -124,8 +124,8 @@ test("the 52-week window includes its first UTC day and ignores earlier and futu
   const lesson = (await own.createLesson({ topicId: topic.id, title: "Read" }))!;
   await own.updatePublicProfile({ includePrivateActivity: true });
   await db.$client.query(
-    `insert into quiz_attempts(user_id, lesson_id, block_id, answers, correct,total,source,created_at)
-    select $1,$2,'test','[0]',1,1,'ui',(($3::date + offset_days)::timestamp at time zone 'UTC')
+    `insert into quiz_attempts(user_id, lesson_owner_id,lesson_id, block_id, answers, correct,total,source,created_at)
+    select $1,$1,$2,'test','[0]',1,1,'ui',(($3::date + offset_days)::timestamp at time zone 'UTC')
       from unnest(array[-364,-363,-363,1]) offset_days`,
     [id, lesson.id, today],
   );

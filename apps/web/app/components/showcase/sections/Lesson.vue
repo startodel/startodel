@@ -181,7 +181,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-quiz-read-only"
       label="Quiz · read only"
-      note="A visitor of a Public Track reads the questions. Answering needs a Fork"
+      note="A visitor of a Public Track reads the questions. Start the Track to answer"
       layout="block"
     >
       <UiQuiz name="specimen-read" :questions="quizQuestions" read-only />

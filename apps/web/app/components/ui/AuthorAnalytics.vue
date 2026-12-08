@@ -2,7 +2,10 @@
 import type { DropOffItem, DropOffSignal, TrackAnalytics } from "../../ui-types/analytics";
 import { usePercent } from "../../ui-types/analytics";
 import type { LinkTarget } from "../../ui-types/nav";
-const props = defineProps<{ data: TrackAnalytics; learnerTo: (forkId: string) => LinkTarget }>();
+const props = defineProps<{
+  data: TrackAnalytics;
+  learnerTo: (enrollmentId: string) => LinkTarget;
+}>();
 const { t, n } = useI18n();
 const countArgs = useCountArgs();
 const percent = usePercent();
@@ -61,53 +64,52 @@ const weak = computed<DropOffItem[]>(() => {
     <UiLearnerCounts :counts="data.counts" />
     <UiSectionHeading :level="3" :title="t('analytics.cohort')" />
     <UiLearnerTable :learners="rows" />
-    <template v-if="data.counts.forks">
+    <template v-if="data.counts.learners">
       <UiSectionHeading :level="3" :title="t('analytics.funnel')" />
       <UiLearnerFunnel :steps="data.topics" />
-      <template v-if="data.learners.some((l) => l.mapped)">
-        <UiSectionHeading :level="3" :title="t('analytics.masteryByTopic')" />
-        <UiMasteryStats :topics="data.topics" />
-        <UiSectionHeading :level="3" :title="t('analytics.firstAccuracy')" />
-        <p v-if="data.outdated">{{ t("analytics.outdatedCount", countArgs(data.outdated)) }}</p>
-        <UiTable
-          :columns="[
-            { key: 'prompt', label: t('analytics.question') },
-            { key: 'score', label: t('analytics.firstAccuracy') },
-            { key: 'dontKnowRate', label: t('analytics.dontKnowRate') },
-            { key: 'confidentWrongRate', label: t('analytics.confidentWrongRate') },
-            { key: 'recovery', label: t('analytics.recovery') },
-            { key: 'wrongOption', label: t('analytics.wrongOption') },
-            { key: 'outdated', label: t('analytics.outdated') },
-          ]"
-          :rows="data.questions"
-          :row-key="key"
-          :caption="t('analytics.firstAccuracy')"
-        >
-          <template #cell-score="{ row }">{{
-            row.accuracy !== null
-              ? percent(row.accuracy) + " (" + n(row.correct) + "/" + n(row.chosenAttempts) + ")"
-              : "—"
-          }}</template>
-          <template #cell-dontKnowRate="{ row }">{{
-            row.dontKnowRate === null ? "—" : percent(row.dontKnowRate)
-          }}</template>
-          <template #cell-confidentWrongRate="{ row }">{{
-            row.confidentWrongRate === null ? "—" : percent(row.confidentWrongRate)
-          }}</template>
-          <template #cell-recovery="{ row }">{{
-            row.recoveredRate === null
-              ? "—"
-              : t("analytics.recoveryStat", {
-                  fixed: $n(row.recovered),
-                  total: $n(row.reasks),
-                  rate: percent(row.recoveredRate),
-                })
-          }}</template>
-          <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? "—" }}</template>
-          <template #empty>{{ t("analytics.noResults") }}</template>
-        </UiTable>
-        <UiDropOffList :items="weak" />
-      </template>
+
+      <UiSectionHeading :level="3" :title="t('analytics.masteryByTopic')" />
+      <UiMasteryStats :topics="data.topics" />
+      <UiSectionHeading :level="3" :title="t('analytics.firstAccuracy')" />
+      <p v-if="data.outdated">{{ t("analytics.outdatedCount", countArgs(data.outdated)) }}</p>
+      <UiTable
+        :columns="[
+          { key: 'prompt', label: t('analytics.question') },
+          { key: 'score', label: t('analytics.firstAccuracy') },
+          { key: 'dontKnowRate', label: t('analytics.dontKnowRate') },
+          { key: 'confidentWrongRate', label: t('analytics.confidentWrongRate') },
+          { key: 'recovery', label: t('analytics.recovery') },
+          { key: 'wrongOption', label: t('analytics.wrongOption') },
+          { key: 'outdated', label: t('analytics.outdated') },
+        ]"
+        :rows="data.questions"
+        :row-key="key"
+        :caption="t('analytics.firstAccuracy')"
+      >
+        <template #cell-score="{ row }">{{
+          row.accuracy !== null
+            ? percent(row.accuracy) + " (" + n(row.correct) + "/" + n(row.chosenAttempts) + ")"
+            : "—"
+        }}</template>
+        <template #cell-dontKnowRate="{ row }">{{
+          row.dontKnowRate === null ? "—" : percent(row.dontKnowRate)
+        }}</template>
+        <template #cell-confidentWrongRate="{ row }">{{
+          row.confidentWrongRate === null ? "—" : percent(row.confidentWrongRate)
+        }}</template>
+        <template #cell-recovery="{ row }">{{
+          row.recoveredRate === null
+            ? "—"
+            : t("analytics.recoveryStat", {
+                fixed: $n(row.recovered),
+                total: $n(row.reasks),
+                rate: percent(row.recoveredRate),
+              })
+        }}</template>
+        <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? "—" }}</template>
+        <template #empty>{{ t("analytics.noResults") }}</template>
+      </UiTable>
+      <UiDropOffList :items="weak" />
     </template>
   </section>
 </template>

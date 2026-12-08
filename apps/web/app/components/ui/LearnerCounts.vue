@@ -33,7 +33,7 @@ const readouts = computed(() => {
     };
   };
   return [
-    { id: "forks", label: t("analytics.forks"), value: n(counts.forks) },
+    { id: "learners", label: t("analytics.totalLearners"), value: n(counts.learners) },
     {
       id: "started",
       label: t("analytics.started"),

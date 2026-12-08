@@ -198,7 +198,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]) {
       await expect(
         db.$client.query(
-          "insert into exercise_attempts(user_id,track_id,lesson_id,block_id,answer) values ($1,$2,$3,'first','A')",
+          "insert into exercise_attempts(user_id,track_owner_id,track_id,lesson_owner_id,lesson_id,block_id,answer) values ($1,$1,$2,$1,$3,'first','A')",
           [userId, trackId, lesson.id],
         ),
       ).rejects.toMatchObject({ code: "23503" });
@@ -727,9 +727,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       });
     }
     await alice.setTrackVisibility(source.id, true, true);
-    const track = (await bob.forkTrack(handle, source.slug))!;
-    const events = (await bob.getTopicBySlug(first.slug))!;
-    const queues = (await bob.getTopicBySlug(second.slug))!;
+    const track = (await bob.enrollTrack(handle, source.slug))!;
+    const events = first;
+    const queues = second;
     const quizzes = await bob.listLessonSummaries(events.id);
     const [next] = await bob.listLessonSummaries(queues.id);
     expect(quizzes).toHaveLength(3);
@@ -737,15 +737,16 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       await bob.recordQuizAttempt(lesson.id, "q", index === 1 ? [0, 0, 1] : [0, 0, 0], "ui");
       await bob.markLessonRead(lesson.id);
     }
-    const graph = await bob.getTrackGraph(track.id);
+    const anchor = (await bob.getTopicBySlug(first.slug))!;
+    const graph = await bob.getTrackGraph(track.trackId);
     expect(graph?.topics[0]).toMatchObject({ level: 1, readCount: 3 });
     expect(graph?.suggestedNextTopics.map((topic) => topic.id)).toEqual([queues.id]);
     expect(graph?.nextAction).toEqual({ kind: "lesson", lessonId: next!.id, started: true });
     expect(await bob.getDashboard()).toMatchObject({
-      nextStep: { kind: "review", topicId: events.id },
+      nextStep: { kind: "review", topicId: anchor.id },
       continueTrack: { lessonId: next!.id },
     });
-    await bob.recordReviewResult(events.id, "strong");
+    await bob.recordReviewResult(anchor.id, "strong");
     expect(await bob.getDashboard()).toMatchObject({
       nextStep: { kind: "study", topic: { id: queues.id, firstLessonId: next!.id } },
       tracks: [{ completed: 1 }],
@@ -760,14 +761,16 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       [owners[1], timers.id],
     );
     expect(await bob.getDashboard()).toMatchObject({
-      nextStep: { kind: "study", topic: { trackId: track.id, firstLessonId: next!.id } },
+      nextStep: { kind: "study", topic: { trackId: track.trackId, firstLessonId: next!.id } },
       continueTrack: { slug: track.slug, lessonId: next!.id },
       secondaryReview: { count: 1, href: "/reviews" },
     });
-    expect(await bob.suggestedTopics(10, track.id)).toMatchObject([
+    expect(await bob.suggestedTopics(10, track.trackId)).toMatchObject([
       { id: queues.id, firstLessonId: next!.id },
     ]);
-    expect(await alice.getTrackGraph(track.id)).toBeUndefined();
+    expect((await alice.getTrackGraph(track.trackId))?.topics.every((t) => t.readCount === 0)).toBe(
+      true,
+    );
   });
 
   test("the SQL and Track board agree across reading, Quiz and Mastery states", async () => {
@@ -1082,7 +1085,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
 
   test("new Track Slugs avoid UUIDs and reserved route segments", async () => {
     const track = await alice.createTrack("Custom slug");
-    for (const reserved of ["new", "edit", "fork", randomUUID()]) {
+    for (const reserved of ["new", "edit", "enroll", randomUUID()]) {
       expect((await alice.createTrack(reserved)).slug).toBe(reserved + "-2");
       await expect(alice.updateTrack(track.id, { slug: reserved })).rejects.toThrow();
     }
@@ -1119,7 +1122,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       slug: fixtureIdentity("shared-name"),
     });
     await alice.setTrackVisibility(source.id, true, true);
-    const copy = (await bob.forkTrack(handle, source.slug))!;
+    const copy = await bob.createTrack({ title: "Other published Track", slug: source.slug });
     expect(copy).toMatchObject({ slug: source.slug, public: false });
     const conflict = `Public Track slug "${source.slug}" is already used by @${handle}`;
     await expect(bob.setTrackVisibility(copy.id, true, true)).rejects.toThrow(conflict);
@@ -1191,7 +1194,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       version: LEGAL_TERMS_VERSION,
       at: expect.any(Date),
     });
-    await db.$client.query("update users set accepted_terms_version='older' where id=$1", [
+    await db.$client.query("update users set accepted_terms_version='2026-12-08' where id=$1", [
       owners[0],
     ]);
     expect(await alice.setTrackVisibility(track.id, false)).toMatchObject({ public: false });
@@ -1246,7 +1249,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect((await alice.termsAcceptance())?.at).toEqual(history.latest);
   });
 
-  test("concurrent Forks preserve an existing empty Topic and copy its Lessons only once", async () => {
+  test("concurrent starts preserve the learner’s Topic and show the author’s Lessons", async () => {
     const track = await alice.createTrack({
       title: "Runtime",
       slug: fixtureIdentity("runtime"),
@@ -1263,20 +1266,21 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
     await alice.setTrackVisibility(track.id, true, true);
     const existing = await bob.upsertTopic({ slug: "runtime", title: "My topic" });
-    const forks = await Promise.all([
-      bob.forkTrack(handle, track.slug),
-      bob.forkTrack(handle, track.slug),
+    const starts = await Promise.all([
+      bob.enrollTrack(handle, track.slug),
+      bob.enrollTrack(handle, track.slug),
     ]);
-    expect(forks.map((fork) => fork?.language)).toEqual(["pt-br", "pt-br"]);
-    expect(forks[1]?.id).toBe(forks[0]?.id);
+    expect(starts.filter((s) => s?.created)).toHaveLength(1);
+    expect(starts[1]?.id).toBe(starts[0]?.id);
     expect(await bob.listTracks()).toHaveLength(1);
     expect(await bob.getTopicBySlug("runtime")).toEqual(existing);
-    expect(await bob.listLessonsForTopic(existing.id)).toMatchObject([
+    expect(await bob.listLessonsForTopic(existing.id)).toEqual([]);
+    expect(await bob.listLessonsForTopic(topic.id)).toMatchObject([
       { title: "Study", position: 7 },
     ]);
-    for (const fork of forks)
-      expect((await bob.getTrackGraph(fork!.id))?.topics).toMatchObject([
-        { id: existing.id, position: 3 },
+    for (const start of starts)
+      expect((await bob.getTrackGraph(start!.trackId))?.topics).toMatchObject([
+        { id: topic.id, title: "Source topic", position: 3 },
       ]);
   });
 

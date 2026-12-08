@@ -9,8 +9,8 @@ export function useSampleAnalytics() {
     id: handle,
     handle,
     avatarUrl: null,
-    mapped: true,
-    forkedAt: "2026-12-01",
+    leftAt: null,
+    startedAt: "2026-12-01",
     read: 2 - i,
     lessons: 2,
     topicsComplete: i === 0 ? 1 : 0,
@@ -32,7 +32,7 @@ export function useSampleAnalytics() {
     confidentWrongRate: 0.5,
   };
   const overview: TrackAnalytics = {
-    counts: { forks: 3, started: 3, active7: 3, active30: 3, completed: 1 },
+    counts: { learners: 3, started: 3, active7: 3, active30: 3, completed: 1 },
     learners,
     quizTotals,
     topics: [
@@ -60,18 +60,6 @@ export function useSampleAnalytics() {
     ],
     outdated: 1,
   };
-  function lessonSnapshot(code: string) {
-    return JSON.stringify(
-      {
-        title: topic,
-        terms: [],
-        blocks: [{ id: "plan", type: "code", title: topic, language: "sql", code }],
-        summary: null,
-      },
-      null,
-      4,
-    );
-  }
   const detail: LearnerAnalytics = {
     learner: learners[0]!,
     topics: [{ title: topic, id: "plans", read: 2, lessons: 2, mastery: 2 }],
@@ -95,15 +83,6 @@ export function useSampleAnalytics() {
     exercises: [],
     grills: [],
     reviews: [],
-    changes: [
-      {
-        id: "notes",
-        title: topic,
-        added: false,
-        before: lessonSnapshot("EXPLAIN SELECT id FROM orders;"),
-        after: lessonSnapshot("EXPLAIN ANALYZE SELECT id FROM orders;"),
-      },
-    ],
   };
   return { overview, detail };
 }

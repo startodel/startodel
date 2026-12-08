@@ -2,10 +2,10 @@ import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray } from "drizzle-orm";
 import { createDatabase, forUser } from "@startodel/db";
-import { forkLessonSources, profiles, tracks, users } from "@startodel/db/schema";
+import { profiles, tracks, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
-describe.skipIf(!url)("Author Analytics", () => {
+describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   let db: ReturnType<typeof createDatabase>;
   let members: (typeof users.$inferSelect)[];
   let author: ReturnType<typeof forUser>, learner: typeof author, other: typeof author;
@@ -47,39 +47,157 @@ describe.skipIf(!url)("Author Analytics", () => {
     }
   });
 
-  test("a Public Fork cannot grant another learner a Fork", async () => {
-    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
-    await db
-      .update(tracks)
-      .set({ public: true, slug: "copy-" + fork.id })
-      .where(eq(tracks.id, fork.id));
-    await expect(other.forkTrack(members[1]!.handle, "copy-" + fork.id)).rejects.toThrow(
-      "A Fork cannot be forked",
+  test("leaving preserves study history, and returning resumes the same Enrollment", async () => {
+    const topic = await author.upsertTopic({ slug: "plans", title: "Query plans" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Scans",
+      blocks: [
+        { type: "exercise", id: "ex", prompt: "Explain a scan", solution: "Visit each row" },
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "Reads all rows?", options: ["Yes", "No"], correctIndex: 0 }],
+        },
+      ],
+    }))!;
+    const start = () => learner.enrollTrack(members[0]!.handle, source.slug);
+    await expect(author.enrollTrack(members[0]!.handle, source.slug)).rejects.toThrow("own");
+    const [first, again] = await Promise.all([start(), start()]);
+    expect(first?.id).toBe(again?.id);
+    expect((await learner.getTrackBySlug(source.slug))?.id).toBe(source.id);
+    expect((await learner.createTrack({ slug: source.slug, title: "Personal" })).slug).toBe(
+      source.slug + "-2",
     );
-    await author.deleteTrack(source.id);
-    expect(await learner.getTrackAnalytics(fork.id)).toBeUndefined();
-    await expect(other.forkTrack(members[1]!.handle, "copy-" + fork.id)).rejects.toThrow(
-      "A Fork cannot be forked",
+    await author.setTrackVisibility(source.id, false);
+    expect(await start()).toMatchObject({ id: first!.id, created: false });
+    expect(await other.enrollTrack(members[0]!.handle, source.slug)).toBeUndefined();
+    await author.updateLesson(lesson.id, { title: "Updated scans" });
+    expect((await learner.getLessonDetails(lesson.id))?.lesson.title).toBe("Updated scans");
+    expect(await learner.updateLesson(lesson.id, { title: "Not mine" })).toBeUndefined();
+    expect((await learner.markLessonRead(lesson.id))?.lessonOwnerId).toBe(members[0]!.id);
+    expect((await learner.recordQuizAttempt(lesson.id, "q", [0], "ui"))?.lessonOwnerId).toBe(
+      members[0]!.id,
     );
+    expect(
+      await learner.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id),
+    ).toMatchObject({
+      lessonOwnerId: members[0]!.id,
+      trackOwnerId: members[0]!.id,
+      userId: members[1]!.id,
+    });
+    expect(await learner.startGrill({ title: "Scans", trackId: source.id })).toMatchObject({
+      trackOwnerId: members[0]!.id,
+      userId: members[1]!.id,
+    });
+
+    expect(await other.markLessonRead(lesson.id)).toBeUndefined();
+    expect(await other.recordQuizAttempt(lesson.id, "q", [0], "ui")).toBeUndefined();
+    expect(
+      await other.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id),
+    ).toBeUndefined();
+    expect(await other.startGrill({ title: "Scans", trackId: source.id })).toBeUndefined();
+    for (const [table, column] of [
+      ["lesson_progress", "lesson_owner_id"],
+      ["quiz_attempts", "lesson_owner_id"],
+      ["exercise_attempts", "lesson_owner_id"],
+      ["exercise_attempts", "track_owner_id"],
+      ["grill_sessions", "track_owner_id"],
+    ]) {
+      await expect(
+        db.$client.query(`update ${table} set ${column}=$1 where user_id=$1`, [members[1]!.id]),
+      ).rejects.toMatchObject({ code: "23503" });
+    }
+    const left = await learner.leaveTrack(source.id);
+    expect(left?.leftAt).toBeInstanceOf(Date);
+    expect(await learner.getLesson(lesson.id)).toBeUndefined();
+    expect(await learner.getTrackBySlug(source.slug)).toBeUndefined();
+    expect(await author.getTrackAnalytics(source.id)).toMatchObject({
+      counts: { learners: 1 },
+      learners: [{ id: first!.id, leftAt: left!.leftAt!.toISOString(), read: 1 }],
+    });
+    await db.update(tracks).set({ public: true }).where(eq(tracks.id, source.id));
+    expect(await start()).toMatchObject({ id: first!.id, leftAt: null });
+    expect((await learner.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
+    expect((await learner.latestExerciseAttempts(lesson.id))[0]?.answer).toBe("Scan rows");
+  });
+  test("personal Lessons stay separate and an author's Topic earns Mastery on the learner's slug", async () => {
+    const t = await author.upsertTopic({ slug: "shared", title: "Author title" });
+    const mine = await learner.upsertTopic({ slug: t.slug, title: "My own title" });
+    const local = (await learner.createLesson({ topicId: mine.id, title: "Personal exercise" }))!;
+    const shared = (await author.createLesson({
+      topicId: t.id,
+      title: "Read a plan",
+      blocks: [
+        {
+          id: "q",
+          type: "quiz",
+          questions: [{ prompt: "Which scan?", options: ["All rows", "One row"], correctIndex: 0 }],
+        },
+      ],
+    }))!;
+    await author.attachTopics(source.id, [t.slug]);
+    const owned = await learner.createTrack({ title: "My Track", slug: source.slug });
+    await learner.enrollTrack(members[0]!.handle, source.slug);
+    expect((await learner.getTrackBySlug(source.slug))?.id).toBe(owned.id);
+    expect((await learner.getTrackGraph(source.id))?.topics).toMatchObject([
+      { id: t.id, title: t.title, lessonCount: 1 },
+    ]);
+    expect(await learner.listLessonSummaries(t.id)).toMatchObject([{ id: shared.id }]);
+    expect((await learner.getTopicDetails(mine.id))?.lessons).toMatchObject([{ id: local.id }]);
+    await learner.markLessonRead(shared.id);
+    expect(await learner.getMastery(mine.id)).toMatchObject({ level: 1 });
+    const practice = await learner.getPractice(mine.id);
+    expect(practice).toMatchObject({ questions: [{ lessonId: shared.id }] });
+    expect(
+      await learner.submitPractice(mine.id, practice!.revision, [
+        { lessonId: shared.id, blockId: "q", answers: [0] },
+      ]),
+    ).toMatchObject({ mastery: 2 });
+    expect(await learner.getMastery(t.id)).toMatchObject({ level: 2 });
+    expect(await learner.getLessonDetails(local.id)).toMatchObject({ readAt: null });
   });
 
-  test("the original Owner sees direct private Forks, excluding their own progress and second-generation Forks", async () => {
-    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
-    await other.createTrack(
-      { title: "Old nested copy" },
-      { id: fork.id, login: members[1]!.handle, slug: fork.slug },
-    );
+  test("the learner's Track Graph follows current membership and contains both endpoints of every edge", async () => {
+    const intro = await author.upsertTopic({ slug: "intro", title: "Introduction" });
+    const scans = await author.upsertTopic({ slug: "scans", title: "Scans" });
+    const hidden = await author.upsertTopic({ slug: "internal", title: "Private prerequisite" });
+    await author.attachTopics(source.id, [intro.slug, scans.slug]);
+    await author.addEdge(intro.id, scans.id);
+    await author.addEdge(hidden.id, scans.id);
+    await learner.enrollTrack(members[0]!.handle, source.slug);
+    expect((await learner.getTrackGraph(source.id))?.edges).toMatchObject([
+      { fromTopicId: intro.id, toTopicId: scans.id },
+    ]);
+    expect((await learner.getTopicDetails(scans.id))?.prerequisites).toMatchObject([
+      { id: intro.id },
+    ]);
+    expect(await learner.getTopic(hidden.id)).toBeUndefined();
+    await author.attachTopics(source.id, [hidden.slug]);
+    expect((await learner.getTrackGraph(source.id))?.edges).toHaveLength(2);
+    expect((await learner.getTopic(hidden.id))?.title).toBe(hidden.title);
+  });
+
+  test("the original Owner sees their learners, excluding their own progress", async () => {
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
     const result = await author.getTrackAnalytics(source.id);
-    expect(result?.counts).toEqual({ forks: 1, started: 0, active7: 0, active30: 0, completed: 0 });
+    expect(result?.counts).toEqual({
+      learners: 1,
+      started: 0,
+      active7: 0,
+      active30: 0,
+      completed: 0,
+    });
     expect(result?.learners.map((row) => row.handle)).toEqual([members[1]!.handle]);
     expect(await other.getTrackAnalytics(source.id)).toBeUndefined();
     expect(await learner.getTrackAnalytics(source.id)).toBeUndefined();
-    expect(await learner.getTrackAnalytics(fork.id)).toBeUndefined();
-    expect(await other.getLearnerAnalytics(source.id, fork.id)).toBeUndefined();
+    expect(await learner.getTrackAnalytics(enrollment.id)).toBeUndefined();
+    expect(await other.getLearnerAnalytics(source.id, enrollment.id)).toBeUndefined();
     expect(await author.getLearnerAnalytics(source.id, randomUUID())).toBeUndefined();
   });
 
-  test("first answers, practice, outdated versions, progress and Lesson edits follow the copied Lesson", async () => {
+  test("first answers, practice and progress follow the source Lesson", async () => {
     const topic = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     await author.attachTopics(source.id, [topic.slug]);
     const q = {
@@ -94,68 +212,42 @@ describe.skipIf(!url)("Author Analytics", () => {
       blocks: [quiz],
     }))!;
     await author.markLessonRead(lesson.id);
-    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
-    const copiedTopic = (await learner.getTopicBySlug(topic.slug))!;
-    const [copy] = await learner.listLessonSummaries(copiedTopic.id);
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+
     expect((await author.getTrackAnalytics(source.id))?.counts.started).toBe(0);
-    await learner.markLessonRead(copy!.id);
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [0], "ui");
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [1], "ui");
+    await learner.markLessonRead(lesson.id);
+    const copiedTopic = (await learner.getTopicBySlug(topic.slug))!;
+    await learner.recordQuizAttempt(lesson.id, quiz.id, [0], "ui");
+    await learner.recordQuizAttempt(lesson.id, quiz.id, [1], "ui");
     const practice = (await learner.getPractice(copiedTopic.id))!;
     await learner.submitPractice(copiedTopic.id, practice.revision, [
-      { lessonId: copy!.id, blockId: quiz.id, answers: [1] },
+      { lessonId: lesson.id, blockId: quiz.id, answers: [1] },
     ]);
-    await learner.updateLesson(copy!.id, {
-      blocks: [{ ...quiz, questions: [{ ...q, prompt: "Which unit is estimated?" }] }],
-    });
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [1], "ui");
     const result = (await author.getTrackAnalytics(source.id))!;
-    expect(result.counts).toEqual({ forks: 1, started: 1, completed: 1, active7: 1, active30: 1 });
+    expect(result.counts).toEqual({
+      learners: 1,
+      started: 1,
+      completed: 1,
+      active7: 1,
+      active30: 1,
+    });
     expect(result.topics[0]).toMatchObject({ learners: 1, quizAccuracy: 0 });
     expect(result.questions[0]).toMatchObject({
       firstAttempts: 1,
       correct: 0,
       wrongOption: "Milliseconds",
-      outdated: 1,
+      outdated: 0,
     });
-    expect(result.outdated).toBe(1);
-    const added = (await learner.createLesson({
-      topicId: copiedTopic.id,
-      title: "My example",
-      blocks: [],
-    }))!;
-    const detail = (await author.getLearnerAnalytics(source.id, fork.id))!;
+    expect(result.outdated).toBe(0);
+    const detail = (await author.getLearnerAnalytics(source.id, enrollment.id))!;
     expect(detail.answers.map((a) => [a.chosen, a.correct, a.context, a.outdated])).toEqual([
       ["Milliseconds", false, "lesson", false],
       ["Work", true, "lesson", false],
       ["Work", true, "practice", false],
-      ["Work", true, "lesson", true],
     ]);
     expect(detail.reviews).toMatchObject([
       { verdict: "strong", practiceCorrect: 1, practiceTotal: 1 },
     ]);
-    expect(detail.changes).toEqual(
-      expect.arrayContaining([
-        expect.objectContaining({
-          id: copy!.id,
-          added: false,
-          before: expect.stringContaining(q.prompt),
-          after: expect.stringContaining("Which unit"),
-        }),
-        expect.objectContaining({ id: added.id, added: true, before: "" }),
-      ]),
-    );
-    expect((await author.getTrackAnalytics(source.id))?.counts.completed).toBe(0);
-    await db.delete(forkLessonSources).where(eq(forkLessonSources.trackId, fork.id));
-    const legacy = (await author.getTrackAnalytics(source.id))!;
-    expect(legacy.counts.started).toBe(1);
-    expect(legacy.topics[0]).toMatchObject({ learners: 1, counts: [0, 0, 0, 0, 0] });
-    expect(legacy.questions).toEqual([]);
-    expect(await author.getLearnerAnalytics(source.id, fork.id)).toMatchObject({
-      changes: [],
-      answers: [],
-      reviews: [],
-    });
   });
   test("variant edits keep recovery under one question and changed originals exclude it", async () => {
     const topic = await author.upsertTopic({ slug: "count", title: "Count" });
@@ -172,15 +264,17 @@ describe.skipIf(!url)("Author Analytics", () => {
       title: "Pairs",
       blocks: [quiz],
     }))!;
-    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
-    const copy = (
-      await learner.listLessonSummaries((await learner.getTopicBySlug(topic.slug))!.id)
-    )[0]!;
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+
     const repeat = { questionIndex: 0, variant: 0, response: { choice: 1 } };
-    await learner.recordQuizAttempt(copy.id, quiz.id, [{ choice: 0, confidence: "sure" }], "mcp", [
-      repeat,
-    ]);
-    await learner.recordQuizAttempt(copy.id, quiz.id, [{ unknown: true }], "mcp", [
+    await learner.recordQuizAttempt(
+      lesson.id,
+      quiz.id,
+      [{ choice: 0, confidence: "sure" }],
+      "mcp",
+      [repeat],
+    );
+    await learner.recordQuizAttempt(lesson.id, quiz.id, [{ unknown: true }], "mcp", [
       { ...repeat, variant: null, response: { unknown: true } },
     ]);
     await author.updateLesson(lesson.id, {
@@ -199,7 +293,7 @@ describe.skipIf(!url)("Author Analytics", () => {
         outdated: 0,
       },
     ]);
-    expect((await author.getLearnerAnalytics(source.id, fork.id))?.answers).toMatchObject([
+    expect((await author.getLearnerAnalytics(source.id, enrollment.id))?.answers).toMatchObject([
       { reaskCorrect: true },
       { reaskCorrect: false },
     ]);
@@ -210,7 +304,7 @@ describe.skipIf(!url)("Author Analytics", () => {
       { firstAttempts: 0, reasks: 0, recovered: 0, recoveredRate: null, outdated: 2 },
     ]);
   });
-  test("the original author sees only results for this Fork and no account or Profile fields", async () => {
+  test("the original author sees only results for this Enrollment and no account or Profile fields", async () => {
     const topic = await author.upsertTopic({ slug: "estimates", title: "Estimates" });
     const task = {
       type: "exercise" as const,
@@ -218,36 +312,44 @@ describe.skipIf(!url)("Author Analytics", () => {
       prompt: "What can skew an estimate?",
       solution: "Skewed data.",
     };
-    await author.createLesson({ topicId: topic.id, title: "Cardinality", blocks: [task] });
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Cardinality",
+      blocks: [task],
+    }))!;
     await author.attachTopics(source.id, [topic.slug]);
-    const fork = (await learner.forkTrack(members[0]!.handle, source.slug))!;
-    const forkTopic = (await learner.getTopicBySlug(topic.slug))!;
-    const [copy] = await learner.listLessonSummaries(forkTopic.id);
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+    const anchor = await learner.upsertTopic({ slug: topic.slug, title: "My estimates" });
     const unrelated = await learner.createTrack({ title: "Other work" });
-    await learner.attachTopics(unrelated.id, [forkTopic.slug]);
+    await learner.attachTopics(unrelated.id, [anchor.slug]);
     const answer = (await learner.saveExerciseAttempt(
-      copy!.id,
+      lesson.id,
       task.id,
       "Uneven distribution",
-      fork.id,
+      source.id,
     ))!;
-    await learner.assessExerciseAttempt(copy!.id, task.id, answer.id, "partly");
-    await learner.saveExerciseAttempt(copy!.id, task.id, "Unrelated exercise answer", unrelated.id);
+    await learner.assessExerciseAttempt(lesson.id, task.id, answer.id, "partly");
+    await learner.saveExerciseAttempt(
+      lesson.id,
+      task.id,
+      "Unrelated exercise answer",
+      unrelated.id,
+    );
     for (const [trackId, prompt] of [
-      [fork.id, "How did the estimate differ?"],
+      [source.id, "How did the estimate differ?"],
       [unrelated.id, "Unrelated Grill prompt"],
     ] as const) {
       const grill = (await learner.startGrill({ trackId, title: "Estimates" }))!;
       const question = (await learner.addGrillQuestion(grill.id, {
-        topicId: forkTopic.id,
+        topicId: anchor.id,
         prompt,
       }))!;
       await learner.answerGrillQuestion(question.id, "Too low", "ui");
       await learner.judgeGrillQuestion(question.id, "strong");
     }
     await learner.updateProfile({ notes: "Personal note", goals: ["Private questionnaire"] });
-    await learner.recordReviewResult(forkTopic.id, "partial", "Private review note");
-    const detail = (await author.getLearnerAnalytics(source.id, fork.id))!;
+    await learner.recordReviewResult(anchor.id, "partial", "Private review note");
+    const detail = (await author.getLearnerAnalytics(source.id, enrollment.id))!;
     expect(detail.exercises).toMatchObject([
       { answer: "Uneven distribution", assessment: "partly" },
     ]);
@@ -255,15 +357,14 @@ describe.skipIf(!url)("Author Analytics", () => {
       { prompt: "How did the estimate differ?", verdict: "strong" },
     ]);
     expect(detail.reviews).toMatchObject([{ verdict: "partial" }]);
-    expect(detail.changes).toEqual([]);
     const json = JSON.stringify(detail);
     expect(json).not.toMatch(
       /Personal note|Private questionnaire|Private review note|Unrelated|"login"|"email"|"userId"/,
     );
-    const foreign = (await other.forkTrack(members[0]!.handle, source.slug))!;
+    const foreign = (await other.enrollTrack(members[0]!.handle, source.slug))!;
     expect(await author.getLearnerAnalytics(unrelated.id, foreign.id)).toBeUndefined();
     const another = await author.createTrack({ title: "Another original" });
-    expect(await author.getLearnerAnalytics(another.id, fork.id)).toBeUndefined();
+    expect(await author.getLearnerAnalytics(another.id, enrollment.id)).toBeUndefined();
   });
 
   test("changing the source version never promotes a later matching retry to first attempt", async () => {
@@ -286,10 +387,8 @@ describe.skipIf(!url)("Author Analytics", () => {
       title: "Comparators",
       blocks: [quiz],
     }))!;
-    await learner.forkTrack(members[0]!.handle, source.slug);
-    const localTopic = (await learner.getTopicBySlug(topic.slug))!;
-    const [copy] = await learner.listLessonSummaries(localTopic.id);
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [{ unknown: true }], "ui");
+    await learner.enrollTrack(members[0]!.handle, source.slug);
+    await learner.recordQuizAttempt(sourceLesson.id, quiz.id, [{ unknown: true }], "ui");
     const newQuiz = {
       ...quiz,
       questions: [
@@ -297,8 +396,8 @@ describe.skipIf(!url)("Author Analytics", () => {
       ],
     };
     await author.updateLesson(sourceLesson.id, { blocks: [newQuiz] });
-    await learner.updateLesson(copy!.id, { blocks: [newQuiz] });
-    await learner.recordQuizAttempt(copy!.id, quiz.id, [1], "ui");
+
+    await learner.recordQuizAttempt(sourceLesson.id, quiz.id, [1], "ui");
     expect((await author.getTrackAnalytics(source.id))?.questions).toMatchObject([
       {
         firstAttempts: 0,
@@ -338,11 +437,11 @@ describe.skipIf(!url)("Author Analytics", () => {
     await author.attachTopics(source.id, [topic.slug]);
     const copies = [learner, other, forUser(db, third!.id)];
     for (const [i, own] of copies.entries()) {
-      await own.forkTrack(members[0]!.handle, source.slug);
-      const t = (await own.getTopicBySlug(topic.slug))!;
-      const [l] = await own.listLessonSummaries(t.id);
+      await own.enrollTrack(members[0]!.handle, source.slug);
+      const [l] = await own.listLessonSummaries(topic.id);
       if (i === 2) {
         await own.markLessonRead(l!.id);
+        const t = (await own.getTopicBySlug(topic.slug))!;
         const practice = (await own.getPractice(t.id))!;
         await own.submitPractice(t.id, practice.revision, [
           {
@@ -386,8 +485,8 @@ describe.skipIf(!url)("Author Analytics", () => {
         confidentWrongRate: 0.5,
       },
     ]);
-    const fork = overview.learners.find((row) => row.handle === members[1]!.handle)!;
-    const detail = await author.getLearnerAnalytics(source.id, fork.id);
+    const enrollment = overview.learners.find((row) => row.handle === members[1]!.handle)!;
+    const detail = await author.getLearnerAnalytics(source.id, enrollment.id);
     expect(detail?.answers[1]).toMatchObject({
       choice: null,
       chosen: null,

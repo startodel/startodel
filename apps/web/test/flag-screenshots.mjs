@@ -73,11 +73,9 @@ export async function checkLessonFlags({
   await shot("public-lesson-desktop");
   await page.getByRole("button", { name: "Send flag", exact: true }).click();
   await control.getByText("You flagged this").waitFor();
-  const copy = await learner.forkTrack(me.handle, track.slug);
-  const forkTopic = await learner.getTopicBySlug(topic.slug);
-  const [copiedLesson] = await learner.listLessonSummaries(forkTopic.id);
+  await learner.enrollTrack(me.handle, track.slug);
   await page.setViewportSize({ width: 390, height: 844 });
-  await visit("/lessons/" + copiedLesson.id + "?track=" + copy.slug);
+  await visit("/lessons/" + lesson.id + "?track=" + track.slug);
   await page
     .locator(".lesson__end")
     .getByRole("button", { name: "Flag Lesson", exact: true })
@@ -86,7 +84,7 @@ export async function checkLessonFlags({
   await harder.press("Space");
   assert.ok(await harder.isChecked());
   await page.getByRole("textbox").fill("Could we work through a small example first?");
-  await shot("fork-lesson-390");
+  await shot("workspace-lesson-390");
   await page.getByRole("button", { name: "Send flag", exact: true }).click();
   await page.getByText("You flagged this", { exact: true }).waitFor();
   await signIn("bob");

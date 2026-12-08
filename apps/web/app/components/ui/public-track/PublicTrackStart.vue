@@ -2,12 +2,6 @@
 import { isTopicComplete } from "@startodel/core";
 import type { PublicTrackTopic, PublicTrackViewer, TopicProgress } from "../../../ui-types/track";
 
-/**
- * The chapter that asks for the action. It says what starting the Track gives a learner: a copy
- * of their own, progress they can see and Lessons an agent can change for them. The action is
- * in the default slot, with the share control beside it as on the cover. A reader who already has a Fork sees its Mastery instead, Topic by Topic,
- * and the Owner gets one line and the way to the workspace.
- */
 const props = defineProps<{
   index: number;
   title: string;
@@ -23,15 +17,11 @@ defineExpose({ actions });
 const copy = computed(() => {
   if (props.viewer.role === "owner")
     return { title: t("public.start.ownerTitle"), lead: t("public.start.ownerLead") };
-  if (props.viewer.forked)
-    return { title: t("public.start.forkedTitle"), lead: t("public.start.forkedLead") };
-  if (props.viewer.isFork)
-    return { title: t("analytics.publicFork"), lead: t("analytics.cannotFork") };
+  if (props.viewer.started)
+    return { title: t("public.start.startedTitle"), lead: t("public.start.startedLead") };
   return { title: t("public.start.title"), lead: t("public.start.lead") };
 });
-const pitch = computed(
-  () => props.viewer.role !== "owner" && !props.viewer.forked && !props.viewer.isFork,
-);
+const pitch = computed(() => props.viewer.role !== "owner" && !props.viewer.started);
 const completed = computed(() => {
   const completedSlugs = new Set(
     props.progress?.filter(isTopicComplete).map((topic) => topic.slug),
@@ -39,7 +29,7 @@ const completed = computed(() => {
   return props.topics.filter((topic) => completedSlugs.has(topic.slug)).length;
 });
 const levels = computed(() => {
-  if (!props.viewer.forked || !props.progress?.length) return [];
+  if (!props.viewer.started || !props.progress?.length) return [];
   const bySlug = new Map(props.progress.map((row) => [row.slug, row.level]));
   return props.topics.map((topic) => bySlug.get(topic.slug) ?? 0);
 });
@@ -54,7 +44,7 @@ const levels = computed(() => {
     :lead="copy.lead"
   >
     <UiFacts v-if="pitch" signal="live" :columns="3" :label="$t('public.start.kicker')">
-      <UiFact :title="$t('public.start.copy')" icon="fork">{{
+      <UiFact :title="$t('public.start.copy')" icon="track">{{
         $t("public.start.copyText", {
           topics: $t("count.topics", countArgs(topics.length)),
           lessons: $t("count.lessons", countArgs(lessonCount)),

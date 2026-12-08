@@ -14,8 +14,6 @@ export interface TrackVersion {
 }
 const props = defineProps<{
   versions: TrackVersion[];
-  /** The version the viewer's Fork was made from. */
-  forkBase?: number;
   /** Offer the action that publishes the next version. */
   canPublish?: boolean;
   publishing?: boolean;
@@ -103,11 +101,6 @@ watch(open, async (isOpen) => {
             <time class="s-versions__date" :datetime="row.publishedAt">{{
               displayDate(row.publishedAt)
             }}</time>
-          </p>
-          <p v-if="row.number === forkBase" class="s-versions__fork">
-            <UiIcon name="fork" :size="14" />{{
-              t("trackVersions.forkBase", { version: row.name })
-            }}
           </p>
           <p class="s-versions__note">{{ row.note }}</p>
           <p v-if="row.changes" class="s-versions__changes">{{ row.changes }}</p>
@@ -208,14 +201,6 @@ watch(open, async (isOpen) => {
 }
 .s-root .s-versions__date {
   margin-left: auto;
-}
-.s-root .s-versions__fork {
-  display: flex;
-  align-items: center;
-  gap: var(--s-2);
-  font-size: var(--s-text-sm);
-  font-weight: 500;
-  color: var(--s-steel);
 }
 .s-root .s-versions__note {
   max-width: var(--s-read-measure);

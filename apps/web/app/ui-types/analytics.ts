@@ -2,7 +2,7 @@ import type { LinkTarget } from "./nav";
 
 /** The headline numbers of a Track for its author. */
 export interface LearnerCounts {
-  forks: number;
+  learners: number;
   started: number;
   active7: number;
   active30: number;
@@ -59,6 +59,7 @@ export interface CohortLearner {
   lessons: number;
   /** The median Mastery level over the Topics of the Track. */
   mastery: number | null;
+  leftAt?: string | null;
   lastActiveAt: string | null;
   to?: LinkTarget;
 }

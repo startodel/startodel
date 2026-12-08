@@ -51,7 +51,7 @@ export function createToolServer(data: UserData, origin: string) {
       return data.updateProfile(patch);
     },
   );
-  type Track = NonNullable<Awaited<ReturnType<UserData["getTrack"]>>> & {
+  type Track = Awaited<ReturnType<UserData["createTrack"]>> & {
     translation?: string;
   };
   async function trackLinks(track: Track, requested?: string) {
@@ -87,11 +87,11 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "get_track_analytics",
-    "Read Author Analytics for your original Track by id or slug. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass a forkId from its learner list for that direct Fork’s answers, reported Confidence and Lesson edits.",
-    TrackLookup.safeExtend({ forkId: id.optional() }),
-    async ({ forkId, ...ref }) =>
-      forkId
-        ? data.getLearnerAnalytics(catalogKey(ref), forkId)
+    "Read Author Analytics for your original Track by id or slug. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass an enrollmentId from its learner list for that learner’s answers and reported Confidence.",
+    TrackLookup.safeExtend({ enrollmentId: id.optional() }),
+    async ({ enrollmentId, ...ref }) =>
+      enrollmentId
+        ? data.getLearnerAnalytics(catalogKey(ref), enrollmentId)
         : data.getTrackAnalytics(catalogKey(ref)),
     { readOnlyHint: true },
   );

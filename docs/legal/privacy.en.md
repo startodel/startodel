@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-08
-updated: 2026-12-08
+version: 2026-12-09
+updated: 2026-12-09
 ---
 
 ## Operator
@@ -31,11 +31,11 @@ Anyone can see a Public Track's author, description, sources, member Topics and 
 
 Your Public Profile is enabled by default. It shows your editable public handle, display name, avatar, Public Tracks and any headline, bio or links you add. By default, its heatmap shows daily counts of activity on Public Tracks. You can hide the heatmap or include private activity in the totals without identifying private Tracks or Topics. You can also show how many Topics are at each Mastery level for each Public Track you have studied.
 
-Other people and search engines can copy and index public material. Unpublishing closes the public Track page. Existing Forks stay with their owners.
+Other people and search engines can copy and index public material. Unpublishing closes the public Track page. People already studying the Track retain access.
 
 ## Who receives data
 
-By forking a Public Track, you agree that the original Track’s author can see your public handle, avatar, Fork date and progress in that copy, including your Quiz answers, Exercise attempts and self-assessments, Grill and review results for the Track’s Topics, and your edits to the copied material. This applies to private and public Forks, including existing copies. Your email, sign-in identities, Profile questionnaire answers and notes remain private. A published Fork can be read but cannot be forked again.
+When you start a Track, its author can see your public handle, avatar, start date, leave date and study history for that Track. This includes Lesson reads, Mastery, Quiz answers, Exercise answers and self-assessments, and Grill and Review results. Leaving keeps that history. Your email, sign-in identities, Profile questionnaire answers and notes remain private.
 
 GitHub and Google take part in sign-in only if you choose them. They act under their own policies and may process data in other countries. An email delivery provider receives your address and the sign-in message. Infrastructure and hosting providers process data to run the service.
 
@@ -49,7 +49,7 @@ A sealed Session cookie keeps you signed in. A short-lived cookie connects a sig
 
 We keep account and learning records while the account exists. Email codes and sign-in links expire after 15 minutes. We keep acceptance records as long as needed to prove acceptance and to protect the operator's rights. Security digests are short-lived and kept only as long as needed for their purpose.
 
-After account deletion other users may retain Forks they already made. Copies in backups may remain for a limited time until the backups rotate out.
+Copies in backups may remain for a limited time until the backups rotate out.
 
 ## Your rights and requests
 

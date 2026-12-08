@@ -5,7 +5,6 @@ import {
   ShowcasePlannedCodePractice,
   ShowcasePlannedLeaderboard,
   ShowcasePlannedMedia,
-  ShowcasePlannedProposals,
   ShowcasePlannedVersions,
 } from "#components";
 definePageMeta({ middleware: "design" });
@@ -32,13 +31,6 @@ const sections = [
     issue: 48,
     lead: "How well the connected agent follows the way Startodel teaches.",
     view: ShowcasePlannedAgent,
-  },
-  {
-    id: "proposals",
-    title: "Change proposals",
-    issue: 58,
-    lead: "An edit made in a Fork, offered back to the source Track as a Block-level difference.",
-    view: ShowcasePlannedProposals,
   },
   {
     id: "versions",

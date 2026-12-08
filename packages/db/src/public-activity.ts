@@ -20,7 +20,7 @@ function observations(userId: string) {
     ), public_events as (
       select * from events e where
         (e.topic_id is null or e.topic_id in (select topic_id from public_topics)) and
-        (e.track_id is null or exists (select 1 from tracks t where t.id = e.track_id and t.public)) and
+        (e.track_id is null or exists (select 1 from tracks t where t.id = e.track_id and t.user_id=${userId} and t.public)) and
         (e.topic_id is not null or e.track_id is not null)
     )`;
 }

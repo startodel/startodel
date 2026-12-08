@@ -65,6 +65,7 @@ const blockedTopic = sampleTopics.find((t) => states.get(t.id) === "blocked")!;
 const readyTopic = sampleTopics.find((t) => states.get(t.id) === "ready")!;
 const visibilityOpen = ref(false);
 const visibilityAgree = ref(false);
+const leaveOpen = ref(false);
 const {
   language: trackLanguage,
   options: trackLanguages,
@@ -224,6 +225,14 @@ function saveLanguage(tag: string) {
         :published="false"
         @save="visibilityOpen = false"
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-track-leave"
+      label="Track leave"
+      note="The dialog that asks before a learner leaves a Track. Progress is kept"
+    >
+      <UiButton icon="arrow-left" @click="leaveOpen = true">Leave the Track</UiButton>
+      <UiTrackLeave v-model:open="leaveOpen" @leave="leaveOpen = false" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-filter-heading"

@@ -41,7 +41,7 @@ function issueParams(issue: PublishIssue) {
       <ul class="s-visibility__facts">
         <li><UiIcon name="eye" :size="14" />{{ $t("visibility.shared") }}</li>
         <li><UiIcon name="lock" :size="14" />{{ $t("visibility.personal") }}</li>
-        <li><UiIcon name="fork" :size="14" />{{ $t("visibility.copies") }}</li>
+        <li><UiIcon name="track" :size="14" />{{ $t("visibility.copies") }}</li>
       </ul>
       <p v-if="accepted">{{ $t("visibility.accepted", { date: displayDate(accepted) }) }}</p>
       <UiTermsCheckbox v-else v-model="agree" />

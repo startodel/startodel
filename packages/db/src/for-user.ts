@@ -1,10 +1,9 @@
 import { analyticsForAuthor } from "./author-analytics.ts";
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
-import { ownerTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
-import { forkSource } from "./public.ts";
+import { workspaceTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
+import { enrollmentForUser, enrolledTrack, readableTrack, workspaceTrack } from "./enrollment.ts";
 import { flagsForUser } from "./flags.ts";
-import { forkTrack } from "./fork.ts";
 import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
@@ -25,7 +24,6 @@ import { and, eq, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
-  forkLessonSources,
   grillSessions,
   lessons as sourceLessons,
   profiles,
@@ -51,21 +49,17 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
   }
 
   async function getTrack(key: CatalogKey) {
-    const [track] = await db
-      .select(ownerTrackColumns)
-      .from(tracks)
-      .where(ownedCatalogRow(tracks, userId, key));
-    return track;
+    return (await workspaceTrack(db, userId, key))[0];
   }
-
-  async function getFork(sourceId: string) {
-    const [copy] = await db
-      .select(ownerTrackColumns)
+  function publicSource(slug: string) {
+    return db
+      .select({
+        id: tracks.id,
+        isOwner: eq(tracks.userId, userId),
+        enrolled: enrolledTrack(userId, tracks.id),
+      })
       .from(tracks)
-      .where(and(ownTracks, eq(tracks.forkedFromTrackId, sourceId)))
-      .orderBy(tracks.createdAt, tracks.id)
-      .limit(1);
-    return copy;
+      .where(and(eq(tracks.public, true), eq(tracks.slug, slug)));
   }
   const catalog = catalogForUser(db, userId);
   const checks = trackChecks(db, userId);
@@ -73,16 +67,19 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
   const mastery = masteryForUser(db, userId, zone);
   return {
     ...signInMethods(db, userId),
-    forkTrack: (login: string, slug: string) => forkTrack(db, userId, login, slug),
-    getFork,
+    ...enrollmentForUser(db, userId),
     async publicTrackViewer(slug: string) {
-      const [source] = await forkSource(db, undefined, slug, userId);
+      const [source] = await publicSource(slug);
       if (!source) return undefined;
-      const track = source.isOwner ? source : await getFork(source.id);
+      const track = source.isOwner || source.enrolled ? source : undefined;
       const graph = track && (await catalog.getTrackGraph(track.id));
       return {
-        role: source.isOwner ? ("owner" as const) : ("learner" as const),
-        fork:
+        role: source.isOwner
+          ? ("owner" as const)
+          : source.enrolled
+            ? ("learner" as const)
+            : ("guest" as const),
+        workspace:
           !source.isOwner && graph
             ? { slug: graph.track.slug, lessonId: graph.nextLesson?.id }
             : null,
@@ -98,7 +95,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
       };
     },
     async publicLessonViewer(slug: string, lessonId: string) {
-      const [source] = await forkSource(db, undefined, slug, userId)
+      const [source] = await publicSource(slug)
         .innerJoin(
           trackTopics,
           and(eq(trackTopics.userId, tracks.userId), eq(trackTopics.trackId, tracks.id)),
@@ -113,23 +110,9 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
         );
       if (!source) return undefined;
       if (source.isOwner) return { role: "owner" as const, lessonId, trackSlug: slug };
-      const copy = await getFork(source.id);
-      if (!copy) return { role: "learner" as const, lessonId: null, trackSlug: null };
-      const [mapping] = await db
-        .select({ lessonId: forkLessonSources.lessonId })
-        .from(forkLessonSources)
-        .where(
-          and(
-            eq(forkLessonSources.userId, userId),
-            eq(forkLessonSources.trackId, copy.id),
-            eq(forkLessonSources.sourceLessonId, lessonId),
-          ),
-        );
-      return {
-        role: "learner" as const,
-        lessonId: mapping?.lessonId ?? null,
-        trackSlug: copy.slug,
-      };
+      return source.enrolled
+        ? { role: "learner" as const, lessonId, trackSlug: slug }
+        : { role: "guest" as const, lessonId: null, trackSlug: null };
     },
     ...catalog,
     ...flagsForUser(db, userId),
@@ -218,9 +201,9 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     },
     listTracks() {
       return db
-        .select(ownerTrackColumns)
+        .select(workspaceTrackColumns(userId))
         .from(tracks)
-        .where(ownTracks)
+        .where(readableTrack(userId))
         .orderBy(tracks.createdAt, tracks.id);
     },
     getTrack,
@@ -236,12 +219,14 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
         if (!track) return undefined;
         await tx
           .update(grillSessions)
-          .set({ trackId: null, updatedAt: new Date() })
-          .where(and(eq(grillSessions.userId, userId), eq(grillSessions.trackId, track.id)));
+          .set({ trackOwnerId: null, trackId: null, updatedAt: new Date() })
+          .where(and(eq(grillSessions.trackOwnerId, userId), eq(grillSessions.trackId, track.id)));
         await tx
           .update(exerciseAttempts)
-          .set({ trackId: null })
-          .where(and(eq(exerciseAttempts.userId, userId), eq(exerciseAttempts.trackId, track.id)));
+          .set({ trackOwnerId: null, trackId: null })
+          .where(
+            and(eq(exerciseAttempts.trackOwnerId, userId), eq(exerciseAttempts.trackId, track.id)),
+          );
         await tx.delete(tracks).where(ownTrack(track.id));
         return track;
       });

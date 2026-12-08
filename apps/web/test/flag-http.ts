@@ -1,6 +1,6 @@
 import { forUser, type Database } from "@startodel/db";
 import { tracks } from "@startodel/db/schema";
-import { createFlagSource, forkFlagSource } from "../../../packages/db/test/flag-fixtures";
+import { createFlagSource, startFlagTrack } from "../../../packages/db/test/flag-fixtures";
 import { expect, test } from "vite-plus/test";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
@@ -19,14 +19,14 @@ export function flagHttpTests(
     }
     const a = await member("flag-source-a");
     const b = await member("flag-source-b");
-    const learner = await member("flag-fork-owner");
+    const learner = await member("flag-learner");
     const sourceA = await createFlagSource(db, a.id);
     const sourceB = await createFlagSource(db, b.id);
-    const copied = await forkFlagSource(learner.data, a.data, sourceA.track.slug);
-    const reused = await forkFlagSource(learner.data, b.data, sourceB.track.slug);
-    expect(reused.lessonId).toBe(copied.lessonId);
-    const pathA = `/api/lesson-flags/fork/${copied.track}/${copied.lessonId}`;
-    const pathB = `/api/lesson-flags/fork/${reused.track}/${reused.lessonId}`;
+    const copied = await startFlagTrack(learner.data, a.data, sourceA);
+    const reused = await startFlagTrack(learner.data, b.data, sourceB);
+    expect(reused.lessonId).not.toBe(copied.lessonId);
+    const pathA = `/api/lesson-flags/workspace/${copied.track}/${copied.lessonId}`;
+    const pathB = `/api/lesson-flags/workspace/${reused.track}/${reused.lessonId}`;
     async function submit(path: string, comment: string) {
       const response = await request(path, learner.cookie, "POST", { kind: "error", comment });
       expect(response.status).toBe(200);
@@ -37,8 +37,8 @@ export function flagHttpTests(
     expect(await (await request(pathB, learner.cookie)).json()).toEqual([]);
     const second = await submit(pathB, "Reused Lesson");
     expect(second.id).not.toBe(first.id);
-    const editedFirst = { ...first, comment: "Edit in first Fork" };
-    const editedSecond = { ...second, comment: "Edit in later Fork" };
+    const editedFirst = { ...first, comment: "Edit in first Track" };
+    const editedSecond = { ...second, comment: "Edit in second Track" };
     expect(await submit(pathB, editedSecond.comment)).toEqual(editedSecond);
     expect(await submit(pathA, editedFirst.comment)).toEqual(editedFirst);
     expect(await (await request(pathA, learner.cookie)).json()).toEqual([editedFirst]);
@@ -55,15 +55,10 @@ export function flagHttpTests(
       { ...direct, trackId: sourceB.track.id, lessonId: sourceB.target.lessonId },
     ]);
     const inbox = await (await request("/api/flags", learner.cookie)).json();
-    expect(inbox).toHaveLength(2);
-    expect(inbox).toContainEqual(
-      expect.objectContaining({ ...editedSecond, trackId: reused.track }),
-    );
-    expect(inbox).toContainEqual(
-      expect.objectContaining({ ...editedFirst, trackId: copied.track }),
-    );
+    expect(inbox).toEqual([]);
+    expect(direct.id).toBe(second.id);
     expect(await (await request("/api/dashboard", learner.cookie)).json()).toMatchObject({
-      openFlagCount: 2,
+      openFlagCount: 0,
     });
     expect((await request(pathB, b.cookie)).status).toBe(404);
     expect((await request(pathB, b.cookie, "POST", { kind: "error" })).status).toBe(404);

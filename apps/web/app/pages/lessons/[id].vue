@@ -326,8 +326,8 @@ const endAction = computed(() => {
   );
 });
 const feedback = useLessonFeedback(
-  "fork",
-  () => (track.value?.isFork ? track.value.id : undefined),
+  "workspace",
+  () => (track.value?.enrolled ? track.value.id : undefined),
   lessonId,
 );
 </script>

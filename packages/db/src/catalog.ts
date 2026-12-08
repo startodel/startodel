@@ -1,5 +1,11 @@
 import { trackTopicOrder } from "./track-order.ts";
-import { forkCount, forkedFrom } from "./public.ts";
+import {
+  readableTrack,
+  workspaceTrack,
+  readableTopic,
+  enrolledTrack,
+  anchorIdForSlug,
+} from "./enrollment.ts";
 import {
   assertTranslationLanguage,
   PREREQUISITE_MASTERY_LEVEL,
@@ -25,7 +31,6 @@ import {
   isNull,
   like,
   lt,
-  notInArray,
   or,
   sql,
 } from "drizzle-orm";
@@ -33,8 +38,8 @@ import { alias, type AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
 import {
   ownedCatalogRow,
+  visibleTo,
   type CatalogKey,
-  ownerTrackColumns,
   ownedId,
   referencedRow,
   type Transaction,
@@ -85,22 +90,46 @@ function prerequisiteUnmet(db: Connection, userId: string, readingLessonId?: str
   );
 }
 
-function blockedTopics(db: Connection, userId: string, readingLessonId?: string) {
+/** Topics whose prerequisite is unmet. An enrolled Track also applies the author's edges between its own members. */
+function blockedTopics(
+  db: Connection,
+  userId: string,
+  readingLessonId: string | undefined,
+  trackId: AnyPgColumn,
+) {
   return db
     .selectDistinct({ id: topicEdges.toTopicId })
     .from(topicEdges)
+    .innerJoin(edgeSource, eq(edgeSource.id, topicEdges.fromTopicId))
     .leftJoin(
       topicMastery,
-      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicEdges.fromTopicId)),
+      and(
+        eq(topicMastery.userId, userId),
+        eq(topicMastery.topicId, anchorIdForSlug(userId, edgeSource.slug)),
+      ),
     )
-    .where(and(eq(topicEdges.userId, userId), prerequisiteUnmet(db, userId, readingLessonId)));
+    .where(
+      and(
+        or(
+          eq(topicEdges.userId, userId),
+          and(
+            enrolledTrack(userId, trackId),
+            sql`exists (select 1 from track_topics a join track_topics b on b.track_id=a.track_id
+              where a.track_id=${trackId} and a.topic_id=${topicEdges.fromTopicId} and b.topic_id=${topicEdges.toTopicId})`,
+          ),
+        ),
+        prerequisiteUnmet(db, userId, readingLessonId),
+      ),
+    );
 }
 
 function topicLessons(db: Connection, userId: string, topicId: AnyPgColumn = topics.id) {
   return db
     .select({ id: lessons.id })
     .from(lessons)
-    .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)));
+    .where(
+      and(readableTopic(userId, lessons.userId, lessons.topicId), eq(lessons.topicId, topicId)),
+    );
 }
 
 function unreadLessons(
@@ -118,7 +147,7 @@ function unreadLessons(
     )
     .where(
       and(
-        eq(lessons.userId, userId),
+        readableTopic(userId, lessons.userId, lessons.topicId),
         eq(lessons.topicId, topicId),
         isNull(effectiveReadAt(readingLessonId)),
       ),
@@ -165,20 +194,31 @@ export function trackStudyTopics(
       firstUnreadId: sql<
         string | null
       >`(${firstStudyLesson(db, userId, topics.id, readingLessonId)})`,
-      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId, readingLessonId))}`,
+      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId, readingLessonId, trackTopics.trackId))}`,
     })
     .from(trackTopics)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
+    .innerJoin(
+      topics,
+      and(eq(topics.userId, trackTopics.userId), eq(topics.id, trackTopics.topicId)),
+    )
     .leftJoin(
       topicMastery,
-      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+      and(
+        eq(topicMastery.userId, userId),
+        eq(topicMastery.topicId, anchorIdForSlug(userId, topics.slug)),
+      ),
     )
-    .leftJoin(lessons, and(eq(lessons.userId, userId), eq(lessons.topicId, topics.id)))
+    .leftJoin(lessons, and(eq(lessons.userId, topics.userId), eq(lessons.topicId, topics.id)))
     .leftJoin(
       lessonProgress,
       and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
     )
-    .where(and(eq(trackTopics.userId, userId), inArray(trackTopics.trackId, trackIds)))
+    .where(
+      and(
+        or(eq(trackTopics.userId, userId), enrolledTrack(userId, trackTopics.trackId)),
+        inArray(trackTopics.trackId, trackIds),
+      ),
+    )
     .groupBy(trackTopics.trackId, trackTopics.position, topics.id, topicMastery.level)
     .orderBy(trackTopics.trackId, trackTopicOrder);
 }
@@ -206,38 +246,50 @@ export function unmetLessonSources(db: Connection, userId: string, topicId: stri
     .orderBy(topics.slug);
 }
 
-function eligibleTopics(
+async function workspaceStudyTopics(
   db: Connection,
   userId: string,
   trackId?: string,
   readingLessonId?: string,
 ) {
-  const study = firstStudyLesson(db, userId, topics.id, readingLessonId).as("study");
-  return db
-    .select({
-      id: topics.id,
-      slug: topics.slug,
-      title: topics.title,
-      level: level.as("level"),
-      firstLessonId: sql<string>`${study.id}`.as("first_lesson_id"),
-      hasUnreadLesson: sql<boolean>`true`.as("has_unread_lesson"),
-    })
-    .from(topics)
-    .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topics.id)))
-    .leftJoin(
-      topicMastery,
-      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+  const available = await db
+    .select({ id: tracks.id, slug: tracks.slug })
+    .from(tracks)
+    .where(and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined))
+    .orderBy(tracks.createdAt, tracks.id);
+  const slugs = new Map(available.map((t) => [t.id, t.slug]));
+  const members = await trackStudyTopics(db, userId, [...slugs.keys()], readingLessonId);
+  const rank = new Map(available.map((track, index) => [track.id, index]));
+  return members
+    .filter((member) => !member.blocked)
+    .sort(
+      (a, b) =>
+        a.position - b.position ||
+        a.topic.slug.localeCompare(b.topic.slug) ||
+        rank.get(a.trackId)! - rank.get(b.trackId)!,
     )
-    .innerJoinLateral(study, sql`true`)
-    .where(
-      and(
-        eq(topics.userId, userId),
-        trackId ? eq(trackTopics.trackId, trackId) : undefined,
-        notInArray(topics.id, blockedTopics(db, userId, readingLessonId)),
-      ),
-    )
-    .groupBy(topics.id, topicMastery.level, study.id)
-    .orderBy(sql`min(${trackTopics.position})`, topics.slug);
+    .map((m) => ({
+      id: m.topic.id,
+      slug: m.topic.slug,
+      title: m.topic.title,
+      level: m.level,
+      lessonCount: m.lessonCount,
+      firstLessonId: m.firstUnreadId,
+      trackId: m.trackId,
+      trackSlug: slugs.get(m.trackId)!,
+    }));
+}
+
+async function eligibleTopics(
+  db: Connection,
+  userId: string,
+  trackId?: string,
+  readingLessonId?: string,
+) {
+  const members = await workspaceStudyTopics(db, userId, trackId, readingLessonId);
+  return members.flatMap(({ lessonCount: _count, firstLessonId, ...topic }) =>
+    firstLessonId ? [{ ...topic, firstLessonId, hasUnreadLesson: true }] : [],
+  );
 }
 
 export async function nextStudyTopic(
@@ -246,23 +298,7 @@ export async function nextStudyTopic(
   trackId?: string,
   readingLessonId?: string,
 ) {
-  const ready = eligibleTopics(db, userId, trackId, readingLessonId).limit(1).as("ready");
-  const [topic] = await db
-    .select({
-      id: ready.id,
-      slug: ready.slug,
-      title: ready.title,
-      firstLessonId: ready.firstLessonId,
-      trackId: tracks.id,
-      trackSlug: tracks.slug,
-    })
-    .from(ready)
-    .innerJoin(trackTopics, and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, ready.id)))
-    .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
-    .where(trackId ? eq(tracks.id, trackId) : undefined)
-    .orderBy(trackTopics.position, tracks.createdAt, tracks.id)
-    .limit(1);
-  return topic;
+  return (await eligibleTopics(db, userId, trackId, readingLessonId))[0];
 }
 
 export async function nextUnwrittenTopic(
@@ -271,28 +307,16 @@ export async function nextUnwrittenTopic(
   trackId?: string,
   readingLessonId?: string,
 ) {
-  const [topic] = await db
-    .select({
-      id: topics.id,
-      slug: topics.slug,
-      title: topics.title,
-      trackId: tracks.id,
-      trackSlug: tracks.slug,
-    })
-    .from(trackTopics)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, trackTopics.topicId)))
-    .innerJoin(tracks, and(eq(tracks.userId, userId), eq(tracks.id, trackTopics.trackId)))
-    .where(
-      and(
-        eq(trackTopics.userId, userId),
-        trackId ? eq(tracks.id, trackId) : undefined,
-        notExists(topicLessons(db, userId)),
-        notInArray(topics.id, blockedTopics(db, userId, readingLessonId)),
-      ),
-    )
-    .orderBy(trackTopicOrder, tracks.createdAt, tracks.id)
-    .limit(1);
-  return topic;
+  const members = await workspaceStudyTopics(db, userId, trackId, readingLessonId);
+  const topic = members.find((member) => member.lessonCount === 0);
+  if (topic)
+    return {
+      id: topic.id,
+      slug: topic.slug,
+      title: topic.title,
+      trackId: topic.trackId,
+      trackSlug: topic.trackSlug,
+    };
 }
 
 async function topicsBySlug(tx: Transaction, userId: string, slugs: string[]) {
@@ -328,8 +352,12 @@ export function catalogForUser(db: Connection, userId: string) {
     const [topic] = await db
       .select()
       .from(topics)
-      .where(ownedCatalogRow(topics, userId, key));
-    return topic;
+      .where(
+        typeof key === "string"
+          ? and(eq(topics.id, key), readableTopic(userId, topics.userId, topics.id))
+          : ownedCatalogRow(topics, userId, key),
+      );
+    return topic && visibleTo(userId, topic);
   }
   async function resolveTopic(tx: Transaction, ref: string) {
     const slug = eq(topics.slug, ref);
@@ -343,8 +371,7 @@ export function catalogForUser(db: Connection, userId: string) {
     return match?.id;
   }
   async function rejectIntroducedCycle(tx: Transaction, proposed: { from: string; to: string }[]) {
-    // Both edge writers hold the Owner row through commit. Writing a row version also
-    // makes a repeatable-read Fork retry if its snapshot missed a committed writer.
+    // Serialize edge writers on the Owner row through commit.
     await tx
       .update(users)
       .set({ updatedAt: sql`${users.updatedAt}` })
@@ -458,29 +485,6 @@ export function catalogForUser(db: Connection, userId: string) {
   }
   return {
     upsertTopics,
-    async reuseOrCreateTopic(input: TopicInput & { revision?: number }) {
-      const preference = await preferredLanguage();
-      const language = resolveTopicLanguage(input.title, input.language, preference);
-      const inserted = await db
-        .insert(topics)
-        .values({
-          userId,
-          slug: TopicSlug.parse(input.slug),
-          title: input.title,
-          summary: input.summary,
-          language,
-          revision: input.revision ?? 1,
-        })
-        .onConflictDoNothing({ target: [topics.userId, topics.slug] })
-        .returning({ id: topics.id });
-      const [row] = await db
-        .select({ id: topics.id })
-        .from(topics)
-        .where(and(owned, eq(topics.slug, input.slug)))
-        .for("update");
-      if (!row) throw new Error("Topic unavailable");
-      return { id: row.id, created: inserted.length > 0 };
-    },
     async upsertTopic(input: TopicInput) {
       const [row] = await upsertTopics([input]);
       if (!row) throw new Error("Topic upsert did not return a Topic");
@@ -511,7 +515,7 @@ export function catalogForUser(db: Connection, userId: string) {
         .innerJoin(
           topics,
           and(
-            owned,
+            eq(topics.userId, topicEdges.userId),
             or(
               and(eq(topicEdges.fromTopicId, id), eq(topics.id, topicEdges.toTopicId)),
               and(eq(topicEdges.toTopicId, id), eq(topics.id, topicEdges.fromTopicId)),
@@ -520,18 +524,24 @@ export function catalogForUser(db: Connection, userId: string) {
         )
         .where(
           and(
-            eq(topicEdges.userId, userId),
+            or(
+              eq(topicEdges.userId, userId),
+              sql`exists(select 1 from enrollments e join track_topics a on a.track_id=e.track_id join track_topics b on b.track_id=e.track_id where e.user_id=${userId} and e.left_at is null and a.topic_id=${topicEdges.fromTopicId} and b.topic_id=${topicEdges.toTopicId})`,
+            ),
             or(eq(topicEdges.fromTopicId, id), eq(topicEdges.toTopicId, id)),
           ),
         )
         .orderBy(topics.slug);
       return {
-        prerequisites: rows.filter((r) => r.fromId !== id).map((r) => r.topic),
-        dependents: rows.filter((r) => r.fromId === id).map((r) => r.topic),
+        prerequisites: rows.filter((r) => r.fromId !== id).map((r) => visibleTo(userId, r.topic)),
+        dependents: rows.filter((r) => r.fromId === id).map((r) => visibleTo(userId, r.topic)),
       };
     },
-    suggestedTopics(limit: number, trackId?: string) {
-      return eligibleTopics(db, userId, trackId).limit(limit);
+    async suggestedTopics(limit: number, trackId?: string) {
+      const rows = await eligibleTopics(db, userId, trackId);
+      return [...Map.groupBy(rows, (row) => row.id).values()]
+        .slice(0, limit)
+        .map((group) => group[0]!);
     },
     nextTopicsToAuthor: (trackId: string, limit = 5) => nextTopicsToAuthor(db, trackId, limit),
     getTrackAuthoring(trackId: string, limit = 5) {
@@ -752,17 +762,17 @@ export function catalogForUser(db: Connection, userId: string) {
     getTrackGraph(ref: CatalogKey) {
       return db.transaction(
         async (tx) => {
-          const [track] = await tx
-            .select({ ...ownerTrackColumns, forkCount, forkedFrom })
-            .from(tracks)
-            .where(ownedCatalogRow(tracks, userId, ref));
+          const [track] = await workspaceTrack(tx, userId, ref);
           if (!track) return undefined;
           const members = await trackStudyTopics(tx, userId, [track.id]);
-          const edges = await edgesFor(
-            tx,
-            userId,
-            members.map((m) => m.topic.id),
-          );
+          const ownerId = members[0]?.topic.userId;
+          const edges = ownerId
+            ? await edgesFor(
+                tx,
+                ownerId,
+                members.map((m) => m.topic.id),
+              )
+            : [];
           const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
           return {
             nextAction,
@@ -773,17 +783,17 @@ export function catalogForUser(db: Connection, userId: string) {
                 : null,
             suggestedNextTopics: members
               .filter((t) => !t.blocked && !isTopicComplete(t))
-              .map((m) => m.topic),
+              .map((m) => visibleTo(userId, m.topic)),
             track,
             topics: members.map(({ topic, position, level, readCount, lessonCount, blocked }) => ({
-              ...topic,
+              ...visibleTo(userId, topic),
               position,
               level,
               readCount,
               lessonCount,
               blocked,
             })),
-            edges,
+            edges: edges.map((edge) => visibleTo(userId, edge)),
           };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },

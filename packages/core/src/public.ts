@@ -189,7 +189,6 @@ export interface PublicTrackSummary {
   title: string;
   description: string | null;
   slug: string;
-  forkCount: number;
   /** Visible Languages. Public lists and filters use this, not only the Primary Language. */
   visibleLanguages: string[];
   createdAt: Date;
@@ -202,11 +201,6 @@ export interface PublicProfile extends PublicAuthor {
   tracks: (PublicTrackSummary & { topicCount: number; pinOrder: number | null })[];
   heatmap?: { through: string; days: { date: string; count: number }[]; total: number };
   learningProgress?: { title: string; slug: string; language: string; counts: number[] }[];
-}
-export interface ForkedFrom {
-  login: string;
-  slug: string;
-  source: { login: string; slug: string } | null;
 }
 export interface PublicLessonSummary {
   id: string;
@@ -232,28 +226,16 @@ export interface PublicTopic {
   lessons: PublicLessonSummary[];
 }
 export interface PublicTrack extends PublicTrackSummary {
-  isFork?: true;
   sources: TrackSources;
   author: PublicAuthor & { profileEnabled: boolean };
-  forkedFrom: ForkedFrom | null;
   topics: PublicTopic[];
   edges: { from: string; to: string }[];
   availableLanguages: string[];
   readingLanguage: string;
   shownLanguage: string;
   translation: TranslationStatus;
-  forks: {
-    profileEnabled: boolean;
-    login: string;
-    slug: string;
-    title: string;
-    language: TrackLanguage;
-    visibleLanguages: string[];
-    createdAt: Date;
-  }[];
 }
 export interface PublicLesson extends PublicLessonSummary {
-  isFork?: true;
   login: string;
   topic: string;
   profileEnabled: boolean;

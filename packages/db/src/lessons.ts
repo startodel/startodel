@@ -1,4 +1,12 @@
 import {
+  readableLesson,
+  readableTopic,
+  learnerTopic,
+  anchorIdForSlug,
+  enrolledTrack,
+  readableTrack,
+} from "./enrollment.ts";
+import {
   effectiveReadAt,
   topicCompletedSql,
   trackStudyTopics,
@@ -52,7 +60,13 @@ import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedId, quizAttemptColumns, referencedRow, type Transaction } from "./owned.ts";
+import {
+  ownedId,
+  quizAttemptColumns,
+  visibleTo,
+  referencedRow,
+  type Transaction,
+} from "./owned.ts";
 import {
   lessons,
   exerciseAttempts,
@@ -110,13 +124,14 @@ function lessonFields(
 }
 // Serialize evidence for every Lesson of the Topic, including its first Mastery update.
 export async function lockLessonTopic(tx: Transaction, userId: string, lessonId: string) {
-  const [row] = await tx
-    .select({ topicId: topics.id })
+  const [lesson] = await tx
+    .select({ topicId: lessons.topicId })
     .from(lessons)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, lessons.topicId)))
-    .where(ownedId(lessons, userId, lessonId))
-    .for("no key update", { of: topics });
-  return row?.topicId;
+    .where(readableLesson(userId, lessonId))
+    .for("share");
+  if (!lesson) return;
+  const anchorId = await learnerTopic(tx, userId, lesson.topicId);
+  return anchorId ? { anchorId, topicId: lesson.topicId } : undefined;
 }
 
 export async function earnedLessonMastery(
@@ -125,7 +140,10 @@ export async function earnedLessonMastery(
   topicId: string,
   readingLessonId?: string,
 ) {
-  const inTopic = and(eq(lessons.userId, userId), eq(lessons.topicId, topicId));
+  const inTopic = and(
+    eq(lessons.topicId, topicId),
+    readableTopic(userId, lessons.userId, lessons.topicId),
+  );
   const rows = await tx
     .select({
       id: lessons.id,
@@ -206,8 +224,13 @@ export async function earnedLessonMastery(
   return { level, hasQuiz: quizzes.length > 0 } as const;
 }
 
-export async function raiseMastery(tx: Transaction, userId: string, topicId: string) {
-  const { level, hasQuiz } = await earnedLessonMastery(tx, userId, topicId);
+export async function raiseMastery(
+  tx: Transaction,
+  userId: string,
+  topicId: string,
+  sourceTopicId = topicId,
+) {
+  const { level, hasQuiz } = await earnedLessonMastery(tx, userId, sourceTopicId);
   if (level > 0) {
     await tx
       .insert(topicMastery)
@@ -277,6 +300,7 @@ export async function recordQuizAttempt(
     .values({
       userId,
       lessonId,
+      lessonOwnerId: sql`(${tx.select({ owner: lessons.userId }).from(lessons).where(readableLesson(userId, lessonId))})`,
       blockId: quiz.id,
       answers: choices,
       context,
@@ -315,7 +339,12 @@ async function topicOpened(db: Connection, userId: string, topicId: string) {
   const [row] = await db
     .select({ id: topicOpens.id })
     .from(topicOpens)
-    .where(and(eq(topicOpens.userId, userId), eq(topicOpens.topicId, topicId)))
+    .where(
+      and(
+        eq(topicOpens.userId, userId),
+        sql`${topicOpens.topicId} in (select a.id from topics a join topics s on s.slug=a.slug where s.id=${topicId} and a.user_id=${userId})`,
+      ),
+    )
     .limit(1);
   return !!row;
 }
@@ -325,7 +354,12 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
   const memberships = await db
     .select({ id: trackTopics.trackId })
     .from(trackTopics)
-    .where(and(eq(trackTopics.userId, userId), eq(trackTopics.topicId, topicId)));
+    .where(
+      and(
+        sql`(${trackTopics.userId}=${userId} or ${enrolledTrack(userId, trackTopics.trackId)})`,
+        eq(trackTopics.topicId, topicId),
+      ),
+    );
   const trackIds = memberships.map((row) => row.id);
   if (!trackIds.length) return [];
   const members = await trackStudyTopics(db, userId, trackIds);
@@ -336,7 +370,7 @@ async function lessonTrackGraphs(db: Connection, userId: string, topicId: string
       .from(topicEdges)
       .where(
         and(
-          eq(topicEdges.userId, userId),
+          readableTopic(userId, topicEdges.userId, topicEdges.fromTopicId),
           inArray(topicEdges.fromTopicId, topicIds),
           inArray(topicEdges.toTopicId, topicIds),
         ),
@@ -1097,20 +1131,16 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.lessonId, lessonId)))
         .orderBy(quizAttempts.blockId, desc(quizAttempts.createdAt), desc(quizAttempts.id));
     },
-    async ownsLesson(id: string) {
+    async canReadLesson(id: string) {
       const [row] = await db
         .select({ id: lessons.id })
         .from(lessons)
-        .where(ownedId(lessons, userId, id));
+        .where(readableLesson(userId, id));
       return !!row;
     },
     async getLesson(id: string) {
-      return (
-        await db
-          .select()
-          .from(lessons)
-          .where(ownedId(lessons, userId, id))
-      )[0];
+      const [row] = await db.select().from(lessons).where(readableLesson(userId, id));
+      return row && visibleTo(userId, row);
     },
     async getLessonDetails(id: string) {
       const [row] = await db
@@ -1122,16 +1152,19 @@ export function lessonsForUser(db: Connection, userId: string) {
           mastery: sql<number>`coalesce(${topicMastery.level},0)`,
         })
         .from(lessons)
-        .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, lessons.topicId)))
+        .innerJoin(topics, and(eq(topics.userId, lessons.userId), eq(topics.id, lessons.topicId)))
         .leftJoin(
           lessonProgress,
           and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
         )
         .leftJoin(
           topicMastery,
-          and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+          and(
+            eq(topicMastery.userId, userId),
+            eq(topicMastery.topicId, anchorIdForSlug(userId, topics.slug)),
+          ),
         )
-        .where(ownedId(lessons, userId, id));
+        .where(readableLesson(userId, id));
       if (!row) return;
       const ranked = rankedTrackTopics(db, userId).as("ranked");
       const [memberships, siblings, graphs, opened] = await Promise.all([
@@ -1144,12 +1177,17 @@ export function lessonsForUser(db: Connection, userId: string) {
           })
           .from(tracks)
           .innerJoin(ranked, eq(ranked.trackId, tracks.id))
-          .where(and(eq(tracks.userId, userId), eq(ranked.topicId, row.topic.id)))
+          .where(and(readableTrack(userId), eq(ranked.topicId, row.topic.id)))
           .orderBy(tracks.createdAt, tracks.id),
         db
           .select({ id: lessons.id, title: lessons.title })
           .from(lessons)
-          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, row.topic.id)))
+          .where(
+            and(
+              readableTopic(userId, lessons.userId, lessons.topicId),
+              eq(lessons.topicId, row.topic.id),
+            ),
+          )
           .orderBy(lessons.position, lessons.id),
         lessonTrackGraphs(db, userId, row.topic.id),
         topicOpened(db, userId, row.topic.id),
@@ -1158,6 +1196,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       if (index < 0) return;
       return {
         ...row,
+        lesson: visibleTo(userId, row.lesson),
         tracks: memberships,
         graphs,
         opened,
@@ -1182,7 +1221,12 @@ export function lessonsForUser(db: Connection, userId: string) {
           terms: lessons.terms,
         })
         .from(lessons)
-        .where(and(eq(lessons.userId, userId), inArray(lessons.topicId, [...topicIds])))
+        .where(
+          and(
+            readableTopic(userId, lessons.userId, lessons.topicId),
+            inArray(lessons.topicId, [...topicIds]),
+          ),
+        )
         .orderBy(lessons.position, lessons.id);
     },
     listLessonRows(topicId: string) {
@@ -1196,7 +1240,9 @@ export function lessonsForUser(db: Connection, userId: string) {
           lessonProgress,
           and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
         )
-        .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
+        .where(
+          and(readableTopic(userId, lessons.userId, lessons.topicId), eq(lessons.topicId, topicId)),
+        )
         .orderBy(lessons.position, lessons.id);
     },
     listLessonSummaries(topicId: string) {
@@ -1215,46 +1261,65 @@ export function lessonsForUser(db: Connection, userId: string) {
           lessonProgress,
           and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
         )
-        .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)))
+        .where(
+          and(readableTopic(userId, lessons.userId, lessons.topicId), eq(lessons.topicId, topicId)),
+        )
         .orderBy(lessons.position, lessons.id);
     },
     async listLessonsForTopic(topicId: string) {
       const rows = await db
         .select({ lesson: lessons })
         .from(topics)
-        .leftJoin(lessons, and(eq(lessons.topicId, topics.id), eq(lessons.userId, userId)))
-        .where(ownedId(topics, userId, topicId))
+        .leftJoin(
+          lessons,
+          and(
+            eq(lessons.topicId, topics.id),
+            readableTopic(userId, lessons.userId, lessons.topicId),
+          ),
+        )
+        .where(and(eq(topics.id, topicId), readableTopic(userId, topics.userId, topics.id)))
         .orderBy(lessons.position, lessons.id);
       if (!rows.length) return undefined;
       return rows.flatMap(({ lesson }) => (lesson ? [lesson] : []));
     },
     openTopic(topicId: string) {
-      const now = new Date();
-      return referencedRow(
-        db
-          .insert(topicOpens)
-          .values({ userId, topicId })
-          .onConflictDoUpdate({
-            target: [topicOpens.userId, topicOpens.topicId],
-            set: { updatedAt: now },
-          })
-          .returning(),
-      );
+      return db.transaction(async (tx) => {
+        const id = await learnerTopic(tx, userId, topicId);
+        if (!id) return;
+        return referencedRow(
+          tx
+            .insert(topicOpens)
+            .values({ userId, topicId: id })
+            .onConflictDoUpdate({
+              target: [topicOpens.userId, topicOpens.topicId],
+              set: { updatedAt: new Date() },
+            })
+            .returning(),
+        );
+      });
     },
     markLessonRead(lessonId: string) {
       return db.transaction(async (tx) => {
-        const topicId = await lockLessonTopic(tx, userId, lessonId);
-        if (!topicId) return undefined;
+        const topic = await lockLessonTopic(tx, userId, lessonId);
+        if (!topic) return undefined;
         const now = new Date();
         const [progress] = await tx
           .insert(lessonProgress)
-          .values({ userId, lessonId, readAt: now })
+          .values({
+            userId,
+            lessonId,
+            lessonOwnerId: sql`(${tx.select({ id: lessons.userId }).from(lessons).where(readableLesson(userId, lessonId))})`,
+            readAt: now,
+          })
           .onConflictDoUpdate({
             target: [lessonProgress.userId, lessonProgress.lessonId],
             set: { readAt: now, updatedAt: now },
           })
           .returning();
-        return { ...progress!, mastery: await raiseMastery(tx, userId, topicId) };
+        return {
+          ...progress!,
+          mastery: await raiseMastery(tx, userId, topic.anchorId, topic.topicId),
+        };
       });
     },
     checkLessonQuizAnswer(
@@ -1266,10 +1331,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       return db.transaction(
         async (tx) => {
-          const [lesson] = await tx
-            .select()
-            .from(lessons)
-            .where(ownedId(lessons, userId, lessonId));
+          const [lesson] = await tx.select().from(lessons).where(readableLesson(userId, lessonId));
           if (!lesson) return;
           const quiz = await presentedQuiz(tx, userId, lesson, blockId, reading);
           if (!quiz) return;
@@ -1298,6 +1360,7 @@ export function lessonsForUser(db: Connection, userId: string) {
               and(eq(quizAttempts.userId, userId), eq(quizAttempts.submissionId, submissionId)),
             );
           if (saved?.result) {
+            if (!(await tx.$count(lessons, readableLesson(userId, lessonId)))) return;
             if (
               saved.attempt.lessonId !== lessonId.toLowerCase() ||
               saved.attempt.blockId !== blockId
@@ -1310,12 +1373,12 @@ export function lessonsForUser(db: Connection, userId: string) {
             };
           }
         }
-        const topicId = await lockLessonTopic(tx, userId, lessonId);
-        if (!topicId) return undefined;
+        const topic = await lockLessonTopic(tx, userId, lessonId);
+        if (!topic) return undefined;
         const [lesson] = await tx
           .select()
           .from(lessons)
-          .where(ownedId(lessons, userId, lessonId))
+          .where(readableLesson(userId, lessonId))
           .for("share");
         if (!lesson) return;
         const shown = reading && (await presentedQuiz(tx, userId, lesson, blockId, reading));
@@ -1339,7 +1402,7 @@ export function lessonsForUser(db: Connection, userId: string) {
                 explanation,
               }))
             : result.feedback,
-          mastery: await raiseMastery(tx, userId, topicId),
+          mastery: await raiseMastery(tx, userId, topic.anchorId, topic.topicId),
         };
         if (submissionId)
           await tx

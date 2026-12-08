@@ -5,44 +5,22 @@ import {
   shownLanguage,
   studyOrder,
   TrackSources,
-  type ForkedFrom,
   type PublicBlock,
   type PublicLesson,
   type PublicProfile,
   type PublicTopic,
   type PublicTrack,
 } from "@startodel/core";
-import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
+import { and, eq, sql, type SQL } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
-import type { Transaction } from "./owned.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
 import { publicLinkTargets, type PublicLinkResource } from "./public-links.ts";
 import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
-import {
-  profiles,
-  users,
-  tracks,
-  trackTopics,
-  trackTranslations,
-  topics,
-  topicEdges,
-  topicTranslations,
-  lessons,
-  lessonTranslations,
-} from "./schema.ts";
+import { profiles, users, tracks, trackTopics, topics, topicEdges, lessons } from "./schema.ts";
 
 const author = { login: users.handle, name: users.name, avatarUrl: users.avatarUrl };
-const isFork = sql<boolean>`tracks.forked_from_track_id is not null or tracks.forked_from_login is not null`;
 const visible = eq(tracks.public, true);
-const fork = alias(tracks, "fork");
-// Qualify both sides of correlated subqueries, including in a single-table projection.
-export const forkCount = sql<number>`(select count(*)::integer from tracks as fork where fork.forked_from_track_id = tracks.id)`;
-export const forkedFrom = sql<ForkedFrom | null>`case when tracks.forked_from_login is not null then
-  json_build_object('login', coalesce((select source_author.handle from tracks as source join users as source_author on source_author.id = source.user_id where source.id = tracks.forked_from_track_id and source.public), tracks.forked_from_login), 'slug', tracks.forked_from_slug, 'source',
-    (select json_build_object('login', source_author.handle, 'slug', source.slug)
-     from tracks as source join users as source_author on source_author.id = source.user_id
-     where source.id = tracks.forked_from_track_id and source.public = true)) end`;
 const trackSummary = {
   language: tracks.language,
   title: tracks.title,
@@ -50,7 +28,6 @@ const trackSummary = {
   slug: tracks.slug,
   createdAt: tracks.createdAt,
   updatedAt: tracks.updatedAt,
-  forkCount,
 };
 const lessonSummary = {
   id: lessons.id,
@@ -107,92 +84,6 @@ function publicEdges(db: Connection, where: SQL | undefined) {
     .orderBy(topics.slug, target.slug);
 }
 
-// The private Fork and viewer queries resolve the same public source. The Fork locks it for copying.
-export function forkSource(
-  tx: Connection,
-  login: string | undefined,
-  slug: string,
-  recipient: string,
-) {
-  return tx
-    .select({ id: tracks.id, isOwner: eq(tracks.userId, recipient), isFork })
-    .from(tracks)
-    .where(publicTrack(tx, login, slug));
-}
-export function forkLessons(tx: Transaction, login: string, slug: string, topic: string) {
-  return trackLessons(tx, { blocks: lessons.blocks, terms: lessons.terms })
-    .where(and(publicTrack(tx, login, slug), eq(topics.slug, topic)))
-    .orderBy(lessons.position, lessons.id);
-}
-
-/** Fork-only. Copies Available Languages, revisions and Translations without publishing them. */
-export async function forkTranslations(tx: Transaction, trackId: string) {
-  const [track] = await tx
-    .select({
-      availableLanguages: tracks.availableLanguages,
-      revision: tracks.revision,
-    })
-    .from(tracks)
-    .where(eq(tracks.id, trackId));
-  if (!track) return undefined;
-  const trackRows = await tx
-    .select({
-      language: trackTranslations.language,
-      title: trackTranslations.title,
-      description: trackTranslations.description,
-      sourceRevision: trackTranslations.sourceRevision,
-    })
-    .from(trackTranslations)
-    .where(eq(trackTranslations.trackId, trackId));
-  const topicRows = await tx
-    .select({
-      id: topics.id,
-      slug: topics.slug,
-      title: topics.title,
-      summary: topics.summary,
-      language: topics.language,
-      revision: topics.revision,
-    })
-    .from(trackTopics)
-    .innerJoin(topics, eq(topics.id, trackTopics.topicId))
-    .where(eq(trackTopics.trackId, trackId));
-  const topicIds = topicRows.map((topic) => topic.id);
-  const topicTranslationRows = topicIds.length
-    ? await tx
-        .select({
-          topicId: topicTranslations.topicId,
-          language: topicTranslations.language,
-          title: topicTranslations.title,
-          summary: topicTranslations.summary,
-          sourceRevision: topicTranslations.sourceRevision,
-        })
-        .from(topicTranslations)
-        .where(inArray(topicTranslations.topicId, topicIds))
-    : [];
-  const lessonRows = topicIds.length
-    ? await tx
-        .select({ id: lessons.id, language: lessons.language, revision: lessons.revision })
-        .from(lessons)
-        .where(inArray(lessons.topicId, topicIds))
-    : [];
-  const lessonIds = lessonRows.map((lesson) => lesson.id);
-  const lessonTranslationRows = lessonIds.length
-    ? await tx
-        .select({
-          lessonId: lessonTranslations.lessonId,
-          language: lessonTranslations.language,
-          title: lessonTranslations.title,
-          summary: lessonTranslations.summary,
-          blocks: lessonTranslations.blocks,
-          terms: lessonTranslations.terms,
-          sourceRevision: lessonTranslations.sourceRevision,
-        })
-        .from(lessonTranslations)
-        .where(inArray(lessonTranslations.lessonId, lessonIds))
-    : [];
-  return { track, trackRows, topicRows, topicTranslationRows, lessonRows, lessonTranslationRows };
-}
-
 async function readTrack(
   db: Connection,
   login: string | undefined,
@@ -206,8 +97,6 @@ async function readTrack(
       ...trackSummary,
       sources: tracks.sources,
       author: { ...author, profileEnabled: profiles.publicProfileEnabled },
-      forkedFrom,
-      isFork,
     })
     .from(tracks)
     .innerJoin(users, eq(users.id, tracks.userId))
@@ -262,31 +151,9 @@ async function readTrack(
     }
   }
   const edges = await publicEdges(db, where);
-  const forkRows = await db
-    .select({
-      id: fork.id,
-      login: users.handle,
-      profileEnabled: profiles.publicProfileEnabled,
-      slug: fork.slug,
-      title: fork.title,
-      language: fork.language,
-      createdAt: fork.createdAt,
-    })
-    .from(tracks)
-    .innerJoin(fork, and(eq(fork.forkedFromTrackId, tracks.id), eq(fork.public, true)))
-    .innerJoin(users, eq(users.id, fork.userId))
-    .innerJoin(profiles, eq(profiles.userId, users.id))
-    .where(where)
-    .orderBy(fork.createdAt, fork.id);
-  const forkReadings = await readPublicTracks(
-    db,
-    forkRows.map((row) => row.id),
-    urlLocale ?? "en",
-  );
-  const { id: _trackId, isFork: forked, ...published } = track;
+  const { id: _trackId, ...published } = track;
   return {
     ...published,
-    ...(forked && { isFork: true as const }),
     title: reading?.title ?? track.title,
     description: reading?.description ?? track.description,
     visibleLanguages: reading?.visibleLanguages ?? [track.language],
@@ -297,14 +164,6 @@ async function readTrack(
     sources: TrackSources.parse(track.sources),
     topics: [...members.values()],
     edges,
-    forks: forkRows.map(({ id, ...row }) => {
-      const forkReading = forkReadings.get(id);
-      return {
-        ...row,
-        title: forkReading?.title ?? row.title,
-        visibleLanguages: forkReading?.visibleLanguages ?? [row.language],
-      };
-    }),
   };
 }
 
@@ -317,7 +176,6 @@ async function readLesson(
 ): Promise<PublicLesson | undefined> {
   const where = publicTrack(db, login, slug);
   const [lesson] = await trackLessons(db, {
-    isFork,
     blocks: previewBlocks,
     revision: lessons.revision,
     terms: lessons.terms,
@@ -362,10 +220,9 @@ async function readLesson(
   ]);
   const index = studyOrder(members, edges).findIndex((member) => member.id === lesson.topic);
   if (index < 0) return;
-  const { trackId: _trackId, revision: _revision, isFork: forked, ...published } = lesson;
+  const { trackId: _trackId, revision: _revision, ...published } = lesson;
   return {
     ...published,
-    ...(forked && { isFork: true as const }),
     title: text?.title ?? lesson.title,
     summary: text?.summary ?? lesson.summary,
     originalLanguage,

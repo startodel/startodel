@@ -15,7 +15,7 @@ const screens: ScreenInfo[] = [
     title: "Author Analytics",
     group: "Learning",
     route: "/tracks/:slug",
-    note: "Direct Forks of an original Track, with progress, answers and Lesson edits.",
+    note: "Learners studying a Track, with progress and answers.",
     states: [
       { id: "overview", label: "Overview" },
       { id: "learner", label: "Learner" },
@@ -62,12 +62,11 @@ const screens: ScreenInfo[] = [
     title: "Public Track",
     group: "Public",
     route: "/t/:slug",
-    note: "A Public Track with its board, Forked From, the Fork action, Visible Languages and the list of Public Forks.",
+    note: "A Public Track with its board, start action and Visible Languages.",
     states: [
       { id: "visitor", label: "Guest" },
       { id: "learner", label: "Signed-in learner" },
-      { id: "forked", label: "Existing Fork" },
-      { id: "public-fork", label: "Public Fork" },
+      { id: "started", label: "Returning learner" },
       { id: "owner", label: "Owner" },
       { id: "stale", label: "Translation out of date" },
     ],

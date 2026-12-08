@@ -1,16 +1,13 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-/** A Public Track in a list: on a Public Profile or among the Forks of a Track. */
 defineProps<{
   title: string;
   to?: LinkTarget;
   description?: string | null;
-  /** Shown when the list mixes Owners, such as a list of Forks. */
   owner?: { login: string; name?: string | null; avatarUrl?: string | null; to?: LinkTarget };
   topics?: number;
   pinned?: boolean;
   lessons?: number;
-  forks?: number;
   updated?: string;
   /** Interface locale for the selected public content URL. */
   locale?: "en" | "ru";
@@ -34,9 +31,7 @@ const countArgs = useCountArgs();
     </h3>
     <p v-if="description" class="s-trackcard__text">{{ description }}</p>
     <p
-      v-if="
-        pinned || topics !== undefined || lessons !== undefined || forks !== undefined || updated
-      "
+      v-if="pinned || topics !== undefined || lessons !== undefined || updated"
       class="s-trackcard__facts"
     >
       <span v-if="pinned"><UiIcon name="pin" :size="12" />{{ $t("publicProfile.pinned") }}</span>
@@ -45,9 +40,6 @@ const countArgs = useCountArgs();
       >
       <span v-if="lessons !== undefined"
         ><UiIcon name="lesson" :size="12" />{{ $t("count.lessons", countArgs(lessons)) }}</span
-      >
-      <span v-if="forks !== undefined"
-        ><UiIcon name="fork" :size="12" />{{ $t("count.forks", countArgs(forks)) }}</span
       >
       <span v-if="updated" class="s-trackcard__updated">{{ updated }}</span>
     </p>

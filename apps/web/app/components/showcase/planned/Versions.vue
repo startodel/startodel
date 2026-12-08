@@ -56,13 +56,7 @@ function create() {
     note="Newest first. Publish a version to see it join the timeline"
     layout="stack"
   >
-    <UiTrackVersions
-      can-publish
-      :versions="history"
-      :fork-base="2"
-      :publishing="publishing"
-      @publish="publish"
-    />
+    <UiTrackVersions can-publish :versions="history" :publishing="publishing" @publish="publish" />
   </ShowcaseSpecimen>
   <ShowcaseSpecimen
     id="planned-versions-few"
@@ -73,7 +67,7 @@ function create() {
       <UiTrackVersions can-publish :versions="[]" />
     </div>
     <div style="flex: 1 1 22rem; min-width: 0; align-self: flex-start">
-      <UiTrackVersions :versions="versions.list.slice(2)" :fork-base="1" />
+      <UiTrackVersions :versions="versions.list.slice(2)" />
     </div>
   </ShowcaseSpecimen>
   <ShowcaseSpecimen

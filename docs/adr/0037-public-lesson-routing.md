@@ -4,6 +4,8 @@
 
 Accepted. Extends [ADR 0015](0015-public-read-layer.md), [ADR 0029](0029-public-track-urls.md) and [ADR 0034](0034-public-track-story.md).
 
+An active learner opens the author’s Lesson ID in the workspace. The public route checks Track membership and redirects to that ID. A learner who leaves sees the public preview while the Track is published. See [ADR 0044](0044-enrollment-replaces-fork.md).
+
 ## Context
 
 A Lesson in a Public Track has a shareable preview. Study takes place in the Owner's workspace. A Fork is a snapshot with its own Lesson IDs, and the source can gain Lessons after the Fork.

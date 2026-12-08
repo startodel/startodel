@@ -10,7 +10,13 @@ import {
 import { and, eq, inArray } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import type { CatalogKey } from "./owned.ts";
-import { lessonTranslations, lessons, topicTranslations, trackTranslations } from "./schema.ts";
+import {
+  lessonTranslations,
+  lessons,
+  topicTranslations,
+  trackTranslations,
+  tracks,
+} from "./schema.ts";
 
 type LessonRow = {
   id: string;
@@ -27,6 +33,12 @@ export function trackChecks(db: Connection, userId: string) {
   async function load(ref: CatalogKey) {
     const graph = await catalog.getTrackGraph(ref);
     if (!graph) return;
+    // An enrolled learner reads the author's Lessons and Translations of the Track.
+    const [owner] = await db
+      .select({ id: tracks.userId })
+      .from(tracks)
+      .where(eq(tracks.id, graph.track.id));
+    const ownerId = owner!.id;
     const topicIds = graph.topics.map((topic) => topic.id);
     const lessonRows: LessonRow[] = topicIds.length
       ? await db
@@ -40,7 +52,7 @@ export function trackChecks(db: Connection, userId: string) {
             revision: lessons.revision,
           })
           .from(lessons)
-          .where(and(eq(lessons.userId, userId), inArray(lessons.topicId, topicIds)))
+          .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
           .orderBy(lessons.position, lessons.id)
       : [];
     const lessonIds = lessonRows.map((row) => row.id);
@@ -53,7 +65,7 @@ export function trackChecks(db: Connection, userId: string) {
       })
       .from(trackTranslations)
       .where(
-        and(eq(trackTranslations.userId, userId), eq(trackTranslations.trackId, graph.track.id)),
+        and(eq(trackTranslations.userId, ownerId), eq(trackTranslations.trackId, graph.track.id)),
       );
     const topicRows = topicIds.length
       ? await db
@@ -65,7 +77,10 @@ export function trackChecks(db: Connection, userId: string) {
           })
           .from(topicTranslations)
           .where(
-            and(eq(topicTranslations.userId, userId), inArray(topicTranslations.topicId, topicIds)),
+            and(
+              eq(topicTranslations.userId, ownerId),
+              inArray(topicTranslations.topicId, topicIds),
+            ),
           )
       : [];
     const lessonTranslationRows = lessonIds.length
@@ -80,7 +95,7 @@ export function trackChecks(db: Connection, userId: string) {
           .from(lessonTranslations)
           .where(
             and(
-              eq(lessonTranslations.userId, userId),
+              eq(lessonTranslations.userId, ownerId),
               inArray(lessonTranslations.lessonId, lessonIds),
             ),
           )
@@ -123,7 +138,8 @@ export function trackChecks(db: Connection, userId: string) {
       checkStarterTodo?: boolean,
     ) {
       const loaded = await load(ref);
-      if (!loaded) return;
+      // Checks are an authoring tool: a learner never receives the author's report.
+      if (!loaded || loaded.graph.track.enrolled) return;
       const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
       return checkTrack({
         topics: loaded.graph.topics.map((topic) => topic.slug),

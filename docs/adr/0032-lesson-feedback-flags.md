@@ -4,6 +4,8 @@
 
 Accepted
 
+Flags now have one recipient, the author of the selected Track. Enrolled learners can flag its Lessons after unpublishing. The Track Owner can resolve a Flag. Its reporter can withdraw it. See [ADR 0044](0044-enrollment-replaces-fork.md).
+
 ## Context
 
 A Lesson can belong to several Tracks through its Topic. A Fork copies Lessons with new IDs and retains their Block IDs. It can also reuse an existing Topic with Lessons of its own. Titles, positions and Block IDs alone cannot establish that two Lessons are copies.

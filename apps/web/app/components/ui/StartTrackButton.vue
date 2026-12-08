@@ -4,23 +4,23 @@ defineProps<{
   signInTo?: LinkTarget;
   busy?: boolean;
   disabled?: boolean;
-  forked?: LinkTarget;
+  started?: LinkTarget;
   size?: "md" | "lg";
   block?: boolean;
 }>();
-defineEmits<{ fork: [] }>();
+defineEmits<{ start: [] }>();
 </script>
 <template>
   <UiButton
-    v-if="forked"
+    v-if="started"
     variant="primary"
     :size="size"
     :block="block"
-    :to="forked"
+    :to="started"
     icon-right="arrow-right"
-    >{{ $t("public.openFork") }}</UiButton
+    >{{ $t("public.openTrack") }}</UiButton
   >
-  <UiTooltip v-else :text="$t('public.forkHint')">
+  <UiTooltip v-else :text="$t('public.startHint')">
     <UiButton
       variant="primary"
       :size="size"
@@ -29,7 +29,7 @@ defineEmits<{ fork: [] }>();
       icon-right="arrow-right"
       :loading="busy"
       :disabled="disabled"
-      @click="!signInTo && $emit('fork')"
+      @click="!signInTo && $emit('start')"
       >{{ $t("public.startTrack") }}</UiButton
     >
   </UiTooltip>

@@ -13,7 +13,6 @@ Read [the design concept](CONCEPT.md) and [ADR 0017](../adr/0017-design-system.m
 | [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                   |
 | [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`             |
 | [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentFit`                                                            |
-| [#58](https://github.com/startodel/startodel/issues/58) | Change proposals | `UiChangeProposal`, `UiChangeProposalList`                              |
 | [#56](https://github.com/startodel/startodel/issues/56) | Versions, export | `UiTrackVersions`, `UiTrackExport`, `UiTrackImport`                     |
 | [#53](https://github.com/startodel/startodel/issues/53) | Gated access     | `UiTrackAccess`, `UiTrackSyllabus`, `UiAccessRequest`, `UiAccessGrants` |
 | [#37](https://github.com/startodel/startodel/issues/37) | Points, ranking  | `UiPoints`, `UiLeaderboard`                                             |
@@ -25,7 +24,6 @@ Issues without an interface of their own are left out: the MCP health view of #6
 - **`UiExerciseWorkbench`** places an editor beside its results and shows whether the attempt is saved. **`UiTestRunner`** lists each test with its result and shows the tally and the runtime.
 - **`UiAttachment`**, **`UiUpload`** and **`UiStorageQuota`** cover a file through its upload, the drop zone and the Owner's storage. **`UiVideoFile`** is the plate of an uploaded video with its expired and locked states.
 - **`UiAgentIdentity`** is in Settings and the Account section of `/design/components`. It shows the Agent client and its last MCP activity for each MCP Token and Connection. **`UiAgentFit`** stays planned. Its behavioural signals depend on telemetry from [#61](https://github.com/startodel/startodel/issues/61).
-- **`UiChangeProposal`** and **`UiChangeProposalList`** are obsolete. They showed a Fork's edits as Block-level differences, and learners no longer edit content ([ADR 0044](../adr/0044-enrollment-replaces-fork.md)).
 - **`UiTrackVersions`** lists published versions with their notes. **`UiTrackExport`** and **`UiTrackImport`** move a Track as a file and report validation errors by path.
 - **`UiTrackAccess`** says how a Track is shared. **`UiTrackSyllabus`** lists Topics and Lessons with locked and preview Lessons. **`UiAccessRequest`** is the visitor's panel. **`UiAccessGrants`** is the author's list of requests and grants.
 - **`UiPoints`** and **`UiLeaderboard`** show points and a ranking without medals.
@@ -34,19 +32,18 @@ Issues without an interface of their own are left out: the MCP health view of #6
 
 These concepts are not in [the glossary](../CONTEXT.md) yet. The components use the words below. The feature that introduces a concept adds it to the glossary and may still change the word.
 
-| Concept                  | English UI                                  | Russian UI                                        |
-| ------------------------ | ------------------------------------------- | ------------------------------------------------- |
-| Saved attempt            | Save attempt · Saved at                     | Сохранить попытку · Сохранено в                   |
-| Test result              | passed, failed, not run                     | пройден, не пройден, не запущен                   |
-| Storage                  | Storage · Almost full · Full                | Хранилище · Почти заполнено · Заполнено           |
-| Change proposal          | Change proposal · Accept, Decline, Withdraw | Предложение правки · Принять, Отклонить, Отозвать |
-| Track version            | Version · Current · Publish                 | Версия · Текущая · Опубликовать                   |
-| Export and import        | Single file, Folder for Git                 | Один файл, Папка для Git                          |
-| Gated Track              | Private, Public, By request                 | Закрытый, Публичный, По доступу                   |
-| Syllabus                 | Syllabus · Preview, Locked                  | Программа трека · Открыт, Закрыт                  |
-| Access request and grant | Request access · Learners with access       | Запросить доступ · Ученики с доступом             |
-| Agent fit                | Works well, Needs attention, Poor fit       | Работает хорошо, Стоит поправить, Плохо подходит  |
-| Points and ranking       | Points · Leaderboard                        | Очки · Рейтинг                                    |
+| Concept                  | English UI                            | Russian UI                                       |
+| ------------------------ | ------------------------------------- | ------------------------------------------------ |
+| Saved attempt            | Save attempt · Saved at               | Сохранить попытку · Сохранено в                  |
+| Test result              | passed, failed, not run               | пройден, не пройден, не запущен                  |
+| Storage                  | Storage · Almost full · Full          | Хранилище · Почти заполнено · Заполнено          |
+| Track version            | Version · Current · Publish           | Версия · Текущая · Опубликовать                  |
+| Export and import        | Single file, Folder for Git           | Один файл, Папка для Git                         |
+| Gated Track              | Private, Public, By request           | Закрытый, Публичный, По доступу                  |
+| Syllabus                 | Syllabus · Preview, Locked            | Программа трека · Открыт, Закрыт                 |
+| Access request and grant | Request access · Learners with access | Запросить доступ · Ученики с доступом            |
+| Agent fit                | Works well, Needs attention, Poor fit | Работает хорошо, Стоит поправить, Плохо подходит |
+| Points and ranking       | Points · Leaderboard                  | Очки · Рейтинг                                   |
 
 ## From specimen to feature
 

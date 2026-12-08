@@ -128,7 +128,7 @@ export function publicHttpTests(
     },
   );
 
-  async function curriculum(authorLogin = "publisher", readerLogin = "forker") {
+  async function curriculum(authorLogin = "publisher", readerLogin = "reader-member") {
     const { db, origin } = env();
     const a = await signIn(authorLogin),
       b = await signIn(readerLogin);
@@ -144,7 +144,7 @@ export function publicHttpTests(
     const owner = forUser(db, author.id),
       recipient = forUser(db, reader.id);
     const authorHandle = fixtureIdentity("publisher");
-    const readerHandle = fixtureIdentity("forker");
+    const readerHandle = fixtureIdentity("reader-member");
     await owner.updatePublicProfile({ handle: authorHandle });
     await recipient.updatePublicProfile({ handle: readerHandle });
     const track = await owner.createTrack({
@@ -209,8 +209,8 @@ export function publicHttpTests(
       api = "/api/public" + path,
       page = "/t/" + track.slug;
     const visibility = "/api/tracks/" + track.id + "/visibility";
-    const fork = (cookie: string, slug = track.slug) =>
-      request("/api/tracks/fork", cookie, "POST", { login: authorHandle, slug });
+    const enroll = (cookie: string, slug = track.slug) =>
+      request("/api/tracks/enroll", cookie, "POST", { login: authorHandle, slug });
     return {
       db,
       origin,
@@ -233,7 +233,7 @@ export function publicHttpTests(
       api,
       page,
       visibility,
-      fork,
+      enroll,
     };
   }
   test("independent curriculum fixtures can publish the same Track title and resolve their own Lessons", async () => {
@@ -248,8 +248,8 @@ export function publicHttpTests(
       expect(await response.json()).toMatchObject({ id: lesson.id, login: authorHandle });
     }
   });
-  test("the Lesson viewer resolves only the Session's copy of a published member Lesson", async () => {
-    const { owner, track, lesson, privateLesson, a, b, fork } = await curriculum();
+  test("the Lesson viewer resolves access to the published member Lesson for each Session", async () => {
+    const { owner, track, lesson, privateLesson, a, b, enroll } = await curriculum();
     const viewer = (cookie: string, slug = track.slug, id = lesson.id) =>
       request(`/api/tracks/${slug}/lessons/${id}/viewer`, cookie);
     expect((await viewer("")).status).toBe(401);
@@ -264,14 +264,14 @@ export function publicHttpTests(
       trackSlug: track.slug,
     });
     const other = await signIn("lesson-viewer");
-    const first = await (await fork(b)).json();
+    const first = await (await enroll(b)).json();
     expect(await (await viewer(other)).json()).toEqual({
-      role: "learner",
+      role: "guest",
       lessonId: null,
       trackSlug: null,
     });
-    const second = await (await fork(other)).json();
-    expect(second.lessonId).not.toBe(first.lessonId);
+    const second = await (await enroll(other)).json();
+    expect(second.lessonId).toBe(first.lessonId);
     for (const [cookie, copy] of [
       [b, first],
       [other, second],
@@ -318,64 +318,12 @@ export function publicHttpTests(
     }
     expect((await requestPage("/lessons/" + lesson.id.toUpperCase(), a)).status).toBe(200);
   });
-  test("copied Lesson links follow current Fork and source membership and publication", async () => {
-    const { owner, recipient, lesson, track, a, b, page, fork } = await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
-    const copy = await (await fork(b)).json();
-    const copiedLesson = (await recipient.getLesson(copy.lessonId))!;
-    const extra = (await recipient.createLesson({
-      topicId: copiedLesson.topicId,
-      title: "Fork addition",
-      blocks: [{ type: "theory", markdown: "An additional worked example." }],
-    }))!;
-    const cabinet = "/lessons/" + copiedLesson.id;
-    const sourcePath = page + "/lessons/" + lesson.id;
-    async function redirects(path: string, canonical: string) {
-      for (const cookie of ["", a]) {
-        const response = await requestPage(path, cookie);
-        expect(response.status).toBe(302);
-        expect(response.headers.get("location")).toBe(canonical);
-        expect(response.headers.get("cache-control")).toBe("private, no-store");
-      }
-    }
-    async function unavailable(path: string) {
-      const guest = await requestPage(path);
-      expect(guest.status).toBe(302);
-      expect(guest.headers.get("location")).toBe("/ru");
-      expect((await requestPage(path, a)).status).toBe(404);
-    }
-    expect(copy.slug).toBe(track.slug);
-    const collision = await requestPage("/tracks/" + copy.slug);
-    expect(collision.status).toBe(302);
-    expect(collision.headers.get("location")).toBe(page);
-    expect((await requestPage("/tracks/" + copy.slug, b)).status).toBe(200);
-    expect((await requestPage(cabinet, b)).status).toBe(200);
-    expect((await requestPage(sourcePath, b)).headers.get("location")).toBe(
-      cabinet + "?track=" + copy.slug,
-    );
-    await redirects(cabinet, sourcePath);
-    await unavailable("/ru/lessons/" + extra.id);
-    const published = (await recipient.updateTrack(copy.id, {
-      slug: fixtureIdentity("published-fork"),
-    }))!;
-    await recipient.setTrackVisibility(copy.id, true, true);
-    const publishedLessonPath = `/t/${published.slug}/lessons/${copiedLesson.id}`;
-    await redirects(cabinet, publishedLessonPath);
-    await owner.setTrackVisibility(track.id, false);
-    await redirects(cabinet, publishedLessonPath);
-    await recipient.setTrackVisibility(copy.id, false);
-    await unavailable("/ru" + cabinet);
-    await unavailable(`/ru/tracks/${published.slug}`);
-    await owner.setTrackVisibility(track.id, true, true);
-    await owner.detachTopicFromTrack(track.id, lesson.topicId);
-    await unavailable("/ru" + cabinet);
-  });
   test.runIf(!!chromePath())(
     "cabinet Share offers the public destination for a Track and its Lessons",
     async () => {
-      const { origin, owner, recipient, track, lesson, page: source, b, fork } = await curriculum();
+      const { origin, owner, track, lesson, page: source, b, enroll } = await curriculum();
       await owner.setTrackVisibility(track.id, true, true);
-      const copy = await (await fork(b)).json();
+      const copy = await (await enroll(b)).json();
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const page = await browser.newPage();
@@ -402,23 +350,10 @@ export function publicHttpTests(
         const path = "/lessons/" + copy.lessonId;
         await share(path, source + "/lessons/" + lesson.id, ".s-page-header__title-actions");
         await share("/tracks/" + copy.slug, source, ".s-page-header__actions");
-        const copied = (await recipient.getLesson(copy.lessonId))!;
-        const extra = (await recipient.createLesson({
-          topicId: copied.topicId,
-          title: "My notes",
-          blocks: [{ type: "theory", markdown: "A personal reading note." }],
-        }))!;
-        await share("/lessons/" + extra.id, null, ".s-page-header__title-actions");
-        const shared = (await recipient.updateTrack(copy.id, {
-          slug: fixtureIdentity("shared-fork"),
-        }))!;
-        await recipient.setTrackVisibility(copy.id, true, true);
-        await share(path, `/t/${shared.slug}${path}`, ".s-page-header__title-actions");
-        await share(`/tracks/${shared.slug}`, `/t/${shared.slug}`, ".s-page-header__actions");
         await owner.setTrackVisibility(track.id, false);
-        await recipient.setTrackVisibility(copy.id, false);
+
         await share(path, null, ".s-page-header__title-actions");
-        await share(`/tracks/${shared.slug}`, null, ".s-page-header__actions");
+        await share(`/tracks/${track.slug}`, null, ".s-page-header__actions");
       } finally {
         await browser.close();
       }
@@ -453,8 +388,8 @@ export function publicHttpTests(
     expect(res.headers.get("location")).toBe("/");
   });
 
-  test("Settings validate public identity and keep Track and Fork URLs in sync", async () => {
-    const { authorHandle, readerHandle, owner, recipient, track, page, a, b } = await curriculum();
+  test("Settings validate public identity and keep Track URLs in sync", async () => {
+    const { authorHandle, readerHandle, owner, track, page, a, b } = await curriculum();
     const newHandle = fixtureIdentity("new-publisher");
     const patch = (body: unknown, cookie = a) =>
       request("/api/profile/public", cookie, "PATCH", body);
@@ -489,11 +424,6 @@ export function publicHttpTests(
     expect((await patch({ userId: "x" })).status).toBe(400);
     await owner.setTrackVisibility(track.id, true, true);
     expect((await patch({ pinnedTrackIds: [track.id] }, b)).status).toBe(404);
-    const fork = (await recipient.forkTrack(authorHandle, track.slug))!;
-    const publishedFork = (await recipient.updateTrack(fork.id, {
-      slug: fixtureIdentity("my-fork"),
-    }))!;
-    await recipient.setTrackVisibility(fork.id, true, true);
     expect(
       (
         await patch({
@@ -515,14 +445,6 @@ export function publicHttpTests(
     expect(html).toContain('content="Database engineer · Learning SQL."');
     expect(html).toContain('href="https://example.org"');
     expect(await (await requestPage(trackPath)).text()).toContain('href="' + profilePath + '"');
-    const attribution = (
-      await (await request(`/api/public/${readerHandle}/${publishedFork.slug}`)).json()
-    ).forkedFrom;
-    expect(attribution).toEqual({
-      login: newHandle,
-      slug: track.slug,
-      source: { login: newHandle, slug: track.slug },
-    });
     expect((await request("/og" + profilePath + ".png")).status).toBe(200);
     expect((await patch({ publicProfileEnabled: false })).status).toBe(200);
     for (const prefix of ["/u/", "/ru/u/", "/api/public/"]) {
@@ -1038,15 +960,15 @@ export function publicHttpTests(
   );
 
   test("publishing checks Session ownership and records current Terms Acceptance", async () => {
-    const { authorHandle, a, b, owner, api, visibility, fork } = await curriculum();
-    expect((await fork("")).status).toBe(401);
+    const { authorHandle, a, b, owner, api, visibility, enroll } = await curriculum();
+    expect((await enroll("")).status).toBe(401);
     expect((await request(visibility, "", "PATCH", { public: true })).status).toBe(401);
     expect(
       (await request(visibility, b, "PATCH", { public: true, acceptTerms: true })).status,
     ).toBe(404);
     expect((await request(visibility, a, "PATCH", { public: true })).status).toBe(409);
     expect(await owner.termsAcceptance()).toEqual({ version: null, at: null });
-    expect((await fork(b)).status).toBe(404);
+    expect((await enroll(b)).status).toBe(404);
     expect((await request("/u/" + absentHandle)).status).toBe(404);
     expect((await request(`/u/${authorHandle}`)).status).toBe(200);
     expect(await (await request(`/api/public/${authorHandle}`)).json()).toMatchObject({
@@ -1059,7 +981,7 @@ export function publicHttpTests(
       version: LEGAL_TERMS_VERSION,
       at: expect.any(Date),
     });
-    expect((await fork(a)).status).toBe(400);
+    expect((await enroll(a)).status).toBe(400);
     expect((await request(api, "", "POST", {})).status).toBe(401);
   });
   test("public JSON and SSR project published content without private learning or identity data", async () => {
@@ -1299,7 +1221,7 @@ export function publicHttpTests(
             expect(main).not.toMatch(
               /s-quiz__feedback|s-exercise__solution|type="radio"|type="submit"/,
             );
-            expect(html).toContain(messages.lesson.forkPractice);
+            expect(html).toContain(messages.lesson.startPractice);
             expect(html).not.toContain(messages.lesson.solution);
           }
         }
@@ -1320,9 +1242,6 @@ export function publicHttpTests(
       "createdAt",
       "description",
       "edges",
-      "forkCount",
-      "forkedFrom",
-      "forks",
       "language",
       "readingLanguage",
       "shownLanguage",
@@ -1440,7 +1359,7 @@ export function publicHttpTests(
         const start = await page.request.get(origin + github, { maxRedirects: 0 });
         const state = new URL(start.headers().location!).searchParams.get("state")!;
         const callback = await page.request.get(
-          origin + "/auth/github?" + new URLSearchParams({ code: "forker", state }),
+          origin + "/auth/github?" + new URLSearchParams({ code: "reader-member", state }),
           { maxRedirects: 0 },
         );
         expect(callback.headers().location).toBe(intent);
@@ -1469,13 +1388,13 @@ export function publicHttpTests(
         await privacy.check();
         await startTrack.click();
         await page.waitForURL((url) => url.pathname.startsWith("/lessons/"));
-        const [copy] = await recipient.listTracks();
-        const copiedTopic = await recipient.getTopicBySlug("public-topic");
-        const [first] = await recipient.listLessonSummaries(copiedTopic!.id);
-        expect(first!.id).not.toBe(lesson.id);
+        const [started] = await recipient.listTracks();
+        const sourceTopic = await owner.getTopicBySlug("public-topic");
+        const [first] = await recipient.listLessonSummaries(sourceTopic!.id);
+        expect(first!.id).toBe(lesson.id);
         const expected = "/lessons/" + first!.id;
         expect(new URL(page.url()).pathname).toBe(expected);
-        expect(new URL(page.url()).searchParams.get("track")).toBe(copy!.slug);
+        expect(new URL(page.url()).searchParams.get("track")).toBe(started!.slug);
 
         expect(await recipient.getProfile()).toMatchObject({
           goals: [],
@@ -1510,25 +1429,26 @@ export function publicHttpTests(
         });
 
         await recipient.markLessonRead(first!.id);
-        await recipient.setMastery(copiedTopic!.id, 2, "Ready to continue");
-        const nextTopic = await recipient.getTopicBySlug("reuse");
+        const anchor = await recipient.getTopicBySlug("public-topic");
+        await recipient.setMastery(anchor!.id, 2, "Ready to continue");
+        const nextTopic = await owner.getTopicBySlug("reuse");
         const [next] = await recipient.listLessonSummaries(nextTopic!.id);
         await visit(path);
         expect(
           await page.locator("#topic-public-topic .s-mastery").getAttribute("aria-label"),
         ).toBe(en.ui.mastery.replace("{level}", "2").replace("{name}", en.mastery.level2));
-        await page.getByRole("link", { name: en.public.openFork }).first().click();
+        await page.getByRole("link", { name: en.public.openTrack }).first().click();
         await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
         await visit(path);
         await page.locator("#topic-public-topic").getByRole("link").click();
-        await page.waitForURL(origin + expected + "?track=" + copy!.slug);
+        await page.waitForURL(origin + expected + "?track=" + started!.slug);
         expect(await recipient.listTracks()).toHaveLength(1);
 
-        // Start again as an onboarded learner who has removed their copy.
-        await recipient.deleteTrack(copy!.id);
+        // Start again as an onboarded learner who has left the Track.
+        expect(await recipient.leaveTrack(started!.id)).toMatchObject({ leftAt: expect.any(Date) });
         await visit(path);
         await page.locator("#start").getByRole("button", { name: en.public.startTrack }).click();
-        await page.waitForURL((url) => url.pathname === expected);
+        await page.waitForURL((url) => url.pathname === "/lessons/" + next!.id);
         expect(await (await request("/api/tracks", b)).json()).toHaveLength(1);
       } finally {
         await browser.close();
@@ -1690,230 +1610,73 @@ export function publicHttpTests(
     45_000,
   );
 
-  test("Forks preserve source content, reuse owned Topics and list only Public Forks", async () => {
-    const {
-      authorHandle,
-      readerHandle,
-      db,
-      owner,
-      recipient,
-      reader,
-      a,
-      b,
-      track,
-      kept,
-      topic,
-      lesson,
-      sourceLesson,
-      fork,
-      api,
-      page,
-      visibility,
-    } = await curriculum();
+  test("a learner studies the current author Lesson after unpublishing, leaves and resumes", async () => {
+    const { owner, recipient, track, lesson, privateLesson, a, b, api, enroll } =
+      await curriculum();
     await owner.setTrackVisibility(track.id, true, true);
-    const retained = await recipient.upsertTopic({ slug: kept.slug, title: "My retained topic" });
-    const retainedLesson = await recipient.createLesson({
-      topicId: retained.id,
-      title: "My retained lesson",
-      blocks: [{ type: "theory", markdown: "Retained text." }],
-    });
-    await recipient.setMastery(retained.id, 3, "My assessment");
-    const activity = async () =>
-      await Promise.all(
-        [
-          "topic_mastery",
-          "lesson_progress",
-          "quiz_attempts",
-          "grill_sessions",
-          "grill_questions",
-          "review_items",
-        ].map(
-          async (table) =>
-            (
-              await db.$client.query("select id from " + table + " where user_id=$1 order by id", [
-                reader.id,
-              ])
-            ).rows,
-        ),
-      );
-    const beforeActivity = await activity();
-    const beforeSource = await owner.getTrackGraph(track.id);
-    const result = await fork(b);
-    expect(result.status).toBe(201);
-    const copy = await result.json();
-    expect(copy).toMatchObject({
-      title: track.title,
-      language: "en",
-      slug: track.slug,
-      public: false,
-      forkedFromTrackId: track.id,
-      forkedFromLogin: authorHandle,
-    });
-    expect((await request("/api/tracks/" + copy.id, a)).status).toBe(404);
-    expect((await request("/tracks/" + copy.slug, b)).status).toBe(200);
-    expect((await recipient.getTrackGraph(copy.id))?.edges).toHaveLength(1);
-    expect(await recipient.getTopicBySlug(kept.slug)).toEqual(retained);
-    expect(await recipient.getMastery(retained.id)).toMatchObject({
-      level: 3,
-      evidence: "My assessment",
-    });
-    expect(await recipient.listLessonsForTopic(retained.id)).toEqual([retainedLesson]);
-    const copiedTopic = (await recipient.getTopicBySlug(topic.slug))!;
-    const [copiedLesson] = (await recipient.listLessonsForTopic(copiedTopic.id))!;
-    expect(copiedLesson!.terms).toEqual(lesson.terms);
-    expect(copiedLesson!.blocks).toEqual(lesson.blocks);
-    expect(copiedLesson!.id).not.toBe(lesson.id);
-    expect(await activity()).toEqual(beforeActivity);
-    expect(await recipient.recordQuizAttempt(copiedLesson!.id, "q", [1], "ui")).toMatchObject({
-      correct: 1,
-    });
-    expect(await owner.getLesson(lesson.id)).toEqual(lesson);
-    expect(await owner.getTrackGraph(track.id)).toEqual({
-      ...beforeSource,
-      track: { ...beforeSource!.track, forkCount: 1 },
-    });
-    expect(await (await request(api)).json()).toMatchObject({ forkCount: 1, forks: [] });
-    const repeated = await fork(b);
+    const started = await enroll(b);
+    expect(started.status).toBe(201);
+    const enrollment = await started.json();
+    expect(enrollment).toMatchObject({ trackId: track.id, lessonId: lesson.id });
+    const repeated = await enroll(b);
     expect(repeated.status).toBe(200);
-    expect((await repeated.json()).id).toBe(copy.id);
-    expect(await recipient.listTracks()).toHaveLength(1);
-    expect(copy.lessonId).toBe(copiedLesson!.id);
-    expect((await recipient.listLessonsForTopic(copiedTopic.id))?.length).toBe(1);
-    const blocked = await request("/api/tracks/" + copy.id + "/visibility", b, "PATCH", {
-      public: true,
-      acceptTerms: true,
+    expect((await repeated.json()).id).toBe(enrollment.id);
+    await owner.updateLesson(lesson.id, { title: "Revised Lesson" });
+    await owner.setTrackVisibility(track.id, false);
+    expect((await request(api)).status).toBe(404);
+    expect(await (await request("/api/lessons/" + lesson.id, b)).json()).toMatchObject({
+      lesson: { id: lesson.id, title: "Revised Lesson" },
     });
-    expect(blocked.status).toBe(409);
-    expect((await blocked.json()).message).toContain(
-      `Public Track slug "${track.slug}" is already used by @${authorHandle}`,
-    );
-    const publicCopy = (await recipient.updateTrack(copy.id, {
-      slug: fixtureIdentity("reader-copy"),
-    }))!;
-    const lessonPath = page + "/lessons/" + lesson.id;
-    const mapped = await requestPage(lessonPath, b);
-    expect(mapped.status).toBe(302);
-    expect(mapped.headers.get("location")).toBe(
-      "/lessons/" + copiedLesson!.id + "?track=" + publicCopy.slug,
-    );
-    expect(mapped.headers.get("cache-control")).toBe("private, no-store");
-    const unmapped = await requestPage(page + "/lessons/" + sourceLesson.id, b);
-    expect(unmapped.status).toBe(200);
-    expect(unmapped.headers.get("cache-control")).toBe("private, no-store");
-    expect(await unmapped.text()).toContain('href="' + page + '?start=1"');
-    expect(
-      await (
-        await request(`/api/tracks/${track.slug}/lessons/${sourceLesson.id}/viewer`, b)
-      ).json(),
-    ).toEqual({
-      role: "learner",
-      lessonId: null,
-      trackSlug: publicCopy.slug,
-    });
-    const publicApi = "/api/public/catalog/tracks/" + track.slug + "/lessons/" + lesson.id;
-    const anonymous = await request(publicApi);
-    const signedIn = await request(publicApi, b);
-    for (const response of [anonymous, signedIn]) {
-      expect(response.status).toBe(200);
-      expect(response.headers.get("cache-control")).toBe("private, no-store");
-    }
-    const publicLesson = await anonymous.json();
-    expect(await signedIn.json()).toEqual(publicLesson);
-    expect(publicLesson.terms).toEqual(lesson.terms);
-    const guest = await requestPage(lessonPath);
-    expectPublicHtml(guest);
-    const preview = await guest.text();
-    expect(preview).toMatch(
-      /<dt[^>]*>XML<\/dt><dd[^>]*>A markup language for structured data\.<\/dd>/,
-    );
-    for (const privateValue of [copiedLesson!.id, publicCopy.slug]) {
-      expect(preview).not.toContain(privateValue);
-      expect(JSON.stringify(publicLesson)).not.toContain(privateValue);
-    }
-    await recipient.setTrackVisibility(copy.id, true, true);
-    expect((await (await request(api)).json()).forks).toEqual([
-      {
-        login: readerHandle,
-        profileEnabled: true,
-        slug: publicCopy.slug,
-        title: copy.title,
-        language: "en",
-        visibleLanguages: ["en"],
-        createdAt: copy.createdAt,
-      },
-    ]);
-    expect(
-      (await (await request(`/api/public/${readerHandle}/${publicCopy.slug}`)).json()).forkedFrom,
-    ).toEqual({
-      login: authorHandle,
-      slug: track.slug,
-      source: { login: authorHandle, slug: track.slug },
-    });
-    await recipient.setTrackVisibility(copy.id, false);
-    expect(await (await request(api)).json()).toMatchObject({ forkCount: 1, forks: [] });
-    const sitemap = () => request("/sitemap.xml").then((r) => r.text());
-    const published = await sitemap();
-    for (const path of [page, page + "/lessons/" + lesson.id]) {
-      const loc = "<loc>https://startodel.example" + path + "</loc>";
-      const entries = published.match(/<url>.*?<\/url>/g)!.filter((entry) => entry.includes(loc));
-      expect(entries).toHaveLength(1);
-      expect(entries[0]).toContain(
-        'hreflang="x-default" href="https://startodel.example' + path + '"',
-      );
-      expect(published).not.toContain("https://startodel.example/ru" + path + "<");
-    }
-    expect((await request(visibility, a, "PATCH", { public: false })).status).toBe(200);
-    for (const p of [api, page, api + "/lessons/" + lesson.id, page + "/lessons/" + lesson.id])
-      expect((await request(p)).status).toBe(404);
-    const afterUnpublishing = await sitemap();
-    expect(afterUnpublishing).not.toContain(page);
-    for (const prefix of ["", "/ru"]) {
-      expect(afterUnpublishing).toContain(
-        `<loc>https://startodel.example${prefix}/u/${authorHandle}</loc>`,
-      );
-    }
-    expect((await recipient.getTrackGraph(copy.id))?.track.forkedFrom).toEqual({
-      login: authorHandle,
-      slug: track.slug,
-      source: null,
-    });
-    await owner.deleteTrack(track.id);
-    expect(await recipient.getTrack(copy.id)).toMatchObject({
-      forkedFromTrackId: null,
-      forkedFromLogin: authorHandle,
-      forkedFromSlug: track.slug,
-    });
+    expect((await request("/api/lessons/" + privateLesson.id, b)).status).toBe(404);
+    await recipient.markLessonRead(lesson.id);
+    const leave = "/api/tracks/" + track.id + "/leave";
+    expect((await request(leave, a, "POST")).status).toBe(404);
+    expect((await request(leave, b, "POST")).status).toBe(200);
+    expect((await request("/api/lessons/" + lesson.id, b)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, true);
+    expect((await (await enroll(b)).json()).id).toBe(enrollment.id);
+    expect((await recipient.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
   });
-  test("the first page contains four Public Forks and excludes private Forks from pagination", async () => {
-    const { authorHandle, owner, recipient, track, api, page } = await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
-    const html = () => request(page).then((r) => r.text());
-    // Existing installations can have multiple copies from before Forks became idempotent.
-    const source = { id: track.id, slug: track.slug, login: authorHandle };
-    const first = await recipient.createTrack(
-      { title: "Public fork 0", slug: fixtureIdentity("fork-0") },
-      source,
-    );
-    await recipient.setTrackVisibility(first.id, true, true);
-    for (let i = 1; i < 7; i++) {
-      if (i === 6) expect(await html()).not.toContain('class="s-pagination"');
-      const copy = await recipient.createTrack(
-        { title: "Public fork " + i, slug: fixtureIdentity("fork-" + i) },
-        source,
-      );
-      if (i < 4 || i === 6) await recipient.setTrackVisibility(copy.id, true, true);
-    }
-    expect((await recipient.forkTrack(source.login, source.slug))?.id).toBe(first.id);
-    const trackData = await (await request(api)).json();
-    expect(trackData.forkCount).toBe(7);
-    expect(trackData.forks).toHaveLength(5);
-    const rendered = await html();
-    expect(rendered).toContain('class="s-pagination"');
-    expect(rendered.match(/class="s-trackcard"/g)).toHaveLength(4);
-    for (const [i, f] of trackData.forks.entries()) {
-      expect(rendered.includes('href="/t/' + f.slug + '"')).toBe(i < 4);
-    }
-  });
+  test.runIf(!!chromePath())(
+    "a learner leaves an enrolled Track after confirming, and Start track resumes it",
+    async () => {
+      const { owner, recipient, track, origin, b, enroll } = await curriculum();
+      await owner.setTrackVisibility(track.id, true, true);
+      await recipient.updateProfile({ onboardedAt: new Date() });
+      const enrollment = await (await enroll(b)).json();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = b.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        for (const [prefix, messages] of [
+          ["", en],
+          ["/ru", ru],
+        ] as const) {
+          await page.goto(origin + prefix + "/tracks/" + track.slug);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const dialog = page.getByRole("dialog");
+          const confirm = async () => {
+            await page.getByRole("button", { name: messages.track.actions }).click();
+            await page.getByRole("menuitem", { name: messages.track.leave }).click();
+            await dialog.getByText(messages.track.leaveTitle, { exact: true }).waitFor();
+          };
+          await confirm();
+          await dialog.getByRole("button", { name: messages.common.cancel }).click();
+          await dialog.waitFor({ state: "hidden" });
+          expect((await request("/api/tracks/" + track.id, b)).status).toBe(200);
+          await confirm();
+          await dialog.getByRole("button", { name: messages.track.leave }).click();
+          await page.waitForURL((url) => url.pathname === prefix + "/dashboard");
+          expect((await request("/api/tracks/" + track.id, b)).status).toBe(404);
+          expect((await (await enroll(b)).json()).id).toBe(enrollment.id);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    45_000,
+  );
   test("legal language follows the URL, including permanent redirects for legacy links", async () => {
     const { origin } = env();
     for (const name of ["terms", "rules"] as const) {
@@ -2013,7 +1776,7 @@ export function publicHttpTests(
   });
 
   test("public Tracks use one slug per Visible Language, with canonical and sitemap to match", async () => {
-    const { authorHandle, readerHandle, owner, b, fork } = await curriculum();
+    const { authorHandle, readerHandle, owner, b, enroll } = await curriculum();
     const bilingual = await owner.createTrack({
       slug: fixtureIdentity("bilingual"),
       title: "Public curriculum",
@@ -2148,7 +1911,7 @@ export function publicHttpTests(
     expectPublicHtml(ruPage);
     const enHtml = await enPage.text();
     const ruHtml = await ruPage.text();
-    const copy = await (await fork(b, bilingual.slug)).json();
+    const copy = await (await enroll(b, bilingual.slug)).json();
     for (const [prefix, messages, trackHtml] of [
       ["", en, enHtml],
       ["/ru", ru, ruHtml],

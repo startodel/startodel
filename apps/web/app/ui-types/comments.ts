@@ -23,7 +23,6 @@ export interface InboxFlag extends PersonalFlag {
   lessonTitle: string;
   excerpt: string | null;
   login: string;
-  fromFork: boolean;
   status: FlagStatus;
   createdAt: string;
 }

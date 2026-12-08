@@ -1,12 +1,36 @@
 import { quizAttempts, tracks } from "./schema.ts";
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./index.ts";
 
-// Legal evidence is internal, including in Owner-facing Track responses.
-const { publishedTermsVersion: _publishedTermsVersion, ...ownerTrackColumns } =
-  getTableColumns(tracks);
-export { ownerTrackColumns };
+// Legal evidence is internal. The Owner's id and pin order stay with the Owner: an enrolled
+// learner reads the Track without them.
+const {
+  publishedTermsVersion: _publishedTermsVersion,
+  userId: _userId,
+  pinOrder: _pinOrder,
+  ...trackColumns
+} = getTableColumns(tracks);
+export function workspaceTrackColumns(userId: string) {
+  return {
+    ...trackColumns,
+    userId: sql<string | null>`case when ${tracks.userId} = ${userId} then ${tracks.userId} end`,
+    pinOrder: sql<
+      number | null
+    >`case when ${tracks.userId} = ${userId} then ${tracks.pinOrder} end`,
+    enrolled: sql<boolean>`${tracks.userId} <> ${userId}`,
+    author: sql<
+      string | null
+    >`case when ${tracks.userId} <> ${userId} then (select handle from users where id = ${tracks.userId}) end`,
+  };
+}
+
+/** A row an Owner shares with an enrolled learner never carries the Owner's internal id. */
+export function visibleTo<T extends { userId: string }>(viewer: string, row: T) {
+  if (row.userId === viewer) return row;
+  const { userId: _userId, ...shared } = row;
+  return shared;
+}
 
 // Keep delivery metadata out of the Quiz Attempt returned to callers.
 const {

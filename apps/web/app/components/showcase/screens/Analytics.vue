@@ -14,7 +14,6 @@ const selected = computed(() => {
         learner,
         topics: [{ ...detail.topics[0]!, read: learner.read, mastery: learner.mastery ?? 0 }],
         answers: [],
-        changes: [],
       };
 });
 </script>

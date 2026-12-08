@@ -10,7 +10,7 @@ A learner returning to a course could see an unrelated Review in place of its ne
 
 ## Decision
 
-The active Track is the Owner's most recently studied Track whose Track Graph offers an unread Lesson or has the action `awaiting_author`. Both Forks and authored Tracks qualify. Rank Tracks by the latest Lesson read among their member Topics, then by creation time and ID, newest first. Shared Topics can give multiple Tracks the same read time. Skip Tracks with no Lesson read and Tracks whose graph action is `finished`. A newly unlocked Topic keeps the Track active even before its first Lesson is written. [ADR 0035](0035-unlock-on-completion.md)
+The active Track is the Owner's most recently studied Track whose Track Graph offers an unread Lesson or has the action `awaiting_author`. Active Enrollments and authored Tracks qualify. For an Enrollment, use the author’s member Lessons and the learner’s reads and same-slug ReviewItems. Rank Tracks by the latest Lesson read among their member Topics, then by creation time and ID, newest first. Shared Topics can give multiple Tracks the same read time. Skip Tracks with no Lesson read and Tracks whose graph action is `finished`. A newly unlocked Topic keeps the Track active even before its first Lesson is written. [ADR 0035](0035-unlock-on-completion.md)
 
 The Owner first completes onboarding, starts a first Track, or continues an open GrillSession, in that order. Once those steps are clear, choose the next action in this order.
 

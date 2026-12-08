@@ -12,27 +12,8 @@ export interface TrackSummary {
   availableLanguages?: readonly string[];
   translation?: TranslationStatus;
   public: boolean;
-  forkCount: number;
-  /** The Track this one was forked from. It links to the source while the source is public. */
-  forkedFrom?: { login: string; slug: string; to?: LinkTarget } | null;
+  enrolled?: boolean;
   sources: TrackSources;
-}
-
-/** A Public Fork in the list under a Public Track. */
-export interface PublicFork {
-  login: string;
-  slug: string;
-  title: string;
-  language: TrackLanguage;
-  /** Visible Languages. The list filter matches these when the Fork came from the public API. */
-  visibleLanguages?: readonly string[];
-  /** When the Fork was created, in words. */
-  updated: string;
-  to: string;
-  /** The Owner's name, when the list has it. */
-  name?: string | null;
-  /** The Owner's Public Profile, while it is enabled. */
-  profileTo?: LinkTarget;
 }
 
 export interface TopicProgress {
@@ -50,12 +31,9 @@ export interface PublicTrackViewer {
   role: "owner" | "learner" | "guest";
   /** The Owner's own Track page. */
   workspaceTo: LinkTarget;
-  /** Where a guest signs in to create a Fork. */
-  signInTo: LinkTarget;
-  /** The reader's Fork, once they have one. */
-  forked?: LinkTarget;
-  isFork?: boolean;
-  forking?: boolean;
+  signInTo?: LinkTarget;
+  started?: LinkTarget;
+  starting?: boolean;
 }
 
 /** The opening of one Lesson, shown on a Public Track as a sample of how Lessons work. */

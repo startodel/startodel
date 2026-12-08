@@ -887,8 +887,6 @@ export const samplePublicTrack = {
   title: "Node.js runtime internals",
   slug: "node-runtime-internals",
   owner: { login: "alice", name: "Alice Petrova" },
-  forkedFrom: { login: "mkarpov", slug: "node-internals" },
-  forkCount: 14,
   description:
     publicPitch +
     "\n\nFollow a request from the first JavaScript frame to the runtime work that delays a response. Use a running service to connect each mechanism to a measurement.\n\n- Trace a delayed callback through the event loop.\n- Read a heap snapshot and identify what keeps an object alive.",
@@ -951,45 +949,6 @@ export const sampleSyllabus = [
   })),
 }));
 
-export const sampleForks = [
-  {
-    language: "en",
-    login: "dmitry-s",
-    name: "Dmitry Sokolov",
-    slug: "node-runtime-internals",
-    title: "Node.js runtime internals",
-    updated: "3 days ago",
-    forks: 2,
-  },
-  {
-    language: "en",
-    login: "lena",
-    name: "Elena Orlova",
-    slug: "node-internals-for-sre",
-    title: "Node.js internals for SRE",
-    updated: "last week",
-    forks: 0,
-  },
-  {
-    language: "en",
-    login: "tkhan",
-    name: "Timur Khan",
-    slug: "node-runtime-internals",
-    title: "Node.js runtime internals",
-    updated: "2 weeks ago",
-    forks: 1,
-  },
-  {
-    language: "ru",
-    login: "ana-m",
-    name: "Ana Morales",
-    slug: "event-loop-deep-dive",
-    title: "Event loop deep dive",
-    updated: "last month",
-    forks: 0,
-  },
-];
-
 export const samplePublicTracks = [
   {
     language: "en",
@@ -998,7 +957,6 @@ export const samplePublicTracks = [
     description: publicPitch,
     topics: 12,
     lessons: 27,
-    forks: 14,
     updated: "2 days ago",
   },
   {
@@ -1009,7 +967,6 @@ export const samplePublicTracks = [
       "MVCC, indexes, the planner and what to check before a migration reaches production.",
     topics: 9,
     lessons: 18,
-    forks: 6,
     updated: "last week",
   },
   {
@@ -1020,7 +977,6 @@ export const samplePublicTracks = [
       "Goroutines, channels and the scheduler, with the failure modes that reach production.",
     topics: 6,
     lessons: 4,
-    forks: 0,
     updated: "last month",
   },
 ];

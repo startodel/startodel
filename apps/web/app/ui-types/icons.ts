@@ -5,11 +5,6 @@ const solid = (d: string) => `<path d="${d}" fill="currentColor" stroke="none"/>
 
 export const icons = {
   pin: path("M6 2h5l-1 4 2 3H4l2-3zM8 9v5"),
-  fork:
-    path("M4.5 5.5v1.2c0 1 .8 1.8 1.8 1.8h3.4c1 0 1.8-.8 1.8-1.8V5.5M8 8.5v2.5") +
-    dot(4.5, 4) +
-    dot(11.5, 4) +
-    dot(8, 12.5),
   "zoom-in": path("M10.5 10.5 14 14M5 7h4M7 5v4") + `<circle cx="7" cy="7" r="4.5"/>`,
   "zoom-out": path("M10.5 10.5 14 14M5 7h4") + `<circle cx="7" cy="7" r="4.5"/>`,
   fit: path("M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"),

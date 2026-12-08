@@ -232,6 +232,13 @@
       "when": 1796725131182,
       "tag": "0032_quiz_attempt_submissions",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796738375240,
+      "tag": "0033_enrollment",
+      "breakpoints": true
     }
   ]
 }

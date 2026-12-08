@@ -79,11 +79,7 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
   return {
     ...graph,
     readingLanguage,
-    publicLink: graph.track.public
-      ? await ownerPublicTrackLink(graph.track, uiLocale)
-      : graph.track.forkedFromTrackId
-        ? await publicLink({ trackId: graph.track.forkedFromTrackId }, uiLocale)
-        : undefined,
+    publicLink: graph.track.public ? await ownerPublicTrackLink(graph.track, uiLocale) : undefined,
     track: track!,
     topics: withLang(topics, readingLanguage),
     suggestedNextTopics: withLang(suggested, readingLanguage),
@@ -219,10 +215,9 @@ export async function presentLessonPage(
   return {
     ...details,
     nextStep: await presentNextStep(),
-    publicLink:
-      track && (track.public || track.forkedFromTrackId)
-        ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)
-        : undefined,
+    publicLink: track?.public
+      ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)
+      : undefined,
     readingLanguage,
     quizRevision,
     lesson: { ...lesson!, blockLanguages },
@@ -241,7 +236,7 @@ export async function presentLessonPage(
         ...item,
         title: full?.title ?? item.title,
         language: full?.language,
-        isFork: Boolean(full?.forkedFromLogin),
+        enrolled: full?.enrolled ?? track?.enrolled ?? false,
         availableLanguages: full?.availableLanguages ?? [],
         translation: full?.translation,
         lang: full?.lang,
@@ -318,7 +313,7 @@ export async function practiceReading(
 ) {
   const topic = await data.getTopic(topicId);
   if (!topic) return;
-  const track = await data.trackForTopic(topicId, trackRef);
+  const track = await data.trackForTopic(topicId, trackRef, true);
   return {
     topic,
     track,

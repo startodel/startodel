@@ -78,10 +78,10 @@ export async function seedLab() {
       }
       for (const track of tracks) await publishTrack(owner, track);
       const source = tracks[0];
-      const fork = await learner.forkTrack(profile.handle, source.slug);
-      assert(fork, "The lab learner needs a published source Track.");
-      if (fork.created) {
-        const first = await learner.getTopicBySlug(source.topics[0].slug);
+      const enrollment = await learner.enrollTrack(profile.handle, source.slug);
+      assert(enrollment, "The lab learner needs a published source Track.");
+      if (enrollment.created) {
+        const first = await owner.getTopicBySlug(source.topics[0].slug);
         const [lesson] = await learner.listLessonSummaries(first.id);
         await learner.markLessonRead(lesson.id);
         await learner.recordQuizAttempt(lesson.id, "interval", [1], "ui");
@@ -89,7 +89,7 @@ export async function seedLab() {
       return [
         ...tracks.map((track) => (track.language === "ru" ? "/ru" : "") + "/t/" + track.slug),
         "/u/" + profile.handle,
-        "/ru/tracks/" + fork.slug,
+        "/ru/tracks/" + enrollment.slug,
       ];
     });
   } finally {

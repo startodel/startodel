@@ -1,8 +1,8 @@
 import { randomInt } from "node:crypto";
-import { eq, inArray } from "drizzle-orm";
+import { inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
-import { lessons, lessonTranslations, users } from "@startodel/db/schema";
+import { lessonTranslations, users } from "@startodel/db/schema";
 import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -126,7 +126,7 @@ describe.skipIf(!url)("translations", () => {
     expect(stored?.blocks.sample).not.toHaveProperty("code");
   });
 
-  test("an unrelated Translation write preserves a stale unsigned Quiz fallback in the Lesson, public preview and Fork", async () => {
+  test("an unrelated Translation write preserves a stale unsigned Quiz fallback in the Lesson, public preview and learner reader", async () => {
     const track = await alice.createTrack({
       title: "Runtime",
       slug: fixtureIdentity("runtime"),
@@ -190,11 +190,13 @@ describe.skipIf(!url)("translations", () => {
       }),
     );
     expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "en", "Проверка"));
-    await bob.forkTrack(handle, track.slug);
-    const copiedTopic = (await bob.getTopicBySlug(topic.slug))!;
-    const [copy] = (await bob.listLessonsForTopic(copiedTopic.id))!;
-    expect(copy!.revision).toBe(current.revision);
-    expect(await bob.presentLesson(copy!, "ru")).toMatchObject({
+    await bob.enrollTrack(handle, track.slug);
+    const [shared] = (await bob.listLessonsForTopic(topic.id))!;
+    expect(shared!.revision).toBe(current.revision);
+    expect(await bob.getTranslationStatus(track.id)).toEqual(
+      await alice.getTranslationStatus(track.id),
+    );
+    expect(await bob.presentLesson(shared!, "ru")).toMatchObject({
       quizTranslationFallbacks: [{ blockId: quiz.id, questionIndex: 0 }],
       blocks: [{ questions: [reordered] }],
     });
@@ -210,6 +212,9 @@ describe.skipIf(!url)("translations", () => {
       "ru",
     );
     expect(await preview()).toEqual(visible(text.prompt, reordered.options, "ru"));
+    expect(await bob.presentLesson(shared!, "ru")).toMatchObject({
+      blocks: [{ questions: [{ prompt: text.prompt, options: reordered.options }] }],
+    });
     const changedKey = { ...reordered, correctIndex: 0 };
     await alice.updateLessonBlock(lesson.id, quiz.id, { ...quiz, questions: [changedKey] });
     expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "en"));
@@ -307,189 +312,6 @@ describe.skipIf(!url)("translations", () => {
     );
     expect(counts.rows[0]).toEqual({ attempts: "2", progress: "1", opens: "1" });
     expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: [quiz] });
-  });
-
-  test("a Fork rolls back when original or translated Quiz text needs repair", async () => {
-    const track = await alice.createTrack({
-      title: "Runtime",
-      slug: fixtureIdentity("runtime"),
-      language: "en",
-    });
-    const topic = await alice.upsertTopic({ slug: "loops", title: "Loops" });
-    await alice.attachTopicToTrack(track.id, topic.id, 0);
-    const original = {
-      ...quiz,
-      questions: [{ ...quiz.questions[0]!, code: { language: "js", source: "console.log(42)" } }],
-    };
-    const lesson = (await alice.createLesson({
-      title: "Trace",
-      topicId: topic.id,
-      blocks: [original],
-    }))!;
-    await alice.updateLessonBlock(
-      lesson.id,
-      quiz.id,
-      { questions: [{ prompt: "Что выведет код?" }] },
-      "ru",
-    );
-    await alice.setTrackVisibility(track.id, true, true);
-    const bad = { ...quiz, questions: [{ ...quiz.questions[0]!, prompt: "See [example](url)" }] };
-    await db
-      .update(lessons)
-      .set({ blocks: [bad] })
-      .where(eq(lessons.id, lesson.id));
-    await expect(bob.forkTrack(handle, track.slug)).rejects.toThrow(
-      /blockId check, patchPath questions\[0\].prompt/,
-    );
-    await db
-      .update(lessons)
-      .set({ blocks: [original] })
-      .where(eq(lessons.id, lesson.id));
-    await db
-      .update(lessonTranslations)
-      .set({ blocks: { check: bad } })
-      .where(eq(lessonTranslations.lessonId, lesson.id));
-    await expect(bob.forkTrack(handle, track.slug)).rejects.toThrow(
-      /blockId check, patchPath questions\[0\].prompt/,
-    );
-    expect(await bob.getTopicBySlug("loops")).toBeUndefined();
-    const report = await alice.checkTrack(track.id);
-    expect(report?.issues).toContainEqual(
-      expect.objectContaining({
-        code: "quiz_invalid_text",
-        lessonId: lesson.id,
-        blockId: quiz.id,
-        patchPath: "questions[0].prompt",
-        language: "ru",
-      }),
-    );
-    await alice.editLessonBlocks(
-      lesson.id,
-      [
-        {
-          op: "patch",
-          blockId: quiz.id,
-          replace: {
-            path: "questions[0].prompt",
-            find: "See [example](url)",
-            with: "Какой результат?",
-          },
-        },
-      ],
-      "ru",
-    );
-    await bob.forkTrack(handle, track.slug);
-    const copied = (await bob.getTopicBySlug(topic.slug))!;
-    const [row] = (await bob.listLessonsForTopic(copied.id))!;
-    expect(await bob.presentLesson(row!, "ru")).toMatchObject({
-      blocks: [{ questions: [{ prompt: "Какой результат?", code: original.questions[0]!.code }] }],
-    });
-  });
-
-  test("a Fork preserves Topic text whose Original Language differs from the Primary Language", async () => {
-    const track = await alice.createTrack({
-      title: "Runtime",
-      slug: fixtureIdentity("runtime"),
-      language: "en",
-    });
-    const topic = await alice.upsertTopic({
-      slug: "loops",
-      title: "Циклы",
-      summary: "Как остановить цикл.",
-      language: "ru",
-    });
-    await alice.updateTopic(topic.id, { language: "en", title: "Loops", summary: "How to stop." });
-    await alice.attachTopicToTrack(track.id, topic.id, 0);
-    await alice.createLesson({ topicId: topic.id, title: "Цикл", blocks: [code] });
-    await alice.setTrackVisibility(track.id, true, true);
-
-    await bob.forkTrack(handle, track.slug);
-    const copy = (await bob.getTopicBySlug(topic.slug))!;
-    expect(copy).toMatchObject({ language: "ru", title: "Циклы", summary: "Как остановить цикл." });
-    expect(await bob.presentTopic(copy, "en")).toMatchObject({
-      title: "Loops",
-      summary: "How to stop.",
-      translation: "up_to_date",
-    });
-  });
-
-  test("a Fork copies Translations and a reused Topic keeps the recipient's text", async () => {
-    const track = await alice.createTrack({
-      title: "Циклы",
-      slug: fixtureIdentity("loops"),
-      language: "ru",
-    });
-    await alice.updateTrack(track.id, {
-      availableLanguages: ["ru", "en"],
-      translation: { language: "en", title: "Loops", description: "How a loop stops." },
-    });
-    const topic = await alice.upsertTopic({
-      slug: "loops",
-      title: "Циклы",
-      summary: "Как остановить",
-      language: "ru",
-    });
-    await alice.updateTopic(topic.id, {
-      language: "en",
-      title: "Loops",
-      summary: "How to stop",
-    });
-    await alice.attachTopicToTrack(track.id, topic.id, 0);
-    const lesson = (await alice.createLesson({
-      topicId: topic.id,
-      title: "Остановка",
-      terms: [{ id: "loop", term: "цикл", definition: "Повторение шагов." }],
-      blocks: [code],
-    }))!;
-    const terms = [
-      { id: "loop", term: "loop", aliases: ["loops"], definition: "A repeated sequence." },
-    ];
-    await alice.updateLesson(lesson.id, { terms }, "en");
-    await alice.updateLessonBlock(lesson.id, "sample", { ...code, title: "Loop" }, "en");
-    await alice.updateLesson(lesson.id, { title: "Снова" });
-    await alice.setTrackVisibility(track.id, true, true);
-
-    const copy = (await bob.forkTrack(handle, track.slug))!;
-    expect(copy).toMatchObject({
-      language: "ru",
-      availableLanguages: ["ru", "en"],
-      revision: 1,
-    });
-    const copiedTrack = (await bob.getTrack(copy.id))!;
-    expect(await bob.presentTrack(copiedTrack, "en")).toMatchObject({
-      title: "Loops",
-      description: "How a loop stops.",
-      translation: "up_to_date",
-    });
-    const copiedTopic = (await bob.getTopicBySlug("loops"))!;
-    expect(copiedTopic).toMatchObject({ language: "ru", title: "Циклы", revision: 1 });
-    expect(await bob.presentTopic(copiedTopic, "en")).toMatchObject({
-      title: "Loops",
-      summary: "How to stop",
-      translation: "up_to_date",
-    });
-    const [copiedLesson] = (await bob.listLessonsForTopic(copiedTopic.id))!;
-    expect(copiedLesson).toMatchObject({ language: "ru", title: "Снова", revision: 2 });
-    expect(await bob.presentLesson(copiedLesson!, "en")).toMatchObject({
-      translation: "stale",
-      terms,
-      blocks: [{ ...code, title: "Loop" }],
-    });
-
-    await bob.updateTopic(copiedTopic.id, { title: "Мои циклы" });
-    await alice.updateTrack(track.id, { description: "Ещё" });
-    const second = (await bob.forkTrack(handle, track.slug))!;
-    expect(await bob.getTopicBySlug("loops")).toMatchObject({
-      id: copiedTopic.id,
-      title: "Мои циклы",
-    });
-    expect((await bob.listLessonsForTopic(copiedTopic.id))!).toHaveLength(1);
-    expect(second.id).toBe(copy.id);
-    const secondTrack = (await bob.getTrack(second.id))!;
-    expect(await bob.presentTrack(secondTrack, "en")).toMatchObject({
-      title: "Loops",
-      translation: "up_to_date",
-    });
   });
 
   test("translation rows stay inside the Owner who wrote them", async () => {
