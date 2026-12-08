@@ -1317,7 +1317,7 @@ async function exercise() {
     await owner.setTrackVisibility(track.id, "public", true);
     await visit("/t/" + track.slug);
     await page.getByRole("link", { name: "Change visibility" }).click();
-    await page.getByRole("dialog", { name: "Make this Track private?" }).waitFor();
+    await page.getByRole("dialog", { name: "Track visibility" }).waitFor();
     await checkCascade(page, "/tracks/" + track.slug);
     await context.clearCookies();
     const profile = profilePath;
@@ -1465,7 +1465,7 @@ async function exercise() {
         (response) =>
           response.url().endsWith("/visibility") && response.request().method() === "GET",
       ),
-      page.getByRole("menuitem", { name: "Make public" }).click(),
+      page.getByRole("menuitem", { name: "Track visibility" }).click(),
     ]);
     assert.deepEqual(await preview.json(), []);
     const dialog = page.getByRole("dialog");
@@ -1492,11 +1492,11 @@ async function exercise() {
     await page.getByRole("menuitem", { name: "Copy public URL" }).click();
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), permalink);
     await actions.click();
-    await page.getByRole("menuitem", { name: "Make private" }).click();
-    await page
-      .getByRole("dialog", { name: "Make this Track private?" })
-      .getByRole("button", { name: "Cancel" })
-      .click();
+    await page.getByRole("menuitem", { name: "Track visibility" }).click();
+    const visibility = page.getByRole("dialog", { name: "Track visibility" });
+    await visibility.getByRole("radio", { name: /^Private/ }).click();
+    await visibility.getByRole("button", { name: "Cancel" }).click();
+    await visibility.waitFor({ state: "hidden" });
   }
   if (process.argv.includes("--pr11")) {
     const publicPath = "/t/" + track.slug;
