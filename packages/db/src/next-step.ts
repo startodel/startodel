@@ -161,8 +161,7 @@ export async function learningNextStep(
         waiting: grill.answered - grill.judged,
       } as const;
     if (review && (!active || review.inTrack)) {
-      const query =
-        trackId && review.trackSlug ? "?track=" + encodeURIComponent(review.trackSlug) : "";
+      const query = review.trackSlug ? "?track=" + encodeURIComponent(review.trackSlug) : "";
       return {
         kind: "review",
         topicId: review.topicId,

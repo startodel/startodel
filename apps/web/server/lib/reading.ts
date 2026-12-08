@@ -144,7 +144,11 @@ export async function presentLessonPage(
   }
   const [summaries, step] = await Promise.all([
     lessonSummaries(details.topic.id),
-    data.getLessonNextStep(selected?.id, details.readAt ? undefined : id),
+    data.getLessonNextStep(
+      selected?.id,
+      details.readAt ? undefined : id,
+      member ? undefined : details.topic.id,
+    ),
   ]);
   const summaryById = new Map(summaries.map((row) => [row.id, row]));
   const titled = <T extends { id: string; title: string }>(row: T | undefined) => {

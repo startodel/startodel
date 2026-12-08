@@ -99,7 +99,7 @@ export function readingHttpTests(
     });
   });
 
-  test("the Lesson-end Review opens shared Topic Practice in the selected Track's Reading Language", async () => {
+  test("the Lesson-end and Dashboard Reviews open shared Topic Practice in the chosen Track's Reading Language", async () => {
     const cookie = await signIn("shared-review");
     const { user } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
@@ -116,6 +116,15 @@ export function readingHttpTests(
     await data.updateTopic(topic.id, { language: "ru", title: "Циклы" });
     for (const track of [first, second]) await data.attachTopics(track.id, [topic.slug]);
     const lesson = (await data.createLesson({ topicId: topic.id, title: "Stop", blocks: [quiz] }))!;
+    const prompt = "Какой оператор завершает цикл?";
+    await data.updateLessonBlock(
+      lesson.id,
+      quiz.id,
+      {
+        questions: [{ ...quiz.questions[0]!, prompt, explanation: "break завершает цикл." }],
+      },
+      "ru",
+    );
     const path = "/api/lessons/" + lesson.id;
     const view = async () =>
       (
@@ -134,7 +143,58 @@ export function readingHttpTests(
     const practice = await request(nextStep.href, cookie);
     expect(practice.status).toBe(200);
     expect(await practice.text()).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
+
+    const nextTopic = await data.upsertTopic({ slug: "conditions", title: "Conditions" });
+    await data.attachTopics(second.id, [nextTopic.slug]);
+    const dashboard = await (await request("/dashboard", cookie)).text();
+    const hero = dashboard.match(/<section class="s-next"[^>]*>[\s\S]*?<\/section>/)?.[0];
+    const href = hero?.match(/<a\b[^>]*\bhref="([^"]+)"/)?.[1];
+    expect(href).toBe("/reviews/" + topic.id + "/practice?track=" + second.slug);
+    const dashboardPractice = await (await request(href!, cookie)).text();
+    expect(dashboardPractice).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
+    expect(dashboardPractice).toContain(">" + prompt + "<");
   });
+
+  test.runIf(!!chromePath())(
+    "Next marks the only standalone Lesson read and returns to its Topic",
+    async () => {
+      const cookie = await signIn("standalone-reader", "ru");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const data = forUser(db, user.id);
+      await data.updateProfile({ onboardedAt: new Date() });
+      const topic = await data.upsertTopic({ slug: "loops", title: "Циклы", language: "ru" });
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Условие выхода",
+        language: "ru",
+        blocks: [theory("stop", "Цикл завершается, когда условие продолжения становится ложным.")],
+      }))!;
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/ru/lessons/" + lesson.id);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const next = page.locator("footer").getByRole("button");
+        expect
+          .soft(await next.innerText())
+          .toBe(ru.lesson.next.replace("{destination}", topic.title));
+        await next.click();
+        await page.waitForURL((url) => !url.pathname.includes("/lessons/"));
+        expect(new URL(page.url()).pathname).toBe("/ru/topics/" + topic.id);
+        await page.getByRole("heading", { name: topic.title, level: 1 }).waitFor();
+        const row = page.getByRole("link").filter({ hasText: lesson.title });
+        expect(await row.innerText()).toContain(ru.topic.read);
+        expect((await (await request("/api/dashboard", cookie)).json()).nextStep.kind).toBe(
+          "first-track",
+        );
+      } finally {
+        await browser.close();
+      }
+    },
+  );
 
   test("Lesson Quiz checks disclose one answer to its Owner and only final submission records it", async () => {
     const cookie = await signIn("lesson-viewer");
