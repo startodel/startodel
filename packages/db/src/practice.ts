@@ -2,6 +2,7 @@ import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
 import {
   applyLessonTranslation,
+  calendarDay,
   checkQuizResponse,
   translationStatus,
   type QuizResponse,
@@ -218,6 +219,8 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
       const dueBefore = startOfNextLocalDay(now, timeZone);
       const rows = await reviewsBefore(db, userId, startOfNextLocalDay(now, timeZone, 6));
       return {
+        today: calendarDay(now, timeZone),
+        timeZone,
         due: rows.filter((r) => r.dueAt < dueBefore),
         upcoming: rows.filter((r) => r.dueAt >= dueBefore),
       };

@@ -55,6 +55,7 @@ export function practiceHttpTests(
   env: () => { db: Database; origin: string },
   request: Request,
   signIn: (name: string) => Promise<string>,
+  setServerTime: (time: string | null) => Promise<void>,
 ) {
   async function owner(name: string) {
     const cookie = await signIn(name);
@@ -783,6 +784,81 @@ export function practiceHttpTests(
     expect(groups[2]).not.toContain("Practice Quiz");
     expect(html).not.toContain(">outside<");
   });
+  test("the mounted Review strip and queue advance together at local midnight and on resume", async ({
+    skip,
+  }) => {
+    const executablePath = chromePath();
+    skip(!executablePath, "Chromium is required to exercise the mounted Reviews page");
+    const browser = await chromium.launch({ executablePath });
+    const evening = "2026-03-08T04:59:00Z"; // March 7 in New York
+    try {
+      await setServerTime(evening);
+      const { cookie, data, id } = await owner("review-midnight");
+      await data.updateProfile({ onboardedAt: new Date(evening) });
+      const topic = await data.upsertTopic({ slug: "timers", title: "Timers" });
+      await env().db.$client.query(
+        "insert into review_items(user_id, topic_id, box, due_at) values ($1,$2,0,$3)",
+        [id, topic.id, "2026-03-08T16:00:00Z"],
+      );
+      const page = await browser.newPage({ timezoneId: "America/New_York" });
+      const { origin } = env();
+      const separator = cookie.indexOf("=");
+      await page
+        .context()
+        .addCookies([
+          { url: origin, name: cookie.slice(0, separator), value: cookie.slice(separator + 1) },
+        ]);
+      const hydrationErrors: string[] = [];
+      page.on("console", (message) => {
+        if (/hydration.*mismatch/i.test(message.text())) hydrationErrors.push(message.text());
+      });
+      await page.clock.install({ time: new Date(evening) });
+      const response = await page.goto(origin + "/reviews");
+      // The first request has no zone cookie. It is already March 8 in UTC.
+      expect(await response!.text()).toMatch(/class="s-review__title"[^>]*>Timers</);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      const today = page.locator(".s-week__day.is-today .s-sr");
+      const due = page.getByRole("heading", { name: "Timers", exact: true });
+      const upcoming = page.getByRole("table").getByRole("link", { name: "Timers" });
+      await expect.poll(() => today.textContent()).toBe("Today 7: 0 due");
+      expect(await upcoming.count()).toBe(1);
+      expect(await due.count()).toBe(0);
+      expect(hydrationErrors).toEqual([]);
+
+      let stripDuringRefresh: string | null = null;
+      await page.route(
+        "**/api/reviews",
+        async (route) => {
+          stripDuringRefresh = await today.textContent();
+          await route.continue();
+        },
+        { times: 1 },
+      );
+      await setServerTime("2026-03-08T05:00:00Z");
+      await page.clock.fastForward(60_000);
+      await expect.poll(() => today.textContent()).toBe("Today 8: 1 due");
+      expect(stripDuringRefresh).toBe("Today 7: 0 due");
+      expect(await due.count()).toBe(1);
+      expect(await upcoming.count()).toBe(0);
+      expect(await page.locator(".s-review.is-overdue").count()).toBe(0);
+      const badge = page.locator('.s-rail__item[href="/reviews"] .s-rail__count');
+      await expect.poll(() => badge.allTextContents()).toEqual(["1 " + en.nav.pending]);
+
+      // Jump over the next (23-hour) day without firing the midnight timer.
+      const resumed = "2026-03-09T04:05:00Z";
+      await setServerTime(resumed);
+      await page.clock.setSystemTime(new Date(resumed));
+      await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+      await expect.poll(() => today.textContent()).toBe("Today 9: 0 due");
+      expect(await page.locator(".s-review.is-overdue").getByRole("heading").textContent()).toBe(
+        "Timers",
+      );
+    } finally {
+      await setServerTime(null);
+      await browser.close();
+    }
+  }, 30_000);
+
   test("a Review scheduled later today is due", async () => {
     const { cookie, data, id } = await owner("afternoon");
     const topic = await data.upsertTopic({ slug: "jsx", title: "JSX and components" });
@@ -958,6 +1034,8 @@ export function practiceHttpTests(
       { id: mine.id, total: 0 },
     ]);
     expect(await (await request("/api/reviews", a.cookie)).json()).toEqual({
+      today: expect.any(String),
+      timeZone: "UTC",
       due: [],
       upcoming: [],
     });
@@ -1132,6 +1210,8 @@ export function practiceHttpTests(
       upcoming: [{ topicId: topic.id, practiceCorrect: 2, practiceTotal: 2 }],
     });
     expect(await (await request("/api/reviews", a.cookie)).json()).toEqual({
+      today: expect.any(String),
+      timeZone: "UTC",
       due: [],
       upcoming: [],
     });

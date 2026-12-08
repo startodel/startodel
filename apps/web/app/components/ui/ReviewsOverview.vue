@@ -17,10 +17,9 @@ const props = withDefaults(
   },
 );
 defineEmits<{ retry: [] }>();
-const timeZone = useLearnerTimeZone();
+const { boxes, week, today, timeZone } = useReviewSchedule(() => props.data ?? undefined);
 const formatInterval = useReviewInterval();
 const displayDate = useDisplayDate("medium", timeZone);
-const { boxes, week, today } = useReviewSchedule(() => props.data ?? undefined);
 const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value) < today.value;
 </script>
 <template>

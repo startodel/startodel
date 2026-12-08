@@ -60,7 +60,16 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   analyticsHttpTests(() => db, request, signIn, rpc);
   flagHttpTests(() => db, request, signIn, rpc);
   publicHttpTests(() => ({ db, origin, featured }), request, signIn);
-  practiceHttpTests(() => ({ db, origin }), request, signIn);
+  practiceHttpTests(
+    () => ({ db, origin }),
+    request,
+    signIn,
+    async (time) => {
+      const updated = once(app, "message");
+      app.send({ clock: time });
+      await updated;
+    },
+  );
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
   readingHttpTests(() => ({ db, origin }), request, signIn);
   topicSelectionHttpTests(() => ({ db, origin }), request, signIn);

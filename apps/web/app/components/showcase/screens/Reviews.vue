@@ -7,7 +7,7 @@ const props = defineProps<{ state?: string }>();
 const { today } = useReviewSchedule(() => undefined);
 const queue = computed(() => {
   const all = sampleReviewQueue(today.value);
-  return props.state === "clear" ? { due: [], upcoming: all.upcoming } : all;
+  return props.state === "clear" ? { ...all, due: [] } : all;
 });
 const { boxes } = useReviewSchedule(() => queue.value);
 const localePath = useLocalePath();

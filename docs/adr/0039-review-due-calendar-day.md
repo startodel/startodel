@@ -20,6 +20,8 @@ The shared helpers live in `@startodel/core` (`calendarDay`, `startOfNextLocalDa
 
 The learner's IANA time zone is the `startodel_timezone` cookie, written from the browser's `Intl` resolved zone, the same way the language preference is stored. Signed-in HTTP requests may also send `X-Time-Zone`; the server validates the value as an IANA zone and falls back to UTC when it is missing or invalid. After the cookie exists, SSR and the client use the same zone. On the first visit the due list is computed in UTC until the client writes the cookie and refetches. Agent credentials have no browser zone, so MCP due lists stay in UTC unless a later profile field carries one.
 
+The Review queue carries the calendar day and time zone used to select its rows. SSR and hydration use that same response for the due list, overdue markers and 7-day strip. At local midnight, and when a tab becomes visible or regains focus on a different day, the page fetches the queue again. The strip and list advance together when the new queue arrives.
+
 ## Consequences
 
 A Topic reviewed yesterday with a one-day interval is due all of the following local day, not only after 24 hours have elapsed. Owners can start that Practice Quiz in the morning. Existing tests that schedule a Review 24 hours ahead still treat it as upcoming, because that instant falls on the next calendar date in ordinary time zones.

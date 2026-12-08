@@ -276,7 +276,7 @@ const week = sampleWeek.map((d) => ({
       note="The Reviews that are due, each with its interval and date. A late one says so in brass"
       layout="grid"
     >
-      <UiDueList :items="dueItems" :today="specimenDay" :to="{ hash: '#grill' }" />
+      <UiDueList :items="dueItems" :today="specimenDay" time-zone="UTC" :to="{ hash: '#grill' }" />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>
