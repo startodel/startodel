@@ -10,146 +10,190 @@ const props = defineProps<{
   focusScore?: boolean;
 }>();
 defineEmits<{ retry: [] }>();
+const id = useId();
+const { t } = useI18n();
+const passed = computed(() => lessonQuizPassed(props.result));
 const score = computed(() => quizScore(props.result));
 const heading = useTemplateRef("heading");
 onMounted(() => {
-  if (props.focusScore && props.result.perQuestion) heading.value?.focus();
+  if (props.focusScore) heading.value?.focus();
 });
 const rows = computed(() =>
   props.questions.map((question, i) => {
     const correct = props.result.perQuestion?.[i];
     const answer = props.answers?.[i];
     const feedback = props.result.feedback?.[i];
+    const confidence = props.result.questionResults?.[i]?.confidence ?? answer?.confidence;
     return {
       question,
+      answer,
       correct,
-      chosen: answer?.choice === undefined ? undefined : question.options[answer.choice],
-      correctOption: feedback && question.options[feedback.correctIndex],
-      explanation: feedback?.explanation,
-      confidence: props.result.questionResults?.[i]?.confidence ?? answer?.confidence,
+      collapsible: correct !== undefined && (correct || passed.value),
+      judged:
+        correct === undefined
+          ? undefined
+          : {
+              perQuestion: [correct],
+              feedback: feedback && [feedback],
+            },
+      note: [
+        confidence && (confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")),
+        feedback?.explanation,
+      ]
+        .filter(Boolean)
+        .join(" · "),
     };
   }),
 );
 </script>
 <template>
-  <section class="quiz-result">
-    <h3 ref="heading" tabindex="-1" class="s-subtitle">
-      {{ lessonQuizPassed(result) ? $t("quiz.passedScore", score) : $t("quiz.failedScore", score) }}
+  <section class="quiz-result s-stack">
+    <h3 ref="heading" tabindex="-1" class="s-label">
+      {{ $t("block.quiz") }} ·
+      {{ passed ? $t("quiz.passedScore", score) : $t("quiz.failedScore", score) }}
     </h3>
-    <ol v-if="rows" class="quiz-result__rows" role="list">
-      <li v-for="(row, i) in rows" :key="i">
-        <details :open="!row.correct || i === rows.length - 1">
-          <summary class="quiz-result__summary">
-            <span class="s-label">{{ String(i + 1).padStart(2, "0") }}</span>
-            <UiInline class="s-read" :text="row.question.prompt" />
-            <UiBadge
-              :tone="row.correct === null ? 'neutral' : row.correct ? 'verdigris' : 'oxide'"
-              :icon="row.correct === null ? 'info' : row.correct ? 'check' : 'x'"
-              >{{
-                row.correct === null
-                  ? $t("quiz.unknown")
-                  : row.correct
-                    ? $t("quiz.right")
-                    : $t("quiz.wrong")
-              }}</UiBadge
-            >
-            <UiIcon class="quiz-result__caret" name="chevron-right" :size="14" />
-          </summary>
-          <div class="quiz-result__detail">
-            <UiCodeBlock
-              v-if="row.question.code"
-              :language="row.question.code.language"
-              :code="row.question.code.source"
+    <div class="quiz-result__rows">
+      <component
+        :is="row.collapsible ? 'details' : 'div'"
+        v-for="(row, i) in rows"
+        :key="i"
+        class="quiz-result__row"
+      >
+        <component
+          :is="row.collapsible ? 'summary' : 'p'"
+          v-if="row.collapsible || !row.judged"
+          class="quiz-result__prompt"
+        >
+          <span class="quiz-result__number">{{ String(i + 1).padStart(2, "0") }}</span>
+          <UiInline
+            :id="id + '-prompt-' + i"
+            class="quiz-result__text"
+            :text="row.question.prompt"
+          />
+          <template v-if="row.collapsible">
+            <UiIcon
+              v-if="row.correct"
+              class="quiz-result__right"
+              name="check"
+              :size="15"
+              :label="$t('quiz.right')"
             />
-            <dl class="quiz-result__answers">
-              <template v-if="!row.correct">
-                <dt>{{ $t("quiz.yours") }}</dt>
-                <dd><UiInline :text="row.chosen ?? $t('quiz.unknown')" /></dd>
-              </template>
-              <template v-if="row.correctOption !== undefined">
-                <dt>{{ $t("quiz.correctAnswer") }}</dt>
-                <dd><UiInline :text="row.correctOption" /></dd>
-              </template>
-            </dl>
-            <UiBadge v-if="row.confidence">{{
-              row.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
-            }}</UiBadge>
-            <UiProse v-if="row.explanation" :markdown="row.explanation" size="sm" />
-          </div>
-        </details>
-      </li>
-    </ol>
+            <UiIcon
+              v-else-if="row.correct === null"
+              name="info"
+              :size="15"
+              :label="$t('quiz.unknown')"
+            />
+            <UiIcon
+              v-else
+              class="quiz-result__wrong"
+              name="x"
+              :size="15"
+              :label="$t('quiz.wrong')"
+            />
+            <UiIcon class="quiz-result__caret" name="chevron-right" :size="14" />
+          </template>
+        </component>
+        <UiQuiz
+          v-if="row.judged"
+          :questions="[row.question]"
+          :name="id + '-question-' + i"
+          :start-at="i + 1"
+          :prompt-id="row.collapsible ? id + '-prompt-' + i : undefined"
+          :model-value="row.answer ? [row.answer] : []"
+          :result="row.judged"
+        >
+          <template #review-note>
+            <p v-if="row.note" class="quiz-result__note"><UiInline :text="row.note" /></p>
+          </template>
+        </UiQuiz>
+      </component>
+    </div>
     <div class="s-cluster">
-      <UiButton variant="secondary" icon="review" :disabled="disabled" @click="$emit('retry')">{{
-        $t("quiz.retry")
-      }}</UiButton>
+      <UiButton
+        variant="secondary"
+        size="md"
+        icon="review"
+        :disabled="disabled"
+        @click="$emit('retry')"
+        >{{ $t("quiz.retry") }}</UiButton
+      >
       <slot />
     </div>
   </section>
 </template>
 <style scoped>
 .quiz-result {
-  container: quiz-result / inline-size;
-  display: grid;
-  gap: var(--s-4);
-  padding: var(--s-5);
+  --s-gap: var(--s-4);
+  min-width: 0;
+}
+.quiz-result__rows {
+  min-width: 0;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
 }
-.quiz-result__rows > li {
+.quiz-result__row + .quiz-result__row {
   border-top: 1px solid var(--s-line);
 }
-.quiz-result__rows > li:last-child {
-  border-bottom: 1px solid var(--s-line);
-}
-.quiz-result__summary {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: var(--s-2);
-  padding-block: var(--s-3);
+.quiz-result__prompt {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: var(--s-4) var(--s-5);
   list-style: none;
+  font: 500 var(--s-text-lg) / 1.45 var(--s-font-read);
+}
+summary.quiz-result__prompt {
   cursor: pointer;
 }
-.quiz-result__summary::-webkit-details-marker {
+.quiz-result__prompt::-webkit-details-marker {
   display: none;
 }
-.quiz-result__summary:hover .s-read {
+.quiz-result__number {
+  flex: none;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  font-stretch: 75%;
+  color: var(--s-copper);
+}
+.quiz-result__text {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.quiz-result__row:not([open]) .quiz-result__text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  overflow: hidden;
+}
+summary:hover .quiz-result__text {
   text-decoration: underline;
 }
-details[open] > summary .quiz-result__caret {
+.quiz-result__prompt > .s-icon {
+  align-self: flex-start;
+  margin-top: var(--s-1);
+}
+.quiz-result__right {
+  color: var(--s-verdigris);
+}
+.quiz-result__wrong {
+  color: var(--s-oxide);
+}
+.quiz-result__caret {
+  color: var(--s-ink-3);
+  margin-inline-start: calc(-1 * var(--s-2));
+}
+details[open] .quiz-result__caret {
   rotate: 90deg;
 }
-.quiz-result__detail {
-  display: grid;
-  gap: var(--s-3);
-  padding-bottom: var(--s-4);
+details[open] > .quiz-result__prompt {
+  padding-bottom: var(--s-3);
 }
-.quiz-result__detail > .s-badge {
-  justify-self: start;
-}
-.quiz-result__answers {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: var(--s-1) var(--s-3);
-  font-size: var(--s-text-sm);
-}
-.quiz-result__answers dt {
+.quiz-result__note {
   color: var(--s-ink-2);
-}
-@container quiz-result (max-width: 28rem) {
-  .quiz-result__summary {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    align-items: baseline;
-  }
-  .quiz-result__summary > .s-badge {
-    grid-column: 2;
-    justify-self: start;
-  }
-  .quiz-result__caret {
-    grid-column: 3;
-    grid-row: 1;
-  }
+  font-size: var(--s-text-sm);
+  text-wrap: pretty;
+  overflow-wrap: anywhere;
 }
 </style>

@@ -375,7 +375,7 @@ const feedback = useLessonFeedback(
         :questions="b.questions"
         :result="results.get(b.id)!"
         :disabled="pending.has(b.id)"
-        focus-score
+        :focus-score="pending.has(b.id)"
         @retry="retry(b.id)"
       />
       <UiQuizSession

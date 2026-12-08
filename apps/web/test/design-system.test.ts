@@ -405,6 +405,10 @@ test("the Lesson page binds projected Blocks and supplies feedback only from sub
   const quiz = page.match(/<UiLessonQuizResult\b[^>]+>/)?.[0];
   expect(quiz).toContain(':questions="b.questions"');
   expect(quiz).toContain(':result="results.get(b.id)!"');
+  expect(quiz).toContain(':answers="answers[b.id]"');
+  const result = sourceOf("components/ui/LessonQuizResult.vue");
+  expect(result).toMatch(/<UiQuiz\b[^>]+:model-value=[^>]+:result=/);
+  expect(result).not.toMatch(/<dl\b|<UiBadge\b/);
   const session = page.match(/<UiQuizSession\b[^>]+[\s\S]*?\/>/)?.[0];
   expect(session).toContain('mode="lesson"');
   expect(session).toContain("check(b.id, index, response)");

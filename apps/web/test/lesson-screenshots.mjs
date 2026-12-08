@@ -5,7 +5,7 @@ import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
 async function checkQuizTurns({ page, questions, locale, kind, shot }) {
-  const { review, quiz } = locale === "ru" ? ruCopy : en;
+  const { block, review, quiz } = locale === "ru" ? ruCopy : en;
   const practice = kind === "practice";
   const form = page.locator("form.s-quiz");
   const field = form.locator("fieldset");
@@ -140,32 +140,55 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     await form.getByText(review.reaskRight, { exact: true }).waitFor();
     await form.getByText(review.reaskMissed, { exact: true }).waitFor();
   } else {
-    const score = result.getByRole("heading", {
-      name: quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
-    });
+    const score = result.getByRole("heading");
+    assert.equal(
+      (await score.textContent()).trim(),
+      block.quiz + " · " + quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
+    );
     await focused(score);
-    const rows = result.locator("details");
+    const rows = result.locator(".quiz-result__row");
     assert.equal(await rows.count(), 3);
-    assert.equal(await result.locator("details[open]").count(), 3);
-    await rows
-      .nth(0)
-      .locator("dd")
-      .getByText(
-        questions[0].options[(questions[0].correctIndex + 1) % questions[0].options.length],
-        { exact: true },
-      )
-      .waitFor();
-    await rows.nth(1).locator("dd").getByText(quiz.unknown, { exact: true }).waitFor();
-    for (const [i, q] of questions.entries()) {
-      await rows
-        .nth(i)
-        .locator("dd")
-        .getByText(q.options[q.correctIndex], { exact: true })
-        .waitFor();
-      await rows.nth(i).getByText(q.explanation, { exact: true }).waitFor();
+    const wrong = rows.nth(0).locator(".s-quiz__option.is-wrong:has(> input:checked)");
+    const unknown = rows.nth(1).locator(".s-quiz__option.is-unknown:has(> input:checked)");
+    const missed = questions[0];
+    assert.equal(
+      await wrong.locator(".s-quiz__option-text").innerText(),
+      missed.options[(missed.correctIndex + 1) % missed.options.length],
+    );
+    assert.equal(await unknown.locator(".s-quiz__option-text").innerText(), quiz.unknown);
+    for (const chosen of [wrong, unknown]) {
+      assert.ok(await chosen.isVisible());
+      assert.equal(await chosen.locator(".s-quiz__mark").textContent(), quiz.yours);
     }
-    await rows.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
-    await rows.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
+    assert.equal(await rows.nth(2).locator("input:visible").count(), 0);
+    assert.equal(await result.locator(".s-quiz__feedback").count(), 0);
+    assert.equal(await result.locator("input:enabled").count(), 0);
+    assert.match(await retry.getAttribute("class"), /s-button--secondary s-button--md/);
+    await rows.nth(2).locator("summary").press("Enter");
+    for (const [i, q] of questions.entries()) {
+      const row = rows.nth(i);
+      assert.equal(
+        await row.locator(".is-correct > .s-quiz__option-text").innerText(),
+        q.options[q.correctIndex],
+      );
+      assert.equal(await row.locator("label.is-correct .s-quiz__mark").textContent(), quiz.right);
+      assert.equal(
+        await row.locator(".quiz-result__note").innerText(),
+        [i === 0 ? quiz.sure : i === 2 ? quiz.unsure : undefined, q.explanation]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+    const text = await rows.nth(2).locator(".quiz-result__text").boundingBox();
+    const number = await rows.nth(2).locator(".quiz-result__number").boundingBox();
+    const check = await rows.nth(2).getByRole("img", { name: quiz.right }).boundingBox();
+    assert.ok(text.height > 40, "the expanded prompt wraps at 390px");
+    for (const item of [number, check]) assert.ok(Math.abs(item.y - text.y) < 12);
+    const prompt = await rows.first().locator(".s-quiz__text").boundingBox();
+    const stepNumber = await rows.first().locator(".s-quiz__number").boundingBox();
+    assert.ok(Math.abs(stepNumber.y - prompt.y) < 12);
+    await rows.nth(2).locator("summary").press("Enter");
   }
   await capture("result");
   await retry.press("Enter");
@@ -217,11 +240,12 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await second.locator(".s-quiz__feedback").getByText(questions[7].explanation).waitFor();
   assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
   await button(second, en.common.retry).click();
-  const passed = second.getByRole("heading", { name: "Passed · 7 of 8" });
+  const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
-  assert.equal(await second.locator("details[open]").count(), 1);
+  assert.equal(await second.locator("details[open]").count(), 0);
+  await rows.last().locator("summary").press("Enter");
   await rows.last().getByText(questions[7].explanation).waitFor();
   await rows.first().locator("summary").press("Enter");
   await rows.first().getByText(questions[0].explanation).waitFor();
@@ -251,8 +275,30 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(first, en.quiz.retry).click();
   await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
   await visit(path);
-  assert.equal(await passed.innerText(), "Passed · 7 of 8");
+  assert.equal((await passed.textContent()).trim(), "Quiz · Passed · 7 of 8");
+  assert.equal(await second.locator("details[open]").count(), 0);
+  await rows.last().locator("summary").press("Enter");
+  await rows.last().locator(".is-wrong input:checked").waitFor();
+  await rows
+    .last()
+    .getByText(en.quiz.sure + " · " + questions[7].explanation)
+    .waitFor();
   await mark.waitFor({ state: "attached" });
+
+  // A stored score survives a change in the question count, without judging the new prompts.
+  const revised = questions.slice(1);
+  await owner.updateLesson(lesson.id, {
+    blocks: [{ type: "quiz", id: "second", questions: revised }],
+  });
+  await visit(path);
+  await passed.waitFor();
+  assert.deepEqual(
+    await second.locator(".quiz-result__text").allTextContents(),
+    revised.map((q) => q.prompt),
+  );
+  assert.equal(await second.locator("details, input, .quiz-result__note").count(), 0);
+  await button(second, en.quiz.retry).click();
+  await second.getByText(revised[0].prompt, { exact: true }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
