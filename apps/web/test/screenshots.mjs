@@ -852,10 +852,8 @@ async function exercise() {
       if (block.type === "quiz") {
         for (const question of block.questions) {
           const keys = Object.keys(question).sort();
-          assert.deepEqual(
-            keys,
-            keys.includes("code") ? ["code", "options", "prompt"] : ["options", "prompt"],
-          );
+          const optional = ["code", "explanationLang"].filter((key) => keys.includes(key));
+          assert.deepEqual(keys, [...optional, "lang", "options", "prompt"].sort());
         }
       }
       if (block.type === "exercise") assert.ok(!("solution" in block));
