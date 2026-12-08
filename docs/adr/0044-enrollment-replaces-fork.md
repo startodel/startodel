@@ -33,7 +33,7 @@ A learner **enrolls** in a Track. An Enrollment references the original Track. C
 
 **Public surfaces.** A Public Track page shows the viewer as owner, enrolled learner or guest. The action reads “Начать трек” and the learner’s list “Мои треки”. The public Track response drops its list of Forks and the Forked From line. A public Lesson redirects an enrolled reader to `/lessons/{id}?track={slug}` with the author’s own Lesson ID, so no mapping is needed ([ADR 0037](0037-public-lesson-routing.md)). The Active Track of [ADR 0040](0040-active-track-next-step.md) ranks Enrollments and authored Tracks by the latest Lesson read among their member Topics.
 
-**Leaving and unpublishing.** Unenroll sets `left_at` and keeps every read, attempt, result and Mastery. Enrolling again clears `left_at`, so the learner resumes from the same state. Unpublishing a source blocks new Enrollments and public reads. Existing Enrollments keep reading and studying.
+**Leaving and unpublishing.** Unenroll sets `left_at` and keeps every read, attempt, result and Mastery. Enrolling again clears `left_at`, so the learner resumes from the same state. Unpublishing a source blocks new Enrollments and public reads. Existing Enrollments keep reading and studying. Revoking an Invite Code ends one Enrollment on purpose ([ADR 0045](0045-author-mode.md)).
 
 **Workspace slugs and Topics.** `/tracks/{slug}` resolves the Owner’s own Track first, then an Enrollment, and slug allocation avoids the slugs of Tracks the Owner is enrolled in. An Enrollment shows only the author’s Lessons and reads Topic titles through the author’s Track. Personal Lessons of a same-slug Topic stay in the learner’s catalog.
 

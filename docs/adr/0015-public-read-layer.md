@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Superseded in part by [ADR 0044](0044-enrollment-replaces-fork.md): the Fork count, Public Forks, Forked From attribution and the Fork transaction are replaced by Enrollments.
+Accepted. Superseded in part by [ADR 0044](0044-enrollment-replaces-fork.md): the Fork count, Public Forks, Forked From attribution and the Fork transaction are replaced by Enrollments. [ADR 0045](0045-author-mode.md) replaces the public flag with the visibilities private, invite and public.
 
 ## Context
 

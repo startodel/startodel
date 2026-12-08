@@ -59,6 +59,15 @@
 | Re-ask                   | One extra turn on a missed Practice Quiz question, using a Question Variant when available.                                                                                                                                                 |
 | Question Hash            | A fingerprint of a Quiz question’s prompt, code, ordered options and correct option.                                                                                                                                                        |
 | Enrollment               | A learner’s membership in an original Track of another Owner. It references the Track and holds no content. Author edits reach the learner at once. Progress, Attempts, Reviews, Grill results, Flags and Mastery stay with the learner.    |
+| Track Visibility         | One of `private`, `invite` or `public`. A private Track is read by its Owner only, a public Track by everyone, and an Invite Track by its Owner and enrolled learners.                                                                      |
+| Invite Track             | A Track with `invite` visibility. A guest sees only its story page and a field for an Invite Code, with no Lessons. It is absent from the catalog, search, Public Profile lists and the sitemap.                                            |
+| Invite Code              | A personal, single-use code that grants an Enrollment in one Invite Track and binds to the first account that redeems it. The Owner issues codes in batches, sees who redeemed each and can revoke one, which keeps history.                |
+| Content Audit            | An agent-side pass over a Track’s Blocks that records a Block Audit for each Block. The server never calls an LLM. It is not a Review, which is a Leitner Review.                                                                           |
+| Block Audit              | The stored result of a Content Audit for one Block: a level (green, yellow or red), a category (facts, code, fluff or gaps) and a comment, tied to the Block Hash it audited. Visible to the Owner only. It is not a Verdict.               |
+| Audit Run                | One recorded Content Audit of a Track, kept as history with its Block Audits.                                                                                                                                                               |
+| Block Hash               | A fingerprint of a Block’s content without its ID. A Block is checked while its latest Block Audit has the current Block Hash, and unchecked after any edit.                                                                                |
+| Invite Gate              | The rule that a Track can become an Invite Track only when every Block of every Lesson is green on its current Block Hash. A Public Track has no Gate.                                                                                      |
+| Author Zone              | The part of the Owner’s workspace on a Track they own, with visibility, Content Audit status and Invite Codes.                                                                                                                              |
 | Public Profile           | An optional page with a public handle, name, avatar and Public Tracks. Its heatmap counts public activity by default. The Owner can include private activity in daily totals and show Mastery distributions for studied Public Tracks.      |
 | Terms Acceptance         | A User’s explicit agreement to a version of the Publishing rules and Terms of Use. Its history records when and how each acceptance was given.                                                                                              |
 | Primary Language         | The Track's original content language. Its own title and description are written in it, and it is always one of its Available Languages.                                                                                                    |
@@ -119,6 +128,15 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Re-ask                   | повторный вопрос                                                              |
 | Question Hash            | хеш вопроса                                                                   |
 | Enrollment               | запись на трек · «Начать трек» · «Мои треки»                                  |
+| Track Visibility         | видимость трека                                                               |
+| Invite Track             | закрытый трек по коду                                                         |
+| Invite Code              | код доступа                                                                   |
+| Content Audit            | аудит контента                                                                |
+| Block Audit              | оценка блока                                                                  |
+| Audit Run                | запуск аудита                                                                 |
+| Block Hash               | хеш блока                                                                     |
+| Invite Gate              | проверка перед открытием                                                      |
+| Author Zone              | раздел автора                                                                 |
 | Translation              | перевод                                                                       |
 | Stale Translation        | перевод устарел                                                               |
 | Primary Language         | основной язык                                                                 |
