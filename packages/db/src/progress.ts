@@ -5,7 +5,7 @@ import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { startOfNextLocalDay, type MasteryLevel } from "@startodel/core";
-import { quizAttemptColumns, type Transaction } from "./owned.ts";
+import { ownedId, quizAttemptColumns, type Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
@@ -84,12 +84,16 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
   const countTracks = (tx: Transaction, trackId?: string) =>
     tx.$count(tracks, and(eq(tracks.userId, userId), trackId ? eq(tracks.id, trackId) : undefined));
   return {
-    async getLessonNextStep(trackId?: string, readingLessonId?: string) {
+    async getLessonNextStep(
+      trackId?: string,
+      readingLessonId?: string,
+      standaloneTopicId?: string,
+    ) {
       const now = new Date();
       if (!readingLessonId) await enrollLevelOneReviews(db, userId, now);
       return db.transaction(
         async (tx) => {
-          const { nextStep } = await learningNextStep(
+          const { nextStep, dueReviewsCount } = await learningNextStep(
             tx,
             userId,
             await countTracks(tx, trackId),
@@ -97,6 +101,16 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             trackId,
             readingLessonId,
           );
+          if (standaloneTopicId && nextStep.kind === "first-track" && !dueReviewsCount) {
+            const complete = await tx.$count(
+              topics,
+              and(
+                ownedId(topics, userId, standaloneTopicId),
+                topicCompletedSql(tx, userId, topics.id, readingLessonId),
+              ),
+            );
+            if (complete) return { kind: "plan" } as const;
+          }
           return nextStep;
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },

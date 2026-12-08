@@ -74,7 +74,7 @@
 
 The active Track has at least one Lesson read. Rank eligible Tracks by their latest Lesson read, then by creation time and ID, newest first. Skip finished Tracks. A newly unlocked Topic keeps its Track active even when it still needs its first Lesson. The dashboard offers a Continue Lesson action when the Track Graph supplies an unread Lesson.
 
-A due Review of a member Topic takes priority within the active Track. Otherwise, the Next Step opens the next unread Lesson or requests a Lesson for the next unlocked, unwritten Topic in that Track. If prerequisites block every unfinished Topic, it opens the Track. Each action can carry a secondary link to due Reviews outside the Track. With no active Track and no due Reviews, the Next Step offers an eligible Lesson, requests one for an unwritten Topic, or proposes planning. [ADR 0040](adr/0040-active-track-next-step.md)
+A due Review of a member Topic takes priority within the active Track. Its Practice Quiz link carries the active Track's slug to preserve the Reading Language. Otherwise, the Next Step opens the next unread Lesson or requests a Lesson for the next unlocked, unwritten Topic in that Track. If prerequisites block every unfinished Topic, it opens the Track. Each action can carry a secondary link to due Reviews outside the Track. With no active Track and no due Reviews, the Next Step offers an eligible Lesson, requests one for an unwritten Topic, or proposes planning. [ADR 0040](adr/0040-active-track-next-step.md)
 
 A public handle identifies a User in Public Profile URLs and author aliases for Public Tracks. The Owner can edit it in Settings. Their GitHub login follows their GitHub account independently.
 
