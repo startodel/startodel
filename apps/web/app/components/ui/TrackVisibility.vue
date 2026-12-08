@@ -53,7 +53,10 @@ function issueParams(issue: PublishIssue) {
         }))
       "
     />
-    <p v-if="inviteReady != null && (target === 'invite' || current === 'invite')">
+    <UiNotice
+      v-if="!failed && inviteReady != null && (target === 'invite' || current === 'invite')"
+      :tone="inviteReady ? 'success' : 'info'"
+    >
       {{
         inviteReady
           ? $t("audit.ready")
@@ -61,7 +64,7 @@ function issueParams(issue: PublishIssue) {
             ? $t("audit.openNeedsReview")
             : $t("audit.requirements")
       }}
-    </p>
+    </UiNotice>
     <template v-if="target !== 'private'">
       <ul class="s-visibility__facts">
         <li v-if="target === 'public'">

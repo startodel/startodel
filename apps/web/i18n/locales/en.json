@@ -1431,6 +1431,14 @@
     "openNeedsReview": "This Track remains open by invitation. Its content needs checking.",
     "blocked": "Fix these issues before opening by invitation.",
     "requirements": "Before opening by invitation, add at least one Lesson, fix publishing errors and audit every Block green.",
+    "columns": {
+      "block": "Block",
+      "status": "Status",
+      "category": "Category",
+      "comment": "Comment",
+      "started": "Started",
+      "finished": "Finished"
+    },
     "level": {
       "unchecked": "Unchecked",
       "yellow": "Yellow",

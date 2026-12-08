@@ -136,6 +136,13 @@ const agree = ref(false);
 const saving = ref(false);
 const saveError = ref(false);
 const publishIssues = ref<PublishIssue[]>([]);
+const lessonTitles = computed(
+  () => new Map(audit.value?.lessons.map((lesson) => [lesson.id, lesson.title])),
+);
+const titled = (issue: PublishIssue) => {
+  const title = lessonTitles.value.get(String(issue.params.lesson));
+  return title ? { ...issue, params: { ...issue.params, lesson: title } } : issue;
+};
 const accepted = computed(
   () =>
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
@@ -276,7 +283,7 @@ async function save() {
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
-      :issues="saveError ? publishIssues : (termWarnings ?? [])"
+      :issues="(saveError ? publishIssues : (termWarnings ?? [])).map(titled)"
       @update:target="saveError = false"
       @save="save"
     />
