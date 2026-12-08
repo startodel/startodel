@@ -676,6 +676,8 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   const dialog = sourceOf("components/ui/TrackVisibility.vue");
   expect(dialog).toContain("<UiModal");
   expect(dialog).toContain("<UiTermsCheckbox");
+  expect(track).toContain("<UiTrackLeave");
+  expect(sourceOf("components/ui/TrackLeave.vue")).toContain("<UiModal");
 });
 
 test("both Lesson pages and the specimen render one reader with the same Blocks", () => {

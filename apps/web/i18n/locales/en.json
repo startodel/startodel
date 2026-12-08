@@ -356,7 +356,9 @@
     "select": "Select a Topic to see its Lessons and prerequisites.",
     "awaitingAuthor": "Awaiting author",
     "awaitingExplanation": "There is no next Lesson available in this Track yet. Check the prerequisites or ask the author to add a Lesson.",
-    "leave": "Leave Track"
+    "leave": "Leave Track",
+    "leaveTitle": "Leave this Track?",
+    "leaveText": "It leaves your Tracks. Your progress is kept, and starting the Track again picks up where you left off."
   },
   "public": {
     "tracks": "Public Tracks",

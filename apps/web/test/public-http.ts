@@ -1637,6 +1637,46 @@ export function publicHttpTests(
     expect((await (await enroll(b)).json()).id).toBe(enrollment.id);
     expect((await recipient.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
   });
+  test.runIf(!!chromePath())(
+    "a learner leaves an enrolled Track after confirming, and Start track resumes it",
+    async () => {
+      const { owner, recipient, track, origin, b, enroll } = await curriculum();
+      await owner.setTrackVisibility(track.id, true, true);
+      await recipient.updateProfile({ onboardedAt: new Date() });
+      const enrollment = await (await enroll(b)).json();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = b.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        for (const [prefix, messages] of [
+          ["", en],
+          ["/ru", ru],
+        ] as const) {
+          await page.goto(origin + prefix + "/tracks/" + track.slug);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const dialog = page.getByRole("dialog");
+          const confirm = async () => {
+            await page.getByRole("button", { name: messages.track.actions }).click();
+            await page.getByRole("menuitem", { name: messages.track.leave }).click();
+            await dialog.getByText(messages.track.leaveTitle, { exact: true }).waitFor();
+          };
+          await confirm();
+          await dialog.getByRole("button", { name: messages.common.cancel }).click();
+          await dialog.waitFor({ state: "hidden" });
+          expect((await request("/api/tracks/" + track.id, b)).status).toBe(200);
+          await confirm();
+          await dialog.getByRole("button", { name: messages.track.leave }).click();
+          await page.waitForURL((url) => url.pathname === prefix + "/dashboard");
+          expect((await request("/api/tracks/" + track.id, b)).status).toBe(404);
+          expect((await (await enroll(b)).json()).id).toBe(enrollment.id);
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    45_000,
+  );
   test("legal language follows the URL, including permanent redirects for legacy links", async () => {
     const { origin } = env();
     for (const name of ["terms", "rules"] as const) {

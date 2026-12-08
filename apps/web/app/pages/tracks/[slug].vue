@@ -169,11 +169,18 @@ const topicNotice = computed(() => {
     ),
   );
 });
+const leaving = ref(false);
+const leaveBusy = ref(false);
 async function leave() {
-  if (!track.value?.enrolled) return;
-  await request(`/api/tracks/${track.value.id}/leave`, { method: "POST" });
-  await refreshDashboard();
-  await navigateTo(useLocalePath()("/dashboard"));
+  if (!track.value?.enrolled || leaveBusy.value) return;
+  leaveBusy.value = true;
+  try {
+    await request(`/api/tracks/${track.value.id}/leave`, { method: "POST" });
+    await refreshDashboard();
+    await navigateTo(useLocalePath()("/dashboard"));
+  } finally {
+    leaveBusy.value = false;
+  }
 }
 async function save() {
   if (!data.value || !canSave.value || saving.value) return;
@@ -217,7 +224,7 @@ async function save() {
     @retry="refresh()"
     @retry-topic="retryTopic()"
     @visibility="editVisibility"
-    @leave="leave"
+    @leave="leaving = true"
   >
     <UiTrackVisibility
       v-if="data && !data.track.enrolled"
@@ -229,6 +236,12 @@ async function save() {
       :failed="saveError"
       :issues="saveError ? publishIssues : (termWarnings ?? [])"
       @save="save"
+    />
+    <UiTrackLeave
+      v-if="data?.track.enrolled"
+      v-model:open="leaving"
+      :busy="leaveBusy"
+      @leave="leave"
     />
     <template v-if="sourceId" #analytics>
       <UiNotice v-if="analyticsError" :title="t('common.error')" tone="danger">
