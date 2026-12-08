@@ -11,7 +11,7 @@
 
 Access private learning data only through `forUser(db, userId)` in `@startodel/db`. In Session API handlers, use `userData(event)` to bind the Owner from the Session. Assign that Owner on insert and include it in every SQL read, update, and delete. Return 404 for both missing and foreign rows. Never import raw schema tables into the web server. See [ADR 0004](docs/adr/0004-authentication-and-per-user-isolation.md).
 
-Use `publicReader` for Public Profiles, Public Tracks, Lessons and the sitemap. Forks read through the public layer and write through the recipient’s `forUser` in one transaction. See [ADR 0015](docs/adr/0015-public-read-layer.md) for the fork-only Lesson projection and Terms Acceptance.
+Use `publicReader` for Public Profiles, Public Tracks, Lessons and the sitemap. Enrollments read the author’s Track through the enrollment reader and write only the learner’s own state through `forUser`. See [ADR 0044](docs/adr/0044-enrollment-replaces-fork.md) for Enrollments, [ADR 0015](docs/adr/0015-public-read-layer.md) for the public projections and Terms Acceptance.
 
 Reference user-owned parents with composite foreign keys from `(user_id, parent_id)` to the parent's unique `(user_id, id)`. Test foreign references with two Users. See [ADR 0011](docs/adr/0011-composite-ownership.md).
 
@@ -47,7 +47,7 @@ Screenshots are local review artifacts. Write them under the gitignored `.screen
 - `pnpm db:generate` generates a migration after a schema change.
 - `pnpm db:migrate` applies pending migrations to `DATABASE_URL` by running `packages/db/migrate.mjs`. A failure prints the database error message, code and detail, and does not print the connection string.
 - `pnpm db:studio` opens Drizzle Studio for `DATABASE_URL`.
-- `pnpm lab:seed` creates repeatable Russian and English Public Tracks, an author and a learner with a partially completed Fork in `DATABASE_URL`. It prints the routes.
+- `pnpm lab:seed` creates repeatable Russian and English Public Tracks, an author and a learner with a partially completed Enrollment in `DATABASE_URL`. It prints the routes.
 - `pnpm shot /ru/t/lab-gorizontali --width 390 --as learner` captures one lab route under `.screenshots/shot/`. Add `--dev` for current source or `--cascade` for a CSS tie audit. See [Capture one route](CONTRIBUTING.md#capture-one-route).
 - `pnpm dev` starts the web app against the lab (`DATABASE_URL`).
 - `pnpm check` validates formatting, lint rules, and types.

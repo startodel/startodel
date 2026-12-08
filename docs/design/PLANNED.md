@@ -25,7 +25,7 @@ Issues without an interface of their own are left out: the MCP health view of #6
 - **`UiExerciseWorkbench`** places an editor beside its results and shows whether the attempt is saved. **`UiTestRunner`** lists each test with its result and shows the tally and the runtime.
 - **`UiAttachment`**, **`UiUpload`** and **`UiStorageQuota`** cover a file through its upload, the drop zone and the Owner's storage. **`UiVideoFile`** is the plate of an uploaded video with its expired and locked states.
 - **`UiAgentIdentity`** is in Settings and the Account section of `/design/components`. It shows the Agent client and its last MCP activity for each MCP Token and Connection. **`UiAgentFit`** stays planned. Its behavioural signals depend on telemetry from [#61](https://github.com/startodel/startodel/issues/61).
-- **`UiChangeProposal`** shows an edit from a Fork as a Block-level difference with Accept and Decline. **`UiChangeProposalList`** lists proposals by status.
+- **`UiChangeProposal`** and **`UiChangeProposalList`** are obsolete. They showed a Fork's edits as Block-level differences, and learners no longer edit content ([ADR 0044](../adr/0044-enrollment-replaces-fork.md)).
 - **`UiTrackVersions`** lists published versions with their notes. **`UiTrackExport`** and **`UiTrackImport`** move a Track as a file and report validation errors by path.
 - **`UiTrackAccess`** says how a Track is shared. **`UiTrackSyllabus`** lists Topics and Lessons with locked and preview Lessons. **`UiAccessRequest`** is the visitor's panel. **`UiAccessGrants`** is the author's list of requests and grants.
 - **`UiPoints`** and **`UiLeaderboard`** show points and a ranking without medals.

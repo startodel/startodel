@@ -15,7 +15,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 - **Practice, not just reading.** Lessons mix theory, code, production callouts, links, YouTube videos, Quizzes and Exercises with hints and solutions.
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
-- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Forking an original Track gives you your own copy and lets its author see your progress, answers and Lesson edits in that direct Fork, even when the copy is private. Questionnaire answers stay private.
+- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Anyone can start an original Public Track. They study the author’s Lessons, so the author’s edits reach them at once, and keep their own progress. Starting a Track lets its author see your progress and answers in that Enrollment. Questionnaire answers stay private.
 - **Your Public Profile.** Your editable public handle sets the address, `/u/<handle>`. Visitors see your handle, display name, avatar, Public Tracks and any headline, bio or links you add. The profile and its heatmap are enabled by default. The heatmap shows daily counts of activity on Public Tracks. You can hide it, include private activity in the daily totals, or share Topic counts at each Mastery level for Public Tracks you have studied.
 - **Yours to run.** The source code is MIT licensed. Self-host with one Docker image and PostgreSQL. The interface is in English and Russian.
 
@@ -119,4 +119,4 @@ Issues and pull requests are welcome. Read the [contribution guide](CONTRIBUTING
 
 ## License
 
-The Startodel source code is [MIT licensed](LICENSE) © Nick Kosarev. Tracks and other user content belong to their authors. See the [Terms of Use](docs/legal/terms.en.md) for the permissions that come with publishing and forking a Track. Send complaints, legal notices and privacy requests to abuse@startodel.com.
+The Startodel source code is [MIT licensed](LICENSE) © Nick Kosarev. Tracks and other user content belong to their authors. See the [Terms of Use](docs/legal/terms.en.md) for the permissions that come with publishing a Track. Send complaints, legal notices and privacy requests to abuse@startodel.com.

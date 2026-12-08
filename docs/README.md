@@ -20,7 +20,7 @@
 - [ADR 0012 — Agent guidance from Markdown](adr/0012-agent-guidance-from-markdown.md) — one source for server instructions, state-aware guidance and MCP resources.
 - [ADR 0013 — Mastery auto-raise](adr/0013-mastery-auto-raise.md) — reading and Quiz evidence that raises Topic Mastery.
 - [ADR 0014 — Practice Quiz scoring and UI Grill answers](adr/0014-review-practice-and-ui-answers.md) — review scoring, scheduling and read-only Grill answers.
-- [ADR 0015 — Public read layer](adr/0015-public-read-layer.md) — public projections, Forks and Terms Acceptance.
+- [ADR 0015 — Public read layer](adr/0015-public-read-layer.md) — public projections and Terms Acceptance.
 - [ADR 0016 — Internationalisation](adr/0016-internationalisation.md) — Russian and English routes, language preferences and content authorship.
 - [ADR 0017 — Design system](adr/0017-design-system.md) — tokens, themes, fonts, component placement, the behaviour layer and the showcase.
 - [ADR 0018 — Email sign-in](adr/0018-email-sign-in.md) — Email Challenges, account linking, rate limits and transactional mail.
@@ -49,3 +49,4 @@
 - [ADR 0041. Author Analytics for direct Forks](adr/0041-author-analytics.md)
 - [ADR 0042. Quiz answer signals](adr/0042-quiz-answer-signals.md) — Confidence at submit, per-question feedback and complete Quiz Attempts.
 - [ADR 0043. Practice Re-asks and Question Variants](adr/0043-practice-reask-and-question-variants.md)
+- [ADR 0044. Enrollment replaces Fork](adr/0044-enrollment-replaces-fork.md)

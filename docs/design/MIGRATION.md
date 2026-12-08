@@ -164,7 +164,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 
 - Step 11 · `site` layout · `public-track` screen
 - Shared components — `UiPublicTrack`, built from `UiCover`, `UiChapter`, `UiFacts`, `UiExhibit`, `UiChecklist`, `UiShare` and `UiStickyAction`
-- Migration — `ForkedFrom` → `UiForkedFrom`. The outline uses `UiTrackMap`, with `UiForkButton` and `UiLessonList`.
+- Migration — The outline uses `UiTrackMap`, with `UiEnrollButton` and `UiLessonList`.
 
 ### `/t/[slug]/lessons/[lessonId]`
 
@@ -204,7 +204,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - **Step 8.** `UiLessonReader` renders the header, the outline, Blocks and glossary of the private and the public Lesson. The first occurrence of each Term opens a shared `UiPopover`. The SSR definition list precedes the end actions. [ADR 0038](../adr/0038-lesson-terms.md) `UiLessonEnd` keeps a quiet link back to the Topic. Next is the only control that marks an unread Lesson read, with a hint directly under the button. When Next returns to a standalone Topic, the button names that Topic. A read Lesson shows its status and any Quiz or Topic detail. [ADR 0040](../adr/0040-active-track-next-step.md)
 - **Step 9.** `UiTrackOverview` renders the Track header, the board, the selected Topic and the menu. `UiTrackVisibility` is the dialog that publishes or closes a Track, and the page keeps the request and the Terms Acceptance. `UiTopicOverview` is the Topic page. `UiTrackBoard` and `UiTrackMap` share `boardModel()` in `ui-types/board.ts`, so the interactive board and the server-rendered board are identical. `@vue-flow/core` and `@dagrejs/dagre` stay. The board falls back to `UiTrackList` in a narrow container.
 - **Step 10.** The Grill session and specimen center the entire `UiGrillBench` within the shell. The `--s-bench-measure` token caps the column at 54rem on desktop. It fills the available width at 390px. The header, progress strip, answer form and navigation share its edges.
-- **Step 11.** `UiPublicTrack` takes the viewer (`owner`, `learner` or `guest`) and the Public Forks as data and renders the actions, the Forked From line and the paged list itself. The page keeps the request, the head tags and the Fork. A Public Track has no Mastery, so `UiPublicTrack` passes `outline` to `UiTrackMap`. The screen is a story ([ADR 0034](../adr/0034-public-track-story.md)): a cover, the chapters in `components/ui/public-track/` and a colophon, with one action in the cover, at the bottom edge and in the last chapter. The public Lesson renders `UiLessonReader` without the `quiz` and `exercise` slots, so the Quiz and Exercise appear in their read-only form.
+- **Step 11.** `UiPublicTrack` takes the viewer (`owner`, `learner` or `guest`) as data and renders the actions itself. The page keeps the request, the head tags and the Enrollment. A Public Track has no Mastery, so `UiPublicTrack` passes `outline` to `UiTrackMap`. The screen is a story ([ADR 0034](../adr/0034-public-track-story.md)): a cover, the chapters in `components/ui/public-track/` and a colophon, with one action in the cover, at the bottom edge and in the last chapter. The public Lesson renders `UiLessonReader` without the `quiz` and `exercise` slots, so the Quiz and Exercise appear in their read-only form.
 
 ### Progress metrics
 
@@ -222,7 +222,6 @@ A mock screen shows only what its page shows. Some elements have no field of the
 | Dashboard, Reviews | `UiLeitnerRack` counts per Review Box, `UiWeekStrip` due per day | `useReviewSchedule` derives both from the ReviewItems of `/api/reviews`, which carry the Review Box and the due date.        |
 | Dashboard          | Recent Activity                                                  | `/api/progress` returns Activity. `/api/dashboard` does not, so the page requests both.                                      |
 | Connect            | “Waiting” and “Connected” states                                 | `/api/mcp-tokens` returns when each MCP Token was last used. There is no push, so the page has to ask again.                 |
-| Public Track       | Paged list of Public Forks                                       | The public Track response returns every Public Fork in one list. `UiPublicTrack` pages it on the client with `UiPagination`. |
 | Settings           | Theme and language controls                                      | Both are client-side: the `startodel-theme` cookie and the locale route.                                                     |
 
 ## Step 12. Cleanup
