@@ -498,8 +498,19 @@ test.each([
     ...block,
     questions: block.questions.map((q) => ({ ...q, sourceHash: quizQuestionHash(q) })),
   };
-  expect(overlayPublicBlocks([preview], { check: pairOverlay })).toEqual([
-    publicBlock({ ...block, questions: expected }),
+  expect(
+    overlayPublicBlocks([preview], { check: pairOverlay }, false, {
+      original: "en",
+      reading: "ru",
+    }),
+  ).toEqual([
+    {
+      ...block,
+      questions: [
+        { prompt: edited.prompt, options: edited.options, lang: "en" },
+        { prompt: secondText.prompt, options: secondText.options, lang: "ru" },
+      ],
+    },
   ]);
 });
 

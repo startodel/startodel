@@ -339,10 +339,13 @@ async function readLesson(
     reading && translation !== "original" && translation !== "missing"
       ? await lessonTranslationContent(db, lesson.id, reading.readingLanguage)
       : undefined;
+  const originalLanguage = text?.originalLanguage ?? lesson.language;
+  const readingLanguage = reading?.readingLanguage ?? lesson.language;
   const blocks = overlayPublicBlocks(
     lesson.blocks,
     content?.blocks,
     content?.sourceRevision === lesson.revision,
+    { original: originalLanguage, reading: readingLanguage },
   );
   const effort = lessonEffort(lesson.blocks);
   const terms = content ? applyTermTranslation(lesson.terms, content.terms) : lesson.terms;
@@ -360,8 +363,6 @@ async function readLesson(
   const index = studyOrder(members, edges).findIndex((member) => member.id === lesson.topic);
   if (index < 0) return;
   const { trackId: _trackId, revision: _revision, isFork: forked, ...published } = lesson;
-  const originalLanguage = text?.originalLanguage ?? lesson.language;
-  const readingLanguage = reading?.readingLanguage ?? lesson.language;
   return {
     ...published,
     ...(forked && { isFork: true as const }),

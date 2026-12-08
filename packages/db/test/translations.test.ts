@@ -155,19 +155,19 @@ describe.skipIf(!url)("translations", () => {
     await alice.setTrackVisibility(track.id, true, true);
     const preview = async () =>
       (await publicReader(db).lesson(handle, track.slug, lesson.id, "ru"))!.blocks[0];
-    const visible = (prompt: string, options: string[], title?: string) => ({
+    const visible = (prompt: string, options: string[], lang: string, title?: string) => ({
       type: "quiz",
       id: quiz.id,
       title,
-      questions: [{ prompt, options }],
+      questions: [{ prompt, options, lang }],
     });
-    expect(await preview()).toEqual(visible(text.prompt, text.options));
+    expect(await preview()).toEqual(visible(text.prompt, text.options, "ru"));
     const reordered = { ...quiz.questions[0]!, options: ["continue", "break"], correctIndex: 1 };
     const current = (await alice.updateLessonBlock(lesson.id, quiz.id, {
       ...quiz,
       questions: [reordered],
     }))!;
-    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options));
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "en"));
     const partial = await alice.updateLesson(lesson.id, { title: "Остановка" }, "ru");
     expect(partial).toMatchObject({
       translation: "up_to_date",
@@ -189,7 +189,7 @@ describe.skipIf(!url)("translations", () => {
         patchPath: "questions[0]",
       }),
     );
-    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "Проверка"));
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "en", "Проверка"));
     await bob.forkTrack(handle, track.slug);
     const copiedTopic = (await bob.getTopicBySlug(topic.slug))!;
     const [copy] = (await bob.listLessonsForTopic(copiedTopic.id))!;
@@ -209,10 +209,10 @@ describe.skipIf(!url)("translations", () => {
       ],
       "ru",
     );
-    expect(await preview()).toEqual(visible(text.prompt, reordered.options));
+    expect(await preview()).toEqual(visible(text.prompt, reordered.options, "ru"));
     const changedKey = { ...reordered, correctIndex: 0 };
     await alice.updateLessonBlock(lesson.id, quiz.id, { ...quiz, questions: [changedKey] });
-    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options));
+    expect(await preview()).toEqual(visible(reordered.prompt, reordered.options, "en"));
   });
 
   test("a broken Quiz translation or unknown Block id writes nothing", async () => {

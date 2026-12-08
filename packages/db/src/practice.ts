@@ -81,6 +81,8 @@ async function practiceContent(
       lesson.blocks,
       lesson.overlay,
       lesson.sourceRevision === lesson.revision,
+      undefined,
+      { original: lesson.language, reading: language ?? lesson.language },
     );
     return lesson.blocks.flatMap((quiz, i) => {
       const shown = presented[i];

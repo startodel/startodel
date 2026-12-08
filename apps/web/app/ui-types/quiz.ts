@@ -10,7 +10,7 @@ export type QuizFeedback = { correctIndex: number; explanation?: string };
 
 export type QuizCheck = QuizFeedback & {
   correct: boolean | null;
-  variant?: (QuestionVariant & { index: number }) | null;
+  variant?: (QuestionVariant & { index: number; promptLang?: string }) | null;
 };
 
 export type QuizResult = {

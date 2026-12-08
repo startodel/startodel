@@ -141,6 +141,8 @@ Every original write now bumps a revision, so a small fix marks Translations sta
 
 On a Translation write, record the original Question Hash in each translated question and a signature of the effective original prompt and snippet in each translated Question Variant. Store both in the existing Block Translation JSON. Readers compare each signature at its authored position. A question mismatch restores its original prompt, ordered options, explanation and Question Variants together. A variant mismatch restores that variant’s original wording. Matching questions and other translated Blocks remain readable in a Stale Translation.
 
+In the Lesson reader, saved Quiz result and Practice Quiz, authored prompts and options carry the language of the question actually shown. An explanation or Question Variant prompt that falls back separately carries the Original Language. Confidence and other interface labels use the UI locale.
+
 For older unsigned questions and variants, trust the text only when the Translation’s recorded source revision equals the current Lesson revision. Updating another field of a stale unsigned Translation preserves the Quiz fallback until the Quiz text is rewritten. Forks copy these signatures and revisions with the original Lesson. Lesson and Practice checks bind the presentation to the original and Translation versions. Grading and evidence use the original question.
 
 A translated Question Variant takes its snippet from the original variant, or from the primary question when the variant has no snippet of its own. A Translation may omit code or repeat that exact language and source. Readers ignore code stored in historical Translations.
