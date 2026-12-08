@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Superseded in part by [ADR 0044](0044-enrollment-replaces-fork.md): Author Analytics now counts one learner per Enrollment instead of per direct Fork and drops the Lesson edit history. The Question Hash rules stand.
 
 ## Context
 

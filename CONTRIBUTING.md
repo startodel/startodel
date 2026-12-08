@@ -32,7 +32,7 @@ On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.1
 
 `pnpm dev`, `pnpm db:migrate` and `pnpm lab:seed` use `DATABASE_URL`. For the seed, use a local scratch database named `startodel_lab`, another name ending in `_lab`, or the existing development name `startodel`. Give the test database a different name. Both `pnpm test` (including its app build and HTTP suite) and `pnpm shots` use `DATABASE_URL_TEST`.
 
-After `pnpm db:migrate`, run `pnpm lab:seed`. It prints the paths of the Russian and English Public Tracks, the author's Public Profile and the learner's Fork. Each Track follows three Topics from contour intervals to total ascent. The learner has read the first Russian Lesson and answered its Quiz. Rerunning the seed preserves the Fork and its progress.
+After `pnpm db:migrate`, run `pnpm lab:seed`. It prints the paths of the Russian and English Public Tracks, the author's Public Profile and the learner's Enrollment. Each Track follows three Topics from contour intervals to total ascent. The learner has read the first Russian Lesson and answered its Quiz. Rerunning the seed preserves the Enrollment and its progress.
 
 ### Capture one route
 
