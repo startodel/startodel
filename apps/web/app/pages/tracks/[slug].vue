@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import { publicTrackPath } from "../../../shared/public-language";
 import { PublishIssue } from "../../../shared/publish-issue";
-import { LEGAL_TERMS_VERSION, type TrackLanguage } from "@startodel/core";
+import {
+  LEGAL_TERMS_VERSION,
+  type InviteCodeBatch,
+  type TrackVisibility,
+  type TrackLanguage,
+} from "@startodel/core";
 const indexTag = useIndexTag();
 
 definePageMeta({ layout: "app" });
@@ -44,6 +49,27 @@ const {
     return { overview: await request(`/api/tracks/${id}/analytics`), detail: null };
   },
 );
+const {
+  data: codes,
+  error: codesError,
+  refresh: refreshCodes,
+} = await useAsyncData(
+  () => "invite-codes:" + sourceId.value,
+  () =>
+    sourceId.value ? request(`/api/tracks/${sourceId.value}/invite-codes`) : Promise.resolve([]),
+);
+async function issueCodes(batch: InviteCodeBatch) {
+  const issued = await request(`/api/tracks/${sourceId.value}/invite-codes`, {
+    method: "POST",
+    body: batch,
+  });
+  await refreshCodes();
+  return issued.map((row) => row.code);
+}
+async function revokeCode(id: string) {
+  await request(`/api/tracks/${sourceId.value}/invite-codes/${id}`, { method: "DELETE" });
+  await Promise.all([refreshCodes(), refreshAnalytics()]);
+}
 function analyticsTo(learner?: string) {
   return {
     path: "/tracks/" + track.value!.slug,
@@ -83,15 +109,20 @@ const publicLink = computed(() => {
   return { ...link, url: origin.value + link.to };
 });
 const open = ref(route.query.visibility === "edit");
+const target = ref<TrackVisibility>(track.value?.visibility === "public" ? "private" : "public");
 const { data: termWarnings } = await useAsyncData(
   () => "publish-warnings:" + data.value?.track.id,
   async () => {
     const track = data.value?.track;
-    return open.value && track && !track.public
+    return open.value &&
+      track &&
+      !track.enrolled &&
+      target.value === "public" &&
+      track.visibility !== "public"
       ? request(`/api/tracks/${track.id}/visibility`)
       : [];
   },
-  { watch: [open] },
+  { watch: [open, target] },
 );
 const agree = ref(false);
 const saving = ref(false);
@@ -101,7 +132,6 @@ const accepted = computed(
   () =>
     data.value?.termsAcceptance?.version === LEGAL_TERMS_VERSION && data.value.termsAcceptance.at,
 );
-const canSave = computed(() => !!(data.value?.track.public || accepted.value || agree.value));
 function issueList(error: unknown) {
   if (!error || typeof error !== "object" || !("data" in error)) return [];
   const body = (error as { data?: unknown }).data;
@@ -113,6 +143,7 @@ function issueList(error: unknown) {
   return parsed.success ? parsed.data : [];
 }
 function editVisibility() {
+  target.value = track.value?.visibility === "public" ? "private" : "public";
   agree.value = false;
   saveError.value = false;
   publishIssues.value = [];
@@ -183,7 +214,7 @@ async function leave() {
   }
 }
 async function save() {
-  if (!data.value || !canSave.value || saving.value) return;
+  if (!data.value || saving.value) return;
   saving.value = true;
   saveError.value = false;
   publishIssues.value = [];
@@ -191,7 +222,7 @@ async function save() {
     await $fetch(`/api/tracks/${data.value.track.id}/visibility`, {
       method: "PATCH",
       body: {
-        public: !data.value.track.public,
+        visibility: target.value,
         ...(agree.value ? { acceptTerms: true } : {}),
       },
     });
@@ -230,11 +261,13 @@ async function save() {
       v-if="data && !data.track.enrolled"
       v-model:open="open"
       v-model:agree="agree"
-      :published="data.track.public"
+      :current="data.track.visibility"
+      v-model:target="target"
       :accepted="accepted"
       :saving="saving"
       :failed="saveError"
       :issues="saveError ? publishIssues : (termWarnings ?? [])"
+      @update:target="saveError = false"
       @save="save"
     />
     <UiTrackLeave
@@ -243,6 +276,12 @@ async function save() {
       :busy="leaveBusy"
       @leave="leave"
     />
+    <template v-if="sourceId" #invite-codes>
+      <UiNotice v-if="codesError" :title="t('common.error')" tone="danger">
+        <UiButton @click="refreshCodes()">{{ t("common.retry") }}</UiButton>
+      </UiNotice>
+      <UiInviteCodes :codes="codes ?? undefined" :issue="issueCodes" :revoke="revokeCode" />
+    </template>
     <template v-if="sourceId" #analytics>
       <UiNotice v-if="analyticsError" :title="t('common.error')" tone="danger">
         <UiButton @click="refreshAnalytics()">{{ t("common.retry") }}</UiButton>

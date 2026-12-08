@@ -1,3 +1,5 @@
+import type { InviteCodeBatch } from "@startodel/core";
+import type { InviteCodeRow } from "../../ui-types/track";
 import type { ProgressData, ProgressTopic } from "../../utils/progress-data";
 import type { GrillReviewTopic, VerdictState } from "../../ui-types/grill";
 import {
@@ -187,3 +189,54 @@ export const sampleDescriptionLong =
 export const sampleStarter = `export function measureLag(intervalMs, report) {
   // Report how late each tick fires.
 }`;
+
+export function useSampleInviteCodes() {
+  const codes = reactive<InviteCodeRow[]>([
+    {
+      id: "1",
+      batchId: "first",
+      label: "December",
+      codeTail: "4b61",
+      status: "unused",
+      redeemer: null,
+      redeemedAt: null,
+      revokedAt: null,
+    },
+    {
+      id: "2",
+      batchId: "first",
+      label: "December",
+      codeTail: "a07d",
+      status: "redeemed",
+      redeemer: "alex",
+      redeemedAt: "2026-12-01",
+      revokedAt: null,
+    },
+  ]);
+  let next = 3;
+  return {
+    codes,
+    async issue({ label, count }: InviteCodeBatch) {
+      const batchId = String(next);
+      return Array.from({ length: count }, () => {
+        const code = String(next++).padStart(20, "0");
+        codes.unshift({
+          id: code,
+          batchId,
+          label,
+          codeTail: code.slice(-4),
+          status: "unused",
+          redeemer: null,
+          redeemedAt: null,
+          revokedAt: null,
+        });
+        return code;
+      });
+    },
+    async revoke(id: string) {
+      const row = codes.find((code) => code.id === id)!;
+      row.status = "revoked";
+      row.revokedAt = new Date().toISOString();
+    },
+  };
+}

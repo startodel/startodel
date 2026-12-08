@@ -1,7 +1,7 @@
 ---
 title: Publishing rules
-version: 2026-12-09
-updated: 2026-12-09
+version: 2026-12-10
+updated: 2026-12-10
 ---
 
 ## What you may publish
@@ -25,7 +25,7 @@ Publish lawful learning material that you wrote or may legally share. Credit you
 
 ## Author responsibility
 
-The author alone is responsible for a Public Track. Hosting a Track does not include editorial review by Startodel before or after publication. Startodel does not pre-moderate material. Publication is not an endorsement by the operator.
+The author alone is responsible for a public or invite-only Track. Hosting a Track does not include editorial review by Startodel before or after publication. Startodel does not pre-moderate material. Publication is not an endorsement by the operator.
 
 ## Enforcement
 

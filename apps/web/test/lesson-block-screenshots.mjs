@@ -170,7 +170,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
   });
   await owner.updateTopic(topic.id, { language: "ru", title: "Доставка заданий" });
   await owner.updateLesson(lesson.id, { title: "Доставить счёт" }, "ru");
-  await owner.setTrackVisibility(track.id, true, true);
+  await owner.setTrackVisibility(track.id, "public", true);
   await visit("/t/" + track.slug + "/lessons/" + next.id);
   await checkTallDiagram(page);
   for (const reader of ["owner", "public"]) {

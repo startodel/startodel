@@ -44,17 +44,16 @@ const completed = computed(
 const { copy } = useCopy();
 const { push: notify } = useToast();
 const actions = computed(() => {
-  const isPublic = props.track?.public;
   if (props.track?.enrolled)
     return [{ id: "leave", label: t("track.leave"), icon: "arrow-left" as const }];
   const items: MenuItem[] = [
     {
       id: "visibility",
-      label: isPublic ? t("visibility.unpublish") : t("visibility.makePublic"),
-      icon: isPublic ? "lock" : "globe",
+      label: t("visibility.title"),
+      icon: "globe",
     },
   ];
-  if (isPublic && props.publicLink) {
+  if (props.publicLink) {
     items.push({
       id: "open",
       label: t("visibility.open"),
@@ -101,9 +100,7 @@ async function selectAction(id: string) {
           <UiBadge tone="copper" pad>{{
             $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
           }}</UiBadge>
-          <UiBadge :icon="track.public ? 'globe' : 'lock'">{{
-            track.public ? $t("visibility.public") : $t("visibility.private")
-          }}</UiBadge>
+          <UiTrackAccess :access="track.visibility" />
         </template>
         <template #actions>
           <UiButton
@@ -175,6 +172,7 @@ async function selectAction(id: string) {
         v-if="!details || details.topic.id !== selected || topicFailed"
         :sources="track.sources"
       />
+      <slot name="invite-codes" />
       <div v-if="$slots.analytics" id="author-analytics" class="s-track-analytics">
         <slot name="analytics" />
       </div>

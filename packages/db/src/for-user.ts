@@ -1,3 +1,5 @@
+import { sharedTrackReader } from "./public.ts";
+import { inviteCodesForOwner } from "./invite-codes.ts";
 import { analyticsForAuthor } from "./author-analytics.ts";
 import { recordMcpActivity, type McpCredential, type AgentClient } from "./mcp-activity.ts";
 import { signInMethods } from "./sign-in.ts";
@@ -20,7 +22,7 @@ import { translationsForUser } from "./translations.ts";
 import { trackChecks } from "./track-check.ts";
 import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
-import { and, eq, getTableColumns } from "drizzle-orm";
+import { and, eq, ne, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
@@ -55,11 +57,12 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     return db
       .select({
         id: tracks.id,
+        visibility: tracks.visibility,
         isOwner: eq(tracks.userId, userId),
         enrolled: enrolledTrack(userId, tracks.id),
       })
       .from(tracks)
-      .where(and(eq(tracks.public, true), eq(tracks.slug, slug)));
+      .where(and(ne(tracks.visibility, "private"), eq(tracks.slug, slug)));
   }
   const catalog = catalogForUser(db, userId);
   const checks = trackChecks(db, userId);
@@ -67,6 +70,8 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
   const mastery = masteryForUser(db, userId, zone);
   return {
     ...signInMethods(db, userId),
+    sharedTracks: sharedTrackReader(db, userId),
+    ...inviteCodesForOwner(db, userId),
     ...enrollmentForUser(db, userId),
     async publicTrackViewer(slug: string) {
       const [source] = await publicSource(slug);
@@ -109,6 +114,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
           ),
         );
       if (!source) return undefined;
+      if (source.visibility === "invite" && !source.isOwner && !source.enrolled) return;
       if (source.isOwner) return { role: "owner" as const, lessonId, trackSlug: slug };
       return source.enrolled
         ? { role: "learner" as const, lessonId, trackSlug: slug }

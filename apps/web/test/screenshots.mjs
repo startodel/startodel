@@ -1314,7 +1314,7 @@ async function exercise() {
       "/grills/" + finished.id,
     ])
       await audit(path);
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     await visit("/t/" + track.slug);
     await page.getByRole("link", { name: "Change visibility" }).click();
     await page.getByRole("dialog", { name: "Make this Track private?" }).waitFor();
@@ -1432,7 +1432,7 @@ async function exercise() {
       .waitFor();
 
     await addRussianReading();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     await context.clearCookies();
     const publicPath = "/t/" + track.slug;
     await visit("/ru" + publicPath);
@@ -1585,7 +1585,7 @@ async function exercise() {
     await page.locator(".s-canvas .s-trace").first().waitFor();
     await shot("pr11-track-visibility");
   }
-  await owner.setTrackVisibility(track.id, true, true);
+  await owner.setTrackVisibility(track.id, "public", true);
   const publicPath = "/t/" + track.slug;
   await signIn("bob");
   await visit(publicPath);
@@ -1878,7 +1878,7 @@ async function exercise() {
     language: "ru",
     slug: screenshotSlug("walkthrough-networks"),
   });
-  await owner.setTrackVisibility(second.id, true, true);
+  await owner.setTrackVisibility(second.id, "public", true);
   await signIn("bob");
   const filter = page.locator("main").getByRole("combobox", { name: "Filter Tracks by language" });
   for (const path of ["/dashboard", "/progress", profilePath]) {

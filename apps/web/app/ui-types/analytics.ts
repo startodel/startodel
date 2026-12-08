@@ -59,6 +59,7 @@ export interface CohortLearner {
   lessons: number;
   /** The median Mastery level over the Topics of the Track. */
   mastery: number | null;
+  revokedAt?: string | null;
   leftAt?: string | null;
   lastActiveAt: string | null;
   to?: LinkTarget;

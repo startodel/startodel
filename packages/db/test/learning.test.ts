@@ -726,7 +726,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         ],
       });
     }
-    await alice.setTrackVisibility(source.id, true, true);
+    await alice.setTrackVisibility(source.id, "public", true);
     const track = (await bob.enrollTrack(handle, source.slug))!;
     const events = first;
     const queues = second;
@@ -997,7 +997,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       title: "Tasks",
       blocks: [{ type: "theory", markdown: "Queue a task." }],
     });
-    await alice.setTrackVisibility(first.id, true, true);
+    await alice.setTrackVisibility(first.id, "public", true);
     const preview = await publicReader(db).lesson(handle, first.slug, lesson.id);
     expect(preview).toMatchObject({ topicTitle: "Timers", topicOrdinal: 2, lessonOrdinal: 2 });
   });
@@ -1105,14 +1105,14 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       await expect(
         db.transaction(async (publishing) => {
           await publishing.execute(sql`set local lock_timeout = '250ms'`);
-          await forUser(publishing, owners[0]!).setTrackVisibility(track.id, true, true);
+          await forUser(publishing, owners[0]!).setTrackVisibility(track.id, "public", true);
         }),
       ).rejects.toMatchObject({ cause: { code: "55P03" } });
     });
-    await expect(alice.setTrackVisibility(track.id, true, true)).rejects.toThrow(
+    await expect(alice.setTrackVisibility(track.id, "public", true)).rejects.toThrow(
       "Topic queue has no Lessons",
     );
-    expect(await alice.getTrack(track.id)).toMatchObject({ public: false });
+    expect(await alice.getTrack(track.id)).toMatchObject({ visibility: "private" });
     expect(await alice.termsAcceptance()).toMatchObject({ version: null });
   });
 
@@ -1121,21 +1121,21 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       title: "Shared name",
       slug: fixtureIdentity("shared-name"),
     });
-    await alice.setTrackVisibility(source.id, true, true);
+    await alice.setTrackVisibility(source.id, "public", true);
     const copy = await bob.createTrack({ title: "Other published Track", slug: source.slug });
-    expect(copy).toMatchObject({ slug: source.slug, public: false });
-    const conflict = `Public Track slug "${source.slug}" is already used by @${handle}`;
-    await expect(bob.setTrackVisibility(copy.id, true, true)).rejects.toThrow(conflict);
-    expect(await bob.getTrack(copy.id)).toMatchObject({ public: false });
+    expect(copy).toMatchObject({ slug: source.slug, visibility: "private" });
+    const conflict = `Track slug "${source.slug}" is already used by @${handle}`;
+    await expect(bob.setTrackVisibility(copy.id, "public", true)).rejects.toThrow(conflict);
+    expect(await bob.getTrack(copy.id)).toMatchObject({ visibility: "private" });
     await bob.updateTrack(copy.id, { slug: fixtureIdentity("different-name") });
-    await bob.setTrackVisibility(copy.id, true, true);
+    await bob.setTrackVisibility(copy.id, "public", true);
     await expect(bob.updateTrack(copy.id, { slug: source.slug })).rejects.toThrow(conflict);
-    await bob.setTrackVisibility(copy.id, false);
+    await bob.setTrackVisibility(copy.id, "private");
     await bob.updateTrack(copy.id, { slug: source.slug });
-    await alice.setTrackVisibility(source.id, false);
-    expect(await bob.setTrackVisibility(copy.id, true)).toMatchObject({
+    await alice.setTrackVisibility(source.id, "private");
+    expect(await bob.setTrackVisibility(copy.id, "public")).toMatchObject({
       slug: source.slug,
-      public: true,
+      visibility: "public",
     });
   });
 
@@ -1143,22 +1143,22 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const slug = fixtureIdentity("claim");
     const [first, second] = await Promise.all([alice.createTrack(slug), bob.createTrack(slug)]);
     const claims = await Promise.allSettled([
-      alice.setTrackVisibility(first.id, true, true),
-      bob.setTrackVisibility(second.id, true, true),
+      alice.setTrackVisibility(first.id, "public", true),
+      bob.setTrackVisibility(second.id, "public", true),
     ]);
     expect(claims.filter((claim) => claim.status === "fulfilled")).toHaveLength(1);
     const aliceWon = claims[0].status === "fulfilled";
     const holder = aliceWon ? handle : await bob.getPublicHandle();
     expect(claims.find((claim) => claim.status === "rejected")?.reason.message).toBe(
-      `Public Track slug "${slug}" is already used by @${holder}`,
+      `Track slug "${slug}" is already used by @${holder}`,
     );
     await expect(
-      db.$client.query("update tracks set public = true where id = $1", [
+      db.$client.query("update tracks set visibility = 'public' where id = $1", [
         aliceWon ? second.id : first.id,
       ]),
     ).rejects.toMatchObject({
       code: "23505",
-      constraint: "tracks_public_slug_unique",
+      constraint: "tracks_shared_slug_unique",
     });
   });
 
@@ -1167,8 +1167,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       title: "Visibility",
       slug: fixtureIdentity("visibility"),
     });
-    expect(await bob.setTrackVisibility(track.id, true, true)).toBeUndefined();
-    await expect(alice.setTrackVisibility(track.id, true)).rejects.toThrow("Publishing rules");
+    expect(await bob.setTrackVisibility(track.id, "public", true)).toBeUndefined();
+    await expect(alice.setTrackVisibility(track.id, "public")).rejects.toThrow("Publishing rules");
     const history = async () =>
       (
         await db.$client.query(
@@ -1180,7 +1180,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       (await db.$client.query("select published_terms_version from tracks where id=$1", [track.id]))
         .rows[0].published_terms_version;
     expect(await history()).toEqual([]);
-    expect(await alice.setTrackVisibility(track.id, true, true)).toMatchObject({ public: true });
+    expect(await alice.setTrackVisibility(track.id, "public", true)).toMatchObject({
+      visibility: "public",
+    });
     expect(await publishedVersion()).toBe(LEGAL_TERMS_VERSION);
     const first = {
       document: "terms",
@@ -1188,20 +1190,24 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       accepted_at: (await alice.termsAcceptance())!.at,
       source: "publish",
     };
-    await alice.setTrackVisibility(track.id, true);
+    await alice.setTrackVisibility(track.id, "public");
     expect(await history()).toEqual([first]);
     expect(await alice.termsAcceptance()).toEqual({
       version: LEGAL_TERMS_VERSION,
       at: expect.any(Date),
     });
-    await db.$client.query("update users set accepted_terms_version='2026-12-08' where id=$1", [
+    await db.$client.query("update users set accepted_terms_version='2026-12-09' where id=$1", [
       owners[0],
     ]);
-    expect(await alice.setTrackVisibility(track.id, false)).toMatchObject({ public: false });
+    expect(await alice.setTrackVisibility(track.id, "private")).toMatchObject({
+      visibility: "private",
+    });
     expect(await publishedVersion()).toBeNull();
-    await expect(alice.setTrackVisibility(track.id, true)).rejects.toThrow("Publishing rules");
-    expect(await alice.getTrack(track.id)).toMatchObject({ public: false });
-    expect(await alice.setTrackVisibility(track.id, true, true)).toMatchObject({ public: true });
+    await expect(alice.setTrackVisibility(track.id, "public")).rejects.toThrow("Publishing rules");
+    expect(await alice.getTrack(track.id)).toMatchObject({ visibility: "private" });
+    expect(await alice.setTrackVisibility(track.id, "public", true)).toMatchObject({
+      visibility: "public",
+    });
     expect(await alice.termsAcceptance()).toMatchObject({ version: LEGAL_TERMS_VERSION });
     expect(await history()).toEqual([
       first,
@@ -1234,7 +1240,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           );
           expect(state?.waiting).toBe(true);
         });
-        await forUser(publishing, userId).setTrackVisibility(track.id, true, true);
+        await forUser(publishing, userId).setTrackVisibility(track.id, "public", true);
         return { saved };
       });
       await saved;
@@ -1264,7 +1270,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [{ type: "theory", markdown: "Study the runtime." }],
       position: 7,
     });
-    await alice.setTrackVisibility(track.id, true, true);
+    await alice.setTrackVisibility(track.id, "public", true);
     const existing = await bob.upsertTopic({ slug: "runtime", title: "My topic" });
     const starts = await Promise.all([
       bob.enrollTrack(handle, track.slug),

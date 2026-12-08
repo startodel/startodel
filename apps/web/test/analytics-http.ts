@@ -27,7 +27,7 @@ export function analyticsHttpTests(
       ],
     });
     await author.attachTopics(track.id, [topic.slug]);
-    await db.$client.query("update tracks set public=true where id=$1", [track.id]);
+    await db.$client.query("update tracks set visibility='public' where id=$1", [track.id]);
     const enrollment = await (
       await request("/api/tracks/enroll", b, "POST", { login: me.handle, slug: track.slug })
     ).json();

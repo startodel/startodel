@@ -81,7 +81,7 @@ export function flagHttpTests(
         title: "Transactions",
         language: "en",
         availableLanguages: ["en"],
-        public: true,
+        visibility: "public",
       })
       .returning();
     const topic = await own.upsertTopic({ slug: "flags", title: "Isolation" });

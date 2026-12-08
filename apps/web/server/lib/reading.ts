@@ -7,6 +7,7 @@ import {
   shownLanguage,
   TranslationLanguage,
   type TranslationStatus,
+  type TrackVisibility,
 } from "@startodel/core";
 import { parseCookies, type RequestEvent } from "nuxt/server";
 import { languageCookie } from "../../shared/locale";
@@ -14,10 +15,10 @@ import { languageCookie } from "../../shared/locale";
 export type UserData = ReturnType<typeof forUser>;
 
 export function ownerPublicTrackLink(
-  track: { id: string; public: boolean; language: string },
+  track: { id: string; visibility: TrackVisibility; language: string },
   requested = track.language,
 ) {
-  return track.public ? publicLink({ trackId: track.id }, requested) : undefined;
+  return track.visibility !== "private" ? publicLink({ trackId: track.id }, requested) : undefined;
 }
 
 type TextRow = { id: string; language: string; revision: number };
@@ -79,7 +80,7 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
   return {
     ...graph,
     readingLanguage,
-    publicLink: graph.track.public ? await ownerPublicTrackLink(graph.track, uiLocale) : undefined,
+    publicLink: await ownerPublicTrackLink(graph.track, uiLocale),
     track: track!,
     topics: withLang(topics, readingLanguage),
     suggestedNextTopics: withLang(suggested, readingLanguage),
@@ -215,9 +216,10 @@ export async function presentLessonPage(
   return {
     ...details,
     nextStep: await presentNextStep(),
-    publicLink: track?.public
-      ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)
-      : undefined,
+    publicLink:
+      track?.visibility === "public"
+        ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)
+        : undefined,
     readingLanguage,
     quizRevision,
     lesson: { ...lesson!, blockLanguages },

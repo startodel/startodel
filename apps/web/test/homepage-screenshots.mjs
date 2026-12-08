@@ -11,6 +11,7 @@ const lessonId = "00000000-0000-4000-8000-000000000001";
 const track = {
   ...sample,
   slug,
+  visibility: "public",
   author: { login: "hmbanan666" },
   topics: sample.topics.map((topic, index) => ({
     ...topic,

@@ -15,6 +15,7 @@ import type {
   PreferredLanguage,
   TrackLanguage,
   TrackSources,
+  TrackVisibility,
   TranslationLanguage,
   Verdict,
 } from "@startodel/core";
@@ -191,7 +192,7 @@ export const tracks = pgTable(
     slug: text("slug").notNull(),
     pinOrder: smallint("pin_order"),
     publishedTermsVersion: text("published_terms_version"),
-    public: boolean("public").notNull().default(false),
+    visibility: text("visibility").$type<TrackVisibility>().notNull().default("private"),
     title: text("title").notNull(),
     description: text("description"),
     language: text("language").$type<TrackLanguage>().notNull(),
@@ -203,9 +204,10 @@ export const tracks = pgTable(
   (t) => [
     unique().on(t.userId, t.id),
     unique().on(t.userId, t.slug),
-    uniqueIndex("tracks_public_slug_unique")
+    check("tracks_visibility_check", sql`${t.visibility} in ('private','invite','public')`),
+    uniqueIndex("tracks_shared_slug_unique")
       .on(t.slug)
-      .where(sql`${t.public}`),
+      .where(sql`${t.visibility} <> 'private'`),
     check(
       "tracks_slug_check",
       sql`length(${t.slug}) <= 120 and ${t.slug} ~ '^[a-z0-9]+(-[a-z0-9]+)*$'`,
@@ -213,7 +215,7 @@ export const tracks = pgTable(
     unique().on(t.userId, t.pinOrder),
     check(
       "tracks_pin_check",
-      sql`${t.pinOrder} is null or (${t.public} and ${t.pinOrder} between 1 and 6)`,
+      sql`${t.pinOrder} is null or (${t.visibility} = 'public' and ${t.pinOrder} between 1 and 6)`,
     ),
     check("tracks_revision_check", sql`${t.revision} >= 1`),
     check(
@@ -302,8 +304,42 @@ export const enrollments = pgTable(
       .notNull()
       .references(() => tracks.id, { onDelete: "cascade" }),
     leftAt: time("left_at"),
+    revokedAt: time("revoked_at"),
   },
-  (t) => [unique().on(t.userId, t.trackId), index("enrollments_track_idx").on(t.trackId)],
+  (t) => [
+    unique().on(t.userId, t.trackId),
+    unique().on(t.userId, t.trackId, t.id),
+    index("enrollments_track_idx").on(t.trackId),
+  ],
+);
+
+export const inviteCodes = pgTable(
+  "invite_codes",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    trackId: uuid("track_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    batchId: uuid("batch_id").notNull(),
+    label: text("label").notNull(),
+    codeHash: text("code_hash").notNull().unique(),
+    codeTail: varchar("code_tail", { length: 4 }).notNull(),
+    redeemedBy: uuid("redeemed_by"),
+    enrollmentId: uuid("enrollment_id"),
+    redeemedAt: time("redeemed_at"),
+    revokedAt: time("revoked_at"),
+    createdAt: time("created_at").defaultNow().notNull(),
+  },
+  (t) => [
+    parentKey(t.ownerId, t.trackId, tracks),
+    foreignKey({
+      name: "invite_codes_redemption_fk",
+      columns: [t.redeemedBy, t.trackId, t.enrollmentId],
+      foreignColumns: [enrollments.userId, enrollments.trackId, enrollments.id],
+    }).onDelete("cascade"),
+    index("invite_codes_track_idx").on(t.ownerId, t.trackId),
+  ],
 );
 
 export const lessonFlags = pgTable(

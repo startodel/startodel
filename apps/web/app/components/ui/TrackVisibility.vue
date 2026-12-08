@@ -1,11 +1,8 @@
 <script setup lang="ts">
 import type { PublishIssue } from "../../../shared/publish-issue";
-/** The dialog that publishes a Track or makes it private again. Publishing needs the Terms
- * Acceptance of the current version, so the Owner agrees here unless they already have.
- */
+import { TrackVisibility } from "@startodel/core";
 const props = defineProps<{
-  /** The Track is public now, so the dialog makes it private. */
-  published: boolean;
+  current: TrackVisibility;
   /** When the Owner accepted the current terms, if they have. */
   accepted?: string | false | null;
   saving?: boolean;
@@ -17,7 +14,12 @@ defineEmits<{ save: [] }>();
 const open = defineModel<boolean>("open", { default: false });
 const agree = defineModel<boolean>("agree", { default: false });
 const displayDate = useDisplayDate();
-const ready = computed(() => !!(props.published || props.accepted || agree.value));
+const target = defineModel<TrackVisibility>("target", { default: "public" });
+const ready = computed(
+  () =>
+    target.value !== props.current &&
+    (target.value === "private" || !!props.accepted || agree.value),
+);
 const { t } = useI18n();
 function issueParams(issue: PublishIssue) {
   if (!issue.untaughtTerms) return issue.params;
@@ -32,14 +34,24 @@ function issueParams(issue: PublishIssue) {
 }
 </script>
 <template>
-  <UiModal
-    v-model:open="open"
-    :title="published ? $t('visibility.closeTitle') : $t('visibility.publishTitle')"
-    :description="published ? $t('visibility.closeInfo') : $t('visibility.publishInfo')"
-  >
-    <template v-if="!published">
+  <UiModal v-model:open="open" :title="$t('visibility.title')">
+    <UiRadioGroup
+      v-model="target"
+      :label="$t('visibility.title')"
+      :options="
+        TrackVisibility.options.map((value) => ({
+          value,
+          label: $t(`access.${value}`),
+          hint: $t(`visibility.hints.${value}`),
+          disabled: value === current,
+        }))
+      "
+    />
+    <template v-if="target !== 'private'">
       <ul class="s-visibility__facts">
-        <li><UiIcon name="eye" :size="14" />{{ $t("visibility.shared") }}</li>
+        <li v-if="target === 'public'">
+          <UiIcon name="eye" :size="14" />{{ $t("visibility.shared") }}
+        </li>
         <li><UiIcon name="lock" :size="14" />{{ $t("visibility.personal") }}</li>
         <li><UiIcon name="track" :size="14" />{{ $t("visibility.copies") }}</li>
       </ul>
@@ -70,7 +82,7 @@ function issueParams(issue: PublishIssue) {
         :disabled="!ready || saving"
         :loading="saving"
         @click="$emit('save')"
-        >{{ published ? $t("visibility.unpublish") : $t("visibility.publish") }}</UiButton
+        >{{ target === "public" ? $t("visibility.publish") : $t("common.save") }}</UiButton
       >
     </template>
   </UiModal>

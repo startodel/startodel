@@ -28,8 +28,14 @@ if (!track)
     message: t("common.error"),
   });
 
+const full = "topics" in track ? track : undefined;
+const visibleLanguages = full?.visibleLanguages ?? [urlLanguage];
+if (track.visibility === "invite") useSeoMeta({ robots: "noindex" });
+const request = useRequestFetch();
 const login = track.author.login;
-const seo = trackPublicSeo(path, track.visibleLanguages, urlLanguage);
+const seo =
+  trackPublicSeo(path, visibleLanguages, urlLanguage) ??
+  (track.visibility === "invite" && trackPublicSeo(path, [urlLanguage], urlLanguage));
 if (!seo) throw createError({ statusCode: 404, message: t("common.error") });
 if (seo.shownLanguage !== urlLanguage)
   await navigateTo(seo.canonicalPath + route.fullPath.slice(route.path.length), {
@@ -39,11 +45,11 @@ if (seo.shownLanguage !== urlLanguage)
 const profilePath = "/u/" + encodeURIComponent(track.author.login);
 const description = splitTrackDescription(track.description);
 const lessons = new Map(
-  track.topics.flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, lesson])),
+  (full?.topics ?? []).flatMap((topic) => topic.lessons.map((lesson) => [lesson.id, lesson])),
 );
-const topics = publicTrackTopics(indexTag, track.topics, track.edges, (id) => {
+const topics = publicTrackTopics(indexTag, full?.topics ?? [], full?.edges ?? [], (id) => {
   const language = publicReadingLocale(
-    publicLessonLanguages(lessons.get(id)!, track.visibleLanguages),
+    publicLessonLanguages(lessons.get(id)!, visibleLanguages),
     urlLanguage,
   );
   if (language) return publicContentLink(path + "/lessons/" + encodeURIComponent(id), language);
@@ -53,7 +59,7 @@ const firstLesson = topics[0]?.lessons[0];
 const { data: peek } = await useAsyncData("track-peek:" + slug + ":" + urlLanguage, async () => {
   if (!firstLesson) return null;
   try {
-    const lesson = await $fetch(
+    const lesson = await request(
       `/api/public/catalog/tracks/${encodeURIComponent(slug)}/lessons/${encodeURIComponent(firstLesson.id)}`,
       { query: { locale: urlLanguage } },
     );
@@ -67,12 +73,12 @@ const { data: peek } = await useAsyncData("track-peek:" + slug + ":" + urlLangua
     return null;
   }
 });
-const topicStatus = track.topics.map((topic) => topic.translation);
+const topicStatus = full?.topics.map((topic) => topic.translation) ?? [];
 const original = seo.languages.find((link) => link.code === track.language);
 const translation =
-  topicStatus.includes("missing") || track.translation === "missing"
+  topicStatus.includes("missing") || full?.translation === "missing"
     ? { status: "missing" as const }
-    : topicStatus.includes("stale") || track.translation === "stale"
+    : topicStatus.includes("stale") || full?.translation === "stale"
       ? {
           status: "stale" as const,
           originalTo: original?.to,
@@ -88,7 +94,7 @@ usePublicHead(
     "@type": "Course",
     name: track.title,
     description: description.lead || undefined,
-    inLanguage: track.shownLanguage,
+    inLanguage: full?.shownLanguage ?? track.language,
     author: {
       "@type": "Person",
       name: track.author.name || track.author.login,
@@ -101,8 +107,8 @@ usePublicHead(
       hasPart: topic.lessons.map((lesson) => {
         const source = lessons.get(lesson.id);
         const shown = source
-          ? shownLanguage(source.originalLanguage, track.readingLanguage, source.translation)
-          : track.shownLanguage;
+          ? shownLanguage(source.originalLanguage, full!.readingLanguage, source.translation)
+          : full!.shownLanguage;
         return {
           "@type": "LearningResource",
           name: lesson.title,
@@ -116,7 +122,6 @@ usePublicHead(
 );
 const { loggedIn } = useUserSession();
 const signedIn = import.meta.server ? useRequestEvent()!.context.publicSignedIn : loggedIn.value;
-const request = useRequestFetch();
 const { data: viewer, error: viewerError } = await useAsyncData("track-viewer:" + slug, () =>
   signedIn ? request(`/api/tracks/${encodeURIComponent(slug)}/viewer`) : Promise.resolve(null),
 );
@@ -125,6 +130,8 @@ const publicUrl = usePublicOrigin().value + seo.canonicalPath;
 const returnTo = seo.canonicalPath + "?start=1";
 const signInTo = { path: "/signin", query: { returnTo } };
 const onboardingTo = { path: "/onboarding", query: { returnTo } };
+const code = ref("");
+const pendingCodeKey = "invite-code:" + slug;
 const busy = ref(false);
 const startFailed = ref(false);
 function studyPath(workspace: { slug: string; lessonId?: string }) {
@@ -148,11 +155,17 @@ function beforeStart() {
 async function start() {
   if (busy.value) return;
   const target = beforeStart();
-  if (target) return navigateTo(localePath(target), { replace: true });
+  if (target) {
+    if (!full && code.value.trim()) sessionStorage.setItem(pendingCodeKey, code.value.trim());
+    return navigateTo(localePath(target), { replace: true });
+  }
   busy.value = true;
   startFailed.value = false;
   try {
-    const workspace = await $fetch("/api/tracks/enroll", { method: "POST", body: { login, slug } });
+    const workspace = await $fetch("/api/tracks/enroll", {
+      method: "POST",
+      body: { login, slug, code: code.value.trim() || undefined },
+    });
     await refreshDashboard();
     await navigateTo(localePath(studyPath(workspace)), { replace: true });
   } catch {
@@ -166,6 +179,10 @@ if (import.meta.server && route.fullPath === returnTo) {
   if (target) await navigateTo(localePath(target), { replace: true });
 }
 onMounted(() => {
+  if (!full && route.fullPath === returnTo) {
+    code.value = sessionStorage.getItem(pendingCodeKey) ?? "";
+    sessionStorage.removeItem(pendingCodeKey);
+  }
   watch(
     () => route.fullPath,
     (current) => {
@@ -176,16 +193,29 @@ onMounted(() => {
 });
 </script>
 <template>
+  <UiInviteStory
+    v-if="!full"
+    v-model="code"
+    :title="track.title"
+    :description="track.description"
+    :author="track.author"
+    :language="track.language"
+    :busy="busy"
+    :failed="startFailed"
+    @start="start"
+  />
   <UiPublicTrack
+    v-else
     :title="track.title"
     :slug="slug"
     :description="description"
     :author="track.author"
     :profile-to="track.author.profileEnabled ? profilePath : undefined"
     :public-url="publicUrl"
+    :visibility="full.visibility"
     :topics="topics"
-    :edges="track.edges"
-    :sources="track.sources"
+    :edges="full.edges"
+    :sources="full.sources"
     :peek="
       peek && {
         ...peek,
@@ -198,11 +228,11 @@ onMounted(() => {
     :viewer="viewer?.role ?? 'guest'"
     :started="existingTo"
     :sign-in-to="viewer ? undefined : signInTo"
-    :content-language="track.shownLanguage"
+    :content-language="full.shownLanguage"
     :starting="busy"
     :start-failed="startFailed"
     :languages="seo.languages"
-    :reading-language="track.readingLanguage"
+    :reading-language="full.readingLanguage"
     :translation="translation"
     :workspace-to="privateTrackPath(slug)"
     :visibility-to="{ path: privateTrackPath(slug), query: { visibility: 'edit' } }"

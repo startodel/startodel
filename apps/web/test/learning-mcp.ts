@@ -75,7 +75,7 @@ export function learningMcpTests(
       const former = await connect(login);
       const shared = { title: "Same slug", slug: fixtureIdentity("same-slug") };
       const track = await former.call("create_track", shared);
-      await forUser(environment().db, former.user.id).setTrackVisibility(track.id, true, true);
+      await forUser(environment().db, former.user.id).setTrackVisibility(track.id, "public", true);
       const current = await connect(login);
       const other = await current.call("create_track", shared);
       const ref = { slug: track.slug };
@@ -84,9 +84,13 @@ export function learningMcpTests(
       );
       expect(await current.call("get_track", ref)).not.toHaveProperty("publicUrl");
       expect(
-        await current.call("set_track_visibility", { trackId: other.id, public: true }, true),
+        await current.call(
+          "set_track_visibility",
+          { trackId: other.id, visibility: "public" },
+          true,
+        ),
       ).toEqual({
-        error: `Public Track slug "${track.slug}" is already used by @${login}`,
+        error: `Track slug "${track.slug}" is already used by @${login}`,
       });
     });
 
@@ -574,6 +578,7 @@ export function learningMcpTests(
         "list_due_reviews",
         "list_flags",
         "list_grills",
+        "list_invite_codes",
         "list_lessons",
         "list_topics",
         "list_tracks",
@@ -1632,7 +1637,11 @@ export function learningMcpTests(
           (issue: { severity: string }) => issue.severity === "warning",
         ),
       ).toBe(true);
-      const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
+      const blocked = await call(
+        "set_track_visibility",
+        { trackId: track.id, visibility: "public" },
+        true,
+      );
       expect(blocked.error).toContain("cannot be published");
       expect(blocked.error).toContain("Topic gap has no Lessons.");
       expect(blocked.error).toContain("correctIndex");
@@ -1641,27 +1650,28 @@ export function learningMcpTests(
       expect(blocked.error).not.toContain("very short");
       expect(blocked.error).not.toContain("recommended range");
       expect(blocked.error).not.toContain("topic_lesson_count");
-      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+      expect(await call("get_track", { id: track.id })).toMatchObject({ visibility: "private" });
 
       // Model content that became invalid after publication.
-      await db.$client.query("update tracks set public = true where id = $1 and user_id = $2", [
-        track.id,
-        user.id,
-      ]);
-      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
-        {
-          public: true,
-        },
+      await db.$client.query(
+        "update tracks set visibility = 'public' where id = $1 and user_id = $2",
+        [track.id, user.id],
       );
       expect(
-        await call("set_track_visibility", { trackId: track.id, public: false }),
+        await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
       ).toMatchObject({
-        public: false,
+        visibility: "public",
       });
       expect(
-        (await call("set_track_visibility", { trackId: track.id, public: true }, true)).error,
+        await call("set_track_visibility", { trackId: track.id, visibility: "private" }),
+      ).toMatchObject({
+        visibility: "private",
+      });
+      expect(
+        (await call("set_track_visibility", { trackId: track.id, visibility: "public" }, true))
+          .error,
       ).toContain("cannot be published");
-      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+      expect(await call("get_track", { id: track.id })).toMatchObject({ visibility: "private" });
 
       const [duplicate] = byCode("quiz_duplicate_options");
       await call("edit_lesson_blocks", {
@@ -2605,9 +2615,9 @@ export function learningMcpTests(
         }),
       ]);
       expect(report.issues[0].message).toMatch(/2–4/);
-      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
-        { public: true },
-      );
+      expect(
+        await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
+      ).toMatchObject({ visibility: "public" });
     });
 
     test("create_lesson and update_lesson warn when a Lesson exceeds the recommended size", async () => {
@@ -3446,10 +3456,10 @@ export function learningMcpTests(
         status: "missing",
         untranslatedBlockIds: ["next", "next-check"],
       });
-      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
-        { public: true },
-      );
-      await call("set_track_visibility", { trackId: track.id, public: false });
+      expect(
+        await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
+      ).toMatchObject({ visibility: "public" });
+      await call("set_track_visibility", { trackId: track.id, visibility: "private" });
       await call("update_lesson", { id: stopping.id, language: "en", title: "Stopping" });
       const titled = await call("get_translation_status", {
         trackId: track.id,
@@ -3499,19 +3509,23 @@ export function learningMcpTests(
       expect(
         refreshed.lessons.find((row: { id: string }) => row.id === stopping.id).languages,
       ).toEqual([{ language: "en", status: "stale", untranslatedBlockIds: ["check"] }]);
-      expect(await call("set_track_visibility", { trackId: track.id, public: true })).toMatchObject(
-        { public: true },
-      );
-      await call("set_track_visibility", { trackId: track.id, public: false });
+      expect(
+        await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
+      ).toMatchObject({ visibility: "public" });
+      await call("set_track_visibility", { trackId: track.id, visibility: "private" });
       await call("upsert_topics", {
         topics: [{ slug: "gap", title: "Пробел", language: "ru" }],
       });
       await call("attach_topics_to_track", { trackId: track.id, slugs: ["gap"] });
-      const blocked = await call("set_track_visibility", { trackId: track.id, public: true }, true);
+      const blocked = await call(
+        "set_track_visibility",
+        { trackId: track.id, visibility: "public" },
+        true,
+      );
       expect(blocked.error).toContain("cannot be published");
       expect(blocked.error).toContain("Topic gap has no Lessons.");
       expect(blocked.error).not.toContain("Translation");
-      expect(await call("get_track", { id: track.id })).toMatchObject({ public: false });
+      expect(await call("get_track", { id: track.id })).toMatchObject({ visibility: "private" });
       expect(await other.call("get_translation_status", { trackId: track.id }, true)).toEqual({
         error: "Not found",
       });
@@ -3649,7 +3663,7 @@ export function learningMcpTests(
       expect((await call("search_track_content", translated)).matches).toMatchObject([
         { patchPath: "questions[0].prompt" },
       ]);
-      await forUser(environment().db, user.id).setTrackVisibility(track.id, true, true);
+      await forUser(environment().db, user.id).setTrackVisibility(track.id, "public", true);
       expect(await other.call("search_track_content", translated, true)).toEqual({
         error: "Not found",
       });

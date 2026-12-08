@@ -1,4 +1,10 @@
-import type { PublicBlock, TrackLanguage, TrackSources, TranslationStatus } from "@startodel/core";
+import type {
+  PublicBlock,
+  TrackLanguage,
+  TrackSources,
+  TrackVisibility,
+  TranslationStatus,
+} from "@startodel/core";
 import type { publicTrackTopics } from "../utils/public-track";
 import type { LinkTarget } from "./nav";
 
@@ -11,7 +17,7 @@ export interface TrackSummary {
   /** Languages the Owner can read this Track in. One language hides the switcher. */
   availableLanguages?: readonly string[];
   translation?: TranslationStatus;
-  public: boolean;
+  visibility: TrackVisibility;
   enrolled?: boolean;
   sources: TrackSources;
 }
@@ -48,4 +54,15 @@ export interface LessonPeek {
   locale?: "en" | "ru";
   /** Language of the excerpt, when it differs from the interface. */
   lang?: string;
+}
+
+export interface InviteCodeRow {
+  id: string;
+  batchId: string;
+  label: string;
+  codeTail: string;
+  status: "unused" | "redeemed" | "revoked";
+  redeemer: string | null;
+  redeemedAt: string | null;
+  revokedAt: string | null;
 }

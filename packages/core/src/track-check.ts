@@ -1180,7 +1180,7 @@ export class PublicSlugConflict extends RangeError {
   readonly login: string;
 
   constructor(slug: string, login: string) {
-    super(`Public Track slug "${slug}" is already used by @${login}`);
+    super(`Track slug "${slug}" is already used by @${login}`);
     this.slug = slug;
     this.login = login;
   }

@@ -12,7 +12,8 @@ export function useFeaturedTrack() {
   return useFetch(`/api/public/catalog/tracks/${slug}`, {
     transform(track): FeaturedTrack | null {
       // Another Owner can claim the slug after the featured Track is unpublished.
-      if (track.author.login !== handle) return null;
+      if (!("topics" in track) || track.visibility !== "public" || track.author.login !== handle)
+        return null;
       const lesson = track.topics[0]?.lessons[0];
       return {
         title: track.title,

@@ -250,3 +250,5 @@ Onboarding is two focus pages with a `UiFocusHeader` each. `UiQuestionnaire` ask
 Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow at 390px and 1440px. After `pnpm build`, run with `--signin` to exercise code and link sign-in in the browser, capture both rendered emails, and check the provider-only page on a production server without SMTP. Set `SCREENSHOT_DIR` for the output directory.
 
 The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connected apps list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.
+
+The Track workspace offers its Owner a visibility dialog and labeled Invite Code batches. Revocation asks for confirmation. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.

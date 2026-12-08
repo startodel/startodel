@@ -2,6 +2,8 @@ import { ownerPublicTrackLink } from "../lib/reading";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
   TrackPublishError,
+  TrackVisibility,
+  InviteCodeBatch,
   PublicSlugConflict,
   ProfilePatch,
   TrackLanguage,
@@ -148,23 +150,42 @@ export function createToolServer(data: UserData, origin: string) {
   );
   register(
     "set_track_visibility",
-    "Never publish or unpublish unless the user explicitly asked in this conversation. Publishing requires current Terms Acceptance in the Startodel app. It runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing. A Track that is already public stays public.",
-    z.strictObject({ trackId: id, public: z.boolean() }),
-    async ({ trackId, public: visible }) => {
+    "Change visibility only at the user’s explicit request. Both invite and public require current Terms Acceptance in the Startodel app. Moving to public runs the same checks as check_track and is blocked while any issue has severity error. Warnings do not block. Call check_track and fix every error before publishing.",
+    z.strictObject({ trackId: id, visibility: TrackVisibility }),
+    async ({ trackId, visibility }) => {
       try {
-        return await data.setTrackVisibility(trackId, visible);
+        return await data.setTrackVisibility(trackId, visibility);
       } catch (error) {
         if (error instanceof TrackPublishError || error instanceof PublicSlugConflict) throw error;
         if (error instanceof RangeError) {
           const track = await data.getTrack(trackId);
           if (!track) return;
           throw new RangeError(
-            `${error.message} Ask them to open ${new URL(privateTrackPath(track.slug), origin).href} and publish there once.`,
+            `${error.message} Ask them to open ${new URL(privateTrackPath(track.slug), origin).href} and accept the terms for the requested visibility.`,
           );
         }
         throw error;
       }
     },
+  );
+  register(
+    "issue_invite_codes",
+    "Issue a labeled batch for your Track. Deliver the codes when issued. Plaintext is returned only once.",
+    InviteCodeBatch.extend({ trackId: id }),
+    ({ trackId, ...batch }) => data.issueInviteCodes(trackId, batch),
+  );
+  register(
+    "list_invite_codes",
+    "List your Track’s code tails, batch labels, status and redeemers.",
+    z.strictObject({ trackId: id }),
+    ({ trackId }) => data.listInviteCodes(trackId),
+    { readOnlyHint: true },
+  );
+  register(
+    "revoke_invite_code",
+    "Revoke a code on your Track and end its learner’s access. Study history is preserved.",
+    z.strictObject({ trackId: id, codeId: id }),
+    ({ trackId, codeId }) => data.revokeInviteCode(trackId, codeId),
   );
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);

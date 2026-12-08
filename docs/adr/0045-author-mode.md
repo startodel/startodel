@@ -4,6 +4,8 @@
 
 Accepted. Extends [ADR 0015](0015-public-read-layer.md) with a third visibility and [ADR 0044](0044-enrollment-replaces-fork.md) with a second way to obtain an Enrollment. Implements [#261](https://github.com/startodel/startodel/issues/261).
 
+Part A implements Track Visibility, Invite Codes, the guest story and revocation. Invite and Public Tracks share the unique slug used at `/t/<slug>`. During staged rollout, moving to invite requires current Terms Acceptance. The Content Audit and Invite Gate are scheduled for part B.
+
 ## Context
 
 An author can share a Track only with everyone or with no one. Some Tracks are sold outside Startodel and must reach only the people who paid, and the author wants to open one only when its Lessons are accurate. The Enrollment of ADR 0044 already gives each learner a view of the author’s own Track, so access control, a quality gate and a way to hand out access are all that is missing. Payment stays outside Startodel, and codes are handed out manually or through MCP.

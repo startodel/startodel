@@ -33,6 +33,18 @@ const heatmap = specimenProfile.heatmap;
       it.</template
     >
     <ShowcaseSpecimen
+      id="specimen-invite-story"
+      label="Invite Track"
+      note="A visitor can read the story and enter a personal code."
+    >
+      <UiInviteStory
+        title="Query planning"
+        description="Read and compare query plans."
+        :author="{ login: 'postgres', name: 'Alex', avatarUrl: null }"
+        language="en"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-activity-heatmap"
       label="Activity heatmap"
       note="A year of study by day, in UTC. Arrow keys move between days"

@@ -25,6 +25,7 @@ if (!lesson)
     message: t("common.error"),
   });
 
+if (lesson.visibility === "invite") useSeoMeta({ robots: "noindex" });
 const lessonPath = path + "/lessons/" + encodeURIComponent(lesson.id);
 const seo = trackPublicSeo(
   lessonPath,

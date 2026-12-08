@@ -1,5 +1,11 @@
 import type { ProfileLink } from "./public-profile.ts";
-import type { Block, LessonTerms, TrackLanguage, TrackSources } from "./content.ts";
+import type {
+  Block,
+  LessonTerms,
+  TrackLanguage,
+  TrackVisibility,
+  TrackSources,
+} from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
 import { compatibleQuizQuestion } from "./translation.ts";
 import type {
@@ -226,6 +232,7 @@ export interface PublicTopic {
   lessons: PublicLessonSummary[];
 }
 export interface PublicTrack extends PublicTrackSummary {
+  visibility: TrackVisibility;
   sources: TrackSources;
   author: PublicAuthor & { profileEnabled: boolean };
   topics: PublicTopic[];
@@ -236,6 +243,7 @@ export interface PublicTrack extends PublicTrackSummary {
   translation: TranslationStatus;
 }
 export interface PublicLesson extends PublicLessonSummary {
+  visibility: TrackVisibility;
   login: string;
   topic: string;
   profileEnabled: boolean;

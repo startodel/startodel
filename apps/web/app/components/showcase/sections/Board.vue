@@ -8,7 +8,7 @@ import {
   sampleTrackRows,
   sampleTracks,
 } from "../sample";
-import { sampleSourcesLong } from "../sample-specimens";
+import { sampleSourcesLong, useSampleInviteCodes } from "../sample-specimens";
 const indexTag = useIndexTag();
 const sampleTopics = sampleBoardTopics(indexTag);
 const boardScreens = [
@@ -63,6 +63,7 @@ const topicDetailsNew = {
 const partOf = (level: number) => sampleTopics.find((t) => t.level === level)!;
 const blockedTopic = sampleTopics.find((t) => states.get(t.id) === "blocked")!;
 const readyTopic = sampleTopics.find((t) => states.get(t.id) === "ready")!;
+const invites = useSampleInviteCodes();
 const visibilityOpen = ref(false);
 const visibilityAgree = ref(false);
 const leaveOpen = ref(false);
@@ -222,9 +223,17 @@ function saveLanguage(tag: string) {
       <UiTrackVisibility
         v-model:open="visibilityOpen"
         v-model:agree="visibilityAgree"
-        :published="false"
+        current="private"
         @save="visibilityOpen = false"
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-invite-codes"
+      label="Invite codes"
+      note="An author issues codes and can revoke a learner’s access."
+      layout="stack"
+    >
+      <UiInviteCodes v-bind="invites" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-leave"

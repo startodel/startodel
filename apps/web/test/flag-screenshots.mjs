@@ -23,7 +23,7 @@ export async function checkLessonFlags({
       slug: "query-plans-" + crypto.randomUUID(),
       language: "en",
       availableLanguages: ["en"],
-      public: true,
+      visibility: "public",
     })
     .returning();
   const topic = await owner.upsertTopic({ slug: "estimates", title: "Planner estimates" });

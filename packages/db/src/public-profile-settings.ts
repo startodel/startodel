@@ -26,7 +26,7 @@ export function publicProfileSettings(db: Connection, userId: string) {
       const published = await db
         .select({ id: tracks.id, title: tracks.title, pinOrder: tracks.pinOrder })
         .from(tracks)
-        .where(and(ownTracks, eq(tracks.public, true)))
+        .where(and(ownTracks, eq(tracks.visibility, "public")))
         .orderBy(tracks.pinOrder, tracks.title, tracks.slug);
       return { ...profile, tracks: published };
     },
@@ -50,7 +50,7 @@ export function publicProfileSettings(db: Connection, userId: string) {
               const [pinned] = await tx
                 .update(tracks)
                 .set({ pinOrder: i + 1 })
-                .where(and(ownTracks, eq(tracks.id, id), eq(tracks.public, true)))
+                .where(and(ownTracks, eq(tracks.id, id), eq(tracks.visibility, "public")))
                 .returning({ id: tracks.id });
               if (!pinned) throw new RangeError("Track not found");
             }

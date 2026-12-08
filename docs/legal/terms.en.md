@@ -1,7 +1,7 @@
 ---
 title: Terms of Use
-version: 2026-12-09
-updated: 2026-12-09
+version: 2026-12-10
+updated: 2026-12-10
 ---
 
 ## Who operates the service
@@ -22,19 +22,21 @@ If an AI agent or MCP app you connect creates, edits, publishes, unpublishes or 
 
 ## Your content and your responsibility
 
-You keep your rights to your material. The author alone is responsible for a Public Track. By publishing a Track, you confirm that you own the material or have all the rights you need, that publishing it and granting the licenses below comply with the law and respect other people's rights, and that the Track follows the Publishing rules.
+You keep your rights to your material. The author alone is responsible for a public or invite-only Track. By publishing a Track, you confirm that you own the material or have all the rights you need, that publishing it and granting the licenses below comply with the law and respect other people's rights, and that the Track follows the Publishing rules.
 
 You agree to cover the operator's losses and reasonable costs arising from third-party claims connected with your material or your breach of these terms.
 
 ## License to the operator
 
-By making a Track public, you grant the operator a non-exclusive, worldwide, royalty-free license for as long as your material stays on the service plus the time needed to remove backups. The operator may store, host, back up, cache and reproduce it, display it to users and visitors, translate it on request and adapt it technically. This includes formatting, rendering, resizing, making excerpts for previews and search, indexing it for search on the service and giving learners access to study the Track.
+By making a Track public or sharing it by invite code, you grant the operator a non-exclusive, worldwide, royalty-free license for as long as your material stays on the service plus the time needed to remove backups. The operator may store, host, back up, cache and reproduce it, display it to users and visitors, translate it on request and adapt it technically. This includes formatting, rendering, resizing, making excerpts for previews and search, indexing it for search on the service and giving learners access to study the Track.
 
 This permission extends only as far as needed to operate, secure and improve the service described here. The operator may sublicense only to providers who help run the service and only for those purposes. The license gives no right to sell your material separately, license it to third parties outside operating the service or use it to train machine learning models. You keep ownership and any moral rights protected by law.
 
 ## Studying a Track
 
-Publishing a Track lets visitors read it and signed-in learners start studying it. Learners study the author’s current Lessons. The author keeps the right to edit and publish them. Unpublishing closes the public page and prevents new learners from starting. Learners already studying the Track retain access while the Track exists.
+Making a Track public lets visitors read it and signed-in learners start studying it. Learners study the author’s current Lessons. The author keeps the right to edit and publish them. Unpublishing closes the public page and prevents new learners from starting. Learners already studying the Track retain access while the Track exists.
+
+An invite-only Track is unlisted. Anyone with the link can see its title, description and author. A personal code grants access to the first account that redeems it. The author sees who used each code and when, and may revoke it. Revocation ends access and preserves study history. A new code restores that history. Authors distribute codes and arrange any payments outside Startodel.
 
 When you start a Track, its author can see your public handle, avatar, start date, leave date and study history for that Track. This includes Lesson reads, Mastery, Quiz answers, Exercise answers and self-assessments, and Grill and Review results. Leaving keeps that history. Your email, sign-in identities, Profile questionnaire answers and notes remain private.
 
@@ -56,7 +58,7 @@ The service is provided "as is" and "as available", without warranty. It may cha
 
 ## Changes to these terms
 
-Each version has a number. Continuing to use the service after a change means you accept the change. Publishing a Track requires explicit acceptance of the current version. If an author has not accepted it, the operator may set a period for acceptance, notify the author and close public access to the Track after that period.
+Each version has a number. Continuing to use the service after a change means you accept the change. Public and invite-only sharing require explicit acceptance of the current version. If an author has not accepted it, the operator may set a period for acceptance, notify the author and close public access to the Track after that period.
 
 ## Source code and the MIT license
 

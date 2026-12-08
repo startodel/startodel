@@ -7,11 +7,12 @@ import {
   TrackPublishError,
   PublicSlugConflict,
   TrackLanguage,
+  type TrackVisibility,
   TrackSlug,
   TrackSources,
   TranslationLanguage,
 } from "@startodel/core";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, ne, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   workspaceTrackColumns,
@@ -65,7 +66,7 @@ async function claimPublicSlug(tx: Transaction, slug: string) {
     .select({ login: users.handle })
     .from(tracks)
     .innerJoin(users, eq(users.id, tracks.userId))
-    .where(and(eq(tracks.slug, slug), eq(tracks.public, true)));
+    .where(and(eq(tracks.slug, slug), ne(tracks.visibility, "private")));
   if (holder) throw new PublicSlugConflict(slug, holder.login);
 }
 
@@ -133,7 +134,7 @@ export function trackWrites(db: Connection, userId: string) {
           ))
         )
           throw new RangeError("Track slug already in use");
-        if (current.public && patch.slug && patch.slug !== current.slug)
+        if (current.visibility !== "private" && patch.slug && patch.slug !== current.slug)
           await claimPublicSlug(tx, patch.slug);
         const language = patch.language ?? current.language;
         const nextTranslation = TranslationLanguage.safeParse(language);
@@ -227,10 +228,10 @@ export function trackWrites(db: Connection, userId: string) {
         .where(eq(users.id, userId));
       return row;
     },
-    setTrackVisibility(id: string, visible: boolean, acceptTerms = false) {
+    setTrackVisibility(id: string, visibility: TrackVisibility, acceptTerms = false) {
       return db.transaction(async (tx) => {
         const [current] = await tx
-          .select({ public: tracks.public, slug: tracks.slug })
+          .select({ visibility: tracks.visibility, slug: tracks.slug })
           .from(tracks)
           .where(ownTrack(id))
           .for("update");
@@ -240,22 +241,23 @@ export function trackWrites(db: Connection, userId: string) {
             await tx
               .update(tracks)
               .set({
-                public: visible,
+                visibility,
                 publishedTermsVersion,
-                pinOrder: visible ? undefined : null,
+                pinOrder: visibility === "public" ? undefined : null,
                 updatedAt: new Date(),
               })
               .where(ownTrack(id))
               .returning(workspaceTrackColumns(userId))
           )[0];
-        if (!visible) return changeVisibility(null);
+        if (visibility === "private") return changeVisibility(null);
         const [user] = await tx
           .select({ version: users.acceptedTermsVersion, at: users.acceptedTermsAt })
           .from(users)
           .where(eq(users.id, userId))
           .for("no key update");
-        if (!current.public) {
-          await claimPublicSlug(tx, current.slug);
+        if (current.visibility === "private") await claimPublicSlug(tx, current.slug);
+        // Staged rollout: ADR 0045 adds the Invite Gate in part B.
+        if (visibility === "public" && current.visibility !== "public") {
           // Parent row locks also exclude new memberships, Lessons and TopicEdges via their FKs.
           const members = await tx
             .select({ id: topics.id })
@@ -289,11 +291,13 @@ export function trackWrites(db: Connection, userId: string) {
         if (user?.version !== LEGAL_TERMS_VERSION || !user.at) {
           if (!acceptTerms)
             throw new RangeError(
-              "The user must accept the current Publishing rules and Terms of Use in the Startodel app before publishing.",
+              "The user must accept the current Publishing rules and Terms of Use in the Startodel app before sharing a Track.",
             );
           await recordTermsAcceptance(tx, userId, "publish");
         }
-        return changeVisibility(current.public ? undefined : LEGAL_TERMS_VERSION);
+        return changeVisibility(
+          current.visibility === visibility ? undefined : LEGAL_TERMS_VERSION,
+        );
       });
     },
   };

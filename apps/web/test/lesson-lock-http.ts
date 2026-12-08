@@ -100,7 +100,7 @@ export function lessonLockHttpTests(
     expect(await visible("/lessons/" + clockLesson.id + "?track=" + track.slug)).not.toContain(
       en.lesson.lockOpen,
     );
-    await data.setTrackVisibility(track.id, true, true);
+    await data.setTrackVisibility(track.id, "public", true);
     const shared = await visible("/t/" + track.slug + "/lessons/" + lesson.id, "");
     expect(shared).toContain("Timer delay is not a promise.");
     expect(shared).not.toContain(en.lesson.lockOpen);

@@ -24,7 +24,7 @@ Block titles and explanations, Exercise prompts and hints, both sides of a Compa
 
 `lesson_text_too_long` warns when prose exceeds 6,000 characters. `lesson_code_too_long` warns when code exceeds 6,000 characters. Either warning leaves `ok` true. `failOnWarning` rejects a dry run or write when either count grows and ends above its limit, using that warning text. A Lesson can carry a long commented example without spending the prose limit, and a long explanation still spends the prose limit.
 
-Making a Track public runs `checkTrack` on the stored graph, Lessons and description. The Session handler and `set_track_visibility` share one database transaction that locks the Track, its memberships, member Topics and their Lessons through validation and the visibility change. Both refuse the change when `ok` is false and return the error messages. Warnings do not block. A Track that is already public is left public, including when `set_track_visibility` is called again with `public: true`. The check does not judge whether a prerequisite or a sentence is the right one.
+Making a Track public runs `checkTrack` on the stored graph, Lessons and description. The Session handler and `set_track_visibility` share one database transaction that locks the Track, its memberships, member Topics and their Lessons through validation and the visibility change. Both refuse the change when `ok` is false and return the error messages. Warnings do not block. A Track that is already public is left public, including when `set_track_visibility` is called again with `visibility: "public"` as in [ADR 0045](0045-author-mode.md). The check does not judge whether a prerequisite or a sentence is the right one.
 
 ## Consequences
 

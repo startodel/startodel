@@ -29,7 +29,7 @@ function flagTarget(db: Connection, userId: string, target: FlagTarget, blockId?
         eq(lessons.id, target.lessonId),
         blockId ? containsBlock(blockId) : undefined,
         target.scope === "public"
-          ? and(eq(tracks.slug, target.track), eq(tracks.public, true))
+          ? and(eq(tracks.slug, target.track), eq(tracks.visibility, "public"))
           : and(eq(tracks.id, target.track), enrolledTrack(userId, tracks.id)),
       ),
     );

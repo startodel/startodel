@@ -1,12 +1,13 @@
+import type { TrackVisibility } from "@startodel/core";
 import type { IconName } from "./icons";
 import type { LinkTarget } from "./nav";
 
-/** How a Track is shared: with nobody, with everybody, or with the learners its author lets in. */
-export type TrackAccess = "private" | "public" | "gated";
-
+// The planned access-request specimen also shows a Track shared by request.
+export type TrackAccess = TrackVisibility | "gated";
 export const trackAccessIcon: Record<TrackAccess, IconName> = {
   private: "lock",
   public: "pad",
+  invite: "key",
   gated: "lock-pad",
 };
 

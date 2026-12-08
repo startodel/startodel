@@ -31,6 +31,11 @@ const assessment = (value: string | null) =>
         :label="t('analytics.left')"
         :value="date(detail.learner.leftAt)"
       />
+      <UiStat
+        v-if="detail.learner.revokedAt"
+        :label="t('analytics.revoked')"
+        :value="date(detail.learner.revokedAt)"
+      />
       <UiStat :label="t('analytics.startedAt')" :value="date(detail.learner.startedAt)" />
       <UiStat
         :label="t('analytics.lastActive')"
