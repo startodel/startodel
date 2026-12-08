@@ -15,7 +15,7 @@ defineEmits<{ start: [] }>();
   <article class="s-page s-stack">
     <h1 :lang="language">{{ title }}</h1>
     <p v-if="description" :lang="language">{{ description }}</p>
-    <p>{{ $t("public.by", { author: author.name || "@" + author.login }) }}</p>
+    <p>{{ $t("invite.by", { author: author.name || "@" + author.login }) }}</p>
     <form class="s-stack" @submit.prevent="$emit('start')">
       <UiField :label="$t('invite.field')" :error="failed ? $t('invite.invalid') : undefined">
         <UiInput v-model="code" autocomplete="off" :spellcheck="false" />

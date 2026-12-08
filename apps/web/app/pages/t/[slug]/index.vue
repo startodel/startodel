@@ -86,8 +86,11 @@ const translation =
         }
       : undefined;
 usePublicHead(
-  t("public.trackTitle", { title: track.title }),
-  description.lead || t("public.by", { author: "@" + login }),
+  track.visibility === "invite" ? track.title : t("public.trackTitle", { title: track.title }),
+  description.lead ||
+    (track.visibility === "invite"
+      ? t("invite.by", { author: "@" + login })
+      : t("public.by", { author: "@" + login })),
   path,
   "website",
   (pageUrl) => ({

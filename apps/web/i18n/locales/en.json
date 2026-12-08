@@ -1411,6 +1411,7 @@
     "revoked": "Revoked",
     "revoke": "Revoke code",
     "confirm": "Revoke code ending in {tail}? The learner will lose access. Their study history will be kept.",
-    "empty": "No codes issued yet."
+    "empty": "No codes issued yet.",
+    "by": "Invite-only Track by {author}"
   }
 }
