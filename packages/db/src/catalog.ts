@@ -89,15 +89,37 @@ function prerequisiteUnmet(db: Connection, userId: string, readingLessonId?: str
   );
 }
 
-function blockedTopics(db: Connection, userId: string, readingLessonId?: string) {
+/** Topics whose prerequisite is unmet. An enrolled Track also applies the author's edges between its own members. */
+function blockedTopics(
+  db: Connection,
+  userId: string,
+  readingLessonId: string | undefined,
+  trackId: AnyPgColumn,
+) {
   return db
     .selectDistinct({ id: topicEdges.toTopicId })
     .from(topicEdges)
+    .innerJoin(edgeSource, eq(edgeSource.id, topicEdges.fromTopicId))
     .leftJoin(
       topicMastery,
-      and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topicEdges.fromTopicId)),
+      and(
+        eq(topicMastery.userId, userId),
+        eq(topicMastery.topicId, anchorIdForSlug(userId, edgeSource.slug)),
+      ),
     )
-    .where(and(eq(topicEdges.userId, userId), prerequisiteUnmet(db, userId, readingLessonId)));
+    .where(
+      and(
+        or(
+          eq(topicEdges.userId, userId),
+          and(
+            enrolledTrack(userId, trackId),
+            sql`exists (select 1 from track_topics a join track_topics b on b.track_id=a.track_id
+              where a.track_id=${trackId} and a.topic_id=${topicEdges.fromTopicId} and b.topic_id=${topicEdges.toTopicId})`,
+          ),
+        ),
+        prerequisiteUnmet(db, userId, readingLessonId),
+      ),
+    );
 }
 
 function topicLessons(db: Connection, userId: string, topicId: AnyPgColumn = topics.id) {
@@ -171,14 +193,7 @@ export function trackStudyTopics(
       firstUnreadId: sql<
         string | null
       >`(${firstStudyLesson(db, userId, topics.id, readingLessonId)})`,
-      blocked: sql<boolean>`case when ${topics.userId}=${userId} then ${inArray(topics.id, blockedTopics(db, userId, readingLessonId))}
-        else exists(select 1 from topic_edges e join track_topics other on other.topic_id=e.from_topic_id and other.track_id=${trackTopics.trackId}
-          join topics prereq on prereq.id=e.from_topic_id
-          left join topics anchor on anchor.slug=prereq.slug and anchor.user_id=${userId}
-          left join topic_mastery mastery on mastery.topic_id=anchor.id and mastery.user_id=${userId}
-          where e.to_topic_id=${topics.id} and coalesce(mastery.level,0)<${PREREQUISITE_MASTERY_LEVEL}
-          and (not exists(select 1 from lessons l where l.topic_id=prereq.id) or exists(select 1 from lessons l where l.topic_id=prereq.id
-            and l.id is distinct from ${readingLessonId ?? null}::uuid and not exists(select 1 from lesson_progress p where p.lesson_id=l.id and p.user_id=${userId} and p.read_at is not null)))) end`,
+      blocked: sql<boolean>`${inArray(topics.id, blockedTopics(db, userId, readingLessonId, trackTopics.trackId))}`,
     })
     .from(trackTopics)
     .innerJoin(
