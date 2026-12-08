@@ -118,7 +118,7 @@ const marking = ref(false);
 const readError = ref(false);
 const localePath = useLocalePath();
 const unlocked = ref<string[]>([]);
-async function read() {
+async function advance() {
   const details = data.value;
   if (!details || marking.value || details.readAt) return;
   marking.value = true;
@@ -144,10 +144,6 @@ async function read() {
   } finally {
     marking.value = false;
   }
-}
-async function advance() {
-  if (marking.value) return;
-  await read();
   const action = endAction.value;
   if (!readError.value && action && !action.marks) await navigateTo(localePath(action.to));
 }
@@ -375,7 +371,7 @@ const feedback = useLessonFeedback(
         :questions="b.questions"
         :result="results.get(b.id)!"
         :disabled="pending.has(b.id)"
-        focus-score
+        :focus-score="pending.has(b.id)"
         @retry="retry(b.id)"
       />
       <UiQuizSession
@@ -427,7 +423,6 @@ const feedback = useLessonFeedback(
         :unlocked="unlocked"
         :failed="readError"
         :marking="marking"
-        @mark="read"
         @advance="advance"
       />
     </template>

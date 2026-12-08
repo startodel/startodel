@@ -17,6 +17,8 @@ const props = withDefaults(
     name: string;
     /** Number questions from this value. A Practice Quiz spans several Lessons. */
     startAt?: number;
+    /** A disclosure outside the card supplies the visible prompt in a Lesson Quiz result. */
+    promptId?: string;
   }>(),
   { startAt: 1 },
 );
@@ -85,10 +87,20 @@ const options = computed(() =>
     </div>
     <p class="s-quiz__score">{{ readOnlyNote ?? $t("lesson.forkPractice") }}</p>
   </section>
-  <form v-else class="s-quiz" :class="{ 'is-judged': result }" @submit.prevent>
+  <form
+    v-else
+    class="s-quiz"
+    :class="{
+      'is-judged': result,
+      's-quiz--embedded': $slots['review-note'],
+      's-quiz--named': promptId,
+    }"
+    @submit.prevent
+  >
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item">
       <fieldset
         class="s-quiz__question"
+        :aria-labelledby="promptId"
         :class="
           result?.perQuestion &&
           (result.perQuestion[i] === null
@@ -98,7 +110,7 @@ const options = computed(() =>
               : 'is-wrong')
         "
       >
-        <legend class="s-quiz__prompt">
+        <legend v-if="!promptId" class="s-quiz__prompt">
           <span class="s-quiz__number">{{ String(startAt + i).padStart(2, "0") }}</span>
           <span class="s-quiz__text"><UiInline :text="q.prompt" /></span>
         </legend>
@@ -140,8 +152,9 @@ const options = computed(() =>
             >
           </label>
         </div>
+        <slot v-if="$slots['review-note']" name="review-note" />
         <div
-          v-if="result?.perQuestion"
+          v-else-if="result?.perQuestion"
           ref="feedbackRegions"
           :tabindex="$slots.continue ? -1 : undefined"
           :role="$slots.continue ? 'region' : undefined"
@@ -182,7 +195,7 @@ const options = computed(() =>
       </fieldset>
       <slot name="after-question" :index="i" />
     </div>
-    <footer class="s-quiz__foot">
+    <footer v-if="!$slots['review-note']" class="s-quiz__foot">
       <slot v-if="result && $slots.continue" name="continue" />
       <template v-else-if="result">
         <p class="s-quiz__score" role="status">
@@ -228,6 +241,20 @@ const options = computed(() =>
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
+}
+.s-quiz--embedded {
+  border: 0;
+  background: transparent;
+}
+.s-quiz--named {
+  padding-top: 0;
+}
+.s-quiz--embedded .is-wrong:has(> input:checked) {
+  border-width: 2px;
+  padding: calc(0.625rem - 1px) calc(var(--s-3) - 1px);
+}
+.s-quiz--embedded .is-correct:has(> input:checked) {
+  box-shadow: inset 0 0 0 1px var(--s-verdigris);
 }
 .s-quiz__question {
   display: grid;

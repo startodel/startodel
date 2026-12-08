@@ -5,7 +5,7 @@ import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
 async function checkQuizTurns({ page, questions, locale, kind, shot }) {
-  const { review, quiz } = locale === "ru" ? ruCopy : en;
+  const { block, review, quiz } = locale === "ru" ? ruCopy : en;
   const practice = kind === "practice";
   const form = page.locator("form.s-quiz");
   const field = form.locator("fieldset");
@@ -140,32 +140,55 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     await form.getByText(review.reaskRight, { exact: true }).waitFor();
     await form.getByText(review.reaskMissed, { exact: true }).waitFor();
   } else {
-    const score = result.getByRole("heading", {
-      name: quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
-    });
+    const score = result.getByRole("heading");
+    assert.equal(
+      (await score.textContent()).trim(),
+      block.quiz + " · " + quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
+    );
     await focused(score);
-    const rows = result.locator("details");
+    const rows = result.locator(".quiz-result__row");
     assert.equal(await rows.count(), 3);
-    assert.equal(await result.locator("details[open]").count(), 3);
-    await rows
-      .nth(0)
-      .locator("dd")
-      .getByText(
-        questions[0].options[(questions[0].correctIndex + 1) % questions[0].options.length],
-        { exact: true },
-      )
-      .waitFor();
-    await rows.nth(1).locator("dd").getByText(quiz.unknown, { exact: true }).waitFor();
-    for (const [i, q] of questions.entries()) {
-      await rows
-        .nth(i)
-        .locator("dd")
-        .getByText(q.options[q.correctIndex], { exact: true })
-        .waitFor();
-      await rows.nth(i).getByText(q.explanation, { exact: true }).waitFor();
+    const wrong = rows.nth(0).locator(".s-quiz__option.is-wrong:has(> input:checked)");
+    const unknown = rows.nth(1).locator(".s-quiz__option.is-unknown:has(> input:checked)");
+    const missed = questions[0];
+    assert.equal(
+      await wrong.locator(".s-quiz__option-text").innerText(),
+      missed.options[(missed.correctIndex + 1) % missed.options.length],
+    );
+    assert.equal(await unknown.locator(".s-quiz__option-text").innerText(), quiz.unknown);
+    for (const chosen of [wrong, unknown]) {
+      assert.ok(await chosen.isVisible());
+      assert.equal(await chosen.locator(".s-quiz__mark").textContent(), quiz.yours);
     }
-    await rows.nth(0).getByText(quiz.sure, { exact: true }).waitFor();
-    await rows.nth(2).getByText(quiz.unsure, { exact: true }).waitFor();
+    assert.equal(await rows.nth(2).locator("input:visible").count(), 0);
+    assert.equal(await result.locator(".s-quiz__feedback").count(), 0);
+    assert.equal(await result.locator("input:enabled").count(), 0);
+    assert.match(await retry.getAttribute("class"), /s-button--secondary s-button--md/);
+    await rows.nth(2).locator("summary").press("Enter");
+    for (const [i, q] of questions.entries()) {
+      const row = rows.nth(i);
+      assert.equal(
+        await row.locator(".is-correct > .s-quiz__option-text").innerText(),
+        q.options[q.correctIndex],
+      );
+      assert.equal(await row.locator("label.is-correct .s-quiz__mark").textContent(), quiz.right);
+      assert.equal(
+        await row.locator(".quiz-result__note").innerText(),
+        [i === 0 ? quiz.sure : i === 2 ? quiz.unsure : undefined, q.explanation]
+          .filter(Boolean)
+          .join(" · "),
+      );
+    }
+    await page.setViewportSize({ width: 390, height: 900 });
+    const text = await rows.nth(2).locator(".quiz-result__text").boundingBox();
+    const number = await rows.nth(2).locator(".quiz-result__number").boundingBox();
+    const check = await rows.nth(2).getByRole("img", { name: quiz.right }).boundingBox();
+    assert.ok(text.height > 40, "the expanded prompt wraps at 390px");
+    for (const item of [number, check]) assert.ok(Math.abs(item.y - text.y) < 12);
+    const prompt = await rows.first().locator(".s-quiz__text").boundingBox();
+    const stepNumber = await rows.first().locator(".s-quiz__number").boundingBox();
+    assert.ok(Math.abs(stepNumber.y - prompt.y) < 12);
+    await rows.nth(2).locator("summary").press("Enter");
   }
   await capture("result");
   await retry.press("Enter");
@@ -217,11 +240,12 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await second.locator(".s-quiz__feedback").getByText(questions[7].explanation).waitFor();
   assert.deepEqual(await owner.latestQuizAttempts(lesson.id), []);
   await button(second, en.common.retry).click();
-  const passed = second.getByRole("heading", { name: "Passed · 7 of 8" });
+  const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
-  assert.equal(await second.locator("details[open]").count(), 1);
+  assert.equal(await second.locator("details[open]").count(), 0);
+  await rows.last().locator("summary").press("Enter");
   await rows.last().getByText(questions[7].explanation).waitFor();
   await rows.first().locator("summary").press("Enter");
   await rows.first().getByText(questions[0].explanation).waitFor();
@@ -251,8 +275,30 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(first, en.quiz.retry).click();
   await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
   await visit(path);
-  assert.equal(await passed.innerText(), "Passed · 7 of 8");
+  assert.equal((await passed.textContent()).trim(), "Quiz · Passed · 7 of 8");
+  assert.equal(await second.locator("details[open]").count(), 0);
+  await rows.last().locator("summary").press("Enter");
+  await rows.last().locator(".is-wrong input:checked").waitFor();
+  await rows
+    .last()
+    .getByText(en.quiz.sure + " · " + questions[7].explanation)
+    .waitFor();
   await mark.waitFor({ state: "attached" });
+
+  // A stored score survives a change in the question count, without judging the new prompts.
+  const revised = questions.slice(1);
+  await owner.updateLesson(lesson.id, {
+    blocks: [{ type: "quiz", id: "second", questions: revised }],
+  });
+  await visit(path);
+  await passed.waitFor();
+  assert.deepEqual(
+    await second.locator(".quiz-result__text").allTextContents(),
+    revised.map((q) => q.prompt),
+  );
+  assert.equal(await second.locator("details, input, .quiz-result__note").count(), 0);
+  await button(second, en.quiz.retry).click();
+  await second.getByText(revised[0].prompt, { exact: true }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
@@ -323,10 +369,15 @@ export async function checkSidebarProgress(page, owner, origin) {
   const railTrack = page.locator(".s-rail").getByRole("link", { name: new RegExp(track.title) });
   await railTrack.getByText("0%", { exact: true }).waitFor();
   const documentStart = await page.evaluate(() => performance.timeOrigin);
-  await page.getByRole("button", { name: ruCopy.lesson.mark }).click();
-  await page.getByRole("status").getByText(ruCopy.lesson.read).waitFor();
+  await page
+    .locator(".lesson-end")
+    .getByRole("button", { name: /^Дальше:/ })
+    .click();
+  await page.waitForURL((url) => url.pathname !== "/ru/lessons/" + last.id);
   await railTrack.getByText("11%", { exact: true }).waitFor({ timeout: 5000 });
   assert.equal(await page.evaluate(() => performance.timeOrigin), documentStart);
+  await page.goBack();
+  await page.locator(".lesson-end").getByRole("status").getByText(ruCopy.lesson.read).waitFor();
 }
 
 const starter = "function Counter() {\n  const count = 0;\n  return <b>{count}</b>;\n}";
@@ -417,7 +468,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     const readBuffer = async () => (await editor.locator(".cm-line").allTextContents()).join("\n");
     const quiz = page.locator(".s-quiz");
     const footer = page.locator(".lesson__end");
-    const mark = footer.getByRole("button", { name: messages.lesson.mark });
+    const hint = footer.getByText(messages.lesson.markHint, { exact: true });
     const status = footer.getByRole("status");
     const readLabel = messages.lesson.read + " · " + messages.lesson.quizPending;
     const forwardName = messages.lesson.next.replace("{destination}", next.title);
@@ -515,13 +566,33 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         gaps[0] > 0 && Math.abs(gaps[0] - gaps[1]) <= 1,
         "Both legends have the same gap above their options",
       );
-      assert.ok(await mark.isEnabled());
-      assert.match(await mark.getAttribute("class"), /s-button--secondary/);
-      assert.match(await mark.getAttribute("class"), /s-button--md/);
+      assert.equal(await footer.getByRole("button").count(), 1);
+      assert.ok(await forwardButton.isEnabled());
+      assert.equal(
+        await forwardButton.getAttribute("aria-describedby"),
+        await hint.getAttribute("id"),
+      );
+      assert.ok(
+        await forwardButton.evaluate((el) =>
+          el.parentElement.contains(document.getElementById(el.getAttribute("aria-describedby"))),
+        ),
+      );
       assert.equal(await footer.locator(".s-button--primary").count(), 1);
       const navBox = await footer.getByRole("navigation").boundingBox();
       const nextBox = await forwardButton.boundingBox();
       assert.ok(Math.abs(navBox.x + navBox.width - nextBox.x - nextBox.width) <= 1);
+      const hintBox = await hint.boundingBox();
+      const backBox = await footer
+        .getByRole("link", { name: messages.lesson.toTopic })
+        .boundingBox();
+      assert.ok(hintBox.y >= nextBox.y + nextBox.height);
+      if (width === 390) {
+        assert.ok(Math.abs(navBox.width - nextBox.width) <= 1);
+        assert.ok(backBox.y >= hintBox.y + hintBox.height);
+      } else {
+        assert.ok(backBox.x + backBox.width <= nextBox.x);
+      }
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
       assert.equal(await status.innerText(), "");
       assert.equal(await forwardButton.evaluate((el) => el.tagName), "BUTTON");
       assert.match(await forwardButton.getAttribute("class"), /s-button--primary/);
@@ -531,11 +602,19 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
 
     const readUrl = new URL("/api/lessons/" + lesson.id + "/read", page.url()).href;
     if (locale === "en") {
-      await page.route(readUrl, (route) => route.fulfill({ status: 503 }), { times: 1 });
+      await page.route(
+        readUrl,
+        async (route) => {
+          assert.ok(await forwardButton.isDisabled());
+          assert.equal(await forwardButton.getAttribute("aria-busy"), "true");
+          await route.fulfill({ status: 503 });
+        },
+        { times: 1 },
+      );
       await forwardButton.click();
       await footer.getByRole("alert").getByText(messages.lesson.readError).waitFor();
       assert.equal(new URL(page.url()).pathname, prefix + "/lessons/" + lesson.id);
-      assert.ok(await mark.isEnabled());
+      assert.ok(await forwardButton.isEnabled());
     }
     const [read] = await Promise.all([
       page.waitForResponse(
@@ -550,6 +629,8 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     assert.equal(await status.count(), 1);
     assert.equal(await footer.getByRole("button").count(), 0);
     assert.ok(await status.getByText(readLabel, { exact: true }).isVisible());
+    assert.equal(await hint.count(), 0);
+    assert.equal(await forward.getAttribute("aria-describedby"), null);
     assert.match(await forward.getAttribute("class"), /s-button--primary/);
     assert.ok((await forward.getAttribute("href")).startsWith(prefix + "/lessons/" + next.id));
     for (const width of [390, 1440]) {
@@ -629,11 +710,26 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     "{destination}",
     ruCopy.lesson.reviewDestination.replace("{title}", events.title),
   );
-  await footer.getByRole("button", { name: ruCopy.lesson.mark }).click();
   const status = footer.getByRole("status");
-  await status
-    .getByText(ruCopy.lesson.unlocked.replace("{title}", delivery.title), { exact: true })
-    .waitFor();
+  const unlocked = ruCopy.lesson.unlocked.replace("{title}", delivery.title);
+  // Capture the live announcement before Next replaces the Lesson with the Review.
+  await status.evaluate((el) => {
+    window.lessonAnnouncements = [];
+    new MutationObserver(() => window.lessonAnnouncements.push(el.textContent)).observe(el, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  await footer.getByRole("button", { name: reviewName }).click();
+  await page.waitForURL((url) => url.pathname + url.search === review);
+  assert.ok(
+    await page.evaluate(
+      (text) => window.lessonAnnouncements.some((message) => message.includes(text)),
+      unlocked,
+    ),
+  );
+  await visit(lessonPath(lesson.id));
   await status
     .getByText(ruCopy.lesson.read + " · " + ruCopy.lesson.quizPending, { exact: true })
     .waitFor();

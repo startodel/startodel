@@ -461,7 +461,6 @@
     "exerciseOutline": "Exercise: {title}",
     "empty": "This Lesson has no Blocks yet.",
     "read": "Lesson read",
-    "mark": "Mark as read",
     "markHint": "This Lesson will be marked read",
     "toTopic": "Back to Topic",
     "readError": "Could not save your read state. Try again.",
@@ -658,7 +657,6 @@
   "quiz": {
     "right": "Correct",
     "wrong": "Incorrect",
-    "correctAnswer": "Correct answer",
     "score": "{correct} of {total} correct",
     "passedScore": "Passed · {correct} of {total}",
     "failedScore": "Not passed · {correct} of {total}",

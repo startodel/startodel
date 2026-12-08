@@ -38,6 +38,10 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const lessonRead = ref(false);
+function advance() {
+  lessonRead.value = true;
+  return navigateTo(localePath(screenPath("lesson")));
+}
 const specimenAnswers = ref<QuizDraft[]>([]);
 const specimenComplete = ref(false);
 function checkSpecimen(index: number, response: import("@startodel/core").QuizResponse) {
@@ -245,14 +249,10 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-end"
       label="Lesson end"
-      note="Mark the first Lesson read to stay here. The other examples show an unfinished Quiz, a completed Topic with a due Review, and a failed mark."
+      note="Next marks the first Lesson read and opens its destination. The other examples show an unfinished Quiz, a completed Topic with a due Review, and a failed mark."
       layout="stack"
     >
-      <UiLessonEnd
-        :action="end(lessonRead, true)"
-        @mark="lessonRead = true"
-        @advance="navigateTo(localePath(screenPath('lesson')))"
-      />
+      <UiLessonEnd :action="end(lessonRead, true)" @advance="advance" />
       <UiLessonEnd :action="end(true, true)" />
       <UiLessonEnd :action="end(true, false, true)" :unlocked="['Microtasks']" />
       <UiLessonEnd :action="end(false, false)" failed />

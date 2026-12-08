@@ -176,7 +176,9 @@ export async function checkHomepage({ browser, origin, directory }) {
           const quiz = page.locator("#practice");
           await quiz.getByRole("radio").first().check();
           await quiz.getByRole("button", { name: copy.quiz.submitSure }).click();
-          await quiz.getByText(copy.home.quiz.feedback, { exact: true }).waitFor();
+          await quiz
+            .getByText(copy.quiz.sure + " · " + copy.home.quiz.feedback, { exact: true })
+            .waitFor();
           assert.equal(
             await page.locator("#home .s-part.is-blocked, #graph .s-part.is-blocked").count(),
             0,

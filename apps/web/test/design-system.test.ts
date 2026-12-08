@@ -405,6 +405,10 @@ test("the Lesson page binds projected Blocks and supplies feedback only from sub
   const quiz = page.match(/<UiLessonQuizResult\b[^>]+>/)?.[0];
   expect(quiz).toContain(':questions="b.questions"');
   expect(quiz).toContain(':result="results.get(b.id)!"');
+  expect(quiz).toContain(':answers="answers[b.id]"');
+  const result = sourceOf("components/ui/LessonQuizResult.vue");
+  expect(result).toMatch(/<UiQuiz\b[^>]+:model-value=[^>]+:result=/);
+  expect(result).not.toMatch(/<dl\b|<UiBadge\b/);
   const session = page.match(/<UiQuizSession\b[^>]+[\s\S]*?\/>/)?.[0];
   expect(session).toContain('mode="lesson"');
   expect(session).toContain("check(b.id, index, response)");
@@ -686,7 +690,10 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
   for (const view of [own, specimen]) expect(view).toMatch(/<UiLessonEnd[^>]+@advance=/);
   const end = sourceOf("components/ui/LessonEnd.vue");
+  expect(end.match(/<UiButton\b/g)).toHaveLength(1);
   expect(end.match(/variant="primary"/g)).toHaveLength(1);
+  expect(end).toContain(":aria-describedby=");
+  expect(end).not.toContain('lesson.mark"');
   expect(end).toMatch(/<NuxtLinkLocale[^>]*class="s-link[^"]*"[^>]*:to="action.back"/);
   expect(end).toContain('role="status"');
   expect(end).toContain('t("lesson.unlocked"');
