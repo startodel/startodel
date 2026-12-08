@@ -1,4 +1,4 @@
-import type { Icon } from "@modelcontextprotocol/sdk/types.js";
+import type { Icon } from "@modelcontextprotocol/server";
 
 /** Square mark sizes advertised on MCP `initialize` and in the web manifest. */
 export const serverIconSizes = [48, 96, 192, 512] as const;

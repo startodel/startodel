@@ -1,4 +1,4 @@
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { McpServer } from "@modelcontextprotocol/server";
 import type { forUser } from "@startodel/db";
 import { isUuid, LessonTerm, TopicSlug, TrackSlug } from "@startodel/core";
 import { z } from "zod";

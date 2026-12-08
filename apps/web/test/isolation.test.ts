@@ -1,6 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash, randomBytes } from "node:crypto";
 import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
@@ -752,6 +751,42 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       403,
     );
   });
+
+  test.each(["2025-11-25", "2026-07-28"] as const)(
+    "an MCP client pinned to %s connects, lists Tools and reads its Owner's Profile",
+    async (revision) => {
+      const cookie = await signIn("sdk-owner");
+      const { token, id } = await issueToken(cookie);
+      const clientInfo = { name: "revision-client", version: revision };
+      const client = new Client(clientInfo, {
+        supportedProtocolVersions: [revision],
+        versionNegotiation: { mode: revision === "2025-11-25" ? "legacy" : { pin: revision } },
+      });
+      try {
+        await client.connect(
+          new StreamableHTTPClientTransport(new URL("/mcp", origin), {
+            requestInit: { headers: { authorization: "Bearer " + token } },
+          }),
+        );
+        expect(client.getNegotiatedProtocolVersion()).toBe(revision);
+        expect(client.getServerVersion()).toMatchObject({
+          name: "Startodel",
+          icons: serverIcons(publicOrigin),
+        });
+        expect((await client.listTools()).tools).toContainEqual(
+          expect.objectContaining({ name: "get_profile" }),
+        );
+        const profile = await client.callTool({ name: "get_profile", arguments: {} });
+        expect(profile.structuredContent).toMatchObject({ login: "sdk-owner" });
+        const tokens = await (await request("/api/mcp-tokens", cookie)).json();
+        expect(tokens).toContainEqual(
+          expect.objectContaining({ id, clientName: clientInfo.name, clientVersion: revision }),
+        );
+      } finally {
+        await client.close();
+      }
+    },
+  );
 
   test("MCP challenges missing, malformed, unknown, revoked and cookie-only credentials before a Tool runs", async () => {
     const cookie = await signIn("alice");

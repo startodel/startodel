@@ -1,6 +1,5 @@
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { quizAnswersMessage } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";

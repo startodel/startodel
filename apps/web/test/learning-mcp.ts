@@ -1,9 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
+import { CallToolResultSchema } from "@modelcontextprotocol/core";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
@@ -2136,7 +2135,7 @@ export function learningMcpTests(
       expect(invalid.isError).toBe(true);
       expect(invalid.content[0]).toMatchObject({
         type: "text",
-        text: expect.stringMatching(/Invalid arguments[\s\S]*ops\[1\]/),
+        text: expect.stringContaining("Invalid arguments for tool edit_lesson_blocks: ops.1:"),
       });
       expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
       const patched = await call("edit_lesson_blocks", {
@@ -3225,9 +3224,13 @@ export function learningMcpTests(
       const contract = (await client.listTools()).tools.find(
         (tool) => tool.name === "get_lesson",
       )!.outputSchema;
-      expect(contract?.properties?.terms).toMatchObject({
-        type: "array",
-        items: { required: expect.arrayContaining(["id", "term", "definition"]) },
+      expect(contract).toMatchObject({
+        properties: {
+          terms: {
+            type: "array",
+            items: { required: expect.arrayContaining(["id", "term", "definition"]) },
+          },
+        },
       });
 
       const track = await call("create_track", { title: "Callbacks", language: "en" });

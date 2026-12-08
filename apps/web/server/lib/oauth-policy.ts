@@ -1,7 +1,4 @@
-import {
-  OAuthClientMetadataSchema,
-  OAuthErrorResponseSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthClientMetadataSchema, OAuthErrorResponseSchema } from "@modelcontextprotocol/core";
 import { z } from "zod";
 
 export class OAuthError extends Error {

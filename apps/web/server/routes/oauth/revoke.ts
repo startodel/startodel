@@ -1,4 +1,4 @@
-import { OAuthTokenRevocationRequestSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthTokenRevocationRequestSchema } from "@modelcontextprotocol/core";
 import { revokeOAuthAccess, revokeOAuthRefresh } from "@startodel/db";
 import { database } from "../../lib/pool";
 import { oauthEndpoint, publicOrigin, clientAuthentication, form } from "../../lib/oauth-http";
