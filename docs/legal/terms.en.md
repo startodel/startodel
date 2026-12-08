@@ -1,7 +1,7 @@
 ---
 title: Terms of Use
-version: 2026-12-05
-updated: 2026-12-05
+version: 2026-12-08
+updated: 2026-12-08
 ---
 
 ## Who operates the service
@@ -38,7 +38,7 @@ By making an original Track public, you let other users view it and create Forks
 
 By forking a Public Track, you agree that the original Track’s author can see your public handle, avatar, Fork date and progress in that copy, including your Quiz answers, Exercise attempts and self-assessments, Grill and review results for the Track’s Topics, and your edits to the copied material. This applies to private and public Forks, including existing copies. Your email, sign-in identities, Profile questionnaire answers and notes remain private. A published Fork can be read but cannot be forked again.
 
-A Fork keeps the source author's login and identifies the source Track, linking to it while it is public. Attribution to the original author must stay. Anyone publishing a Fork answers for what they publish, including their right to redistribute the source under these terms. Unpublishing closes the public page. Existing Forks stay with their owners.
+A Fork keeps the source author's public handle and identifies the source Track, linking to it while it is public. Attribution to the original author must stay. Anyone publishing a Fork answers for what they publish, including their right to redistribute the source under these terms. Unpublishing closes the public page. Existing Forks stay with their owners.
 
 Outside the service you may use someone else's Track only as the author or the law allows. All rights not granted here remain with the author.
 

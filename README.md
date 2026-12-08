@@ -15,7 +15,8 @@ Startodel is an open-source, personal learning platform for experienced develope
 - **Practice, not just reading.** Lessons mix theory, code, production callouts, links, YouTube videos, Quizzes and Exercises with hints and solutions.
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
-- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Others can read it and fork it into their own catalog. Your Public Profile at `/u/<login>` lists your published Tracks. Progress stays private except that a Track’s author sees the progress of its direct Forks. Questionnaire answers stay private.
+- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Forking an original Track gives you your own copy and lets its author see your progress, answers and Lesson edits in that direct Fork, even when the copy is private. Questionnaire answers stay private.
+- **Your Public Profile.** Your editable public handle sets the address, `/u/<handle>`. Visitors see your handle, display name, avatar, Public Tracks and any headline, bio or links you add. The profile and its heatmap are enabled by default. The heatmap shows daily counts of activity on Public Tracks. You can hide it, include private activity in the daily totals, or share Topic counts at each Mastery level for Public Tracks you have studied.
 - **Yours to run.** The source code is MIT licensed. Self-host with one Docker image and PostgreSQL. The interface is in English and Russian.
 
 ## What's inside
@@ -74,7 +75,7 @@ The editor prompts for the token, so it never lands in the file. [Client configu
 - [Vite+](https://viteplus.dev) for linting, formatting and tests
 - A Docker image deployed with Dokploy
 
-The pnpm workspace has three packages: the web app in `apps/web`, framework-free domain types in `packages/core` and the database schema and migrations in `packages/db`.
+The pnpm workspace contains the web app in `apps/web`, framework-free domain types in `packages/core`, the database schema and migrations in `packages/db`, and the agent skills in `packages/skills` (`@startodel/skills`).
 
 ## Local development
 

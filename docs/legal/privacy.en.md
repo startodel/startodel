@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-05
-updated: 2026-12-05
+version: 2026-12-08
+updated: 2026-12-08
 ---
 
 ## Operator
@@ -27,7 +27,9 @@ We use the data to provide your account and the service, show your public work, 
 
 ## What is public
 
-Anyone can see a Public Track's author, description, sources, member Topics and Lessons. An enabled Public Profile shows the login, name, avatar, Public Tracks and any personal details and learning activity you choose to share.
+Anyone can see a Public Track's author, description, sources, member Topics and Lessons.
+
+Your Public Profile is enabled by default. It shows your editable public handle, display name, avatar, Public Tracks and any headline, bio or links you add. By default, its heatmap shows daily counts of activity on Public Tracks. You can hide the heatmap or include private activity in the totals without identifying private Tracks or Topics. You can also show how many Topics are at each Mastery level for each Public Track you have studied.
 
 Other people and search engines can copy and index public material. Unpublishing closes the public Track page. Existing Forks stay with their owners.
 

@@ -284,8 +284,8 @@
       "hostText": "Run your own copy from one container image with PostgreSQL.",
       "model": "Free",
       "modelText": "Startodel costs nothing. Your agent may charge on its own plan.",
-      "privacy": "Private answers",
-      "privacyText": "Your answers stay private. A Track becomes public only when you publish it."
+      "privacy": "Learning privacy",
+      "privacyText": "Questionnaire answers stay private. When you fork a Track, its author can see your progress and answers in that copy."
     },
     "cta": {
       "kicker": "Start",
@@ -364,7 +364,7 @@
     "forks": "Public Forks",
     "from": "Forked from",
     "by": "Public Track by {author}",
-    "profile": "Public Tracks by {author}",
+    "profile": "Public Profile of {author}",
     "lesson": "A Lesson in {title}",
     "forkError": "Could not fork this Track. Reload and try again.",
     "trackTitle": "{title} · Public Track",
@@ -1027,7 +1027,7 @@
     "heatmap": "Show activity heatmap",
     "heatmapHint": "Show daily counts of learning events on Public Tracks over the last 52 weeks.",
     "privateActivity": "Include private activity",
-    "privateHint": "Add private learning events to daily totals. Titles, answers and notes stay private.",
+    "privateHint": "Add private learning events to daily totals. The heatmap shows counts only.",
     "progressHint": "Share the Public Tracks you have studied and how many Topics are at each Mastery level.",
     "pins": "Pinned Tracks",
     "pinHint": "Choose up to six Public Tracks to appear first on your profile.",
