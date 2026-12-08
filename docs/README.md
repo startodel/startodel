@@ -50,3 +50,4 @@
 - [ADR 0042. Quiz answer signals](adr/0042-quiz-answer-signals.md) — Confidence at submit, per-question feedback and complete Quiz Attempts.
 - [ADR 0043. Practice Re-asks and Question Variants](adr/0043-practice-reask-and-question-variants.md)
 - [ADR 0044. Enrollment replaces Fork](adr/0044-enrollment-replaces-fork.md)
+- [ADR 0045. Author mode: invite Tracks and the content audit](adr/0045-author-mode.md)
