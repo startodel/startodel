@@ -160,27 +160,11 @@ function draftsFromAttempt(attempt: {
   });
 }
 
-function resultFromAttempt(attempt: {
-  correct: number;
-  total: number;
-  perQuestion?: QuizResult["perQuestion"];
-  feedback?: QuizResult["feedback"];
-  questionResults?: QuizResult["questionResults"];
-}): QuizResult {
-  return attempt.perQuestion
-    ? {
-        perQuestion: attempt.perQuestion,
-        feedback: attempt.feedback,
-        questionResults: attempt.questionResults,
-      }
-    : { correct: attempt.correct, total: attempt.total };
-}
-
 function loadAttempts(attempts: NonNullable<typeof data.value>["quizAttempts"] = []) {
   const next = new Map<string, QuizResult>();
   const drafts: Record<string, QuizDraft[]> = Object.create(null);
   for (const attempt of attempts) {
-    next.set(attempt.blockId, resultFromAttempt(attempt));
+    next.set(attempt.blockId, attempt);
     const loaded = draftsFromAttempt(attempt);
     if (loaded) drafts[attempt.blockId] = loaded;
   }
@@ -317,7 +301,7 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
 }
 const done = (id: string) => {
   const stored = data.value?.quizAttempts.find((attempt) => attempt.blockId === id);
-  const result = results.get(id) ?? (stored ? resultFromAttempt(stored) : undefined);
+  const result = results.get(id) ?? stored;
   return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
 };
 const endAction = computed(() => {

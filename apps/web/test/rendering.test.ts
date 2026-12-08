@@ -13,6 +13,7 @@ import {
   renderTermProse,
   renderMarkdown,
 } from "../app/utils/markdown";
+import { quizScore, lessonQuizPassed } from "../app/ui-types/quiz";
 import { httpUrl, trackSourceLink, youtubeEmbed } from "../app/utils/links";
 
 test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
@@ -34,6 +35,12 @@ test("Lesson Markdown escapes HTML and admits only HTTP(S) links", () => {
   ])
     expect(httpUrl(url)).toBeUndefined();
 });
+test("the Lesson Quiz label and pass state use the recorded score even with question detail", () => {
+  const result = { correct: 1, total: 1, perQuestion: [false] };
+  expect(quizScore(result)).toEqual({ correct: 1, total: 1 });
+  expect(lessonQuizPassed(result)).toBe(true);
+});
+
 test("Quiz inline text renders emphasis and code while escaping author HTML", async () => {
   const render = (text: string) => renderToString(h("span", inlineTextNodes(text)));
   expect(await render("Emphasize **not**, *first* and _last_.")).toBe(

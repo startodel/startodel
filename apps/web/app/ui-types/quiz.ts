@@ -13,25 +13,17 @@ export type QuizCheck = QuizFeedback & {
   variant?: (QuestionVariant & { index: number }) | null;
 };
 
-export type QuizResult =
-  | {
-      perQuestion: (boolean | null)[];
-      feedback?: QuizFeedback[];
-      questionResults?: { confidence?: QuizConfidence }[];
-    }
-  | {
-      correct: number;
-      total: number;
-      perQuestion?: undefined;
-      feedback?: undefined;
-      questionResults?: undefined;
-    };
+export type QuizResult = {
+  feedback?: QuizFeedback[];
+  questionResults?: { confidence?: QuizConfidence }[];
+} & (
+  | { correct: number; total: number; perQuestion?: (boolean | null)[] }
+  | { correct?: undefined; total?: undefined; perQuestion: (boolean | null)[] }
+);
 
 export function quizScore(result: QuizResult) {
-  if (result.perQuestion) {
-    return { correct: result.perQuestion.filter(Boolean).length, total: result.perQuestion.length };
-  }
-  return { correct: result.correct, total: result.total };
+  if (result.correct !== undefined) return { correct: result.correct, total: result.total };
+  return { correct: result.perQuestion.filter(Boolean).length, total: result.perQuestion.length };
 }
 
 export function lessonQuizPassed(result: QuizResult | undefined) {
