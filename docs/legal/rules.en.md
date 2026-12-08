@@ -1,7 +1,7 @@
 ---
 title: Publishing rules
-version: 2026-12-05
-updated: 2026-12-05
+version: 2026-12-08
+updated: 2026-12-08
 ---
 
 ## What you may publish
@@ -39,7 +39,7 @@ Write to abuse@startodel.com. Include the public Track URL and describe the prob
 
 A report does not guarantee removal. The operator may hide material while considering a report and may forward the notice to the author, including for claims under Article 1253.1 of the Civil Code of the Russian Federation. Authors may send a counter-notice to the same address.
 
-To contest a measure, email the same address with the Track URL or login and your reasons. The operator decides at its sole discretion and does not promise a reply time. The operator is Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 319112100033557.
+To contest a measure, email the same address with the Track URL or your public handle and your reasons. The operator decides at its sole discretion and does not promise a reply time. The operator is Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 319112100033557.
 
 ## Connected agents
 

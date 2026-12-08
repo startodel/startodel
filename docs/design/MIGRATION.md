@@ -154,7 +154,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Shared components — `UiGrillBench`, `UiGrillAnswer`, `UiGrillJudgment`
 - Migration — The session shares the bench, answer, judgment and summary.
 
-### `/u/[login]`
+### `/u/[handle]`
 
 - Step 11 · `site` layout · `public-profile` screen
 - Shared components — `UiPublicProfile`
