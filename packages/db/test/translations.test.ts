@@ -1,8 +1,9 @@
-import { randomInt, randomUUID } from "node:crypto";
+import { randomInt } from "node:crypto";
 import { eq, inArray } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { lessons, lessonTranslations, users } from "@startodel/db/schema";
+import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
 const code = {
@@ -37,7 +38,7 @@ describe.skipIf(!url)("translations", () => {
     db = createDatabase(url!);
     const identity = {
       githubId: BigInt(-randomInt(1, 2 ** 46)) * 2n,
-      login: "translate-" + randomUUID(),
+      login: fixtureIdentity("translate"),
       name: null,
       avatarUrl: null,
     };
@@ -45,7 +46,7 @@ describe.skipIf(!url)("translations", () => {
     const b = await signInWithGitHub(db, {
       ...identity,
       githubId: identity.githubId - 1n,
-      login: "b",
+      login: fixtureIdentity("b"),
     });
     owners = [a.id, b.id];
     alice = forUser(db, a.id);
@@ -128,6 +129,7 @@ describe.skipIf(!url)("translations", () => {
   test("an unrelated Translation write preserves a stale unsigned Quiz fallback in the Lesson, public preview and Fork", async () => {
     const track = await alice.createTrack({
       title: "Runtime",
+      slug: fixtureIdentity("runtime"),
       language: "en",
       availableLanguages: ["en", "ru"],
     });
@@ -308,7 +310,11 @@ describe.skipIf(!url)("translations", () => {
   });
 
   test("a Fork rolls back when original or translated Quiz text needs repair", async () => {
-    const track = await alice.createTrack({ title: "Runtime", language: "en" });
+    const track = await alice.createTrack({
+      title: "Runtime",
+      slug: fixtureIdentity("runtime"),
+      language: "en",
+    });
     const topic = await alice.upsertTopic({ slug: "loops", title: "Loops" });
     await alice.attachTopicToTrack(track.id, topic.id, 0);
     const original = {
@@ -381,7 +387,11 @@ describe.skipIf(!url)("translations", () => {
   });
 
   test("a Fork preserves Topic text whose Original Language differs from the Primary Language", async () => {
-    const track = await alice.createTrack({ title: "Runtime", language: "en" });
+    const track = await alice.createTrack({
+      title: "Runtime",
+      slug: fixtureIdentity("runtime"),
+      language: "en",
+    });
     const topic = await alice.upsertTopic({
       slug: "loops",
       title: "Циклы",
@@ -404,7 +414,11 @@ describe.skipIf(!url)("translations", () => {
   });
 
   test("a Fork copies Translations and a reused Topic keeps the recipient's text", async () => {
-    const track = await alice.createTrack({ title: "Циклы", language: "ru" });
+    const track = await alice.createTrack({
+      title: "Циклы",
+      slug: fixtureIdentity("loops"),
+      language: "ru",
+    });
     await alice.updateTrack(track.id, {
       availableLanguages: ["ru", "en"],
       translation: { language: "en", title: "Loops", description: "How a loop stops." },
@@ -512,6 +526,7 @@ describe.skipIf(!url)("translations", () => {
     for (const languages of [["en", "ru"], ["en"]]) {
       const track = await alice.createTrack({
         title: "Shared course",
+        slug: fixtureIdentity("shared-course"),
         language: "en",
         availableLanguages: languages,
       });

@@ -4,6 +4,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/sdk/types.js";
 import { quizAnswersMessage } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 import { practiceFailure } from "../app/utils/practice-failure";
 import { chromePath, chromium } from "./browser";
@@ -117,10 +118,11 @@ export function practiceHttpTests(
     await other.data.updateProfile({ onboardedAt: new Date() });
     const id = crypto.randomUUID();
     // Rows created before slug routing may have both v4 IDs and UUID-shaped slugs.
+    const slug = fixtureIdentity("legacy-track");
     const legacySlug = crypto.randomUUID();
     await env().db.$client.query(
-      "insert into tracks (user_id, id, language, title, slug, available_languages) values ($1,$2,'en','Legacy Track','legacy-track','{en}'), ($1,$3,'en','UUID slug',$2::uuid::text,'{en}'), ($1,$4,'en','Another legacy Track',$5,'{en}')",
-      [own.id, id, crypto.randomUUID(), crypto.randomUUID(), legacySlug],
+      "insert into tracks (user_id, id, language, title, slug, available_languages) values ($1,$2,'en','Legacy Track',$6,'{en}'), ($1,$3,'en','UUID slug',$2::uuid::text,'{en}'), ($1,$4,'en','Another legacy Track',$5,'{en}')",
+      [own.id, id, crypto.randomUUID(), crypto.randomUUID(), legacySlug, slug],
     );
     const query = "?topic=one&filter=a%20b&filter=two";
     for (const prefix of ["", "/ru"]) {
@@ -128,17 +130,17 @@ export function practiceHttpTests(
       const bookmark = base + id + query;
       const redirect = await request(bookmark, own.cookie);
       expect(redirect.status).toBe(301);
-      expect(redirect.headers.get("location")).toBe(base + "legacy-track" + query);
+      expect(redirect.headers.get("location")).toBe(base + slug + query);
       expect(redirect.headers.get("cache-control")).toBe("private, no-store");
-      for (const [slug, title] of [
-        ["legacy-track", "Legacy Track"],
+      for (const [trackSlug, title] of [
+        [slug, "Legacy Track"],
         [legacySlug, "Another legacy Track"],
       ]) {
-        const page = await request(base + slug, own.cookie);
+        const page = await request(base + trackSlug, own.cookie);
         expect(page.status).toBe(200);
         expect(await page.text()).toContain(title);
       }
-      for (const ref of [id, "legacy-track", crypto.randomUUID()]) {
+      for (const ref of [id, slug, crypto.randomUUID()]) {
         const foreign = await request(base + ref, other.cookie);
         expect(foreign.status).toBe(404);
         expect(foreign.headers.get("location")).toBeNull();

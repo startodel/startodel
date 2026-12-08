@@ -5,6 +5,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { fork, type ChildProcess } from "node:child_process";
 import { once } from "node:events";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 import { createDatabase, forUser } from "@startodel/db";
 import { LEGAL_TERMS_VERSION, quizAnswersMessage } from "@startodel/core";
@@ -29,6 +30,10 @@ const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   const sessionSecret = randomBytes(32).toString("hex");
   const publicOrigin = "https://startodel.example";
+  const featured = {
+    slug: fixtureIdentity("featured-track"),
+    handle: fixtureIdentity("featured-author"),
+  };
   let app: ChildProcess;
   let origin: string;
   let google: Awaited<ReturnType<typeof localGoogle>>;
@@ -54,7 +59,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
   analyticsHttpTests(() => db, request, signIn, rpc);
   flagHttpTests(() => db, request, signIn, rpc);
-  publicHttpTests(() => ({ db, origin }), request, signIn);
+  publicHttpTests(() => ({ db, origin, featured }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn);
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
   readingHttpTests(() => ({ db, origin }), request, signIn);
@@ -88,6 +93,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         ...process.env,
         DATABASE_URL: url,
         TRUST_PROXY_IP: undefined,
+        TEST_FEATURED_TRACK: JSON.stringify(featured),
         MAIL_TRANSPORT: "capture",
         NODE_ENV: "test",
         SMTP_HOST: "",
@@ -250,7 +256,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "/grills",
         "/onboarding",
         "/reviews",
-        "/tracks/unknown",
+        "/tracks/" + fixtureIdentity("absent"),
       ]) {
         const response = await request(prefix + path);
         expect(response.status).toBe(302);
@@ -925,12 +931,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         url: publicOrigin + "/tracks/db-foundations",
         translation: "original",
       });
-      expect(await call("update_track", { id: own.id, slug: "database-design" })).toMatchObject({
-        slug: "database-design",
-      });
+      const slug = fixtureIdentity("database-design");
+      expect(await call("update_track", { id: own.id, slug })).toMatchObject({ slug });
       const visibility = { trackId: own.id, public: true };
       expect(await call("set_track_visibility", visibility, true)).toEqual({
-        error: `The user must accept the current Publishing rules and Terms of Use in the Startodel app before publishing. Ask them to open ${publicOrigin}/tracks/database-design and publish there once.`,
+        error: `The user must accept the current Publishing rules and Terms of Use in the Startodel app before publishing. Ask them to open ${publicOrigin}/tracks/${slug} and publish there once.`,
       });
       expect(
         (
@@ -940,11 +945,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           })
         ).status,
       ).toBe(200);
-      const published = await call("get_track", { slug: "database-design" });
+      const published = await call("get_track", { slug });
       expect(published).toMatchObject({
         id: own.id,
-        url: publicOrigin + "/tracks/database-design",
-        publicUrl: publicOrigin + "/ru/t/database-design",
+        url: publicOrigin + "/tracks/" + slug,
+        publicUrl: publicOrigin + "/ru/t/" + slug,
       });
       expect(await call("list_tracks")).toContainEqual(published);
       const english = { id: own.id, language: "en" };
@@ -958,7 +963,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
           description: "English overview",
         },
       });
-      const englishUrl = publicOrigin + "/t/database-design";
+      const englishUrl = publicOrigin + "/t/" + slug;
       expect(translated.publicUrl).toBe(englishUrl);
       expect(
         (await call("get_track_graph", { trackId: own.id, language: "en" })).track.publicUrl,

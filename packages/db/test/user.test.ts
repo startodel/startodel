@@ -3,6 +3,7 @@ import { eq, inArray } from "drizzle-orm";
 import { expect, test } from "vite-plus/test";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { profiles, users } from "@startodel/db/schema";
+import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
 test.skipIf(!url)(
@@ -33,14 +34,15 @@ test.skipIf(!url)(
         .set({ goals: ["SQL"] })
         .where(owned);
       const owner = forUser(db, first.id);
-      await owner.updatePublicProfile({ handle: "custom-first" });
+      const handle = fixtureIdentity("custom-first");
+      await owner.updatePublicProfile({ handle });
       const updated = await signInWithGitHub(db, {
         ...identity,
         login: "new-login",
         name: "New Name",
         avatarUrl: "https://example.org/avatar",
       });
-      expect(await owner.getPublicHandle()).toBe("custom-first");
+      expect(await owner.getPublicHandle()).toBe(handle);
       expect(updated).toEqual({
         id: first.id,
         login: "new-login",

@@ -1,6 +1,7 @@
 import { randomInt, randomUUID } from "node:crypto";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { expect, onTestFinished, test as suiteTest, vi } from "vite-plus/test";
+import { fixtureIdentity } from "./fixture-identity.ts";
 
 const test = suiteTest.skipIf(!process.env.DATABASE_URL_TEST);
 
@@ -31,7 +32,9 @@ test("the heatmap counts dated observations once, in UTC, within the selected vi
   const topic = await own.upsertTopic({ slug: "shared", title: "Shared" });
   const hidden = await own.upsertTopic({ slug: "private-topic", title: "Private title" });
   const [first, second, privateTrack] = await Promise.all(
-    ["First", "Second", "Private"].map((title) => own.createTrack(title)),
+    ["First", "Second", "Private"].map((title) =>
+      own.createTrack({ title, slug: fixtureIdentity(title.toLowerCase()) }),
+    ),
   );
   for (const track of [first!, second!]) {
     await own.attachTopics(track.id, [topic.slug]);
@@ -77,7 +80,9 @@ test("pins are ordered, limited to six and cleared on unpublishing", async () =>
   const { own, profile } = await account();
   const other = await account();
   const titles = ["A", "B", "C", "D", "E", "F", "G"];
-  const list = await Promise.all(titles.map((title) => own.createTrack(title)));
+  const list = await Promise.all(
+    titles.map((title) => own.createTrack({ title, slug: fixtureIdentity(title.toLowerCase()) })),
+  );
   const ids = list.map((track) => track.id);
   for (const id of ids) await own.setTrackVisibility(id, true, true);
   await own.updatePublicProfile({ pinnedTrackIds: [ids[4]!, ids[2]!] });

@@ -1,3 +1,4 @@
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
 import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
 import { checkEasyStart } from "./easy-start-screenshots.mjs";
@@ -70,6 +71,7 @@ const directory = resolve(
 );
 const cascade = flags.has("--cascade");
 const deterministic = flags.has("--deterministic") || process.env.SCREENSHOT_SEED !== undefined;
+const screenshotSlug = deterministic ? (slug) => slug : fixtureIdentity;
 const signinOnly = flow === "--signin";
 const onboardingOnly = flow === "--onboarding";
 const progressOnly = flow === "--progress";
@@ -298,7 +300,7 @@ async function exercise() {
   }
   if (flow === "--lesson-blocks") {
     await owner.updateProfile({ onboardedAt: new Date() });
-    await checkLessonBlocks({ page, owner, visit, shot, cascade });
+    await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
     assert.deepEqual(errors, []);
     return;
   }
@@ -416,7 +418,7 @@ async function exercise() {
   ];
   const track = await owner.createTrack({
     title: "The browser event loop",
-    slug: "walkthrough-event-loop",
+    slug: screenshotSlug("walkthrough-event-loop"),
     description:
       "Trace how the browser schedules JavaScript, handles input and decides when to paint.",
     sources: { docs: docs.slice(0, 5) },
@@ -1906,7 +1908,7 @@ async function exercise() {
   const second = await owner.createTrack({
     title: "Сетевые протоколы",
     language: "ru",
-    slug: "walkthrough-networks",
+    slug: screenshotSlug("walkthrough-networks"),
   });
   await owner.setTrackVisibility(second.id, true, true);
   await signIn("bob");
@@ -2039,7 +2041,7 @@ async function exercise() {
     }
   }
   await checkSidebarProgress(page, owner, origin);
-  await checkLessonBlocks({ page, owner, visit, shot, cascade });
+  await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
   if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
     await signIn("publisher");
     const account = await (await request.get(origin + "/api/me")).json();
