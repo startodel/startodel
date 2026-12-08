@@ -14,6 +14,7 @@ if (!process.argv.includes("--built")) {
     dev: false,
     overrides: {
       buildDir,
+      appConfig: { featuredTrack: JSON.parse(process.env.TEST_FEATURED_TRACK ?? "{}") },
       nitro: { preset: "node-listener", serveStatic: true, output: { dir: outputDir } },
     },
   });

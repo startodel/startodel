@@ -1,3 +1,4 @@
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
@@ -75,10 +76,11 @@ async function checkTallDiagram(page) {
   await page.keyboard.press("Escape");
 }
 
-export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
+export async function checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
     title: "Node.js backend: the event loop, streams and asynchronous job delivery",
+    slug: deterministic ? undefined : fixtureIdentity("lesson-blocks"),
     language: "en",
   });
   await owner.attachTopics(track.id, [topic.slug]);

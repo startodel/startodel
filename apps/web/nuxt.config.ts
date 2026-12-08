@@ -33,6 +33,9 @@ export default defineNuxtConfig({
       { code: "en", language: "en", file: "en.json" },
     ],
   },
+  appConfig: {
+    featuredTrack: { slug: "nodejs-backend-event-loop-streams", handle: "hmbanan666" },
+  },
   // Resolve the deployment's secret when the server starts, including after a build.
   runtimeConfig: {
     appSecret: "",

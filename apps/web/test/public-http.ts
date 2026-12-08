@@ -8,6 +8,7 @@ import { LEGAL_TERMS_VERSION } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 const publicHtmlCache = "public, max-age=60, s-maxage=300, stale-while-revalidate=600";
 const publicAssetCache = "public, max-age=300, stale-while-revalidate=3600";
@@ -88,10 +89,13 @@ function expectIconLinks(html: string) {
 }
 
 export function publicHttpTests(
-  env: () => { db: Database; origin: string },
+  env: () => { db: Database; origin: string; featured: { slug: string; handle: string } },
   request: (path: string, cookie?: string, method?: string, body?: unknown) => Promise<Response>,
   signIn: (name: string) => Promise<string>,
 ) {
+  const absentHandle = fixtureIdentity("absent-user");
+  const absentSlug = fixtureIdentity("absent-track");
+
   function requestPage(path: string, cookie = "", accept = "text/html") {
     return fetch(env().origin + path, {
       redirect: "manual",
@@ -106,10 +110,10 @@ export function publicHttpTests(
       for (const prefix of ["", "/ru"]) {
         const messages = prefix ? ru : en;
         const title = messages.common.notFound + " · " + messages.brand;
-        const alias = await requestPage(prefix + "/@hmbanan666", "", accept);
+        const alias = await requestPage(prefix + "/@" + absentHandle, "", accept);
         expect(alias.status).toBe(301);
-        expect(alias.headers.get("location")).toBe(prefix + "/u/hmbanan666");
-        for (const path of ["/u/hmbanan666", "/does-not-exist", "/tracks/missing/extra"]) {
+        expect(alias.headers.get("location")).toBe(prefix + "/u/" + absentHandle);
+        for (const path of ["/u/" + absentHandle, "/does-not-exist", "/tracks/missing/extra"]) {
           for (const cookie of ["", session]) {
             const res = await requestPage(prefix + path, cookie, accept);
             expect(res.status, prefix + path).toBe(404);
@@ -124,10 +128,10 @@ export function publicHttpTests(
     },
   );
 
-  async function curriculum() {
+  async function curriculum(authorLogin = "publisher", readerLogin = "forker") {
     const { db, origin } = env();
-    const a = await signIn("publisher"),
-      b = await signIn("forker");
+    const a = await signIn(authorLogin),
+      b = await signIn(readerLogin);
     const identity = async (cookie: string) =>
       (await (await request("/api/me", cookie)).json()).user;
     const author = await identity(a),
@@ -139,12 +143,20 @@ export function publicHttpTests(
     });
     const owner = forUser(db, author.id),
       recipient = forUser(db, reader.id);
+    const authorHandle = fixtureIdentity("publisher");
+    const readerHandle = fixtureIdentity("forker");
+    await owner.updatePublicProfile({ handle: authorHandle });
+    await recipient.updatePublicProfile({ handle: readerHandle });
     const track = await owner.createTrack({
+      slug: fixtureIdentity("public-curriculum"),
       title: "Public curriculum",
       language: "en",
       sources: { docs: ["https://example.org/docs"] },
     });
-    const hidden = await owner.createTrack("Hidden-track-sentinel");
+    const hidden = await owner.createTrack({
+      title: "Hidden-track-sentinel",
+      slug: fixtureIdentity("hidden"),
+    });
     const topic = await owner.upsertTopic({ slug: "public-topic", title: "Public topic" });
     const kept = await owner.upsertTopic({ slug: "reuse", title: "Source topic" });
     const unrelated = await owner.upsertTopic({
@@ -193,12 +205,12 @@ export function publicHttpTests(
       topicId: unrelated.id,
       title: "Hidden-lesson-sentinel",
     }))!;
-    const path = "/publisher/" + track.slug,
+    const path = `/${authorHandle}/${track.slug}`,
       api = "/api/public" + path,
       page = "/t/" + track.slug;
     const visibility = "/api/tracks/" + track.id + "/visibility";
     const fork = (cookie: string, slug = track.slug) =>
-      request("/api/tracks/fork", cookie, "POST", { login: "publisher", slug });
+      request("/api/tracks/fork", cookie, "POST", { login: authorHandle, slug });
     return {
       db,
       origin,
@@ -208,6 +220,8 @@ export function publicHttpTests(
       reader,
       owner,
       recipient,
+      authorHandle,
+      readerHandle,
       track,
       hidden,
       topic,
@@ -222,6 +236,18 @@ export function publicHttpTests(
       fork,
     };
   }
+  test("independent curriculum fixtures can publish the same Track title and resolve their own Lessons", async () => {
+    const first = await curriculum();
+    const second = await curriculum("mira", "lev");
+    for (const fixture of [first, second]) {
+      await fixture.owner.setTrackVisibility(fixture.track.id, true, true);
+    }
+    for (const { api, authorHandle, lesson } of [first, second]) {
+      const response = await request(api + "/lessons/" + lesson.id);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ id: lesson.id, login: authorHandle });
+    }
+  });
   test("the Lesson viewer resolves only the Session's copy of a published member Lesson", async () => {
     const { owner, track, lesson, privateLesson, a, b, fork } = await curriculum();
     const viewer = (cookie: string, slug = track.slug, id = lesson.id) =>
@@ -229,7 +255,7 @@ export function publicHttpTests(
     expect((await viewer("")).status).toBe(401);
     expect((await viewer(a)).status).toBe(404);
     await owner.setTrackVisibility(track.id, true, true);
-    expect((await viewer(b, "unknown-track")).status).toBe(404);
+    expect((await viewer(b, absentSlug)).status).toBe(404);
     expect((await viewer(a, track.slug, privateLesson.id)).status).toBe(404);
     expect((await viewer(b, track.slug, "invalid")).status).toBe(404);
     expect(await (await viewer(a)).json()).toEqual({
@@ -279,7 +305,10 @@ export function publicHttpTests(
         expect((await requestPage(prefix + cabinet, a)).status).toBe(200);
       }
     }
-    const second = await owner.createTrack("Another public membership");
+    const second = await owner.createTrack({
+      title: "Another public membership",
+      slug: fixtureIdentity("membership"),
+    });
     await owner.attachTopics(second.id, [topic.slug]);
     await owner.setTrackVisibility(second.id, true, true);
     for (const member of [second.slug, second.id]) {
@@ -326,14 +355,17 @@ export function publicHttpTests(
     );
     await redirects(cabinet, sourcePath);
     await unavailable("/ru/lessons/" + extra.id);
-    await recipient.updateTrack(copy.id, { slug: "published-fork" });
+    const published = (await recipient.updateTrack(copy.id, {
+      slug: fixtureIdentity("published-fork"),
+    }))!;
     await recipient.setTrackVisibility(copy.id, true, true);
-    await redirects(cabinet, "/t/published-fork/lessons/" + copiedLesson.id);
+    const publishedLessonPath = `/t/${published.slug}/lessons/${copiedLesson.id}`;
+    await redirects(cabinet, publishedLessonPath);
     await owner.setTrackVisibility(track.id, false);
-    await redirects(cabinet, "/t/published-fork/lessons/" + copiedLesson.id);
+    await redirects(cabinet, publishedLessonPath);
     await recipient.setTrackVisibility(copy.id, false);
     await unavailable("/ru" + cabinet);
-    await unavailable("/ru/tracks/published-fork");
+    await unavailable(`/ru/tracks/${published.slug}`);
     await owner.setTrackVisibility(track.id, true, true);
     await owner.detachTopicFromTrack(track.id, lesson.topicId);
     await unavailable("/ru" + cabinet);
@@ -377,14 +409,16 @@ export function publicHttpTests(
           blocks: [{ type: "theory", markdown: "A personal reading note." }],
         }))!;
         await share("/lessons/" + extra.id, null, ".s-page-header__title-actions");
-        await recipient.updateTrack(copy.id, { slug: "shared-fork" });
+        const shared = (await recipient.updateTrack(copy.id, {
+          slug: fixtureIdentity("shared-fork"),
+        }))!;
         await recipient.setTrackVisibility(copy.id, true, true);
-        await share(path, "/t/shared-fork" + path, ".s-page-header__title-actions");
-        await share("/tracks/shared-fork", "/t/shared-fork", ".s-page-header__actions");
+        await share(path, `/t/${shared.slug}${path}`, ".s-page-header__title-actions");
+        await share(`/tracks/${shared.slug}`, `/t/${shared.slug}`, ".s-page-header__actions");
         await owner.setTrackVisibility(track.id, false);
         await recipient.setTrackVisibility(copy.id, false);
         await share(path, null, ".s-page-header__title-actions");
-        await share("/tracks/shared-fork", null, ".s-page-header__actions");
+        await share(`/tracks/${shared.slug}`, null, ".s-page-header__actions");
       } finally {
         await browser.close();
       }
@@ -402,7 +436,7 @@ export function publicHttpTests(
         "/grills/" + missing,
         "/reviews/" + missing + "/practice",
         "/tracks/" + hidden.slug,
-        "/tracks/missing",
+        "/tracks/" + absentSlug,
         "/topics/" + topic.id,
         "/topics/" + missing,
         "/lessons/" + privateLesson.id,
@@ -420,7 +454,8 @@ export function publicHttpTests(
   });
 
   test("Settings validate public identity and keep Track and Fork URLs in sync", async () => {
-    const { owner, recipient, track, page, a, b } = await curriculum();
+    const { authorHandle, readerHandle, owner, recipient, track, page, a, b } = await curriculum();
+    const newHandle = fixtureIdentity("new-publisher");
     const patch = (body: unknown, cookie = a) =>
       request("/api/profile/public", cookie, "PATCH", body);
     expect((await patch({ bio: "unauthorized" }, "")).status).toBe(401);
@@ -449,47 +484,50 @@ export function publicHttpTests(
     expect((await patch({ links: Array(7).fill({ url: "https://example.org" }) })).status).toBe(
       400,
     );
-    expect((await patch({ handle: "forker" })).status).toBe(409);
+    expect((await patch({ handle: readerHandle })).status).toBe(409);
     expect((await patch({ goals: ["x"] })).status).toBe(400);
     expect((await patch({ userId: "x" })).status).toBe(400);
     await owner.setTrackVisibility(track.id, true, true);
     expect((await patch({ pinnedTrackIds: [track.id] }, b)).status).toBe(404);
-    const fork = (await recipient.forkTrack("publisher", track.slug))!;
-    const publishedFork = (await recipient.updateTrack(fork.id, { slug: "my-fork" }))!;
+    const fork = (await recipient.forkTrack(authorHandle, track.slug))!;
+    const publishedFork = (await recipient.updateTrack(fork.id, {
+      slug: fixtureIdentity("my-fork"),
+    }))!;
     await recipient.setTrackVisibility(fork.id, true, true);
     expect(
       (
         await patch({
-          handle: "new-publisher",
+          handle: newHandle,
           headline: "Database engineer",
           bio: "Learning SQL.",
           links: [{ url: "https://example.org", label: "Notes", kind: "website" }],
         })
       ).status,
     ).toBe(200);
-    const profilePath = "/u/new-publisher";
+    const profilePath = "/u/" + newHandle;
     const trackPath = page;
-    for (const old of ["/u/publisher", "/u/publisher/" + track.slug])
+    for (const old of [`/u/${authorHandle}`, `/u/${authorHandle}/${track.slug}`])
       expect((await requestPage(old)).status).toBe(404);
-    const alias = await requestPage("/@publisher");
+    const alias = await requestPage(`/@${authorHandle}`);
     expect((await requestPage(alias.headers.get("location")!)).status).toBe(404);
     const html = await (await requestPage(profilePath)).text();
     expectSocialHead(html, profilePath, "en", "profile");
     expect(html).toContain('content="Database engineer · Learning SQL."');
     expect(html).toContain('href="https://example.org"');
     expect(await (await requestPage(trackPath)).text()).toContain('href="' + profilePath + '"');
-    const attribution = (await (await request("/api/public/forker/" + publishedFork.slug)).json())
-      .forkedFrom;
+    const attribution = (
+      await (await request(`/api/public/${readerHandle}/${publishedFork.slug}`)).json()
+    ).forkedFrom;
     expect(attribution).toEqual({
-      login: "new-publisher",
+      login: newHandle,
       slug: track.slug,
-      source: { login: "new-publisher", slug: track.slug },
+      source: { login: newHandle, slug: track.slug },
     });
     expect((await request("/og" + profilePath + ".png")).status).toBe(200);
     expect((await patch({ publicProfileEnabled: false })).status).toBe(200);
     for (const prefix of ["/u/", "/ru/u/", "/api/public/"]) {
-      const missing = await requestPage(prefix + "missing");
-      const hidden = await requestPage(prefix + "new-publisher");
+      const missing = await requestPage(prefix + absentHandle);
+      const hidden = await requestPage(prefix + newHandle);
       expect(hidden.status).toBe(404);
       expect(hidden.headers.get("x-robots-tag")).toBe("noindex");
       const body = await hidden.text();
@@ -500,16 +538,16 @@ export function publicHttpTests(
     const published = await requestPage(trackPath);
     expect(published.status).toBe(200);
     const visible = await published.text();
-    expect(visible).toContain("@new-publisher");
+    expect(visible).toContain("@" + newHandle);
     expect(visible).not.toContain('href="' + profilePath + '"');
     const sitemap = await (await request("/sitemap.xml")).text();
     expect(sitemap).not.toContain("/@");
     expect(sitemap).not.toContain(profilePath + "</loc>");
     expect(sitemap).toContain(trackPath + "</loc>");
-    expect(sitemap).toContain("/u/forker</loc>");
+    expect(sitemap).toContain(`/u/${readerHandle}</loc>`);
   });
   test("private activity contributes only anonymous counts to public JSON and HTML", async () => {
-    const { owner, track, hidden, lesson, privateLesson, topic } = await curriculum();
+    const { authorHandle, owner, track, hidden, lesson, privateLesson, topic } = await curriculum();
     await owner.setTrackVisibility(track.id, true, true);
     await owner.updateProfile({ notes: "Hidden-notes-sentinel", goals: ["Hidden-goal-sentinel"] });
     await owner.markLessonRead(lesson.id);
@@ -527,27 +565,28 @@ export function publicHttpTests(
       [true, 4],
     ] as const) {
       await owner.updatePublicProfile({ includePrivateActivity, showLearningProgress: true });
-      const profile = await (await request("/api/public/publisher")).json();
+      const profile = await (await request(`/api/public/${authorHandle}`)).json();
       expect(profile.heatmap.total).toBe(total);
       expect(profile.heatmap.days).toEqual([
         { date: new Date().toISOString().slice(0, 10), count: total },
       ]);
       expect(profile.learningProgress.map((t: { slug: string }) => t.slug)).toEqual([track.slug]);
-      const html = await (await requestPage("/u/publisher")).text();
+      const html = await (await requestPage(`/u/${authorHandle}`)).text();
       expect(html).toContain('class="s-histogram"');
       expect(html + JSON.stringify(profile)).not.toMatch(/hidden-|private-topic/i);
     }
     await owner.updatePublicProfile({ showActivityHeatmap: false, showLearningProgress: false });
-    const html = await (await requestPage("/u/publisher")).text();
+    const html = await (await requestPage(`/u/${authorHandle}`)).text();
     expect(html).not.toContain('class="s-histogram"');
     expect(html).not.toContain('class="s-heat__chart"');
   });
   test("Open Graph images render only reachable public content", async () => {
-    const { owner, track, lesson, hidden, privateLesson, page, b } = await curriculum();
+    const { authorHandle, owner, track, lesson, hidden, privateLesson, page, b } =
+      await curriculum();
     await owner.setTrackVisibility(track.id, true, true);
     for (const path of [
       "site",
-      "u/publisher",
+      `u/${authorHandle}`,
       page.slice(1),
       page.slice(1) + "/lessons/" + lesson.id,
     ]) {
@@ -571,9 +610,9 @@ export function publicHttpTests(
       true,
     );
     for (const path of [
-      "u/missing",
-      "u/publisher/missing",
-      "u/publisher/" + hidden.slug,
+      "u/" + absentHandle,
+      `u/${authorHandle}/${absentSlug}`,
+      `u/${authorHandle}/${hidden.slug}`,
       page.slice(1) + "/lessons/" + privateLesson.id,
       page.slice(1) + "/lessons/" + crypto.randomUUID(),
       page.slice(1) + "/lessons/invalid",
@@ -678,7 +717,7 @@ export function publicHttpTests(
   });
   test("the homepage shows the featured public curriculum and its prerequisites to guests", async () => {
     const { owner, track, topic, kept } = await curriculum();
-    const slug = "nodejs-backend-event-loop-streams";
+    const { slug, handle } = env().featured;
     await owner.updateTrack(track.id, { slug, language: "ru", title: "Node.js runtime" });
 
     async function featured(path: string) {
@@ -691,7 +730,7 @@ export function publicHttpTests(
     expect(await featured("/")).toBe("");
     await owner.setTrackVisibility(track.id, true, true);
     expect(await featured("/")).toBe("");
-    await owner.updatePublicProfile({ handle: "hmbanan666" });
+    await owner.updatePublicProfile({ handle });
     for (const [prefix, copy] of [
       ["", en],
       ["/ru", ru],
@@ -742,12 +781,12 @@ export function publicHttpTests(
         topics.slice(1).map((topic, i) => ({ from: topics[i]!.slug, to: topic.slug })),
       );
       await owner.updateTrack(track.id, {
-        slug: "nodejs-backend-event-loop-streams",
+        slug: env().featured.slug,
         title: "Node.js",
         language: "en",
       });
       await owner.setTrackVisibility(track.id, true, true);
-      await owner.updatePublicProfile({ handle: "hmbanan666" });
+      await owner.updatePublicProfile({ handle: env().featured.handle });
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const page = await browser.newPage();
@@ -865,6 +904,7 @@ export function publicHttpTests(
     });
     const track = await owner.createTrack({
       title: "Unchecked",
+      slug: fixtureIdentity("unchecked"),
       description: "Trace one mechanism far enough to use it on a real task.",
     });
     const topic = await owner.upsertTopic({ slug: "gap", title: "Gap" });
@@ -998,7 +1038,7 @@ export function publicHttpTests(
   );
 
   test("publishing checks Session ownership and records current Terms Acceptance", async () => {
-    const { a, b, owner, api, visibility, fork } = await curriculum();
+    const { authorHandle, a, b, owner, api, visibility, fork } = await curriculum();
     expect((await fork("")).status).toBe(401);
     expect((await request(visibility, "", "PATCH", { public: true })).status).toBe(401);
     expect(
@@ -1007,9 +1047,11 @@ export function publicHttpTests(
     expect((await request(visibility, a, "PATCH", { public: true })).status).toBe(409);
     expect(await owner.termsAcceptance()).toEqual({ version: null, at: null });
     expect((await fork(b)).status).toBe(404);
-    expect((await request("/u/unknown-user")).status).toBe(404);
-    expect((await request("/u/publisher")).status).toBe(200);
-    expect(await (await request("/api/public/publisher")).json()).toMatchObject({ tracks: [] });
+    expect((await request("/u/" + absentHandle)).status).toBe(404);
+    expect((await request(`/u/${authorHandle}`)).status).toBe(200);
+    expect(await (await request(`/api/public/${authorHandle}`)).json()).toMatchObject({
+      tracks: [],
+    });
     expect(
       (await request(visibility, a, "PATCH", { public: true, acceptTerms: true })).status,
     ).toBe(200);
@@ -1022,6 +1064,7 @@ export function publicHttpTests(
   });
   test("public JSON and SSR project published content without private learning or identity data", async () => {
     const {
+      authorHandle,
       db,
       a,
       b,
@@ -1088,11 +1131,7 @@ export function publicHttpTests(
         status,
       );
     }
-    for (const suffix of [
-      "/publisher",
-      "/publisher/" + track.slug,
-      path + "/lessons/" + lesson.id,
-    ]) {
+    for (const suffix of [`/${authorHandle}`, path, path + "/lessons/" + lesson.id]) {
       const apiResponse = await request("/api/public" + suffix);
       expect(apiResponse.status).toBe(200);
       expect(apiResponse.headers.get("cache-control")).toBe("private, no-store");
@@ -1104,8 +1143,8 @@ export function publicHttpTests(
       expect(json).not.toMatch(
         /"(?:userId|githubId|mastery|level|evidence|readAt|answers|verdict|feedback|dueAt|reason|experience|stack|goals|onboardedAt|correctIndex|explanation|solution|acceptedTermsVersion|publishedTermsVersion|published_terms_version|quizRevision)"\s*:/,
       );
-      const profile = suffix === "/publisher";
-      const canonicalPath = profile ? "/u" + suffix : suffix.replace("/publisher/", "/t/");
+      const profile = suffix === `/${authorHandle}`;
+      const canonicalPath = profile ? "/u" + suffix : suffix.replace(`/${authorHandle}/`, "/t/");
       for (const prefix of profile ? ["", "/ru"] : [""])
         for (const cookie of ["", a, b]) {
           const response = await requestPage(prefix + canonicalPath, cookie);
@@ -1156,8 +1195,7 @@ export function publicHttpTests(
           ]) {
             expect((html + json).includes(value), "private value in " + suffix).toBe(false);
           }
-          const type =
-            suffix === "/publisher" ? "profile" : suffix === path ? "website" : "article";
+          const type = profile ? "profile" : suffix === path ? "website" : "article";
           expectSocialHead(
             html,
             canonicalPath,
@@ -1175,10 +1213,10 @@ export function publicHttpTests(
           const schema = JSON.parse(schemaText!);
           const url = "https://startodel.example" + prefix + canonicalPath;
           expect(schema).toMatchObject({ "@context": "https://schema.org", url });
-          if (suffix === "/publisher") {
+          if (profile) {
             expect(schema).toMatchObject({
               "@type": "ProfilePage",
-              mainEntity: { "@type": "Person", name: "publisher" },
+              mainEntity: { "@type": "Person", name: author.name },
             });
           } else if (suffix === path) {
             expect(schema).toMatchObject({
@@ -1187,8 +1225,8 @@ export function publicHttpTests(
               inLanguage: "en",
               author: {
                 "@type": "Person",
-                name: "publisher",
-                url: "https://startodel.example/u/publisher",
+                name: author.name,
+                url: `https://startodel.example/u/${authorHandle}`,
               },
               syllabusSections: [
                 {
@@ -1229,7 +1267,7 @@ export function publicHttpTests(
           const main = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
           expect(html.match(/id="s-layer"/g)).toHaveLength(1);
           expect(html).toContain('class="s-site"');
-          if (suffix === "/publisher") expect(main).toContain('class="s-trackcard"');
+          if (profile) expect(main).toContain('class="s-trackcard"');
           const htmlLang = prefix ? "ru" : "en";
           expect(html).toMatch(new RegExp('<html[^>]* lang="' + htmlLang + '"'));
           const messages = prefix ? ru : en;
@@ -1298,8 +1336,8 @@ export function publicHttpTests(
     ]);
     expect(graph.edges).toEqual([{ from: "public-topic", to: "reuse" }]);
     expect(graph.author).toEqual({
-      login: "publisher",
-      name: "publisher",
+      login: authorHandle,
+      name: author.name,
       avatarUrl: null,
       profileEnabled: true,
     });
@@ -1331,9 +1369,9 @@ export function publicHttpTests(
       { type: "exercise", id: "e", prompt: "Implement it", hints: ["Start small"] },
     ]);
     for (const prefix of [
-      "/api/public/publisher",
-      "/u/publisher",
-      "/ru/u/publisher",
+      `/api/public/${authorHandle}`,
+      `/u/${authorHandle}`,
+      `/ru/u/${authorHandle}`,
       "/t",
       "/ru/t",
       "/api/public/catalog/tracks",
@@ -1341,7 +1379,7 @@ export function publicHttpTests(
       expect(
         (await request(prefix + "/" + track.slug + "/lessons/" + privateLesson.id)).status,
       ).toBe(404);
-      const missing = await request(prefix + "/missing"),
+      const missing = await request(prefix + "/" + absentSlug),
         inaccessible = await request(prefix + "/" + hidden.slug);
       expect(missing.status).toBe(404);
       expect(inaccessible.status).toBe(404);
@@ -1619,7 +1657,11 @@ export function publicHttpTests(
         await broken.page.close();
 
         // A Russian Track shares its own canonical URL in Russian words.
-        const original = await owner.createTrack({ title: "Русский трек", language: "ru" });
+        const original = await owner.createTrack({
+          title: "Русский трек",
+          slug: fixtureIdentity("original"),
+          language: "ru",
+        });
         const subject = await owner.upsertTopic({ slug: "tema", title: "Тема", language: "ru" });
         await owner.attachTopics(original.id, [subject.slug]);
         await owner.createLesson({
@@ -1646,6 +1688,8 @@ export function publicHttpTests(
 
   test("Forks preserve source content, reuse owned Topics and list only Public Forks", async () => {
     const {
+      authorHandle,
+      readerHandle,
       db,
       owner,
       recipient,
@@ -1699,7 +1743,7 @@ export function publicHttpTests(
       slug: track.slug,
       public: false,
       forkedFromTrackId: track.id,
-      forkedFromLogin: "publisher",
+      forkedFromLogin: authorHandle,
     });
     expect((await request("/api/tracks/" + copy.id, a)).status).toBe(404);
     expect((await request("/tracks/" + copy.slug, b)).status).toBe(200);
@@ -1737,9 +1781,11 @@ export function publicHttpTests(
     });
     expect(blocked.status).toBe(409);
     expect((await blocked.json()).message).toContain(
-      `Public Track slug "${track.slug}" is already used by @publisher`,
+      `Public Track slug "${track.slug}" is already used by @${authorHandle}`,
     );
-    const publicCopy = (await recipient.updateTrack(copy.id, { slug: "reader-copy" }))!;
+    const publicCopy = (await recipient.updateTrack(copy.id, {
+      slug: fixtureIdentity("reader-copy"),
+    }))!;
     const lessonPath = page + "/lessons/" + lesson.id;
     const mapped = await requestPage(lessonPath, b);
     expect(mapped.status).toBe(302);
@@ -1783,7 +1829,7 @@ export function publicHttpTests(
     await recipient.setTrackVisibility(copy.id, true, true);
     expect((await (await request(api)).json()).forks).toEqual([
       {
-        login: "forker",
+        login: readerHandle,
         profileEnabled: true,
         slug: publicCopy.slug,
         title: copy.title,
@@ -1793,11 +1839,11 @@ export function publicHttpTests(
       },
     ]);
     expect(
-      (await (await request("/api/public/forker/" + publicCopy.slug)).json()).forkedFrom,
+      (await (await request(`/api/public/${readerHandle}/${publicCopy.slug}`)).json()).forkedFrom,
     ).toEqual({
-      login: "publisher",
+      login: authorHandle,
       slug: track.slug,
-      source: { login: "publisher", slug: track.slug },
+      source: { login: authorHandle, slug: track.slug },
     });
     await recipient.setTrackVisibility(copy.id, false);
     expect(await (await request(api)).json()).toMatchObject({ forkCount: 1, forks: [] });
@@ -1819,32 +1865,38 @@ export function publicHttpTests(
     expect(afterUnpublishing).not.toContain(page);
     for (const prefix of ["", "/ru"]) {
       expect(afterUnpublishing).toContain(
-        "<loc>https://startodel.example" + prefix + "/u/publisher</loc>",
+        `<loc>https://startodel.example${prefix}/u/${authorHandle}</loc>`,
       );
     }
     expect((await recipient.getTrackGraph(copy.id))?.track.forkedFrom).toEqual({
-      login: "publisher",
+      login: authorHandle,
       slug: track.slug,
       source: null,
     });
     await owner.deleteTrack(track.id);
     expect(await recipient.getTrack(copy.id)).toMatchObject({
       forkedFromTrackId: null,
-      forkedFromLogin: "publisher",
+      forkedFromLogin: authorHandle,
       forkedFromSlug: track.slug,
     });
   });
   test("the first page contains four Public Forks and excludes private Forks from pagination", async () => {
-    const { owner, recipient, track, api, page } = await curriculum();
+    const { authorHandle, owner, recipient, track, api, page } = await curriculum();
     await owner.setTrackVisibility(track.id, true, true);
     const html = () => request(page).then((r) => r.text());
     // Existing installations can have multiple copies from before Forks became idempotent.
-    const source = { id: track.id, slug: track.slug, login: "publisher" };
-    const first = await recipient.createTrack("Public fork 0", source);
+    const source = { id: track.id, slug: track.slug, login: authorHandle };
+    const first = await recipient.createTrack(
+      { title: "Public fork 0", slug: fixtureIdentity("fork-0") },
+      source,
+    );
     await recipient.setTrackVisibility(first.id, true, true);
     for (let i = 1; i < 7; i++) {
       if (i === 6) expect(await html()).not.toContain('class="s-pagination"');
-      const copy = await recipient.createTrack("Public fork " + i, source);
+      const copy = await recipient.createTrack(
+        { title: "Public fork " + i, slug: fixtureIdentity("fork-" + i) },
+        source,
+      );
       if (i < 4 || i === 6) await recipient.setTrackVisibility(copy.id, true, true);
     }
     expect((await recipient.forkTrack(source.login, source.slug))?.id).toBe(first.id);
@@ -1957,8 +2009,9 @@ export function publicHttpTests(
   });
 
   test("public Tracks use one slug per Visible Language, with canonical and sitemap to match", async () => {
-    const { owner, b, fork } = await curriculum();
+    const { authorHandle, readerHandle, owner, b, fork } = await curriculum();
     const bilingual = await owner.createTrack({
+      slug: fixtureIdentity("bilingual"),
       title: "Public curriculum",
       language: "en",
       description: "How the course is built.",
@@ -2004,6 +2057,7 @@ export function publicHttpTests(
     await owner.setTrackVisibility(bilingual.id, true, true);
 
     const russian = await owner.createTrack({
+      slug: fixtureIdentity("russian"),
       title: "Только русский",
       language: "ru",
       description: "Оригинал.",
@@ -2057,7 +2111,7 @@ export function publicHttpTests(
 
     await expectUnofferedRussian();
     for (const path of [trackPath, stalePath])
-      await expectPermanentRedirect(path.replace("/t/", "/ru/u/publisher/"), path);
+      await expectPermanentRedirect(path.replace("/t/", `/ru/u/${authorHandle}/`), path);
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en", "ru"] });
     for (const [from, to] of [
       ["/ru/tracks/" + bilingual.slug, ruTrack],
@@ -2073,7 +2127,7 @@ export function publicHttpTests(
     }
     const enPage = await requestPage(trackPath);
     for (const path of [trackPath, stalePath]) {
-      const alias = path.replace("/t/", "/u/publisher/");
+      const alias = path.replace("/t/", `/u/${authorHandle}/`);
       for (const [from, to] of [
         [alias, path],
         ["/ru" + alias, "/ru" + path],
@@ -2081,7 +2135,7 @@ export function publicHttpTests(
         ["/en" + path, path],
       ])
         await expectPermanentRedirect(from, to);
-      expect((await requestPage(alias.replace("publisher", "forker"))).status).toBe(404);
+      expect((await requestPage(alias.replace(authorHandle, readerHandle))).status).toBe(404);
     }
     const ruPage = await requestPage(ruTrack);
     expect(enPage.status).toBe(200);
@@ -2153,14 +2207,17 @@ export function publicHttpTests(
     expect(alternate(stale, "ru")).toContain('href="' + origin + "/ru" + stalePath + '"');
     expect(stale).toMatch(/<html[^>]* lang="ru"/);
 
-    await expectPermanentRedirect(missingPath.replace("/t/", "/ru/u/publisher/"), missingPath);
+    await expectPermanentRedirect(
+      missingPath.replace("/t/", `/ru/u/${authorHandle}/`),
+      missingPath,
+    );
     const untranslated = await requestPage("/ru" + missingPath);
     expect(untranslated.status).toBe(302);
     expect(untranslated.headers.get("location")).toBe(missingPath);
     expect((await requestPage("/ru" + missingPath, b)).headers.get("location")).toBe(missingPath);
 
     for (const path of [onlyPath, onlyPath + "/lessons/" + ruLesson.id]) {
-      const alias = path.replace("/t/", "/u/publisher/");
+      const alias = path.replace("/t/", `/u/${authorHandle}/`);
       for (const prefix of ["", "/ru"]) await expectPermanentRedirect(prefix + alias, "/ru" + path);
       const onlyEn = await requestPage(path);
       expect(onlyEn.status).toBe(302);
@@ -2199,7 +2256,7 @@ export function publicHttpTests(
       .match(/<url>[\s\S]*?<\/url>/g)!
       .find((entry) => entry.includes("<loc>" + origin + onlyRu + "</loc>"))!;
     expect(onlyEntry).toContain('hreflang="x-default" href="' + origin + onlyRu + '"');
-    expect(sitemap).not.toMatch(/\/u\/publisher\//);
+    expect(sitemap).not.toContain(`/u/${authorHandle}/`);
 
     await owner.updateTrack(bilingual.id, { availableLanguages: ["en"] });
     await expectUnofferedRussian();

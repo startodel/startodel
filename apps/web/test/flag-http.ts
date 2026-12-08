@@ -2,6 +2,7 @@ import { forUser, type Database } from "@startodel/db";
 import { tracks } from "@startodel/db/schema";
 import { createFlagSource, forkFlagSource } from "../../../packages/db/test/flag-fixtures";
 import { expect, test } from "vite-plus/test";
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 export function flagHttpTests(
   database: () => Database,
@@ -72,7 +73,7 @@ export function flagHttpTests(
     const a = await signIn("flag-author");
     const providerLogin = "flag-reader";
     const b = await signIn(providerLogin);
-    const handle = "public-learner";
+    const handle = fixtureIdentity("public-learner");
     expect((await request("/api/profile/public", b, "PATCH", { handle })).status).toBe(200);
     const { user } = await (await request("/api/me", a)).json();
     const db = database();
@@ -81,7 +82,7 @@ export function flagHttpTests(
       .insert(tracks)
       .values({
         userId: user.id,
-        slug: "flags-" + crypto.randomUUID(),
+        slug: fixtureIdentity("flags"),
         title: "Transactions",
         language: "en",
         availableLanguages: ["en"],

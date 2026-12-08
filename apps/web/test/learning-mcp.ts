@@ -19,6 +19,7 @@ import legal from "../app/utils/legal.generated.json";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { afterEach, describe, expect, test } from "vite-plus/test";
+import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 export function learningMcpTests(
   environment: () => { origin: string; publicOrigin: string; db: Database },
@@ -26,7 +27,7 @@ export function learningMcpTests(
   describe("learning through Streamable HTTP", () => {
     const clients: Client[] = [];
     const owners: string[] = [];
-    async function connect(login = "learner") {
+    async function connect(login = fixtureIdentity("learner")) {
       const { db, origin } = environment();
       const user = await signInWithGitHub(db, {
         githubId: BigInt(-randomInt(1, 2 ** 47)),
@@ -73,19 +74,20 @@ export function learningMcpTests(
     test("accounts sharing a GitHub login can share a private slug and must choose distinct public slugs", async () => {
       const login = randomUUID();
       const former = await connect(login);
-      const track = await former.call("create_track", { title: "Same slug" });
+      const shared = { title: "Same slug", slug: fixtureIdentity("same-slug") };
+      const track = await former.call("create_track", shared);
       await forUser(environment().db, former.user.id).setTrackVisibility(track.id, true, true);
       const current = await connect(login);
-      const other = await current.call("create_track", { title: "Same slug" });
+      const other = await current.call("create_track", shared);
       const ref = { slug: track.slug };
       expect((await former.call("get_track", ref)).publicUrl).toBe(
-        environment().publicOrigin + "/t/same-slug",
+        environment().publicOrigin + "/t/" + track.slug,
       );
       expect(await current.call("get_track", ref)).not.toHaveProperty("publicUrl");
       expect(
         await current.call("set_track_visibility", { trackId: other.id, public: true }, true),
       ).toEqual({
-        error: `Public Track slug "same-slug" is already used by @${login}`,
+        error: `Public Track slug "${track.slug}" is already used by @${login}`,
       });
     });
 
@@ -1546,7 +1548,7 @@ export function learningMcpTests(
       await finishOnboarding(user.id);
       const track = await call("create_track", {
         title: "Streams",
-        slug: "stream-checks",
+        slug: fixtureIdentity("stream-checks"),
         description: "Short",
       });
       const ids = await call("upsert_topics", {
@@ -2555,6 +2557,7 @@ export function learningMcpTests(
       await finishOnboarding(user.id);
       const track = await call("create_track", {
         title: "Pace",
+        slug: fixtureIdentity("pace"),
         description: "Learn how one timer runs after the current task.",
       });
       const ids = await call("upsert_topics", {
@@ -3275,7 +3278,7 @@ export function learningMcpTests(
       expect(tool?.description).toMatch(/Read-only/);
       const track = await call("create_track", {
         title: "Циклы",
-        slug: "loops-track",
+        slug: fixtureIdentity("loops-track"),
         language: "ru",
         description:
           "Как цикл останавливается и что происходит с очередью задач после текущего шага.",
@@ -3354,7 +3357,7 @@ export function learningMcpTests(
         message,
         ...place,
       });
-      const report = await call("check_track", { track: "loops-track" });
+      const report = await call("check_track", { track: track.slug });
       expect(report.ok).toBe(true);
       expect(
         report.issues.filter((issue: { code: string }) => issue.code.startsWith("translation_")),
@@ -3387,7 +3390,7 @@ export function learningMcpTests(
       const status = await call("get_translation_status", { trackId: track.id });
       expect(status).toMatchObject({
         id: track.id,
-        slug: "loops-track",
+        slug: track.slug,
         primaryLanguage: "ru",
         availableLanguages: ["ru", "en"],
         visibleLanguages: ["ru"],
@@ -3416,7 +3419,7 @@ export function learningMcpTests(
         },
       });
       await call("update_topic", { id: ids.loops, language: "en", title: "Loops" });
-      const covered = await call("get_translation_status", { track: "loops-track" });
+      const covered = await call("get_translation_status", { track: track.slug });
       expect(covered.visibleLanguages).toEqual(["ru", "en"]);
       expect(
         covered.lessons.find((row: { id: string }) => row.id === next.id).languages,
@@ -3537,7 +3540,11 @@ export function learningMcpTests(
     test("search_track_content pages editable matches and checks the requested Track and language", async () => {
       const { call, user } = await connect();
       const other = await connect();
-      const track = await call("create_track", { title: "Search", language: "en" });
+      const track = await call("create_track", {
+        title: "Search",
+        slug: fixtureIdentity("search"),
+        language: "en",
+      });
       const ids = await call("upsert_topics", {
         topics: [
           { slug: "first", title: "First" },

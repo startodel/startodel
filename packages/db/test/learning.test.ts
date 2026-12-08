@@ -17,6 +17,7 @@ import { inArray, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vite-plus/test";
 import { createDatabase, forUser, publicReader, signInWithGitHub } from "@startodel/db";
 import { users } from "@startodel/db/schema";
+import { fixtureIdentity } from "./fixture-identity.ts";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("two independent Topic Catalogs", () => {
@@ -29,7 +30,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     db = createDatabase(url!);
     const identity = {
       githubId: BigInt(-randomInt(1, 2 ** 46)) * 2n,
-      login: "catalog-" + randomUUID(),
+      login: fixtureIdentity("catalog"),
       name: null,
       avatarUrl: null,
     };
@@ -37,7 +38,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const b = await signInWithGitHub(db, {
       ...identity,
       githubId: identity.githubId - 1n,
-      login: "b",
+      login: fixtureIdentity("b"),
     });
     owners = [a.id, b.id];
     alice = forUser(db, a.id);
@@ -697,7 +698,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
 
   test("reading all three Lessons unlocks the next Topic with a 2/3 latest Quiz Attempt", async () => {
     await bob.updateProfile({ onboardedAt: new Date() });
-    const source = await alice.createTrack("Queues");
+    const source = await alice.createTrack({ title: "Queues", slug: fixtureIdentity("queues") });
     const first = await alice.upsertTopic({ slug: "events", title: "Events" });
     const second = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     await alice.attachTopics(source.id, [first.slug, second.slug]);
@@ -960,7 +961,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("Lesson navigation ranks memberships, prerequisites and sparse Lesson positions", async () => {
-    const first = await alice.createTrack("Timers");
+    const first = await alice.createTrack({ title: "Timers", slug: fixtureIdentity("timers") });
     const second = await alice.createTrack("Runtime");
     const timers = await alice.upsertTopic({ slug: "timers", title: "Timers" });
     const tasks = await alice.upsertTopic({ slug: "tasks", title: "Tasks" });
@@ -1088,7 +1089,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("publishing waits for an uncommitted Lesson deletion and rechecks the stored content", async () => {
-    const track = await alice.createTrack("Queues");
+    const track = await alice.createTrack({ title: "Queues", slug: fixtureIdentity("queues") });
     const topic = await alice.upsertTopic({ slug: "queue", title: "Queue" });
     await alice.attachTopics(track.id, [topic.slug]);
     const lesson = (await alice.createLesson({
@@ -1113,14 +1114,17 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("only one Public Track can claim a slug, and unpublishing releases it", async () => {
-    const source = await alice.createTrack("Shared name");
+    const source = await alice.createTrack({
+      title: "Shared name",
+      slug: fixtureIdentity("shared-name"),
+    });
     await alice.setTrackVisibility(source.id, true, true);
     const copy = (await bob.forkTrack(handle, source.slug))!;
     expect(copy).toMatchObject({ slug: source.slug, public: false });
     const conflict = `Public Track slug "${source.slug}" is already used by @${handle}`;
     await expect(bob.setTrackVisibility(copy.id, true, true)).rejects.toThrow(conflict);
     expect(await bob.getTrack(copy.id)).toMatchObject({ public: false });
-    await bob.updateTrack(copy.id, { slug: "different-name" });
+    await bob.updateTrack(copy.id, { slug: fixtureIdentity("different-name") });
     await bob.setTrackVisibility(copy.id, true, true);
     await expect(bob.updateTrack(copy.id, { slug: source.slug })).rejects.toThrow(conflict);
     await bob.setTrackVisibility(copy.id, false);
@@ -1133,7 +1137,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("simultaneous public slug claims have one winner and the database rejects a duplicate", async () => {
-    const slug = "claim-" + randomUUID();
+    const slug = fixtureIdentity("claim");
     const [first, second] = await Promise.all([alice.createTrack(slug), bob.createTrack(slug)]);
     const claims = await Promise.allSettled([
       alice.setTrackVisibility(first.id, true, true),
@@ -1156,7 +1160,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("Terms Acceptance belongs to the Owner and is required for each new terms version", async () => {
-    const track = await alice.createTrack("Visibility");
+    const track = await alice.createTrack({
+      title: "Visibility",
+      slug: fixtureIdentity("visibility"),
+    });
     expect(await bob.setTrackVisibility(track.id, true, true)).toBeUndefined();
     await expect(alice.setTrackVisibility(track.id, true)).rejects.toThrow("Publishing rules");
     const history = async () =>
@@ -1201,7 +1208,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("overlapping onboarding and publication keep the latest terms time in the cache", async () => {
-    const track = await alice.createTrack("Consent ordering");
+    const track = await alice.createTrack({
+      title: "Consent ordering",
+      slug: fixtureIdentity("consent-ordering"),
+    });
     const userId = owners[0]!;
     await db.transaction(async (onboarding) => {
       const {
@@ -1237,7 +1247,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   });
 
   test("concurrent Forks preserve an existing empty Topic and copy its Lessons only once", async () => {
-    const track = await alice.createTrack({ title: "Runtime " + randomUUID(), language: "pt-br" });
+    const track = await alice.createTrack({
+      title: "Runtime",
+      slug: fixtureIdentity("runtime"),
+      language: "pt-br",
+    });
     await bob.updateProfile({ preferredLanguage: "ru" });
     const topic = await alice.upsertTopic({ slug: "runtime", title: "Source topic" });
     await alice.attachTopicToTrack(track.id, topic.id, 3);
