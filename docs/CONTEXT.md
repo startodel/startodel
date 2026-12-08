@@ -92,7 +92,7 @@ A Topic is complete when it has at least one Lesson and the Owner has marked eve
 
 ## Activity history
 
-Each Quiz Attempt has its own row. A Grill Question retains its answer and judgment times. Lesson Progress, ReviewItems and Mastery retain their latest observation for each Lesson or Topic. Progress uses those timestamps, so a later update replaces the earlier observation from the same row.
+Each Quiz Attempt has its own row. Delivery retries with the same Owner and submission ID refer to the same Quiz Attempt. A Grill Question retains its answer and judgment times. Lesson Progress, ReviewItems and Mastery retain their latest observation for each Lesson or Topic. Progress uses those timestamps, so a later update replaces the earlier observation from the same row.
 
 ## Russian UI terms
 

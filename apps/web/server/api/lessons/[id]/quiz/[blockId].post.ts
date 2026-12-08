@@ -1,4 +1,9 @@
-import { StaleLessonQuiz, QuizAnswers, quizAnswersMessage } from "@startodel/core";
+import {
+  StaleLessonQuiz,
+  QuizAnswers,
+  quizAnswersMessage,
+  QuizSubmissionId,
+} from "@startodel/core";
 import { defineHandler, readBody, getRouterParam, createError } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../lib/database";
@@ -6,6 +11,7 @@ import { requestTrackRef, requestUiLocale } from "../../../../lib/reading";
 import { found, rowId } from "../../../../utils/input";
 const submission = z.strictObject({
   answers: QuizAnswers,
+  submissionId: QuizSubmissionId.optional(),
   revision: z
     .string()
     .regex(/^[a-f0-9]{64}$/)
@@ -20,9 +26,12 @@ export default defineHandler(async (event) => {
     const blockId = getRouterParam(event, "blockId")!;
     const { correct, total, perQuestion, feedback, questionResults, mastery } = found(
       await data.recordQuizAttempt(lessonId, blockId, input.data.answers, "ui", undefined, {
-        revision: input.data.revision,
-        uiLocale: requestUiLocale(event),
-        trackRef: requestTrackRef(event),
+        submissionId: input.data.submissionId,
+        reading: {
+          revision: input.data.revision,
+          uiLocale: requestUiLocale(event),
+          trackRef: requestTrackRef(event),
+        },
       }),
     );
     return {

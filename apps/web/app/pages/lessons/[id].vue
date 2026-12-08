@@ -173,6 +173,7 @@ function loadAttempts(attempts: NonNullable<typeof data.value>["quizAttempts"] =
 
 const loadedAttempts = loadAttempts(data.value?.quizAttempts);
 const answers = reactive<Record<string, QuizDraft[]>>(loadedAttempts.drafts);
+const submissionIds = new Map<string, string>();
 const results = reactive(loadedAttempts.next);
 const solutions = reactive(new Map<string, string>());
 const pending = reactive(new Set<string>());
@@ -201,6 +202,7 @@ watch(
   () => data.value?.quizRevision,
   () => {
     for (const id of Object.keys(answers)) delete answers[id];
+    submissionIds.clear();
     quizErrors.clear();
     staleQuizzes.clear();
     results.clear();
@@ -215,9 +217,11 @@ async function submit(id: string) {
   pending.add(id);
   quizErrors.delete(id);
   try {
+    const submissionId = submissionIds.get(id) ?? crypto.randomUUID();
+    submissionIds.set(id, submissionId);
     const scored = await $fetch(`${url}/quiz/${encodeURIComponent(id)}`, {
       method: "POST",
-      body: { answers: answers[id], revision: details.quizRevision },
+      body: { answers: answers[id], revision: details.quizRevision, submissionId },
       headers: headers.value,
     });
     results.set(id, scored);
@@ -230,6 +234,7 @@ async function submit(id: string) {
   }
 }
 function retry(id: string) {
+  submissionIds.delete(id);
   results.delete(id);
   delete answers[id];
 }

@@ -52,7 +52,7 @@ import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
-import { ownedId, referencedRow, type Transaction } from "./owned.ts";
+import { ownedId, quizAttemptColumns, referencedRow, type Transaction } from "./owned.ts";
 import {
   lessons,
   exerciseAttempts,
@@ -286,7 +286,7 @@ export async function recordQuizAttempt(
       correct,
       total,
     })
-    .returning();
+    .returning(quizAttemptColumns);
   if (scored.length)
     await tx.insert(quizReasks).values(
       scored.map(({ questionIndex, variant, response, correct }, position) => ({
@@ -1284,9 +1284,32 @@ export function lessonsForUser(db: Connection, userId: string) {
       answers: QuizAnswers,
       source: AnswerSource,
       reasks?: QuizReasks,
-      reading?: QuizReading,
+      { reading, submissionId }: { reading?: QuizReading; submissionId?: string } = {},
     ) {
       return db.transaction(async (tx) => {
+        if (submissionId) {
+          // Serialize this Owner's deliveries before consulting the current Lesson revision.
+          const key = (userId + "/" + submissionId).toLowerCase();
+          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+          const [saved] = await tx
+            .select({ attempt: quizAttemptColumns, result: quizAttempts.submissionResult })
+            .from(quizAttempts)
+            .where(
+              and(eq(quizAttempts.userId, userId), eq(quizAttempts.submissionId, submissionId)),
+            );
+          if (saved?.result) {
+            if (
+              saved.attempt.lessonId !== lessonId.toLowerCase() ||
+              saved.attempt.blockId !== blockId
+            )
+              return;
+            return {
+              ...saved.attempt,
+              ...saved.result,
+              perQuestion: saved.attempt.questionResults.map((q) => q.correct),
+            };
+          }
+        }
         const topicId = await lockLessonTopic(tx, userId, lessonId);
         if (!topicId) return undefined;
         const [lesson] = await tx
@@ -1308,8 +1331,8 @@ export function lessonsForUser(db: Connection, userId: string) {
           reasks === undefined ? "lesson" : "practice",
           reasks,
         );
-        return {
-          ...result,
+        const submissionResult = {
+          reasks: result.reasks,
           feedback: shown
             ? shown.questions.map(({ correctIndex, explanation }) => ({
                 correctIndex,
@@ -1318,6 +1341,12 @@ export function lessonsForUser(db: Connection, userId: string) {
             : result.feedback,
           mastery: await raiseMastery(tx, userId, topicId),
         };
+        if (submissionId)
+          await tx
+            .update(quizAttempts)
+            .set({ submissionId, submissionResult })
+            .where(ownedId(quizAttempts, userId, result.id));
+        return { ...result, ...submissionResult };
       });
     },
   };

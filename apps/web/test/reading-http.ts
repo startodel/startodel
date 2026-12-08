@@ -265,6 +265,49 @@ export function readingHttpTests(
     return { data, cookie, lesson, topic, sum, next, texts, reordered, lessonPath };
   }
 
+  test("concurrent Quiz submissions share one result and a new submission ID starts another Attempt", async () => {
+    const { data, cookie, lesson, topic, texts, lessonPath } = await countingQuiz("lesson-viewer");
+    const { quizRevision: revision } = await (await request(lessonPath, cookie)).json();
+    const submissionId = crypto.randomUUID();
+    const submit = async (id: string, version?: string) => {
+      const response = await request(lessonPath + "/quiz/check", cookie, "POST", {
+        submissionId: id,
+        answers: [0, 1],
+        revision: version,
+      });
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    const attempts = async () =>
+      (await data.getProgress()).recentQuizAttempts.filter((a) => a.lessonId === lesson.id);
+    const [first, concurrent] = await Promise.all([
+      submit(submissionId, revision),
+      submit(submissionId, revision),
+    ]);
+    expect(first).toMatchObject({
+      correct: 2,
+      mastery: 2,
+      feedback: texts.map(({ explanation }) => ({ explanation })),
+    });
+    expect(concurrent).toEqual(first);
+    expect(await attempts()).toHaveLength(1);
+
+    await data.updateLessonBlock(
+      lesson.id,
+      quiz.id,
+      {
+        questions: texts.map((q) => ({ ...q, explanation: "Новое объяснение." })),
+      },
+      "ru",
+    );
+    const assessment = await data.setMastery(topic.id, 1, "Reassessed after submission");
+    expect(await submit(submissionId, revision)).toEqual(first);
+    expect(await data.getMastery(topic.id)).toEqual(assessment);
+    expect(await attempts()).toHaveLength(1);
+    expect(await submit(crypto.randomUUID())).toMatchObject({ correct: 2, mastery: 2 });
+    expect(await attempts()).toHaveLength(2);
+  });
+
   test("reloading a translated Quiz shows feedback only for a matching original snapshot", async () => {
     const { data, cookie, lesson, next, texts, reordered, lessonPath } =
       await countingQuiz("saved-quiz");

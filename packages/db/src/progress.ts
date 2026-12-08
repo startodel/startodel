@@ -5,7 +5,7 @@ import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { startOfNextLocalDay, type MasteryLevel } from "@startodel/core";
-import type { Transaction } from "./owned.ts";
+import { quizAttemptColumns, type Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
@@ -215,7 +215,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, dueBefore(new Date()))),
           );
           const recentQuizAttempts = await tx
-            .select()
+            .select(quizAttemptColumns)
             .from(quizAttempts)
             .where(eq(quizAttempts.userId, userId))
             .orderBy(desc(quizAttempts.createdAt), quizAttempts.id)

@@ -1,6 +1,7 @@
 import {
   QuizReasks,
   QuizAnswers,
+  QuizSubmissionId,
   DEFAULT_GRILL_SIZE,
   MasteryLevel,
   Verdict,
@@ -54,9 +55,12 @@ export function registerPractice(register: Register, data: UserData, origin: str
       blockId: z.string().min(1).max(64),
       answers: QuizAnswers,
       reasks: QuizReasks.optional(),
+      submissionId: QuizSubmissionId.optional().describe(
+        "Generate one UUID per Quiz Attempt and reuse it on delivery retries.",
+      ),
     }),
-    ({ lessonId, id, blockId, answers, reasks }) =>
-      data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks),
+    ({ lessonId, id, blockId, answers, reasks, submissionId }) =>
+      data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks, { submissionId }),
   );
   register(
     "mark_lesson_read",
