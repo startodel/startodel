@@ -783,6 +783,23 @@ export function practiceHttpTests(
     expect(groups[2]).not.toContain("Practice Quiz");
     expect(html).not.toContain(">outside<");
   });
+  test("today's column in the Review strip counts an overdue Review on the Dashboard and the Reviews page", async () => {
+    const { cookie, data, id } = await owner("overdue-strip");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const topic = await data.upsertTopic({ slug: "overdue", title: "Overdue" });
+    await env().db.$client.query(
+      "insert into review_items(user_id, topic_id, box, due_at) values ($1,$2,0,now() - interval '2 days')",
+      [id, topic.id],
+    );
+    for (const path of ["/dashboard", "/reviews"]) {
+      const html = await (await request(path, cookie)).text();
+      const today = html.match(
+        /<li[^>]*class="[^"]*\bis-today\b[^"]*"[^>]*>[\s\S]*?<span class="s-sr"[^>]*>([^<]*)/,
+      )?.[1];
+      expect(today, path).toMatch(/: 1 due$/);
+    }
+  });
+
   test("the mounted Review strip and queue advance together at local midnight and on resume", async ({
     skip,
   }) => {
@@ -848,7 +865,7 @@ export function practiceHttpTests(
       await setServerTime(resumed);
       await page.clock.setSystemTime(new Date(resumed));
       await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
-      await expect.poll(() => today.textContent()).toBe("Today 9: 0 due");
+      await expect.poll(() => today.textContent()).toBe("Today 9: 1 due");
       expect(await page.locator(".s-review.is-overdue").getByRole("heading").textContent()).toBe(
         "Timers",
       );

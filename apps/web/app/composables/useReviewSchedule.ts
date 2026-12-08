@@ -1,4 +1,10 @@
-import { calendarDay, DEFAULT_TIME_ZONE, REVIEW_INTERVAL_DAYS } from "@startodel/core";
+import {
+  calendarDay,
+  isReviewDue,
+  startOfCalendarDay,
+  DEFAULT_TIME_ZONE,
+  REVIEW_INTERVAL_DAYS,
+} from "@startodel/core";
 import type { ReviewQueue } from "../ui-types/review";
 
 export function useReviewInterval() {
@@ -32,8 +38,15 @@ export function useReviewSchedule(source: () => ReviewQueue | undefined) {
         label: weekday.format(day),
         date: String(day.getUTCDate()),
         today: i === 0,
-        count: items.value.filter(
-          (item) => calendarDay(new Date(item.dueAt), timeZone.value) === date,
+        // Today counts every due Review, including overdue ones (ADR 0039).
+        count: items.value.filter((item) =>
+          i === 0
+            ? isReviewDue(
+                new Date(item.dueAt),
+                startOfCalendarDay(date, timeZone.value),
+                timeZone.value,
+              )
+            : calendarDay(new Date(item.dueAt), timeZone.value) === date,
         ).length,
       };
     });
