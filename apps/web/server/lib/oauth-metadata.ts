@@ -1,7 +1,7 @@
 import {
   OAuthMetadataSchema,
   OAuthProtectedResourceMetadataSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/core";
 import { serverLogoUri } from "../../shared/server-icons";
 import { oauthEndpoint, publicOrigin } from "./oauth-http";
 import { grantTypes, methods } from "./oauth-policy";

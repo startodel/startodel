@@ -1,4 +1,4 @@
-import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/core";
 import { allowAuthRequest, registerOAuthClient } from "@startodel/db";
 import { getRequestIP } from "nuxt/server";
 import { database } from "../../lib/pool";

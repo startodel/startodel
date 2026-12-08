@@ -8,7 +8,7 @@ import {
   OAuthTokensSchema,
   OAuthProtectedResourceMetadataSchema,
   OAuthClientInformationFullSchema,
-} from "@modelcontextprotocol/sdk/shared/auth.js";
+} from "@modelcontextprotocol/core";
 
 export function oauthHttpTests(
   env: () => {

@@ -1,4 +1,4 @@
-import { OAuthTokensSchema } from "@modelcontextprotocol/sdk/shared/auth.js";
+import { OAuthTokensSchema } from "@modelcontextprotocol/core";
 import { exchangeOAuthCode, refreshOAuthGrant } from "@startodel/db";
 import { database } from "../../lib/pool";
 import { oauthEndpoint, publicOrigin, clientAuthentication, form } from "../../lib/oauth-http";

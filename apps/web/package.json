@@ -25,7 +25,8 @@
     "@fontsource-variable/martian-mono": "5.3.0",
     "@fontsource-variable/onest": "5.3.1",
     "@lezer/highlight": "1.2.5",
-    "@modelcontextprotocol/sdk": "1.32.2",
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/server": "2.4.0",
     "@nuxtjs/i18n": "10.6.0",
     "@resvg/resvg-js": "2.6.2",
     "@startodel/core": "workspace:*",
@@ -44,6 +45,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@modelcontextprotocol/client": "2.4.0",
     "@types/nodemailer": "8.0.2",
     "@vue/compiler-sfc": "3.5.46",
     "playwright": "1.65.1",
