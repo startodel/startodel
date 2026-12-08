@@ -325,6 +325,62 @@ export function readingHttpTests(
     return { data, cookie, lesson, topic, sum, next, texts, reordered, lessonPath };
   }
 
+  test.runIf(!!chromePath())(
+    "the Lesson reader and saved Quiz result tag each question after an option reorder",
+    async () => {
+      const { data, cookie, lesson, next, texts, reordered } = await countingQuiz("quiz-lang");
+      await data.updateProfile({ onboardedAt: new Date() });
+      const translated = { prompt: texts[1]!.prompt, options: ["пять", "шесть"] };
+      await data.updateLessonBlock(lesson.id, quiz.id, { questions: [texts[0], translated] }, "ru");
+      await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: [reordered, next] }] });
+
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const { origin } = env();
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/lessons/" + lesson.id);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const block = page.locator("#lesson-block-check");
+        async function expectLanguage(text: string, lang: string) {
+          const element = block.getByText(text, { exact: true }).first();
+          expect
+            .soft(await element.evaluate((el) => el.closest("[lang]")?.getAttribute("lang")), text)
+            .toBe(lang);
+        }
+        const questions = [
+          [reordered, "en"],
+          [translated, "ru"],
+        ] as const;
+        for (const [i, [q, lang]] of questions.entries()) {
+          await expectLanguage(q.prompt, lang);
+          await expectLanguage(q.options[1]!, lang);
+          await expectLanguage(en.quiz.unknown, "en");
+          await block.getByRole("radio").nth(1).check();
+          await block.getByRole("button", { name: en.quiz.submitSure }).click();
+          if (i === 0) {
+            await expectLanguage(reordered.explanation, "en");
+            await block.getByRole("button", { name: en.review.nextQuestion }).click();
+          }
+        }
+        await block.locator(".quiz-result").waitFor();
+        await page.goto(origin + "/ru/lessons/" + lesson.id);
+        for (const row of await block.locator("summary").all()) await row.click();
+        for (const [q, lang] of questions) {
+          await expectLanguage(q.prompt, lang);
+          await expectLanguage(q.options[1]!, lang);
+        }
+        await expectLanguage(reordered.explanation, "en");
+        await expectLanguage(next.explanation, "en");
+        await expectLanguage(ru.quiz.sure, "ru");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
   test("concurrent Quiz submissions share one result and a new submission ID starts another Attempt", async () => {
     const { data, cookie, lesson, topic, texts, lessonPath } = await countingQuiz("lesson-viewer");
     const { quizRevision: revision } = await (await request(lessonPath, cookie)).json();
@@ -420,7 +476,11 @@ export function readingHttpTests(
       const shown = await view();
       const expected = order === "options" ? [reordered, texts[1]!] : questions;
       expect(shown.lesson.blocks[0].questions).toEqual(
-        expected.map(({ prompt, options }) => ({ prompt, options })),
+        expected.map(({ prompt, options }, i) => ({
+          prompt,
+          options,
+          lang: order === "options" && i === 1 ? "ru" : "en",
+        })),
       );
       const answers = questions.map((q) => q.correctIndex);
       const endpoint = lessonPath + "/quiz/check";
@@ -464,7 +524,7 @@ export function readingHttpTests(
           : [texts[1]!, texts[0]!];
       await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: refreshed }] }, "ru");
       expect((await view()).lesson.blocks[0].questions).toEqual(
-        refreshed.map(({ prompt, options }) => ({ prompt, options })),
+        refreshed.map(({ prompt, options }) => ({ prompt, options, lang: "ru" })),
       );
     },
   );
@@ -482,10 +542,15 @@ export function readingHttpTests(
     ]);
     const shown = await view();
     expect(shown.questions).toContainEqual(
-      expect.objectContaining({ index: 0, prompt: reordered.prompt, options: ["5", "4"] }),
+      expect.objectContaining({
+        index: 0,
+        prompt: reordered.prompt,
+        options: ["5", "4"],
+        lang: "en",
+      }),
     );
     expect(shown.questions).toContainEqual(
-      expect.objectContaining({ index: 1, prompt: texts[1]!.prompt }),
+      expect.objectContaining({ index: 1, prompt: texts[1]!.prompt, lang: "ru" }),
     );
     const answer = {
       lessonId: lesson.id,
@@ -556,6 +621,19 @@ export function readingHttpTests(
       correctIndex: 1,
       explanation: refreshed.explanation,
       variant: { index: 0, prompt: "Посчитайте две пары." },
+    });
+
+    const variants = [{ prompt: "Count the shoes in two pairs." }];
+    await data.updateLessonBlock(lesson.id, quiz.id, {
+      ...quiz,
+      questions: [{ ...reordered, variants }, next],
+    });
+    const withReask = await view();
+    expect(withReask.questions).toContainEqual(
+      expect.objectContaining({ prompt: refreshed.prompt, lang: "ru" }),
+    );
+    expect(await (await check(withReask.revision, 0)).json()).toMatchObject({
+      variant: { prompt: variants[0]!.prompt, promptLang: "en" },
     });
   });
 

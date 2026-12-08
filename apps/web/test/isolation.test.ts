@@ -551,6 +551,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(lessonView.lesson.blocks[0].questions[0]).toEqual({
       prompt: "Pick",
       options: ["A", "B"],
+      lang: lesson.language,
     });
     expect(lessonView).toMatchObject({
       lesson: { id: lesson.id },

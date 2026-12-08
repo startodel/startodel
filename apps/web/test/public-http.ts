@@ -1365,7 +1365,11 @@ export function publicHttpTests(
     const publicLesson = await (await request(api + "/lessons/" + lesson.id)).json();
     expect(publicLesson.effort).toEqual(graph.topics[0].lessons[0].effort);
     expect(publicLesson.blocks).toEqual([
-      { type: "quiz", id: "q", questions: [{ prompt: "Pick one", options: ["First", "Second"] }] },
+      {
+        type: "quiz",
+        id: "q",
+        questions: [{ prompt: "Pick one", options: ["First", "Second"], lang: "en" }],
+      },
       { type: "exercise", id: "e", prompt: "Implement it", hints: ["Start small"] },
     ]);
     for (const prefix of [

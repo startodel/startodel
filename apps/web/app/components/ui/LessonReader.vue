@@ -49,7 +49,7 @@ const props = defineProps<{
 }>();
 defineEmits<{ open: [] }>();
 const indexTag = useIndexTag();
-const { t } = useI18n();
+const { t, locale } = useI18n();
 const anchor = (blockId: string) => "lesson-block-" + blockId;
 const prefix = useId() + "-term-";
 const readingBlocks = computed(() => (props.lock ? [] : props.blocks));
@@ -154,7 +154,7 @@ const outline = computed(() =>
         :index="i + 1"
         :block="b"
         :anchor="anchor(b.id)"
-        :lang="blockLang?.[b.id]"
+        :lang="b.type === 'quiz' ? locale : blockLang?.[b.id]"
       >
         <template v-if="feedback" #feedback>
           <UiBlockComments

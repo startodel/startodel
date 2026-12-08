@@ -2,7 +2,6 @@
 import {
   initialQuizQueue,
   afterQuizAnswer,
-  type QuestionVariant,
   type QuizResponse,
   type PublicQuizQuestion,
 } from "@startodel/core";
@@ -26,7 +25,7 @@ const drafts = ref<QuizDraft[]>([]);
 const checked = ref<QuizCheck>();
 const checking = ref(false);
 const repeats = ref<PracticeRepeat[]>([]);
-const wordings = ref<Record<number, QuestionVariant>>({});
+const wordings = ref<Record<number, NonNullable<QuizCheck["variant"]>>>({});
 const progress = useTemplateRef("progress");
 const question = computed(() => ({
   ...props.questions[current.value.index]!,
@@ -66,10 +65,7 @@ async function answer(response: QuizResponse) {
       const answers = [...firstAnswers.value];
       answers[index] = response;
       firstAnswers.value = answers;
-      if (check.variant) {
-        const { prompt, code } = check.variant;
-        wordings.value[index] = { ...(prompt && { prompt }), ...(code && { code }) };
-      }
+      if (check.variant) wordings.value[index] = check.variant;
     }
     checked.value = check;
     if (props.mode === "lesson" && !nextQueue.value.length) emit("finish", repeats.value);

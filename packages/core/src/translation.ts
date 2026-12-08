@@ -558,6 +558,11 @@ export function compatibleQuizQuestion(
     return translated;
 }
 
+export interface ReadingLanguages {
+  original: string;
+  reading: string;
+}
+
 export function applyQuizTranslation(
   original: Extract<LessonBlock, { type: "quiz" }>,
   translated: TranslatedBlock,
@@ -673,15 +678,44 @@ export function applyLessonTranslation(
   translated: LessonTranslationBlocks | null | undefined,
   current = false,
   fallbacks?: QuizTranslationFallback[],
-): LessonBlocks {
-  if (!translated) return blocks;
+  languages?: ReadingLanguages,
+) {
+  if (!translated && !languages) return blocks;
   return blocks.map((block) => {
-    const overlay = translated[block.id];
-    if (!overlay || overlay.type !== block.type) return block;
-    const parsed = ReadableBlock.safeParse(
-      applyBlockTranslation(block, overlay, current, fallbacks),
-    );
-    return parsed.success ? parsed.data : block;
+    const blockFallbacks: QuizTranslationFallback[] = [];
+    const overlay = translated?.[block.id];
+    const parsed =
+      overlay?.type === block.type
+        ? ReadableBlock.safeParse(applyBlockTranslation(block, overlay, current, blockFallbacks))
+        : undefined;
+    fallbacks?.push(...blockFallbacks);
+    const shown = parsed?.success ? parsed.data : block;
+    if (!languages || shown.type !== "quiz") return shown;
+    const fellBack = (index: number, variant?: number) =>
+      blockFallbacks.some((f) => f.questionIndex === index && f.variantIndex === variant);
+    return {
+      ...shown,
+      questions: shown.questions.map((q, i) => {
+        const text = parsed?.success && !fellBack(i) ? overlay?.questions?.[i] : undefined;
+        return {
+          ...q,
+          lang: text ? languages.reading : languages.original,
+          ...(text &&
+            q.explanation &&
+            text.explanation === undefined && {
+              explanationLang: languages.original,
+            }),
+          ...(text &&
+            q.variants && {
+              variants: q.variants.map((variant, j) =>
+                variant.prompt && (!text.variants?.[j]?.prompt || fellBack(i, j))
+                  ? { ...variant, promptLang: languages.original }
+                  : variant,
+              ),
+            }),
+        };
+      }),
+    };
   });
 }
 

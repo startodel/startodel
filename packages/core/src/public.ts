@@ -2,18 +2,30 @@ import type { ProfileLink } from "./public-profile.ts";
 import type { Block, LessonTerms, TrackLanguage, TrackSources } from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
 import { compatibleQuizQuestion } from "./translation.ts";
-import type { LessonTranslationBlocks, TranslatedBlock, TranslationStatus } from "./translation.ts";
+import type {
+  LessonTranslationBlocks,
+  TranslatedBlock,
+  ReadingLanguages,
+  TranslationStatus,
+} from "./translation.ts";
 
 type Quiz = Extract<Block, { type: "quiz" }>;
-export type PublicQuizQuestion = Pick<Quiz["questions"][number], "prompt" | "options" | "code">;
+export type PublicQuizQuestion = Pick<Quiz["questions"][number], "prompt" | "options" | "code"> & {
+  lang?: string;
+  explanationLang?: string;
+};
 export function publicQuizQuestion({
   prompt,
   options,
   code,
+  lang,
+  explanationLang,
 }: PublicQuizQuestion): PublicQuizQuestion {
   return {
     prompt,
     options,
+    ...(lang && { lang }),
+    ...(explanationLang && { explanationLang }),
     ...(code && { code: { language: code.language, source: code.source } }),
   };
 }
@@ -87,11 +99,17 @@ export function overlayPublicBlocks(
   blocks: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>[],
   translated: LessonTranslationBlocks | null | undefined,
   current = false,
+  languages?: ReadingLanguages,
 ): PublicBlock[] {
   return blocks.map((block) => {
     const overlay = translated?.[block.id];
     return publicBlock(
-      overlay?.type === block.type ? overlayPublicBlock(block, overlay, current) : block,
+      overlayPublicBlock(
+        block,
+        overlay?.type === block.type ? overlay : { type: block.type },
+        current,
+        languages,
+      ),
     );
   });
 }
@@ -100,6 +118,7 @@ function overlayPublicBlock(
   block: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>,
   translated: TranslatedBlock,
   current: boolean,
+  languages?: ReadingLanguages,
 ): PublicBlock {
   const titled = withTitle(block, translated.title);
   switch (titled.type) {
@@ -134,17 +153,20 @@ function overlayPublicBlock(
       return translated.note == null ? titled : { ...titled, note: translated.note };
     case "quiz": {
       const questions = translated.questions;
-      if (!questions) return titled;
       return {
         ...titled,
         questions: titled.questions.map((question, index) => {
           const text = compatibleQuizQuestion(
             question,
             question.sourceHash,
-            questions[index],
-            current && questions.length === titled.questions.length,
+            questions?.[index],
+            current && questions?.length === titled.questions.length,
           );
-          return text ? { ...question, prompt: text.prompt, options: text.options } : question;
+          return {
+            ...question,
+            ...(text && { prompt: text.prompt, options: text.options }),
+            ...(languages && { lang: text ? languages.reading : languages.original }),
+          };
         }),
       };
     }

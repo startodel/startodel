@@ -3,6 +3,7 @@ import {
   applyTermTranslation,
   type LessonTerms,
   type QuizTranslationFallback,
+  type ReadingLanguages,
   type LessonTranslationTerms,
   assertTranslationQuizText,
   assertRequestedLanguage,
@@ -211,6 +212,7 @@ function presentLessonText<T extends LessonText>(
   language: string,
   translation?: LessonTranslationCopy,
   quizTranslationFallbacks?: QuizTranslationFallback[],
+  languages?: ReadingLanguages,
 ) {
   const status = translationStatus(
     row.language,
@@ -218,14 +220,15 @@ function presentLessonText<T extends LessonText>(
     translation?.sourceRevision,
     row.revision,
   );
-  if (!translation || status === "original" || status === "missing")
-    return { ...row, translation: status };
   const blocks = applyLessonTranslation(
     row.blocks,
-    translation.blocks,
-    translation.sourceRevision === row.revision,
+    status === "original" ? undefined : translation?.blocks,
+    translation?.sourceRevision === row.revision,
     quizTranslationFallbacks,
+    languages,
   );
+  if (!translation || status === "original" || status === "missing")
+    return { ...row, blocks, translation: status };
   return {
     ...row,
     title: translation.title ?? row.title,
@@ -259,7 +262,10 @@ export async function lessonReading<T extends LessonText>(
     )
     .digest("hex");
   return {
-    lesson: presentLessonText(row, language, overlay),
+    lesson: presentLessonText(row, language, overlay, undefined, {
+      original: row.language,
+      reading: language,
+    }),
     overlay: overlay?.blocks,
     quizRevision,
   };

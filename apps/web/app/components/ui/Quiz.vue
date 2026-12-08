@@ -3,7 +3,7 @@ import type { PublicQuizQuestion, QuizConfidence, QuizResponse } from "@startode
 import { quizScore, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
 const props = withDefaults(
   defineProps<{
-    questions: PublicQuizQuestion[];
+    questions: (PublicQuizQuestion & { promptLang?: string })[];
     /** Set after submission. While it is set the options are locked. */
     result?: QuizResult;
     readOnly?: boolean;
@@ -76,12 +76,12 @@ const options = computed(() =>
 <template>
   <section v-if="readOnly" class="s-quiz">
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item s-quiz__question">
-      <UiInline :text="q.prompt" />
+      <UiInline :lang="q.promptLang ?? q.lang" :text="q.prompt" />
       <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
       <ol class="s-quiz__options">
         <li v-for="(option, j) in q.options" :key="j" class="s-cluster">
           <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
-          <UiInline :text="option" />
+          <UiInline :lang="q.lang" :text="option" />
         </li>
       </ol>
     </div>
@@ -112,7 +112,9 @@ const options = computed(() =>
       >
         <legend v-if="!promptId" class="s-quiz__prompt">
           <span class="s-quiz__number">{{ String(startAt + i).padStart(2, "0") }}</span>
-          <span class="s-quiz__text"><UiInline :text="q.prompt" /></span>
+          <span class="s-quiz__text"
+            ><UiInline :lang="q.promptLang ?? q.lang" :text="q.prompt"
+          /></span>
         </legend>
         <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
         <div class="s-quiz__options">
@@ -139,7 +141,9 @@ const options = computed(() =>
             />
             <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
             <span class="s-quiz__option-text"
-              ><UiInline :text="option.text ?? $t('quiz.unknown')"
+              ><UiInline
+                :lang="option.text === null ? undefined : q.lang"
+                :text="option.text ?? $t('quiz.unknown')"
             /></span>
             <span v-if="option.state === 'correct'" class="s-quiz__mark"
               ><UiIcon name="check" :size="12" />{{ $t("quiz.right") }}</span
@@ -188,6 +192,7 @@ const options = computed(() =>
           <UiProse
             v-if="result.feedback?.[i]?.explanation"
             :id="name + '-explanation-' + i"
+            :lang="q.explanationLang ?? q.lang"
             :markdown="result.feedback[i]!.explanation!"
             size="sm"
           />

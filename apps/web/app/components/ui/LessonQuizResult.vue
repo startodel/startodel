@@ -63,6 +63,7 @@ const rows = computed(() =>
           <UiInline
             :id="id + '-prompt-' + i"
             class="quiz-result__text"
+            :lang="row.question.lang"
             :text="row.question.prompt"
           />
           <template v-if="row.collapsible">
@@ -104,7 +105,11 @@ const rows = computed(() =>
                 row.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
               }}</span>
               <span v-if="row.confidence && row.explanation" aria-hidden="true"> · </span>
-              <UiProse v-if="row.explanation" :markdown="row.explanation" />
+              <UiProse
+                v-if="row.explanation"
+                :lang="row.question.explanationLang ?? row.question.lang"
+                :markdown="row.explanation"
+              />
             </div>
           </template>
         </UiQuiz>
