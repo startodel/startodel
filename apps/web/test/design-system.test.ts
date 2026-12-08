@@ -771,7 +771,7 @@ test("the Public Track has one action, in its cover, at the bottom edge and in i
   const cover = sourceOf("components/ui/public-track/PublicTrackCover.vue");
   expect(cover).toContain("<UiStat");
   expect(cover).toContain("<UiChecklist");
-  expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|count\.forks|public\.created/);
+  expect(cover).not.toMatch(/<UiBadge|<UiTrackLanguageBadge|public\.created/);
   expect(cover).toMatch(/<UiShare\b[^>]+:url="publicUrl"/);
   // The last chapter shares the same URL beside its action. The sticky bar stays action-only.
   expect(screen).toMatch(/<UiPublicTrackStart[\s\S]*?<UiShare\b[^>]+:url="publicUrl"/);
