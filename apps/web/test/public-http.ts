@@ -911,7 +911,7 @@ export function publicHttpTests(
             .replace("{option}", "2");
           const expected = messages.visibility.issues.quiz_term_not_taught
             .replace("{block}", "read")
-            .replace("{lesson}", lesson.id)
+            .replace("{lesson}", lesson.title)
             .replace("{question}", "1")
             .replace("{terms}", option);
           await dialog.getByText(expected, { exact: true }).waitFor();
