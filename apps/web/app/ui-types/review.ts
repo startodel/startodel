@@ -16,6 +16,8 @@ export interface ReviewRow {
 
 /** The Owner's ReviewItems: those due now and those due within a week. */
 export interface ReviewQueue {
+  today: string;
+  timeZone: string;
   due: ReviewRow[];
   upcoming: ReviewRow[];
 }

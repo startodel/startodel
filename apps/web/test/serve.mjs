@@ -3,6 +3,7 @@ import "./mail-capture.mjs";
 import { createServer } from "node:http";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { join } from "node:path";
+import { mock } from "node:test";
 import { buildNuxt, loadNuxt } from "nuxt/kit";
 
 const rootDir = fileURLToPath(new URL("../", import.meta.url));
@@ -33,5 +34,10 @@ globalThis.fetch = (input, init) =>
 
 const { listener } = await import(pathToFileURL(join(outputDir, "server/index.mjs")).href);
 const server = createServer(listener);
+process.on("message", ({ clock }) => {
+  mock.timers.reset();
+  if (clock) mock.timers.enable({ apis: ["Date"], now: new Date(clock) });
+  process.send({ clock });
+});
 server.listen(0, "127.0.0.1", () => process.send({ port: server.address().port }));
 process.on("disconnect", () => server.close(() => process.exit(0)));

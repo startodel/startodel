@@ -1,4 +1,4 @@
-const dashboardKey = "dashboard";
+export const dashboardKey = "dashboard";
 
 export function useDashboard() {
   const result = useFetch("/api/dashboard", { key: dashboardKey });

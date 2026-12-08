@@ -1,18 +1,18 @@
-import { calendarDay, REVIEW_INTERVAL_DAYS } from "@startodel/core";
+import { calendarDay, DEFAULT_TIME_ZONE, REVIEW_INTERVAL_DAYS } from "@startodel/core";
+import type { ReviewQueue } from "../ui-types/review";
 
 export function useReviewInterval() {
   const { t, n } = useI18n();
   return (box: number) => t("review.days", { n: n(REVIEW_INTERVAL_DAYS[box]!) });
 }
 
-type Scheduled = { dueAt: string; box: number };
-
-export function useReviewSchedule(
-  source: () => { due: Scheduled[]; upcoming: Scheduled[] } | undefined,
-) {
+export function useReviewSchedule(source: () => ReviewQueue | undefined) {
   const { locale } = useI18n();
-  const timeZone = useLearnerTimeZone();
-  const today = computed(() => calendarDay(new Date(), timeZone.value));
+  const initialDay = useState("review-initial-day", () =>
+    calendarDay(new Date(), DEFAULT_TIME_ZONE),
+  );
+  const timeZone = computed(() => source()?.timeZone ?? DEFAULT_TIME_ZONE);
+  const today = computed(() => source()?.today ?? initialDay.value);
   const items = computed(() => {
     const reviews = source();
     return reviews ? [...reviews.due, ...reviews.upcoming] : [];
@@ -38,5 +38,5 @@ export function useReviewSchedule(
       };
     });
   });
-  return { boxes, week, today };
+  return { boxes, week, today, timeZone };
 }

@@ -612,6 +612,8 @@ const sampleReviewNotes = [
 /** The sample ReviewItems in the shape of the product's review queue, dated from today. */
 export function sampleReviewQueue(today: string): ReviewQueue {
   return {
+    today,
+    timeZone: "UTC",
     due: sampleReviews.map((r, i) => ({
       topicId: "t" + r.ordinal,
       title: r.title,

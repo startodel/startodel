@@ -161,6 +161,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
               v-if="reviews.due.length"
               :items="reviews.due.slice(0, 4)"
               :today="today"
+              :time-zone="reviews.timeZone"
               :to="reviewsTo"
             />
             <UiEmptyState v-else compact icon="check" :title="$t('review.done')" />

@@ -7,12 +7,12 @@ const props = defineProps<{
   items: Pick<ReviewRow, "topicId" | "title" | "box" | "dueAt" | "level" | "hasQuiz">[];
   /** The current calendar day, as YYYY-MM-DD. */
   today: string;
+  timeZone: string;
   to: LinkTarget;
 }>();
-const timeZone = useLearnerTimeZone();
 const formatInterval = useReviewInterval();
-const displayDate = useDisplayDate("medium", timeZone);
-const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value) < props.today;
+const displayDate = useDisplayDate("medium", () => props.timeZone);
+const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), props.timeZone) < props.today;
 </script>
 <template>
   <ul class="s-due">

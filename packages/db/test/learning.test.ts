@@ -401,7 +401,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         const topic = await owner.upsertTopic({ slug: "events", title: "Events" });
         const lesson = (await owner.createLesson({ topicId: topic.id, title: "Ordering" }))!;
         expect((await owner.markLessonRead(lesson.id))?.mastery).toBe(1);
-        expect(await owner.listReviews()).toEqual({ due: [], upcoming: [] });
+        expect(await owner.listReviews()).toMatchObject({ due: [], upcoming: [] });
         await owner.updateLesson(lesson.id, { blocks: [quiz] });
         return topic.id;
       }
@@ -432,7 +432,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         },
       ],
     });
-    expect(await alice.listReviews()).toEqual({ due: [], upcoming: [] });
+    expect(await alice.listReviews()).toMatchObject({ due: [], upcoming: [] });
     expect(await bob.setMastery(topic.id, 1)).toBeUndefined();
     await alice.setMastery(topic.id, 1);
     expect((await alice.getPractice(topic.id))?.questions).toHaveLength(1);

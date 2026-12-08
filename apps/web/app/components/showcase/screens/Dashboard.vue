@@ -13,9 +13,10 @@ const agentPromptDismissed = ref(false);
 const { today } = useReviewSchedule(() => undefined);
 const empty = computed(() => props.state === "empty" || props.state === "waiting");
 const loaded = computed(() => props.state !== "loading");
-const reviews = computed(() =>
-  empty.value ? { due: [], upcoming: [] } : sampleReviewQueue(today.value),
-);
+const reviews = computed(() => {
+  const queue = sampleReviewQueue(today.value);
+  return empty.value ? { ...queue, due: [], upcoming: [] } : queue;
+});
 const next = computed<DashboardNext>(() => ({
   title: "Streams and backpressure",
   kind: t("next.study"),

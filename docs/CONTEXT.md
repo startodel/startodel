@@ -84,7 +84,7 @@ Reading every Lesson in a Topic with at least one Lesson raises Mastery from 0 t
 
 With any wrong choice, at least half the choices correct earns a partial Practice Quiz Verdict and fewer earns weak. A complete level-1 Topic with Quiz questions enters Review Box 0 immediately. Practice records a Quiz Attempt for each Quiz and applies the same Mastery rule. A perfect first-response score advances the Review Box. A partial or weak Verdict makes the next Review due in 24 hours if Mastery is still 1. A Topic first enrolled at level 2 or higher starts in Box 0 with its first Review due in 24 hours. [ADR 0036](adr/0036-review-level-one-topics.md)
 
-The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. The upcoming table on the Reviews page lists the Topic, its standard interval and the next review date. [ADR 0039](adr/0039-review-due-calendar-day.md).
+The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. The open Reviews page advances the due list and 7-day strip together at local midnight or when the learner returns on a later day. The upcoming table on the Reviews page lists the Topic, its standard interval and the next review date. [ADR 0039](adr/0039-review-due-calendar-day.md).
 
 ## Topic and Track completion
 
