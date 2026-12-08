@@ -216,13 +216,13 @@ For reviews completed during those 30 days, the on-time percentage counts those 
 
 A mock screen shows only what its page shows. Some elements have no field of their own in a handler's response. The page or the shared component derives them as follows.
 
-| Screen             | Element                                                          | Current source                                                                                                               |
-| ------------------ | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| Dashboard          | One cell per Topic in `UiTrackStrip`                             | `/api/progress` supplies Topic Mastery, Track membership and prerequisite edges.                                             |
-| Dashboard, Reviews | `UiLeitnerRack` counts per Review Box, `UiWeekStrip` due per day | `useReviewSchedule` derives both from the ReviewItems of `/api/reviews`, which carry the Review Box and the due date.        |
-| Dashboard          | Recent Activity                                                  | `/api/progress` returns Activity. `/api/dashboard` does not, so the page requests both.                                      |
-| Connect            | “Waiting” and “Connected” states                                 | `/api/mcp-tokens` returns when each MCP Token was last used. There is no push, so the page has to ask again.                 |
-| Settings           | Theme and language controls                                      | Both are client-side: the `startodel-theme` cookie and the locale route.                                                     |
+| Screen             | Element                                                          | Current source                                                                                                        |
+| ------------------ | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Dashboard          | One cell per Topic in `UiTrackStrip`                             | `/api/progress` supplies Topic Mastery, Track membership and prerequisite edges.                                      |
+| Dashboard, Reviews | `UiLeitnerRack` counts per Review Box, `UiWeekStrip` due per day | `useReviewSchedule` derives both from the ReviewItems of `/api/reviews`, which carry the Review Box and the due date. |
+| Dashboard          | Recent Activity                                                  | `/api/progress` returns Activity. `/api/dashboard` does not, so the page requests both.                               |
+| Connect            | “Waiting” and “Connected” states                                 | `/api/mcp-tokens` returns when each MCP Token was last used. There is no push, so the page has to ask again.          |
+| Settings           | Theme and language controls                                      | Both are client-side: the `startodel-theme` cookie and the locale route.                                              |
 
 ## Step 12. Cleanup
 
