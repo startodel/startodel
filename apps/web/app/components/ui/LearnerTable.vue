@@ -53,6 +53,9 @@ watch(sort, () => (page.value = 1));
             <NuxtLinkLocale v-if="row.to" :to="row.to" class="s-learner-table__handle"
               ><bdi>@{{ row.handle }}</bdi></NuxtLinkLocale
             ><bdi v-else class="s-learner-table__handle">@{{ row.handle }}</bdi>
+            <span v-if="row.revokedAt"
+              >{{ t("analytics.revoked") }} · {{ displayDate(row.revokedAt) }}</span
+            >
             <span v-if="row.leftAt">{{ t("analytics.left") }} · {{ displayDate(row.leftAt) }}</span>
             <time
               v-if="narrow && row.lastActiveAt"

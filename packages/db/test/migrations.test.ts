@@ -18,6 +18,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "exercise_attempts",
       "grill_questions",
       "grill_sessions",
+      "invite_codes",
       "lesson_flags",
       "lesson_progress",
       "lesson_translations",

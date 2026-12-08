@@ -240,7 +240,7 @@ export function publicHttpTests(
     const first = await curriculum();
     const second = await curriculum("mira", "lev");
     for (const fixture of [first, second]) {
-      await fixture.owner.setTrackVisibility(fixture.track.id, true, true);
+      await fixture.owner.setTrackVisibility(fixture.track.id, "public", true);
     }
     for (const { api, authorHandle, lesson } of [first, second]) {
       const response = await request(api + "/lessons/" + lesson.id);
@@ -254,7 +254,7 @@ export function publicHttpTests(
       request(`/api/tracks/${slug}/lessons/${id}/viewer`, cookie);
     expect((await viewer("")).status).toBe(401);
     expect((await viewer(a)).status).toBe(404);
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     expect((await viewer(b, absentSlug)).status).toBe(404);
     expect((await viewer(a, track.slug, privateLesson.id)).status).toBe(404);
     expect((await viewer(b, track.slug, "invalid")).status).toBe(404);
@@ -287,7 +287,7 @@ export function publicHttpTests(
   });
   test("cabinet links to published content redirect guests and non-owners to its visible language", async () => {
     const { track, topic, lesson, owner, page, a, b } = await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     for (const prefix of ["", "/ru"]) {
       for (const [cabinet, canonical] of [
         ["/tracks/" + track.slug, page],
@@ -310,7 +310,7 @@ export function publicHttpTests(
       slug: fixtureIdentity("membership"),
     });
     await owner.attachTopics(second.id, [topic.slug]);
-    await owner.setTrackVisibility(second.id, true, true);
+    await owner.setTrackVisibility(second.id, "public", true);
     for (const member of [second.slug, second.id]) {
       const cabinet = "/lessons/" + lesson.id + "?track=" + member;
       const response = await requestPage(cabinet);
@@ -322,7 +322,7 @@ export function publicHttpTests(
     "cabinet Share offers the public destination for a Track and its Lessons",
     async () => {
       const { origin, owner, track, lesson, page: source, b, enroll } = await curriculum();
-      await owner.setTrackVisibility(track.id, true, true);
+      await owner.setTrackVisibility(track.id, "public", true);
       const copy = await (await enroll(b)).json();
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
@@ -350,7 +350,7 @@ export function publicHttpTests(
         const path = "/lessons/" + copy.lessonId;
         await share(path, source + "/lessons/" + lesson.id, ".s-page-header__title-actions");
         await share("/tracks/" + copy.slug, source, ".s-page-header__actions");
-        await owner.setTrackVisibility(track.id, false);
+        await owner.setTrackVisibility(track.id, "private");
 
         await share(path, null, ".s-page-header__title-actions");
         await share(`/tracks/${track.slug}`, null, ".s-page-header__actions");
@@ -362,7 +362,7 @@ export function publicHttpTests(
   );
   test("private pages redirect guests to the locale Landing regardless of resource existence", async () => {
     const { owner, track, hidden, topic, privateLesson } = await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     const missing = crypto.randomUUID();
     for (const prefix of ["", "/ru"]) {
       for (const path of [
@@ -422,7 +422,7 @@ export function publicHttpTests(
     expect((await patch({ handle: readerHandle })).status).toBe(409);
     expect((await patch({ goals: ["x"] })).status).toBe(400);
     expect((await patch({ userId: "x" })).status).toBe(400);
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     expect((await patch({ pinnedTrackIds: [track.id] }, b)).status).toBe(404);
     expect(
       (
@@ -470,7 +470,7 @@ export function publicHttpTests(
   });
   test("private activity contributes only anonymous counts to public JSON and HTML", async () => {
     const { authorHandle, owner, track, hidden, lesson, privateLesson, topic } = await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     await owner.updateProfile({ notes: "Hidden-notes-sentinel", goals: ["Hidden-goal-sentinel"] });
     await owner.markLessonRead(lesson.id);
     await owner.markLessonRead(privateLesson.id);
@@ -505,7 +505,7 @@ export function publicHttpTests(
   test("Open Graph images render only reachable public content", async () => {
     const { authorHandle, owner, track, lesson, hidden, privateLesson, page, b } =
       await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     for (const path of [
       "site",
       `u/${authorHandle}`,
@@ -650,7 +650,7 @@ export function publicHttpTests(
     }
 
     expect(await featured("/")).toBe("");
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     expect(await featured("/")).toBe("");
     await owner.updatePublicProfile({ handle });
     for (const [prefix, copy] of [
@@ -674,6 +674,8 @@ export function publicHttpTests(
     }
     await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
     expect(await featured("/")).toContain("Revised runtime topic");
+    await owner.setTrackVisibility(track.id, "invite");
+    expect(await featured("/")).toBe("");
   });
   test.runIf(!!chromePath())(
     "a wide homepage Track graph can be read through its last Topic",
@@ -707,7 +709,7 @@ export function publicHttpTests(
         title: "Node.js",
         language: "en",
       });
-      await owner.setTrackVisibility(track.id, true, true);
+      await owner.setTrackVisibility(track.id, "public", true);
       await owner.updatePublicProfile({ handle: env().featured.handle });
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
@@ -832,7 +834,7 @@ export function publicHttpTests(
     const topic = await owner.upsertTopic({ slug: "gap", title: "Gap" });
     await owner.attachTopics(track.id, [topic.slug]);
     const blocked = await request("/api/tracks/" + track.id + "/visibility", cookie, "PATCH", {
-      public: true,
+      visibility: "public",
       acceptTerms: true,
     });
     expect(blocked.status).toBe(409);
@@ -842,19 +844,19 @@ export function publicHttpTests(
       { code: "topic_without_lessons", params: { topic: "gap" } },
     ]);
     expect(String(body.message ?? body.statusMessage)).toContain("Topic gap has no Lessons.");
-    expect(await owner.getTrack(track.id)).toMatchObject({ public: false });
+    expect(await owner.getTrack(track.id)).toMatchObject({ visibility: "private" });
     const filled = (await owner.createLesson({
       topicId: topic.id,
       title: "Filled",
       blocks: [{ type: "theory", markdown: "Ready." }],
     }))!;
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     await owner.deleteLesson(filled.id);
     const again = await request("/api/tracks/" + track.id + "/visibility", cookie, "PATCH", {
-      public: true,
+      visibility: "public",
     });
     expect(again.status).toBe(200);
-    expect(await again.json()).toMatchObject({ public: true });
+    expect(await again.json()).toMatchObject({ visibility: "public" });
   });
 
   async function trackWithUntaughtTerm() {
@@ -878,9 +880,12 @@ export function publicHttpTests(
         untaughtTerms: [{ term: "TCP", optionIndex: 1 }],
       },
     ]);
-    const published = await request(visibility, a, "PATCH", { public: true, acceptTerms: true });
+    const published = await request(visibility, a, "PATCH", {
+      visibility: "public",
+      acceptTerms: true,
+    });
     expect(published.status).toBe(200);
-    expect(await published.json()).toMatchObject({ public: true });
+    expect(await published.json()).toMatchObject({ visibility: "public" });
   });
 
   test.runIf(!!chromePath())(
@@ -942,7 +947,7 @@ export function publicHttpTests(
 
         await owner.createLesson({ topicId: topic.id, ...socketLesson });
         await page.getByRole("button", { name: en.track.actions }).click();
-        await page.getByRole("menuitem", { name: en.visibility.makePublic }).click();
+        await page.getByRole("menuitem", { name: en.visibility.title }).click();
         await dialog.getByText(en.visibility.wordingWarning, { exact: true }).waitFor();
         await dialog.getByRole("checkbox").check();
         await dialog.getByRole("button", { name: en.visibility.publish, exact: true }).click();
@@ -962,11 +967,11 @@ export function publicHttpTests(
   test("publishing checks Session ownership and records current Terms Acceptance", async () => {
     const { authorHandle, a, b, owner, api, visibility, enroll } = await curriculum();
     expect((await enroll("")).status).toBe(401);
-    expect((await request(visibility, "", "PATCH", { public: true })).status).toBe(401);
+    expect((await request(visibility, "", "PATCH", { visibility: "public" })).status).toBe(401);
     expect(
-      (await request(visibility, b, "PATCH", { public: true, acceptTerms: true })).status,
+      (await request(visibility, b, "PATCH", { visibility: "public", acceptTerms: true })).status,
     ).toBe(404);
-    expect((await request(visibility, a, "PATCH", { public: true })).status).toBe(409);
+    expect((await request(visibility, a, "PATCH", { visibility: "public" })).status).toBe(409);
     expect(await owner.termsAcceptance()).toEqual({ version: null, at: null });
     expect((await enroll(b)).status).toBe(404);
     expect((await request("/u/" + absentHandle)).status).toBe(404);
@@ -975,7 +980,7 @@ export function publicHttpTests(
       tracks: [],
     });
     expect(
-      (await request(visibility, a, "PATCH", { public: true, acceptTerms: true })).status,
+      (await request(visibility, a, "PATCH", { visibility: "public", acceptTerms: true })).status,
     ).toBe(200);
     expect(await owner.termsAcceptance()).toEqual({
       version: LEGAL_TERMS_VERSION,
@@ -1035,7 +1040,7 @@ export function publicHttpTests(
       "select subject from provider_identities where provider='github' and user_id=$1",
       [author.id],
     );
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     const lessonApi = "/api/lessons/" + lesson.id;
     const { quizRevision } = await (await request(lessonApi, a)).json();
     const check = {
@@ -1251,6 +1256,7 @@ export function publicHttpTests(
       "topics",
       "translation",
       "updatedAt",
+      "visibility",
       "visibleLanguages",
     ]);
     expect(graph.edges).toEqual([{ from: "public-topic", to: "reuse" }]);
@@ -1327,7 +1333,7 @@ export function publicHttpTests(
     "Start track resumes after sign-in and onboarding and opens the learner's Lesson",
     async () => {
       const { owner, recipient, track, lesson, page: path, origin, b } = await curriculum();
-      await owner.setTrackVisibility(track.id, true, true);
+      await owner.setTrackVisibility(track.id, "public", true);
       const intent = path + "?start=1";
       const guest = await requestPage(intent);
       expect(guest.status).toBe(302);
@@ -1461,7 +1467,7 @@ export function publicHttpTests(
     "the Public Track shares its canonical URL from a menu, and from the share sheet where there is one",
     async () => {
       const { owner, track, page: path, origin } = await curriculum();
-      await owner.setTrackVisibility(track.id, true, true);
+      await owner.setTrackVisibility(track.id, "public", true);
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const context = await browser.newContext();
@@ -1593,7 +1599,7 @@ export function publicHttpTests(
           title: "Русский урок",
           blocks: [{ type: "theory", markdown: "Текст урока." }],
         });
-        await owner.setTrackVisibility(original.id, true, true);
+        await owner.setTrackVisibility(original.id, "public", true);
         const russian = await open("/ru/t/" + original.slug, "none", ru);
         expect(russian.canonical).toBe("https://startodel.example/ru/t/" + original.slug);
         await russian.share.click();
@@ -1613,7 +1619,7 @@ export function publicHttpTests(
   test("a learner studies the current author Lesson after unpublishing, leaves and resumes", async () => {
     const { owner, recipient, track, lesson, privateLesson, a, b, api, enroll } =
       await curriculum();
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     const started = await enroll(b);
     expect(started.status).toBe(201);
     const enrollment = await started.json();
@@ -1622,7 +1628,7 @@ export function publicHttpTests(
     expect(repeated.status).toBe(200);
     expect((await repeated.json()).id).toBe(enrollment.id);
     await owner.updateLesson(lesson.id, { title: "Revised Lesson" });
-    await owner.setTrackVisibility(track.id, false);
+    await owner.setTrackVisibility(track.id, "private");
     expect((await request(api)).status).toBe(404);
     expect(await (await request("/api/lessons/" + lesson.id, b)).json()).toMatchObject({
       lesson: { id: lesson.id, title: "Revised Lesson" },
@@ -1633,7 +1639,7 @@ export function publicHttpTests(
     expect((await request(leave, a, "POST")).status).toBe(404);
     expect((await request(leave, b, "POST")).status).toBe(200);
     expect((await request("/api/lessons/" + lesson.id, b)).status).toBe(404);
-    await owner.setTrackVisibility(track.id, true);
+    await owner.setTrackVisibility(track.id, "public");
     expect((await (await enroll(b)).json()).id).toBe(enrollment.id);
     expect((await recipient.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
   });
@@ -1641,7 +1647,7 @@ export function publicHttpTests(
     "a learner leaves an enrolled Track after confirming, and Start track resumes it",
     async () => {
       const { owner, recipient, track, origin, b, enroll } = await curriculum();
-      await owner.setTrackVisibility(track.id, true, true);
+      await owner.setTrackVisibility(track.id, "public", true);
       await recipient.updateProfile({ onboardedAt: new Date() });
       const enrollment = await (await enroll(b)).json();
       const browser = await chromium.launch({ executablePath: chromePath() });
@@ -1757,7 +1763,7 @@ export function publicHttpTests(
   test("a Track with a third Primary Language gains an English URL when its Translation is visible", async () => {
     const { owner, track, page } = await curriculum();
     await owner.updateTrack(track.id, { language: "pt-br" });
-    await owner.setTrackVisibility(track.id, true, true);
+    await owner.setTrackVisibility(track.id, "public", true);
     for (const path of [page, "/ru" + page]) expect((await requestPage(path)).status).toBe(404);
     await owner.updateTrack(track.id, {
       availableLanguages: ["pt-br", "en"],
@@ -1821,7 +1827,7 @@ export function publicHttpTests(
       title: "Untranslated lesson",
       blocks: [{ type: "theory", id: "only", markdown: "Only in English." }],
     }))!;
-    await owner.setTrackVisibility(bilingual.id, true, true);
+    await owner.setTrackVisibility(bilingual.id, "public", true);
 
     const russian = await owner.createTrack({
       slug: fixtureIdentity("russian"),
@@ -1841,7 +1847,7 @@ export function publicHttpTests(
       availableLanguages: ["ru", "en"],
       translation: { language: "en", title: "Work in progress" },
     });
-    await owner.setTrackVisibility(russian.id, true, true);
+    await owner.setTrackVisibility(russian.id, "public", true);
 
     const origin = "https://startodel.example";
     const trackPath = "/t/" + bilingual.slug;

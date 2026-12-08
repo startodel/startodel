@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isTopicComplete, type TrackLanguage } from "@startodel/core";
+import { isTopicComplete, type TrackVisibility, type TrackLanguage } from "@startodel/core";
 import {
   sampleBoardTopics,
   sampleEdges,
@@ -7,6 +7,8 @@ import {
   sampleTrack,
   screenPath,
 } from "../sample";
+import { useSampleInviteCodes } from "../sample-specimens";
+const invites = useSampleInviteCodes();
 const props = defineProps<{ state?: string }>();
 const indexTag = useIndexTag();
 const sample = sampleBoardTopics(indexTag);
@@ -22,7 +24,8 @@ const edges = computed(() => {
 const selected = useTrackTopicSelection(topics, "t04");
 const details = computed(() => sampleTopicDetails(selected.value));
 const language = ref<TrackLanguage>("en");
-const published = ref(false);
+const visibility = ref<TrackVisibility>("private");
+const target = ref<TrackVisibility>("public");
 const multilingual = computed(() => props.state === "languages");
 const track = computed(() => ({
   title: multilingual.value ? "Устройство Node.js" : sampleTrack.title,
@@ -30,7 +33,7 @@ const track = computed(() => ({
   slug: "node-runtime-internals",
   language: language.value,
   availableLanguages: multilingual.value ? ["en", "ru"] : ["en"],
-  public: published.value,
+  visibility: visibility.value,
   sources: sampleTrack.sources,
 }));
 const readingLanguage = ref("ru");
@@ -42,7 +45,7 @@ function save() {
   saving.value = true;
   setTimeout(() => {
     saving.value = false;
-    published.value = !published.value;
+    visibility.value = target.value;
     open.value = false;
   }, 600);
 }
@@ -117,10 +120,12 @@ const lessonTo = () => screenPath("lesson");
       <UiTrackVisibility
         v-model:open="open"
         v-model:agree="agree"
-        :published="published"
+        :current="visibility"
+        v-model:target="target"
         :saving="saving"
         @save="save"
       />
+      <template #invite-codes><UiInviteCodes v-bind="invites" /></template>
     </UiTrackOverview>
   </ShowcaseApp>
 </template>

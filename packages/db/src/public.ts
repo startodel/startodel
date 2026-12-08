@@ -11,16 +11,17 @@ import {
   type PublicTopic,
   type PublicTrack,
 } from "@startodel/core";
-import { and, eq, sql, type SQL } from "drizzle-orm";
+import { and, eq, or, sql, type SQL } from "drizzle-orm";
 import { alias, type SelectedFields } from "drizzle-orm/pg-core";
 import type { Connection } from "./index.ts";
+import { readableTrack } from "./enrollment.ts";
 import { activityHeatmap, learningProgress } from "./public-activity.ts";
 import { publicLinkTargets, type PublicLinkResource } from "./public-links.ts";
 import { lessonTranslationContent, readPublicTracks } from "./public-language.ts";
 import { profiles, users, tracks, trackTopics, topics, topicEdges, lessons } from "./schema.ts";
 
 const author = { login: users.handle, name: users.name, avatarUrl: users.avatarUrl };
-const visible = eq(tracks.public, true);
+const visible = eq(tracks.visibility, "public");
 const trackSummary = {
   language: tracks.language,
   title: tracks.title,
@@ -36,9 +37,9 @@ const lessonSummary = {
   position: lessons.position,
 };
 
-function publicTrack(db: Connection, login: string | undefined, slug: string) {
+function publicTrack(db: Connection, login: string | undefined, slug: string, audience: SQL) {
   return and(
-    visible,
+    audience,
     login === undefined
       ? undefined
       : eq(tracks.userId, db.select({ id: users.id }).from(users).where(eq(users.handle, login))),
@@ -88,13 +89,15 @@ async function readTrack(
   db: Connection,
   login: string | undefined,
   slug: string,
-  urlLocale?: "en" | "ru",
+  urlLocale: "en" | "ru" | undefined,
+  audience: SQL,
 ): Promise<PublicTrack | undefined> {
-  const where = publicTrack(db, login, slug);
+  const where = publicTrack(db, login, slug, audience);
   const [track] = await db
     .select({
       id: tracks.id,
       ...trackSummary,
+      visibility: tracks.visibility,
       sources: tracks.sources,
       author: { ...author, profileEnabled: profiles.publicProfileEnabled },
     })
@@ -172,10 +175,12 @@ async function readLesson(
   login: string | undefined,
   slug: string,
   id: string,
-  urlLocale?: "en" | "ru",
+  urlLocale: "en" | "ru" | undefined,
+  audience: SQL,
 ): Promise<PublicLesson | undefined> {
-  const where = publicTrack(db, login, slug);
+  const where = publicTrack(db, login, slug, audience);
   const [lesson] = await trackLessons(db, {
+    visibility: tracks.visibility,
     blocks: previewBlocks,
     revision: lessons.revision,
     terms: lessons.terms,
@@ -244,8 +249,41 @@ async function readLesson(
 
 const publicSnapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 
+export function sharedTrackReader(db: Connection, viewer?: string) {
+  const audience = viewer
+    ? or(visible, and(eq(tracks.visibility, "invite"), readableTrack(viewer)))!
+    : visible;
+  return {
+    async inviteStory(login: string | undefined, slug: string) {
+      const [story] = await db
+        .select({
+          title: tracks.title,
+          description: tracks.description,
+          language: tracks.language,
+          author: { ...author, profileEnabled: profiles.publicProfileEnabled },
+          visibility: sql<"invite">`'invite'`,
+        })
+        .from(tracks)
+        .innerJoin(users, eq(users.id, tracks.userId))
+        .innerJoin(profiles, eq(profiles.userId, users.id))
+        .where(publicTrack(db, login, slug, eq(tracks.visibility, "invite")));
+      return story;
+    },
+    track(login: string | undefined, slug: string, locale?: "en" | "ru") {
+      return db.transaction((tx) => readTrack(tx, login, slug, locale, audience), publicSnapshot);
+    },
+    lesson(login: string | undefined, slug: string, id: string, locale?: "en" | "ru") {
+      return db.transaction(
+        (tx) => readLesson(tx, login, slug, id, locale, audience),
+        publicSnapshot,
+      );
+    },
+  };
+}
+
 export function publicReader(db: Connection) {
   return {
+    ...sharedTrackReader(db),
     linkTargets(ref: PublicLinkResource, locale?: "en" | "ru") {
       return db.transaction((tx) => publicLinkTargets(tx, ref, locale), publicSnapshot);
     },
@@ -297,12 +335,6 @@ export function publicReader(db: Connection) {
           ...(showProgress && { learningProgress: await learningProgress(tx, id) }),
         };
       }, publicSnapshot);
-    },
-    track(login: string | undefined, slug: string, locale?: "en" | "ru") {
-      return db.transaction((tx) => readTrack(tx, login, slug, locale), publicSnapshot);
-    },
-    lesson(login: string | undefined, slug: string, id: string, locale?: "en" | "ru") {
-      return db.transaction((tx) => readLesson(tx, login, slug, id, locale), publicSnapshot);
     },
     sitemap() {
       return db.transaction(async (tx) => {

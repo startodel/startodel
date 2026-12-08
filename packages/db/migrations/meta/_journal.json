@@ -239,6 +239,13 @@
       "when": 1796738375240,
       "tag": "0033_enrollment",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796748515582,
+      "tag": "0034_invite_tracks",
+      "breakpoints": true
     }
   ]
 }

@@ -36,7 +36,7 @@ async function publishTrack(owner, { topics, ...input }) {
   }
   await owner.attachTopics(track.id, slugs);
   await owner.addEdges(slugs.slice(1).map((to, i) => ({ from: slugs[i], to })));
-  await owner.setTrackVisibility(track.id, true, true);
+  await owner.setTrackVisibility(track.id, "public", true);
 }
 
 export async function seedLab() {

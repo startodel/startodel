@@ -6,6 +6,7 @@ import type {
   TopicSlug,
   TrackLanguage,
   TrackSources,
+  TrackVisibility,
 } from "./content.ts";
 import type { ReviewSchedule, Verdict } from "./review.ts";
 export * from "./content.ts";
@@ -36,7 +37,7 @@ export interface Track extends OwnedRecord {
   revision: number;
   readingLanguage: string | null;
   slug: string;
-  public: boolean;
+  visibility: TrackVisibility;
   title: string;
   description: string | null;
   sources: TrackSources;

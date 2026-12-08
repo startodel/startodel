@@ -12,7 +12,7 @@ export async function createFlagSource(db: Database, userId: string) {
       title: "Query plans",
       language: "en",
       availableLanguages: ["en"],
-      public: true,
+      visibility: "public",
     })
     .returning();
   const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });

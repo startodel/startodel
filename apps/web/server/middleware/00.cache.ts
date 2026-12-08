@@ -1,5 +1,6 @@
 // Files in public/ never reach this middleware. Cache those with routeRules in nuxt.config.ts.
-import { defineHandler, parseCookies, getRequestURL, useRuntimeConfig } from "nuxt/server";
+import { defineHandler, getRequestURL } from "nuxt/server";
+import { hasSessionCookie } from "../utils/require-user";
 import { basePath } from "../../shared/locale";
 import { isPublicPage } from "../../shared/public-pages";
 
@@ -21,13 +22,9 @@ export default defineHandler((event) => {
     headers.set("cache-control", "public, max-age=300, stale-while-revalidate=3600");
   } else if (isPublicPage(pathname) || /^\/login\/?$/.test(path)) {
     headers.append("vary", "Cookie, Accept-Encoding");
-    const cookies = parseCookies(event);
-    const hasSession =
-      Object.hasOwn(cookies, USER_SESSION_COOKIE_NAME) ||
-      Object.hasOwn(cookies, useRuntimeConfig().session.name);
     headers.set(
       "cache-control",
-      hasSession
+      hasSessionCookie(event)
         ? "private, no-store"
         : "public, max-age=60, s-maxage=300, stale-while-revalidate=600",
     );

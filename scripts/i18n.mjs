@@ -46,7 +46,11 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 
 // Runtime enums used by the learner UI. Enumerating values also catches missing translations.
 const masteryLevels = ["0", "1", "2", "3", "4"];
+const visibility = ["private", "invite", "public"];
 const families = {
+  "access.": [...visibility, "gated"],
+  "visibility.hints.": visibility,
+  "invite.": ["unused", "redeemed", "revoked"],
   "visibility.issues.": [
     "public_slug_conflict",
     "cycle",

@@ -15,7 +15,7 @@ async function sampleTrack(db, owner, userId, language, { board, lesson, quiz })
       slug: `streams-${language}-${userId}`,
       language,
       availableLanguages: [language],
-      public: true,
+      visibility: "public",
     })
     .returning();
   const topic = await owner.upsertTopic({

@@ -30,7 +30,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         title: "Query plans",
         language: "en",
         availableLanguages: ["en"],
-        public: true,
+        visibility: "public",
       })
       .returning()) as [typeof source];
   });
@@ -45,6 +45,72 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     } finally {
       await db.$client.end();
     }
+  });
+
+  test("an Invite Code binds once, revocation keeps history, and a fresh code resumes it", async () => {
+    const login = members[0]!.handle;
+    await expect(author.setTrackVisibility(source.id, "invite")).rejects.toThrow(
+      "Publishing rules",
+    );
+    await author.setTrackVisibility(source.id, "invite", true);
+    const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({ topicId: topic.id, title: "Scans" }))!;
+    const batch = { count: 2, label: "December" };
+    expect(await other.issueInviteCodes(source.id, batch)).toBeUndefined();
+    const [first, fresh] = (await author.issueInviteCodes(source.id, batch))!;
+    expect(await other.listInviteCodes(source.id)).toBeUndefined();
+    expect(await other.revokeInviteCode(source.id, first!.id)).toBeUndefined();
+    const list = (await author.listInviteCodes(source.id))!;
+    expect(list).toHaveLength(2);
+    expect(list[0]).toMatchObject({ label: batch.label, status: "unused" });
+    expect(list[0]).not.toHaveProperty("code");
+    expect(list[0]).not.toHaveProperty("codeHash");
+    expect(first!.codeTail).toBe(first!.code.slice(-4));
+    expect(await learner.enrollTrack(login, source.slug)).toBeUndefined();
+    const redeem = (account: typeof learner, code?: string) =>
+      account.enrollTrack(login, source.slug, code);
+    const [a, b] = await Promise.all([redeem(learner, first!.code), redeem(other, first!.code)]);
+    expect([a, b].filter(Boolean)).toHaveLength(1);
+    const winner = a ? learner : other;
+    const loser = a ? other : learner;
+    const id = (a ?? b)!.id;
+    expect(await redeem(loser, first!.code)).toBeUndefined();
+    expect(await winner.markLessonRead(lesson.id)).toBeTruthy();
+    await winner.leaveTrack(source.id);
+    expect(await redeem(winner)).toMatchObject({ id, leftAt: null });
+    expect(await redeem(winner, first!.code)).toMatchObject({ id, leftAt: null });
+    await author.revokeInviteCode(source.id, first!.id);
+    expect(await winner.getLessonDetails(lesson.id)).toBeUndefined();
+    expect(await redeem(winner, first!.code)).toBeUndefined();
+    expect(await redeem(winner)).toBeUndefined();
+    const analytics = await author.getLearnerAnalytics(source.id, id);
+    expect(analytics?.learner.revokedAt).toEqual(expect.any(String));
+    expect(analytics?.learner.leftAt).toEqual(analytics?.learner.revokedAt);
+    expect(analytics?.topics[0]?.read).toBe(1);
+    expect(await redeem(winner, fresh!.code)).toMatchObject({ id, leftAt: null, revokedAt: null });
+    await author.revokeInviteCode(source.id, first!.id);
+    expect(await winner.getLessonDetails(lesson.id)).toBeTruthy();
+  });
+
+  test("changing a Public Track to invite preserves current learners and codes are scoped to one Track", async () => {
+    const login = members[0]!.handle;
+    const batch = { label: "Readers", count: 1 };
+    const [code] = (await author.issueInviteCodes(source.id, batch))!;
+    expect(await other.enrollTrack(login, source.slug, code!.code)).toBeUndefined();
+    const publicStart = await learner.enrollTrack(login, source.slug);
+    await author.setTrackVisibility(source.id, "invite", true);
+    expect(await learner.enrollTrack(login, source.slug)).toMatchObject({
+      id: publicStart!.id,
+      created: false,
+    });
+    const second = await author.createTrack({ title: "Another invite" });
+    await author.setTrackVisibility(second.id, "invite");
+    expect(await other.enrollTrack(login, second.slug, code!.code)).toBeUndefined();
+    expect((await author.listInviteCodes(source.id))![0]?.status).toBe("unused");
+    await author.setTrackVisibility(source.id, "private");
+    expect(await learner.getTrack(source.id)).toMatchObject({ id: source.id });
+    expect(await other.getTrack(source.id)).toBeUndefined();
   });
 
   test("leaving preserves study history, and returning resumes the same Enrollment", async () => {
@@ -70,7 +136,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect((await learner.createTrack({ slug: source.slug, title: "Personal" })).slug).toBe(
       source.slug + "-2",
     );
-    await author.setTrackVisibility(source.id, false);
+    await author.setTrackVisibility(source.id, "private");
     expect(await start()).toMatchObject({ id: first!.id, created: false });
     expect(await other.enrollTrack(members[0]!.handle, source.slug)).toBeUndefined();
     await author.updateLesson(lesson.id, { title: "Updated scans" });
@@ -117,7 +183,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       counts: { learners: 1 },
       learners: [{ id: first!.id, leftAt: left!.leftAt!.toISOString(), read: 1 }],
     });
-    await db.update(tracks).set({ public: true }).where(eq(tracks.id, source.id));
+    await db.update(tracks).set({ visibility: "public" }).where(eq(tracks.id, source.id));
     expect(await start()).toMatchObject({ id: first!.id, leftAt: null });
     expect((await learner.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
     expect((await learner.latestExerciseAttempts(lesson.id))[0]?.answer).toBe("Scan rows");

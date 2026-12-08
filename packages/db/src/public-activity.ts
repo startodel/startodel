@@ -5,7 +5,7 @@ import type { Connection } from "./index.ts";
 function observations(userId: string) {
   return sql`public_topics as (
       select distinct tt.topic_id from track_topics tt join tracks t on t.id = tt.track_id
-      where t.user_id = ${userId} and t.public
+      where t.user_id = ${userId} and t.visibility = 'public'
     ), events(stamp, topic_id, track_id) as (
       select p.read_at, l.topic_id, null::uuid from lesson_progress p join lessons l on l.id = p.lesson_id
       where p.user_id = ${userId} and p.read_at is not null
@@ -20,7 +20,7 @@ function observations(userId: string) {
     ), public_events as (
       select * from events e where
         (e.topic_id is null or e.topic_id in (select topic_id from public_topics)) and
-        (e.track_id is null or exists (select 1 from tracks t where t.id = e.track_id and t.user_id=${userId} and t.public)) and
+        (e.track_id is null or exists (select 1 from tracks t where t.id = e.track_id and t.user_id=${userId} and t.visibility = 'public')) and
         (e.topic_id is not null or e.track_id is not null)
     )`;
 }
@@ -51,7 +51,7 @@ export async function learningProgress(db: Connection, userId: string) {
       from tracks t
       left join track_topics tt on tt.track_id = t.id
       left join topic_mastery m on m.user_id = t.user_id and m.topic_id = tt.topic_id
-      where t.user_id = ${userId} and t.public
+      where t.user_id = ${userId} and t.visibility = 'public'
     )
     select slug, title, language, array[
       count(topic_id) filter(where level=0), count(topic_id) filter(where level=1), count(topic_id) filter(where level=2),

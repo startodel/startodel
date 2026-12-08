@@ -3,16 +3,16 @@ import { z } from "zod";
 import { userData } from "../../../lib/database";
 import { found, rowId } from "../../../utils/input";
 import { publishIssue } from "../../../../shared/publish-issue";
-import { PublicSlugConflict, TrackPublishError } from "@startodel/core";
+import { PublicSlugConflict, TrackPublishError, TrackVisibility } from "@startodel/core";
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const input = z
-    .strictObject({ public: z.boolean(), acceptTerms: z.literal(true).optional() })
+    .strictObject({ visibility: TrackVisibility, acceptTerms: z.literal(true).optional() })
     .safeParse(await readBody(event));
   if (!input.success) throw createError({ status: 400, message: "Invalid visibility request" });
   const id = rowId(event);
   try {
-    return found(await data.setTrackVisibility(id, input.data.public, input.data.acceptTerms));
+    return found(await data.setTrackVisibility(id, input.data.visibility, input.data.acceptTerms));
   } catch (error) {
     if (error instanceof PublicSlugConflict)
       throw createError({

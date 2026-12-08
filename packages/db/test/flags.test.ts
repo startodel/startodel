@@ -55,7 +55,7 @@ describe.skipIf(!url)("Lesson flags", () => {
 
   test("learners can flag an unpublished Track they study and only its author can resolve feedback", async () => {
     await learner.enrollTrack((await author.getPublicHandle())!, track.slug);
-    await author.setTrackVisibility(track.id, false);
+    await author.setTrackVisibility(track.id, "private");
     const place = { scope: "workspace" as const, track: track.id, lessonId: target.lessonId };
     expect(await outsider.submitFlag(place, { kind: "error" })).toBeUndefined();
     const flag = (await learner.submitFlag(place, { kind: "error", blockId: "cost" }))!;

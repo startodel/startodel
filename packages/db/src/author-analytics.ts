@@ -15,7 +15,7 @@ async function sourceTrack(db: Connection, author: string, key: CatalogKey) {
 // The source is checked in the same read-only snapshot. Every cross-Owner read starts here.
 function scope(author: string, sourceId: string, enrollmentId?: string) {
   return sql`cohort as (
-    select e.id,e.user_id,e.track_id,e.created_at,e.left_at,u.handle,u.avatar_url
+    select e.id,e.user_id,e.track_id,e.created_at,e.left_at,e.revoked_at,u.handle,u.avatar_url
     from enrollments e join users u on u.id=e.user_id where e.track_id=${sourceId}
     ${enrollmentId ? sql`and e.id=${enrollmentId}` : sql``}
   ), source_topics as (
@@ -92,8 +92,9 @@ async function learners(db: Connection, base: SQL, progress: TopicProgress[]) {
     avatarUrl: string | null;
     startedAt: string;
     leftAt: string | null;
+    revokedAt: string | null;
   }>(sql`
-    with ${base} select id,handle,avatar_url as "avatarUrl",created_at as "startedAt",left_at as "leftAt" from cohort order by created_at,id`);
+    with ${base} select id,handle,avatar_url as "avatarUrl",created_at as "startedAt",left_at as "leftAt",revoked_at as "revokedAt" from cohort order by created_at,id`);
   const byEnrollment = Map.groupBy(progress, (p) => p.enrollmentId);
   return rows.map((f) => {
     const topics = byEnrollment.get(f.id) ?? [];
@@ -103,6 +104,7 @@ async function learners(db: Connection, base: SQL, progress: TopicProgress[]) {
     );
     return {
       ...f,
+      revokedAt: f.revokedAt && new Date(f.revokedAt).toISOString(),
       leftAt: f.leftAt && new Date(f.leftAt).toISOString(),
       startedAt: new Date(f.startedAt).toISOString(),
       read: topics.reduce((n, t) => n + t.readCount, 0),

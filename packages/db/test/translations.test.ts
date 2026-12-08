@@ -152,7 +152,7 @@ describe.skipIf(!url)("translations", () => {
       sourceRevision: lesson.revision,
       blocks: { check: { type: "quiz", questions: [text] } },
     });
-    await alice.setTrackVisibility(track.id, true, true);
+    await alice.setTrackVisibility(track.id, "public", true);
     const preview = async () =>
       (await publicReader(db).lesson(handle, track.slug, lesson.id, "ru"))!.blocks[0];
     const visible = (prompt: string, options: string[], lang: string, title?: string) => ({
@@ -353,7 +353,7 @@ describe.skipIf(!url)("translations", () => {
         availableLanguages: languages,
       });
       await alice.attachTopics(track.id, [topic.slug]);
-      await alice.setTrackVisibility(track.id, true, true);
+      await alice.setTrackVisibility(track.id, "public", true);
       tracks.push(track);
     }
     const report = await alice.getTranslationStatus(tracks[0]!.id, "ru");

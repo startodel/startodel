@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { PublicAuthor, TrackSources } from "@startodel/core";
+import type { PublicAuthor, TrackSources, TrackVisibility } from "@startodel/core";
 import type { BoardEdge } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type {
@@ -16,6 +16,7 @@ const props = withDefaults(
   defineProps<{
     title: string;
     slug: string;
+    visibility: TrackVisibility;
     description: ReturnType<typeof splitTrackDescription>;
     author: PublicAuthor;
     profileTo?: string;
@@ -77,7 +78,9 @@ const between = useScrolledBetween(
 );
 const reach = computed(() =>
   [
-    props.viewer === "owner" || props.started ? undefined : t("public.cover.free"),
+    props.visibility === "invite" || props.viewer === "owner" || props.started
+      ? undefined
+      : t("public.cover.free"),
     t("count.topics", countArgs(props.topics.length)),
     effort.value.minutes ? studyTime(effort.value.minutes).text : undefined,
   ]
@@ -86,7 +89,7 @@ const reach = computed(() =>
 );
 // One line for someone who has not seen the page: it is free, and how much there is to study.
 const shareLine = computed(() =>
-  props.topics.length
+  props.visibility === "public" && props.topics.length
     ? t("public.shareText", {
         facts: [
           t("count.topics", countArgs(props.topics.length)),

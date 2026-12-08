@@ -48,7 +48,7 @@ test("the heatmap counts dated observations once, in UTC, within the selected vi
     }))!;
     await own.markLessonRead(lesson.id);
   }
-  for (const track of [first!, second!]) await own.setTrackVisibility(track.id, true, true);
+  for (const track of [first!, second!]) await own.setTrackVisibility(track.id, "public", true);
   await db.$client.query("update lesson_progress set read_at=$1 where user_id=$2", [
     "2025-12-31T23:30:00-02:00",
     id,
@@ -84,7 +84,7 @@ test("pins are ordered, limited to six and cleared on unpublishing", async () =>
     titles.map((title) => own.createTrack({ title, slug: fixtureIdentity(title.toLowerCase()) })),
   );
   const ids = list.map((track) => track.id);
-  for (const id of ids) await own.setTrackVisibility(id, true, true);
+  for (const id of ids) await own.setTrackVisibility(id, "public", true);
   await own.updatePublicProfile({ pinnedTrackIds: [ids[4]!, ids[2]!] });
   expect((await profile())?.tracks.map((t) => t.title)).toEqual([
     "E",
@@ -100,11 +100,11 @@ test("pins are ordered, limited to six and cleared on unpublishing", async () =>
   await expect(other.own.updatePublicProfile({ pinnedTrackIds: [ids[0]!] })).rejects.toThrow(
     "Track not found",
   );
-  await own.setTrackVisibility(ids[0]!, false);
+  await own.setTrackVisibility(ids[0]!, "private");
   await expect(
     own.updatePublicProfile({ pinnedTrackIds: [ids[0]!], headline: "rollback" }),
   ).rejects.toThrow("Track not found");
-  await own.setTrackVisibility(ids[0]!, true);
+  await own.setTrackVisibility(ids[0]!, "public");
   expect((await profile())?.tracks.map((t) => [t.title, t.pinOrder])).toEqual([
     ["B", 2],
     ["C", 3],

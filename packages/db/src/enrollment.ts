@@ -1,9 +1,10 @@
-import { and, eq, isNull, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
+import { and, eq, isNull, ne, or, sql, type SQL, type SQLWrapper } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { inviteCodeHash } from "./invite-codes.ts";
 import { lockIdentity } from "./sign-in.ts";
 import type { Connection } from "./index.ts";
 import { workspaceTrackColumns, type CatalogKey, type Transaction } from "./owned.ts";
-import { enrollments, lessons, topics, tracks, trackTopics, users } from "./schema.ts";
+import { enrollments, inviteCodes, lessons, topics, tracks, trackTopics, users } from "./schema.ts";
 
 export function enrolledTrack(userId: string, id: SQLWrapper) {
   return sql`${id} in (select e.track_id from enrollments e where e.user_id=${userId} and e.left_at is null)`;
@@ -85,16 +86,16 @@ export function workspaceTrack(db: Connection, userId: string, ref: CatalogKey) 
 
 export function enrollmentForUser(db: Connection, userId: string) {
   return {
-    enrollTrack(login: string, slug: string) {
+    enrollTrack(login: string, slug: string, code?: string) {
       return db.transaction(async (tx) => {
         await lockIdentity(tx, "workspace-slug:" + userId);
         const [track] = await tx
-          .select({ id: tracks.id, userId: tracks.userId, public: tracks.public })
+          .select({ id: tracks.id, userId: tracks.userId, visibility: tracks.visibility })
           .from(tracks)
           .innerJoin(users, eq(users.id, tracks.userId))
           .where(
             and(
-              or(eq(tracks.public, true), enrolledTrack(userId, tracks.id)),
+              or(ne(tracks.visibility, "private"), enrolledTrack(userId, tracks.id)),
               eq(tracks.slug, slug),
               eq(users.handle, login),
             ),
@@ -103,29 +104,55 @@ export function enrollmentForUser(db: Connection, userId: string) {
         if (!track) return;
         if (track.userId === userId) throw new RangeError("You already own this Track.");
         const match = and(eq(enrollments.userId, userId), eq(enrollments.trackId, track.id));
-        if (!track.public) {
-          const [active] = await tx
-            .select()
-            .from(enrollments)
-            .where(and(match, isNull(enrollments.leftAt)))
-            .for("share");
-          return active && { ...active, slug, created: false };
-        }
-        const [created] = await tx
-          .insert(enrollments)
-          .values({ userId, trackId: track.id })
-          .onConflictDoNothing({ target: [enrollments.userId, enrollments.trackId] })
-          .returning();
-        if (created) return { ...created, slug, created: true };
+        const codeScope = and(
+          eq(inviteCodes.ownerId, track.userId),
+          eq(inviteCodes.trackId, track.id),
+        );
+        const [invite] =
+          code === undefined || track.visibility !== "invite"
+            ? []
+            : await tx
+                .select({
+                  id: inviteCodes.id,
+                  redeemedBy: inviteCodes.redeemedBy,
+                })
+                .from(inviteCodes)
+                .where(
+                  and(
+                    codeScope,
+                    eq(inviteCodes.codeHash, inviteCodeHash(code)),
+                    isNull(inviteCodes.revokedAt),
+                  ),
+                )
+                .for("update");
+        if (code !== undefined && (!invite || (invite.redeemedBy && invite.redeemedBy !== userId)))
+          return;
         const [existing] = await tx.select().from(enrollments).where(match).for("update");
-        if (!existing) return;
-        if (!existing.leftAt) return { ...existing, slug, created: false };
-        const [resumed] = await tx
-          .update(enrollments)
-          .set({ leftAt: null, updatedAt: new Date() })
-          .where(match)
-          .returning();
-        return { ...resumed!, slug, created: false };
+        if (track.visibility === "private" && (!existing || existing.leftAt)) return;
+        const freshCode = invite && !invite.redeemedBy;
+        if (track.visibility === "invite" && (!existing || existing.revokedAt) && !freshCode)
+          return;
+        const now = new Date();
+        let enrollment = existing;
+        if (!existing) {
+          [enrollment] = await tx
+            .insert(enrollments)
+            .values({ userId, trackId: track.id })
+            .returning();
+        } else if (existing.leftAt) {
+          [enrollment] = await tx
+            .update(enrollments)
+            .set({ leftAt: null, revokedAt: null, updatedAt: now })
+            .where(match)
+            .returning();
+        }
+        if (freshCode) {
+          await tx
+            .update(inviteCodes)
+            .set({ redeemedBy: userId, enrollmentId: enrollment!.id, redeemedAt: now })
+            .where(and(codeScope, eq(inviteCodes.id, invite.id)));
+        }
+        return { ...enrollment!, slug, created: !existing };
       });
     },
     async leaveTrack(trackId: string) {

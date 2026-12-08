@@ -22,6 +22,16 @@ const httpUrl = z.url({ protocol: /^https?$/ }).max(4096);
 const repo = httpUrl
   .pipe(z.string().regex(/^https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9_.-]+\/?$/))
   .refine((value) => new URL(value).pathname.split("/").filter(Boolean).length === 2);
+export const TrackVisibility = z.enum(["private", "invite", "public"]);
+export type TrackVisibility = z.infer<typeof TrackVisibility>;
+
+export const InviteCodeBatch = z.strictObject({
+  label: z.string().trim().min(1).max(120),
+  count: z.int().min(1).max(100),
+});
+
+export type InviteCodeBatch = z.infer<typeof InviteCodeBatch>;
+
 export const TrackSources = z.strictObject({
   repo: repo.optional(),
   docs: z.array(httpUrl).max(20).optional(),

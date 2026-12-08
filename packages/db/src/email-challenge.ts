@@ -19,7 +19,7 @@ export function allowAuthRequest(
   db: Database,
   secret: string,
   ip: string,
-  action: "request" | "verify" | "register",
+  action: "request" | "verify" | "register" | "invite-account" | "invite-address",
 ) {
   const key = digest(secret, action, ip);
   return db.transaction((tx) => takeRateSlot(tx, key, action === "verify" ? 60 : 20, 15));

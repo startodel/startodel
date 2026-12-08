@@ -1,5 +1,5 @@
 import { isUuid } from "@startodel/core";
-import { and, eq, sql } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { readPublicTracks } from "./public-language.ts";
 import { lessons, tracks, trackTopics } from "./schema.ts";
@@ -11,6 +11,7 @@ export type PublicLinkResource =
 
 const trackFields = {
   trackId: tracks.id,
+  visibility: tracks.visibility,
   slug: tracks.slug,
   title: tracks.title,
   language: tracks.language,
@@ -33,7 +34,7 @@ async function linkCandidates(db: Connection, ref: PublicLinkResource) {
       .from(tracks)
       .where(
         and(
-          eq(tracks.public, true),
+          ne(tracks.visibility, "private"),
           "slug" in ref ? eq(tracks.slug, ref.slug) : eq(tracks.id, ref.trackId),
         ),
       );
@@ -43,7 +44,7 @@ async function linkCandidates(db: Connection, ref: PublicLinkResource) {
   const direct = await memberLessons(db)
     .where(
       and(
-        eq(tracks.public, true),
+        eq(tracks.visibility, "public"),
         eq(lessons.id, ref.lessonId),
         ref.memberId ? eq(tracks.id, ref.memberId) : undefined,
       ),
@@ -69,8 +70,9 @@ export async function publicLinkTargets(
     candidates
       .filter(
         (row) =>
-          row.availableLanguages.length > 1 ||
-          (row.lesson && row.lesson.originalLanguage !== row.language),
+          row.visibility === "public" &&
+          (row.availableLanguages.length > 1 ||
+            (row.lesson && row.lesson.originalLanguage !== row.language)),
       )
       .map((row) => row.trackId),
     locale,
@@ -83,7 +85,8 @@ export async function publicLinkTargets(
       reading?.topics.flatMap((topic) => topic.lessons).find((item) => item.id === lesson.id);
     return {
       slug: row.slug,
-      visibleLanguages: reading?.visibleLanguages ?? [row.language],
+      visibleLanguages:
+        row.visibility === "invite" ? ["en", "ru"] : (reading?.visibleLanguages ?? [row.language]),
       title: lesson?.title ?? row.title,
       translatedTitle: lesson ? text?.title : reading?.title,
       lesson: lesson && {

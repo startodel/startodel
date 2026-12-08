@@ -47,6 +47,7 @@ function start() {
 <template>
   <ShowcaseSite :signed-in="viewer !== 'guest'">
     <UiPublicTrack
+      visibility="public"
       :title="track.title"
       :slug="track.slug"
       :description="description"

@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-09
-updated: 2026-12-09
+version: 2026-12-10
+updated: 2026-12-10
 ---
 
 ## Operator
@@ -16,7 +16,7 @@ Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 31
 - Tracks, Topics, Lessons and sources you create, your answers, progress and review history.
 - Data you choose to show on your Public Profile.
 - Acceptance records: the document, version, time and source of the record.
-- Technical Session and security records. We use keyed digests of the IP address only to limit repeated requests: sign-in attempts, email address changes and MCP app registrations.
+- Technical Session and security records. We use keyed digests of the IP address only to limit repeated requests: sign-in attempts, email address changes, invite code redemptions and MCP app registrations.
 - Connected MCP apps, authorizations and tokens, including token digests and last use.
 
 ## Purposes and legal bases
@@ -29,13 +29,15 @@ We use the data to provide your account and the service, show your public work, 
 
 Anyone can see a Public Track's author, description, sources, member Topics and Lessons.
 
+Anyone with an invite-only Track’s link can see its title, description and author. Lessons are visible to the author and current learners.
+
 Your Public Profile is enabled by default. It shows your editable public handle, display name, avatar, Public Tracks and any headline, bio or links you add. By default, its heatmap shows daily counts of activity on Public Tracks. You can hide the heatmap or include private activity in the totals without identifying private Tracks or Topics. You can also show how many Topics are at each Mastery level for each Public Track you have studied.
 
 Other people and search engines can copy and index public material. Unpublishing closes the public Track page. People already studying the Track retain access.
 
 ## Who receives data
 
-When you start a Track, its author can see your public handle, avatar, start date, leave date and study history for that Track. This includes Lesson reads, Mastery, Quiz answers, Exercise answers and self-assessments, and Grill and Review results. Leaving keeps that history. Your email, sign-in identities, Profile questionnaire answers and notes remain private.
+When you start a Track, its author can see your public handle, avatar, start date, leave date and study history for that Track. This includes Lesson reads, Mastery, Quiz answers, Exercise answers and self-assessments, and Grill and Review results. Leaving keeps that history. For an invite-only Track, its author can also see which code you used, when you used it and when it was revoked. Your email, sign-in identities, Profile questionnaire answers and notes remain private.
 
 GitHub and Google take part in sign-in only if you choose them. They act under their own policies and may process data in other countries. An email delivery provider receives your address and the sign-in message. Infrastructure and hosting providers process data to run the service.
 

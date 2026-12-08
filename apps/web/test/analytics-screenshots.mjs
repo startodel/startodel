@@ -31,7 +31,7 @@ export async function checkAuthorAnalytics({
       slug: "reading-plans-" + crypto.randomUUID(),
       language: "en",
       availableLanguages: ["en"],
-      public: true,
+      visibility: "public",
     })
     .returning();
   const programme = [

@@ -52,6 +52,7 @@
     "contact": "Contact"
   },
   "common": {
+    "save": "Save",
     "retry": "Retry",
     "cancel": "Cancel",
     "copied": "Copied",
@@ -392,7 +393,7 @@
       "free": "Free",
       "guest": "The first Lesson opens right after you sign in.",
       "learner": "Start the Track to open the first Lesson.",
-      "owner": "This is your Track as everyone sees it.",
+      "owner": "You are the author of this Track.",
       "started": "This Track is in My Tracks."
     },
     "time": {
@@ -409,7 +410,7 @@
       "title": "Read a little. Answer. Remember.",
       "lead": "Preview the first Lesson. Start the Track to answer its Quiz and see explanations.",
       "first": "The first Lesson",
-      "firstText": "Its opening and one question from its Quiz. You can read the whole Lesson now, without signing in.",
+      "firstText": "Its opening and one question from its Quiz. Open the Lesson to read the rest.",
       "open": "Read the whole Lesson",
       "practice": "Start the Track to answer and see the explanation.",
       "short": "Short Lessons",
@@ -419,7 +420,7 @@
     },
     "programme": {
       "title": "What the Track covers.",
-      "lead": "Open a Topic to see its Lessons. Any Lesson can be read without signing in."
+      "lead": "Open a Topic to see its Lessons."
     },
     "start": {
       "kicker": "Start",
@@ -427,7 +428,7 @@
       "lead": "Read the author’s Lessons and save your answers as you go.",
       "startedLead": "Your progress is saved there. Continue where you stopped.",
       "ownerTitle": "This is your Track.",
-      "ownerLead": "This page is what everyone sees. Edit the Lessons and change the visibility in your workspace.",
+      "ownerLead": "Edit the Lessons and change who can read this Track in your workspace.",
       "copy": "The full Track",
       "copyText": "Study {topics} and {lessons} in your workspace.",
       "progress": "Progress you can see",
@@ -711,7 +712,7 @@
     "termVariant": "“{term}” (variant {variant} prompt)",
     "termPrompt": "“{term}” (prompt)",
     "issues": {
-      "public_slug_conflict": "Public Track slug “{slug}” is already used by {'@'}{login}.",
+      "public_slug_conflict": "Track slug “{slug}” is already used by {'@'}{login}.",
       "cycle": "The Topics form a cycle: {path}.",
       "unknown_slug": "Unknown Topic {topic}.",
       "topic_without_lessons": "Topic {topic} has no Lessons.",
@@ -724,16 +725,8 @@
       "quiz_duplicate_options": "Question {question} in Quiz {block} of Lesson {lesson} has duplicate options.",
       "invalid_content": "Review the Track content before publishing."
     },
-    "public": "Visibility · Public",
-    "private": "Visibility · Private",
-    "unpublish": "Make private",
-    "makePublic": "Make public",
     "copy": "Copy public URL",
     "open": "Open public page",
-    "closeTitle": "Make this Track private?",
-    "publishTitle": "Publish this Track?",
-    "closeInfo": "The public page will close. Current learners can continue studying.",
-    "publishInfo": "Anyone can read the Track. Signed-in learners can start studying its Lessons.",
     "accepted": "You accepted the terms on {date}.",
     "agree": "I accept the {rules} and {terms}",
     "rules": "Publishing rules",
@@ -743,7 +736,13 @@
     "blocked": "Publishing is blocked until these errors are fixed.",
     "shared": "Public: the Track Graph, Track Sources and Lessons.",
     "personal": "Your own progress stays private when you publish a Track.",
-    "copies": "Current learners retain access after unpublishing."
+    "copies": "Current learners retain access after unpublishing.",
+    "title": "Track visibility",
+    "hints": {
+      "private": "The public page will close. Current learners can continue studying.",
+      "public": "Anyone can read the Track. Signed-in learners can start studying its Lessons.",
+      "invite": "Anyone with the link sees the description. New learners need a personal code."
+    }
   },
   "mastery": {
     "level0": "don't know",
@@ -1093,9 +1092,9 @@
     "conflict": "A newer flag of this kind is already open for this learner."
   },
   "access": {
+    "gated": "By request",
     "private": "Private",
     "public": "Public",
-    "gated": "By request",
     "syllabus": "Syllabus",
     "previews": "{n} preview | {n} previews",
     "readCount": "{n} read",
@@ -1145,7 +1144,8 @@
     "revokeFor": "Revoke access for {handle}",
     "noLearners": "No one has access yet.",
     "revokeTitle": "Revoke access for {handle}?",
-    "revokeText": "The learner will no longer open the Lessons of the Track. Their progress is kept, and you can grant access again."
+    "revokeText": "The learner will no longer open the Lessons of the Track. Their progress is kept, and you can grant access again.",
+    "invite": "By invite code"
   },
   "analytics": {
     "confidence": "Confidence",
@@ -1223,7 +1223,8 @@
     "gapReading": "Learners reported a gap on this question.",
     "totalLearners": "Learners",
     "startedAt": "Started",
-    "left": "Left the Track"
+    "left": "Left the Track",
+    "revoked": "Access revoked"
   },
   "points": {
     "title": "Points",
@@ -1396,5 +1397,21 @@
     "topic": "Planner estimates",
     "prompt": "What does plan cost estimate?",
     "wrong": "Elapsed milliseconds"
+  },
+  "invite": {
+    "title": "Invite codes",
+    "label": "Batch label",
+    "count": "Number of codes",
+    "issue": "Issue codes",
+    "once": "Copy these codes now. They are shown only once.",
+    "field": "I have a code",
+    "invalid": "Could not start this Track. Check your code and try again.",
+    "unused": "Unused",
+    "redeemed": "Redeemed",
+    "revoked": "Revoked",
+    "revoke": "Revoke code",
+    "confirm": "Revoke code ending in {tail}? The learner will lose access. Their study history will be kept.",
+    "empty": "No codes issued yet.",
+    "by": "Invite-only Track by {author}"
   }
 }

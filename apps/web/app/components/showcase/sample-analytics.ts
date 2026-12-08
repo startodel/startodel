@@ -10,6 +10,7 @@ export function useSampleAnalytics() {
     handle,
     avatarUrl: null,
     leftAt: null,
+    revokedAt: null,
     startedAt: "2026-12-01",
     read: 2 - i,
     lessons: 2,

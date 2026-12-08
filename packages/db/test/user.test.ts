@@ -72,7 +72,7 @@ test.skipIf(!url)("forUser scopes every Profile and Track operation to its Owner
     expect(await bob.updateProfile(["B goals"])).toMatchObject({ userId: b.id });
     expect(await alice.getProfile()).toMatchObject({ userId: a.id, goals: ["A goals"] });
     const own = await alice.createTrack("A track");
-    expect(own).toMatchObject({ slug: "a-track", public: false });
+    expect(own).toMatchObject({ slug: "a-track", visibility: "private" });
     const duplicate = await alice.createTrack("A track");
     expect(duplicate.slug).toBe("a-track-2");
     await alice.deleteTrack(duplicate.id);

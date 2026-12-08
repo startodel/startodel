@@ -31,10 +31,15 @@ export default defineHandler(async (event) => {
   const reading =
     short || urlLocale === "ru" || searchParams.get("translation") === "en" ? urlLocale : undefined;
   if (!id) {
-    const track = found(await publicData().track(login, slug, reading));
+    const data = publicData();
+    const track = found(
+      (await data.track(login, slug, reading)) ?? (await data.inviteStory(login, slug)),
+    );
     return ogImage(
       track.title,
-      copy.track.topics + " · " + track.topics.length,
+      "topics" in track
+        ? copy.track.topics + " · " + track.topics.length
+        : (track.description ?? ""),
       "@" + track.author.login,
     );
   }

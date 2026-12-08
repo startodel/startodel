@@ -1,27 +1,35 @@
-import { defineHandler, getRouterParam } from "nuxt/server";
+import { defineHandler, getRouterParam, type RequestEvent } from "nuxt/server";
 import { found, rowId } from "../utils/input";
+import { hasSessionCookie } from "../utils/require-user";
 import { publicUrlLocale } from "../utils/public-locale";
-import { publicReader } from "@startodel/db";
+import { forUser, publicReader } from "@startodel/db";
 import { database } from "./pool";
 export const publicData = () => publicReader(database());
 
-export const publicTrackHandler = defineHandler(async (event) =>
-  found(
-    await publicData().track(
-      getRouterParam(event, "login"),
-      getRouterParam(event, "slug")!,
-      publicUrlLocale(event),
-    ),
-  ),
-);
+async function trackReader(event: RequestEvent) {
+  if (!hasSessionCookie(event)) return publicData();
+  const { user } = await getUserSession(event);
+  return user ? forUser(database(), user.id).sharedTracks : publicData();
+}
 
-export const publicLessonHandler = defineHandler(async (event) =>
-  found(
-    await publicData().lesson(
+export const publicTrackHandler = defineHandler(async (event) => {
+  const data = await trackReader(event);
+  const login = getRouterParam(event, "login");
+  const slug = getRouterParam(event, "slug")!;
+  return found(
+    (await data.track(login, slug, publicUrlLocale(event))) ??
+      (await data.inviteStory(login, slug)),
+  );
+});
+
+export const publicLessonHandler = defineHandler(async (event) => {
+  const data = await trackReader(event);
+  return found(
+    await data.lesson(
       getRouterParam(event, "login"),
       getRouterParam(event, "slug")!,
       rowId(event),
       publicUrlLocale(event),
     ),
-  ),
-);
+  );
+});

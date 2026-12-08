@@ -58,7 +58,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     signIn,
   );
   analyticsHttpTests(() => db, request, signIn, rpc);
-  enrollmentHttpTests(() => db, request, signIn, rpc);
+  enrollmentHttpTests(
+    () => db,
+    request,
+    signIn,
+    rpc,
+    () => origin,
+  );
   flagHttpTests(() => db, request, signIn, rpc);
   publicHttpTests(() => ({ db, origin, featured }), request, signIn);
   practiceHttpTests(
@@ -904,10 +910,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "get_track_graph",
         "get_translation_status",
         "insert_lesson_block",
+        "issue_invite_codes",
         "judge_grill_answer",
         "list_due_reviews",
         "list_flags",
         "list_grills",
+        "list_invite_codes",
         "list_lessons",
         "list_topics",
         "list_tracks",
@@ -918,6 +926,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "record_review_result",
         "remove_edge",
         "resolve_flag",
+        "revoke_invite_code",
         "search_track_content",
         "set_mastery",
         "set_track_visibility",
@@ -980,14 +989,14 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       });
       const slug = fixtureIdentity("database-design");
       expect(await call("update_track", { id: own.id, slug })).toMatchObject({ slug });
-      const visibility = { trackId: own.id, public: true };
+      const visibility = { trackId: own.id, visibility: "public" };
       expect(await call("set_track_visibility", visibility, true)).toEqual({
-        error: `The user must accept the current Publishing rules and Terms of Use in the Startodel app before publishing. Ask them to open ${publicOrigin}/tracks/${slug} and publish there once.`,
+        error: `The user must accept the current Publishing rules and Terms of Use in the Startodel app before sharing a Track. Ask them to open ${publicOrigin}/tracks/${slug} and accept the terms for the requested visibility.`,
       });
       expect(
         (
           await request("/api/tracks/" + own.id + "/visibility", a, "PATCH", {
-            public: true,
+            visibility: "public",
             acceptTerms: true,
           })
         ).status,
@@ -1017,13 +1026,15 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       ).toBe(englishUrl);
       expect((await call("get_track", english)).publicUrl).toBe(englishUrl);
       expect((await call("get_track", { id: own.id })).publicUrl).toBe(published.publicUrl);
-      for (const visible of [false, true, false])
+      for (const next of ["private", "public", "private"])
         expect(
-          await call("set_track_visibility", { ...visibility, public: visible }),
-        ).toMatchObject({ public: visible });
+          await call("set_track_visibility", { ...visibility, visibility: next }),
+        ).toMatchObject({ visibility: next });
       expect(await call("get_track", { id: own.id })).not.toHaveProperty("publicUrl");
       for (const id of [foreign.id, crypto.randomUUID()]) {
-        expect(await call("set_track_visibility", { trackId: id, public: true }, true)).toEqual({
+        expect(
+          await call("set_track_visibility", { trackId: id, visibility: "public" }, true),
+        ).toEqual({
           error: "Not found",
         });
         expect(await call("get_track", { id }, true)).toEqual({ error: "Not found" });

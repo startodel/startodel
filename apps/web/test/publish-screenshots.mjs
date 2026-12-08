@@ -52,7 +52,7 @@ export async function capturePublishQuizWording({ db, userId, page, visit, shot,
     const messages = locale === "en" ? en : ru;
     await page.setViewportSize({ width, height: width === 390 ? 844 : 900 });
     await visit((locale === "en" ? "" : "/ru") + "/tracks/" + track.slug + "?visibility=edit");
-    const dialog = page.getByRole("dialog", { name: messages.visibility.publishTitle });
+    const dialog = page.getByRole("dialog", { name: messages.visibility.title });
     const notice = dialog.getByRole("status");
     await notice.getByText(messages.visibility.wordingWarning, { exact: true }).waitFor();
     const item = notice.getByRole("listitem");
