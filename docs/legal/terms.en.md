@@ -1,7 +1,7 @@
 ---
 title: Terms of Use
-version: 2026-12-08
-updated: 2026-12-08
+version: 2026-12-09
+updated: 2026-12-09
 ---
 
 ## Who operates the service
@@ -28,17 +28,15 @@ You agree to cover the operator's losses and reasonable costs arising from third
 
 ## License to the operator
 
-By making a Track public, you grant the operator a non-exclusive, worldwide, royalty-free license for as long as your material stays on the service plus the time needed to remove backups. The operator may store, host, back up, cache and reproduce it, display it to users and visitors, translate it on request and adapt it technically. This includes formatting, rendering, resizing, making excerpts for previews and search, indexing it for search on the service and letting users create Forks.
+By making a Track public, you grant the operator a non-exclusive, worldwide, royalty-free license for as long as your material stays on the service plus the time needed to remove backups. The operator may store, host, back up, cache and reproduce it, display it to users and visitors, translate it on request and adapt it technically. This includes formatting, rendering, resizing, making excerpts for previews and search, indexing it for search on the service and giving learners access to study the Track.
 
 This permission extends only as far as needed to operate, secure and improve the service described here. The operator may sublicense only to providers who help run the service and only for those purposes. The license gives no right to sell your material separately, license it to third parties outside operating the service or use it to train machine learning models. You keep ownership and any moral rights protected by law.
 
-## License to other users and Forks
+## Studying a Track
 
-By making an original Track public, you let other users view it and create Forks, their own copies inside the service. They may use and adapt a Fork for their own learning and publish it on Startodel with attribution.
+Publishing a Track lets visitors read it and signed-in learners start studying it. Learners study the author’s current Lessons. The author keeps the right to edit and publish them. Unpublishing closes the public page and prevents new learners from starting. Learners already studying the Track retain access while the Track exists.
 
-By forking a Public Track, you agree that the original Track’s author can see your public handle, avatar, Fork date and progress in that copy, including your Quiz answers, Exercise attempts and self-assessments, Grill and review results for the Track’s Topics, and your edits to the copied material. This applies to private and public Forks, including existing copies. Your email, sign-in identities, Profile questionnaire answers and notes remain private. A published Fork can be read but cannot be forked again.
-
-A Fork keeps the source author's public handle and identifies the source Track, linking to it while it is public. Attribution to the original author must stay. Anyone publishing a Fork answers for what they publish, including their right to redistribute the source under these terms. Unpublishing closes the public page. Existing Forks stay with their owners.
+When you start a Track, its author can see your public handle, avatar, start date, leave date and study history for that Track. This includes Lesson reads, Mastery, Quiz answers, Exercise answers and self-assessments, and Grill and Review results. Leaving keeps that history. Your email, sign-in identities, Profile questionnaire answers and notes remain private.
 
 Outside the service you may use someone else's Track only as the author or the law allows. All rights not granted here remain with the author.
 
