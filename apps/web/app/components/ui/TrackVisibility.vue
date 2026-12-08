@@ -37,6 +37,7 @@ function issueParams(issue: PublishIssue) {
   <UiModal v-model:open="open" :title="$t('visibility.title')">
     <UiRadioGroup
       v-model="target"
+      variant="cards"
       :label="$t('visibility.title')"
       :options="
         TrackVisibility.options.map((value) => ({
