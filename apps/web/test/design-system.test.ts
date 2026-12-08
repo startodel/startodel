@@ -690,7 +690,10 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   for (const view of [own, specimen]) expect(view).toContain("<UiLessonEnd");
   for (const view of [own, specimen]) expect(view).toMatch(/<UiLessonEnd[^>]+@advance=/);
   const end = sourceOf("components/ui/LessonEnd.vue");
+  expect(end.match(/<UiButton\b/g)).toHaveLength(1);
   expect(end.match(/variant="primary"/g)).toHaveLength(1);
+  expect(end).toContain(":aria-describedby=");
+  expect(end).not.toContain('lesson.mark"');
   expect(end).toMatch(/<NuxtLinkLocale[^>]*class="s-link[^"]*"[^>]*:to="action.back"/);
   expect(end).toContain('role="status"');
   expect(end).toContain('t("lesson.unlocked"');

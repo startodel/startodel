@@ -85,6 +85,10 @@ function reveal() {
 const done = (id: string) =>
   id === quiz.id ? quizPassed.value : id === exercise.id ? !!solution.value : undefined;
 const read = ref(props.state === "answered");
+function advance() {
+  read.value = true;
+  return navigateTo(localePath(screenPath("reviews")));
+}
 const dismissed = ref(false);
 const lock = computed(() =>
   props.state === "blocked" && !dismissed.value
@@ -207,8 +211,7 @@ const lock = computed(() =>
         <UiLessonEnd
           :action="end(read, !done(quiz.id), true)"
           :unlocked="read ? ['Microtasks'] : []"
-          @mark="read = true"
-          @advance="navigateTo(localePath(screenPath('reviews')))"
+          @advance="advance"
         />
       </template>
     </UiLessonReader>

@@ -458,11 +458,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade }) {
     if (reader === "owner") {
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
-      const mark = footer.getByRole("button", { name: "Mark as read" });
-      await mark.click();
+      await footer
+        .getByRole("button", { name: en.lesson.next.replace("{destination}", next.title) })
+        .click();
+      await page.waitForURL((url) => url.pathname === "/lessons/" + next.id);
+      await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const status = footer.getByRole("status");
       await status.getByText(en.lesson.read).waitFor();
-      assert.equal(await mark.count(), 0);
+      assert.equal(await footer.getByRole("button").count(), 0);
       const forward = footer.getByRole("link", { name: next.title });
       assert.equal(
         await forward.getAttribute("href"),
