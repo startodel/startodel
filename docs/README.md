@@ -53,3 +53,4 @@
 - [ADR 0045. Author mode: invite Tracks and the content audit](adr/0045-author-mode.md)
 - [ADR 0046. Platform Owner Tools](adr/0046-platform-owner-tools.md)
 - [ADR 0047. First-party traffic and signup attribution](adr/0047-first-party-traffic.md)
+- [ADR 0048. Platform Owner reports on learner study and Learning outcomes](adr/0048-platform-owner-learning-outcomes.md)

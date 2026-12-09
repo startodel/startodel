@@ -1,10 +1,14 @@
 import { z } from "zod";
 import type { platformStats } from "@startodel/db";
-import { empty, limit, type Register } from "./register";
+import { limit, type Register } from "./register";
 
 export type PlatformStats = ReturnType<typeof platformStats>;
 
 const days = z.int().min(1).max(3660);
+const excludeOwners = z.boolean().default(true);
+const filtered = z.strictObject({ excludeOwners });
+const ownerRule =
+  "excludeOwners defaults to true. It removes Platform Owner accounts, credentials and activity, plus their content and authoring totals in overview and content health. Other learners count on every Track.";
 const period = z.strictObject({ since: z.iso.date().optional(), days: days.optional() });
 const onePeriod = (input: z.infer<typeof period>) =>
   input.since === undefined || input.days === undefined;
@@ -17,21 +21,21 @@ const active =
 export function registerPlatformTools(register: Register, stats: PlatformStats) {
   register(
     "get_platform_overview",
-    `Count registered Users, active Users over the past 7 and 30 rolling days, Users with an unrevoked Connection or MCP Token, content and learning activity across Startodel. ${active} Quiz answers include gaps and Re-asks. Enrollments include learners who left or lost access. Traffic includes Page Visits and daily-unique visitors (sum distinct visitors per UTC day) over rolling 7 and 30 days. traffic.collectedSince is the first collected visit, or null.`,
-    empty,
-    () => stats.overview(),
+    `Count registered Users, active Users over the past 7 and 30 rolling days, Users with an unrevoked Connection or MCP Token, content and learning activity across Startodel. ${active} Quiz answers include gaps and Re-asks. Enrollments include learners who left or lost access. Traffic includes Page Visits and daily-unique visitors (sum distinct visitors per UTC day) over rolling 7 and 30 days. traffic.collectedSince is the first collected visit, or null. Page Visits carry no User, so traffic includes owner visits. ${ownerRule}`,
+    filtered,
+    ({ excludeOwners }) => stats.overview(excludeOwners),
     { readOnlyHint: true },
   );
   register(
     "get_signup_funnel",
-    "Measure conversion for all signups, or the cohort signed up since an inclusive UTC date or within the last N UTC calendar days including today. Each step requires all preceding milestones in any time order. Count signup, Onboarding Questionnaire completion, first Connection or MCP Token (including revoked), first Track authored or joined, first Lesson marked read and first Review result. Step conversion is a fraction of the preceding step. Overall conversion is a fraction of signups. A zero denominator gives null.",
-    period.refine(onePeriod, "Supply either since or days"),
+    `Follow all signups, or pass an inclusive UTC since date or days including today. Count signup, onboarding completion, first Connection or MCP Token (including revoked), first Track authored or joined, activation (first retained Lesson read), and first Review result. Each step requires the preceding milestones in any order, so activated can be lower than get_growth activations. rateFromPrevious and overallRate are fractions (0..1) of the preceding step and signups respectively, null for zero denominators. ${ownerRule}`,
+    period.extend({ excludeOwners }).refine(onePeriod, "Supply either since or days"),
     (period) => stats.signupFunnel(period),
     { readOnlyHint: true },
   );
   register(
     "get_traffic",
-    `Count server-rendered HTML landings and daily-unique visitors (sum of distinct visitors per UTC day). Group by utm:source, falling back to referrer:host or direct, landing path (limit defaults to 10), and device. A visitor can appear in multiple breakdown rows. Series includes UTC days or Monday-start weeks with visits in the period. ${trafficPeriod}`,
+    `Count server-rendered HTML landings and daily-unique visitors (sum of distinct visitors per UTC day). Group by utm:source, falling back to referrer:host or direct (including the public origin’s own www/apex hosts), landing path (limit defaults to 10), and device. A visitor can appear in multiple breakdown rows. Series includes UTC days or Monday-start weeks with visits in the period. Page Visits carry no User and include owner visits. ${trafficPeriod}`,
     period
       .extend({ interval, limit: limit.default(10) })
       .refine(onePeriod, "Supply either since or days"),
@@ -40,23 +44,37 @@ export function registerPlatformTools(register: Register, stats: PlatformStats) 
   );
   register(
     "get_acquisition_funnel",
-    `Compare daily-unique visitors with the signup cohort in the period, overall and by first-touch source. Each visitor-day counts under its earliest landing. Unmatched signups count as unattributed. Each following step requires the preceding account milestones in any order. Count the first Connection or MCP Token (including revoked), authored or joined Track, marked Lesson read. Step conversion divides by the preceding count (null for zero). Unmatched or shared browsers can yield more signups than visitors. ${trafficPeriod}`,
-    period.refine(onePeriod, "Supply either since or days"),
+    `Compare visitor-days with signups, connected agents, first Track authored or joined and activation (first retained Lesson read). Account steps require prior account milestones in any order. Attribute visitor-days to their earliest landing (UTM first, own hosts direct) and unmatched signups to unattributed. periodStart clips both populations to collectedSince, or is null with zero counts before collection begins. Visitors include owner visits. Only the signup cohort is filtered. rateFromPrevious and overallRate (activated/visitors) are fractions 0..1, null for zero denominators or more accounts than visitor-days. ${trafficPeriod} ${ownerRule}`,
+    period.extend({ excludeOwners }).refine(onePeriod, "Supply either since or days"),
     (range) => stats.acquisitionFunnel(range),
     { readOnlyHint: true },
   );
   register(
     "get_growth",
-    `Compare signups, activations (each User's first retained Lesson read) and distinct active Users by UTC day or Monday-start week. days includes today and clips partial weeks. Empty buckets count zero. ${active} Overwritten timestamps can undercount past activity.`,
-    z.strictObject({ days: days.default(30), interval }),
-    ({ days, interval }) => stats.growth(days, interval),
+    `Compare signups, activations (each User's first retained Lesson read) and distinct active Users by UTC day or Monday-start week. days includes today and clips partial weeks. Empty buckets count zero. ${active} Overwritten timestamps can undercount past activity. ${ownerRule}`,
+    filtered.extend({ days: days.default(30), interval }),
+    ({ days, interval, excludeOwners }) => stats.growth(days, interval, excludeOwners),
     { readOnlyHint: true },
   );
   register(
     "get_content_health",
-    "Report Tracks by visibility, each current Block's latest Block Audit level on the current Block Hash (unchecked if stale or absent), all Audit Runs, and issued and redeemed Invite Codes including revoked codes. Top ten Topics rank by distinct learners with a current Enrollment in any member Track. Only Topics in Public or Invite Tracks have titles.",
-    empty,
-    () => stats.contentHealth(),
+    `Count Tracks by visibility, each current Block's latest Block Audit on the current Block Hash (unchecked if stale or absent), Audit Runs and issued/redeemed Invite Codes including revoked codes. Over all retained history, rank the top ten Topics by distinct learners with a Lesson read or Quiz/Exercise Attempt. Include read and attempt counts. Public and Invite Tracks expose Topic titles. ${ownerRule}`,
+    filtered,
+    ({ excludeOwners }) => stats.contentHealth(excludeOwners),
+    { readOnlyHint: true },
+  );
+  register(
+    "get_learning_outcomes",
+    `Measure observed learning over the last N UTC calendar days including today (default 30). Quiz totals and Monday-start weeks count attempts, first responses and Re-asks. accuracyRate scores first responses only. Exercises include unassessed attempts. Mastery levels and ReviewItems are current snapshots. Reviews done by Verdict cover the window, due means due now, overdue means due over 24 hours ago. For signups in the window, returnRate is the fraction active on day 1 or any day 1..7 or 1..30 after signup, among Users old enough to observe that horizon today UTC. Rates are fractions 0..1, null for zero denominators. ${active} Retained first/latest reads and latest MCP use can undercount past return days. ${ownerRule}`,
+    filtered.extend({ days: days.default(30) }),
+    ({ days, excludeOwners }) => stats.learningOutcomes(days, excludeOwners),
+    { readOnlyHint: true },
+  );
+  register(
+    "get_learner_study",
+    `Show authored and enrolled Tracks, including left and revoked Enrollments. Count distinct Lessons read, Quiz Attempts and first-response scores, Exercise Attempts and latest study over the last N UTC calendar days including today (default 30). Topics appear only with study in the window. Show titles only on Public or Invite Tracks. Return up to limit learner/Track rows (default 20, max 100), latest study first, inactive last. Number displayed learners in signup order. Summary counts cover all learners before the limit. ${ownerRule}`,
+    filtered.extend({ days: days.default(30), limit: limit.default(20) }),
+    ({ days, limit, excludeOwners }) => stats.learnerStudy(days, limit, excludeOwners),
     { readOnlyHint: true },
   );
 }

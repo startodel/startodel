@@ -16,6 +16,7 @@ import { startBuiltServer } from "./built-server";
 export function platformOwnerHttpTests() {
   describe("Platform Owner reporting through MCP", () => {
     const owner = crypto.randomUUID();
+    const otherOwner = crypto.randomUUID();
     const regular = crypto.randomUUID();
     const schema = "platform_" + owner.replaceAll("-", "");
     const reader = crypto.randomUUID();
@@ -59,7 +60,7 @@ export function platformOwnerHttpTests() {
         `
         insert into users(id,handle,login,created_at) values
           ($1,'operator','operator',current_date-60), ($2,'member','member',current_date-2),
-          ($3,'reader','reader',current_date-1), (uuidv7(),'dormant','dormant',current_date-35),
+          ($3,'reader','reader',current_date-1), (uuidv7(),'dormant','dormant',current_date-40),
           (uuidv7(),'waiting','waiting',now()), (uuidv7(),'offline','offline',now())`,
         [owner, regular, reader],
       );
@@ -69,7 +70,7 @@ export function platformOwnerHttpTests() {
       await db.$client.query(`
         insert into signup_sources(user_id,path,utm_source,referrer_host)
           select id,'/start',case when handle='member' then 'letter' end,
-            case when handle='reader' then 'news.example' end
+            case handle when 'reader' then 'news.example' when 'waiting' then 'www.startodel.example' end
           from users where handle in ('member','reader','waiting')`);
       ownerToken = (await forUser(db, owner).mcpTokens.create("reporting")).token;
       regularToken = (await forUser(db, regular).mcpTokens.create("studying")).token;
@@ -100,12 +101,13 @@ export function platformOwnerHttpTests() {
       ownerOAuth = await oauth(owner);
       readerOAuth = await oauth(reader);
       await seedContent(db, owner, reader);
+      await seedStudy(db);
       app = await startBuiltServer({
         DATABASE_URL: url.href,
         NUXT_APP_SECRET: secret,
         MAIL_TRANSPORT: "capture",
         NUXT_OAUTH_GITHUB_REDIRECT_URL: issuer + "/auth/github",
-        NUXT_PLATFORM_OWNER_IDS: crypto.randomUUID() + ", " + owner.toUpperCase(),
+        NUXT_PLATFORM_OWNER_IDS: otherOwner + ", " + owner.toUpperCase(),
       });
     });
     afterAll(async () => {
@@ -126,6 +128,8 @@ export function platformOwnerHttpTests() {
       "get_acquisition_funnel",
       "get_growth",
       "get_content_health",
+      "get_learning_outcomes",
+      "get_learner_study",
     ];
     async function call(name: string, args: object = {}, token = ownerToken) {
       const { error, result } = await rpc(token, "tools/call", { name, arguments: args });
@@ -144,7 +148,7 @@ export function platformOwnerHttpTests() {
           (current_date-9,'prior','/start','desktop',null,null),
           (current_date-2,'a','/start','mobile','letter','news.example'),
           (current_date-2 + interval '1 minute','a','/more','mobile',null,'news.example'),
-          (current_date-1,'a','/start','desktop',null,null),
+          (current_date-1,'a','/start','desktop',null,'startodel.example'),
           (current_date-1,'b','/more','tablet',null,'news.example'),
           (current_date,'c','/start','mobile','letter',null);`);
     });
@@ -169,27 +173,59 @@ export function platformOwnerHttpTests() {
     });
 
     test("the overview counts distinct people, current content and recorded learning", async () => {
-      expect(await call("get_platform_overview")).toEqual({
-        totalUsers: 6,
-        activeUsers7d: 3,
-        activeUsers30d: 4,
-        connectedUsers: 3,
-        tracksByVisibility: { private: 1, invite: 1, public: 1 },
-        topics: 3,
-        lessons: 2,
-        blocks: 5,
+      const traffic = {
+        visits7d: 5,
+        visitors7d: 4,
+        visits30d: 6,
+        visitors30d: 5,
+        collectedSince: date(-40) + "T00:00:00.000Z",
+      };
+      const filtered = await call("get_platform_overview");
+      expect(filtered).toEqual({
+        traffic,
+        ownersExcluded: true,
+        totalUsers: 5,
+        activeUsers7d: 2,
+        activeUsers30d: 3,
+        connectedUsers: 2,
+        tracksByVisibility: { private: 1, invite: 0, public: 0 },
+        topics: 2,
+        lessons: 0,
+        blocks: 0,
         quizAnswers: 3,
         reviewsDone: 1,
         grills: 1,
         enrollments: 5,
-        traffic: {
-          visits7d: 5,
-          visitors7d: 4,
-          visits30d: 6,
-          visitors30d: 5,
-          collectedSince: date(-40) + "T00:00:00.000Z",
-        },
       });
+      expect(await call("get_platform_overview", { excludeOwners: false })).toEqual({
+        ownersExcluded: false,
+        totalUsers: 6,
+        activeUsers7d: 3,
+        activeUsers30d: 4,
+        connectedUsers: 3,
+        tracksByVisibility: { private: 2, invite: 1, public: 1 },
+        topics: 5,
+        lessons: 2,
+        blocks: 5,
+        quizAnswers: 8,
+        reviewsDone: 2,
+        grills: 2,
+        enrollments: 6,
+        traffic,
+      });
+    });
+
+    test("an owner report excludes every configured Platform Owner", async () => {
+      await db.$client.query(
+        "insert into users(id,handle,login) values ($1,'operator-two','operator-two')",
+        [otherOwner],
+      );
+      try {
+        expect((await call("get_platform_overview")).totalUsers).toBe(5);
+        expect((await call("get_platform_overview", { excludeOwners: false })).totalUsers).toBe(7);
+      } finally {
+        await db.$client.query("delete from users where id=$1", [otherOwner]);
+      }
     });
 
     test("the signup funnel restricts the cohort and requires every preceding milestone", async () => {
@@ -198,20 +234,25 @@ export function platformOwnerHttpTests() {
         "onboardingFinished",
         "agentConnected",
         "firstTrack",
-        "firstLessonRead",
+        "activated",
         "firstReviewDone",
       ];
-      const assertFunnel = async (args: object, counts: number[]) => {
+      const assertFunnel = async (
+        args: { since?: string; days?: number; excludeOwners?: boolean },
+        counts: number[],
+      ) => {
         expect(await call("get_signup_funnel", args)).toEqual({
+          ownersExcluded: args.excludeOwners ?? true,
           steps: steps.map((step, i) => ({
             step,
             users: counts[i],
-            conversionFromPrevious: i && counts[i - 1] ? counts[i]! / counts[i - 1]! : null,
+            rateFromPrevious: i && counts[i - 1] ? counts[i]! / counts[i - 1]! : null,
           })),
-          overallConversion: counts[0] ? counts[5]! / counts[0] : null,
+          overallRate: counts[0] ? counts[5]! / counts[0] : null,
         });
       };
-      await assertFunnel({}, [6, 5, 4, 3, 2, 1]);
+      await assertFunnel({}, [5, 4, 3, 2, 1, 0]);
+      await assertFunnel({ excludeOwners: false }, [6, 5, 4, 3, 2, 1]);
       await assertFunnel({ days: 3 }, [4, 3, 2, 2, 1, 0]);
       await assertFunnel({ since: date(-1) }, [3, 2, 1, 1, 1, 0]);
       await assertFunnel({ since: date(1) }, [0, 0, 0, 0, 0, 0]);
@@ -221,13 +262,33 @@ export function platformOwnerHttpTests() {
       const expected = [
         { start: date(-3), signups: 0, activations: 0, activeUsers: 0 },
         { start: date(-2), signups: 1, activations: 0, activeUsers: 1 },
-        { start: date(-1), signups: 1, activations: 1, activeUsers: 1 },
+        { start: date(-1), signups: 1, activations: 1, activeUsers: 3 },
         { start: date(0), signups: 2, activations: 0, activeUsers: 3 },
       ];
-      expect((await call("get_growth", { days: 4, interval: "day" })).series).toEqual(expected);
+      expect(await call("get_growth", { days: 4, interval: "day", excludeOwners: false })).toEqual({
+        ownersExcluded: false,
+        days: 4,
+        interval: "day",
+        series: expected,
+      });
+      expect(await call("get_growth", { days: 4 })).toEqual({
+        ownersExcluded: true,
+        days: 4,
+        interval: "day",
+        series: [
+          expected[0],
+          { ...expected[1], activeUsers: 0 },
+          { ...expected[2], activeUsers: 2 },
+          { ...expected[3], activeUsers: 2 },
+        ],
+      });
       const weekday = (new Date(date(0)).getUTCDay() + 6) % 7;
       const start = date(-weekday);
-      const { series } = await call("get_growth", { days: 28, interval: "week" });
+      const { series } = await call("get_growth", {
+        days: 28,
+        interval: "week",
+        excludeOwners: false,
+      });
       // Two Exercise Attempts by one User on different days of the same complete week.
       expect(series).toContainEqual({
         start: date(-weekday - 21),
@@ -236,13 +297,22 @@ export function platformOwnerHttpTests() {
         activeUsers: 1,
       });
       expect((await call("get_growth", { days: 1, interval: "week" })).series).toEqual([
-        { start, signups: 2, activations: 0, activeUsers: 3 },
+        { start, signups: 2, activations: 0, activeUsers: 2 },
       ]);
     });
 
     test("traffic counts daily-unique visitors and clips breakdowns and buckets to the period", async () => {
+      const invalid = await rpc(ownerToken, "tools/call", {
+        name: "get_traffic",
+        arguments: { excludeOwners: true },
+      });
+      expect(invalid.result).toMatchObject({
+        isError: true,
+        content: [{ text: expect.stringContaining("excludeOwners") }],
+      });
       const report = await call("get_traffic", { days: 3, limit: 1 });
       expect(report).toEqual({
+        ownersExcluded: false,
         collectedSince: date(-40) + "T00:00:00.000Z",
         note: expect.stringContaining("before"),
         visits: 5,
@@ -278,21 +348,23 @@ export function platformOwnerHttpTests() {
 
     test("acquisition counts first touches and retained signup milestones by source", async () => {
       const steps = (counts: number[]) =>
-        ["visitors", "signedUp", "agentConnected", "firstTrack", "firstLessonRead"].map(
-          (step, i) => ({
-            step,
-            count: counts[i],
-            conversionFromPrevious: i && counts[i - 1] ? counts[i]! / counts[i - 1]! : null,
-          }),
-        );
+        ["visitors", "signedUp", "agentConnected", "firstTrack", "activated"].map((step, i) => ({
+          step,
+          count: counts[i],
+          rateFromPrevious:
+            i && counts[i - 1] && counts[i]! <= counts[i - 1]! ? counts[i]! / counts[i - 1]! : null,
+        }));
       expect(await call("get_acquisition_funnel", { days: 3 })).toEqual({
+        ownersExcluded: true,
+        periodStart: date(-2) + "T00:00:00.000Z",
+        overallRate: 1 / 4,
         collectedSince: date(-40) + "T00:00:00.000Z",
         steps: steps([4, 4, 2, 2, 1]),
         bySource: [
-          { source: "direct", steps: steps([1, 1, 0, 0, 0]) },
-          { source: "referrer:news.example", steps: steps([1, 1, 1, 1, 1]) },
-          { source: "unattributed", steps: steps([0, 1, 0, 0, 0]) },
-          { source: "utm:letter", steps: steps([2, 1, 1, 1, 0]) },
+          { source: "direct", overallRate: 0, steps: steps([1, 1, 0, 0, 0]) },
+          { source: "referrer:news.example", overallRate: 1, steps: steps([1, 1, 1, 1, 1]) },
+          { source: "unattributed", overallRate: null, steps: steps([0, 1, 0, 0, 0]) },
+          { source: "utm:letter", overallRate: 0, steps: steps([2, 1, 1, 1, 0]) },
         ],
       });
       expect((await call("get_acquisition_funnel", { since: date(0) })).steps).toEqual(
@@ -303,21 +375,262 @@ export function platformOwnerHttpTests() {
       );
     });
 
+    test("acquisition clips visitors and signups at the same instant, including a partial UTC day", async () => {
+      await db.$client.query(
+        "update traffic_state set collected_since=current_date-2 + interval '30 seconds'",
+      );
+      const start = date(-2) + "T00:00:30.000Z";
+      const clipped = await call("get_acquisition_funnel");
+      expect(clipped.bySource).toContainEqual(
+        expect.objectContaining({
+          source: "referrer:news.example",
+          steps: expect.arrayContaining([{ step: "visitors", count: 2, rateFromPrevious: null }]),
+        }),
+      );
+      expect(clipped).toMatchObject({
+        ownersExcluded: true,
+        collectedSince: start,
+        periodStart: start,
+        steps: [{ count: 4 }, { count: 3 }, { count: 1 }, { count: 1 }, { count: 1 }],
+      });
+      await db.$client.query("update traffic_state set collected_since=current_date-65");
+      for (const [excludeOwners, signups] of [
+        [true, 5],
+        [false, 6],
+      ] as const) {
+        expect(await call("get_acquisition_funnel", { days: 70, excludeOwners })).toMatchObject({
+          ownersExcluded: excludeOwners,
+          steps: [
+            { count: 6 },
+            { count: signups },
+            { count: excludeOwners ? 3 : 4 },
+            { count: excludeOwners ? 2 : 3 },
+            { count: excludeOwners ? 1 : 2 },
+          ],
+        });
+      }
+      await db.$client.query("truncate traffic_state");
+      expect(await call("get_acquisition_funnel")).toEqual({
+        ownersExcluded: true,
+        periodStart: null,
+        collectedSince: null,
+        overallRate: null,
+        bySource: [],
+        steps: ["visitors", "signedUp", "agentConnected", "firstTrack", "activated"].map(
+          (step) => ({ step, count: 0, rateFromPrevious: null }),
+        ),
+      });
+    });
+
     test("content health counts each current Block and withholds private titles", async () => {
+      const privateTopic = { title: null, learners: 1, lessonReads: 0, attempts: 1 };
       expect(await call("get_content_health")).toEqual({
-        tracksByVisibility: { private: 1, invite: 1, public: 1 },
+        ownersExcluded: true,
+        tracksByVisibility: { private: 1, invite: 0, public: 0 },
+        audits: { green: 0, yellow: 0, red: 0, unchecked: 0 },
+        auditRuns: 0,
+        inviteCodes: { issued: 0, redeemed: 0 },
+        topTopics: [
+          { title: "public Topic title", learners: 2, lessonReads: 1, attempts: 2 },
+          privateTopic,
+        ],
+      });
+      expect(await call("get_content_health", { excludeOwners: false })).toEqual({
+        ownersExcluded: false,
+        tracksByVisibility: { private: 2, invite: 1, public: 1 },
         audits: { green: 1, yellow: 1, red: 1, unchecked: 2 },
         auditRuns: 2,
         inviteCodes: { issued: 3, redeemed: 1 },
         topTopics: [
-          { title: "public Topic title", learners: 2 },
-          { title: "invite Topic title", learners: 1 },
-          { title: null, learners: 1 },
+          { title: "public Topic title", learners: 3, lessonReads: 2, attempts: 6 },
+          privateTopic,
         ],
       });
     });
+
+    test("outcomes count first responses, self-assessments, current queues and calendar-day returns", async () => {
+      const monday = (offset: number) =>
+        date(offset - ((new Date(date(offset)).getUTCDay() + 6) % 7));
+      const scored = (
+        attempts: number,
+        answers: number,
+        correct: number,
+        total: number,
+        reasks: number,
+        reasksCorrect: number,
+      ) => ({
+        attempts,
+        answers,
+        correct,
+        total,
+        accuracyRate: total ? correct / total : null,
+        reasks,
+        reasksCorrect,
+      });
+      const returned = (eligible: number, returned: number) => ({
+        eligible,
+        returned,
+        returnRate: eligible ? returned / eligible : null,
+      });
+      for (const excludeOwners of [true, false]) {
+        const recent = excludeOwners ? scored(1, 3, 0, 2, 1, 0) : scored(2, 6, 1, 4, 2, 1);
+        const old = scored(1, 2, 2, 2, 0, 0);
+        const week = { start: monday(-1), ...recent };
+        expect(await call("get_learning_outcomes", { days: 70, excludeOwners })).toEqual({
+          ownersExcluded: excludeOwners,
+          days: 70,
+          quiz: {
+            overall: excludeOwners ? recent : scored(3, 8, 3, 6, 2, 1),
+            byWeek: excludeOwners ? [week] : [{ start: monday(-35), ...old }, week],
+          },
+          exercises: {
+            attempts: excludeOwners ? 2 : 4,
+            byAssessment: {
+              "got-it": 1,
+              partly: excludeOwners ? 0 : 1,
+              "not-yet": 1,
+              unassessed: excludeOwners ? 0 : 1,
+            },
+          },
+          mastery: {
+            learners: excludeOwners ? 2 : 3,
+            byLevel: { 0: 1, 1: 0, 2: 1, 3: 0, 4: excludeOwners ? 0 : 1 },
+          },
+          reviews: {
+            items: excludeOwners ? 2 : 3,
+            due: 2,
+            overdue: 1,
+            done: { strong: excludeOwners ? 0 : 1, partial: 1, weak: 0 },
+          },
+          return: {
+            day1: excludeOwners ? returned(3, 2) : returned(4, 2),
+            within7Days: excludeOwners ? returned(1, 0) : returned(2, 1),
+            within30Days: excludeOwners ? returned(1, 1) : returned(2, 2),
+          },
+        });
+      }
+      expect(await call("get_learning_outcomes", { days: 1 })).toMatchObject({
+        ownersExcluded: true,
+        quiz: { overall: scored(0, 0, 0, 0, 0, 0), byWeek: [] },
+        mastery: { learners: 2 },
+        reviews: { items: 2, done: { strong: 0, partial: 0, weak: 0 } },
+        return: { day1: returned(0, 0), within7Days: returned(0, 0), within30Days: returned(0, 0) },
+      });
+    });
+
+    test("study returns signup-ordered anonymous learners and redacts private titles at both levels", async () => {
+      const midnight = (offset: number) => date(offset) + "T00:00:00.000Z";
+      const result = await call("get_learner_study");
+      const absent = {
+        lessonsRead: 0,
+        quizAttempts: 0,
+        correct: 0,
+        total: 0,
+        exerciseAttempts: 0,
+        lastActivityAt: null,
+        topics: [],
+      };
+      const activeTopic = (
+        title: string | null,
+        lessonsRead: number,
+        quizAttempts: number,
+        offset: number,
+      ) => ({ title, lessonsRead, quizAttempts, lastActivityAt: midnight(offset) });
+      const publicTitle = "public Topic title";
+      const common = {
+        relation: "enrolled",
+        left: false,
+        revoked: false,
+        topicCount: 1,
+        lessonCount: 1,
+      };
+      const joined = { ...common, visibility: "public", title: "public Track title" };
+      expect(result).toMatchObject({
+        days: 30,
+        ownersExcluded: true,
+        learners: { withActivity: 2, enrolledWithoutActivity: 1 },
+      });
+      expect(result.tracks).toEqual([
+        {
+          ...joined,
+          learner: 2,
+          ...absent,
+          lessonsRead: 1,
+          lastActivityAt: midnight(0),
+          topics: [activeTopic(publicTitle, 1, 0, 0)],
+        },
+        {
+          ...common,
+          learner: 1,
+          visibility: "invite",
+          title: "invite Track title",
+          topicCount: 2,
+          ...absent,
+          exerciseAttempts: 2,
+          lastActivityAt: midnight(-1),
+          topics: [activeTopic(publicTitle, 0, 0, -1)],
+        },
+        {
+          ...common,
+          learner: 2,
+          visibility: "private",
+          title: null,
+          ...absent,
+          quizAttempts: 1,
+          total: 2,
+          lastActivityAt: midnight(-1),
+          topics: [activeTopic(null, 0, 1, -1)],
+        },
+        { ...joined, learner: 1, ...absent },
+        {
+          ...common,
+          learner: 1,
+          relation: "authored",
+          visibility: "private",
+          title: null,
+          lessonCount: 0,
+          ...absent,
+        },
+        { ...joined, learner: 3, left: true, ...absent },
+      ]);
+      const all = await call("get_learner_study", { excludeOwners: false });
+      expect(all).toMatchObject({
+        ownersExcluded: false,
+        learners: { withActivity: 3, enrolledWithoutActivity: 1 },
+      });
+      expect(all.tracks).toHaveLength(10);
+      expect(all.tracks).toContainEqual({
+        ...common,
+        learner: 1,
+        revoked: true,
+        visibility: "private",
+        title: null,
+        lessonCount: 0,
+        ...absent,
+      });
+      expect(all.tracks).toContainEqual(
+        expect.objectContaining({
+          learner: 1,
+          relation: "authored",
+          visibility: "public",
+          quizAttempts: 1,
+          correct: 1,
+          total: 2,
+          exerciseAttempts: 2,
+        }),
+      );
+      const limited = await call("get_learner_study", { days: 1, limit: 1 });
+      expect(limited.learners).toEqual({ withActivity: 1, enrolledWithoutActivity: 2 });
+      expect(limited.tracks).toEqual([{ ...result.tracks[0], learner: 1 }]);
+      const json = JSON.stringify(all);
+      const { rows } = await db.$client.query("select id,handle,email,name from users");
+      for (const row of rows)
+        for (const identifier of Object.values(row)) expect(json).not.toContain(identifier);
+      expect(json).not.toMatch(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i);
+      expect(json).not.toMatch(/Hidden (Topic|Track)|private (Topic|Track) title/);
+    });
     trafficCollectionTests(
-      () => ({ db, origin: app.origin, secret }),
+      () => ({ db, origin: app.origin, issuer, secret }),
       () => call("get_traffic"),
     );
   });
@@ -358,7 +671,7 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
   const lesson = (await author.createLesson({ topicId: topic.id, title: "Shared", blocks }))!;
   await db.$client.query(
     `insert into lesson_progress(user_id,lesson_owner_id,lesson_id,created_at,read_at)
-    values ($1,$1,$3,current_date-40,current_date-2), ($2,$1,$3,current_date-1,now())`,
+    values ($1,$1,$3,current_date-40,current_date-2), ($2,$1,$3,current_date-1,current_date)`,
     [owner, reader, lesson.id],
   );
   await db.$client.query(
@@ -368,15 +681,15 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
   );
   await db.$client.query(
     `insert into quiz_attempts(user_id,lesson_owner_id,lesson_id,block_id,answers,total,correct,source,created_at)
-    values ($1,$1,$2,'yellow','[null,1]',2,1,'ui',current_date-2)`,
+    values ($1,$1,$2,'yellow','[null,1]',2,1,'ui',current_date-1)`,
     [owner, lesson.id],
   );
   await db.$client.query(`
     insert into exercise_attempts(user_id,lesson_owner_id,lesson_id,block_id,answer,created_at)
       select user_id,lesson_owner_id,lesson_id,'red','A',date_trunc('week', now()) - interval '3 weeks' + n * interval '1 day'
       from quiz_attempts cross join generate_series(1,2) n;
-    insert into quiz_reasks(user_id,attempt_id,question_index,position,choice,correct)
-      select user_id,id,0,0,0,true from quiz_attempts;
+    insert into quiz_reasks(user_id,attempt_id,question_index,position,choice,correct,created_at)
+      select user_id,id,0,0,0,true,created_at from quiz_attempts;
     insert into grill_sessions(user_id,title,created_at) select id,'Practice',current_date-10 from users where handle='dormant';
     insert into invite_codes(track_id,owner_id,batch_id,label,code_hash,code_tail,redeemed_at,redeemed_by,enrollment_id)
       select t.id,t.user_id,uuidv7(),'Batch',n::text,'tail',
@@ -414,4 +727,42 @@ async function seedContent(db: ReturnType<typeof createDatabase>, owner: string,
     values ($1,$2,$3,'stale','green',$4)`,
     [owner, run.id, lesson.id, blockHash({ id: "stale", type: "theory", markdown: "Before" })],
   );
+}
+
+async function seedStudy(db: ReturnType<typeof createDatabase>) {
+  await db.$client.query(`
+    update users set email=handle||'@example.test', name='Name of '||handle;
+    insert into tracks(user_id,slug,title,language,available_languages)
+      select id,'personal','Hidden Track','en','{en}' from users where handle='member';
+    insert into topics(user_id,slug,title,language)
+      select id,'personal','Hidden Topic','en' from users where handle in ('member','reader');
+    insert into track_topics(user_id,track_id,topic_id,position)
+      select t.user_id,t.id,p.id,0 from tracks t join topics p using(user_id,slug) where t.slug='personal';
+    insert into enrollments(user_id,track_id,revoked_at)
+      select u.id,t.id,now() from users u cross join tracks t where u.handle='operator' and t.slug='personal';
+    insert into quiz_attempts(user_id,lesson_owner_id,lesson_id,block_id,answers,total,correct,source,created_at)
+      select u.id,l.user_id,l.id,'quiz','[0,null]',2,0,'ui',current_date-1
+      from users u cross join lessons l join topics p on p.id=l.topic_id where u.handle='reader' and p.slug='private';
+    insert into quiz_reasks(user_id,attempt_id,question_index,position,choice,correct,created_at)
+      select q.user_id,q.id,1,0,null,false,q.created_at from quiz_attempts q join users u on u.id=q.user_id where u.handle='reader';
+    insert into quiz_attempts(user_id,lesson_owner_id,lesson_id,block_id,answers,total,correct,source,created_at)
+      select user_id,lesson_owner_id,lesson_id,block_id,'[0,1]',2,2,'ui',current_date-35 from quiz_attempts where user_id=lesson_owner_id;
+    insert into exercise_attempts(user_id,lesson_owner_id,lesson_id,track_owner_id,track_id,block_id,answer,assessment,created_at)
+      select u.id,t.user_id,l.id,t.user_id,t.id,'red','A',a,current_date-1 from users u cross join tracks t
+      join track_topics tt on tt.track_id=t.id join lessons l on l.topic_id=tt.topic_id
+      cross join unnest('{got-it,not-yet}'::text[]) a where u.handle='member' and t.slug='invite';
+    update exercise_attempts set assessment='partly' where id=(select id from exercise_attempts where user_id=lesson_owner_id order by created_at limit 1);
+    insert into topic_mastery(user_id,topic_id,level,created_at)
+      select p.user_id,p.id,case u.handle when 'reader' then 2 when 'member' then 0 else 4 end,u.created_at
+      from topics p join users u on u.id=p.user_id where p.slug in ('personal','invite');
+    insert into review_items(user_id,topic_id,box,due_at)
+      select p.user_id,p.id,0,now() + case u.handle when 'reader' then interval '-25 hours'
+        when 'member' then interval '-1 hour' else interval '3 days' end
+      from topics p join users u on u.id=p.user_id where p.slug in ('personal','invite')
+      on conflict (user_id,topic_id) do update set due_at=excluded.due_at;
+    insert into review_results(user_id,topic_id,verdict,created_at)
+      select p.user_id,p.id,'partial',current_date-1 from topics p join users u on u.id=p.user_id
+      where u.handle='member' and p.slug='personal';
+    insert into grill_sessions(user_id,title,created_at) select id,'Week-one return',current_date-53 from users where handle='operator';
+  `);
 }
