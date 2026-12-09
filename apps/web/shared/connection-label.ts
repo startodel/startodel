@@ -79,3 +79,33 @@ export function formatConnectionLabel(
   if (sameName(input.declared, product)) return product;
   return t("oauth.knownAs", { product, name: input.declared });
 }
+
+type ConnectionCard = {
+  via: "oauth" | "token";
+  label?: string | null;
+  host?: string;
+  clientName: string | null;
+};
+
+function recognised(item: ConnectionCard) {
+  return item.via === "oauth" && connectionLabel(item.label, item.host ?? "").product !== null;
+}
+
+function connectionName(item: ConnectionCard, t: (key: string) => string) {
+  return (
+    formatConnectionLabel(connectionLabel(item.label, item.host ?? ""), t) ?? t("oauth.unnamed")
+  );
+}
+
+/** Card title. An OAuth Connection uses its recognised product label, else the name it reports over MCP. */
+export function connectionCardTitle(item: ConnectionCard, t: (key: string) => string) {
+  if (item.via === "token") return item.clientName;
+  return !recognised(item) && item.clientName?.trim()
+    ? item.clientName.trim()
+    : connectionName(item, t);
+}
+
+/** Details line label of an OAuth Connection, or null when the title already shows the recognised product. */
+export function connectionDetailsLabel(item: ConnectionCard, t: (key: string) => string) {
+  return recognised(item) ? null : connectionName(item, t);
+}

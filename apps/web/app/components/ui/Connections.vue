@@ -1,19 +1,8 @@
 <script setup lang="ts">
 import type { AgentConnection } from "../../ui-types/connect-agent";
 import type { LinkTarget } from "../../ui-types/nav";
-import { connectionLabel, formatConnectionLabel } from "../../../shared/connection-label";
+import { connectionCardTitle, connectionDetailsLabel } from "../../../shared/connection-label";
 const { t } = useI18n();
-function appLabel(name: string | null, host: string) {
-  return formatConnectionLabel(connectionLabel(name, host), t) ?? t("oauth.unnamed");
-}
-/** OAuth card title: the recognised product label, else the name the client reports over MCP. */
-function cardTitle(item: AgentConnection) {
-  if (item.via === "token") return item.clientName;
-  const identity = connectionLabel(item.label, item.host);
-  return !identity.product && item.clientName?.trim()
-    ? item.clientName.trim()
-    : appLabel(item.label, item.host);
-}
 withDefaults(
   defineProps<{
     connections: AgentConnection[];
@@ -39,13 +28,15 @@ const date = useDisplayDate();
         <UiAgentIdentity
           :via="item.via"
           :token-name="item.via === 'token' ? item.label : undefined"
-          :name="cardTitle(item)"
+          :name="connectionCardTitle(item, t)"
           :version="item.via === 'oauth' ? undefined : item.clientVersion"
           :last-active-at="item.lastActiveAt"
         >
           <template #details>
             <template v-if="item.via === 'oauth'">
-              <strong><bdi>{{ appLabel(item.label, item.host) }}</bdi></strong>
+              <strong v-if="connectionDetailsLabel(item, t)"
+                ><bdi>{{ connectionDetailsLabel(item, t) }}</bdi></strong
+              >
               <bdi class="s-mono">{{ item.host }}</bdi>
               <span>{{ t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
             </template>
