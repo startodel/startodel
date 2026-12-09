@@ -1,17 +1,21 @@
 import assert from "node:assert/strict";
-import { mkdir } from "node:fs/promises";
+import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import en from "../i18n/locales/en.json" with { type: "json" };
 
 export async function checkStory({ browser, origin, directory }) {
   await mkdir(directory, { recursive: true });
+  const crops = join(directory, "..", "story-exhibits");
+  await mkdir(crops, { recursive: true });
+  const chapters = [];
   for (const [lang, width, theme] of [
     ["ru", 1440, "light"],
     ["ru", 1440, "dark"],
     ["ru", 390, "light"],
     ["ru", 390, "dark"],
     ["en", 1440, "light"],
+    ["en", 1440, "dark"],
   ]) {
     const prefix = lang === "ru" ? "/ru" : "";
     const copy = lang === "ru" ? ru : en;
@@ -47,7 +51,51 @@ export async function checkStory({ browser, origin, directory }) {
         "06",
         "07",
       ]);
-      assert.doesNotMatch(await page.locator("main").innerText(), /Node\.js/i);
+      const exhibits = [
+        ["problem", "connect-agent", copy.agent.connect, false],
+        ["problem", "stacks", copy.story.stacks.title, true],
+        ["ownership", "audit-review", copy.story.fieldReview.title, false],
+        ["product", "review", copy.story.repetition.title, true],
+        ["product", "invite-gate", copy.story.gate.title, true],
+      ];
+      for (const [chapter, id, title, sample] of exhibits) {
+        const exhibit = page.locator(`#${chapter} article#${id}`);
+        assert.ok(
+          await exhibit.getByRole("heading", { name: title, exact: true, level: 3 }).isVisible(),
+          title,
+        );
+        assert.deepEqual(
+          await exhibit.locator(".s-exhibit__label").allTextContents(),
+          sample ? [copy.story.sample] : [],
+        );
+      }
+      const connect = page.locator("#problem #connect-agent");
+      assert.equal(await connect.getByRole("listitem").count(), 3);
+      assert.ok(await connect.getByText(copy.story.connect.prompt, { exact: true }).isVisible());
+      const canonical = await page.locator('link[rel="canonical"]').getAttribute("href");
+      assert.equal(
+        await connect.locator(".s-copy__value").innerText(),
+        new URL("/mcp", canonical).href,
+      );
+      assert.equal(await page.locator("#stacks h4").count(), 6);
+      const review = page.locator("#ownership #audit-review");
+      assert.equal(
+        await review.getByRole("link", { name: /PR #289/ }).getAttribute("href"),
+        "https://github.com/startodel/startodel/pull/289",
+      );
+      assert.equal(
+        await review.getByRole("link", { name: "ADR 0049" }).getAttribute("href"),
+        "https://github.com/startodel/startodel/blob/main/docs/adr/0049-subject-audits.md",
+      );
+      assert.equal(await page.locator("#product #review .s-ladder li").count(), 5);
+      assert.equal(await page.locator("#product #review .s-rack li").count(), 5);
+      const gate = page.locator("#product #invite-gate");
+      assert.ok(
+        await gate.getByRole("heading", { name: copy.story.gate.lesson, level: 4 }).isVisible(),
+      );
+      assert.ok(
+        await gate.getByText(copy.story.gate.comment, { exact: false }).first().isVisible(),
+      );
       const levels = await page
         .locator("main h1, main h2, main h3, main h4, main h5, main h6")
         .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
@@ -76,7 +124,8 @@ export async function checkStory({ browser, origin, directory }) {
         await page.locator("#contact a").evaluateAll((links) => links.map((link) => link.href)),
         ["https://t.me/hmbanan666", "https://kosarev.space/", "https://github.com/hmbanan666"],
       );
-      assert.deepEqual(await page.locator("#results dd").allTextContents(), ["17", "7", "5"]);
+      assert.deepEqual(await page.locator("#ownership dd").allTextContents(), ["187", "49", "838"]);
+      assert.deepEqual(await page.locator("#results dd").allTextContents(), ["17", "6", "5"]);
       assert.equal(
         await page.getByRole("link", { name: copy.story.ownership.design }).getAttribute("href"),
         prefix + "/design",
@@ -86,6 +135,13 @@ export async function checkStory({ browser, origin, directory }) {
         fullPage: true,
         animations: "disabled",
       });
+      if (lang === "ru" && theme === "light" && width === 1440) {
+        for (const [, id] of exhibits) {
+          const exhibit = page.locator("#" + id);
+          await exhibit.evaluate((el) => el.scrollIntoView({ block: "center" }));
+          await exhibit.screenshot({ path: join(crops, id + ".png"), animations: "disabled" });
+        }
+      }
 
       const toggle = page.getByRole("button", { name: copy.story.results.details });
       assert.equal(await toggle.getAttribute("aria-expanded"), "false");
@@ -94,10 +150,29 @@ export async function checkStory({ browser, origin, directory }) {
       const note = page.getByText(copy.story.results.funnel, { exact: true });
       await note.waitFor({ state: "visible" });
       assert.equal(await toggle.getAttribute("aria-expanded"), "true");
-      for (const testWidth of width === 390 || lang === "en"
-        ? [320, 375, 430, 768, width]
-        : [width]) {
+      const storyText = await page.locator("main").innerText();
+      assert.doesNotMatch(storyText, /Node\.js|[–—]/i);
+      if (lang === "ru") {
+        assert.doesNotMatch(
+          storyText,
+          /(?<!\p{L})(?:мы|нас|наш(?:а|е|и|его|ему|ем|ей|у|им|их|ими)?)(?!\p{L})/iu,
+        );
+      }
+      if (theme === "light" && width === 1440) {
+        // Export what sighted readers see, including the open results disclosure.
+        const style = await page.addStyleTag({ content: "main .s-sr { display: none; }" });
+        chapters.push(
+          prefix + "/story\n\n" + (await page.locator(".s-chapter").allInnerTexts()).join("\n\n"),
+        );
+        await style.evaluate((el) => el.remove());
+      }
+      for (const testWidth of width === 1440 ? [320, 375, 390, 430, 768, 1440] : [width]) {
         await page.setViewportSize({ width: testWidth, height: width === 390 ? 844 : 900 });
+        // The audit table switches columns in a ResizeObserver.
+        await page.evaluate(
+          () =>
+            new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+        );
         // At 320px the shared site header can extend beyond the story.
         const container = page.locator(testWidth === 320 ? "main" : "html");
         assert.equal(
@@ -106,7 +181,9 @@ export async function checkStory({ browser, origin, directory }) {
           lang + " " + theme + " at " + testWidth,
         );
         const clipped = await page
-          .locator("main .s-stat, main .s-card__body, main .s-exhibit__body")
+          .locator(
+            "main .s-stat, main .s-card__body, main .s-exhibit__body, .s-exhibit .s-table, .s-exhibit .s-diff__pre, .s-exhibit .s-rack__box",
+          )
           .evaluateAll((elements) =>
             elements
               .filter((el) => el.scrollWidth > el.clientWidth + 1)
@@ -119,4 +196,5 @@ export async function checkStory({ browser, origin, directory }) {
       await context.close();
     }
   }
+  await writeFile(join(directory, "..", "story-copy.txt"), chapters.join("\n\n") + "\n");
 }

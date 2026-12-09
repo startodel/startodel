@@ -1,3 +1,15 @@
+<script setup lang="ts">
+const before = `track: hash, audit
+topic: hash, audit
+lesson: hash, audit
+term: hash, audit
+block: hash, audit`;
+const after = `track: textHash, textAudit
+topic: summaryHash, summaryAudit
+lesson: summaryHash, summaryAudit
+term: hash, audit
+block: hash, audit`;
+</script>
 <template>
   <UiChapter
     id="ownership"
@@ -20,10 +32,38 @@
         }}</UiFact>
       </UiFacts>
     </div>
+    <UiExhibit
+      id="audit-review"
+      tag="03.1"
+      :title="$t('story.fieldReview.title')"
+      :text="$t('story.fieldReview.task')"
+    >
+      <template #note>
+        <div class="s-cluster">
+          <a class="s-link" href="https://github.com/startodel/startodel/pull/289">{{
+            $t("story.fieldReview.result")
+          }}</a>
+          <a
+            class="s-link"
+            href="https://github.com/startodel/startodel/blob/main/docs/adr/0049-subject-audits.md"
+            >{{ $t("story.fieldReview.decision") }}</a
+          >
+        </div>
+      </template>
+      <div class="s-stack">
+        <UiLessonDiff
+          class="s-story-ownership__fields"
+          :before="before"
+          :after="after"
+          :switcher="false"
+        />
+        <p>{{ $t("story.fieldReview.reason") }}</p>
+      </div>
+    </UiExhibit>
     <UiExhibit :title="$t('story.ownership.snapshot')" :text="$t('story.ownership.stack')">
       <div class="s-stack">
         <dl class="s-story-ownership__stats">
-          <UiStat :label="$t('story.ownership.merged')" value="186" />
+          <UiStat :label="$t('story.ownership.merged')" value="187" />
           <UiStat :label="$t('story.ownership.adrs')" value="49" />
           <UiStat :label="$t('story.ownership.tests')" value="838" />
         </dl>
@@ -43,6 +83,10 @@
   </UiChapter>
 </template>
 <style scoped>
+.s-story-ownership__fields.s-diff :deep(.s-diff__pre) {
+  font: 400 var(--s-text-sm) / 1.65 var(--s-font-mono);
+  font-stretch: 87.5%;
+}
 .s-story-ownership__stats {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

@@ -9,7 +9,7 @@
     <div class="s-stack">
       <dl class="s-story-results__stats">
         <UiStat live :label="$t('story.results.registered')" value="17" />
-        <UiStat live :label="$t('story.results.active')" value="7" />
+        <UiStat live :label="$t('story.results.active')" value="6" />
         <UiStat live :label="$t('story.results.read')" value="5" />
       </dl>
       <p>{{ $t("story.results.summary") }}</p>
