@@ -731,7 +731,7 @@
     },
     "copy": "Copy public URL",
     "open": "Open public page",
-    "accepted": "You accepted the terms on {date}",
+    "accepted": "You accepted the terms on {date}.",
     "agree": "I accept the {rules} and {terms}",
     "rules": "Publishing rules",
     "terms": "Terms of Use",
