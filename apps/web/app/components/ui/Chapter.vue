@@ -11,6 +11,7 @@ const props = defineProps<{
   index: number;
   kicker: string;
   title: string;
+  heading?: "h1" | "h2";
   lead?: string;
   ground?: "bg" | "surface" | "copper";
 }>();
@@ -33,7 +34,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
           <span>{{ kicker }}</span>
           <span class="s-chapter__trace" aria-hidden="true" />
         </p>
-        <h2 class="s-title s-chapter__title">{{ title }}</h2>
+        <component :is="heading ?? 'h2'" class="s-title s-chapter__title">{{ title }}</component>
         <p v-if="lead" class="s-chapter__lead">{{ lead }}</p>
       </header>
       <slot />

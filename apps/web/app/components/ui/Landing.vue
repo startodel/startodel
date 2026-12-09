@@ -29,7 +29,7 @@ const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
 </script>
 <template>
   <div class="landing">
-    <UiLandingHero :applied="applied" :error="error">
+    <UiLandingHero :applied="applied" :error="error" :entry="$t('home.hero.entry')">
       <UiLandingActions :stars="stars" :sign-in-to="signInTo" @sign-in="$emit('signIn')" />
     </UiLandingHero>
     <UiLandingProblem :index="at('problem')" />

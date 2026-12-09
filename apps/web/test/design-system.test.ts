@@ -633,30 +633,30 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   expect(buttons.slice(1).join()).not.toContain("primary");
 });
 
-test("the product story and its specimen share the cover, ordered chapters and closing action", () => {
+test("the product case and its specimen share seven ordered chapters and the closing action", () => {
   for (const file of ["pages/story.vue", "components/showcase/screens/Story.vue"])
     expect(sourceOf(file), file).toContain("<UiStory");
 
   const story = sourceOf("components/ui/Story.vue");
   const parts = [
-    "UiLandingHero",
+    "UiStoryOverview",
     "UiStoryProblem",
-    "UiStorySolution",
     "UiStorySteps",
-    "UiStoryAdvantages",
     "UiStoryAuthors",
+    "UiStoryPricing",
+    "UiStorySignals",
     "UiStoryBuild",
-    "UiStoryStart",
+    "UiStoryNext",
   ];
   const positions = parts.map((name) => story.indexOf("<" + name));
   expect(positions).not.toContain(-1);
   expect(positions).toEqual([...positions].sort((a, b) => a - b));
-  expect(story).not.toMatch(/<section|<h[1-6]|<style/);
+  expect(story).not.toMatch(/UiLandingHero|<section|<h[1-6]|<style/);
   for (const file of vueFiles("components/ui/story/")) {
     expect(sourceOf(file), file).toMatch(/<template>\s*<Ui(Chapter|Exhibit)\b/);
     expect(sourceOf(file), file).not.toMatch(/<section|<h[12]\b/);
   }
-  const closing = sourceOf("components/ui/story/StoryStart.vue");
+  const closing = sourceOf("components/ui/story/StoryNext.vue");
   expect(closing).toContain('ground="copper"');
   expect(closing.match(/variant="primary"/g)).toHaveLength(1);
 });

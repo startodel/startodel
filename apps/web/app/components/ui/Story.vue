@@ -1,15 +1,20 @@
-<script setup lang="ts">
-const applied = ref(false);
-</script>
 <template>
   <div>
-    <UiLandingHero :applied="applied" story />
+    <UiStoryOverview />
     <UiStoryProblem />
-    <UiStorySolution />
-    <UiStorySteps v-model:applied="applied" />
-    <UiStoryAdvantages />
-    <UiStoryAuthors />
+    <UiChapter
+      id="mvp"
+      :index="3"
+      :kicker="$t('story.steps.kicker')"
+      :title="$t('story.steps.title')"
+      :lead="$t('story.steps.lead')"
+    >
+      <UiStorySteps />
+      <UiStoryAuthors />
+    </UiChapter>
+    <UiStoryPricing />
+    <UiStorySignals />
     <UiStoryBuild />
-    <UiStoryStart />
+    <UiStoryNext />
   </div>
 </template>

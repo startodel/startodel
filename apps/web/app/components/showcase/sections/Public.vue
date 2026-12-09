@@ -10,7 +10,7 @@ const publicScreens = [
   {
     screen: "story",
     component: "UiStory",
-    note: "The public product story with working learning and author exhibits.",
+    note: "The product case with working MVP exhibits and a dated usage snapshot.",
   },
   {
     screen: "public-profile",
