@@ -1,3 +1,4 @@
+import { trafficOverview, trafficReports, type ReportPeriod } from "./traffic-reports.ts";
 import { blockHash, type Block, type BlockAudit } from "@startodel/core";
 import { sql } from "drizzle-orm";
 import type { Transaction } from "./owned.ts";
@@ -50,6 +51,7 @@ async function blockAuditCounts(tx: Transaction) {
 
 export function platformStats(db: Connection) {
   return {
+    ...trafficReports(db),
     async overview() {
       const { rows } = await db.execute(sql`
         select (select count(*)::int from users) as "totalUsers",
@@ -67,17 +69,12 @@ export function platformStats(db: Connection) {
             + (select count(*) from quiz_reasks))::int as "quizAnswers",
           (select count(*)::int from review_results) as "reviewsDone",
           (select count(*)::int from grill_sessions) as grills,
-          (select count(*)::int from enrollments) as enrollments
+          (select count(*)::int from enrollments) as enrollments,
+          ${trafficOverview} as traffic
         from (${activity}) events where stamp between now() - interval '720 hours' and now()`);
-      return {
-        ...rows[0],
-        traffic: {
-          collected: false,
-          note: "Startodel does not collect page visits or unique visitor counts.",
-        },
-      };
+      return rows[0]!;
     },
-    async signupFunnel({ since, days }: { since?: string; days?: number }) {
+    async signupFunnel({ since, days }: ReportPeriod) {
       const start =
         days === undefined ? sql`${since ?? null}::date` : sql`${today} - (${days}::int - 1)`;
       const { rows } = await db.execute<{ step: string; users: number }>(sql`
