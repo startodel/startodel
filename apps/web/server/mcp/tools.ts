@@ -4,6 +4,7 @@ import {
   TrackPublishError,
   InviteAuditError,
   BlockAudit,
+  SubjectAudit,
   TrackVisibility,
   InviteCodeBatch,
   PublicSlugConflict,
@@ -203,7 +204,7 @@ export function createToolServer(
   const auditTrack = z.strictObject({ trackId: id });
   register(
     "start_audit_run",
-    "Start a Content Audit of your Track before recording Block Audits.",
+    "Start a Content Audit of your Track before recording Block Audits and Subject Audits.",
     auditTrack,
     ({ trackId }) => data.startAuditRun(trackId, connectionId),
   );
@@ -214,6 +215,12 @@ export function createToolServer(
     ({ runId, audits }) => data.recordBlockAudits(runId, audits),
   );
   register(
+    "record_subject_audits",
+    "Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Subject Audits are advisory for invite visibility.",
+    z.strictObject({ runId: id, audits: z.array(SubjectAudit).min(1) }),
+    ({ runId, audits }) => data.recordSubjectAudits(runId, audits),
+  );
+  register(
     "finish_audit_run",
     "Close an Audit Run after recording its results.",
     z.strictObject({ runId: id }),
@@ -221,14 +228,14 @@ export function createToolServer(
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Subject results appear in subjects.track, subjects.topics and subjects.lessons (summary and terms). Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },
   );
   register(
     "list_audit_runs",
-    "Read the history of Content Audits on your Track, newest first.",
+    "Read the history of Content Audits on your Track, newest first, with subjectAuditCount for each run.",
     auditTrack,
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },

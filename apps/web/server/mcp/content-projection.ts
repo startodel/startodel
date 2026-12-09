@@ -1,4 +1,4 @@
-import type { Block, LessonTerms } from "@startodel/core";
+import type { Block, LessonTerm } from "@startodel/core";
 
 export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
@@ -128,11 +128,18 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
   return parts.filter(Boolean).join("\n\n");
 }
 
+type AuditStamp = { hash: string; audit: string };
+
 export function projectLessonContent(
-  lesson: { title: string; summary: string | null; terms: LessonTerms },
+  lesson: {
+    title: string;
+    summary: string | null;
+    terms: (LessonTerm & Partial<AuditStamp>)[];
+  },
   blocks: Block[],
   options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
-  audits?: Map<string, { hash: string; audit: string }>,
+  audits?: Map<string, AuditStamp>,
+  summaryAudit?: AuditStamp,
 ) {
   const { exclude = [] } = options;
   const projected = blocks.map((block) => projectBlock(block, exclude));
@@ -142,6 +149,7 @@ export function projectLessonContent(
       markdown: [
         heading,
         lesson.summary,
+        summaryAudit && `Lesson summary hash: ${summaryAudit.hash} · ${summaryAudit.audit}`,
         ...projected.map((block) => {
           const content = blockMarkdown(block);
           const audit = audits?.get(block.id);
@@ -151,8 +159,9 @@ export function projectLessonContent(
           ? [
               "## Terms",
               ...lesson.terms.map(
-                ({ term, aliases, definition }) =>
-                  `- ${term}${aliases?.length ? " (" + aliases.join(", ") + ")" : ""} — ${definition}`,
+                ({ id, term, aliases, definition, hash, audit }) =>
+                  `- ${term}${aliases?.length ? " (" + aliases.join(", ") + ")" : ""} — ${definition}` +
+                  (hash ? ` (Term ${id}, Subject Hash: ${hash} · ${audit})` : ""),
               ),
             ]
           : []),

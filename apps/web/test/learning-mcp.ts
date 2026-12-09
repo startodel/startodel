@@ -631,7 +631,14 @@ export function learningMcpTests(
     test("installable skills name available MCP Tools and registered Track check issues", async () => {
       const { client } = await connect();
       const tools = (await client.listTools()).tools.map((tool) => tool.name);
-      const names = [...tools, ...trackCheckIssueCodes];
+      const names = [
+        ...tools,
+        ...trackCheckIssueCodes,
+        "track_text",
+        "topic_summary",
+        "lesson_summary",
+        "lesson_term",
+      ];
       const skills = "packages/skills/skills";
       for (const folder of await readdir(skills)) {
         const skill = await readFile(join(skills, folder, "SKILL.md"), "utf8");
@@ -3312,6 +3319,220 @@ export function learningMcpTests(
       ).toBe("0");
     });
 
+    test("Subject Audits follow original text, Track membership and the Audit Run", async () => {
+      const { call, client } = await connect();
+      const contract = (await client.listTools()).tools.find(
+        (tool) => tool.name === "get_track_content",
+      )!.outputSchema;
+      const topicFields = "properties.topics.items.properties";
+      const lessonFields = topicFields + ".lessons.items.properties";
+      for (const [fields, hash, audit] of [
+        ["properties", "textHash", "textAudit"],
+        [topicFields, "summaryHash", "summaryAudit"],
+        [lessonFields, "summaryHash", "summaryAudit"],
+        [lessonFields + ".terms.items.properties", "hash", "audit"],
+      ]) {
+        expect(contract).toHaveProperty(fields + "." + hash);
+        expect(contract).toHaveProperty(fields + "." + audit);
+      }
+      const track = await call("create_track", {
+        title: "Sampling",
+        description: "Estimate a population",
+        language: "en",
+      });
+      const ref = { trackId: track.id };
+      const { sampling: topicId } = await call("upsert_topics", {
+        topics: [
+          { slug: "sampling", title: "Sampling", summary: "Select a sample", language: "en" },
+        ],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["sampling"] });
+      const term = { id: "sample", term: "Sample", definition: "A subset", aliases: ["subset"] };
+      const { id: lessonId } = await call("create_lesson", {
+        topic: "sampling",
+        title: "Taking samples",
+        summary: "Draw a sample",
+        terms: [term],
+        blocks: [{ type: "theory", markdown: "Select observations." }],
+      });
+      const content = () => call("get_track_content", ref);
+      const original = await content();
+      const topic = original.topics[0];
+      const lesson = topic.lessons[0];
+      expect(original.description).toBe("Estimate a population");
+      expect(topic.summary).toBe("Select a sample");
+      for (const entity of [original, topic, lesson]) {
+        expect(entity).not.toHaveProperty("hash");
+        expect(entity).not.toHaveProperty("audit");
+      }
+      const targets = [
+        { kind: "track_text", ...ref, hash: original.textHash },
+        { kind: "topic_summary", topicId: topicId.toUpperCase(), hash: topic.summaryHash },
+        { kind: "lesson_summary", lessonId, hash: lesson.summaryHash },
+        { kind: "lesson_term", lessonId, termId: term.id, hash: lesson.terms[0].hash },
+      ];
+      const audits = targets.map((target, i) => ({
+        ...target,
+        level: i % 2 ? "red" : "yellow",
+        category: "facts",
+        comment: "Define " + target.kind,
+      }));
+      const { id: runId } = await call("start_audit_run", ref);
+      const record = (entries: typeof audits, error = false) =>
+        call("record_subject_audits", { runId, audits: entries }, error);
+      const trackAudit = () => call("get_track_audit", ref);
+      expect((await trackAudit()).subjects.counts).toEqual({
+        green: 0,
+        red: 0,
+        yellow: 0,
+        unchecked: 4,
+      });
+      expect(
+        (await record([audits[0]!, { ...audits[3]!, hash: "0".repeat(64) }], true)).error,
+      ).toMatch(/hash/i);
+      expect(await record(audits)).toEqual({ recorded: 4 });
+      expect((await record(audits, true)).error).toMatch(/once/);
+      const finding = (i: number) => ({
+        checked: true,
+        hash: audits[i]!.hash,
+        currentHash: audits[i]!.hash,
+        level: audits[i]!.level,
+        category: "facts",
+        comment: audits[i]!.comment,
+      });
+      expect((await trackAudit()).subjects).toEqual({
+        track: { ...ref, ...finding(0) },
+        topics: [{ topicId, title: topic.title, ...finding(1) }],
+        lessons: [
+          {
+            lessonId,
+            title: lesson.title,
+            summary: finding(2),
+            terms: [{ termId: term.id, term: term.term, ...finding(3) }],
+          },
+        ],
+        counts: { green: 0, red: 2, yellow: 2, unchecked: 0 },
+      });
+      const checked = await content();
+      const checkedTopic = checked.topics[0];
+      const checkedLesson = checkedTopic.lessons[0];
+      const checkedTerm = checkedLesson.terms[0];
+      expect([
+        [checked.textHash, checked.textAudit],
+        [checkedTopic.summaryHash, checkedTopic.summaryAudit],
+        [checkedLesson.summaryHash, checkedLesson.summaryAudit],
+        [checkedTerm.hash, checkedTerm.audit],
+      ]).toEqual(audits.map(({ hash, level }) => [hash, level]));
+      const markdown = (await call("get_track_content", { ...ref, format: "markdown" })).topics[0]
+        .lessons[0].markdown;
+      expect(markdown).toContain("Lesson summary hash: " + lesson.summaryHash + " · yellow");
+      expect(markdown).toContain(lesson.terms[0].hash + " · red");
+      const invalid = await client.callTool({
+        name: "update_lesson",
+        arguments: { id: lessonId, terms: checked.topics[0].lessons[0].terms },
+      });
+      expect(invalid.isError).toBe(true);
+      await call("finish_audit_run", { runId });
+      expect((await record(audits, true)).error).toMatch(/finished/);
+      await call("update_track", {
+        id: track.id,
+        availableLanguages: ["en", "ru"],
+        translation: { language: "ru", title: "Выборка" },
+      });
+      await call("update_lesson", {
+        id: lessonId,
+        language: "ru",
+        terms: [{ ...term, term: "Выборка" }],
+      });
+      expect((await trackAudit()).subjects.counts.unchecked).toBe(0);
+      await call("update_lesson", {
+        id: lessonId,
+        terms: [{ ...term, definition: "A subset of the population." }],
+      });
+      await call("update_track", { id: track.id, title: "Sampling methods" });
+      await call("update_topic", { id: topicId, title: "Random sampling" });
+      await call("update_lesson", { id: lessonId, summary: "Draw a random sample." });
+      expect((await trackAudit()).subjects.counts.unchecked).toBe(4);
+      const changed = (await content()).topics[0].lessons[0].terms[0];
+      expect(changed.audit).toBe("unchecked");
+      expect(changed.hash).not.toBe(audits[3]!.hash);
+      expect((await trackAudit()).subjects.lessons[0].terms[0]).toMatchObject({
+        ...finding(3),
+        checked: false,
+        currentHash: changed.hash,
+      });
+      expect(await call("list_audit_runs", ref)).toMatchObject([
+        { id: runId, subjectAuditCount: 4 },
+      ]);
+      const next = await call("start_audit_run", ref);
+      await call("record_subject_audits", {
+        runId: next.id,
+        audits: [
+          { kind: "lesson_term", lessonId, termId: term.id, hash: changed.hash, level: "green" },
+        ],
+      });
+      expect((await content()).topics[0].lessons[0].terms[0].audit).toBe("green");
+      await call("update_topic", { id: topicId, summary: null });
+      expect((await trackAudit()).subjects.topics).toEqual([]);
+      await call("delete_lesson", { lessonId });
+      expect(await call("list_audit_runs", ref)).toMatchObject([
+        { id: next.id, subjectAuditCount: 0 },
+        { id: runId, subjectAuditCount: 2 },
+      ]);
+      await call("delete_track", { id: track.id });
+      expect(
+        (
+          await environment().db.$client.query(
+            "select count(*)::int as n from subject_audits where run_id=$1",
+            [runId],
+          )
+        ).rows,
+      ).toEqual([{ n: 0 }]);
+    });
+
+    test("Subject Audits reject all foreign and nonmember targets like missing content", async () => {
+      const owner = await connect();
+      const foreign = await connect();
+      const track = await owner.call("create_track", { title: "Run target" });
+      const { id: runId } = await owner.call("start_audit_run", { trackId: track.id });
+      const green = { level: "green", hash: "0".repeat(64) };
+      for (const { call } of [owner, foreign]) {
+        const { id: trackId } = await call("create_track", { title: "Other Track" });
+        const { outside: topicId } = await call("upsert_topics", {
+          topics: [{ slug: "outside", title: "Outside the run", summary: "Inspect this." }],
+        });
+        await call("attach_topics_to_track", { trackId, slugs: ["outside"] });
+        const { id: lessonId } = await call("create_lesson", {
+          topic: "outside",
+          title: "Example",
+          summary: "An example",
+          terms: [{ id: "x", term: "X", definition: "Another subject." }],
+          blocks: [{ type: "theory", markdown: "An example." }],
+        });
+        for (const target of [
+          { kind: "track_text", trackId },
+          { kind: "topic_summary", topicId },
+          { kind: "lesson_summary", lessonId },
+          { kind: "lesson_term", lessonId, termId: "x" },
+        ]) {
+          expect(
+            await owner.call(
+              "record_subject_audits",
+              { runId, audits: [{ ...target, ...green }] },
+              true,
+            ),
+          ).toEqual({ error: "Not found" });
+        }
+      }
+      const audits = [{ kind: "track_text", trackId: randomUUID(), ...green }];
+      expect(await owner.call("record_subject_audits", { runId, audits }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await foreign.call("record_subject_audits", { runId, audits }, true)).toEqual({
+        error: "Not found",
+      });
+    });
+
     test("Lesson Terms round-trip through authoring, Track content and ID-keyed Translations", async () => {
       const { call, client } = await connect();
       const contract = (await client.listTools()).tools.find(
@@ -3371,7 +3592,7 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id, language: "ru" })).translation).toBe("stale");
       expect(
         (await call("get_track_content", { trackId: track.id })).topics[0].lessons[0].terms,
-      ).toEqual(updated.terms);
+      ).toEqual([{ ...updated.terms[0], hash: expect.any(String), audit: "unchecked" }]);
       const other = await connect();
       expect(await other.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
     });
@@ -3835,10 +4056,14 @@ export function learningMcpTests(
       const orderCounts = { textChars: 65, codeChars: 18, blockCount: 4, codeBlockCount: 1 };
       const full = await call("get_track_content", { track: "timer-track" });
       const unchecked = { hash: expect.stringMatching(/^[0-9a-f]{64}$/), audit: "unchecked" };
+      const uncheckedSummary = { summaryHash: unchecked.hash, summaryAudit: "unchecked" };
       expect(full).toEqual({
         id: track.id,
         slug: "timer-track",
         title: "Timers",
+        description: null,
+        textHash: unchecked.hash,
+        textAudit: "unchecked",
         limits,
         topics: [
           {
@@ -3875,6 +4100,7 @@ export function learningMcpTests(
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
+                ...uncheckedSummary,
                 ...orderCounts,
                 terms: [],
                 blocks: [theory, quiz, code, exercise].map((block) => ({ ...block, ...unchecked })),
@@ -3962,6 +4188,7 @@ export function learningMcpTests(
           title: "Order",
           position: 0,
           summary: "Timer versus the current task.",
+          ...uncheckedSummary,
           ...orderCounts,
           terms: [],
           blocks: [{ ...quiz, ...unchecked }],
