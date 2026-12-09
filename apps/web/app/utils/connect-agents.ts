@@ -1,4 +1,5 @@
-import type { ConnectedAgent } from "../ui-types/connect-agent";
+import type { McpTokenRow } from "../ui-types/mcp";
+import type { AgentConnection } from "../ui-types/connect-agent";
 
 interface ListedConnection {
   id: string;
@@ -10,20 +11,11 @@ interface ListedConnection {
   clientVersion: string | null;
 }
 
-interface ListedToken {
-  id: string;
-  name: string;
-  clientName: string | null;
-  clientVersion: string | null;
-  lastUsedAt: string | null;
-  revokedAt: string | null;
-}
-
-/** OAuth Connections, then MCP Tokens that have already called the server. */
-export function connectedAgents(
+/** List current access from newest to oldest, regardless of the connection method. */
+export function activeConnections(
   connections: readonly ListedConnection[],
-  tokens: readonly ListedToken[],
-): ConnectedAgent[] {
+  tokens: readonly McpTokenRow[],
+): AgentConnection[] {
   const apps = connections.map((app) => ({
     id: app.id,
     via: "oauth" as const,
@@ -34,8 +26,8 @@ export function connectedAgents(
     host: app.host,
     createdAt: app.createdAt,
   }));
-  const used = tokens
-    .filter((token) => !token.revokedAt && token.lastUsedAt)
+  const activeTokens = tokens
+    .filter((token) => !token.revokedAt)
     .map((token) => ({
       id: token.id,
       via: "token" as const,
@@ -43,8 +35,12 @@ export function connectedAgents(
       clientVersion: token.clientVersion,
       lastActiveAt: token.lastUsedAt,
       label: token.name,
+      createdAt: token.createdAt,
+      prefix: token.prefix,
     }));
-  return [...apps, ...used];
+  return [...apps, ...activeTokens].sort(
+    (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt) || a.id.localeCompare(b.id),
+  );
 }
 
 /**

@@ -671,17 +671,11 @@
     "checkError": "Could not check your answer. Try again."
   },
   "token": {
-    "title": "MCP tokens",
-    "endpoint": "MCP URL:",
     "name": "Token name",
     "create": "Create token",
     "once": "Copy this token now. You will not see it again.",
     "dismiss": "Dismiss",
-    "load": "Could not load tokens.",
-    "revoked": "Revoked",
-    "showRevoked": "Show revoked ({n})",
     "revoke": "Revoke",
-    "none": "No tokens yet.",
     "createError": "Could not create the token. Check the list before trying again.",
     "revokeError": "Could not revoke the token. Try again.",
     "placeholder": "your-token"
@@ -964,7 +958,6 @@
   },
   "settings": {
     "back": "Back to Settings",
-    "tokenAccess": "Each token gives an agent access to your learning data. Create a separate token for each agent so you can revoke access individually.",
     "token": "MCP Token",
     "edit": "Edit questionnaire",
     "appearance": "Interface",
@@ -974,7 +967,11 @@
     "intro": "Your Profile, connected agents and interface preferences.",
     "browser": "Saved in this browser.",
     "motion": "Animate current on the Track board",
-    "tokenCreated": "Created {date}"
+    "tokenCreated": "Created {date}",
+    "connections": "Connections",
+    "connectionsHint": "OAuth apps and personal MCP tokens with access to your learning data.",
+    "connectionsEmpty": "Nothing connected yet",
+    "connectionsError": "Could not load connections."
   },
   "publicProfile": {
     "activity": "Learning activity",
@@ -1390,9 +1387,6 @@
     "allow": "Allow",
     "deny": "Deny",
     "expired": "This request has expired. Start the connection again in the app.",
-    "connections": "Connected apps",
-    "appsHint": "Apps you’ve allowed to access your learning data.",
-    "empty": "No connected apps",
     "disconnect": "Disconnect",
     "connectedOn": "Connected {date}",
     "unnamed": "Unnamed app",

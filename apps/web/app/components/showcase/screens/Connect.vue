@@ -7,7 +7,7 @@ const client = ref<AgentClient>(
   clients.includes(props.state as AgentClient) ? (props.state as AgentClient) : "claude",
 );
 const adding = ref(props.state === "another");
-const issued = ref(false);
+const issued = ref(props.state === "settings-created");
 const busy = ref(false);
 const agents = computed(() =>
   props.state === "connected" || props.state === "another" ? sampleConnectAgents : [],
@@ -22,7 +22,7 @@ function create() {
 </script>
 <template>
   <ShowcaseApp
-    v-if="state === 'settings' || state === 'settings-connected'"
+    v-if="state === 'settings' || state === 'settings-connected' || state === 'settings-created'"
     current="settings"
     :crumbs="[{ label: $t('nav.settings') }]"
   >

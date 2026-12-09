@@ -12,7 +12,6 @@ const props = defineProps<{
   via: "oauth" | "token";
   /** The name of the MCP Token, when the agent connects with one. */
   tokenName?: string | null;
-  revoked?: boolean;
   lastActiveAt?: string | null;
 }>();
 const { t, locale } = useI18n();
@@ -27,27 +26,23 @@ const activeLabel = computed(() =>
       })
     : "",
 );
-const status = computed(() =>
-  props.revoked ? "revoked" : props.lastActiveAt ? "connected" : "unused",
-);
 const word = computed(() => {
-  if (status.value === "revoked") return t("token.revoked");
-  if (status.value === "connected") return t("connectedAgent.connected");
+  if (props.lastActiveAt) return t("connectedAgent.connected");
   return props.via === "oauth" ? t("connectedAgent.noActivity") : t("connectedAgent.unused");
 });
 const connection = computed(() =>
   props.via === "oauth"
     ? t("connectedAgent.oauth")
-    : props.tokenName
+    : props.tokenName && props.name
       ? t("connectedAgent.tokenNamed", { name: props.tokenName })
       : t("connectedAgent.token"),
 );
 </script>
 <template>
-  <div class="s-agent-identity" :class="'s-agent-identity--' + status">
+  <div class="s-agent-identity" :class="{ 's-agent-identity--connected': lastActiveAt }">
     <div class="s-agent-identity__main">
       <p class="s-agent-identity__name">
-        <bdi v-if="name">{{ name }}</bdi>
+        <bdi v-if="name || tokenName">{{ name || tokenName }}</bdi>
         <span v-else class="s-agent-identity__unknown">{{ t("connectedAgent.unknown") }}</span>
         <bdi v-if="version" class="s-agent-identity__version">{{ version }}</bdi>
       </p>
@@ -63,7 +58,7 @@ const connection = computed(() =>
     </div>
     <p class="s-agent-identity__status">
       <svg class="s-agent-identity__pad" viewBox="0 0 16 16" aria-hidden="true">
-        <template v-if="status === 'connected'">
+        <template v-if="lastActiveAt">
           <circle cx="8" cy="8" r="3.5" fill="currentColor" />
           <circle cx="8" cy="8" r="6.75" fill="none" stroke="currentColor" stroke-width="1.5" />
         </template>
@@ -75,7 +70,7 @@ const connection = computed(() =>
           fill="none"
           stroke="currentColor"
           stroke-width="1.5"
-          :stroke-dasharray="status === 'unused' ? '2.2 2.3' : undefined"
+          stroke-dasharray="2.2 2.3"
         />
       </svg>
       {{ word }}

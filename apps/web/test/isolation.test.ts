@@ -677,12 +677,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const html = await settings.text();
     expect(html.match(/id="s-layer"/g)).toHaveLength(1);
     expect(html).toContain(prefix + "…");
-    expect(html).toContain(publicOrigin + "/mcp");
     expect(html.includes(token)).toBe(false);
   });
 
   test.runIf(!!chromePath())(
-    "an Owner can issue a token from Connected apps and return to Settings with the same Profile",
+    "an Owner can create a token in Advanced, copy it once and revoke it from Connections",
     async () => {
       const session = await signIn("settings");
       await request("/api/profile/questionnaire", session, "PUT", {
@@ -696,13 +695,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(profile.onboardedAt).toBeTruthy();
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
-        const page = await browser.newPage();
+        const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
         const [name, value] = session.split("=");
         await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
         await page.goto(origin + "/settings");
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await page
-          .locator("#connected-apps")
+          .locator("#connections")
           .getByRole("link", { name: en.dashboard.connect })
           .click();
         await page.waitForURL(origin + "/settings/connect");
@@ -711,13 +710,29 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         await page.getByRole("button", { name: en.agent.advanced }).click();
         await page.getByLabel(en.token.name).fill("Workstation");
         await page.getByRole("button", { name: en.token.create }).click();
-        await page.getByRole("button", { name: en.token.dismiss }).waitFor();
+        const notice = page.getByRole("status").filter({ hasText: en.token.once });
+        await notice
+          .getByRole("button", { name: en.ui.show.replace("{label}", en.settings.token) })
+          .click();
+        const secret = await notice.locator("code").innerText();
+        expect(/^sto_[A-Za-z0-9_-]{43}$/.test(secret)).toBe(true);
+        await notice.getByRole("button", { name: en.ui.copy, exact: false }).click();
+        expect((await page.evaluate(() => navigator.clipboard.readText())) === secret).toBe(true);
+        await notice.getByRole("button", { name: en.token.dismiss }).click();
+        expect(await page.getByText(secret, { exact: true }).count()).toBe(0);
         await page.getByRole("link", { name: en.settings.back }).click();
         await page.waitForURL(origin + "/settings");
-        await page
-          .getByRole("list", { name: en.token.title })
-          .getByText(/Workstation/)
-          .waitFor();
+        const list = page.getByRole("list", { name: en.settings.connections });
+        const row = list.getByRole("listitem").filter({ hasText: "Workstation" });
+        await row.getByText(en.connectedAgent.unused).waitFor();
+        await row.getByRole("button", { name: en.token.revoke }).click();
+        const dialog = page.getByRole("dialog", { name: en.settings.confirm });
+        await dialog.getByText(en.settings.revokeEffect.replace("{name}", "Workstation")).waitFor();
+        await dialog.getByRole("button", { name: en.common.cancel }).click();
+        await row.getByRole("button", { name: en.token.revoke }).click();
+        await dialog.getByRole("button", { name: en.token.revoke }).click();
+        await page.getByText(en.settings.connectionsEmpty).waitFor();
+        expect((await rpc("ping", {}, { authorization: "Bearer " + secret })).status).toBe(401);
         expect(await (await request("/api/profile", session)).json()).toEqual(profile);
       } finally {
         await browser.close();

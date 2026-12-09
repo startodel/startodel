@@ -37,7 +37,7 @@ Startodel is an open-source, personal learning platform for experienced develope
    - **Other MCP clients** such as Codex or Claude Code: add the URL as a Streamable HTTP server.
 3. Open the sign-in window from your client, sign in to Startodel, and select **Allow**. Then ask your agent to call `get_guide` and build your first Track.
 
-For a CLI or automation, open **Advanced** on the connect step, or **Settings → MCP tokens**, and send `Authorization: Bearer <token>` with every request. Manage or disconnect agents in **Settings → Connected apps**. Details are in the [agent guide](docs/agent-guide/README.md).
+For a CLI or automation, open **Advanced** on the onboarding connect step or at `/settings/connect`. Create a personal MCP Token, copy it before dismissing the notice, and send `Authorization: Bearer <token>` with every request. Disconnect an OAuth app or revoke a token in **Settings → Connections**. Details are in the [agent guide](docs/agent-guide/README.md).
 
 <details>
 <summary>Example <code>mcp.json</code> with an MCP Token</summary>
