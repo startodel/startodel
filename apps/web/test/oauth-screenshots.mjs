@@ -80,9 +80,13 @@ export async function checkOAuth({
           });
           assert.equal(await action.getAttribute("href"), path + "/connect");
           await group
-            .getByText(state === "empty" ? messages.settings.connectionsEmpty : "Study Bridge", {
-              exact: true,
-            })
+            .getByText(
+              state === "empty" ? messages.settings.connectionsEmpty : "Grok Bot / Cursor",
+              {
+                exact: true,
+              },
+            )
+            .first()
             .waitFor();
           const capture = (name, options) => screenshots([name, locale, theme].join("-"), options);
           if (state === "mixed") {
@@ -90,10 +94,14 @@ export async function checkOAuth({
               .getByRole("list", { name: messages.settings.connections })
               .getByRole("listitem");
             assert.equal(await rows.count(), 3);
-            const app = rows.filter({ hasText: "Study Bridge" });
-            await app.getByText("Grok Bot / Cursor", { exact: true }).waitFor();
+            const app = rows.filter({ hasText: "Grok Bot / Cursor" });
+            assert.equal(
+              await app.locator(".s-agent-identity__name").innerText(),
+              "Grok Bot / Cursor",
+            );
+            assert.equal(await group.getByText("Study Bridge", { exact: true }).count(), 0);
             await app.getByText("www.cursor.com", { exact: true }).waitFor();
-            await app.getByText("4.1", { exact: true }).waitFor();
+            assert.equal(await app.getByText("4.1", { exact: true }).count(), 0);
             await app.getByText(messages.connectedAgent.oauth).waitFor();
             await app.getByRole("button", { name: messages.oauth.disconnect }).waitFor();
             const used = rows.filter({ hasText: "Study Desk" });
@@ -111,7 +119,10 @@ export async function checkOAuth({
             );
             if (deterministic) {
               await rows.nth(0).getByText("Spare", { exact: true }).waitFor();
-              await rows.nth(1).getByText("Study Bridge", { exact: true }).waitFor();
+              assert.equal(
+                await rows.nth(1).locator(".s-agent-identity__name").innerText(),
+                "Grok Bot / Cursor",
+              );
               await rows.nth(2).getByText("Study Desk", { exact: true }).waitFor();
             }
           }
@@ -282,7 +293,8 @@ export async function checkOAuth({
     await page.waitForURL(origin + "/ru/settings");
     await group.getByText("Study Notebook", { exact: true }).waitFor();
     await group.getByRole("button", { name: ru.oauth.disconnect }).click();
-    await group.getByText("Study Bridge", { exact: true }).waitFor({ state: "detached" });
+    await group.getByRole("button", { name: ru.oauth.disconnect }).waitFor({ state: "detached" });
+    assert.equal(await group.getByText("Grok Bot / Cursor", { exact: true }).count(), 0);
     for (const client of ["Study Desk", "Study Notebook"]) {
       const row = group.getByRole("listitem").filter({ hasText: client });
       await row.getByRole("button", { name: ru.token.revoke }).click();
