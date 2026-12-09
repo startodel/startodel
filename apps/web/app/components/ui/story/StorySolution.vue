@@ -1,0 +1,9 @@
+<template>
+  <UiChapter
+    id="solution"
+    :index="2"
+    :kicker="$t('home.solution.kicker')"
+    :title="$t('story.solution.title')"
+    :lead="$t('story.solution.lead')"
+  />
+</template>

@@ -5,7 +5,7 @@ export function isPublicPage(path: string) {
     path === "/" ||
     path.startsWith("/u/") ||
     path.startsWith("/t/") ||
-    /^\/(rules|terms|privacy|overlay)\/?$/.test(path)
+    /^\/(story|rules|terms|privacy|overlay)\/?$/.test(path)
   );
 }
 
