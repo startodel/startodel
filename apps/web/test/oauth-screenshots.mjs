@@ -80,9 +80,12 @@ export async function checkOAuth({
           });
           assert.equal(await action.getAttribute("href"), path + "/connect");
           await group
-            .getByText(state === "empty" ? messages.settings.connectionsEmpty : "Grok Bot / Cursor", {
-              exact: true,
-            })
+            .getByText(
+              state === "empty" ? messages.settings.connectionsEmpty : "Grok Bot / Cursor",
+              {
+                exact: true,
+              },
+            )
             .first()
             .waitFor();
           const capture = (name, options) => screenshots([name, locale, theme].join("-"), options);
