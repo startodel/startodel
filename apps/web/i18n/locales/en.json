@@ -684,7 +684,7 @@
     "onboarding": "The Onboarding Questionnaire is unfinished.",
     "complete": "Complete onboarding",
     "continue": "Continue grill session",
-    "review": "Review due topics",
+    "review": "Review due topic | Review due topics",
     "plan": "No Track Topics are ready. Check for missing prerequisites or plan the next Track.",
     "planPrompt": "Call get_guide and help me plan my next Track.",
     "buildPrompt": "Call get_guide and build a Track for my goals: {goals}. Write 2-4 Lessons for every Topic right away, with a Quiz in each Lesson. Keep going until every Topic has Lessons. If you run out of time, tell me which Topics still need Lessons and give me a prompt I can paste to continue.",
@@ -697,7 +697,7 @@
     "openLesson": "Open lesson",
     "openTrack": "Open track",
     "lessonPrompt": "Use the Startodel MCP server. Call get_guide, then use create_lesson to write the first Lesson for the Topic {slug}. Include a Quiz and one Exercise.",
-    "dueReviews": "View {n} due review | View {n} due reviews"
+    "reviewOutsideTrack": "{n} due topic outside the active Track | {n} due topics outside the active Track"
   },
   "visibility": {
     "wordingWarning": "Quiz wording to review before publishing",

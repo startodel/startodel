@@ -86,7 +86,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
           next.action
         }}</UiButton>
         <UiButton v-if="secondaryReview" variant="ghost" :to="secondaryReview.href">
-          {{ $t("next.dueReviews", countArgs(secondaryReview.count)) }}
+          {{ $t("next.reviewOutsideTrack", countArgs(secondaryReview.count)) }}
         </UiButton>
       </template>
     </UiNextUp>

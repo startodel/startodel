@@ -498,7 +498,7 @@ export function practiceHttpTests(
         topic.title,
         "/reviews",
       );
-      expect(card).toContain(messages.next.review);
+      expect(card).toContain(prefix ? ">Повторить тему<" : ">Review due topic<");
     }
     await data.createLesson({
       topicId: topic.id,
@@ -545,7 +545,9 @@ export function practiceHttpTests(
       const secondary = mixed.match(/<a\b[^>]*\bs-button--ghost\b[^>]*>[\s\S]*?<\/a>/)?.[0];
       expect(secondary).toContain('href="' + prefix + '/reviews"');
       expect(secondary).toContain(
-        prefix === "/ru" ? ">Пора повторить 1 тему<" : ">View 1 due review<",
+        prefix === "/ru"
+          ? ">Повторить 1 тему вне активного трека<"
+          : ">1 due topic outside the active Track<",
       );
       expect(secondary).not.toMatch(/first|сначала/i);
     }
@@ -651,7 +653,7 @@ export function practiceHttpTests(
       await data.recordReviewResult(topic.id, "weak");
       await env().db.$client.query("update review_items set due_at=now() where user_id=$1", [id]);
       expect(await step("review-loop")).toMatchObject({
-        label: "Review due topics",
+        label: "Review due topic",
         why: "1 topic is due for review.",
       });
       const current = await data.createTrack("Node");
@@ -671,7 +673,7 @@ export function practiceHttpTests(
         streams.title,
         "/lessons/" + next.id + "?track=" + current.slug,
       );
-      expect(studyHero).toContain(">Пора повторить 1 тему<");
+      expect(studyHero).toContain(">Повторить 1 тему вне активного трека<");
       await data.recordReviewResult(streams.id, "weak");
       await env().db.$client.query(
         "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
@@ -686,6 +688,8 @@ export function practiceHttpTests(
       const reviewPage = await (await request("/dashboard", cookie)).text();
       expect(reviewPage).toContain("2 Tracks · 2 reviews due");
       expect(reviewPage).toContain(">1 review due</p>");
+      expect(reviewPage).toContain(">Review due topic<");
+      expect(reviewPage).toContain(">1 due topic outside the active Track<");
       const continueLink = reviewPage
         .match(/<a\b[^>]*>/g)
         ?.find((link) =>

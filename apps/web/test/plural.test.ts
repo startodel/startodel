@@ -6,7 +6,7 @@ import { blockOutlineTitle } from "../app/utils/lesson";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 test("Russian count messages use one, few and many, including teens", () => {
-  expect([1, 2, 5, 11, 21, 22, 25].map(russianPlural)).toEqual([0, 1, 2, 2, 0, 1, 2]);
+  expect([1, 2, 5, 11, 21, 22, 25].map((n) => russianPlural(n, 3))).toEqual([0, 1, 2, 2, 0, 1, 2]);
 });
 
 // Exercise the same message engine and catalogs used by the Nuxt module.
@@ -38,6 +38,34 @@ test("Lesson counts render in the selected language", () => {
     "0 Lessons",
     "1 Lesson",
     "2 Lessons",
+  ]);
+});
+
+test("Review actions distinguish one Topic from several, and count Topics outside the active Track", () => {
+  const i18n = messages();
+  const outside = (count: number) => i18n.t("next.reviewOutsideTrack", { count, n: String(count) });
+  expect([1, 2, 5, 11, 21].map((n) => i18n.t("next.review", n))).toEqual([
+    "Повторить тему",
+    "Повторить темы",
+    "Повторить темы",
+    "Повторить темы",
+    "Повторить темы",
+  ]);
+  expect([1, 2, 5, 11, 21].map(outside)).toEqual([
+    "Повторить 1 тему вне активного трека",
+    "Повторить 2 темы вне активного трека",
+    "Повторить 5 тем вне активного трека",
+    "Повторить 11 тем вне активного трека",
+    "Повторить 21 тему вне активного трека",
+  ]);
+  i18n.locale.value = "en";
+  expect([1, 2].map((n) => i18n.t("next.review", n))).toEqual([
+    "Review due topic",
+    "Review due topics",
+  ]);
+  expect([1, 2].map(outside)).toEqual([
+    "1 due topic outside the active Track",
+    "2 due topics outside the active Track",
   ]);
 });
 
