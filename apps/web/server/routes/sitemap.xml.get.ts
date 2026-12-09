@@ -13,6 +13,7 @@ export default defineHandler(async (event) => {
   const origin = new URL(publicOAuthCallback(useRuntimeConfig().oauth) || event.req.url).origin;
   const translated = new Map<string, string | undefined>([
     ["/", undefined],
+    ["/story", undefined],
     ["/rules", undefined],
     ["/terms", undefined],
     ["/privacy", undefined],

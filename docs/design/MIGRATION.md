@@ -82,6 +82,12 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Shared components — `UiLanding`, built from `UiChapter`, `UiFacts`, `UiExhibit` and `UiMasteryScale`
 - Migration — page markup
 
+### `/story` and `/ru/story`
+
+- `site` layout · `story` screen · `UiStory`
+- The product story follows the Landing’s sample Node.js Track through a Lesson Quiz and Review, then shows team onboarding, Author Analytics and the Invite Gate with local example data. The closing chapter links to sign-in, the featured Public Track and the design system.
+- `pnpm shots --story --deterministic` captures the public routes under `.screenshots/story/`.
+
 ### `/settings`
 
 - Step 3 · `app` layout · `settings` screen

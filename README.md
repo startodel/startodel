@@ -6,7 +6,7 @@
 
 Startodel is an open-source, personal learning platform for experienced developers. There is no catalog of ready-made courses. You connect the agent you already use, such as Claude or ChatGPT, and it builds a Track for exactly what you need to learn: a graph of Topics drawn from documentation, best practices, interview questions or a GitHub repository. Startodel keeps the structure, the Lessons, your Mastery and the review schedule, so every session picks up where the last one stopped.
 
-[Open Startodel](https://startodel.com) · [Design system](https://startodel.com/design) · [Roadmap](https://github.com/orgs/startodel/projects/1) · [Documentation](docs/README.md) · [Agent guide](docs/agent-guide/README.md)
+[Open Startodel](https://startodel.com) · [Product story](https://startodel.com/story) · [Design system](https://startodel.com/design) · [Roadmap](https://github.com/orgs/startodel/projects/1) · [Documentation](docs/README.md) · [Agent guide](docs/agent-guide/README.md)
 
 ## Why Startodel
 

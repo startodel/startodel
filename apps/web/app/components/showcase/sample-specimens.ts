@@ -190,12 +190,12 @@ export const sampleStarter = `export function measureLag(intervalMs, report) {
   // Report how late each tick fires.
 }`;
 
-export function useSampleInviteCodes() {
+export function useSampleInviteCodes(batchLabel = "December") {
   const codes = reactive<InviteCodeRow[]>([
     {
       id: "1",
       batchId: "first",
-      label: "December",
+      label: batchLabel,
       codeTail: "4b61",
       status: "unused",
       redeemer: null,
@@ -205,7 +205,7 @@ export function useSampleInviteCodes() {
     {
       id: "2",
       batchId: "first",
-      label: "December",
+      label: batchLabel,
       codeTail: "a07d",
       status: "redeemed",
       redeemer: "alex",

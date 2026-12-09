@@ -180,6 +180,10 @@ async function revokeCode() {
 .s-invite-codes__compact :deep(:is(th, td)) {
   padding-inline: var(--s-2);
 }
+.s-invite-codes__compact :deep(.s-button) {
+  padding-inline: var(--s-2);
+  white-space: normal;
+}
 .s-invite-codes__status {
   display: grid;
   justify-items: start;
