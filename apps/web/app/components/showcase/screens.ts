@@ -110,7 +110,7 @@ const screens: ScreenInfo[] = [
     id: "connect",
     title: "Connect an agent",
     group: "Getting started",
-    route: "/onboarding/connect",
+    route: "/onboarding/connect, /settings/connect",
     note: "The client picker, the steps for ChatGPT, Claude, Grok Bot or another agent, and a connected list that can add another.",
     states: [
       { id: "chatgpt", label: "ChatGPT" },
@@ -119,6 +119,8 @@ const screens: ScreenInfo[] = [
       { id: "other", label: "Other agent" },
       { id: "connected", label: "Connected" },
       { id: "another", label: "Connect another" },
+      { id: "settings", label: "From Settings" },
+      { id: "settings-connected", label: "New connection from Settings" },
     ],
   },
   {

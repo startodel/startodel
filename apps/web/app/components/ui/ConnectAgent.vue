@@ -13,7 +13,9 @@ const props = withDefaults(
     /** Agents that have already connected. Each one stays listed. */
     agents?: ConnectedAgent[];
     /** What to send to the agent once it is connected. */
-    prompt: string;
+    prompt?: string;
+    /** Opened from Connected apps, with a way back to Settings throughout setup. */
+    settings?: boolean;
     /** Where the learner goes next. */
     next: LinkTarget;
     nextLabel?: string;
@@ -57,7 +59,12 @@ const tokenConfig = computed(() =>
 );
 </script>
 <template>
-  <div class="s-connect">
+  <div class="s-connect" :class="{ 's-connect--settings': settings }">
+    <UiPageHeader v-if="settings" :title="t('agent.another')">
+      <template #actions>
+        <UiButton icon="arrow-left" :to="next">{{ t("settings.back") }}</UiButton>
+      </template>
+    </UiPageHeader>
     <section v-if="agents.length" class="s-connect__done">
       <p class="s-connect__state">
         <UiBadge tone="verdigris" variant="solid" icon="check">{{ t("agent.connected") }}</UiBadge>
@@ -81,11 +88,11 @@ const tokenConfig = computed(() =>
           </UiAgentIdentity>
         </li>
       </ul>
-      <template v-if="!adding">
+      <template v-if="prompt && !adding">
         <p class="s-connect__text">{{ t("agent.ask") }}</p>
         <UiAgentPrompt :text="prompt" tool="get_guide" />
       </template>
-      <div class="s-cluster">
+      <div v-if="!settings" class="s-cluster">
         <UiButton variant="primary" size="lg" :to="next" icon-right="arrow-right">{{
           nextLabel ?? t("agent.done")
         }}</UiButton>
@@ -163,16 +170,15 @@ const tokenConfig = computed(() =>
               }}</UiButton></template
             >
           </UiNotice>
-          <form v-else class="s-form-row" @submit.prevent="emit('token', tokenName)">
+          <form
+            v-else
+            class="s-form-row s-connect__create"
+            @submit.prevent="emit('token', tokenName)"
+          >
             <UiField :label="t('token.name')"><UiInput v-model="tokenName" required /></UiField>
-            <UiButton
-              class="s-form-row__action"
-              type="submit"
-              icon="key"
-              :loading="tokenBusy"
-              :disabled="!tokenName.trim()"
-              >{{ t("token.create") }}</UiButton
-            >
+            <UiButton type="submit" icon="key" :loading="tokenBusy" :disabled="!tokenName.trim()">{{
+              t("token.create")
+            }}</UiButton>
           </form>
           <UiNotice v-if="tokenError" tone="danger" :title="tokenError" />
           <UiCodeBlock language="json" :code="tokenConfig" :line-numbers="false" />
@@ -192,9 +198,15 @@ const tokenConfig = computed(() =>
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-6);
 }
+.s-connect--settings {
+  max-width: var(--s-bench-measure);
+}
 .s-connect__done,
 .s-connect__token {
   gap: var(--s-4);
+}
+.s-connect__create {
+  align-items: flex-end;
 }
 .s-connect__agents {
   display: grid;

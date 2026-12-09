@@ -1,0 +1,19 @@
+<script setup lang="ts">
+definePageMeta({ layout: "app" });
+const { t } = useI18n();
+useHead({ title: () => t("agent.another") });
+const { agents, endpoint, issued, busy, message, createNamed } = useConnectAgent("settings");
+</script>
+<template>
+  <UiConnectAgent
+    settings
+    next="/settings"
+    :endpoint="endpoint ?? ''"
+    :agents="agents"
+    :issued="issued"
+    :token-busy="busy"
+    :token-error="message"
+    @token="createNamed"
+    @dismiss="issued = undefined"
+  />
+</template>

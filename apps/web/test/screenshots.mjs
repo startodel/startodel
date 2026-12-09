@@ -306,12 +306,27 @@ async function exercise() {
     assert.deepEqual(errors, []);
     return;
   }
-  if (oauthOnly || (cascade && !flow)) {
-    await checkOAuth({ page, visit, request, origin, publicOrigin, directory, cascade, db });
+  if (oauthOnly || !flow) {
+    await signIn("settings");
+    const account = await (await request.get(origin + "/api/me")).json();
+    await checkOAuth({
+      page,
+      visit,
+      request,
+      origin,
+      publicOrigin,
+      directory,
+      cascade,
+      deterministic,
+      owner: forUser(db, account.user.id),
+      db,
+    });
     if (oauthOnly) {
       assert.deepEqual(errors, []);
       return;
     }
+    await signIn("bob");
+    await page.setViewportSize({ width: 1280, height: 900 });
   }
   if ((cascade && !flow) || signinOnly) {
     await visit("/onboarding");

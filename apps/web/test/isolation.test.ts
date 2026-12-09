@@ -24,6 +24,7 @@ import { flagHttpTests } from "./flag-http";
 import { practiceHttpTests } from "./practice-http";
 import { topicSelectionHttpTests } from "./topic-selection-http";
 import { learningMcpTests } from "./learning-mcp";
+import { chromePath, chromium } from "./browser";
 import { serverIcons } from "../shared/server-icons";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -267,6 +268,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       for (const path of [
         "/dashboard",
         "/settings",
+        "/settings/connect",
         "/progress",
         "/flags",
         "/grills",
@@ -287,7 +289,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const cookie = await signIn("alice");
     const page = await request("/", cookie);
     expect(page.headers.get("location")).toBe("/onboarding");
-    for (const path of ["/settings", "/login"]) {
+    for (const path of ["/settings", "/settings/connect", "/login"]) {
       const response = await request(path, cookie);
       expect(response.headers.get("location"), path).toBe("/onboarding");
       expect(response.headers.get("cache-control"), path).toBe("private, no-store");
@@ -678,6 +680,51 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(html).toContain(publicOrigin + "/mcp");
     expect(html.includes(token)).toBe(false);
   });
+
+  test.runIf(!!chromePath())(
+    "an Owner can issue a token from Connected apps and return to Settings with the same Profile",
+    async () => {
+      const session = await signIn("settings");
+      await request("/api/profile/questionnaire", session, "PUT", {
+        acceptTerms: true,
+        acceptPrivacy: true,
+        stack: ["TypeScript"],
+        goals: ["Study queues"],
+        experience: "senior",
+      });
+      const profile = await (await request("/api/profile", session)).json();
+      expect(profile.onboardedAt).toBeTruthy();
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = session.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/settings");
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const another = page
+          .locator("#connected-apps")
+          .getByRole("link", { name: en.agent.another });
+        await another.click();
+        await page.waitForURL(origin + "/settings/connect");
+        await page.getByRole("radio", { name: en.agent.chatgptHint }).click();
+        await page.getByText(en.agent.chatgptAdd).waitFor();
+        await page.getByRole("button", { name: en.agent.advanced }).click();
+        await page.getByLabel(en.token.name).fill("Workstation");
+        await page.getByRole("button", { name: en.token.create }).click();
+        await page.getByRole("button", { name: en.token.dismiss }).waitFor();
+        await page.getByRole("link", { name: en.settings.back }).click();
+        await page.waitForURL(origin + "/settings");
+        await page
+          .getByRole("list", { name: en.token.title })
+          .getByText(/Workstation/)
+          .waitFor();
+        expect(await (await request("/api/profile", session)).json()).toEqual(profile);
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
 
   function rpc(method: string, params: unknown, headers: Record<string, string> = {}) {
     return fetch(origin + "/mcp", {

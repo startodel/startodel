@@ -316,7 +316,12 @@ export function oauthHttpTests(
         const user = await (await get("/api/me", { headers: { cookie: emailCookie } })).json();
         const settings = await get("/ru/settings", { headers: { cookie: emailCookie } });
         expect(settings.status).toBe(200);
-        expect(await settings.text()).toContain(ru.oauth.connections);
+        expect(await settings.text()).toContain('href="/ru/settings/connect"');
+        const connect = await get("/ru/settings/connect", { headers: { cookie: emailCookie } });
+        expect(connect.status).toBe(200);
+        expect(await connect.text()).toContain(ru.agent.claudeAdd);
+        const account = await (await get("/api/me", { headers: { cookie: emailCookie } })).json();
+        expect(account.onboarded).toBe(false);
         expect(
           JSON.parse((await (await call(pair.access_token)).json()).result.content[0].text).userId,
         ).toBe(user.user.id);

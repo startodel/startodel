@@ -382,6 +382,7 @@ test.each([
   ["u/[login]/[slug]/lessons/[lessonId]", "site"],
   ["onboarding/index", "focus"],
   ["onboarding/connect", "focus"],
+  ["settings/connect", "app"],
   ["index", "site"],
   ["dashboard", "app"],
   ["flags", "app"],
@@ -476,7 +477,7 @@ test("the email steps, link result and Sign-in settings share their showcase com
     "components/showcase/screens/Signin.vue",
   ])
     expect(sourceOf(file)).toContain("<UiSignInPanel");
-  for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"])
+  for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"])
     expect(sourceOf(file)).toContain("<UiSignInMethods");
   expect(sourceOf("components/ui/EmailChallenge.vue")).toContain("<UiCodeInput");
   // One real input takes the code, so a browser can fill it from the message.
@@ -519,12 +520,14 @@ test("onboarding and its specimens share the questionnaire and the connect step"
 test("consent and connected apps use the same controls in the product and the showcase", () => {
   for (const file of ["pages/consent.vue", "components/showcase/screens/Consent.vue"])
     expect(sourceOf(file)).toContain("<UiConsentPanel");
-  for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"])
+  for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"])
     expect(sourceOf(file)).toContain("<UiConnectedApps");
+  for (const file of ["pages/settings/connect.vue", "components/showcase/screens/Connect.vue"])
+    expect(sourceOf(file)).toContain("<UiConnectAgent");
 });
 
 test("Settings and its specimen render the same groups and the same MCP Token manager", () => {
-  for (const file of ["pages/settings.vue", "components/showcase/screens/Settings.vue"]) {
+  for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"]) {
     const view = sourceOf(file);
     expect(view, file).toMatch(/<UiSettings\b/);
     for (const tag of ["UiMcpTokens", "UiPublicProfileSettings"])

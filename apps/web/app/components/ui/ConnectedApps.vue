@@ -17,44 +17,49 @@ withDefaults(
       clientVersion: string | null;
     }[];
     busy?: boolean;
-    /** Where an Owner with no Connection goes to make one. */
+    /** Where the Owner can connect another agent. */
     connectTo?: LinkTarget;
   }>(),
-  { connectTo: "/onboarding/connect" },
+  { connectTo: "/settings/connect" },
 );
 defineEmits<{ disconnect: [id: string] }>();
 const date = useDisplayDate();
 </script>
 <template>
-  <ul v-if="connections.length" class="s-connections">
-    <li v-for="item in connections" :key="item.id">
-      <UiAgentIdentity
-        via="oauth"
-        :name="item.clientName"
-        :version="item.clientVersion"
-        :last-active-at="item.lastActiveAt"
-      >
-        <template #details>
-          <strong><bdi>{{ appLabel(item.name, item.host) }}</bdi></strong>
-          <bdi class="s-mono">{{ item.host }}</bdi>
-          <span>{{ $t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
-        </template>
-        <template #action>
-          <UiButton
-            size="sm"
-            variant="danger"
-            :disabled="busy"
-            @click="$emit('disconnect', item.id)"
-            >{{ $t("oauth.disconnect") }}</UiButton
-          >
-        </template>
-      </UiAgentIdentity>
-    </li>
-  </ul>
+  <template v-if="connections.length">
+    <ul class="s-connections">
+      <li v-for="item in connections" :key="item.id">
+        <UiAgentIdentity
+          via="oauth"
+          :name="item.clientName"
+          :version="item.clientVersion"
+          :last-active-at="item.lastActiveAt"
+        >
+          <template #details>
+            <strong><bdi>{{ appLabel(item.name, item.host) }}</bdi></strong>
+            <bdi class="s-mono">{{ item.host }}</bdi>
+            <span>{{ $t("oauth.connectedOn", { date: date(item.createdAt) }) }}</span>
+          </template>
+          <template #action>
+            <UiButton
+              size="sm"
+              variant="danger"
+              :disabled="busy"
+              @click="$emit('disconnect', item.id)"
+              >{{ $t("oauth.disconnect") }}</UiButton
+            >
+          </template>
+        </UiAgentIdentity>
+      </li>
+    </ul>
+    <div>
+      <UiButton size="sm" icon="plug" :to="connectTo">{{ $t("agent.another") }}</UiButton>
+    </div>
+  </template>
   <UiEmptyState v-else :title="$t('oauth.empty')" icon="plug" compact>
     <template #actions
       ><UiButton size="sm" icon="plug" :to="connectTo">{{
-        $t("dashboard.connect")
+        $t("agent.another")
       }}</UiButton></template
     >
   </UiEmptyState>
