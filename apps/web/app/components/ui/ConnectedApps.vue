@@ -59,7 +59,7 @@ const date = useDisplayDate();
   <UiEmptyState v-else :title="$t('oauth.empty')" icon="plug" compact>
     <template #actions
       ><UiButton size="sm" icon="plug" :to="connectTo">{{
-        $t("agent.another")
+        $t("dashboard.connect")
       }}</UiButton></template
     >
   </UiEmptyState>
