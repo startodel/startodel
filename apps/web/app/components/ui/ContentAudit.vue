@@ -28,6 +28,7 @@ const props = defineProps<{
     }[];
   };
   runs: Run[];
+  headingLevel?: 2 | 3 | 4;
 }>();
 const { t, locale } = useI18n();
 const date = computed(
@@ -134,7 +135,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
       :title="$t('visibility.issues.invite_needs_lesson')"
     />
     <section v-for="group in groups" :key="group.id" class="s-content-audit__group">
-      <UiSectionHeading :title="group.title" :summary="group.summary" />
+      <UiSectionHeading :level="headingLevel" :title="group.title" :summary="group.summary" />
       <UiTable
         v-if="group.rows.length"
         :columns="columns"
@@ -167,7 +168,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
         </li>
       </ul>
     </section>
-    <UiSectionHeading :title="$t('audit.history')" />
+    <UiSectionHeading :level="headingLevel" :title="$t('audit.history')" />
     <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
     <UiTable
       v-else

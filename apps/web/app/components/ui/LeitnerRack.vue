@@ -99,4 +99,16 @@ const countArgs = useCountArgs();
   white-space: nowrap;
   color: var(--s-ink-2);
 }
+@container s-main (max-width: 17rem) {
+  .s-rack--compact {
+    gap: var(--s-1);
+  }
+  .s-rack--compact .s-rack__box {
+    padding-inline: 0;
+  }
+  .s-rack--compact .s-rack__interval {
+    text-align: center;
+    white-space: normal;
+  }
+}
 </style>

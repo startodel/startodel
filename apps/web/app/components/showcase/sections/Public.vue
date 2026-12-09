@@ -10,7 +10,7 @@ const publicScreens = [
   {
     screen: "story",
     component: "UiStory",
-    note: "The seven-chapter case study follows the launch, the first learners and the team pilot Nick wants to try.",
+    note: "Seven chapters cover the launch, the product, the first learners and a proposed team pilot. The exhibits include a working connection URL and the API change in PR #289.",
   },
   {
     screen: "public-profile",

@@ -245,6 +245,59 @@
       "site": "Experience and other projects",
       "github": "GitHub",
       "handle": "{'@'}hmbanan666 · I reply personally on Telegram"
+    },
+    "sample": "Sample data",
+    "connect": {
+      "intro": "Connect Startodel to the agent you already use. In the prompt, fill in your stack and describe what breaks.",
+      "allow": "Add the URL in your agent’s settings and approve access in Startodel.",
+      "ask": "Describe what you want to learn.",
+      "prompt": "My stack: [stack]. In my project, [what breaks]. Build a track so I can find the cause and fix it myself."
+    },
+    "stacks": {
+      "title": "Six stacks, one frame",
+      "text": "For each stack, the agent puts the topics in order, writes a lesson and gives you a task to check what you learned.",
+      "sql": {
+        "name": "SQL",
+        "topics": "Query plan, index, tracing a slow report."
+      },
+      "rails": {
+        "name": "Ruby/Rails",
+        "topics": "Active Record, N+1, what to look for in the log."
+      },
+      "gitlab": {
+        "name": "GitLab CI/CD",
+        "topics": "Pipeline stages, caching, why a build failed."
+      },
+      "react": {
+        "name": "React / Next.js",
+        "topics": "Rendering, server components, extra re-renders."
+      },
+      "javascript": {
+        "name": "JavaScript / TypeScript",
+        "topics": "Types and runtime, the limits of any, where a type stops protecting you."
+      },
+      "python": {
+        "name": "Python backend",
+        "topics": "Workers, process memory, what keeps an object alive."
+      }
+    },
+    "fieldReview": {
+      "title": "Why I asked for two fields to be renamed",
+      "task": "For issue #285, Codex added audit findings for track text, short summaries of topics and lessons, and terms to get_track_content. In the first version, the track, topic and lesson all had fields with the same names.",
+      "reason": "An agent could read lesson.hash as a hash of the whole lesson, and a client copying a lesson into an update could send the read-only fields back with it.",
+      "result": "See the result in PR #289",
+      "decision": "ADR 0049"
+    },
+    "repetition": {
+      "title": "A topic comes back for review",
+      "text": "“Query plan” is in the first box, due for review in 1 day. A strong answer moves the topic forward one box. The next boxes have intervals of 3, 7, 16 and 35 days. A partial answer leaves the topic in place. A weak answer sends it back to the first box.",
+      "topic": "Query plan"
+    },
+    "gate": {
+      "title": "The Invite Gate",
+      "text": "The quiz asks about an index before the lesson explains it. The author can see the finding and fix the block before inviting colleagues.",
+      "lesson": "Reading a query plan",
+      "comment": "Walk through the query plan before asking where an index would help."
     }
   },
   "home": {

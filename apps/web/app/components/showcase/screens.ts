@@ -62,7 +62,7 @@ const screens: ScreenInfo[] = [
     title: "Product case study",
     group: "Public",
     route: "/story",
-    note: "Nick Kosarev’s account of building and launching Startodel, with development and usage snapshots and a proposed team pilot.",
+    note: "Nick Kosarev’s account of building Startodel, with agent setup, a code review from issue #285, a learner’s Review and the Invite Gate.",
   },
   {
     id: "public-track",
