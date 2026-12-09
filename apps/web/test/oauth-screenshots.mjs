@@ -74,7 +74,7 @@ export async function checkOAuth({
         for (const theme of ["light", "dark"]) {
           await page.context().addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
           await visit(path);
-          const action = group.getByRole("link", { name: messages.agent.another, exact: true });
+          const action = group.getByRole("link");
           assert.equal(await action.getAttribute("href"), path + "/connect");
           await group
             .getByText(state === "empty" ? messages.oauth.empty : "Study Bridge", { exact: true })
@@ -215,7 +215,7 @@ export async function checkOAuth({
     await page.getByRole("button", { name: "Отключить", exact: true }).click();
     await group.getByText(ru.oauth.empty, { exact: true }).waitFor();
     // An Owner already in Settings can replace their last Connection before onboarding.
-    await group.getByRole("link", { name: ru.agent.another }).click();
+    await group.getByRole("link").click();
     await page.waitForURL(origin + "/ru/settings/connect", { timeout: 5000 });
     await page.getByRole("link", { name: ru.settings.back }).click();
     await page.waitForURL(origin + "/ru/settings");

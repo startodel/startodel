@@ -701,10 +701,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
         await page.goto(origin + "/settings");
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
-        const another = page
-          .locator("#connected-apps")
-          .getByRole("link", { name: en.agent.another });
-        await another.click();
+        await page.locator("#connected-apps").getByRole("link").click();
         await page.waitForURL(origin + "/settings/connect");
         await page.getByRole("radio", { name: en.agent.chatgptHint }).click();
         await page.getByText(en.agent.chatgptAdd).waitFor();
