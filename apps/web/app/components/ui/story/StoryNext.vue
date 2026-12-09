@@ -30,5 +30,15 @@ const rememberLanguage = useSignInLanguage();
         $t("story.build.repo")
       }}</UiButton>
     </div>
+    <UiCard :tag="$t('story.contact.tag')">
+      <div class="s-stack">
+        <p>{{ $t("story.contact.text") }}</p>
+        <div class="s-cluster">
+          <a class="s-link" href="https://t.me/hmbanan666">{{ $t("story.contact.telegram") }}</a>
+          <a class="s-link" href="https://kosarev.space">{{ $t("story.contact.site") }}</a>
+          <a class="s-link" href="https://github.com/hmbanan666">{{ $t("story.contact.github") }}</a>
+        </div>
+      </div>
+    </UiCard>
   </UiChapter>
 </template>

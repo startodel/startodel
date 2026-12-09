@@ -6,5 +6,7 @@
     :kicker="$t('story.kicker')"
     :title="$t('story.overview.title')"
     :lead="$t('story.overview.lead')"
-  />
+  >
+    <UiStoryMap />
+  </UiChapter>
 </template>
