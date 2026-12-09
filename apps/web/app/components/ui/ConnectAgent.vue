@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
 import type { AgentClient, AgentConnection } from "../../ui-types/connect-agent";
+import { connectionCardTitle, connectionDetailsLabel } from "../../../shared/connection-label";
 /**
  * Connecting an external agent by URL. The learner picks the client, pastes the MCP URL and
  * allows access from the sign-in window that client opens. A personal MCP Token for a CLI or
@@ -74,13 +75,15 @@ const tokenConfig = computed(() =>
         <li v-for="agent in agents" :key="agent.via + agent.id">
           <UiAgentIdentity
             :via="agent.via"
-            :name="agent.clientName"
-            :version="agent.clientVersion"
+            :name="connectionCardTitle(agent, t)"
+            :version="agent.via === 'oauth' ? undefined : agent.clientVersion"
             :token-name="agent.via === 'token' ? agent.label : undefined"
             :last-active-at="agent.lastActiveAt"
           >
             <template v-if="agent.via === 'oauth'" #details>
-              <strong><bdi>{{ agent.label ?? t("oauth.unnamed") }}</bdi></strong>
+              <strong v-if="connectionDetailsLabel(agent, t)"
+                ><bdi>{{ connectionDetailsLabel(agent, t) }}</bdi></strong
+              >
               <bdi class="s-mono">{{ agent.host }}</bdi>
               <span>{{ t("oauth.connectedOn", { date: date(agent.createdAt) }) }}</span>
             </template>

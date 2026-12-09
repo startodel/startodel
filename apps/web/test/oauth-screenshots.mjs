@@ -100,6 +100,7 @@ export async function checkOAuth({
               "Grok Bot / Cursor",
             );
             assert.equal(await group.getByText("Study Bridge", { exact: true }).count(), 0);
+            assert.equal(await app.getByText("Grok Bot / Cursor", { exact: true }).count(), 1);
             await app.getByText("www.cursor.com", { exact: true }).waitFor();
             assert.equal(await app.getByText("4.1", { exact: true }).count(), 0);
             await app.getByText(messages.connectedAgent.oauth).waitFor();
@@ -281,6 +282,23 @@ export async function checkOAuth({
       ]);
     }
     await settingsScreens("mixed");
+    // The onboarding connect page lists every connected agent through the same UiConnectAgent list.
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.context().addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
+    await visit("/ru/onboarding/connect");
+    const listed = page
+      .getByRole("list", { name: ru.settings.connections })
+      .getByRole("listitem")
+      .filter({ hasText: "www.cursor.com" });
+    await listed.locator(".s-agent-identity__name").waitFor();
+    assert.equal(await listed.locator(".s-agent-identity__name").innerText(), "Grok Bot / Cursor");
+    assert.equal(await listed.getByText("Grok Bot / Cursor", { exact: true }).count(), 1);
+    assert.equal(await listed.getByText("Study Bridge", { exact: true }).count(), 0);
+    assert.equal(await listed.getByText("4.1", { exact: true }).count(), 0);
+    await screenshots("onboarding-connect-agents-ru-light");
+    await page.context().clearCookies({ name: "startodel-theme" });
+    await page.emulateMedia({ reducedMotion: null });
+    await visit("/ru/settings");
     await group.getByRole("link", { name: ru.agent.another }).click();
     await page.getByRole("radio", { name: ru.agent.otherHint }).waitFor();
     await initialize(spare.token, "Study Notebook", "1.2");

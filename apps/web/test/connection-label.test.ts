@@ -2,7 +2,12 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
-import { connectionLabel, formatConnectionLabel } from "../shared/connection-label";
+import {
+  connectionCardTitle,
+  connectionDetailsLabel,
+  connectionLabel,
+  formatConnectionLabel,
+} from "../shared/connection-label";
 import { formatLocalTimestamp, localTimestampFields } from "../shared/local-time";
 import { serverIconSizes, serverIcons, serverLogoUri } from "../shared/server-icons";
 
@@ -133,4 +138,42 @@ test("connection activity uses the viewer time zone and does not name the zone",
   expect(source).toContain("formatLocalTimestamp");
   expect(source).not.toContain("timeZoneName");
   expect(source).not.toContain('timeZone: "UTC"');
+});
+
+test("connection cards title OAuth by the recognised product and drop it from the details line", () => {
+  const oauth = (label: string | null, host: string, clientName: string | null) => ({
+    via: "oauth" as const,
+    label,
+    host,
+    clientName,
+  });
+  for (const [host, product] of [
+    ["chatgpt.com", "chatgpt"],
+    ["claude.ai", "claude"],
+    ["grok.com", "grok"],
+  ] as const) {
+    const item = oauth(en.oauth.product[product], host, "openai-mcp");
+    expect(connectionCardTitle(item, t), host).toBe(en.oauth.product[product]);
+    const bridge = oauth("openai-mcp", host, "openai-mcp");
+    expect(connectionCardTitle(bridge, t), host).toBe(
+      t("oauth.knownAs", { product: en.oauth.product[product], name: "openai-mcp" }),
+    );
+    expect(connectionDetailsLabel(bridge, t), host).toBeNull();
+    expect(connectionDetailsLabel(item, t), host).toBeNull();
+  }
+  const grokBot = oauth("Cursor", "www.cursor.com", "Study Bridge");
+  expect(connectionCardTitle(grokBot, t)).toBe(
+    t("oauth.knownAs", { product: en.oauth.product.grok, name: en.oauth.product.cursor }),
+  );
+  expect(connectionDetailsLabel(grokBot, t)).toBeNull();
+
+  const unknown = oauth("Study Desk", "agent.example.org", "openai-mcp");
+  expect(connectionCardTitle(unknown, t)).toBe("openai-mcp");
+  expect(connectionDetailsLabel(unknown, t)).toBe("Study Desk");
+  const unnamed = oauth(null, "agent.example.org", null);
+  expect(connectionCardTitle(unnamed, t)).toBe(en.oauth.unnamed);
+  expect(connectionDetailsLabel(unnamed, t)).toBe(en.oauth.unnamed);
+
+  const token = { via: "token" as const, label: "Laptop", clientName: "Study Desk" };
+  expect(connectionCardTitle(token, t)).toBe("Study Desk");
 });
