@@ -1570,6 +1570,13 @@
     "revokedCount": "Revoked"
   },
   "audit": {
+    "trackAndTopics": "Track and Topic text",
+    "trackText": "Track title and description",
+    "topicSummary": "Topic summary “{title}”",
+    "lessonSummary": "Lesson summary",
+    "term": "Term “{term}”",
+    "subjectFindings": "Subject findings (yellow or red)",
+    "uncheckedSubjects": "Unchecked subjects",
     "previousComment": "Previous audit: {comment}",
     "title": "Content audit",
     "summary": "{green} of {total} Blocks green",
@@ -1578,6 +1585,7 @@
     "blocked": "Fix these issues before opening by invitation.",
     "requirements": "Before opening by invitation, add at least one Lesson, fix publishing errors and audit every Block green.",
     "columns": {
+      "item": "Item",
       "block": "Block",
       "status": "Status",
       "category": "Category",
@@ -1586,6 +1594,7 @@
       "finished": "Finished"
     },
     "level": {
+      "green": "Green",
       "unchecked": "Unchecked",
       "yellow": "Yellow",
       "red": "Red"
@@ -1602,9 +1611,9 @@
     "outdated": "{n} answer will become outdated | {n} answers will become outdated",
     "finished": "Finished",
     "inProgress": "In progress",
-    "redBlocks": "Red",
-    "yellowBlocks": "Yellow",
-    "uncheckedBlocks": "Unchecked",
+    "redBlocks": "Red Blocks",
+    "yellowBlocks": "Yellow Blocks",
+    "uncheckedBlocks": "Unchecked Blocks",
     "greenBlocks": "Green Blocks",
     "inviteReady": "Ready for invites",
     "inviteNotReady": "Not ready for invites"

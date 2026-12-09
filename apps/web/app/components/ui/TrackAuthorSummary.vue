@@ -5,7 +5,11 @@ import type { InviteCodeRow, TrackPageLinks } from "../../ui-types/track";
 type Level = BlockAudit["level"] | "unchecked";
 const props = defineProps<{
   links: TrackPageLinks;
-  audit?: { inviteReady: boolean; lessons: { blocks: { level: Level }[] }[] } | null;
+  audit?: {
+    inviteReady: boolean;
+    lessons: { blocks: { level: Level }[] }[];
+    subjects?: { counts: Record<Level, number> };
+  } | null;
   learners?: LearnerCounts;
   codes?: InviteCodeRow[];
 }>();
@@ -28,6 +32,15 @@ const cards = computed(() => {
         [t("audit.redBlocks"), levels.red],
         [t("audit.yellowBlocks"), levels.yellow],
         [t("audit.uncheckedBlocks"), levels.unchecked],
+        ...(audit?.subjects
+          ? ([
+              [
+                t("audit.subjectFindings"),
+                audit.subjects.counts.red + audit.subjects.counts.yellow,
+              ],
+              [t("audit.uncheckedSubjects"), audit.subjects.counts.unchecked],
+            ] as const)
+          : []),
       ] as const,
       ready: audit?.inviteReady,
     },
