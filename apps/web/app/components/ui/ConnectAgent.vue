@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-import type { AgentClient, ConnectedAgent } from "../../ui-types/connect-agent";
+import type { AgentClient, AgentConnection } from "../../ui-types/connect-agent";
 /**
  * Connecting an external agent by URL. The learner picks the client, pastes the MCP URL and
  * allows access from the sign-in window that client opens. A personal MCP Token for a CLI or
@@ -11,10 +11,10 @@ const props = withDefaults(
     /** The MCP URL to paste into the client. */
     endpoint: string;
     /** Agents that have already connected. Each one stays listed. */
-    agents?: ConnectedAgent[];
+    agents?: AgentConnection[];
     /** What to send to the agent once it is connected. */
     prompt?: string;
-    /** Opened from Connected apps, with a way back to Settings throughout setup. */
+    /** Opened from Connections, with a way back to Settings throughout setup. */
     settings?: boolean;
     /** Where the learner goes next. */
     next: LinkTarget;
@@ -31,6 +31,7 @@ const client = defineModel<AgentClient>("client", { default: "claude" });
 const adding = defineModel<boolean>("adding", { default: false });
 const { t } = useI18n();
 const date = useDisplayDate();
+const advanced = ref(!!props.issued);
 const copied = ref(false);
 const sample = ref("code");
 const tokenName = ref(t("agent.tokenName"));
@@ -44,7 +45,7 @@ const links = {
   claude: "https://claude.ai/customize/connectors",
   chatgpt: "https://chatgpt.com/plugins",
 };
-const showSetup = computed(() => props.agents.length === 0 || adding.value);
+const showSetup = computed(() => props.agents.length === 0 || adding.value || !!props.issued);
 const config = (headers?: Record<string, string>) =>
   JSON.stringify(
     {
@@ -69,7 +70,7 @@ const tokenConfig = computed(() =>
       <p class="s-connect__state">
         <UiBadge tone="verdigris" variant="solid" icon="check">{{ t("agent.connected") }}</UiBadge>
       </p>
-      <ul class="s-connect__agents" :aria-label="t('oauth.connections')">
+      <ul class="s-connect__agents" :aria-label="t('settings.connections')">
         <li v-for="agent in agents" :key="agent.via + agent.id">
           <UiAgentIdentity
             :via="agent.via"
@@ -80,10 +81,8 @@ const tokenConfig = computed(() =>
           >
             <template v-if="agent.via === 'oauth'" #details>
               <strong><bdi>{{ agent.label ?? t("oauth.unnamed") }}</bdi></strong>
-              <bdi v-if="agent.host" class="s-mono">{{ agent.host }}</bdi>
-              <span v-if="agent.createdAt">{{
-                t("oauth.connectedOn", { date: date(agent.createdAt) })
-              }}</span>
+              <bdi class="s-mono">{{ agent.host }}</bdi>
+              <span>{{ t("oauth.connectedOn", { date: date(agent.createdAt) }) }}</span>
             </template>
           </UiAgentIdentity>
         </li>
@@ -159,7 +158,7 @@ const tokenConfig = computed(() =>
         </template>
       </UiSteps>
       <UiNotice v-if="client === 'chatgpt'" :title="t('agent.chatgptNote')" />
-      <UiCollapsible :title="t('agent.advanced')">
+      <UiCollapsible v-model:open="advanced" :title="t('agent.advanced')">
         <div class="s-connect__token">
           <p class="s-connect__text">{{ t("agent.tokenText") }}</p>
           <UiNotice v-if="issued" tone="warning" :title="t('token.once')">

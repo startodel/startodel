@@ -6,7 +6,7 @@ const returnTo = computed(() => trackReturnTo(route.query.returnTo));
 const { t, n } = useI18n();
 useHead({ title: t("agent.connect") });
 const prompt = useFirstTrackPrompt();
-const { adding, agents, endpoint, issued, busy, message, createNamed } =
+const { adding, agents, endpoint, issued, busy, message, createToken } =
   useConnectAgent("onboarding");
 </script>
 <template>
@@ -26,7 +26,7 @@ const { adding, agents, endpoint, issued, busy, message, createNamed } =
       :issued="issued"
       :token-busy="busy"
       :token-error="message"
-      @token="createNamed"
+      @token="createToken"
       @dismiss="issued = undefined"
     />
   </div>

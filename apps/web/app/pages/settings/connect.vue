@@ -2,7 +2,7 @@
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
 useHead({ title: () => t("agent.another") });
-const { agents, endpoint, issued, busy, message, createNamed } = useConnectAgent("settings");
+const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent("settings");
 </script>
 <template>
   <UiConnectAgent
@@ -13,7 +13,7 @@ const { agents, endpoint, issued, busy, message, createNamed } = useConnectAgent
     :issued="issued"
     :token-busy="busy"
     :token-error="message"
-    @token="createNamed"
+    @token="createToken"
     @dismiss="issued = undefined"
   />
 </template>

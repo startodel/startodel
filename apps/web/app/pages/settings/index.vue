@@ -1,21 +1,9 @@
 <script setup lang="ts">
 import type { PublicProfilePatch } from "@startodel/core";
+import { activeConnections } from "../../utils/connect-agents";
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
 useHead({ title: t("nav.settings") });
-const {
-  tokens,
-  listError,
-  refresh,
-  status,
-  name,
-  endpoint,
-  issued,
-  busy,
-  message,
-  createToken,
-  revokeToken,
-} = useMcpTokens();
 const me = useMe();
 const session = useUserSession();
 const {
@@ -55,23 +43,32 @@ async function saveProfile(patch: PublicProfilePatch) {
   await refreshSettings();
   me.value = await fetchMe();
 }
+const request = useRequestFetch();
 const {
   data: connections,
   error: connectionsError,
   refresh: refreshConnections,
-} = await useFetch("/api/connections");
-const disconnecting = ref(false);
-const disconnectFailed = ref(false);
-async function disconnect(id: string) {
-  disconnecting.value = true;
-  disconnectFailed.value = false;
+} = await useAsyncData("settings-connections", async () => {
+  const [apps, tokens] = await Promise.all([
+    request("/api/connections"),
+    request("/api/mcp-tokens"),
+  ]);
+  return activeConnections(apps, tokens);
+});
+const busy = ref(false);
+const actionError = ref("");
+async function removeAccess(via: "oauth" | "token", id: string) {
+  if (busy.value) return;
+  busy.value = true;
+  actionError.value = "";
   try {
-    await $fetch("/api/connections/" + id, { method: "DELETE" });
+    if (via === "oauth") await $fetch(`/api/connections/${id}`, { method: "DELETE" });
+    else await $fetch(`/api/mcp-tokens/${id}`, { method: "DELETE" });
     await refreshConnections();
   } catch {
-    disconnectFailed.value = true;
+    actionError.value = via === "oauth" ? t("common.error") : t("token.revokeError");
   } finally {
-    disconnecting.value = false;
+    busy.value = false;
   }
 }
 const logout = useLogout();
@@ -79,17 +76,20 @@ const logout = useLogout();
 <template>
   <UiSettings :user="me?.user" :profile="me?.profile" edit-to="/onboarding" @logout="logout">
     <template #connections>
-      <UiConnectedApps
-        v-if="connections"
+      <UiNotice v-if="connectionsError" tone="danger" :title="$t('settings.connectionsError')">
+        <template #actions
+          ><UiButton @click="refreshConnections()">{{ $t("common.retry") }}</UiButton></template
+        >
+      </UiNotice>
+      <UiConnections
+        v-else-if="connections"
         :connections="connections"
-        :busy="disconnecting"
-        @disconnect="disconnect"
+        :busy="busy"
+        @disconnect="removeAccess('oauth', $event)"
+        @revoke="removeAccess('token', $event)"
       />
-      <UiNotice
-        v-if="connectionsError || disconnectFailed"
-        tone="danger"
-        :title="$t('common.error')"
-      />
+      <UiSkeletonList v-else variant="table" />
+      <UiNotice v-if="actionError" tone="danger" :title="actionError" />
     </template>
     <template #sign-in>
       <UiSignInMethods
@@ -104,22 +104,6 @@ const logout = useLogout();
         v-if="methodsError || methodMessage"
         tone="danger"
         :title="methodMessage || $t('common.error')"
-      />
-    </template>
-    <template #tokens>
-      <UiMcpTokens
-        v-model:name="name"
-        :tokens="tokens"
-        :loading="status === 'pending' || status === 'idle'"
-        :load-failed="!!listError"
-        :issued="issued"
-        :endpoint="endpoint"
-        :busy="busy"
-        :message="message"
-        @create="createToken"
-        @revoke="revokeToken"
-        @retry="refresh()"
-        @dismiss="issued = undefined"
       />
     </template>
     <template #public-profile>

@@ -1423,7 +1423,7 @@ export function publicHttpTests(
         await visit("/settings");
         expect(
           await page
-            .locator("#connected-apps")
+            .locator("#connections")
             .getByRole("link", { name: en.dashboard.connect })
             .getAttribute("href"),
         ).toBe("/settings/connect");

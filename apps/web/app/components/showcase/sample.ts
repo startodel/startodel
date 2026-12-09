@@ -842,16 +842,6 @@ export const sampleTokens: McpTokenRow[] = [
     lastUsedAt: null,
     revokedAt: null,
   },
-  {
-    id: "k3",
-    name: "Old workstation",
-    clientName: null,
-    clientVersion: null,
-    prefix: "stm_17ae",
-    createdAt: "2026-03-08T11:20:00.000Z",
-    lastUsedAt: null,
-    revokedAt: "2026-06-01T10:00:00.000Z",
-  },
 ];
 export const sampleConnections = [
   {
@@ -881,6 +871,7 @@ export const sampleConnectAgents = [
     clientVersion: "1.4.2",
     lastActiveAt: "2026-11-28T10:00:00.000Z",
     label: "Grok Bot",
+    host: "www.cursor.com",
     createdAt: "2026-11-20",
   },
 ];

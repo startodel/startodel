@@ -1,11 +1,19 @@
-import { connectedAgents, pollsForAnotherAgent } from "../utils/connect-agents";
+import { activeConnections, pollsForAnotherAgent } from "../utils/connect-agents";
 
 export function useConnectAgent(view: "onboarding" | "settings") {
-  const { tokens, refresh, status, name, endpoint, issued, busy, message, createToken } =
-    useMcpTokens();
+  const { t } = useI18n();
+  const { data: tokens, refresh, status } = useFetch("/api/mcp-tokens");
+  const endpoint = useMe().value?.mcpUrl;
+  const issued = ref<{ token: string }>();
+  const busy = ref(false);
+  const message = ref("");
   const { data: connections, refresh: refreshConnections } = useFetch("/api/connections");
   const adding = ref(false);
-  const allAgents = computed(() => connectedAgents(connections.value ?? [], tokens.value ?? []));
+  const allAgents = computed(() =>
+    activeConnections(connections.value ?? [], tokens.value ?? []).filter(
+      (agent) => agent.via === "oauth" || agent.lastActiveAt,
+    ),
+  );
   // Settings already lists the Owner's agents. Confirm only connections made during this visit.
   const existing = shallowRef<Set<string>>();
   const key = (agent: { via: string; id: string }) => agent.via + ":" + agent.id;
@@ -20,9 +28,18 @@ export function useConnectAgent(view: "onboarding" | "settings") {
     const before = existing.value;
     return before ? allAgents.value.filter((agent) => !before.has(key(agent))) : [];
   });
-  async function createNamed(tokenName: string) {
-    name.value = tokenName;
-    await createToken();
+  async function createToken(name: string) {
+    if (busy.value || !name.trim()) return;
+    busy.value = true;
+    message.value = "";
+    try {
+      issued.value = await $fetch("/api/mcp-tokens", { method: "POST", body: { name } });
+      await refresh();
+    } catch {
+      message.value = t("token.createError");
+    } finally {
+      busy.value = false;
+    }
   }
   // Approval happens in the window the client opens, so ask again while this page waits.
   async function check() {
@@ -48,5 +65,5 @@ export function useConnectAgent(view: "onboarding" | "settings") {
     clearInterval(poll);
     window.removeEventListener("focus", check);
   });
-  return { adding, agents, endpoint, issued, busy, message, createNamed };
+  return { adding, agents, endpoint, issued, busy, message, createToken };
 }

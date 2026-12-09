@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
-import { connectedAgents, pollsForAnotherAgent } from "../app/utils/connect-agents";
+import { pollsForAnotherAgent } from "../app/utils/connect-agents";
 
 const component = readFileSync(
   new URL("../app/components/ui/ConnectAgent.vue", import.meta.url),
@@ -64,53 +64,6 @@ test("each client has its own instructions and the picker reads them from the ca
 });
 
 test("a connected page keeps every live agent and offers another", () => {
-  const rows = connectedAgents(
-    [
-      {
-        id: "oauth-1",
-        name: "ChatGPT",
-        host: "chatgpt.com",
-        createdAt: "2026-11-20T00:00:00.000Z",
-        lastActiveAt: "2026-11-28T10:00:00.000Z",
-        clientName: "ChatGPT",
-        clientVersion: "2.0",
-      },
-    ],
-    [
-      {
-        id: "token-used",
-        name: "Laptop",
-        clientName: "Grok Bot",
-        clientVersion: "1.4.2",
-        lastUsedAt: "2026-11-28T08:00:00.000Z",
-        revokedAt: null,
-      },
-      {
-        id: "token-idle",
-        name: "Spare",
-        clientName: null,
-        clientVersion: null,
-        lastUsedAt: null,
-        revokedAt: null,
-      },
-      {
-        id: "token-revoked",
-        name: "Old",
-        clientName: "Codex",
-        clientVersion: "0.1",
-        lastUsedAt: "2026-11-01T00:00:00.000Z",
-        revokedAt: "2026-11-02T00:00:00.000Z",
-      },
-    ],
-  );
-  expect(rows.map((row) => row.id)).toEqual(["oauth-1", "token-used"]);
-  expect(rows[0]).toMatchObject({ via: "oauth", clientName: "ChatGPT", clientVersion: "2.0" });
-  expect(rows[1]).toMatchObject({
-    via: "token",
-    clientName: "Grok Bot",
-    clientVersion: "1.4.2",
-    label: "Laptop",
-  });
   expect(en.agent.another).toBe("Connect another agent");
   expect(ru.agent.another).toBe("Подключить ещё агента");
   expect(component).toContain('t("agent.another")');

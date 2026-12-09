@@ -510,37 +510,32 @@ test("onboarding and its specimens share the questionnaire and the connect step"
   expect(connect).toContain("<UiAgentIdentity");
   expect(sourceOf("pages/onboarding/connect.vue")).toContain('v-model:adding="adding"');
   expect(connect.match(/<UiCopyField\b[^>]*:value="endpoint"/g)).toHaveLength(1);
-  expect(connect).toMatch(/<UiCollapsible :title="t\('agent\.advanced'\)"[\s\S]*token\.create/);
+  expect(connect).toMatch(/<UiCollapsible[^>]*:title="t\('agent\.advanced'\)"[\s\S]*token\.create/);
   expect(connect).not.toMatch(/UiCollapsible[^>]*client === 'other'/);
-  const tokens = sourceOf("components/ui/McpTokens.vue");
-  expect(tokens).toContain("actionableTokens");
-  expect(tokens).toContain("t('token.showRevoked'");
 });
 
-test("consent and connected apps use the same controls in the product and the showcase", () => {
+test("consent and connections use the same controls in the product and the showcase", () => {
   for (const file of ["pages/consent.vue", "components/showcase/screens/Consent.vue"])
     expect(sourceOf(file)).toContain("<UiConsentPanel");
   for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"])
-    expect(sourceOf(file)).toContain("<UiConnectedApps");
+    expect(sourceOf(file)).toContain("<UiConnections");
   for (const file of ["pages/settings/connect.vue", "components/showcase/screens/Connect.vue"])
     expect(sourceOf(file)).toContain("<UiConnectAgent");
 });
 
-test("Settings and its specimen render the same groups and the same MCP Token manager", () => {
+test("Settings and its specimen render the same groups and connection controls", () => {
   for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"]) {
     const view = sourceOf(file);
     expect(view, file).toMatch(/<UiSettings\b/);
-    for (const tag of ["UiMcpTokens", "UiPublicProfileSettings"])
+    for (const tag of ["UiConnections", "UiPublicProfileSettings"])
       expect(view, file).toContain("<" + tag);
     expect(view, file).not.toMatch(/<UiSettingsGroup|<UiTable|<UiModal|<style/);
   }
   const screen = sourceOf("components/ui/Settings.vue");
   for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiProfileSummary"])
     expect(screen).toContain("<" + tag);
-  const tokens = sourceOf("components/ui/McpTokens.vue");
-  for (const tag of ["UiCopyField", "UiAgentIdentity", "UiModal"])
-    expect(tokens).toContain("<" + tag);
-  expect(sourceOf("components/ui/ConnectedApps.vue")).toContain("<UiAgentIdentity");
+  const list = sourceOf("components/ui/Connections.vue");
+  for (const tag of ["UiAgentIdentity", "UiModal"]) expect(list).toContain("<" + tag);
   expect(sourceOf("components/showcase/sections/Account.vue")).toContain("<UiAgentIdentity");
   const planned = sourceOf("components/showcase/planned/Agent.vue");
   expect(planned).not.toContain("<UiAgentIdentity");

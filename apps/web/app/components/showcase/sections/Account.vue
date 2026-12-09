@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { specimenEmailActions } from "../signin";
-import { sampleMcpUrl, sampleTokens, screenPath } from "../sample";
+import { activeConnections } from "../../../utils/connect-agents";
+import { sampleTokens, screenPath } from "../sample";
 import { sampleConnectedApps } from "../sample-specimens";
 const accountScreens = [
   {
@@ -15,16 +16,14 @@ const accountScreens = [
   },
 ];
 const agreed = ref(true);
-const tokenName = ref("");
-const tokenRevoking = ref<{ id: string; name: string }>();
-const noTokens: typeof sampleTokens = [];
 const methodsEditing = useTemplateRef<HTMLElement>("methodsEditing");
 // UiSignInMethods keeps the editor closed until its first button is pressed and has no prop for it.
 onMounted(() => methodsEditing.value?.querySelector("button")?.click());
-const connections = ref(sampleConnectedApps);
-const disconnected = computed(() => connections.value.length < sampleConnectedApps.length);
-function disconnect(id?: string) {
-  connections.value = id ? connections.value.filter((c) => c.id !== id) : sampleConnectedApps;
+const initial = activeConnections(sampleConnectedApps, sampleTokens);
+const connections = ref(initial);
+const disconnected = computed(() => connections.value.length < initial.length);
+function remove(id: string) {
+  connections.value = connections.value.filter((c) => c.id !== id);
 }
 </script>
 <template>
@@ -75,7 +74,6 @@ function disconnect(id?: string) {
         :name="row.clientName"
         :version="row.clientVersion"
         :token-name="row.name"
-        :revoked="!!row.revokedAt"
         :last-active-at="row.lastUsedAt"
       />
       <UiAgentIdentity
@@ -86,21 +84,6 @@ function disconnect(id?: string) {
         :version="row.clientVersion"
         :last-active-at="row.lastActiveAt"
       />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-mcp-tokens"
-      label="MCP Tokens"
-      note="Create a token, read its secret once, revoke it. Revoked tokens stay hidden until Show revoked. Listed, empty and loading"
-      layout="stack"
-    >
-      <UiMcpTokens
-        v-model:name="tokenName"
-        v-model:revoking="tokenRevoking"
-        :tokens="sampleTokens"
-        :endpoint="sampleMcpUrl"
-      />
-      <UiMcpTokens :tokens="noTokens" />
-      <UiMcpTokens loading />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-sign-in-methods"
@@ -230,28 +213,28 @@ function disconnect(id?: string) {
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
-      id="specimen-connected-apps"
-      label="Connected apps"
-      note="Apps the learner has allowed, and the list once the last one is disconnected"
+      id="specimen-connections"
+      label="Connections"
+      note="OAuth apps and personal MCP Tokens with current access to the learner’s data"
       layout="stack"
     >
       <div class="state">
         <p class="s-label">Connected</p>
-        <UiConnectedApps
+        <UiConnections
           :connect-to="screenPath('connect') + '?state=settings'"
           :connections="connections"
-          @disconnect="disconnect"
+          @disconnect="remove"
+          @revoke="remove"
         />
         <p v-if="disconnected">
-          <UiButton size="sm" variant="ghost" icon="plus" @click="disconnect()">Reset</UiButton>
+          <UiButton size="sm" variant="ghost" icon="plus" @click="connections = initial"
+            >Reset</UiButton
+          >
         </p>
       </div>
       <div class="state">
         <p class="s-label">None</p>
-        <UiConnectedApps
-          :connect-to="screenPath('connect') + '?state=settings'"
-          :connections="[]"
-        />
+        <UiConnections :connect-to="screenPath('connect') + '?state=settings'" :connections="[]" />
       </div>
     </ShowcaseSpecimen>
   </ShowcaseSection>

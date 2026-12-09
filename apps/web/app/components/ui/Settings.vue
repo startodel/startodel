@@ -18,17 +18,14 @@ const animate = useBoardMotion();
   <div class="s-settings">
     <UiPageHeader :title="$t('nav.settings')" :description="$t('settings.intro')" />
     <UiSettingsGroup
-      id="connected-apps"
-      :title="$t('oauth.connections')"
-      :text="$t('oauth.appsHint')"
+      id="connections"
+      :title="$t('settings.connections')"
+      :text="$t('settings.connectionsHint')"
     >
       <slot name="connections" />
     </UiSettingsGroup>
     <UiSettingsGroup id="sign-in-settings" :title="$t('signin.methods')">
       <slot name="sign-in" />
-    </UiSettingsGroup>
-    <UiSettingsGroup :title="$t('token.title')" :text="$t('settings.tokenAccess')">
-      <slot name="tokens" />
     </UiSettingsGroup>
     <UiSettingsGroup
       v-if="user && profile"

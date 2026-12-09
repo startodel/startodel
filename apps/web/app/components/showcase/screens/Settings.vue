@@ -3,46 +3,17 @@ import type { PublicProfilePatch } from "@startodel/core";
 import type { ProfileSettings } from "../../ui/PublicProfileSettings.vue";
 import { specimenEmailActions } from "../signin";
 import { specimenSettings } from "../public-profile";
-import {
-  sampleConnections,
-  sampleMcpUrl,
-  sampleProfile,
-  sampleToken,
-  sampleTokens,
-  sampleUser,
-  screenPath,
-} from "../sample";
+import { activeConnections } from "../../../utils/connect-agents";
+import { sampleConnections, sampleProfile, sampleTokens, sampleUser, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
-const connections = ref(props.state === "disconnected" ? [] : sampleConnections);
-const tokens = ref(sampleTokens);
-const name = ref("");
-const issued = ref(
-  props.state === "created" ? { id: sampleTokens[0]!.id, token: sampleToken } : undefined,
+const connections = ref(
+  props.state === "disconnected" ? [] : activeConnections(sampleConnections, sampleTokens),
 );
-const revoking = ref(props.state === "revoke" ? sampleTokens[1] : undefined);
-function createToken() {
-  const id = "k" + (tokens.value.length + 1);
-  tokens.value = [
-    ...tokens.value,
-    {
-      id,
-      name: name.value.trim(),
-      prefix: sampleToken.slice(0, 8),
-      createdAt: new Date().toISOString(),
-      clientName: null,
-      clientVersion: null,
-      lastUsedAt: null,
-      revokedAt: null,
-    },
-  ];
-  issued.value = { id, token: sampleToken };
-  name.value = "";
-}
-function revokeToken(id: string) {
-  tokens.value = tokens.value.map((token) =>
-    token.id === id ? { ...token, revokedAt: new Date().toISOString() } : token,
-  );
-  if (issued.value?.id === id) issued.value = undefined;
+const revoking = ref(
+  props.state === "revoke" ? connections.value.find((row) => row.via === "token") : undefined,
+);
+function remove(id: string) {
+  connections.value = connections.value.filter((row) => row.id !== id);
 }
 const publicSettings = ref<ProfileSettings>(specimenSettings);
 async function saveProfile({ pinnedTrackIds, ...patch }: PublicProfilePatch) {
@@ -67,10 +38,14 @@ const { push: notify } = useToast();
       @logout="notify({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })"
     >
       <template #connections>
-        <UiConnectedApps
+        <UiSkeletonList v-if="state === 'loading'" variant="table" />
+        <UiConnections
+          v-else
+          v-model:revoking="revoking"
           :connect-to="screenPath('connect') + '?state=settings'"
           :connections="connections"
-          @disconnect="connections = []"
+          @disconnect="remove"
+          @revoke="remove"
         />
       </template>
       <template #sign-in>
@@ -78,19 +53,6 @@ const { push: notify } = useToast();
           specimen
           :methods="{ email: 'learner@example.org', github: null, google: null }"
           :actions="specimenEmailActions"
-        />
-      </template>
-      <template #tokens>
-        <UiMcpTokens
-          v-model:name="name"
-          v-model:revoking="revoking"
-          :tokens="tokens"
-          :loading="state === 'loading'"
-          :issued="issued"
-          :endpoint="sampleMcpUrl"
-          @create="createToken"
-          @revoke="revokeToken"
-          @dismiss="issued = undefined"
         />
       </template>
       <template #public-profile>

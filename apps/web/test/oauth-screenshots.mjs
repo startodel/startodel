@@ -66,7 +66,7 @@ export async function checkOAuth({
         });
       }
     };
-    const group = page.locator("#connected-apps");
+    const group = page.locator("#connections");
     async function settingsScreens(state) {
       await page.emulateMedia({ reducedMotion: "reduce" });
       for (const [locale, messages] of Object.entries({ en, ru })) {
@@ -80,10 +80,42 @@ export async function checkOAuth({
           });
           assert.equal(await action.getAttribute("href"), path + "/connect");
           await group
-            .getByText(state === "empty" ? messages.oauth.empty : "Study Bridge", { exact: true })
+            .getByText(state === "empty" ? messages.settings.connectionsEmpty : "Study Bridge", {
+              exact: true,
+            })
             .waitFor();
           const capture = (name, options) => screenshots([name, locale, theme].join("-"), options);
-          await capture("settings-apps-" + state, { section: group });
+          if (state === "mixed") {
+            const rows = group
+              .getByRole("list", { name: messages.settings.connections })
+              .getByRole("listitem");
+            assert.equal(await rows.count(), 3);
+            const app = rows.filter({ hasText: "Study Bridge" });
+            await app.getByText("Grok Bot / Cursor", { exact: true }).waitFor();
+            await app.getByText("www.cursor.com", { exact: true }).waitFor();
+            await app.getByText("4.1", { exact: true }).waitFor();
+            await app.getByText(messages.connectedAgent.oauth).waitFor();
+            await app.getByRole("button", { name: messages.oauth.disconnect }).waitFor();
+            const used = rows.filter({ hasText: "Study Desk" });
+            await used.getByText("2.3", { exact: true }).waitFor();
+            await used
+              .getByText(messages.connectedAgent.tokenNamed.replace("{name}", "Laptop"))
+              .waitFor();
+            await rows
+              .filter({ hasText: "Spare" })
+              .getByText(messages.connectedAgent.unused)
+              .waitFor();
+            assert.equal(
+              await group.getByRole("button", { name: messages.token.revoke }).count(),
+              2,
+            );
+            if (deterministic) {
+              await rows.nth(0).getByText("Spare", { exact: true }).waitFor();
+              await rows.nth(1).getByText("Study Bridge", { exact: true }).waitFor();
+              await rows.nth(2).getByText("Study Desk", { exact: true }).waitFor();
+            }
+          }
+          await capture("settings-connections-" + state, { through: group });
           if (state === "empty") continue;
           await action.click();
           await page.waitForURL(origin + path + "/connect");
@@ -98,7 +130,39 @@ export async function checkOAuth({
           }
           await main.getByRole("button", { name: messages.agent.advanced }).click();
           await main.getByLabel(messages.token.name).waitFor();
+          await page.setViewportSize({ width: 390, height: 900 });
+          const viewport = main.locator(".s-connect__token pre");
+          const dimensions = await viewport.evaluate((el) => {
+            el.scrollLeft = el.scrollWidth;
+            const result = {
+              pageWidth: document.documentElement.scrollWidth,
+              right: el.getBoundingClientRect().right,
+              width: el.clientWidth,
+              content: el.scrollWidth,
+              reached: el.scrollLeft,
+              overflow: getComputedStyle(el).overflowX,
+            };
+            el.scrollLeft = 0;
+            return result;
+          });
+          assert.equal(dimensions.pageWidth, 390);
+          assert.ok(dimensions.right <= 390 && dimensions.overflow === "auto");
+          assert.ok(dimensions.reached >= dimensions.content - dimensions.width - 1);
           await capture("settings-connect-advanced", { through: waiting });
+          await main.getByLabel(messages.token.name).fill("Workstation");
+          const created = page.waitForResponse(
+            (response) =>
+              response.url() === origin + "/api/mcp-tokens" &&
+              response.request().method() === "POST",
+          );
+          await main.getByRole("button", { name: messages.token.create }).click();
+          const response = await created;
+          assert.equal(response.status(), 201);
+          const { id } = await response.json();
+          const notice = main.getByRole("status").filter({ hasText: messages.token.once });
+          await notice.getByRole("button", { name: messages.ui.copy }).waitFor();
+          await capture("settings-connect-created", { through: waiting });
+          assert.equal((await request.delete(origin + "/api/mcp-tokens/" + id)).status(), 204);
           await main.getByRole("link", { name: messages.settings.back }).click();
           await page.waitForURL(origin + path);
         }
@@ -188,20 +252,17 @@ export async function checkOAuth({
         "update oauth_connections set created_at=$1, last_active_at=$1 where client_id=$2",
         ["2026-06-15T12:00:00Z", client_id],
       );
+      await db.$client.query(
+        "update mcp_tokens set created_at=$1, last_used_at=$2, token_prefix=$3 where id=$4",
+        ["2026-06-14T12:00:00Z", "2026-06-18T12:00:00Z", "sto_laptop01", laptop.id],
+      );
+      await db.$client.query("update mcp_tokens set created_at=$1, token_prefix=$2 where id=$3", [
+        "2026-06-16T12:00:00Z",
+        "sto_spare001",
+        spare.id,
+      ]);
     }
-    for (const locale of ["en", "ru"]) {
-      await visit((locale === "ru" ? "/ru" : "") + "/settings");
-      await group.getByText("Grok Bot / Cursor", { exact: true }).waitFor();
-      await group.getByText("www.cursor.com", { exact: true }).waitFor();
-      await group.getByText("Study Bridge", { exact: true }).waitFor();
-      await group.getByText("4.1", { exact: true }).waitFor();
-      const tokens = page.locator(".s-tokens__list");
-      await tokens.getByText("Study Desk", { exact: true }).waitFor();
-      await tokens.getByText("2.3", { exact: true }).waitFor();
-      await tokens.getByText(locale === "en" ? "Never connected" : "Ещё не подключался").waitFor();
-      await screenshots("settings-connections-" + locale, { through: tokens });
-    }
-    await settingsScreens("connected");
+    await settingsScreens("mixed");
     await group.getByRole("link", { name: ru.agent.another }).click();
     await page.getByRole("radio", { name: ru.agent.otherHint }).waitFor();
     await initialize(spare.token, "Study Notebook", "1.2");
@@ -212,11 +273,19 @@ export async function checkOAuth({
     assert.equal(await page.getByText("Study Desk", { exact: true }).count(), 0);
     await page.getByRole("link", { name: ru.settings.back }).click();
     await page.waitForURL(origin + "/ru/settings");
-    await page.locator(".s-tokens__list").getByText("Study Notebook", { exact: true }).waitFor();
-    for (const { id } of [laptop, spare])
-      assert.equal((await request.delete(origin + "/api/mcp-tokens/" + id)).status(), 204);
-    await page.getByRole("button", { name: "Отключить", exact: true }).click();
-    await group.getByText(ru.oauth.empty, { exact: true }).waitFor();
+    await group.getByText("Study Notebook", { exact: true }).waitFor();
+    await group.getByRole("button", { name: ru.oauth.disconnect }).click();
+    await group.getByText("Study Bridge", { exact: true }).waitFor({ state: "detached" });
+    for (const client of ["Study Desk", "Study Notebook"]) {
+      const row = group.getByRole("listitem").filter({ hasText: client });
+      await row.getByRole("button", { name: ru.token.revoke }).click();
+      await page
+        .getByRole("dialog", { name: ru.settings.confirm })
+        .getByRole("button", { name: ru.token.revoke })
+        .click();
+      await row.waitFor({ state: "detached" });
+    }
+    await group.getByText(ru.settings.connectionsEmpty, { exact: true }).waitFor();
     // An Owner already in Settings can replace their last Connection before onboarding.
     await group.getByRole("link").click();
     await page.waitForURL(origin + "/ru/settings/connect", { timeout: 5000 });
