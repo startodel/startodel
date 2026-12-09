@@ -169,18 +169,18 @@
     "steps": {
       "kicker": "MVP",
       "title": "What already works",
-      "lead": "The first version was ready in two weeks. One path for any stack: a task from the repository, a Track from the agent, Mastery and Reviews, a group and analytics for the author. The stack names come from real learners’ Tracks. The topics and numbers inside the cards are examples. Live figures are only in chapter 05.",
+      "lead": "The first version was ready in two weeks. One path for any stack: a task from the repository, a Track from the agent, Mastery and Reviews, a group and analytics for the author. The topics and numbers inside the cards are examples. Live figures are only in chapter 05.",
       "connect": "The learner connects their own agent and describes a task from their repository. Any stack works. The connection URL below is real.",
       "allow": "Add the URL in your agent’s settings and approve access in Startodel.",
       "ask": "Describe what you want to learn.",
       "prompt": "My stack: [stack]. What breaks in our code: [symptom]. Build a Track so I can find the cause and fix it myself.",
       "review": "Any Topic comes back for Review",
-      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4. A SQL Topic works the same way as a pipeline Topic. The numbers in this example are made up.",
+      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4. The numbers in this example are made up.",
       "anyTopic": "Any Topic"
     },
     "stacks": {
       "title": "Six stacks, one frame",
-      "text": "Each time the agent builds the same thing: Topics in order, a Lesson and a check. Only the subject changes. The Topics below are drawn as an example, not the contents of anyone’s Track.",
+      "text": "Each time the agent builds the same thing: Topics in order, a Lesson and a check. The stack names come from real learners’ Tracks, and the Topics under them are drawn as an example.",
       "sql": {
         "name": "SQL",
         "topics": "Query plan, index, tracing a slow report."
@@ -208,7 +208,7 @@
     },
     "authors": {
       "invites": "Invite a new colleague",
-      "invitesText": "Give each new colleague a single-use Invite Code for the Track. You can see who has used theirs. The names and codes in this example are made up.",
+      "invitesText": "Give each new colleague a single-use Invite Code for the Track. You can see who has used theirs.",
       "sample": "Sample data",
       "batch": "New team",
       "analytics": "A Track’s funnel shows how far people get and where they stop. The numbers in this example are made up: 20, 14 and 9. This is not the report from chapter 05.",
@@ -220,7 +220,7 @@
       "lesson": "Where it breaks",
       "comment": "Explain the mechanism first, then ask about it.",
       "owner": "A report for the Platform Owner",
-      "ownerText": "Ask your agent what happens after signup. It can also report which pages people visit and where they come from. The answer in this example is made up.",
+      "ownerText": "Ask your agent what happens after signup, which pages people visit and where they come from. The answer in this example is made up.",
       "ownerQuestion": "How many people signed up in the past seven days? Where do they drop off?",
       "answerLabel": "Agent’s answer",
       "ownerAnswer": "A made-up example, not live figures. In this example, 40 people signed up this week, 30 completed the questionnaire and 12 connected an agent."
@@ -281,6 +281,21 @@
       "modelText": "A paid language model on Startodel’s side is planned for learners who want to study without their own agent.",
       "risks": "Risks",
       "risksText": "There are few people. No Reviews or Grills have happened yet, so it is unknown whether people will come back. A personal Track today depends on the learner’s agent and what that agent costs."
+    },
+    "map": {
+      "title": "A Track as a map of Topics",
+      "text": "An SQL example. The agent builds the same kind of map for any stack. A Topic opens once the Lessons in its prerequisites are read.",
+      "model": "Relational model",
+      "plan": "Query plan",
+      "indexes": "Indexes",
+      "report": "Slow report"
+    },
+    "contact": {
+      "tag": "Contact",
+      "text": "I answer personally. Write to me if you’d like to talk about Startodel or work.",
+      "telegram": "Telegram {'@'}hmbanan666",
+      "site": "Website kosarev.space",
+      "github": "GitHub hmbanan666"
     }
   },
   "home": {

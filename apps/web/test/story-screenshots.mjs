@@ -57,6 +57,13 @@ export async function checkStory({ browser, origin, directory }) {
         "03.7",
       ]);
       assert.equal(await page.getByText(/Node\.js/).count(), 0, "The story sells no single stack");
+      assert.equal(await page.locator("#overview .s-exhibit").count(), 1);
+      assert.ok(
+        await page
+          .locator("#overview .s-exhibit__label")
+          .getByText(copy.story.authors.sample)
+          .isVisible(),
+      );
       assert.equal(await page.locator("#stacks .s-fact").count(), 6);
       assert.equal(
         await page.locator("#mvp .s-exhibit__label").count(),
@@ -97,6 +104,12 @@ export async function checkStory({ browser, origin, directory }) {
           .getByRole("link", { name: copy.story.build.repo })
           .getAttribute("href"),
         "https://github.com/startodel/startodel",
+      );
+      assert.deepEqual(
+        await page
+          .locator("#next .s-card .s-link")
+          .evaluateAll((links) => links.map((link) => link.getAttribute("href"))),
+        ["https://t.me/hmbanan666", "https://kosarev.space", "https://github.com/hmbanan666"],
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       const overflow = await page
