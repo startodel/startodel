@@ -87,6 +87,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Step 3 · `app` layout · `settings` screen
 - Shared components — `UiSettings` with `UiConnections`, `UiSignInMethods` and `UiPublicProfileSettings` in its slots
 - `UiConnections` lists OAuth apps and active personal MCP Tokens together by creation date, newest first. Each row uses `UiAgentIdentity`. Token revocation requires confirmation.
+- Migration — `LanguageSwitcher` → `UiLanguageSwitcher`
 
 ### `/settings/connect`
 
