@@ -54,3 +54,4 @@
 - [ADR 0046. Platform Owner Tools](adr/0046-platform-owner-tools.md)
 - [ADR 0047. First-party traffic and signup attribution](adr/0047-first-party-traffic.md)
 - [ADR 0048. Platform Owner reports on learner study and Learning outcomes](adr/0048-platform-owner-learning-outcomes.md)
+- [ADR 0049. Subject Audits for Track text, summaries and Terms](adr/0049-subject-audits.md)

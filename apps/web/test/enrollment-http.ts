@@ -100,11 +100,14 @@ export function enrollmentHttpTests(
     const topic = await author.upsertTopic({
       slug: "query-internals",
       title: "Restricted topic title",
+      summary: "Select an operation.",
     });
     await author.attachTopics(track.id, [topic.slug]);
     const lesson = (await author.createLesson({
       topicId: topic.id,
       title: "Restricted lesson title",
+      summary: "Identify a scan.",
+      terms: [{ id: "scan", term: "Scan", definition: "Visit rows." }],
       blocks: [
         {
           type: "quiz",
@@ -159,6 +162,20 @@ export function enrollmentHttpTests(
     expect(block.audit).toBe("unchecked");
     expect(await call(0, "record_block_audits", submission)).toEqual({ recorded: 1 });
     expect((await call(0, "record_block_audits", submission)).error).toMatch(/only once/);
+    const subjectSubmission = {
+      runId: run.id,
+      audits: [
+        {
+          kind: "track_text",
+          ...ref,
+          hash: content.textHash,
+          level: "red",
+          category: "facts",
+          comment: "Correct the Track description.",
+        },
+      ],
+    };
+    expect(await call(0, "record_subject_audits", subjectSubmission)).toEqual({ recorded: 1 });
     expect(await call(0, "finish_audit_run", { runId: run.id })).toMatchObject({
       finishedAt: expect.any(String),
     });
@@ -171,6 +188,7 @@ export function enrollmentHttpTests(
     ]);
     expect(await call(0, "get_track_audit", ref)).toMatchObject({
       inviteReady: true,
+      subjects: { counts: { red: 1, unchecked: 3 } },
       lessons: [{ blocks: [{ comment: audit.comment }] }],
     });
     await author.setTrackVisibility(track.id, "public", true);
@@ -266,13 +284,19 @@ export function enrollmentHttpTests(
       ["get_track_audit", ref],
       ["list_audit_runs", ref],
       ["record_block_audits", submission],
+      ["record_subject_audits", subjectSubmission],
       ["finish_audit_run", { runId: run.id }],
     ] as const)
       expect(await call(1, name, args)).toEqual({ error: "Not found" });
     expect((await request("/api/tracks/" + track.id + "/audit", b)).status).toBe(404);
-    const shared = (await call(1, "get_track_content", ref)).topics[0].lessons[0].blocks[0];
-    expect(shared).not.toHaveProperty("audit");
-    expect(shared).not.toHaveProperty("hash");
+    const shared = await call(1, "get_track_content", ref);
+    expect(JSON.stringify(shared)).not.toMatch(
+      /"(?:textHash|textAudit|summaryHash|summaryAudit|hash|audit)"/,
+    );
+    const sharedMarkdown = await call(1, "get_track_content", { ...ref, format: "markdown" });
+    expect(sharedMarkdown.topics[0].lessons[0].markdown).not.toMatch(
+      /Lesson summary hash|Subject Hash|Block Hash/,
+    );
     const analytics = await call(0, "get_track_analytics", { id: track.id });
     expect(analytics.counts.learners).toBe(1);
     expect(JSON.stringify(analytics)).not.toMatch(/Author audit sentinel|blockAudits|auditRuns/);
@@ -407,7 +431,11 @@ export function enrollmentHttpTests(
         page.on("request", record);
         await card(en.audit.title).click();
         await page.waitForURL(workspace + "/audit");
-        await page.getByText(en.audit.level.unchecked, { exact: true }).waitFor();
+        await page
+          .getByRole("row")
+          .filter({ hasText: quiz.id })
+          .getByText(en.audit.level.unchecked, { exact: true })
+          .waitFor();
         await page.getByText(/1 answer will become outdated/).waitFor();
         page.off("request", record);
         for (const path of [

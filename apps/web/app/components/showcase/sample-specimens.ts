@@ -243,6 +243,27 @@ export function useSampleInviteCodes(batchLabel = "December") {
 
 export const sampleContentAudit = {
   inviteReady: false,
+  subjects: {
+    track: { trackId: "queue-track", checked: true, level: "green" as const },
+    topics: [{ topicId: "queue-topic", title: "Queues", checked: false, level: null }],
+    lessons: [
+      {
+        lessonId: "queues",
+        summary: { checked: false, level: null },
+        terms: [
+          {
+            termId: "fifo",
+            term: "FIFO",
+            checked: true,
+            level: "red" as const,
+            category: "facts" as const,
+            comment: "The first item added is the first one removed.",
+          },
+        ],
+      },
+    ],
+    counts: { green: 1, yellow: 0, red: 1, unchecked: 2 },
+  },
   lessons: [
     {
       id: "queues",

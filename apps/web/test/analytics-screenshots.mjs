@@ -57,10 +57,18 @@ export async function checkAuthorAnalytics({
     solution: "Reading most pages in order can be cheaper than looking them up separately.",
   };
   for (const [slug, title, lesson] of programme) {
-    const topic = await author.upsertTopic({ slug, title });
+    const topic = await author.upsertTopic({
+      slug,
+      title,
+      summary: slug === "scan-cost" ? "Read a scan in a query plan." : null,
+    });
     await author.createLesson({
       topicId: topic.id,
       title: lesson,
+      ...(slug === "scan-cost" && {
+        summary: "Compare plan costs.",
+        terms: [{ id: "cost", term: "Cost", definition: "Time in milliseconds." }],
+      }),
       blocks:
         slug === "scan-cost"
           ? [quiz, exercise]
@@ -145,6 +153,19 @@ export async function checkAuthorAnalytics({
     run.id,
     findings.map((finding, i) => ({ ...blocks[i], ...finding })),
   );
+  const { lessonId, terms } = audit.subjects.lessons[0];
+  const correction = "Define cost in planner units.";
+  await author.recordSubjectAudits(run.id, [
+    {
+      kind: "lesson_term",
+      lessonId,
+      termId: terms[0].termId,
+      hash: terms[0].currentHash,
+      level: "red",
+      category: "facts",
+      comment: correction,
+    },
+  ]);
   await author.finishAuditRun(run.id);
   if (deterministic) {
     await db.$client.query(
@@ -208,6 +229,24 @@ export async function checkAuthorAnalytics({
             }
             await card.getByText(messages.audit.inviteNotReady).waitFor();
             if (width === 1440) await page.locator(".vue-flow__node").first().waitFor();
+          }
+          if (section === "audit") {
+            const termRow = page
+              .getByRole("row")
+              .filter({ hasText: messages.audit.term.replace("{term}", "Cost") });
+            await termRow.getByText(messages.audit.level.red, { exact: true }).waitFor();
+            await termRow.getByText(correction, { exact: false }).waitFor();
+            for (const label of [
+              messages.audit.trackText,
+              messages.audit.topicSummary.replace("{title}", "Scan cost"),
+              messages.audit.lessonSummary,
+            ]) {
+              await page
+                .getByRole("row")
+                .filter({ hasText: label })
+                .getByText(messages.audit.level.unchecked, { exact: true })
+                .waitFor();
+            }
           }
           if (section === "codes" && width === 390) {
             const batch = page.getByRole("region", { name: "Query plan workshop" });

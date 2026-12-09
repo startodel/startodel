@@ -12,6 +12,11 @@ useHead({ title: () => t("audit.title") + " · " + track.title });
     <UiNotice v-if="error" :title="t('common.error')" tone="danger">
       <UiButton @click="refresh()">{{ t("common.retry") }}</UiButton>
     </UiNotice>
-    <UiContentAudit v-else-if="audit" :lessons="audit.lessons" :runs="audit.runs" />
+    <UiContentAudit
+      v-else-if="audit"
+      :lessons="audit.lessons"
+      :subjects="audit.subjects"
+      :runs="audit.runs"
+    />
   </UiTrackNavigation>
 </template>

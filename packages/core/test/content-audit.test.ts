@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { blockHash } from "@startodel/core";
+import { blockHash, subjectHash } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {
@@ -12,4 +12,39 @@ test("the Block Hash uses sorted JSON keys, preserves array order and excludes t
   expect(
     blockHash({ type: "quiz", id: "a", questions: [{ ...question, options: ["β", "α"] }] }),
   ).not.toBe(expected);
+});
+
+test("Subject Hashes cover only the original fields of each subject", () => {
+  const text = {
+    title: "Plans",
+    description: "Compare plans",
+    summary: "Read a plan",
+    term: "Cost",
+    aliases: ["work", "estimate"],
+    definition: "Relative work",
+    position: 1,
+    translation: "План",
+  };
+  const expected = (json: string) => createHash("sha256").update(json).digest("hex");
+  const reordered = { ...text, position: 2, translation: "Планы", aliases: ["estimate", "work"] };
+  for (const original of [text, reordered]) {
+    expect(subjectHash.track(original)).toBe(
+      expected('{"description":"Compare plans","title":"Plans"}'),
+    );
+    expect(subjectHash.topic(original)).toBe(expected('{"summary":"Read a plan","title":"Plans"}'));
+    expect(subjectHash.lesson(original)).toBe(expected('{"summary":"Read a plan"}'));
+    expect(subjectHash.term(original)).toBe(
+      expected('{"aliases":["estimate","work"],"definition":"Relative work","term":"Cost"}'),
+    );
+  }
+  for (const field of ["title", "description"] as const)
+    expect(subjectHash.track({ ...text, [field]: "Edited" })).not.toBe(subjectHash.track(text));
+  for (const field of ["title", "summary"] as const)
+    expect(subjectHash.topic({ ...text, [field]: "Edited" })).not.toBe(subjectHash.topic(text));
+  expect(subjectHash.lesson({ summary: "Edited" })).not.toBe(subjectHash.lesson(text));
+  for (const patch of [{ term: "Costs" }, { aliases: ["work"] }, { definition: "Edited" }])
+    expect(subjectHash.term({ ...text, ...patch })).not.toBe(subjectHash.term(text));
+  expect(subjectHash.track({ title: " ", description: null })).toBeNull();
+  expect(subjectHash.topic({ title: "Plans", summary: null })).toBeNull();
+  expect(subjectHash.lesson({ summary: "  " })).toBeNull();
 });

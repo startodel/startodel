@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import type {
   AnswerSource,
   BlockAudit,
+  SubjectAudit,
   QuizConfidence,
   QuizReasks,
   FlagKind,
@@ -856,6 +857,69 @@ export const blockAudits = pgTable(
     check("block_audits_category", sql`${t.category} in ('facts','code','fluff','gaps')`),
     check(
       "block_audits_feedback",
+      sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
+    ),
+  ],
+);
+
+export const subjectAudits = pgTable(
+  "subject_audits",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    runId: uuid("run_id").notNull(),
+    ownerId: uuid("owner_id").notNull(),
+    kind: text("kind").$type<SubjectAudit["kind"]>().notNull(),
+    trackId: uuid("track_id"),
+    topicId: uuid("topic_id"),
+    lessonId: uuid("lesson_id"),
+    termId: text("term_id"),
+    contentHash: text("content_hash").notNull(),
+    level: text("level").$type<SubjectAudit["level"]>().notNull(),
+    category: text("category").$type<NonNullable<SubjectAudit["category"]>>(),
+    comment: text("comment"),
+    createdAt: time("created_at")
+      .default(sql`clock_timestamp()`)
+      .notNull(),
+  },
+  (t) => [
+    foreignKey({
+      columns: [t.ownerId, t.runId],
+      foreignColumns: [auditRuns.ownerId, auditRuns.id],
+    }).onDelete("cascade"),
+    parentKey(t.ownerId, t.trackId, tracks),
+    parentKey(t.ownerId, t.topicId, topics),
+    parentKey(t.ownerId, t.lessonId, lessons),
+    unique("subject_audits_run_target")
+      .on(t.runId, t.kind, t.trackId, t.topicId, t.lessonId, t.termId)
+      .nullsNotDistinct(),
+    index("subject_audits_latest_idx").on(
+      t.ownerId,
+      t.kind,
+      t.trackId,
+      t.topicId,
+      t.lessonId,
+      t.termId,
+      t.createdAt.desc(),
+      t.id.desc(),
+    ),
+    check(
+      "subject_audits_target",
+      sql`
+      num_nonnulls(${t.trackId}, ${t.topicId}, ${t.lessonId}) = 1
+      and case ${t.kind}
+        when 'track_text' then ${t.trackId} is not null and ${t.termId} is null
+        when 'topic_summary' then ${t.topicId} is not null and ${t.termId} is null
+        when 'lesson_summary' then ${t.lessonId} is not null and ${t.termId} is null
+        when 'lesson_term' then ${t.lessonId} is not null and ${t.termId} is not null and ${t.termId} <> ''
+        else false end`,
+    ),
+    check("subject_audits_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
+    check("subject_audits_level", sql`${t.level} in ('green','yellow','red')`),
+    check("subject_audits_category", sql`${t.category} in ('facts','code','fluff','gaps')`),
+    check(
+      "subject_audits_feedback",
       sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
     ),
   ],

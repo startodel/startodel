@@ -1,16 +1,34 @@
-import { BlockAudit, blockHash, inviteAuditIssues, type LessonBlocks } from "@startodel/core";
-import { and, desc, eq, inArray, sql } from "drizzle-orm";
+import {
+  BlockAudit,
+  blockHash,
+  inviteAuditIssues,
+  type SubjectAudit,
+  type LessonBlocks,
+} from "@startodel/core";
+import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { trackChecks } from "./track-check.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { ownedId, referencedRow } from "./owned.ts";
-import { auditRuns, blockAudits, lessons, trackTopics, tracks } from "./schema.ts";
+import {
+  auditTrackText,
+  auditTopics,
+  recordSubjectAudits,
+  subjectVerdicts,
+} from "./subject-audits.ts";
+import { subjectAudits, auditRuns, blockAudits, lessons, trackTopics, tracks } from "./schema.ts";
 
 type AuditLesson = { id: string; title: string; blocks: LessonBlocks };
 
 function memberLessons(db: Connection, ownerId: string, trackId: string, lessonIds?: string[]) {
   return db
-    .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
+    .select({
+      id: lessons.id,
+      title: lessons.title,
+      blocks: lessons.blocks,
+      summary: lessons.summary,
+      terms: lessons.terms,
+    })
     .from(trackTopics)
     .innerJoin(lessons, and(eq(lessons.userId, ownerId), eq(lessons.topicId, trackTopics.topicId)))
     .where(
@@ -73,7 +91,13 @@ export function auditsForOwner(db: Connection, ownerId: string) {
   }
   return {
     lessonBlockAudits,
+    subjectVerdicts: (trackId: string, topicIds: string[], lessonIds: string[]) =>
+      subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds),
+    recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
+      recordSubjectAudits(db, ownerId, runId, input),
     async getTrackAudit(trackId: string) {
+      const [track] = await auditTrackText(db, ownerId, trackId);
+      if (!track) return;
       const report = await trackChecks(db, ownerId).checkTrack(trackId);
       if (!report) return;
       const rows = await memberLessons(db, ownerId, trackId).orderBy(
@@ -81,6 +105,43 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         lessons.position,
         lessons.id,
       );
+      const topicRows = await auditTopics(db, ownerId, trackId).orderBy(
+        trackTopics.position,
+        trackTopics.topicId,
+      );
+      const verdicts = await subjectVerdicts(
+        db,
+        ownerId,
+        trackId,
+        topicRows.map((t) => t.id),
+        rows.map((l) => l.id),
+      );
+      const counts = { green: 0, yellow: 0, red: 0, unchecked: 0 };
+      function count(finding: ReturnType<typeof verdicts.term>) {
+        counts[finding.checked ? finding.level! : "unchecked"]++;
+        return finding;
+      }
+      const trackText = verdicts.track(track);
+      const subjects = {
+        track: trackText && { trackId, ...count(trackText) },
+        topics: topicRows.flatMap((topic) => {
+          const finding = verdicts.topic(topic);
+          return finding ? [{ topicId: topic.id, title: topic.title, ...count(finding) }] : [];
+        }),
+        lessons: rows.flatMap((lesson) => {
+          const summary = verdicts.lesson(lesson);
+          const terms = lesson.terms.map((term) => ({
+            termId: term.id,
+            term: term.term,
+            ...count(verdicts.term(lesson.id, term)),
+          }));
+          if (!summary && !terms.length) return [];
+          return [
+            { lessonId: lesson.id, title: lesson.title, summary: summary && count(summary), terms },
+          ];
+        }),
+        counts,
+      };
       const summary = await lessonBlockAudits(rows);
       const answers = await countQuestionAnswers(
         db,
@@ -89,6 +150,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       );
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
       return {
+        subjects,
         inviteReady: report.ok && summary.length > 0 && !inviteAuditIssues(summary).length,
         lessons: summary.map((lesson) => ({ ...lesson, answers: byLesson.get(lesson.id) ?? [] })),
       };
@@ -101,7 +163,13 @@ export function auditsForOwner(db: Connection, ownerId: string) {
     async listAuditRuns(trackId: string) {
       if (!(await db.$count(tracks, ownedId(tracks, ownerId, trackId)))) return;
       return db
-        .select()
+        .select({
+          ...getTableColumns(auditRuns),
+          subjectAuditCount: db.$count(
+            subjectAudits,
+            and(eq(subjectAudits.ownerId, ownerId), eq(subjectAudits.runId, auditRuns.id)),
+          ),
+        })
         .from(auditRuns)
         .where(and(eq(auditRuns.ownerId, ownerId), eq(auditRuns.trackId, trackId)))
         .orderBy(desc(auditRuns.createdAt), desc(auditRuns.id));

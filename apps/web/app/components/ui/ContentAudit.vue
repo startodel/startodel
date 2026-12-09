@@ -3,21 +3,31 @@ import type { BlockAudit } from "@startodel/core";
 import { useNarrow } from "../../ui-types/narrow";
 import type { TableColumn } from "./Table.vue";
 type Level = BlockAudit["level"] | "unchecked";
-type Block = {
-  blockId: string;
+type Finding = {
   level: Level;
   category?: BlockAudit["category"] | null;
   comment?: string | null;
 };
+type Subject = Omit<Finding, "level"> & { checked: boolean; level: BlockAudit["level"] | null };
+type Row = Finding & { key: string; label: string; block?: boolean };
 type Run = { id: string; createdAt: string; finishedAt: string | null };
-withDefaults(
+const props = withDefaults(
   defineProps<{
     lessons: {
       id: string;
       title: string;
-      blocks: Block[];
+      blocks: (Finding & { blockId: string })[];
       answers: { blockId: string; questionIndex: number; count: number }[];
     }[];
+    subjects?: {
+      track: (Subject & { trackId: string }) | null;
+      topics: (Subject & { topicId: string; title: string })[];
+      lessons: {
+        lessonId: string;
+        summary: Subject | null;
+        terms: (Subject & { termId: string; term: string })[];
+      }[];
+    };
     runs: Run[];
     /** The level of its section headings. A story that embeds it in an exhibit passes `4`. */
     headingLevel?: 2 | 3 | 4;
@@ -36,8 +46,63 @@ const date = computed(
 const countArgs = useCountArgs();
 const root = useTemplateRef<HTMLElement>("root");
 const narrow = useNarrow(root, 560);
-const blockColumns = computed<TableColumn<Block>[]>(() => [
-  { key: "blockId", label: t("audit.columns.block"), width: "8rem" },
+function subjectRow(key: string, label: string, finding: Subject): Row {
+  return {
+    ...finding,
+    key,
+    label,
+    level: finding.checked && finding.level ? finding.level : "unchecked",
+  };
+}
+const groups = computed(() => {
+  const { subjects } = props;
+  const byLesson = new Map(subjects?.lessons.map((lesson) => [lesson.lessonId, lesson]));
+  const groups = props.lessons.map((lesson) => {
+    const subject = byLesson.get(lesson.id);
+    const rows: Row[] = [];
+    if (subject?.summary)
+      rows.push(subjectRow("summary", t("audit.lessonSummary"), subject.summary));
+    for (const term of subject?.terms ?? []) {
+      rows.push(subjectRow("term/" + term.termId, t("audit.term", { term: term.term }), term));
+    }
+    for (const block of lesson.blocks) {
+      if (block.level !== "green")
+        rows.push({ ...block, key: "block/" + block.blockId, label: block.blockId, block: true });
+    }
+    return {
+      id: lesson.id,
+      title: lesson.title,
+      rows,
+      answers: lesson.answers,
+      summary: t("audit.summary", {
+        green: lesson.blocks.filter((b) => b.level === "green").length,
+        total: lesson.blocks.length,
+      }),
+    };
+  });
+  if (subjects && (subjects.track || subjects.topics.length))
+    groups.unshift({
+      id: "track-and-topics",
+      title: t("audit.trackAndTopics"),
+      summary: "",
+      answers: [],
+      rows: [
+        ...(subjects.track
+          ? [subjectRow(subjects.track.trackId, t("audit.trackText"), subjects.track)]
+          : []),
+        ...subjects.topics.map((topic) =>
+          subjectRow(topic.topicId, t("audit.topicSummary", { title: topic.title }), topic),
+        ),
+      ],
+    });
+  return groups;
+});
+const columns = computed<TableColumn<Row>[]>(() => [
+  {
+    key: "label",
+    label: props.subjects ? t("audit.columns.item") : t("audit.columns.block"),
+    width: props.subjects ? "32%" : "8rem",
+  },
   { key: "status", label: t("audit.columns.status"), width: "10rem" },
   ...(narrow.value
     ? []
@@ -58,11 +123,11 @@ const levelTone = {
   red: "oxide",
   green: "verdigris",
 } as const;
-const comment = (block: Block) =>
+const comment = (block: Finding) =>
   block.comment && block.level === "unchecked"
     ? t("audit.previousComment", { comment: block.comment })
     : block.comment;
-const category = (block: Block) => (block.category ? t(`audit.category.${block.category}`) : "");
+const category = (block: Finding) => (block.category ? t(`audit.category.${block.category}`) : "");
 const when = (iso: string) => date.value.format(new Date(iso));
 </script>
 <template>
@@ -73,27 +138,19 @@ const when = (iso: string) => date.value.format(new Date(iso));
       compact
       :title="$t('visibility.issues.invite_needs_lesson')"
     />
-    <section v-for="lesson in lessons" :key="lesson.id" class="s-content-audit__group">
-      <UiSectionHeading
-        :level="headingLevel"
-        :title="lesson.title"
-        :summary="
-          $t('audit.summary', {
-            green: lesson.blocks.filter((b) => b.level === 'green').length,
-            total: lesson.blocks.length,
-          })
-        "
-      />
+    <section v-for="group in groups" :key="group.id" class="s-content-audit__group">
+      <UiSectionHeading :level="headingLevel" :title="group.title" :summary="group.summary" />
       <UiTable
-        v-if="lesson.blocks.some((b) => b.level !== 'green')"
-        :columns="blockColumns"
-        :rows="lesson.blocks.filter((b) => b.level !== 'green')"
-        :row-key="(row) => row.blockId"
-        :caption="lesson.title"
+        v-if="group.rows.length"
+        :columns="columns"
+        :rows="group.rows"
+        :row-key="(row) => row.key"
+        :caption="group.title"
         dense
       >
-        <template #cell-blockId="{ row }">
-          <code class="s-content-audit__id">{{ row.blockId }}</code>
+        <template #cell-label="{ row }">
+          <code v-if="row.block" class="s-content-audit__id">{{ row.label }}</code>
+          <template v-else>{{ row.label }}</template>
         </template>
         <template #cell-status="{ row }">
           <span class="s-content-audit__status">
@@ -108,8 +165,8 @@ const when = (iso: string) => date.value.format(new Date(iso));
         <template #cell-category="{ row }">{{ category(row) }}</template>
         <template #cell-comment="{ row }">{{ comment(row) }}</template>
       </UiTable>
-      <ul v-if="lesson.answers.length" class="s-content-audit__answers">
-        <li v-for="answer in lesson.answers" :key="answer.blockId + '/' + answer.questionIndex">
+      <ul v-if="group.answers.length" class="s-content-audit__answers">
+        <li v-for="answer in group.answers" :key="answer.blockId + '/' + answer.questionIndex">
           {{ $t("audit.ifEdited", { block: answer.blockId, question: answer.questionIndex + 1 }) }}
           {{ $t("audit.outdated", countArgs(answer.count), answer.count) }}
         </li>

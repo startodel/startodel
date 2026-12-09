@@ -230,6 +230,46 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     ).toEqual([]);
   });
 
+  test("Subject Audits require owner-matched parents and exactly the target for their kind", async () => {
+    const run = (await author.startAuditRun(source.id))!;
+    const foreign = await other.createTrack({ title: "Other" });
+    const foreignRun = (await other.startAuditRun(foreign.id))!;
+    const topic = await other.upsertTopic({ slug: "cost", title: "Cost" });
+    const lesson = (await other.createLesson({
+      title: "Scan cost",
+      topicId: topic.id,
+      blocks: [],
+    }))!;
+    const insert = (
+      runId: string,
+      kind: string,
+      trackId: string | null,
+      topicId: string | null,
+      lessonId: string | null,
+      termId: string | null,
+    ) =>
+      db.$client.query(
+        "insert into subject_audits(owner_id,run_id,kind,track_id,topic_id,lesson_id,term_id,content_hash,level) values ($1,$2,$3,$4,$5,$6,$7,repeat('a',64),'green')",
+        [members[0]!.id, runId, kind, trackId, topicId, lessonId, termId],
+      );
+    for (const [runId, kind, trackId, topicId, lessonId, termId] of [
+      [foreignRun.id, "track_text", source.id, null, null, null],
+      [run.id, "track_text", foreign.id, null, null, null],
+      [run.id, "topic_summary", null, topic.id, null, null],
+      [run.id, "lesson_term", null, null, lesson.id, "cost"],
+    ] as const) {
+      await expect(insert(runId, kind, trackId, topicId, lessonId, termId)).rejects.toMatchObject({
+        code: "23503",
+      });
+    }
+    await expect(
+      insert(run.id, "lesson_summary", source.id, null, null, null),
+    ).rejects.toMatchObject({ constraint: "subject_audits_target" });
+    await expect(insert(run.id, "track_text", source.id, null, null, "cost")).rejects.toMatchObject(
+      { constraint: "subject_audits_target" },
+    );
+  });
+
   test("an Invite Code binds once, revocation keeps history, and a fresh code resumes it", async () => {
     const login = members[0]!.handle;
     const lesson = await auditedLesson(source.id);

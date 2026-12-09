@@ -1,4 +1,5 @@
 import {
+  LessonTerm,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -43,6 +44,14 @@ const trackPage = trackLookup.safeExtend({
   limit: limit.optional(),
 });
 
+const hash = z.string().optional();
+const audit = z.enum(["unchecked", "green", "yellow", "red"]).optional();
+const summaryFields = { summaryHash: hash, summaryAudit: audit };
+const auditedLesson = lessonCardResult.extend({
+  ...summaryFields,
+  terms: z.array(LessonTerm.extend({ hash, audit })).max(20).optional(),
+});
+
 // A normal page starts at a Topic. A dense Topic can continue at a match in a field.
 function searchPosition(cursor?: string) {
   if (cursor === undefined || id.safeParse(cursor).success) return { topicId: cursor };
@@ -58,6 +67,14 @@ function searchPosition(cursor?: string) {
   if (!position.success) throw new RangeError("Unknown cursor.");
   const [topicId, lessonId, blockId, patchPath, offset] = position.data;
   return { topicId, match: { lessonId, blockId, patchPath, offset: Number(offset) } };
+}
+
+function subjectStamp(
+  finding?: { currentHash: string; checked: boolean; level: string | null } | null,
+) {
+  return finding
+    ? { hash: finding.currentHash, audit: finding.checked ? finding.level! : "unchecked" }
+    : undefined;
 }
 
 export function registerTrackContent(register: Register, data: UserData) {
@@ -105,7 +122,7 @@ export function registerTrackContent(register: Register, data: UserData) {
   }
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug and title, then Topics in teaching order. Each Topic has id, slug, title, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. For the Owner, each Block includes its original hash and audit level (unchecked, green, yellow or red). Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug, title and description, then Topics in teaching order. Each Topic has id, slug, title, optional summary, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Owner-only audit fields cover original content. The Track has textHash and textAudit for its title and description. A Topic with a summary has summaryHash and summaryAudit for its title and summary. A Lesson with a summary has summaryHash and summaryAudit for the summary alone. Each Term and Block has its own hash and audit. Audit states are unchecked, green, yellow or red. Omit all these read-only fields when sending edits. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     trackPage.safeExtend({
       exclude: z.array(z.enum(fieldGroups)).max(fieldGroups.length).optional(),
       format: z.enum(["json", "markdown"]).optional(),
@@ -120,9 +137,15 @@ export function registerTrackContent(register: Register, data: UserData) {
       const loaded = await loadPage(args);
       if (!loaded) return;
       const { track, page, byTopic, nextCursor } = loaded;
-      const audits = track.enrolled
-        ? []
-        : await data.lessonBlockAudits([...byTopic.values()].flat());
+      const lessonRows = [...byTopic.values()].flat();
+      const subjects = track.enrolled
+        ? undefined
+        : await data.subjectVerdicts(
+            track.id,
+            page.map((t) => t.id),
+            lessonRows.map((l) => l.id),
+          );
+      const audits = track.enrolled ? [] : await data.lessonBlockAudits(lessonRows);
       const byLesson = new Map(
         audits.map((lesson) => [
           lesson.id,
@@ -136,6 +159,10 @@ export function registerTrackContent(register: Register, data: UserData) {
             ? row.blocks.filter((block) => types.includes(block.type))
             : row.blocks;
           if (types && blocks.length === 0) return [];
+          const lessonSummary = subjectStamp(subjects?.lesson(row));
+          const terms = subjects
+            ? row.terms.map((term) => ({ ...term, ...subjectStamp(subjects.term(row.id, term)) }))
+            : row.terms;
           const metrics = lessonSizeMetrics(row.blocks);
           return [
             {
@@ -149,25 +176,41 @@ export function registerTrackContent(register: Register, data: UserData) {
               codeChars: metrics.codeChars,
               blockCount: metrics.blocks,
               codeBlockCount: metrics.codeBlocks,
-              ...projectLessonContent(row, blocks, args, byLesson.get(row.id)),
+              summaryHash: lessonSummary?.hash,
+              summaryAudit: lessonSummary?.audit,
+              ...projectLessonContent(
+                { ...row, terms },
+                blocks,
+                args,
+                byLesson.get(row.id),
+                lessonSummary,
+              ),
             },
           ];
         });
         if (types && lessons.length === 0) return [];
+        const topicSummary = subjectStamp(subjects?.topic(topic));
         return [
           {
             id: topic.id,
             slug: topic.slug,
             title: topic.title,
             position: topic.position,
+            ...(topic.summary && { summary: topic.summary }),
+            summaryHash: topicSummary?.hash,
+            summaryAudit: topicSummary?.audit,
             lessons,
           },
         ];
       });
+      const trackText = subjectStamp(subjects?.track(track));
       return {
         id: track.id,
         slug: track.slug,
         title: track.title,
+        description: track.description,
+        textHash: trackText?.hash,
+        textAudit: trackText?.audit,
         limits: {
           textChars: MAX_LESSON_TEXT_LENGTH,
           codeChars: MAX_LESSON_CODE_LENGTH,
@@ -179,7 +222,11 @@ export function registerTrackContent(register: Register, data: UserData) {
       };
     },
     { readOnlyHint: true },
-    z.looseObject({ topics: z.array(z.looseObject({ lessons: z.array(lessonCardResult) })) }),
+    z.looseObject({
+      textHash: hash,
+      textAudit: audit,
+      topics: z.array(z.looseObject({ ...summaryFields, lessons: z.array(auditedLesson) })),
+    }),
   );
   register(
     "search_track_content",

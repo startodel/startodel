@@ -1,9 +1,9 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
-import type { Block } from "./content.ts";
+import { LessonTerm, type Block } from "./content.ts";
 
-export function blockHash({ id: _id, ...content }: Block) {
+function canonicalHash(content: object) {
   const json = JSON.stringify(content, (_key, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(
@@ -16,22 +16,45 @@ export function blockHash({ id: _id, ...content }: Block) {
   return bytesToHex(sha256(utf8ToBytes(json)));
 }
 
+export function blockHash({ id: _id, ...content }: Block) {
+  return canonicalHash(content);
+}
+
+export const subjectHash = {
+  track: ({ title, description }: { title: string; description: string | null }) =>
+    title.trim() || description?.trim() ? canonicalHash({ title, description }) : null,
+  topic: ({ title, summary }: { title: string; summary: string | null }) =>
+    summary?.trim() ? canonicalHash({ title, summary }) : null,
+  lesson: ({ summary }: { summary: string | null }) =>
+    summary?.trim() ? canonicalHash({ summary }) : null,
+  term: ({ term, aliases, definition }: Omit<LessonTerm, "id">) =>
+    canonicalHash({ term, aliases: aliases?.toSorted(), definition }),
+};
+
 const category = z.enum(["facts", "code", "fluff", "gaps"]);
 const comment = z.string().trim().min(1);
-const block = z.strictObject({
-  lessonId: z.guid(),
-  blockId: z.string().min(1),
-  hash: z.string().regex(/^[0-9a-f]{64}$/),
-});
-export const BlockAudit = z.discriminatedUnion("level", [
-  block.extend({
-    level: z.literal("green"),
-    category: category.optional(),
-    comment: comment.optional(),
-  }),
-  block.extend({ level: z.enum(["yellow", "red"]), category, comment }),
-]);
+function auditEntry<const T extends z.ZodRawShape>(target: T) {
+  const entry = z.strictObject({ ...target, hash: z.string().regex(/^[0-9a-f]{64}$/) });
+  return z.discriminatedUnion("level", [
+    entry.extend({
+      level: z.literal("green"),
+      category: category.optional(),
+      comment: comment.optional(),
+    }),
+    entry.extend({ level: z.enum(["yellow", "red"]), category, comment }),
+  ]);
+}
+export const BlockAudit = auditEntry({ lessonId: z.guid(), blockId: z.string().min(1) });
 export type BlockAudit = z.infer<typeof BlockAudit>;
+
+const targetId = z.guid().toLowerCase();
+export const SubjectAudit = z.discriminatedUnion("kind", [
+  auditEntry({ kind: z.literal("track_text"), trackId: targetId }),
+  auditEntry({ kind: z.literal("topic_summary"), topicId: targetId }),
+  auditEntry({ kind: z.literal("lesson_summary"), lessonId: targetId }),
+  auditEntry({ kind: z.literal("lesson_term"), lessonId: targetId, termId: LessonTerm.shape.id }),
+]);
+export type SubjectAudit = z.infer<typeof SubjectAudit>;
 
 type BlockStatus = { blockId: string; level: BlockAudit["level"] | "unchecked" };
 export function inviteAuditIssues(lessons: { id: string; blocks: BlockStatus[] }[]) {
