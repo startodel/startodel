@@ -11,29 +11,24 @@ type Finding = {
 type Subject = Omit<Finding, "level"> & { checked: boolean; level: BlockAudit["level"] | null };
 type Row = Finding & { key: string; label: string; block?: boolean };
 type Run = { id: string; createdAt: string; finishedAt: string | null };
-const props = withDefaults(
-  defineProps<{
+const props = defineProps<{
+  lessons: {
+    id: string;
+    title: string;
+    blocks: (Finding & { blockId: string })[];
+    answers: { blockId: string; questionIndex: number; count: number }[];
+  }[];
+  subjects?: {
+    track: (Subject & { trackId: string }) | null;
+    topics: (Subject & { topicId: string; title: string })[];
     lessons: {
-      id: string;
-      title: string;
-      blocks: (Finding & { blockId: string })[];
-      answers: { blockId: string; questionIndex: number; count: number }[];
+      lessonId: string;
+      summary: Subject | null;
+      terms: (Subject & { termId: string; term: string })[];
     }[];
-    subjects?: {
-      track: (Subject & { trackId: string }) | null;
-      topics: (Subject & { topicId: string; title: string })[];
-      lessons: {
-        lessonId: string;
-        summary: Subject | null;
-        terms: (Subject & { termId: string; term: string })[];
-      }[];
-    };
-    runs: Run[];
-    /** The level of its section headings. A story that embeds it in an exhibit passes `4`. */
-    headingLevel?: 2 | 3 | 4;
-  }>(),
-  { headingLevel: 2 },
-);
+  };
+  runs: Run[];
+}>();
 const { t, locale } = useI18n();
 const date = computed(
   () =>
@@ -139,7 +134,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
       :title="$t('visibility.issues.invite_needs_lesson')"
     />
     <section v-for="group in groups" :key="group.id" class="s-content-audit__group">
-      <UiSectionHeading :level="headingLevel" :title="group.title" :summary="group.summary" />
+      <UiSectionHeading :title="group.title" :summary="group.summary" />
       <UiTable
         v-if="group.rows.length"
         :columns="columns"
@@ -172,7 +167,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
         </li>
       </ul>
     </section>
-    <UiSectionHeading :level="headingLevel" :title="$t('audit.history')" />
+    <UiSectionHeading :title="$t('audit.history')" />
     <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
     <UiTable
       v-else

@@ -3,16 +3,11 @@ import { InviteCodeBatch } from "@startodel/core";
 import { useNarrow } from "../../ui-types/narrow";
 import type { InviteCodeRow } from "../../ui-types/track";
 import type { TableColumn } from "./Table.vue";
-const props = withDefaults(
-  defineProps<{
-    codes?: InviteCodeRow[];
-    issue: (batch: InviteCodeBatch) => Promise<string[]>;
-    revoke: (id: string) => Promise<void>;
-    /** The level of its batch headings. A story that embeds it in an exhibit passes `4`. */
-    headingLevel?: 2 | 3 | 4;
-  }>(),
-  { headingLevel: 2 },
-);
+const props = defineProps<{
+  codes?: InviteCodeRow[];
+  issue: (batch: InviteCodeBatch) => Promise<string[]>;
+  revoke: (id: string) => Promise<void>;
+}>();
 const { t, n } = useI18n();
 const groups = computed(() => [...Map.groupBy(props.codes ?? [], (code) => code.batchId)]);
 const date = useDisplayDate();
@@ -98,7 +93,6 @@ async function revokeCode() {
     <UiEmptyState v-if="codes?.length === 0" icon="key" compact :title="$t('invite.empty')" />
     <section v-for="[batchId, batch] in groups" :key="batchId" class="s-invite-codes__batch">
       <UiSectionHeading
-        :level="headingLevel"
         :title="batch[0]!.label"
         :summary="
           $t('invite.usedOf', {

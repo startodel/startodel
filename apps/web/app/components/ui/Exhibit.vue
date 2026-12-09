@@ -9,8 +9,6 @@ defineProps<{
   /** A short designator, such as the number of the part within its chapter. */
   tag?: string;
   title: string;
-  /** The title is an `h3` unless the exhibit sits directly under the page heading. */
-  heading?: "h2" | "h3";
   text?: string;
   live?: boolean;
   /** The state of the part in a few words. It is announced when it changes. */
@@ -27,7 +25,7 @@ defineProps<{
       <p v-if="tag" class="s-exhibit__tag">
         <span class="s-exhibit__pad" aria-hidden="true" />{{ tag }}
       </p>
-      <component :is="heading ?? 'h3'" class="s-subtitle s-exhibit__title">{{ title }}</component>
+      <h3 class="s-subtitle s-exhibit__title">{{ title }}</h3>
       <p v-if="text" class="s-exhibit__text">{{ text }}</p>
       <p v-if="status" class="s-exhibit__status" role="status">{{ status }}</p>
       <div v-if="$slots.note" class="s-exhibit__note"><slot name="note" /></div>

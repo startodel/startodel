@@ -526,13 +526,13 @@ export function publicHttpTests(
         expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
       }
     }
-    const siteImage = async (lang: string) =>
-      Buffer.from(await (await request("/og/site.png?lang=" + lang)).arrayBuffer());
-    const english = await siteImage("en");
-    expect((await siteImage("ru")).equals(english)).toBe(false);
-    expect(Buffer.from(await (await request("/og/site.png")).arrayBuffer()).equals(english)).toBe(
-      true,
-    );
+    for (const path of ["site", "story"]) {
+      const image = async (query: string) =>
+        Buffer.from(await (await request("/og/" + path + ".png" + query)).arrayBuffer());
+      const english = await image("?lang=en");
+      expect((await image("?lang=ru")).equals(english)).toBe(false);
+      expect((await image("")).equals(english)).toBe(true);
+    }
     for (const path of [
       "u/" + absentHandle,
       `u/${authorHandle}/${absentSlug}`,
@@ -553,11 +553,12 @@ export function publicHttpTests(
       expect(res.status).toBe(200);
       const html = await res.text();
       const messages = lang === "ru" ? ru : en;
-      expect(html).toContain(`<title>${messages.story.title} · ${messages.brand}</title>`);
+      expect(html).toContain(`<title>${messages.story.overview.title} · ${messages.brand}</title>`);
       expect(html).toContain(messages.story.description);
-      expect(html).toContain(messages.story.steps.prompt);
-      expect(html).toContain(messages.story.signals.date);
-      expect(html).toContain(messages.story.start.action);
+      expect(html.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(messages.story.overview.title);
+      expect(html).toContain(messages.story.ownership.snapshot);
+      expect(html).toContain(messages.story.results.lead);
+      expect(html).toContain(messages.story.contact.action);
       expectSocialHead(html, "/story", lang);
     }
   });

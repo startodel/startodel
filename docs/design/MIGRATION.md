@@ -85,8 +85,8 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/story` and `/ru/story`
 
 - `site` layout · `story` screen · `UiStory`
-- Seven chapters cover the audience, the problem, the working MVP, payment hypotheses, early usage, engineering and next steps. Chapter 01 holds a sample SQL Track Graph. Chapter 03 shows the connection steps, one exhibit of six stacks and sample author and Platform Owner exhibits. Every exhibit after the connection URL is labelled as a sample and uses made-up numbers. It does not use the Landing’s sample Track. Chapter 05 holds the dated usage snapshot in the message catalogs and excludes the Platform Owner’s account. The closing chapter links to sign-in, the repository and the builder’s own contacts.
-- `pnpm shots --story --deterministic` captures the public routes under `.screenshots/story/`.
+- Seven numbered chapters cover the launch, the user’s task, Nick’s role, the learning workflow, early users, the proposed team pilot and contact. The development and usage figures are dated snapshots. The usage figures exclude the Platform Owner. Their definitions are available in a disclosure in chapter 05.
+- `pnpm shots --story --deterministic` captures the public routes under `.screenshots/story/` and checks the layout at 320, 375, 430 and 768px as well.
 
 ### `/settings`
 
