@@ -74,7 +74,10 @@ export async function checkOAuth({
         for (const theme of ["light", "dark"]) {
           await page.context().addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
           await visit(path);
-          const action = group.getByRole("link");
+          const action = group.getByRole("link", {
+            name: state === "empty" ? messages.dashboard.connect : messages.agent.another,
+            exact: true,
+          });
           assert.equal(await action.getAttribute("href"), path + "/connect");
           await group
             .getByText(state === "empty" ? messages.oauth.empty : "Study Bridge", { exact: true })
