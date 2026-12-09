@@ -150,87 +150,97 @@
     "error": "Could not sign in. Please try again."
   },
   "story": {
-    "title": "How Startodel works",
-    "description": "Follow a developer from a problem in their repository to a Lesson and a Review. See how a team can check and share what it learns.",
-    "problem": {
-      "title": "A week until release. Where do you start?",
-      "lead": "You know Node.js. You haven’t had to explain why a report export exhausts memory. This week you need to solve it in your team’s code.",
-      "catalog": "The course starts with the basics",
-      "catalogText": "A catalog has courses on Node.js. You still have to choose the right topics and build a plan for your stack.",
-      "chat": "The explanation stays in the chat",
-      "chatText": "A good answer gets buried. A week later the details have faded, and you still haven’t tested whether you can fix the code yourself."
+    "title": "Product case study",
+    "description": "How Startodel was built, what shipped in about two weeks, who uses it and what they might pay for.",
+    "overview": {
+      "title": "Startodel for experienced developers",
+      "lead": "Startodel is an open-source platform for personal learning. Learners connect their own AI agent (ChatGPT, Claude, Grok Bot or Codex) over MCP. The agent builds a Track for their goal. Startodel keeps its structure and Lessons, records Mastery and schedules spaced Reviews. Developers can study their own stack or codebase, teams can onboard colleagues, and authors can publish Tracks."
     },
-    "solution": {
-      "title": "Your agent builds a personal Track. Startodel keeps the plan, records Mastery and schedules Reviews.",
-      "lead": "Bring any agent that supports MCP, including ChatGPT, Claude, Grok Bot and Codex."
+    "problem": {
+      "title": "Understanding the code before release",
+      "lead": "Agents write code. Developers still have to understand how a change will behave in their own stack and repository before the release deadline.",
+      "catalog": "The course starts with the basics",
+      "catalogText": "A developer who knows Node.js needs to understand why a report export uses more and more memory. In a course that starts from zero, the relevant topic is buried among familiar ones.",
+      "chat": "The explanation stays in the chat",
+      "chatText": "The answer gets buried in the chat. A week later you’ve forgotten the details and still haven’t tried fixing the code yourself.",
+      "kicker": "Why now"
     },
     "steps": {
-      "kicker": "How it works",
-      "title": "From a question about streams to a test of understanding",
-      "connect": "Give your agent access to your Track. Start with a problem on your desk.",
+      "kicker": "MVP",
+      "title": "What already works",
+      "connect": "The learner connects their agent over MCP and describes a problem in their repository.",
       "allow": "Add the URL in your agent’s settings and approve access in Startodel.",
       "ask": "Describe what you want to learn.",
       "prompt": "I write Node.js. Memory usage climbs whenever we export a report. Build me a Track on streams so I can find and fix the cause.",
-      "lesson": "Read the explanation and decide what the code should do. Try the Quiz here to get feedback.",
-      "review": "Revisit the Topic",
-      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4."
-    },
-    "advantages": {
-      "kicker": "Advantages",
-      "title": "What changes when you learn from your own code",
-      "goal": "Your goal and grade",
-      "goalText": "Tell the agent what you already know and what you own at work. It chooses the depth of the Lessons and the Exercises.",
-      "sources": "An agent can build a Track from a GitHub repository. Track Sources keep the link to the code and the revision used to write the Lessons.",
-      "audit": "The agent checks each Lesson Block, including code and questions. The author sees exactly which Block needs work.",
-      "agent": "The agent you use already",
-      "agentText": "Continue with the agent you use at work. Startodel runs no model of its own.",
-      "host": "The source is open. Run your own installation with one container image and PostgreSQL.",
-      "data": "Your data stays yours",
-      "dataText": "You choose which Tracks to publish. When you join another author’s Track, they see your answers and progress on that Track. Your questionnaire stays private."
+      "lesson": "Read the explanation, decide what the code should do, then check your answer in the Quiz.",
+      "review": "Review the Topic",
+      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4.",
+      "lead": "The MVP took about two weeks to build. Try a Lesson on Node.js streams, check your answer and see the same Track from the author’s side. The exhibits use sample data."
     },
     "authors": {
-      "kicker": "For authors and teams",
-      "title": "One Track for a whole team",
-      "lead": "An author builds a Track for new colleagues. Each learns at their own pace. Their answers show which Lesson needs another pass.",
       "invites": "Invite a new colleague",
-      "invitesText": "Issue a single-use Invite Code to each colleague. A team can offer an internal onboarding Track and see who redeemed their invitation.",
-      "sample": "Sample data · Node.js streams",
+      "invitesText": "Give each new colleague a single-use Invite Code for the Track. You can see who has used theirs.",
+      "sample": "Sample data",
       "analytics": "The funnel shows how far learners get and where they stop. Quiz answers help the author pinpoint a difficult question.",
       "gate": "The Invite Gate",
-      "gateText": "An Invite Track can open only after every Block earns a green Content Audit result. In this example one question still needs work.",
+      "gateText": "An Invite Track can open once every Block has a green Content Audit result. In this example one question still needs work.",
       "comment": "Explain when drain fires before asking about it.",
-      "public": "Let readers discover your teaching",
-      "publicText": "A Public Track has a story page with its syllabus and a short link. Share it in an article or newsletter. Search engines can index it.",
-      "owner": "Questions for the Platform Owner",
-      "ownerText": "A Platform Owner can ask their agent how the audience is growing and where people stop after signup. The agent can also report which pages visitors reach and where the traffic comes from."
+      "owner": "A report for the Platform Owner",
+      "ownerText": "Ask your agent what happens after signup. It can also report which pages people visit and where they come from.",
+      "ownerQuestion": "How many learners signed up in the past seven days? Where do they drop off?",
+      "answerLabel": "Agent’s answer",
+      "ownerAnswer": "In the past seven days, 8 learners signed up. Of those, 7 completed the questionnaire, but only 3 connected their agent."
+    },
+    "pricing": {
+      "kicker": "Revenue hypotheses",
+      "title": "Who might pay, and for what?",
+      "teams": "Teams",
+      "teamsText": "Would teams pay to onboard new colleagues? Invite Codes let them enrol a group, and Author Analytics show where learners need help.",
+      "authors": "Authors of Public Tracks",
+      "authorsText": "A Public Track lets readers see the syllabus. We’re testing whether authors would pay to manage access to gated Tracks.",
+      "hosting": "Hosted service",
+      "hostingText": "The code is available under the MIT license. We’re testing whether teams would pay for a hosted service to avoid running their own installation."
+    },
+    "signals": {
+      "kicker": "Early usage",
+      "date": "As of 9 December 2026, no paid promotion",
+      "ownerExcluded": "All figures exclude the Platform Owner’s own account.",
+      "signups": "16 registered users",
+      "rate": "About 2–3 people have signed up per day since 3 December.",
+      "active": "6 active users in the last 7 days",
+      "activation": "In total, 6 users connected an agent and 5 read a first Lesson.",
+      "accuracy": "79% Quiz accuracy",
+      "answers": "11 of 14 answers were correct.",
+      "tracks": "Learners built 7 Tracks",
+      "subjects": "SQL, Ruby/Rails, GitLab CI/CD, React/Next.js internals, JavaScript/TypeScript internals and Python backend development."
     },
     "build": {
-      "kicker": "MVP snapshot",
+      "kicker": "Engineering",
       "title": "How Startodel is built",
-      "decisions": "We record architectural decisions in ADRs first.",
-      "review": "AI agents write the code. A human reviews every diff before merge.",
-      "ci": "CI runs tests and deterministic visual checks of every screen.",
+      "decisions": "We record each architectural decision and its rationale in an ADR before implementation.",
+      "review": "AI agents write the code. A person reviews every change before it’s merged.",
+      "ci": "CI runs the tests and deterministic visual checks with fixed data and browser settings.",
       "first": "First commit",
       "date": "25 Nov 2026",
       "merged": "Merged pull requests",
       "adrs": "ADRs",
       "tests": "Tests",
-      "tools": "MCP tools",
       "design": "Design system",
       "repo": "GitHub repository",
-      "roadmap": "Roadmap"
+      "architecture": "The Nuxt 4 web app and MCP tools share the same learning rules. Both scope queries for private learning data in PostgreSQL to the authenticated user."
     },
     "start": {
       "kicker": "What’s next",
-      "title": "Three things on the roadmap",
+      "title": "Next steps toward revenue",
       "plugin": "Plugin in the ChatGPT directory",
-      "pluginText": "Connect to Startodel directly from the directory.",
-      "editor": "A code editor in the browser",
-      "editorText": "Write an Exercise solution and run its tests in the same place.",
+      "pluginText": "We plan to let learners connect Startodel directly from the directory.",
       "access": "Access by request",
-      "accessText": "A reader can request access to a gated Track. The author decides whom to admit.",
+      "accessText": "Readers will be able to request access to a gated Track. The author will decide who can join.",
       "action": "Sign in and connect your agent",
-      "track": "Open a ready Public Track"
+      "model": "Server-side model",
+      "modelText": "We plan to offer a paid server-side model for learners who want to study without connecting their own agent.",
+      "risks": "Risks",
+      "risksText": "There are few users so far. We don’t yet know whether they’ll keep coming back to study. Learning with a personal Track depends on the learner’s agent and what it costs to use."
     }
   },
   "home": {

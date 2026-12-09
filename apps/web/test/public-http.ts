@@ -546,7 +546,7 @@ export function publicHttpTests(
       expect(await res.json()).toEqual({ message: "Not found" });
     }
   });
-  test("the product story renders its localized pitch and social preview for a guest", async () => {
+  test("the product case renders its localized usage snapshot and social preview for a guest", async () => {
     for (const lang of ["ru", "en"] as const) {
       const res = await request(lang === "ru" ? "/ru/story" : "/story");
       expect(res.status).toBe(200);
@@ -555,6 +555,7 @@ export function publicHttpTests(
       expect(html).toContain(`<title>${messages.story.title} · ${messages.brand}</title>`);
       expect(html).toContain(messages.story.description);
       expect(html).toContain(messages.story.steps.prompt);
+      expect(html).toContain(messages.story.signals.date);
       expect(html).toContain(messages.story.start.action);
       expectSocialHead(html, "/story", lang);
     }

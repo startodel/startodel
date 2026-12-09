@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ applied: boolean; error?: boolean }>();
+const props = defineProps<{ applied: boolean; error?: boolean; entry?: string }>();
 const { level, topics, edges } = useLandingSample(() => props.applied);
 </script>
 <template>
@@ -13,7 +13,7 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
         </h1>
         <p class="s-home-hero__lead">{{ $t("home.hero.lead") }}</p>
         <slot />
-        <p class="s-home-hero__entry">{{ $t("home.hero.entry") }}</p>
+        <p v-if="entry" class="s-home-hero__entry">{{ entry }}</p>
       </div>
       <figure class="s-home-hero__board" data-theme="dark">
         <figcaption class="s-home-hero__plate">

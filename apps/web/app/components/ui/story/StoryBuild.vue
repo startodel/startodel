@@ -4,6 +4,7 @@
     :index="6"
     :kicker="$t('story.build.kicker')"
     :title="$t('story.build.title')"
+    :lead="$t('story.build.architecture')"
   >
     <UiCard padding="lg">
       <div class="s-stack">
@@ -16,11 +17,9 @@
         />
         <dl class="s-cluster">
           <UiStat :label="$t('story.build.first')" :value="$t('story.build.date')" />
-          <UiStat :label="$t('story.build.merged')" value="170+" />
-          <UiStat :label="$t('story.build.adrs')" value="45" />
-          <UiStat :label="$t('story.build.tests')" value="800+" />
-          <UiStat :label="$t('story.build.tools')" value="60" />
-          <UiStat :label="$t('story.build.design')" value="Signal" />
+          <UiStat :label="$t('story.build.merged')" value="178" />
+          <UiStat :label="$t('story.build.adrs')" value="48" />
+          <UiStat :label="$t('story.build.tests')" value="826" />
         </dl>
         <div class="s-cluster">
           <a class="s-link" href="https://github.com/startodel/startodel">{{
@@ -31,9 +30,6 @@
           }}</NuxtLinkLocale>
           <a class="s-link" href="https://github.com/startodel/startodel/tree/main/docs/adr">{{
             $t("story.build.adrs")
-          }}</a>
-          <a class="s-link" href="https://github.com/orgs/startodel/projects/1">{{
-            $t("story.build.roadmap")
           }}</a>
         </div>
       </div>

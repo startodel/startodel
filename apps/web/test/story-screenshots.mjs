@@ -30,16 +30,61 @@ export async function checkStory({ browser, origin, directory }) {
       await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.locator("main h1").count(), 1);
+      assert.ok(await page.locator("#overview h1").isVisible());
+      assert.equal(await page.locator(".s-home-hero").count(), 0);
+      assert.equal(await page.getByText(copy.home.hero.entry, { exact: true }).count(), 0);
+      const clipped = await page
+        .locator("#graph .s-part__title")
+        .evaluateAll((titles) =>
+          titles.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
+        );
+      assert.deepEqual(clipped, [], "Every Topic title fits on the MVP Track Graph");
       assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
       assert.deepEqual(
         await page.locator(".s-chapter").evaluateAll((els) => els.map((el) => el.id)),
-        ["problem", "solution", "steps", "advantages", "authors", "build", "start"],
+        ["overview", "why-now", "mvp", "who-pays", "signals", "build", "next"],
       );
-      assert.equal(await page.locator("#steps .s-exhibit").count(), 4);
-      assert.equal(await page.locator("#authors .s-exhibit").count(), 3);
+      assert.deepEqual(await page.locator(".s-chapter__index").allTextContents(), [
+        "01",
+        "02",
+        "03",
+        "04",
+        "05",
+        "06",
+        "07",
+      ]);
+      assert.deepEqual(await page.locator("#mvp .s-exhibit__tag").allTextContents(), [
+        "03.1",
+        "03.2",
+        "03.3",
+        "03.4",
+        "03.5",
+        "03.6",
+        "03.7",
+        "03.8",
+      ]);
+      const report = page.locator("#mvp .s-exhibit").last();
+      for (const text of [
+        copy.story.authors.sample,
+        copy.story.authors.ownerQuestion,
+        copy.story.authors.ownerAnswer,
+      ]) {
+        assert.ok(await report.getByText(text, { exact: true }).isVisible(), text);
+      }
       assert.equal(
-        await page.locator("#start .s-button--primary").getAttribute("href"),
+        await page.locator("#next .s-button--primary").getAttribute("href"),
         prefix + "/signin",
+      );
+      assert.ok(await page.locator("#signals").getByText(copy.story.signals.date).isVisible());
+      assert.ok(
+        await page.locator("#signals").getByText(copy.story.signals.ownerExcluded).isVisible(),
+      );
+      assert.equal(
+        await page
+          .locator("#next")
+          .getByRole("link", { name: copy.story.build.repo })
+          .getAttribute("href"),
+        "https://github.com/startodel/startodel",
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
       const overflow = await page

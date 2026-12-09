@@ -59,10 +59,10 @@ const screens: ScreenInfo[] = [
   },
   {
     id: "story",
-    title: "Product story",
+    title: "Product case study",
     group: "Public",
     route: "/story",
-    note: "From a personal Track on Node.js streams to team onboarding, author tools and the roadmap.",
+    note: "A working MVP on Node.js streams, payment hypotheses, dated usage figures, engineering decisions and the roadmap.",
   },
   {
     id: "public-track",

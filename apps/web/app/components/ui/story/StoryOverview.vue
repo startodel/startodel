@@ -1,0 +1,10 @@
+<template>
+  <UiChapter
+    id="overview"
+    :index="1"
+    heading="h1"
+    :kicker="$t('story.title')"
+    :title="$t('story.overview.title')"
+    :lead="$t('story.overview.lead')"
+  />
+</template>

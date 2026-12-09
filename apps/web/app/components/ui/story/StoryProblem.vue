@@ -1,8 +1,8 @@
 <template>
   <UiChapter
-    id="problem"
-    :index="1"
-    :kicker="$t('home.problem.kicker')"
+    id="why-now"
+    :index="2"
+    :kicker="$t('story.problem.kicker')"
     :title="$t('story.problem.title')"
     :lead="$t('story.problem.lead')"
   >

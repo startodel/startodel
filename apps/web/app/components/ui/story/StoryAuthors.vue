@@ -25,40 +25,41 @@ const lessons = computed(() => [
 ]);
 </script>
 <template>
-  <UiChapter
-    id="authors"
-    :index="5"
-    :kicker="$t('story.authors.kicker')"
-    :title="$t('story.authors.title')"
-    :lead="$t('story.authors.lead')"
+  <UiExhibit
+    tag="03.5"
+    :title="$t('story.authors.invites')"
+    :text="$t('story.authors.invitesText')"
+    :label="$t('story.authors.sample')"
   >
-    <UiExhibit
-      tag="05.1"
-      :title="$t('story.authors.invites')"
-      :text="$t('story.authors.invitesText')"
-      :label="$t('story.authors.sample')"
-    >
-      <UiInviteCodes v-bind="invites" />
-    </UiExhibit>
-    <UiExhibit
-      tag="05.2"
-      :title="$t('analytics.title')"
-      :text="$t('story.authors.analytics')"
-      :label="$t('story.authors.sample')"
-    >
-      <UiLearnerFunnel :steps="funnel" />
-    </UiExhibit>
-    <UiExhibit
-      tag="05.3"
-      :title="$t('story.authors.gate')"
-      :text="$t('story.authors.gateText')"
-      :label="$t('story.authors.sample')"
-    >
-      <UiContentAudit :lessons="lessons" :runs="sampleContentAudit.runs" />
-    </UiExhibit>
-    <UiFacts :columns="2">
-      <UiFact :title="$t('story.authors.public')">{{ $t("story.authors.publicText") }}</UiFact>
-      <UiFact :title="$t('story.authors.owner')">{{ $t("story.authors.ownerText") }}</UiFact>
-    </UiFacts>
-  </UiChapter>
+    <UiInviteCodes v-bind="invites" />
+  </UiExhibit>
+  <UiExhibit
+    tag="03.6"
+    :title="$t('analytics.title')"
+    :text="$t('story.authors.analytics')"
+    :label="$t('story.authors.sample')"
+  >
+    <UiLearnerFunnel :steps="funnel" />
+  </UiExhibit>
+  <UiExhibit
+    tag="03.7"
+    :title="$t('story.authors.gate')"
+    :text="$t('story.authors.gateText')"
+    :label="$t('story.authors.sample')"
+  >
+    <UiContentAudit :lessons="lessons" :runs="sampleContentAudit.runs" />
+  </UiExhibit>
+  <UiExhibit
+    tag="03.8"
+    :title="$t('story.authors.owner')"
+    :text="$t('story.authors.ownerText')"
+    :label="$t('story.authors.sample')"
+  >
+    <div class="s-stack">
+      <UiAgentPrompt :text="$t('story.authors.ownerQuestion')" tool="get_signup_funnel" />
+      <UiCard :tag="$t('story.authors.answerLabel')">
+        <p>{{ $t("story.authors.ownerAnswer") }}</p>
+      </UiCard>
+    </div>
+  </UiExhibit>
 </template>
