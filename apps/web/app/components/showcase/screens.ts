@@ -14,7 +14,7 @@ const screens: ScreenInfo[] = [
     id: "analytics",
     title: "Author Analytics",
     group: "Learning",
-    route: "/tracks/:slug",
+    route: "/tracks/:slug/analytics",
     note: "Learners studying a Track, with progress and answers.",
     states: [
       { id: "overview", label: "Overview" },
@@ -142,6 +142,8 @@ const screens: ScreenInfo[] = [
     note: "The Track board with the selected Topic under it, the visibility dialog, the Reading Language and a Topic on its own page.",
     states: [
       { id: "board", label: "Board" },
+      { id: "audit", label: "Content Audit" },
+      { id: "codes", label: "Invite Codes" },
       { id: "finished", label: "Track finished" },
       { id: "awaiting", label: "Awaiting author" },
       { id: "languages", label: "Reading language" },

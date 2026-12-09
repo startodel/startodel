@@ -65,7 +65,6 @@ async function revokeCode() {
 </script>
 <template>
   <section ref="root" class="s-stack s-invite-codes">
-    <UiSectionHeading :title="$t('invite.title')" :count="codes?.length" />
     <form class="s-form-row s-invite-codes__form" @submit.prevent="issueBatch">
       <UiField :label="$t('invite.label')"
         ><UiInput
@@ -93,15 +92,15 @@ async function revokeCode() {
     <UiNotice v-if="failed && !selected" tone="danger" :title="$t('common.error')" />
     <UiEmptyState v-if="codes?.length === 0" icon="key" compact :title="$t('invite.empty')" />
     <section v-for="[batchId, batch] in groups" :key="batchId" class="s-invite-codes__batch">
-      <header class="s-invite-codes__batch-head">
-        <h3>{{ batch[0]?.label }}</h3>
-        <span>{{
-          $t("invite.usedOf", {
-            used: n(batch.filter((code) => code.status === "redeemed").length),
+      <UiSectionHeading
+        :title="batch[0]!.label"
+        :summary="
+          $t('invite.usedOf', {
+            used: n(batch.filter((code) => code.status === 'redeemed').length),
             total: n(batch.length),
           })
-        }}</span>
-      </header>
+        "
+      />
       <UiTable
         :columns="columns"
         :rows="batch"
@@ -176,21 +175,6 @@ async function revokeCode() {
 .s-invite-codes__batch {
   display: grid;
   gap: var(--s-3);
-}
-.s-invite-codes__batch-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-4);
-}
-.s-invite-codes__batch-head h3 {
-  font-size: var(--s-text-md);
-}
-.s-invite-codes__batch-head span {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .s-invite-codes__status {
   display: grid;

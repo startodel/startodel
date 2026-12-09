@@ -13,6 +13,13 @@ import type { ProgressData } from "../../utils/progress-data";
 /** Sample data for the showcase. Nothing here is read from or written to the database. */
 export const screenPath = (screen: string) => `/design/screens/${screen}`;
 
+export const sampleTrackPages = {
+  track: screenPath("track"),
+  audit: { path: screenPath("track"), query: { state: "audit" } },
+  analytics: screenPath("analytics"),
+  codes: { path: screenPath("track"), query: { state: "codes" } },
+};
+
 export const grillSessionsPath = { path: screenPath("grill"), query: { state: "sessions" } };
 
 export const sampleUser: NavUser = { name: "Alice Petrova", login: "alice" };

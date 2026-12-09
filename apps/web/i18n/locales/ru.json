@@ -1421,7 +1421,10 @@
     "status": "Статус",
     "redeemer": "Кто использовал",
     "date": "Дата",
-    "usedOf": "Использовано {used} из {total}"
+    "usedOf": "Использовано {used} из {total}",
+    "issued": "Выдано",
+    "redeemedCount": "Использовано",
+    "revokedCount": "Отозвано"
   },
   "audit": {
     "previousComment": "Предыдущая оценка: {comment}",
@@ -1455,6 +1458,19 @@
     "ifEdited": "При изменении вопроса {question} в блоке {block}:",
     "outdated": "Устареет {n} ответ | Устареет {n} ответ | Устареют {n} ответа | Устареют {n} ответов",
     "finished": "Завершён",
-    "inProgress": "В процессе"
+    "inProgress": "В процессе",
+    "redBlocks": "Красные",
+    "yellowBlocks": "Жёлтые",
+    "uncheckedBlocks": "Непроверенные",
+    "greenBlocks": "Зелёные блоки",
+    "inviteReady": "Можно открыть по коду",
+    "inviteNotReady": "Пока нельзя открыть по коду"
+  },
+  "trackPages": {
+    "label": "Страницы трека",
+    "track": "Трек",
+    "audit": "Аудит",
+    "analytics": "Аналитика",
+    "codes": "Коды"
   }
 }

@@ -16,14 +16,10 @@ const assessment = (value: string | null) =>
 </script>
 <template>
   <section class="s-stack">
-    <UiSectionHeading :title="t('analytics.title')"
-      ><UiButton :to="backTo" icon="arrow-left">{{
-        t("analytics.cohort")
-      }}</UiButton></UiSectionHeading
-    >
     <div class="s-cluster">
       <UiAvatar :name="detail.learner.handle" :src="detail.learner.avatarUrl" />
       <h2><bdi>@{{ detail.learner.handle }}</bdi></h2>
+      <UiButton :to="backTo" icon="arrow-left">{{ t("analytics.cohort") }}</UiButton>
     </div>
     <dl class="s-cluster">
       <UiStat

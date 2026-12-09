@@ -242,6 +242,7 @@ export function useSampleInviteCodes() {
 }
 
 export const sampleContentAudit = {
+  inviteReady: false,
   lessons: [
     {
       id: "queues",

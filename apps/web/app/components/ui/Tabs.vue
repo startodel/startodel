@@ -43,45 +43,10 @@ const model = defineModel<string>({ required: true });
   gap: var(--s-5);
   min-width: 0;
 }
-.s-root .s-tabs__list {
-  display: flex;
-  gap: var(--s-5);
-  border-bottom: 1px solid var(--s-line);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.s-root .s-tabs__tab {
-  position: relative;
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  gap: var(--s-2);
-  padding: var(--s-3) 0;
-  color: var(--s-ink-3);
-  font-size: var(--s-text-sm);
-  font-weight: 600;
-  transition: color var(--s-dur-1) var(--s-ease);
-}
-.s-root .s-tabs__tab:hover {
-  color: var(--s-ink);
-}
-.s-root .s-tabs__tab[data-state="active"] {
-  color: var(--s-ink);
-}
-.s-root .s-tabs__tab[data-state="active"]::after {
-  content: "";
-  position: absolute;
-  inset: auto 0 -1px;
-  height: 2px;
-  background: var(--s-copper-fill);
-}
 .s-root .s-tabs__tab[data-disabled] {
   color: var(--s-ink-3);
   opacity: 0.6;
   cursor: not-allowed;
-}
-.s-root .s-tabs__tab:focus-visible {
-  outline-offset: -2px;
 }
 .s-root .s-tabs__count {
   font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);

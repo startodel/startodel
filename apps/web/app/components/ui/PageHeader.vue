@@ -17,7 +17,9 @@ withDefaults(
 <template>
   <header class="s-page-header">
     <div class="s-page-header__main">
-      <p v-if="kicker" class="s-page-header__kicker">{{ kicker }}</p>
+      <p v-if="kicker || $slots.kicker" class="s-page-header__kicker">
+        <slot name="kicker">{{ kicker }}</slot>
+      </p>
       <div v-if="$slots.titleActions" class="s-page-header__title-row">
         <h1 class="s-page-header__title" :class="'s-page-header__title--' + voice" :lang="lang">
           {{ title }}

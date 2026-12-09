@@ -5,13 +5,14 @@ import type { MenuItem } from "./Menu.vue";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { ReadingChoice, TranslationNotice } from "../../ui-types/reading";
 import type { TopicDetails } from "../../ui-types/topic";
-import type { TrackSummary } from "../../ui-types/track";
+import type { TrackSummary, TrackPageLinks } from "../../ui-types/track";
 /** The Track screen of its Owner: the heading with the Track's facts and actions, the Track
  * board, the selected Topic and the Track Sources. Dialogs go in the default slot.
  */
 const props = defineProps<{
   /** The Track. Absent while it loads. */
   track?: TrackSummary;
+  links?: TrackPageLinks;
   loadFailed?: boolean;
   topics: BoardTopic[];
   edges: BoardEdge[];
@@ -84,50 +85,53 @@ async function selectAction(id: string) {
     </UiNotice>
     <UiSkeletonList v-else-if="!track" />
     <template v-else>
-      <UiPageHeader
-        clamp-description
-        :title="track.title"
-        :description="track.description ?? undefined"
-        :lang="lang"
-      >
-        <template #meta>
-          <UiReadingLanguage v-if="reading" v-bind="reading" />
-          <UiTrackLanguageEditor
-            v-if="!track.enrolled"
-            :language="track.language"
-            :save="saveLanguage"
-          />
-          <UiBadge tone="copper" pad>{{
-            $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
-          }}</UiBadge>
-          <UiTrackAccess :access="track.visibility" />
-        </template>
-        <template #actions>
-          <UiButton
-            v-if="nextAction?.kind === 'lesson'"
-            variant="primary"
-            icon="lesson"
-            :to="
-              lessonTo?.(nextAction.lessonId) ?? {
-                path: '/lessons/' + nextAction.lessonId,
-                query: { track: track.slug },
-              }
-            "
-            >{{ nextAction.started ? $t("track.continue") : $t("track.startLearning") }}</UiButton
-          >
-          <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
-            $t("dashboard.completed")
-          }}</UiBadge>
-          <UiShare
-            v-if="publicLink"
-            :url="publicLink.url"
-            :title="publicLink.title ?? track.title"
-          />
-          <UiMenu :items="actions" @select="selectAction">
-            <UiButton icon="more" :label="$t('track.actions')" />
-          </UiMenu>
-        </template>
-      </UiPageHeader>
+      <div>
+        <UiPageHeader
+          clamp-description
+          :title="track.title"
+          :description="track.description ?? undefined"
+          :lang="lang"
+        >
+          <template #meta>
+            <UiReadingLanguage v-if="reading" v-bind="reading" />
+            <UiTrackLanguageEditor
+              v-if="!track.enrolled"
+              :language="track.language"
+              :save="saveLanguage"
+            />
+            <UiBadge tone="copper" pad>{{
+              $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
+            }}</UiBadge>
+            <UiTrackAccess :access="track.visibility" />
+          </template>
+          <template #actions>
+            <UiButton
+              v-if="nextAction?.kind === 'lesson'"
+              variant="primary"
+              icon="lesson"
+              :to="
+                lessonTo?.(nextAction.lessonId) ?? {
+                  path: '/lessons/' + nextAction.lessonId,
+                  query: { track: track.slug },
+                }
+              "
+              >{{ nextAction.started ? $t("track.continue") : $t("track.startLearning") }}</UiButton
+            >
+            <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
+              $t("dashboard.completed")
+            }}</UiBadge>
+            <UiShare
+              v-if="publicLink"
+              :url="publicLink.url"
+              :title="publicLink.title ?? track.title"
+            />
+            <UiMenu :items="actions" @select="selectAction">
+              <UiButton icon="more" :label="$t('track.actions')" />
+            </UiMenu>
+          </template>
+        </UiPageHeader>
+        <UiTrackNavigation v-if="links" :links="links" page="track" />
+      </div>
       <UiNotice
         v-if="nextAction?.kind === 'awaiting_author'"
         :title="$t('track.awaitingAuthor')"
@@ -172,16 +176,7 @@ async function selectAction(id: string) {
         v-if="!details || details.topic.id !== selected || topicFailed"
         :sources="track.sources"
       />
-      <slot name="audit" />
-      <slot name="invite-codes" />
-      <div v-if="$slots.analytics" id="author-analytics" class="s-track-analytics">
-        <slot name="analytics" />
-      </div>
+      <slot name="summary" />
     </template>
   </div>
 </template>
-<style scoped>
-.s-track-analytics {
-  scroll-margin-top: var(--s-16);
-}
-</style>
