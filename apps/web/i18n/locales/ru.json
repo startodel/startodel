@@ -293,7 +293,7 @@
     "contact": {
       "tag": "Связаться",
       "text": "Я отвечаю сам. Напишите, если хотите обсудить Startodel или работу.",
-      "telegram": "Telegram @hmbanan666",
+      "telegram": "Telegram {'@'}hmbanan666",
       "site": "Сайт kosarev.space",
       "github": "GitHub hmbanan666"
     }
