@@ -2,7 +2,12 @@ import { type createDatabase, issueEmailChallenge } from "@startodel/db";
 import { beforeEach, describe, expect, test } from "vite-plus/test";
 
 export function trafficCollectionTests(
-  fixture: () => { db: ReturnType<typeof createDatabase>; origin: string; secret: string },
+  fixture: () => {
+    db: ReturnType<typeof createDatabase>;
+    origin: string;
+    issuer: string;
+    secret: string;
+  },
   report: () => Promise<{ collectedSince: string | null; visits: number }>,
 ) {
   describe("Page Visits and Signup Sources", () => {
@@ -39,6 +44,25 @@ export function trafficCollectionTests(
           visitor_hash: expect.stringMatching(/^[a-f0-9]{64}$/),
         },
       ]);
+    });
+
+    test("the public origin’s www referrer retains its host and reports as direct", async () => {
+      const { db, origin, issuer } = fixture();
+      const referrer = new URL(issuer);
+      referrer.hostname = "www." + referrer.hostname;
+      const headers = { accept: "text/html", "user-agent": "Mozilla/5.0", referer: referrer.href };
+      await fetch(origin + "/rules", { headers });
+      await fetch(origin + "/terms?utm_source=letter", { headers });
+      expect(
+        (await db.$client.query("select distinct referrer_host from page_visits")).rows,
+      ).toEqual([{ referrer_host: referrer.host }]);
+      expect(await report()).toMatchObject({
+        visits: 2,
+        bySource: [
+          { source: "direct", visits: 1, visitors: 1 },
+          { source: "utm:letter", visits: 1, visitors: 1 },
+        ],
+      });
     });
 
     test("email signup copies the earliest same-day landing only at account creation", async () => {

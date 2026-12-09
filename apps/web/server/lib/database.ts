@@ -1,3 +1,4 @@
+import { isUuid } from "@startodel/core";
 import { database } from "./pool";
 import {
   forUser,
@@ -36,14 +37,21 @@ export async function userData(event: RequestEvent) {
 export async function mcpData(plaintext: string, issuer: string) {
   const db = database();
   const config = useRuntimeConfig();
+  const ownerIds =
+    typeof config.platformOwnerIds === "string"
+      ? config.platformOwnerIds
+          .split(",")
+          .map((id) => id.trim().toLowerCase())
+          .filter(isUuid)
+      : [];
   function bind(userId: string, credential: McpCredential) {
-    const ids = config.platformOwnerIds;
-    const isPlatformOwner =
-      typeof ids === "string" && ids.split(",").some((id) => id.trim().toLowerCase() === userId);
+    const host = new URL(issuer).host.replace(/^www\./, "");
     return {
       data: forUser(db, userId),
       credential,
-      platform: isPlatformOwner ? platformStats(db) : undefined,
+      platform: ownerIds.includes(userId)
+        ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })
+        : undefined,
     };
   }
   if (!plaintext.startsWith("sto_")) {
