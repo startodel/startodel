@@ -321,6 +321,12 @@ importers:
 
   packages/core:
     dependencies:
+      '@lezer/highlight':
+        specifier: 1.2.5
+        version: 1.2.5
+      '@lezer/javascript':
+        specifier: 1.5.7
+        version: 1.5.7
       '@noble/hashes':
         specifier: 2.4.0
         version: 2.4.0

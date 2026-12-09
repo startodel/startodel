@@ -1312,6 +1312,7 @@ test.each([
   "IPv6",
   "poll()",
   "`kernel`",
+  "`return`",
 ])("a distinctive spelling %s warns until the Lesson uses it", (term) => {
   const block = quiz([asked(`Which step uses ${term}?`, 0, ["The first", "The last"])]);
   const check = (text: string) =>
@@ -1320,6 +1321,154 @@ test.each([
     );
   expect(check("Read the socket.")).toMatchObject([{ patchPath: "questions[0].prompt" }]);
   expect(check("Read " + term.replaceAll("`", "").toLowerCase())).toEqual([]);
+});
+
+test.each([
+  {
+    name: "route names",
+    taught: "The event loop runs one callback at a time.",
+    terms: [
+      {
+        id: "callback",
+        term: "колбэк",
+        definition: "A function called when an operation completes.",
+        aliases: [
+          "колбэка",
+          "колбэки",
+          "колбэков",
+          "колбэку",
+          "колбэком",
+          "колбэке",
+          "callback",
+          "callbacks",
+        ],
+      },
+      {
+        id: "event-loop",
+        term: "event loop",
+        definition: "Runs callbacks when the stack is empty.",
+      },
+      { id: "libuv", term: "libuv", definition: "Provides asynchronous I/O for Node." },
+      {
+        id: "thread-pool",
+        term: "пул потоков",
+        definition: "Workers for tasks that can run off the main thread.",
+        aliases: ["пула потоков", "пуле потоков", "пулом потоков"],
+      },
+      {
+        id: "call-stack",
+        term: "стек вызовов",
+        definition: "The active chain of function calls.",
+        aliases: ["стек", "стека", "стеке", "стеком", "call stack"],
+      },
+    ],
+    question: {
+      prompt:
+        "Обработчик `/report` делает 2 секунды синхронных вычислений. В это же время приходит запрос `/health`. Что произойдёт?",
+      options: [
+        "`/health` ответит сразу, потому что его обработает другой поток",
+        "Node прервёт `/report` и обслужит `/health`",
+        "`/health` получит ошибку 503 автоматически",
+        "`/health` будет ждать, пока `/report` не закончит вычисления",
+      ],
+      correctIndex: 3,
+    },
+  },
+  {
+    name: "option-local variables",
+    taught: "Start independent requests together and handle their errors.",
+    terms: [],
+    question: {
+      code: {
+        source:
+          "try {\n  const [p, o] = await Promise.all([getProfile(), getOrders()]);\n} catch (err) {\n  // ошибка любого из запросов\n}",
+        language: "js",
+      },
+      prompt:
+        "Нужно загрузить профиль и заказы пользователя, запросы независимы, ошибку любого из них надо поймать в `try/catch`. Какой вариант правильный?",
+      options: [
+        "`const p = await getProfile(); const o = await getOrders();`",
+        "`const pp = getProfile(); const op = getOrders(); const p = await pp; const o = await op;`",
+        "`const [p, o] = await Promise.all([getProfile(), getOrders()]);`",
+        "`const [p, o] = [await getProfile(), getOrders()];`",
+      ],
+      correctIndex: 2,
+    },
+  },
+  {
+    name: "string literal output",
+    taught: "A Buffer can contain the bytes a and b.",
+    terms: [
+      {
+        id: "object-mode",
+        term: "objectMode",
+        definition: "A stream processes each supplied value as a unit.",
+      },
+    ],
+    question: {
+      code: {
+        source:
+          "import { Readable } from 'node:stream';\n\nawait Readable.from(['ab', 'cd']).toArray();",
+        language: "js",
+      },
+      prompt: "Что вернёт `await Readable.from(['ab', 'cd']).toArray()` в этом коде?",
+      options: [
+        "`[ 'a', 'b', 'c', 'd' ]`",
+        "`[ 'ab', 'cd' ]`",
+        "`[ <Buffer 61 62>, <Buffer 63 64> ]`",
+        "`[ <Buffer 61 62 63 64> ]`",
+      ],
+      correctIndex: 1,
+    },
+  },
+])("the audited Quiz question introduces its own $name", ({ taught, terms, question }) => {
+  const audited = { ...lesson([theory("idea", taught), quiz([question])]), terms };
+  const result = report([audited]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("inline declarations and literals leave the exact unfamiliar APIs in the warning", () => {
+  const block = quiz([
+    asked("Given `const stats = process.memoryUsage();`, what does `stats` hold?", 0, [
+      "`unhandledRejection`",
+      "`ERR_STREAM_FULL`",
+    ]),
+    asked("Which call uses this setting?", 1, [
+      "`function decode([head], {encoding: alias}, limit = highWaterMark) { if (limit) head.setEncoding(alias ?? 'utf8'); }`",
+      "`let bytes = new Uint8Array(); var copy = bytes; copy`",
+    ]),
+  ]);
+  const issues = report([lesson([theory("idea", "The encoding of a stream."), block])]).issues;
+  expect(
+    issues
+      .filter((issue) => issue.code === "quiz_term_not_taught")
+      .map((issue) => issue.untaughtTerms),
+  ).toEqual([
+    [
+      { term: "process.memoryUsage" },
+      { term: "unhandledRejection", optionIndex: 0 },
+      { term: "ERR_STREAM_FULL", optionIndex: 1 },
+    ],
+    [
+      { term: "highWaterMark", optionIndex: 0 },
+      { term: "setEncoding", optionIndex: 0 },
+      { term: "Uint8Array", optionIndex: 1 },
+    ],
+  ]);
+});
+
+test("an option sees bindings from its prompt only when every Question Variant supplies them", () => {
+  const q = asked("Given `let batchSize = 2`, which value is larger?", 0, [
+    "`batchSize`",
+    "`batchSize + 1`",
+  ]);
+  const block = quiz([q, { ...q, variants: [{ prompt: "Which value is larger?" }] }]);
+  const issues = report([lesson([block])]).issues.filter(
+    (issue) => issue.code === "quiz_term_not_taught",
+  );
+  expect(
+    issues.map(({ questionIndex, untaughtTerms }) => ({ questionIndex, untaughtTerms })),
+  ).toEqual([{ questionIndex: 1, untaughtTerms: [{ term: "batchSize", optionIndex: 0 }] }]);
 });
 
 test("emphasis inside a Quiz term preserves the visible spelling", () => {

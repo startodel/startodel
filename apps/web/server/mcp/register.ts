@@ -16,9 +16,29 @@ export const lessonCardResult = lessonResult.partial({ terms: true });
 export const trackRef = z.union([id, TrackSlug]);
 export const topicRef = z.union([id, TopicSlug]).describe("Topic Slug or ID in your Topic Catalog");
 export const expectedRevision = z.int().positive().optional();
+export function exactlyOneOf<Key extends string>(...fields: [Key, Key, ...Key[]]) {
+  const choices = new Intl.ListFormat("en", { type: "disjunction" }).format(fields);
+  return (input: Partial<Record<Key, string>>, ctx: z.RefinementCtx) => {
+    const supplied = fields.filter((field) => input[field] !== undefined);
+    if (supplied.length === 1) return;
+    const values = supplied.map((field) => `${field} ${JSON.stringify(input[field])}`);
+    const received = values.length
+      ? `Received ${new Intl.ListFormat("en").format(values)}.`
+      : "No selector was supplied.";
+    ctx.addIssue({
+      code: "custom",
+      path: [supplied[0] ?? fields[0]],
+      message: `Supply exactly one of ${choices}. ${received}`,
+    });
+  };
+}
+
+export const trackLookup = z
+  .strictObject({ trackId: id.optional(), track: trackRef.optional() })
+  .superRefine(exactlyOneOf("trackId", "track"));
 export const lessonLookup = z
   .strictObject({ id: id.optional(), lessonId: id.optional() })
-  .refine((ref) => !!ref.id !== !!ref.lessonId, "Supply exactly one id or lessonId");
+  .superRefine(exactlyOneOf("id", "lessonId"));
 
 export function catalogKey({ id, slug }: { id?: string; slug?: string }) {
   return id ?? { slug: slug! };

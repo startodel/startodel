@@ -1,3 +1,5 @@
+import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
+import { parser } from "@lezer/javascript";
 import { normalizedTerm, type LessonTerms } from "./content.ts";
 import { visitBlockFields } from "./lesson-limits.ts";
 import { lessonMarkdownText } from "./lesson-terms.ts";
@@ -5,6 +7,7 @@ import { quizInlineTokens, quizTextFields } from "./quiz-text.ts";
 
 const MAX_REPORTED_TERMS = 5;
 const vocabularyToken = /[\p{L}\p{M}\p{N}_]+(?:\.[\p{L}\p{M}\p{N}_]+)*/gu;
+const routePath = /(?<![\p{L}\p{N}_])\/[\p{L}\p{M}\p{N}_~.%:/?&=+#-]+/gu;
 const identifierShape = /[._\p{N}]|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}|^\p{Lu}{2,}$/u;
 
 function termKey(word: string) {
@@ -30,17 +33,56 @@ function* distinctiveWordsIn(text: string, inlineCode: boolean) {
   }
 }
 
-function* distinctiveWords(text: string) {
+const codeRoles = tagHighlighter([
+  { tag: [tags.definition(tags.variableName), tags.definition(tags.className)], class: "binding" },
+  { tag: [tags.variableName, tags.className], class: "reference" },
+  { tag: tags.keyword, class: "keyword" },
+  { tag: [tags.string, tags.escape], class: "literal" },
+]);
+
+type CodeSpan = { from: number; to: number; role: string };
+
+function quizWording(text: string) {
+  const bindings = new Set<string>();
+  const parts: { text: string; code?: CodeSpan[] }[] = [];
   let prose = "";
   for (const token of quizInlineTokens(text)) {
     if (token.type === "text") prose += token.content;
     else if (token.type === "code_inline") {
-      yield* distinctiveWordsIn(prose, false);
-      yield* distinctiveWordsIn(token.content, true);
+      parts.push({ text: prose });
       prose = "";
+      const source = token.content.trim();
+      if (source.startsWith("/") && !source.replace(routePath, "")) continue;
+      const code: CodeSpan[] = [];
+      highlightTree(parser.parse(source), codeRoles, (from, to, role) => {
+        if (role === "keyword" && from === 0 && to === source.length) return;
+        if (role === "binding") bindings.add(source.slice(from, to));
+        code.push({ from, to, role });
+      });
+      parts.push({ text: source, code });
     }
   }
-  yield* distinctiveWordsIn(prose, false);
+  parts.push({ text: prose });
+  return { bindings, parts };
+}
+
+function* distinctiveWords({ parts, bindings }: ReturnType<typeof quizWording>) {
+  for (const { text, code } of parts) {
+    if (!code) {
+      const prose = text.replace(routePath, " ");
+      for (const word of distinctiveWordsIn(prose, false)) if (!bindings.has(word)) yield word;
+      continue;
+    }
+    // Preserve punctuation between external names so dotted APIs keep their spelling.
+    let visible = "";
+    let end = 0;
+    for (const { from, to, role } of code) {
+      if (role === "reference" && !bindings.has(text.slice(from, to))) continue;
+      visible += text.slice(end, from) + " ";
+      end = to;
+    }
+    yield* distinctiveWordsIn(visible + text.slice(end), true);
+  }
 }
 
 function snippetWords(code: unknown) {
@@ -121,6 +163,7 @@ export function quizTermWarning(
   const entry = snippets.get(question);
   if (!entry) return;
   const missing = new Map<string, UntaughtQuizTerm>();
+  let sharedPromptBindings: Set<string> | undefined;
   let firstField: { patchPath: string; optionIndex?: number } | undefined;
   for (const { text, patchPath, optionIndex, variantIndex } of quizTextFields(
     question,
@@ -135,7 +178,14 @@ export function quizTermWarning(
               .filter((v) => optionIndex !== undefined || v.inheritsPrompt)
               .map((v) => v.words),
           ];
-    for (const term of distinctiveWords(text)) {
+    const wording = quizWording(text);
+    if (optionIndex === undefined) {
+      sharedPromptBindings =
+        sharedPromptBindings?.intersection(wording.bindings) ?? wording.bindings;
+    } else if (sharedPromptBindings) {
+      for (const name of sharedPromptBindings) wording.bindings.add(name);
+    }
+    for (const term of distinctiveWords(wording)) {
       const key = termKey(term);
       if (
         missing.has(key) ||
