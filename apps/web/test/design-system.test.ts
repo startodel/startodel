@@ -252,8 +252,6 @@ test("every UI component has its own specimen, a mock screen or a host that show
         "UiStory",
       ]),
     ),
-    // The sample Track map sits inside the story overview.
-    UiStoryMap: "UiStoryOverview",
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
     UiTabBar: "UiAppShell",
@@ -643,12 +641,11 @@ test("the product case and its specimen share seven ordered chapters and the clo
   const parts = [
     "UiStoryOverview",
     "UiStoryProblem",
-    "UiStorySteps",
-    "UiStoryAuthors",
-    "UiStoryPricing",
-    "UiStorySignals",
-    "UiStoryBuild",
+    "UiStoryOwnership",
+    "UiStoryProduct",
+    "UiStoryResults",
     "UiStoryNext",
+    "UiStoryContact",
   ];
   const positions = parts.map((name) => story.indexOf("<" + name));
   expect(positions).not.toContain(-1);
@@ -659,7 +656,7 @@ test("the product case and its specimen share seven ordered chapters and the clo
     expect(sourceOf(file), file).not.toMatch(/<section|<h[12]\b/);
     expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingGraph|["'`]home\./);
   }
-  const closing = sourceOf("components/ui/story/StoryNext.vue");
+  const closing = sourceOf("components/ui/story/StoryContact.vue");
   expect(closing).toContain('ground="copper"');
   expect(closing.match(/variant="primary"/g)).toHaveLength(1);
 });

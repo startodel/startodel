@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: "site" });
 const { t } = useI18n();
-usePublicHead(t("story.title"), t("story.description"), "/story");
+usePublicHead(t("story.overview.title"), t("story.description"), "/story");
 </script>
 <template>
   <UiStory />

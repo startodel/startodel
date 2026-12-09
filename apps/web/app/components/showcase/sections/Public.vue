@@ -10,7 +10,7 @@ const publicScreens = [
   {
     screen: "story",
     component: "UiStory",
-    note: "The product case with a sample Track Graph, a stack-neutral MVP walkthrough, a dated usage snapshot and the builder’s contacts.",
+    note: "The seven-chapter case study follows the launch, the first learners and the team pilot Nick wants to try.",
   },
   {
     screen: "public-profile",
