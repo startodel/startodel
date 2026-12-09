@@ -1,7 +1,6 @@
 <script setup lang="ts">
 const endpoint = usePublicOrigin().value + "/mcp";
 const copied = ref(false);
-const stacks = ["sql", "rails", "gitlab", "react", "javascript", "python"] as const;
 </script>
 <template>
   <UiExhibit tag="03.1" :title="$t('agent.connect')" :text="$t('story.steps.connect')">
@@ -23,13 +22,24 @@ const stacks = ["sql", "rails", "gitlab", "react", "javascript", "python"] as co
     :label="$t('story.authors.sample')"
   >
     <UiFacts :columns="2" :label="$t('story.stacks.title')">
-      <UiFact
-        v-for="stack in stacks"
-        :key="stack"
-        :level="4"
-        :title="$t(`story.stacks.${stack}.name`)"
-        >{{ $t(`story.stacks.${stack}.topics`) }}</UiFact
-      >
+      <UiFact :level="4" :title="$t('story.stacks.sql.name')">{{
+        $t("story.stacks.sql.topics")
+      }}</UiFact>
+      <UiFact :level="4" :title="$t('story.stacks.rails.name')">{{
+        $t("story.stacks.rails.topics")
+      }}</UiFact>
+      <UiFact :level="4" :title="$t('story.stacks.gitlab.name')">{{
+        $t("story.stacks.gitlab.topics")
+      }}</UiFact>
+      <UiFact :level="4" :title="$t('story.stacks.react.name')">{{
+        $t("story.stacks.react.topics")
+      }}</UiFact>
+      <UiFact :level="4" :title="$t('story.stacks.javascript.name')">{{
+        $t("story.stacks.javascript.topics")
+      }}</UiFact>
+      <UiFact :level="4" :title="$t('story.stacks.python.name')">{{
+        $t("story.stacks.python.topics")
+      }}</UiFact>
     </UiFacts>
   </UiExhibit>
   <UiExhibit
