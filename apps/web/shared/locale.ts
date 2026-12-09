@@ -32,7 +32,9 @@ export function openGraphLocale(tag: TrackLanguage) {
 }
 
 const rules = new Intl.PluralRules("ru");
-export function russianPlural(count: number) {
+export function russianPlural(count: number, choices: number) {
+  // Two forms omit the numeral: 21 Topics still need a plural action label.
+  if (choices === 2) return count === 1 ? 0 : 1;
   const form = rules.select(count);
   return form === "one" ? 0 : form === "few" ? 1 : 2;
 }

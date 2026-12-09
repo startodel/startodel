@@ -744,13 +744,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(graph?.nextAction).toEqual({ kind: "lesson", lessonId: next!.id, started: true });
     expect(await bob.getDashboard()).toMatchObject({
       nextStep: { kind: "review", topicId: anchor.id },
-      continueTrack: { lessonId: next!.id },
+      continueTrack: { completed: 1, total: 2, lessonId: next!.id },
     });
     await bob.recordReviewResult(anchor.id, "strong");
     expect(await bob.getDashboard()).toMatchObject({
       nextStep: { kind: "study", topic: { id: queues.id, firstLessonId: next!.id } },
       tracks: [{ completed: 1 }],
-      continueTrack: { nextAction: graph?.nextAction, lessonId: next!.id },
+      continueTrack: { completed: 1, total: 2, lessonId: next!.id },
     });
     const authored = await bob.createTrack("Timers");
     const timers = await bob.upsertTopic({ slug: "timers", title: "Timers" });

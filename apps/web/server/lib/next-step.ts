@@ -53,7 +53,7 @@ export function nextStep({
         id: "review-loop" as const,
         topicId: step.topicId,
         why: `${count} ${count === 1 ? "topic is" : "topics are"} due for review.`,
-        label: "Review due topics",
+        label: count === 1 ? "Review due topic" : "Review due topics",
         href: step.href,
       };
     }

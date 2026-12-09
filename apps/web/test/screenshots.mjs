@@ -15,6 +15,7 @@ import { checkConnectAnother } from "./connect-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
 import { checkOAuth } from "./oauth-screenshots.mjs";
 import { checkSignIn, checkUnavailableSignIn } from "./signin-screenshots.mjs";
+import { checkDashboard } from "./dashboard-screenshots.mjs";
 import { checkProgress } from "./progress-screenshots.mjs";
 import { checkCascade } from "./cascade.mjs";
 import en from "../i18n/locales/en.json" with { type: "json" };
@@ -40,6 +41,7 @@ const flows = [
   "--onboarding",
   "--easy-start",
   "--oauth",
+  "--dashboard",
   "--progress",
   "--lesson-blocks",
   "--topic-completion",
@@ -134,6 +136,13 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  const captureDashboard = () =>
+    checkDashboard({ page, visit, signIn, request, origin, db, directory });
+  if (flow === "--dashboard") {
+    await captureDashboard();
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (flow === "--home-refresh") {
     await checkHomepage({ browser, origin, directory });
     assert.deepEqual(errors, []);
@@ -2039,7 +2048,10 @@ async function exercise() {
       deterministic,
     });
   }
-  if (!flow && !cascade) await captureAnalytics();
+  if (!flow && !cascade) {
+    await captureAnalytics();
+    await captureDashboard();
+  }
   assert.deepEqual(errors, []);
 }
 let fixtureLock;

@@ -132,6 +132,7 @@ const screens: ScreenInfo[] = [
     note: "The Next Step, the Tracks and what is due.",
     states: [
       { id: "active", label: "Active" },
+      { id: "review", label: "Review in the active Track" },
       { id: "empty", label: "Connect" },
       { id: "waiting", label: "Waiting for first Track" },
       { id: "loading", label: "Loading" },

@@ -65,17 +65,16 @@ const hero = computed<DashboardNext | undefined>(() => {
         prompt: t("next.lessonPrompt", { slug: s.topic.slug }),
         tool: "create_lesson",
       };
-    case "review":
+    case "review": {
+      const count = primaryReviewCount(board.dueReviewsCount, board.secondaryReview);
       return {
         title: s.title,
         kind: t("next.reviewKind"),
-        why: t(
-          "count.reviews",
-          countArgs(primaryReviewCount(board.dueReviewsCount, board.secondaryReview)),
-        ),
+        why: t("count.reviews", countArgs(count)),
         to: s.href,
-        action: t("next.review"),
+        action: t("next.review", count),
       };
+    }
     case "grill":
       return {
         title: s.title,

@@ -23,7 +23,7 @@ defineProps<{
         <i aria-hidden="true" />{{ kicker ?? $t("next.title")
         }}<span v-if="kind"> · {{ kind }}</span>
       </p>
-      <h2 class="s-next__title">{{ title }}</h2>
+      <h2 class="s-next__title s-card-title s-clamp-2" :title="title">{{ title }}</h2>
       <p v-if="why" class="s-next__why">{{ why }}</p>
       <div v-if="$slots.default" class="s-next__body"><slot /></div>
       <div v-if="$slots.actions" class="s-next__actions"><slot name="actions" /></div>
@@ -78,10 +78,7 @@ defineProps<{
   }
 }
 .s-next__title {
-  font: 600 clamp(1.375rem, 4.4cqi, 1.875rem) / 1.12 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: -0.035em;
-  text-wrap: balance;
+  font-size: clamp(1.375rem, 4.4cqi, var(--s-text-2xl));
 }
 .s-next__why {
   max-width: 36rem;
