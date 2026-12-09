@@ -55,7 +55,7 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 
 Lesson and Block flags from #58 use `UiBlockComments` in the Lesson reader and `UiFeedbackInbox` at `/flags`. Both have live specimens under `/design/components#feedback` or `/design/screens/flags`.
 
-Author Analytics ships on the Owner’s Track page. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The overview and learner detail share their product components with `/design/screens/analytics`.
+Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page links to it from the navigation and the learner counts card. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The overview and learner detail share their product components with `/design/screens/analytics`.
 
 ## Known limits
 

@@ -133,8 +133,18 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/tracks/[slug]`
 
 - Step 9 · `app` layout · `track` screen
-- Shared components — `UiTrackOverview`, `UiTrackVisibility`, `UiAuthorAnalytics` and `UiLearnerAnalytics`. The `analytics` screen covers the original Owner’s overview and learner detail.
+- Shared components — `UiTrackOverview`, `UiTrackVisibility`, `UiTrackNavigation` and `UiTrackAuthorSummary`. The Owner sees the navigation below the heading and the summary cards after the board, selected Topic and Sources.
 - Migration — `TrackGraph.client` → `UiTrackBoard`. `TrackVisibility` → `UiModal` with `UiCheckbox`.
+
+### Owner’s Track subpages
+
+| Route                      | Layout | Showcase screen and state         | Content                                   |
+| -------------------------- | ------ | --------------------------------- | ----------------------------------------- |
+| `/tracks/[slug]/audit`     | `app`  | `track` · audit                   | `UiContentAudit`                          |
+| `/tracks/[slug]/analytics` | `app`  | `analytics` · overview or learner | `UiAuthorAnalytics`, `UiLearnerAnalytics` |
+| `/tracks/[slug]/codes`     | `app`  | `track` · codes                   | `UiInviteCodes`                           |
+
+Each subpage uses `UiTrackNavigation` with the Track title linked back to the board. The Analytics page opens a learner’s detail with `?learner=<enrollmentId>`.
 
 ### `/topics/[id]`
 
@@ -251,4 +261,4 @@ Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow
 
 The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connected apps list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.
 
-The Track workspace offers its Owner a visibility dialog with invite readiness, a Content Audit summary by Lesson with answer counts and Audit Run history in `UiContentAudit`, and labeled Invite Code batches. Revocation asks for confirmation. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.
+The Owner’s Track board summarizes Content Audit readiness, learner activity and Invite Codes. Audit opens the per-Lesson results, answers at risk and Audit Run history. Analytics opens the cohort and learner details. Codes appears for an Invite Track or a Track with existing codes and opens the issue form and batches. Revocation asks for confirmation. Enrolled learners see only the learning workspace. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.
