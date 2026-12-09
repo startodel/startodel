@@ -45,7 +45,7 @@ const links = {
   claude: "https://claude.ai/customize/connectors",
   chatgpt: "https://chatgpt.com/plugins",
 };
-const showSetup = computed(() => props.agents.length === 0 || adding.value || !!props.issued);
+const showSetup = computed(() => props.agents.length === 0 || adding.value);
 const config = (headers?: Record<string, string>) =>
   JSON.stringify(
     {
@@ -158,35 +158,35 @@ const tokenConfig = computed(() =>
         </template>
       </UiSteps>
       <UiNotice v-if="client === 'chatgpt'" :title="t('agent.chatgptNote')" />
-      <UiCollapsible v-model:open="advanced" :title="t('agent.advanced')">
-        <div class="s-connect__token">
-          <p class="s-connect__text">{{ t("agent.tokenText") }}</p>
-          <UiNotice v-if="issued" tone="warning" :title="t('token.once')">
-            <UiCopyField :label="t('settings.token')" :value="issued.token" secret />
-            <template #actions
-              ><UiButton size="sm" @click="emit('dismiss')">{{
-                t("token.dismiss")
-              }}</UiButton></template
-            >
-          </UiNotice>
-          <form
-            v-else
-            class="s-form-row s-connect__create"
-            @submit.prevent="emit('token', tokenName)"
-          >
-            <UiField :label="t('token.name')"><UiInput v-model="tokenName" required /></UiField>
-            <UiButton type="submit" icon="key" :loading="tokenBusy" :disabled="!tokenName.trim()">{{
-              t("token.create")
-            }}</UiButton>
-          </form>
-          <UiNotice v-if="tokenError" tone="danger" :title="tokenError" />
-          <UiCodeBlock language="json" :code="tokenConfig" :line-numbers="false" />
-        </div>
-      </UiCollapsible>
-      <p class="s-connect__wait" role="status">
-        <UiPending /><span>{{ t("agent.waiting") }}</span>
-      </p>
     </template>
+    <UiCollapsible v-if="showSetup || issued" v-model:open="advanced" :title="t('agent.advanced')">
+      <div class="s-connect__token">
+        <p class="s-connect__text">{{ t("agent.tokenText") }}</p>
+        <UiNotice v-if="issued" tone="warning" :title="t('token.once')">
+          <UiCopyField :label="t('settings.token')" :value="issued.token" secret />
+          <template #actions
+            ><UiButton size="sm" @click="emit('dismiss')">{{
+              t("token.dismiss")
+            }}</UiButton></template
+          >
+        </UiNotice>
+        <form
+          v-else
+          class="s-form-row s-connect__create"
+          @submit.prevent="emit('token', tokenName)"
+        >
+          <UiField :label="t('token.name')"><UiInput v-model="tokenName" required /></UiField>
+          <UiButton type="submit" icon="key" :loading="tokenBusy" :disabled="!tokenName.trim()">{{
+            t("token.create")
+          }}</UiButton>
+        </form>
+        <UiNotice v-if="tokenError" tone="danger" :title="tokenError" />
+        <UiCodeBlock language="json" :code="tokenConfig" :line-numbers="false" />
+      </div>
+    </UiCollapsible>
+    <p v-if="showSetup" class="s-connect__wait" role="status">
+      <UiPending /><span>{{ t("agent.waiting") }}</span>
+    </p>
   </div>
 </template>
 <style scoped>

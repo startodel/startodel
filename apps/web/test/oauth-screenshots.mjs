@@ -158,10 +158,17 @@ export async function checkOAuth({
           await main.getByRole("button", { name: messages.token.create }).click();
           const response = await created;
           assert.equal(response.status(), 201);
-          const { id } = await response.json();
+          const { id, token } = await response.json();
           const notice = main.getByRole("status").filter({ hasText: messages.token.once });
           await notice.getByRole("button", { name: messages.ui.copy }).waitFor();
           await capture("settings-connect-created", { through: waiting });
+          await initialize(token, "Workstation", "1.0");
+          await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+          await main.getByText("Workstation", { exact: true }).waitFor();
+          assert.equal(await main.getByRole("radio").count(), 0);
+          assert.equal(await waiting.count(), 0);
+          await notice.getByRole("button", { name: messages.token.dismiss }).click();
+          assert.equal(await notice.count(), 0);
           assert.equal((await request.delete(origin + "/api/mcp-tokens/" + id)).status(), 204);
           await main.getByRole("link", { name: messages.settings.back }).click();
           await page.waitForURL(origin + path);
