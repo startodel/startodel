@@ -12,7 +12,7 @@ An operator needs to answer questions about learner adoption, growth and content
 
 A deployment names its Platform Owners in the private runtime setting `platformOwnerIds`, supplied by `NUXT_PLATFORM_OWNER_IDS` as comma-separated internal User UUIDs. The default allowlist is empty. UUIDs remain stable across changes to emails, handles and Sign-in Methods. Configuration keeps personal identifiers out of migrations and allows grants and revocations by redeploying, without a role column or a manual production database write.
 
-After authenticating a personal MCP Token or OAuth Connection, resolve the allowlist against the credential’s User. Give only a matching request the platform statistics reader. Register its four read-only Tools on that request’s MCP server. Other Users receive the ordinary learning catalog and the SDK’s unknown-tool response when they request a platform Tool by name. Both credential types retain their existing scope, expiry and revocation rules.
+After authenticating a personal MCP Token or OAuth Connection, resolve the allowlist against the credential’s User. Give only a matching request the platform statistics reader. Register its read-only Tools on that request’s MCP server. Other Users receive the ordinary learning catalog and the SDK’s unknown-tool response when they request a platform Tool by name. Both credential types retain their existing scope, expiry and revocation rules.
 
 Keep the platform reader separate from `forUser`. Return aggregate counts, rates and time buckets. The only content labels in a report are Topic titles currently shared in a Public or Invite Track. Keep User records, identifiers, private titles, answers and audit comments out of the results.
 
@@ -23,4 +23,4 @@ Keep the platform reader separate from `forUser`. Return aggregate counts, rates
 
 ## Consequences
 
-Adding a User grants their existing connected agents access to these reports. Removing the User and applying the new configuration withdraws that access on subsequent requests. Each metric describes the evidence Startodel retains. Deletions and overwritten read or MCP timestamps can reduce historical counts. The app collects no general page visits, so the overview reports `traffic.collected` as false. See the [operator instructions](../deploy.md#platform-owner-reports).
+Adding a User grants their existing connected agents access to these reports. Removing the User and applying the new configuration withdraws that access on subsequent requests. Each metric describes the evidence Startodel retains. Deletions and overwritten read or MCP timestamps can reduce historical counts. The overview includes rolling Page Visit and Daily-unique Visitor totals. Traffic and acquisition reports use the collection boundary and Signup Source defined in [ADR 0047](0047-first-party-traffic.md). See the [operator instructions](../deploy.md#platform-owner-reports).

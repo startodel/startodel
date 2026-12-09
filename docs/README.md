@@ -52,3 +52,4 @@
 - [ADR 0044. Enrollment replaces Fork](adr/0044-enrollment-replaces-fork.md)
 - [ADR 0045. Author mode: invite Tracks and the content audit](adr/0045-author-mode.md)
 - [ADR 0046. Platform Owner Tools](adr/0046-platform-owner-tools.md)
+- [ADR 0047. First-party traffic and signup attribution](adr/0047-first-party-traffic.md)
