@@ -252,6 +252,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
         "UiStory",
       ]),
     ),
+    // The sample Track map sits inside the story overview.
+    UiStoryMap: "UiStoryOverview",
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
     UiTabBar: "UiAppShell",
