@@ -6,7 +6,9 @@ order: 0
 
 # Agent guide
 
-In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://startodel.com/mcp`, sign in to Startodel and select **Allow**. To disconnect, open **Settings → Connected apps** in Startodel and select **Disconnect**. On a self-hosted installation, use its public origin followed by `/mcp`.
+In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://startodel.com/mcp`, sign in to Startodel and select **Allow**. To disconnect, open **Settings → Connections** in Startodel and select **Disconnect**. On a self-hosted installation, use its public origin followed by `/mcp`.
+
+For a CLI or automation, create a personal MCP Token under **Advanced** at `/settings/connect` or during onboarding. Copy it before dismissing the notice. To revoke it, open **Settings → Connections** and select **Revoke**.
 
 Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
 

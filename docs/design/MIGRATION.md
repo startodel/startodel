@@ -85,13 +85,13 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/settings`
 
 - Step 3 · `app` layout · `settings` screen
-- Shared components — `UiSettings` with `UiConnectedApps`, `UiSignInMethods` and `UiMcpTokens` in its slots
-- Migration — `McpTokens` → `UiTable`, `UiCopyField`, `UiModal`; `LanguageSwitcher` → `UiLanguageSwitcher`
+- Shared components — `UiSettings` with `UiConnections`, `UiSignInMethods` and `UiPublicProfileSettings` in its slots
+- `UiConnections` lists OAuth apps and active personal MCP Tokens together by creation date, newest first. Each row uses `UiAgentIdentity`. Token revocation requires confirmation.
 
 ### `/settings/connect`
 
-- `app` layout · `connect` screen, “From Settings” and “New connection from Settings” states
-- Both states of Connected apps link here. `UiConnectAgent` opens at the client picker, keeps Advanced available and confirms newly connected agents. The return action leads to Settings.
+- `app` layout · `connect` screen, “From Settings”, “Personal token created” and “New connection from Settings” states
+- Both the empty and populated Connections list link here. `UiConnectAgent` opens at the client picker, keeps Advanced available and confirms newly connected agents. The return action leads to Settings.
 
 ### `/onboarding`
 
@@ -209,7 +209,7 @@ Each subpage uses `UiTrackNavigation` with the Track title linked back to the bo
 
 - **Step 1.** `UiLegalDocument` frames `UiDocument` and places the language switch beside it, because each language has its own text.
 - **Step 2.** `UiLanding` is one story in numbered chapters, built from `UiChapter`, `UiFacts` and `UiExhibit` ([ADR 0033](../adr/0033-story-pages.md)). Its sample Topic goes from the example Track Graph through a local Lesson and Quiz to its Mastery and its Review. A correct answer raises the sample Topic’s Mastery in every exhibit. The ready Track is read through the public catalog. The landing mock is the signed-out page. Anonymous visitors see it at `/` or `/ru`. Signed-in visitors go to their localized Dashboard. Legacy `/login` links redirect.
-- **Step 3.** `UiSettings` owns the groups, their headings and the interface controls. `UiSettingsGroup`, `UiSettingsRow` and `UiProfileSummary` carry its parts. The page fills the Connections, Sign-in Methods and MCP Token slots, because those lists come from its requests. The plaintext MCP Token is shown once, in the `UiCopyField` of `UiMcpTokens`. Keep it out of logs and out of any stored state.
+- **Step 3.** `UiSettings` owns the groups, their headings and the interface controls. `UiSettingsGroup`, `UiSettingsRow` and `UiProfileSummary` carry its parts. The page fills the Connections, Sign-in Methods and Public Profile slots from its requests. After token creation, Advanced in `UiConnectAgent` shows the plaintext once in a `UiCopyField`. Keep it out of logs and out of any stored state.
 - **Step 5.** `UiDashboardOverview` renders the header, the Next Step, the Track rows, the latest Activity and the review aside. `UiDueList`, `UiTrackRows`, `UiReviewSchedule` and `UiActivityTimeline` carry its parts. The page works out the Next Step and passes it as data.
 - **Step 6.** Progress and its specimen both fill the app shell’s content width. The page supplies Owner data and the specimen supplies localized sample data to the same screen. Track strips use prerequisite order. The Topic table sorts the entire catalog before pagination and keeps unscheduled reviews last in either direction. Set `PROGRESS_SCREENSHOT_DIR` when running the cascade audit to capture both screens in English and Russian at 390px and 1440px. After `pnpm build`, `node apps/web/test/screenshots.mjs --progress` repeats the browser checks against the production build.
 - **Steps 7 and 8, original migration.** `UiQuiz` initially received only questions and options. Its `result` prop supplied the correct options and explanations after the learner submitted the whole Quiz.
@@ -264,6 +264,6 @@ Onboarding is two focus pages with a `UiFocusHeader` each. `UiQuestionnaire` ask
 
 Run `node apps/web/test/screenshots.mjs --signin --cascade` for the Sign-in flow at 390px and 1440px. After `pnpm build`, run with `--signin` to exercise code and link sign-in in the browser, capture both rendered emails, and check the provider-only page on a production server without SMTP. Set `SCREENSHOT_DIR` for the output directory.
 
-The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connected apps list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.
+The focus-layout `/consent` route and `/design/screens/consent` share the consent panel. Settings and its specimen share the Connections list. Run `node apps/web/test/screenshots.mjs --oauth` for English and Russian screenshots and add `--cascade` for the two-width audit.
 
 The Owner’s Track board summarizes Content Audit readiness, learner activity and Invite Codes. Audit opens the per-Lesson results, answers at risk and Audit Run history. Analytics opens the cohort and learner details. Codes appears for an Invite Track or a Track with existing codes and opens the issue form and batches. Revocation asks for confirmation. Enrolled learners see only the learning workspace. On an Invite Track, visitors without access see the title, description, author and code field in `UiInviteStory`. Both code components have specimens at `/design/components`.
