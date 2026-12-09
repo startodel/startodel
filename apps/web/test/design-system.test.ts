@@ -234,6 +234,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiSettings: "settings",
     UiTopicOverview: "track",
     UiTrackOverview: "track",
+    UiTrackAuthorSummary: "track",
   };
   // Parts that only their host mounts, so every specimen of the host shows them.
   const parts: Record<string, string> = {
@@ -389,6 +390,10 @@ test.each([
   ["reviews/[topicId]/practice", "app"],
   ["lessons/[id]", "app"],
   ["tracks/[slug]", "app"],
+  ["tracks/[slug]/index", "app"],
+  ["tracks/[slug]/audit", "app"],
+  ["tracks/[slug]/analytics", "app"],
+  ["tracks/[slug]/codes", "app"],
   ["topics/[id]", "app"],
   ["grills/index", "app"],
   ["grills/[id]", "app"],
@@ -652,10 +657,11 @@ test("Reviews, the Practice Quiz and their specimen render the same queue, frame
 
 test("the Track, the Topic and their specimen render the same overviews and visibility dialog", () => {
   const specimen = sourceOf("components/showcase/screens/Track.vue");
-  const track = sourceOf("pages/tracks/[slug].vue");
+  const track = sourceOf("pages/tracks/[slug]/index.vue");
   const topic = sourceOf("pages/topics/[id].vue");
   for (const view of [track, specimen]) {
     expect(view).toContain("<UiTrackOverview");
+    expect(view).toContain("<UiTrackAuthorSummary");
     expect(view).toContain("<UiTrackVisibility");
   }
   for (const view of [topic, specimen]) expect(view).toContain("<UiTopicOverview");
@@ -679,6 +685,25 @@ test("the Track, the Topic and their specimen render the same overviews and visi
   expect(track).toContain("<UiTrackLeave");
   expect(sourceOf("components/ui/TrackLeave.vue")).toContain("<UiModal");
 });
+
+test.each([
+  ["audit", "Track", "UiContentAudit"],
+  ["codes", "Track", "UiInviteCodes"],
+  ["analytics", "Analytics", "UiAuthorAnalytics"],
+  ["analytics", "Analytics", "UiLearnerAnalytics"],
+])(
+  "the %s subpage and its %s specimen render %s with Track navigation",
+  (page, screen, content) => {
+    for (const file of [
+      `pages/tracks/[slug]/${page}.vue`,
+      `components/showcase/screens/${screen}.vue`,
+    ]) {
+      const source = sourceOf(file);
+      expect(source).toContain("<UiTrackNavigation");
+      expect(source).toContain("<" + content);
+    }
+  },
+);
 
 test("both Lesson pages and the specimen render one reader with the same Blocks", () => {
   const specimen = sourceOf("components/showcase/screens/Lesson.vue");

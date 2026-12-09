@@ -60,17 +60,16 @@ const weak = computed<DropOffItem[]>(() => {
 </script>
 <template>
   <section class="s-stack">
-    <UiSectionHeading :title="t('analytics.title')" />
     <UiLearnerCounts :counts="data.counts" />
-    <UiSectionHeading :level="3" :title="t('analytics.cohort')" />
+    <UiSectionHeading :title="t('analytics.cohort')" />
     <UiLearnerTable :learners="rows" />
     <template v-if="data.counts.learners">
-      <UiSectionHeading :level="3" :title="t('analytics.funnel')" />
+      <UiSectionHeading :title="t('analytics.funnel')" />
       <UiLearnerFunnel :steps="data.topics" />
 
-      <UiSectionHeading :level="3" :title="t('analytics.masteryByTopic')" />
+      <UiSectionHeading :title="t('analytics.masteryByTopic')" />
       <UiMasteryStats :topics="data.topics" />
-      <UiSectionHeading :level="3" :title="t('analytics.firstAccuracy')" />
+      <UiSectionHeading :title="t('analytics.firstAccuracy')" />
       <p v-if="data.outdated">{{ t("analytics.outdatedCount", countArgs(data.outdated)) }}</p>
       <UiTable
         :columns="[

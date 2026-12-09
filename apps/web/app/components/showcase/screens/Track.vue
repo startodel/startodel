@@ -5,9 +5,12 @@ import {
   sampleEdges,
   sampleTopicDetails,
   sampleTrack,
+  sampleTrackPages,
   screenPath,
 } from "../sample";
 import { sampleContentAudit, useSampleInviteCodes } from "../sample-specimens";
+import { useSampleAnalytics } from "../sample-analytics";
+const { overview } = useSampleAnalytics();
 const invites = useSampleInviteCodes();
 const props = defineProps<{ state?: string }>();
 const indexTag = useIndexTag();
@@ -70,10 +73,20 @@ const lessonTo = () => screenPath("lesson");
       :topic-to="() => ({ path: screenPath('track'), query: { state: 'topic' } })"
       :translation="{ status: 'missing' }"
     />
+    <UiTrackNavigation
+      v-else-if="state === 'audit' || state === 'codes'"
+      :page="state"
+      :links="sampleTrackPages"
+      :track-title="track.title"
+    >
+      <UiContentAudit v-if="state === 'audit'" v-bind="sampleContentAudit" />
+      <UiInviteCodes v-else v-bind="invites" />
+    </UiTrackNavigation>
     <UiTrackOverview
       v-else
       v-model:selected="selected"
       :track="track"
+      :links="sampleTrackPages"
       :topics="topics"
       :edges="edges"
       :details="details"
@@ -125,8 +138,14 @@ const lessonTo = () => screenPath("lesson");
         :saving="saving"
         @save="save"
       />
-      <template #audit><UiContentAudit v-bind="sampleContentAudit" /></template>
-      <template #invite-codes><UiInviteCodes v-bind="invites" /></template>
+      <template #summary>
+        <UiTrackAuthorSummary
+          :links="sampleTrackPages"
+          :audit="sampleContentAudit"
+          :learners="overview.counts"
+          :codes="invites.codes"
+        />
+      </template>
     </UiTrackOverview>
   </ShowcaseApp>
 </template>

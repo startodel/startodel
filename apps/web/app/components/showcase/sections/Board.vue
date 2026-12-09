@@ -5,6 +5,7 @@ import {
   sampleTopicLessons,
   sampleBoardTopics,
   sampleTrack,
+  sampleTrackPages,
   sampleTrackRows,
   sampleTracks,
 } from "../sample";
@@ -12,6 +13,11 @@ import { sampleContentAudit, sampleSourcesLong, useSampleInviteCodes } from "../
 const indexTag = useIndexTag();
 const sampleTopics = sampleBoardTopics(indexTag);
 const boardScreens = [
+  {
+    screen: "track",
+    component: "UiTrackAuthorSummary",
+    note: "Content Audit, learner activity and Invite Code counts on the Owner’s board.",
+  },
   {
     screen: "track",
     component: "UiTrackOverview",
@@ -89,6 +95,9 @@ function saveLanguage(tag: string) {
       >A Track is a board. A Topic is a part, a TopicEdge is a trace, and Mastery is the signal a
       part carries. Read every Lesson in a Topic to complete it and unlock its dependents.</template
     >
+    <ShowcaseSpecimen id="specimen-track-navigation" label="UiTrackNavigation" layout="block">
+      <UiTrackNavigation page="track" :links="sampleTrackPages" />
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-topic-part"
       label="Topic part · states"

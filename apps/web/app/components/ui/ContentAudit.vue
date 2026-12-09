@@ -62,7 +62,6 @@ const when = (iso: string) => date.value.format(new Date(iso));
 </script>
 <template>
   <section ref="root" class="s-stack s-content-audit">
-    <UiSectionHeading :title="$t('audit.title')" />
     <UiEmptyState
       v-if="!lessons.length"
       icon="lesson"
@@ -70,15 +69,15 @@ const when = (iso: string) => date.value.format(new Date(iso));
       :title="$t('visibility.issues.invite_needs_lesson')"
     />
     <section v-for="lesson in lessons" :key="lesson.id" class="s-content-audit__group">
-      <header class="s-content-audit__head">
-        <h3>{{ lesson.title }}</h3>
-        <span>{{
-          $t("audit.summary", {
-            green: lesson.blocks.filter((b) => b.level === "green").length,
+      <UiSectionHeading
+        :title="lesson.title"
+        :summary="
+          $t('audit.summary', {
+            green: lesson.blocks.filter((b) => b.level === 'green').length,
             total: lesson.blocks.length,
           })
-        }}</span>
-      </header>
+        "
+      />
       <UiTable
         v-if="lesson.blocks.some((b) => b.level !== 'green')"
         :columns="blockColumns"
@@ -110,7 +109,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
         </li>
       </ul>
     </section>
-    <UiSectionHeading :level="3" :title="$t('audit.history')" />
+    <UiSectionHeading :title="$t('audit.history')" />
     <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
     <UiTable
       v-else
@@ -148,21 +147,6 @@ const when = (iso: string) => date.value.format(new Date(iso));
 .s-content-audit__group {
   display: grid;
   gap: var(--s-3);
-}
-.s-content-audit__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-4);
-}
-.s-content-audit__head h3 {
-  font-size: var(--s-text-md);
-}
-.s-content-audit__head span {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .s-content-audit__id {
   font-family: var(--s-font-mono);

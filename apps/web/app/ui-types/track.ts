@@ -66,3 +66,15 @@ export interface InviteCodeRow {
   redeemedAt: string | null;
   revokedAt: string | null;
 }
+
+export type WorkspaceTrackHeader = Pick<TrackSummary, "slug" | "title" | "visibility"> & {
+  id: string;
+  enrolled: boolean;
+};
+
+export interface TrackPageLinks {
+  track: LinkTarget;
+  audit: LinkTarget;
+  analytics: LinkTarget;
+  codes?: LinkTarget;
+}

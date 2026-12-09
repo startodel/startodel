@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { useSampleAnalytics } from "../sample-analytics";
-import { screenPath } from "../sample";
+import { screenPath, sampleTrack, sampleTrackPages } from "../sample";
 defineProps<{ state?: string }>();
 const { overview, detail } = useSampleAnalytics();
 const path = screenPath("analytics");
@@ -19,11 +19,13 @@ const selected = computed(() => {
 </script>
 <template>
   <ShowcaseApp :crumbs="[{ label: $t('analytics.title') }]">
-    <UiLearnerAnalytics v-if="state === 'learner'" :detail="selected" :back-to="path" />
-    <UiAuthorAnalytics
-      v-else
-      :data="overview"
-      :learner-to="(learner) => ({ path, query: { state: 'learner', learner } })"
-    />
+    <UiTrackNavigation :links="sampleTrackPages" page="analytics" :track-title="sampleTrack.title">
+      <UiLearnerAnalytics v-if="state === 'learner'" :detail="selected" :back-to="path" />
+      <UiAuthorAnalytics
+        v-else
+        :data="overview"
+        :learner-to="(learner) => ({ path, query: { state: 'learner', learner } })"
+      />
+    </UiTrackNavigation>
   </ShowcaseApp>
 </template>

@@ -296,7 +296,7 @@ export function publicHttpTests(
       ]) {
         for (const cookie of ["", b]) {
           const response = await requestPage(
-            prefix + cabinet + "?track=private&learner=private",
+            prefix + cabinet + "?track=private&topic=private",
             cookie,
           );
           expect(response.status).toBe(302);
@@ -1894,7 +1894,7 @@ export function publicHttpTests(
       ["/ru/lessons/" + missing.id, missingPath],
       ["/tracks/" + russian.slug, onlyRu],
       ["/lessons/" + ruLesson.id, onlyRu + "/lessons/" + ruLesson.id],
-      ["/tracks/" + bilingual.slug + "?language=ru&learner=private", ruTrack],
+      ["/tracks/" + bilingual.slug + "?language=ru&topic=private", ruTrack],
     ]) {
       const cabinet = await requestPage(from);
       expect(cabinet.status).toBe(302);

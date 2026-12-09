@@ -134,7 +134,10 @@ test("selecting Topic B keeps that Topic selected after a reload", async () => {
 });
 
 test("the Track page writes the selection with replace on the current path", () => {
-  const page = readFileSync(new URL("../app/pages/tracks/[slug].vue", import.meta.url), "utf8");
+  const page = readFileSync(
+    new URL("../app/pages/tracks/[slug]/index.vue", import.meta.url),
+    "utf8",
+  );
   const screen = readFileSync(
     new URL("../app/components/showcase/screens/Track.vue", import.meta.url),
     "utf8",

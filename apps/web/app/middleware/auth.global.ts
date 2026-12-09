@@ -77,7 +77,7 @@ export default defineNuxtRouteMiddleware(async (to) => {
   if (path === "/consent" || path === "/flags") return;
   const account = await fetchMe();
   me.value = account;
-  if (kind) return;
+  if (kind || to.meta.trackAuthorPage) return;
   // An OAuth Client can connect before onboarding. Its Owner must be able to disconnect it.
   if (!account.onboarded && /^\/settings\/?$/.test(path)) {
     const connections = await useRequestFetch()("/api/connections");

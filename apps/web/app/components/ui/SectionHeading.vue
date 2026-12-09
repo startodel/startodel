@@ -1,15 +1,19 @@
 <script setup lang="ts">
-withDefaults(defineProps<{ title: string; count?: number | string; level?: 2 | 3 | 4 }>(), {
-  level: 2,
-});
+withDefaults(
+  defineProps<{ title: string; count?: number | string; summary?: string; level?: 2 | 3 | 4 }>(),
+  {
+    level: 2,
+  },
+);
 </script>
 <template>
-  <header class="s-section">
+  <header class="s-section" :class="{ 's-section--summary': summary }">
     <component :is="'h' + level" class="s-section__title"
       >{{ title
       }}<span v-if="count !== undefined" class="s-section__count">{{ count }}</span></component
     >
-    <span class="s-section__trace" aria-hidden="true" />
+    <span v-if="summary" class="s-section__summary">{{ summary }}</span>
+    <span v-else class="s-section__trace" aria-hidden="true" />
     <div v-if="$slots.default" class="s-section__actions"><slot /></div>
   </header>
 </template>
@@ -33,6 +37,24 @@ withDefaults(defineProps<{ title: string; count?: number | string; level?: 2 | 3
 .s-section__count {
   font-variant-numeric: tabular-nums;
   color: var(--s-copper);
+}
+.s-section--summary {
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--s-1) var(--s-4);
+}
+.s-section--summary .s-section__title {
+  display: block;
+  font: 600 var(--s-text-md) / 1.3 var(--s-font-ui);
+  letter-spacing: normal;
+  text-transform: none;
+  overflow-wrap: anywhere;
+}
+.s-section__summary {
+  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  font-stretch: 75%;
 }
 .s-section__trace {
   position: relative;

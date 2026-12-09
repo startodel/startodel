@@ -1,0 +1,119 @@
+<script setup lang="ts">
+import type { BlockAudit } from "@startodel/core";
+import type { LearnerCounts } from "../../ui-types/analytics";
+import type { InviteCodeRow, TrackPageLinks } from "../../ui-types/track";
+type Level = BlockAudit["level"] | "unchecked";
+const props = defineProps<{
+  links: TrackPageLinks;
+  audit?: { inviteReady: boolean; lessons: { blocks: { level: Level }[] }[] } | null;
+  learners?: LearnerCounts;
+  codes?: InviteCodeRow[];
+}>();
+const { t, n } = useI18n();
+const cards = computed(() => {
+  const { audit, learners, codes, links } = props;
+  const levels = { green: 0, red: 0, yellow: 0, unchecked: 0 };
+  let total = 0;
+  for (const lesson of audit?.lessons ?? []) {
+    total += lesson.blocks.length;
+    for (const block of lesson.blocks) levels[block.level]++;
+  }
+  return [
+    {
+      title: t("audit.title"),
+      to: links.audit,
+      icon: "check" as const,
+      stat: audit && { label: t("audit.greenBlocks"), value: n(levels.green) + " / " + n(total) },
+      facts: [
+        [t("audit.redBlocks"), levels.red],
+        [t("audit.yellowBlocks"), levels.yellow],
+        [t("audit.uncheckedBlocks"), levels.unchecked],
+      ] as const,
+      ready: audit?.inviteReady,
+    },
+    {
+      title: t("analytics.title"),
+      to: links.analytics,
+      icon: "progress" as const,
+      stat: learners && { label: t("analytics.totalLearners"), value: n(learners.learners) },
+      facts: learners
+        ? ([
+            [t("analytics.started"), learners.started],
+            [t("analytics.active7"), learners.active7],
+            [t("analytics.active30"), learners.active30],
+            [t("analytics.completion"), learners.completed],
+          ] as const)
+        : [],
+    },
+    {
+      title: t("invite.title"),
+      to: links.codes,
+      icon: "key" as const,
+      stat: codes && { label: t("invite.issued"), value: n(codes.length) },
+      facts: codes
+        ? ([
+            [t("invite.redeemedCount"), codes.filter((code) => code.status === "redeemed").length],
+            [t("invite.revokedCount"), codes.filter((code) => code.status === "revoked").length],
+          ] as const)
+        : [],
+    },
+  ].filter((card) => card.to);
+});
+</script>
+<template>
+  <div class="s-columns">
+    <UiCard v-for="card in cards" :key="card.title" :to="card.to" :aria-label="card.title">
+      <template #header>
+        <UiIcon :name="card.icon" />
+        <h2 class="s-track-summary__title">{{ card.title }}</h2>
+        <UiIcon name="arrow-right" :size="14" />
+      </template>
+      <dl v-if="card.stat" class="s-track-summary__facts">
+        <UiStat v-bind="card.stat" />
+        <div v-for="[label, value] in card.facts" :key="label" class="s-track-summary__row">
+          <dt>{{ label }}</dt>
+          <dd>{{ n(value) }}</dd>
+        </div>
+      </dl>
+      <p v-else>{{ t("common.error") }}</p>
+      <UiBadge
+        v-if="card.ready !== undefined"
+        class="s-track-summary__badge"
+        :icon="card.ready ? 'check' : 'clock'"
+        :tone="card.ready ? 'verdigris' : 'brass'"
+      >
+        {{ card.ready ? t("audit.inviteReady") : t("audit.inviteNotReady") }}
+      </UiBadge>
+    </UiCard>
+  </div>
+</template>
+<style scoped>
+.s-track-summary__title {
+  flex: 1;
+  font-size: var(--s-text-md);
+  font-weight: 600;
+}
+.s-track-summary__facts {
+  display: grid;
+  gap: var(--s-1);
+}
+.s-track-summary__facts > .s-stat {
+  margin-bottom: var(--s-3);
+}
+.s-track-summary__row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--s-3);
+  color: var(--s-ink-2);
+  font-size: var(--s-text-sm);
+}
+.s-track-summary__row dd {
+  color: var(--s-ink);
+  font-family: var(--s-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+.s-track-summary__badge {
+  margin-top: var(--s-3);
+}
+</style>

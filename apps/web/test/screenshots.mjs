@@ -166,6 +166,7 @@ async function exercise() {
       request,
       origin,
       directory: resolve(directory, "author-analytics"),
+      deterministic,
     });
   if (flow === "--author-analytics") {
     await captureAnalytics();

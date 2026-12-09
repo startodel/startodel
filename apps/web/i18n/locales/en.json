@@ -1421,7 +1421,10 @@
     "status": "Status",
     "redeemer": "Redeemed by",
     "date": "Date",
-    "usedOf": "{used} of {total} redeemed"
+    "usedOf": "{used} of {total} redeemed",
+    "issued": "Issued",
+    "redeemedCount": "Redeemed",
+    "revokedCount": "Revoked"
   },
   "audit": {
     "previousComment": "Previous audit: {comment}",
@@ -1455,6 +1458,19 @@
     "ifEdited": "If you edit Block {block}, question {question}:",
     "outdated": "{n} answer will become outdated | {n} answers will become outdated",
     "finished": "Finished",
-    "inProgress": "In progress"
+    "inProgress": "In progress",
+    "redBlocks": "Red",
+    "yellowBlocks": "Yellow",
+    "uncheckedBlocks": "Unchecked",
+    "greenBlocks": "Green Blocks",
+    "inviteReady": "Ready for invites",
+    "inviteNotReady": "Not ready for invites"
+  },
+  "trackPages": {
+    "label": "Track pages",
+    "track": "Track",
+    "audit": "Audit",
+    "analytics": "Analytics",
+    "codes": "Codes"
   }
 }
