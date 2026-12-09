@@ -17,9 +17,9 @@
         />
         <dl class="s-cluster">
           <UiStat :label="$t('story.build.first')" :value="$t('story.build.date')" />
-          <UiStat :label="$t('story.build.merged')" value="177" />
-          <UiStat :label="$t('story.build.adrs')" value="47" />
-          <UiStat :label="$t('story.build.tests')" value="821" />
+          <UiStat :label="$t('story.build.merged')" value="178" />
+          <UiStat :label="$t('story.build.adrs')" value="48" />
+          <UiStat :label="$t('story.build.tests')" value="826" />
         </dl>
         <div class="s-cluster">
           <a class="s-link" href="https://github.com/startodel/startodel">{{
