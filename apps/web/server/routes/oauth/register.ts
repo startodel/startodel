@@ -1,13 +1,12 @@
+import { clientIp } from "../../lib/client-ip";
 import { OAuthClientInformationFullSchema } from "@modelcontextprotocol/core";
 import { allowAuthRequest, registerOAuthClient } from "@startodel/db";
-import { getRequestIP } from "nuxt/server";
 import { database } from "../../lib/pool";
 import { oauthEndpoint, bodyText } from "../../lib/oauth-http";
 import { OAuthError, registration } from "../../lib/oauth-policy";
 
 export default oauthEndpoint("POST", true, async (event) => {
-  const ip =
-    getRequestIP(event, { xForwardedFor: process.env.TRUST_PROXY_IP !== "false" }) || "unknown";
+  const ip = clientIp(event);
   const secret = useRuntimeConfig().appSecret;
   if (!secret) throw new Error("NUXT_APP_SECRET is required");
   if (!(await allowAuthRequest(database(), secret, ip, "register")))

@@ -1,3 +1,4 @@
+import type { VisitorInput } from "./traffic.ts";
 import { createHmac, randomBytes, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
 import type { Database } from "./index.ts";
@@ -68,6 +69,7 @@ export function verifyEmailChallenge(
   id: string,
   proof: EmailProof,
   owner: string | null,
+  visitor?: VisitorInput,
 ) {
   return db.transaction(async (tx) => {
     const [challenge] = await tx
@@ -104,7 +106,7 @@ export function verifyEmailChallenge(
     if (!owner)
       return {
         status: "ok",
-        user: await accountForEmail(tx, challenge.email),
+        user: await accountForEmail(tx, challenge.email, visitor),
         returnTo: challenge.returnTo,
       } as const;
     const [used] = await tx

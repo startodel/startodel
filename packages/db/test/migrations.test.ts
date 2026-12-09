@@ -5,7 +5,7 @@ import { createDatabase } from "@startodel/db";
 import { runMigrations } from "./setup.ts";
 
 const url = process.env.DATABASE_URL_TEST;
-test.skipIf(!url)("the migrations create all learning and account tables", async () => {
+test.skipIf(!url)("the migrations create all learning, account and traffic tables", async () => {
   const db = createDatabase(url!);
   try {
     const tables = await db.execute<{ tablename: string }>(
@@ -30,12 +30,14 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "oauth_connections",
       "oauth_refresh_tokens",
       "oauth_requests",
+      "page_visits",
       "profiles",
       "provider_identities",
       "quiz_attempts",
       "quiz_reasks",
       "review_items",
       "review_results",
+      "signup_sources",
       "terms_acceptances",
       "topic_edges",
       "topic_mastery",
@@ -45,6 +47,7 @@ test.skipIf(!url)("the migrations create all learning and account tables", async
       "track_topics",
       "track_translations",
       "tracks",
+      "traffic_state",
       "users",
     ]);
   } finally {

@@ -9,7 +9,8 @@ import {
 } from "@startodel/db";
 import { createHash, randomBytes } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
+import { afterAll, beforeAll, beforeEach, describe, expect, test } from "vite-plus/test";
+import { trafficCollectionTests } from "./traffic-http";
 import { startBuiltServer } from "./built-server";
 
 export function platformOwnerHttpTests() {
@@ -65,6 +66,11 @@ export function platformOwnerHttpTests() {
       await db.$client.query(`
         insert into profiles(user_id,onboarded_at)
         select id,created_at from users where handle <> 'waiting'`);
+      await db.$client.query(`
+        insert into signup_sources(user_id,path,utm_source,referrer_host)
+          select id,'/start',case when handle='member' then 'letter' end,
+            case when handle='reader' then 'news.example' end
+          from users where handle in ('member','reader','waiting')`);
       ownerToken = (await forUser(db, owner).mcpTokens.create("reporting")).token;
       regularToken = (await forUser(db, regular).mcpTokens.create("studying")).token;
       await db.$client.query("update mcp_tokens set last_used_at=now()");
@@ -97,6 +103,7 @@ export function platformOwnerHttpTests() {
       app = await startBuiltServer({
         DATABASE_URL: url.href,
         NUXT_APP_SECRET: secret,
+        MAIL_TRANSPORT: "capture",
         NUXT_OAUTH_GITHUB_REDIRECT_URL: issuer + "/auth/github",
         NUXT_PLATFORM_OWNER_IDS: crypto.randomUUID() + ", " + owner.toUpperCase(),
       });
@@ -115,6 +122,8 @@ export function platformOwnerHttpTests() {
     const tools = [
       "get_platform_overview",
       "get_signup_funnel",
+      "get_traffic",
+      "get_acquisition_funnel",
       "get_growth",
       "get_content_health",
     ];
@@ -126,6 +135,19 @@ export function platformOwnerHttpTests() {
       return result.structuredContent;
     }
 
+    beforeEach(async () => {
+      await db.$client.query(`
+        truncate page_visits, traffic_state;
+        insert into traffic_state (salt, salt_day, collected_since) values ('fixture',current_date,current_date-40);
+        insert into page_visits(created_at,visitor_hash,path,device,utm_source,referrer_host) values
+          (current_date-40,'old','/old','desktop',null,null),
+          (current_date-9,'prior','/start','desktop',null,null),
+          (current_date-2,'a','/start','mobile','letter','news.example'),
+          (current_date-2 + interval '1 minute','a','/more','mobile',null,'news.example'),
+          (current_date-1,'a','/start','desktop',null,null),
+          (current_date-1,'b','/more','tablet',null,'news.example'),
+          (current_date,'c','/start','mobile','letter',null);`);
+    });
     test("only the allowlisted User can discover and call each read-only Tool with either credential", async () => {
       for (const token of [regularToken, readerOAuth, ownerToken, ownerOAuth]) {
         const { tools: listed } = (await rpc(token, "tools/list", {})).result;
@@ -160,7 +182,13 @@ export function platformOwnerHttpTests() {
         reviewsDone: 1,
         grills: 1,
         enrollments: 5,
-        traffic: { collected: false, note: expect.stringMatching(/page visits/i) },
+        traffic: {
+          visits7d: 5,
+          visitors7d: 4,
+          visits30d: 6,
+          visitors30d: 5,
+          collectedSince: date(-40) + "T00:00:00.000Z",
+        },
       });
     });
 
@@ -212,6 +240,69 @@ export function platformOwnerHttpTests() {
       ]);
     });
 
+    test("traffic counts daily-unique visitors and clips breakdowns and buckets to the period", async () => {
+      const report = await call("get_traffic", { days: 3, limit: 1 });
+      expect(report).toEqual({
+        collectedSince: date(-40) + "T00:00:00.000Z",
+        note: expect.stringContaining("before"),
+        visits: 5,
+        visitors: 4,
+        byLanding: [{ path: "/start", visits: 3, visitors: 3 }],
+        bySource: [
+          { source: "referrer:news.example", visits: 2, visitors: 2 },
+          { source: "utm:letter", visits: 2, visitors: 2 },
+          { source: "direct", visits: 1, visitors: 1 },
+        ],
+        byDevice: [
+          { device: "mobile", visits: 3, visitors: 2 },
+          { device: "desktop", visits: 1, visitors: 1 },
+          { device: "tablet", visits: 1, visitors: 1 },
+        ],
+        series: [
+          { start: date(-2), visits: 2, visitors: 1 },
+          { start: date(-1), visits: 2, visitors: 2 },
+          { start: date(0), visits: 1, visitors: 1 },
+        ],
+      });
+      const monday = date(-((new Date(date(0)).getUTCDay() + 6) % 7));
+      expect((await call("get_traffic", { since: date(0), interval: "week" })).series).toEqual([
+        { start: monday, visits: 1, visitors: 1 },
+      ]);
+      expect(await call("get_traffic", { since: date(1) })).toMatchObject({
+        visits: 0,
+        visitors: 0,
+        series: [],
+        collectedSince: report.collectedSince,
+      });
+    });
+
+    test("acquisition counts first touches and retained signup milestones by source", async () => {
+      const steps = (counts: number[]) =>
+        ["visitors", "signedUp", "agentConnected", "firstTrack", "firstLessonRead"].map(
+          (step, i) => ({
+            step,
+            count: counts[i],
+            conversionFromPrevious: i && counts[i - 1] ? counts[i]! / counts[i - 1]! : null,
+          }),
+        );
+      expect(await call("get_acquisition_funnel", { days: 3 })).toEqual({
+        collectedSince: date(-40) + "T00:00:00.000Z",
+        steps: steps([4, 4, 2, 2, 1]),
+        bySource: [
+          { source: "direct", steps: steps([1, 1, 0, 0, 0]) },
+          { source: "referrer:news.example", steps: steps([1, 1, 1, 1, 1]) },
+          { source: "unattributed", steps: steps([0, 1, 0, 0, 0]) },
+          { source: "utm:letter", steps: steps([2, 1, 1, 1, 0]) },
+        ],
+      });
+      expect((await call("get_acquisition_funnel", { since: date(0) })).steps).toEqual(
+        steps([1, 2, 0, 0, 0]),
+      );
+      expect((await call("get_acquisition_funnel", { since: date(1) })).steps).toEqual(
+        steps([0, 0, 0, 0, 0]),
+      );
+    });
+
     test("content health counts each current Block and withholds private titles", async () => {
       expect(await call("get_content_health")).toEqual({
         tracksByVisibility: { private: 1, invite: 1, public: 1 },
@@ -225,6 +316,10 @@ export function platformOwnerHttpTests() {
         ],
       });
     });
+    trafficCollectionTests(
+      () => ({ db, origin: app.origin, secret }),
+      () => call("get_traffic"),
+    );
   });
 }
 

@@ -1,3 +1,4 @@
+import { requestVisitor } from "./visitor";
 import { trackReturnTo } from "../../shared/return-to";
 import { createError, defineHandler, getQuery, sendRedirect, type RequestEvent } from "nuxt/server";
 import { SignInConflict, type GitHubIdentity, type GoogleIdentity } from "@startodel/db";
@@ -38,7 +39,7 @@ export async function finishProviderSignIn(
   const owner = linkOwner(event, provider, session);
   const returnTo = !owner ? pendingReturn(event, session) : undefined;
   try {
-    const account = await signIn(await profile(), owner);
+    const account = await signIn(await profile(), owner, requestVisitor(event));
     const pending = !owner && !session.user ? pendingRequest(session) : undefined;
     await replaceUserSession(event, { user: account, secure: { oauthPending: pending } });
     const destination = owner

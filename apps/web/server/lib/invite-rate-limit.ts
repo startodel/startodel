@@ -1,4 +1,5 @@
-import { createError, getRequestIP, type RequestEvent } from "nuxt/server";
+import { clientIp } from "./client-ip";
+import { createError, type RequestEvent } from "nuxt/server";
 import { allowAuthRequest } from "@startodel/db";
 import { database } from "./pool";
 import { requireUser } from "../utils/require-user";
@@ -6,8 +7,7 @@ import { requireUser } from "../utils/require-user";
 export async function limitInviteRedemption(event: RequestEvent) {
   const secret = useRuntimeConfig().appSecret;
   if (!secret) throw new Error("NUXT_APP_SECRET is required");
-  const address =
-    getRequestIP(event, { xForwardedFor: process.env.TRUST_PROXY_IP !== "false" }) || "unknown";
+  const address = clientIp(event);
   const account = await requireUser(event);
   const db = database();
   if (

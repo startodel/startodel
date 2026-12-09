@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-10
-updated: 2026-12-10
+version: 2026-12-11
+updated: 2026-12-11
 ---
 
 ## Operator
@@ -16,8 +16,16 @@ Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 31
 - Tracks, Topics, Lessons and sources you create, your answers, progress and review history.
 - Data you choose to show on your Public Profile.
 - Acceptance records: the document, version, time and source of the record.
-- Technical Session and security records. We use keyed digests of the IP address only to limit repeated requests: sign-in attempts, email address changes, invite code redemptions and MCP app registrations.
+- Technical Session and security records. We use keyed digests of the IP address to limit repeated requests: sign-in attempts, email address changes, invite code redemptions and MCP app registrations.
 - Connected MCP apps, authorizations and tokens, including token digests and last use.
+
+## First-party visit statistics
+
+When our server delivers a page, Startodel records its time, path without the query string, the referring site's host, campaign source, medium and name if present, and a device class (mobile, tablet or desktop). We use these records for aggregate traffic and signup source statistics. Collection uses no cookies or browser storage and sends no visit data to third parties.
+
+We use the IP address, browser user agent, site host and a random daily salt to compute a SHA-256 hash. Visit records contain the hash and omit the IP address, user agent, full referrer URL and account identifier. On the first visit of a new UTC day we replace the previous salt. This limits visitor counts to one day at a time.
+
+When you create an account, we save the landing path, referrer host and campaign fields from your earliest matching visit that UTC day. A match requires the same browser, network address and host. We retain this source while the account exists. We keep visit records for 13 months and remove expired visits on the first visit of each new UTC day.
 
 ## Purposes and legal bases
 

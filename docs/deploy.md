@@ -40,12 +40,18 @@ Run `node scripts/oauth-smoke.mjs https://<domain>` to check the Bearer challeng
 
 Set `NUXT_PLATFORM_OWNER_IDS` to a comma-separated list of internal User UUIDs on every replica. An empty value grants nobody access. A signed-in User can find their UUID in `user.id` at `/api/me`. Redeploy after adding or removing a UUID. The User’s existing OAuth Connections and personal MCP Tokens receive the updated catalog on their next `tools/list` request to `/mcp`.
 
-| Tool                    | When to call it                                                                                                                                                                                                   |
-| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `get_platform_overview` | Count registered, active and agent-connected Users, content and learning activity. The response also states whether Startodel collects page visits.                                                               |
-| `get_signup_funnel`     | Find where a signup cohort stops progressing, from the Onboarding Questionnaire through the first completed Review. Pass an inclusive UTC `since` date or a number of calendar `days`. Omit both for all signups. |
-| `get_growth`            | Compare signups, first Lesson reads and distinct active Users by UTC day or Monday-start week. For example, pass `{"days":90,"interval":"week"}`. The default covers 30 days in daily buckets.                    |
-| `get_content_health`    | Check Track Visibility, current Block Audit coverage, Invite Code redemption and the ten Topics with the most currently enrolled learners. Private-only Topics have a null title.                                 |
+| Tool                     | When to call it                                                                                                                                                                                                   |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_platform_overview`  | Count registered, active and agent-connected Users, content and learning activity. Traffic includes rolling 7- and 30-day Page Visits and Daily-unique Visitors.                                                  |
+| `get_signup_funnel`      | Find where a signup cohort stops progressing, from the Onboarding Questionnaire through the first completed Review. Pass an inclusive UTC `since` date or a number of calendar `days`. Omit both for all signups. |
+| `get_growth`             | Compare signups, first Lesson reads and distinct active Users by UTC day or Monday-start week. For example, pass `{"days":90,"interval":"week"}`. The default covers 30 days in daily buckets.                    |
+| `get_content_health`     | Check Track Visibility, current Block Audit coverage, Invite Code redemption and the ten Topics with the most currently enrolled learners. Private-only Topics have a null title.                                 |
+| `get_traffic`            | Count Page Visits and Daily-unique Visitors by source, device and landing path. Set `limit` for the top paths (default 10, maximum 100). Set `interval` to `day` or `week` for the series.                        |
+| `get_acquisition_funnel` | Compare visitor-days, signups, agent connections, first authored or joined Tracks and first marked Lesson reads, overall and by first-touch source. Each conversion divides by the preceding count.               |
+
+Both traffic reports accept `since` (inclusive UTC date) or `days` (UTC calendar days including today, default 30). Start with `collectedSince`, the first Page Visit or null. Visits before collection began are unknown. Individual visits are retained for 13 months. The server counts HTML landings. Client-side navigation and upstream cache hits do not reach collection. Counts sum distinct visitors per UTC day, including in weekly buckets. Weeks start on Monday and include only visits in the requested period.
+
+Traffic groups each visit under its UTM source, external referrer host or direct entry, in that order. Acquisition assigns each visitor-day to the earliest of those sources. Unmatched signups appear under `unattributed`. A Signup Source requires the same browser, network and host on the signup day. Unmatched signups and shared browsers can raise visitor-to-signup conversion above 100%. A zero denominator gives null. See [ADR 0047](adr/0047-first-party-traffic.md).
 
 ## Run with Docker
 

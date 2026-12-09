@@ -17,6 +17,7 @@ export {
   normalizeEmail,
   type GitHubIdentity,
 } from "./sign-in.ts";
+export { recordPageVisit, type VisitorInput } from "./traffic.ts";
 export { platformStats } from "./platform-stats.ts";
 export { forUser } from "./for-user.ts";
 export type { McpCredential } from "./mcp-activity.ts";
