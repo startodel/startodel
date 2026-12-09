@@ -23,6 +23,7 @@ import { enrollmentHttpTests } from "./enrollment-http";
 import { flagHttpTests } from "./flag-http";
 import { practiceHttpTests } from "./practice-http";
 import { topicSelectionHttpTests } from "./topic-selection-http";
+import { platformOwnerHttpTests } from "./platform-owner-http";
 import { learningMcpTests } from "./learning-mcp";
 import { chromePath, chromium } from "./browser";
 import { serverIcons } from "../shared/server-icons";
@@ -41,6 +42,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   let github: Awaited<ReturnType<typeof localGitHub>>;
   let db: ReturnType<typeof createDatabase>;
 
+  platformOwnerHttpTests();
   learningMcpTests(() => ({ db, origin, publicOrigin }));
 
   function request(path: string, cookie = "", method = "GET", body?: unknown) {

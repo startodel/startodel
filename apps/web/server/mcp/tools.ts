@@ -29,10 +29,16 @@ import {
   type UserData,
 } from "./register";
 import { registerCatalog } from "./catalog";
+import { registerPlatformTools, type PlatformStats } from "./platform";
 import { registerPractice } from "./practice";
 import { guide, instructions, sections } from "./guide";
 
-export function createToolServer(data: UserData, origin: string, connectionId?: string) {
+export function createToolServer(
+  data: UserData,
+  origin: string,
+  platform: PlatformStats | undefined,
+  connectionId?: string,
+) {
   const server = new McpServer(
     { name: "Startodel", version: "1.0.0", icons: serverIcons(origin) },
     { instructions },
@@ -227,6 +233,7 @@ export function createToolServer(data: UserData, origin: string, connectionId?: 
     ({ trackId }) => data.listAuditRuns(trackId),
     { readOnlyHint: true },
   );
+  if (platform) registerPlatformTools(register, platform);
   registerCatalog(register, data, origin);
   registerPractice(register, data, origin);
   register(

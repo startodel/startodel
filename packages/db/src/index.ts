@@ -17,7 +17,9 @@ export {
   normalizeEmail,
   type GitHubIdentity,
 } from "./sign-in.ts";
+export { platformStats } from "./platform-stats.ts";
 export { forUser } from "./for-user.ts";
+export type { McpCredential } from "./mcp-activity.ts";
 export { resolveMcpToken } from "./mcp-tokens.ts";
 
 // Both the pool and an open transaction implement this query interface.

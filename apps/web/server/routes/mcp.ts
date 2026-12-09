@@ -39,10 +39,11 @@ export default defineHandler(async (event) => {
   if (origin !== null && origin !== publicOrigin) return new Response(null, { status: 403 });
   if (req.method !== "POST") return new Response(null, { status: 405, headers: { Allow: "POST" } });
 
-  const { data, credential } = authenticated;
+  const { data, credential, platform } = authenticated;
   const server = createToolServer(
     data,
     publicOrigin,
+    platform,
     credential.kind === "oauth" ? credential.id : undefined,
   );
   const response = (await isLegacyRequest(req))
