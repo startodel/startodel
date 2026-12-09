@@ -70,6 +70,40 @@ export function learningMcpTests(
       ]);
     });
 
+    test("Track selectors identify one Track and explain ambiguous or missing input", async () => {
+      const { client, call } = await connect();
+      const { id, slug } = await call("create_track", { title: "Runtime", slug: "runtime" });
+      for (const [name, required] of [
+        ["get_track_content", {}],
+        ["search_track_content", { query: "event loop" }],
+        ["get_track_graph", {}],
+        ["check_track", {}],
+        ["get_translation_status", {}],
+      ] as const) {
+        expect(await call(name, { track: slug, ...required })).toEqual(
+          await call(name, { trackId: id, ...required }),
+        );
+        for (const [args, message] of [
+          [
+            { trackId: id, track: slug },
+            `Supply exactly one of trackId or track. Received trackId "${id}" and track "${slug}".`,
+          ],
+          [{}, "Supply exactly one of trackId or track. No selector was supplied."],
+        ] as const) {
+          const result = await client.callTool({ name, arguments: { ...required, ...args } });
+          expect(result).toMatchObject({
+            isError: true,
+            content: [
+              {
+                type: "text",
+                text: `Input validation error: Invalid arguments for tool ${name}: trackId: ${message}`,
+              },
+            ],
+          });
+        }
+      }
+    });
+
     test("accounts sharing a GitHub login can share a private slug and must choose distinct public slugs", async () => {
       const login = randomUUID();
       const former = await connect(login);
@@ -3015,21 +3049,13 @@ export function learningMcpTests(
         ],
         ["set_mastery", { topic: "sql", level: 5 }],
         ["update_profile", { yearsOfExperience: 61 }],
-        ["get_track_graph", {}],
-        ["get_track_graph", { trackId: id, track: "ambiguous" }],
-        ["get_track_content", {}],
-        ["get_track_content", { trackId: id, track: "ambiguous" }],
         ["get_track_content", { trackId: id, limit: 0 }],
         ["get_track_content", { trackId: id, topicSlugs: [] }],
         ["get_track_content", { trackId: id, blockTypes: ["quiz", "quiz"] }],
         ["get_track_content", { trackId: id, cursor: "next" }],
         ["search_track_content", { trackId: id, query: "a".repeat(257), regex: true }],
         ["get_track_content", { trackId: id, blockTypes: ["not-a-block"] }],
-        ["check_track", {}],
-        ["check_track", { trackId: id, track: "ambiguous" }],
         ["check_track", { track: "runtime", proposedEdges: Array(201).fill(edge) }],
-        ["get_translation_status", {}],
-        ["get_translation_status", { trackId: id, track: "ambiguous" }],
         ["get_track", {}],
         ["get_track", { id, slug: "ambiguous" }],
         ["get_topic", {}],

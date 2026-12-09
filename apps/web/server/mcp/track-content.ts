@@ -14,7 +14,7 @@ import {
   lessonCardResult,
   limit,
   resolveTrack,
-  trackRef,
+  trackLookup,
   type Register,
   type UserData,
 } from "./register";
@@ -32,20 +32,16 @@ const blockType = z.enum([
   "quiz",
   "exercise",
 ]);
-const trackPage = z
-  .strictObject({
-    trackId: id.optional(),
-    track: trackRef.optional(),
-    blockTypes: z
-      .array(blockType)
-      .min(1)
-      .max(9)
-      .refine((types) => new Set(types).size === types.length, "Expected unique block types")
-      .optional(),
-    cursor: id.optional(),
-    limit: limit.optional(),
-  })
-  .refine((ref) => !!ref.trackId !== !!ref.track, "Supply exactly one trackId or track");
+const trackPage = trackLookup.safeExtend({
+  blockTypes: z
+    .array(blockType)
+    .min(1)
+    .max(9)
+    .refine((types) => new Set(types).size === types.length, "Expected unique block types")
+    .optional(),
+  cursor: id.optional(),
+  limit: limit.optional(),
+});
 
 // A normal page starts at a Topic. A dense Topic can continue at a match in a field.
 function searchPosition(cursor?: string) {
