@@ -209,6 +209,16 @@ export async function checkAuthorAnalytics({
             await card.getByText(messages.audit.inviteNotReady).waitFor();
             if (width === 1440) await page.locator(".vue-flow__node").first().waitFor();
           }
+          if (section === "codes" && width === 390) {
+            const batch = page.getByRole("region", { name: "Query plan workshop" });
+            await batch
+              .getByRole("columnheader", { name: messages.invite.redeemer })
+              .waitFor({ state: "hidden" });
+            assert.ok(
+              await batch.evaluate((el) => el.scrollWidth <= el.clientWidth),
+              "Code status and revoke actions fit on mobile",
+            );
+          }
           await capture(`owner-${section}-${locale}-${width}-${theme}`);
         }
       }

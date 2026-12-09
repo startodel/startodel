@@ -391,6 +391,7 @@ export function enrollmentHttpTests(
           await learner.page.getByRole("navigation", { name: en.trackPages.label }).count(),
         ).toBe(0);
         await page.goto(workspace);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const card = (name: string) => page.getByRole("link", { name, exact: true });
         const count = (name: string, label: string) =>
           card(name).getByText(label, { exact: true }).locator("..").locator("dd").innerText();
@@ -418,6 +419,7 @@ export function enrollmentHttpTests(
         }
         await owner.data.setTrackVisibility(track.id, "private", false);
         await page.reload();
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         await nav.getByRole("link", { name: en.trackPages.codes }).click();
         await page.getByText(en.invite.redeemed, { exact: true }).waitFor();
         await page.getByRole("button", { name: en.invite.revoke }).click();

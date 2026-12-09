@@ -102,6 +102,7 @@ async function revokeCode() {
         "
       />
       <UiTable
+        :class="{ 's-invite-codes__compact': narrow }"
         :columns="columns"
         :rows="batch"
         :row-key="(row) => row.id"
@@ -175,6 +176,9 @@ async function revokeCode() {
 .s-invite-codes__batch {
   display: grid;
   gap: var(--s-3);
+}
+.s-invite-codes__compact :deep(:is(th, td)) {
+  padding-inline: var(--s-2);
 }
 .s-invite-codes__status {
   display: grid;
