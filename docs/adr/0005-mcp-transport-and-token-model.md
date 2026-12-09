@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0019](0019-mcp-oauth-authorization.md) adds OAuth Connections.
+Accepted. [ADR 0019](0019-mcp-oauth-authorization.md) adds OAuth Connections. [ADR 0046](0046-platform-owner-tools.md) adds aggregate reporting for a Platform Owner.
 
 ## Context
 

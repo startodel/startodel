@@ -1,7 +1,6 @@
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
-import { fork } from "node:child_process";
-import { once } from "node:events";
+import { startBuiltServer } from "./built-server";
 import { randomUUID } from "node:crypto";
 import { expect, test } from "vite-plus/test";
 import type { Database } from "@startodel/db";
@@ -63,30 +62,20 @@ export function emailHttpTests(
     overrides: NodeJS.ProcessEnv,
     run: (origin: string) => Promise<void>,
   ) {
-    const app = fork(new URL("./serve.mjs", import.meta.url), ["--built"], {
-      execArgv: [],
-      env: {
-        ...process.env,
-        NODE_ENV: "production",
-        DATABASE_URL: process.env.DATABASE_URL_TEST,
-        NUXT_APP_SECRET: env().sessionSecret,
-        SMTP_HOST: "",
-        NUXT_OAUTH_GITHUB_CLIENT_ID: "test-github",
-        NUXT_OAUTH_GITHUB_CLIENT_SECRET: "test-secret",
-        MAIL_TRANSPORT: "",
-        ...overrides,
-      },
+    const app = await startBuiltServer({
+      NODE_ENV: "production",
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      SMTP_HOST: "",
+      NUXT_OAUTH_GITHUB_CLIENT_ID: "test-github",
+      NUXT_OAUTH_GITHUB_CLIENT_SECRET: "test-secret",
+      MAIL_TRANSPORT: "",
+      ...overrides,
     });
     try {
-      const [{ port }] = await Promise.race([
-        once(app, "message"),
-        once(app, "exit").then(() => {
-          throw new Error("Production fixture exited before listening");
-        }),
-      ]);
-      await run("http://127.0.0.1:" + port);
+      await run(app.origin);
     } finally {
-      if (app.connected) app.disconnect();
+      await app.close();
     }
   }
 

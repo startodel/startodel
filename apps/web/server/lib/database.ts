@@ -1,10 +1,12 @@
 import { database } from "./pool";
 import {
   forUser,
+  platformStats,
   resolveOAuthAccess,
   resolveMcpToken,
   signInWithGitHub,
   signInWithGoogle,
+  type McpCredential,
   type GoogleIdentity,
   type GitHubIdentity,
 } from "@startodel/db";
@@ -28,16 +30,23 @@ export async function userData(event: RequestEvent) {
 
 export async function mcpData(plaintext: string, issuer: string) {
   const db = database();
+  const config = useRuntimeConfig();
+  function bind(userId: string, credential: McpCredential) {
+    const ids = config.platformOwnerIds;
+    const isPlatformOwner =
+      typeof ids === "string" && ids.split(",").some((id) => id.trim().toLowerCase() === userId);
+    return {
+      data: forUser(db, userId),
+      credential,
+      platform: isPlatformOwner ? platformStats(db) : undefined,
+    };
+  }
   if (!plaintext.startsWith("sto_")) {
-    const access = await verifyAccess(useRuntimeConfig().appSecret, issuer, plaintext);
+    const access = await verifyAccess(config.appSecret, issuer, plaintext);
     if (!access) return null;
     const owner = await resolveOAuthAccess(db, access);
-    return owner
-      ? { data: forUser(db, owner), credential: { kind: "oauth" as const, id: access.grantId } }
-      : null;
+    return owner ? bind(owner, { kind: "oauth", id: access.grantId }) : null;
   }
   const token = await resolveMcpToken(db, plaintext);
-  return token
-    ? { data: forUser(db, token.userId), credential: { kind: "token" as const, id: token.id } }
-    : null;
+  return token ? bind(token.userId, { kind: "token", id: token.id }) : null;
 }

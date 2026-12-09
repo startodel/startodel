@@ -36,6 +36,17 @@ In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://sta
 
 Run `node scripts/oauth-smoke.mjs https://<domain>` to check the Bearer challenge, both discovery documents and dynamic registration. Each run registers a permanent public client. It needs no Session and creates no Connection.
 
+### Platform Owner reports
+
+Set `NUXT_PLATFORM_OWNER_IDS` to a comma-separated list of internal User UUIDs on every replica. An empty value grants nobody access. A signed-in User can find their UUID in `user.id` at `/api/me`. Redeploy after adding or removing a UUID. The User’s existing OAuth Connections and personal MCP Tokens receive the updated catalog on their next `tools/list` request to `/mcp`.
+
+| Tool                    | When to call it                                                                                                                                                                                                   |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `get_platform_overview` | Count registered, active and agent-connected Users, content and learning activity. The response also states whether Startodel collects page visits.                                                               |
+| `get_signup_funnel`     | Find where a signup cohort stops progressing, from the Onboarding Questionnaire through the first completed Review. Pass an inclusive UTC `since` date or a number of calendar `days`. Omit both for all signups. |
+| `get_growth`            | Compare signups, first Lesson reads and distinct active Users by UTC day or Monday-start week. For example, pass `{"days":90,"interval":"week"}`. The default covers 30 days in daily buckets.                    |
+| `get_content_health`    | Check Track Visibility, current Block Audit coverage, Invite Code redemption and the ten Topics with the most currently enrolled learners. Private-only Topics have a null title.                                 |
+
 ## Run with Docker
 
 Save the runtime values in a private `startodel.env` file outside the build context. From the repository root, run the following commands with its path. This example publishes the app on loopback for a reverse proxy on the host. If PostgreSQL runs on a private Docker network, also pass `--network <network>` to both the application and manual migration commands.
