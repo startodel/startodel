@@ -10,12 +10,8 @@ const rememberLanguage = useSignInLanguage();
     :title="$t('story.start.title')"
   >
     <UiFacts :columns="3">
-      <UiFact :title="$t('story.start.access')">{{
-        $t("story.start.accessText")
-      }}</UiFact>
-      <UiFact :title="$t('story.start.plugin')">{{
-        $t("story.start.pluginText")
-      }}</UiFact>
+      <UiFact :title="$t('story.start.access')">{{ $t("story.start.accessText") }}</UiFact>
+      <UiFact :title="$t('story.start.plugin')">{{ $t("story.start.pluginText") }}</UiFact>
       <UiFact :title="$t('story.start.model')">{{ $t("story.start.modelText") }}</UiFact>
     </UiFacts>
     <UiCard :tag="$t('story.start.risks')">

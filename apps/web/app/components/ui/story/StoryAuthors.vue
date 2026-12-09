@@ -47,11 +47,7 @@ const lessons = computed(() => [
     :text="$t('story.authors.gateText')"
     :label="$t('story.authors.sample')"
   >
-    <UiContentAudit
-      :lessons="lessons"
-      :runs="sampleContentAudit.runs"
-      :heading-level="4"
-    />
+    <UiContentAudit :lessons="lessons" :runs="sampleContentAudit.runs" :heading-level="4" />
   </UiExhibit>
   <UiExhibit
     tag="03.7"

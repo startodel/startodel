@@ -64,7 +64,9 @@ export async function checkStory({ browser, origin, directory }) {
         "Every exhibit after the real connection URL is labelled as a sample",
       );
       assert.equal(await page.locator("#signals .s-fact").count(), 6);
-      assert.ok(await page.locator("#signals").getByText(copy.story.signals.reviewsText).isVisible());
+      assert.ok(
+        await page.locator("#signals").getByText(copy.story.signals.reviewsText).isVisible(),
+      );
       const levels = await page
         .locator("main h1, main h2, main h3, main h4, main h5, main h6")
         .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));

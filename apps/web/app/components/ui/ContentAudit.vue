@@ -12,16 +12,16 @@ type Block = {
 type Run = { id: string; createdAt: string; finishedAt: string | null };
 withDefaults(
   defineProps<{
-  lessons: {
-    id: string;
-    title: string;
-    blocks: Block[];
-    answers: { blockId: string; questionIndex: number; count: number }[];
-  }[];
-  runs: Run[];
-  /** The level of its section headings. A story that embeds it in an exhibit passes `4`. */
-  headingLevel?: 2 | 3 | 4;
-}>(),
+    lessons: {
+      id: string;
+      title: string;
+      blocks: Block[];
+      answers: { blockId: string; questionIndex: number; count: number }[];
+    }[];
+    runs: Run[];
+    /** The level of its section headings. A story that embeds it in an exhibit passes `4`. */
+    headingLevel?: 2 | 3 | 4;
+  }>(),
   { headingLevel: 2 },
 );
 const { t, locale } = useI18n();
