@@ -4,6 +4,8 @@
   "type": "module",
   "exports": "./src/index.ts",
   "dependencies": {
+    "@lezer/highlight": "1.2.5",
+    "@lezer/javascript": "1.5.7",
     "@noble/hashes": "2.4.0",
     "js-tokens": "10.0.1",
     "linguist-languages": "9.5.0",
