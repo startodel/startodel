@@ -89,5 +89,8 @@ export async function capturePublishQuizWording({ db, userId, page, visit, shot,
     await dialog.getByText(messages.access.invite, { exact: true }).click();
     await dialog.getByText(messages.audit.requirements).waitFor();
     await shot(`invite-audit-required-${locale}-${width}`, { fullPage: false });
+    await dialog.getByRole("button", { name: messages.common.cancel }).click();
+    await page.getByRole("link", { name: messages.audit.title, exact: true }).click();
+    await page.getByRole("heading", { name: socketLesson.title, exact: true }).waitFor();
   }
 }

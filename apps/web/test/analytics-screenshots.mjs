@@ -14,6 +14,7 @@ export async function checkAuthorAnalytics({
   request,
   origin,
   directory,
+  deterministic,
 }) {
   await mkdir(directory, { recursive: true });
   async function account(login) {
@@ -28,10 +29,12 @@ export async function checkAuthorAnalytics({
     .values({
       userId: me.user.id,
       title: "Reading query plans",
-      slug: "reading-plans-" + crypto.randomUUID(),
+      description: "Follow a query plan from the first scan to the final join.",
+      sources: { docs: ["https://example.org/workshop/query-plan-notes"] },
+      slug: deterministic ? "reading-query-plans" : "reading-plans-" + crypto.randomUUID(),
       language: "en",
       availableLanguages: ["en"],
-      visibility: "public",
+      visibility: "invite",
     })
     .returning();
   const programme = [
@@ -74,10 +77,16 @@ export async function checkAuthorAnalytics({
     track.id,
     programme.map(([slug]) => slug),
   );
+  await author.addEdges([
+    { from: "scan-cost", to: "estimates" },
+    { from: "estimates", to: "join-strategy" },
+  ]);
+  const codes = await author.issueInviteCodes(track.id, { count: 6, label: "Query plan workshop" });
+  await author.revokeInviteCode(track.id, codes[5].id);
   let detailed;
   for (const [i, name] of ["mira", "lev", "vera", "tim"].entries()) {
     const { own } = await account(name);
-    const enrollment = await own.enrollTrack(me.handle, track.slug);
+    const enrollment = await own.enrollTrack(me.handle, track.slug, codes[i].code);
     for (const [slug] of programme.slice(0, 3 - i)) {
       const sourceTopic = await author.getTopicBySlug(slug);
       const [lesson] = await own.listLessonSummaries(sourceTopic.id);
@@ -122,44 +131,103 @@ export async function checkAuthorAnalytics({
       await own.recordQuizAttempt(lesson.id, quiz.id, [{ unknown: true }], "ui");
     }
   }
+  const audit = await author.getTrackAudit(track.id);
+  const run = await author.startAuditRun(track.id);
+  const findings = [
+    { level: "green" },
+    { level: "yellow", category: "gaps", comment: "Explain how table size changes the scan cost." },
+    { level: "red", category: "facts", comment: "Distinguish estimated and observed row counts." },
+  ];
+  const blocks = audit.lessons.flatMap((lesson) =>
+    lesson.blocks.map(({ blockId, hash }) => ({ lessonId: lesson.id, blockId, hash })),
+  );
+  await author.recordBlockAudits(
+    run.id,
+    findings.map((finding, i) => ({ ...blocks[i], ...finding })),
+  );
+  await author.finishAuditRun(run.id);
+  if (deterministic) {
+    await db.$client.query(
+      "update audit_runs set created_at='2026-12-01 10:00Z', finished_at='2026-12-01 10:12Z' where id=$1",
+      [run.id],
+    );
+    // The table shows only the tail, redemption date and revocation date.
+    for (const [i, code] of codes.entries()) {
+      await db.$client.query(
+        "update invite_codes set code_tail=$2, created_at=$3, redeemed_at=case when redeemed_at is not null then $3::timestamptz end, revoked_at=case when revoked_at is not null then $3::timestamptz end where id=$1",
+        [
+          code.id,
+          ["7ab1", "3ca8", "a7e4", "197e", "c4f1", "231a"][i],
+          new Date(Date.UTC(2026, 11, 1, 10, i)),
+        ],
+      );
+    }
+  }
   await signIn("analytics-author");
-  await page.setViewportSize({ width: 1440, height: 1000 });
   async function capture(name) {
-    const section = page.locator("#author-analytics");
-    await section.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    const clip = await section.evaluate((el) => {
-      el.scrollIntoView({ block: "start", behavior: "instant" });
-      const r = el.getBoundingClientRect();
-      return { x: 0, y: Math.floor(scrollY), width: innerWidth, height: Math.ceil(r.bottom) };
-    });
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
     await page.screenshot({
       path: join(directory, name + ".png"),
-      clip,
       fullPage: true,
       animations: "disabled",
+      // Keep mobile navigation at the document edge in a full-page capture.
+      style: ".s-root .s-shell .s-shell__tabs { position: static; }",
     });
   }
   for (const locale of ["en", "ru"]) {
-    await visit((locale === "ru" ? "/ru" : "") + "/tracks/" + track.slug + "#author-analytics");
+    const base = (locale === "ru" ? "/ru" : "") + "/tracks/" + track.slug;
+    const messages = locale === "ru" ? ru : en;
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+      for (const theme of ["light", "dark"]) {
+        await page.context().addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
+        for (const section of ["track", "audit", "codes"]) {
+          await visit(base + (section === "track" ? "" : "/" + section));
+          const nav = page.getByRole("navigation", { name: messages.trackPages.label });
+          await nav
+            .getByRole("link", { name: messages.trackPages[section], exact: true })
+            .and(page.locator('[aria-current="page"]'))
+            .waitFor();
+          if (section === "track") {
+            const card = page.getByRole("link", { name: messages.audit.title, exact: true });
+            await card.getByText("1 / 4").waitFor();
+            for (const label of [
+              messages.audit.redBlocks,
+              messages.audit.yellowBlocks,
+              messages.audit.uncheckedBlocks,
+            ]) {
+              assert.equal(
+                await card
+                  .getByText(label, { exact: true })
+                  .locator("..")
+                  .locator("dd")
+                  .innerText(),
+                "1",
+              );
+            }
+            await card.getByText(messages.audit.inviteNotReady).waitFor();
+            if (width === 1440) await page.locator(".vue-flow__node").first().waitFor();
+          }
+          await capture(`owner-${section}-${locale}-${width}-${theme}`);
+        }
+      }
+    }
+    await page.context().addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
+    await page.setViewportSize({ width: 1440, height: 1000 });
+    await visit(base + "/analytics");
     const table = page.locator(".s-learner-table");
     assert.equal(await table.locator("tbody tr").count(), 4);
-    await page
-      .locator("#author-analytics")
-      .getByRole("cell", { name: "33%", exact: true })
-      .waitFor();
+    await page.getByRole("cell", { name: "33%", exact: true }).waitFor();
     await page.getByRole("cell", { name: "1 / 1 (100%)", exact: true }).waitFor();
     await capture("analytics-reask-overview-" + locale + "-1440");
     await capture("analytics-signals-overview-" + locale + "-1440");
     await capture("overview-" + locale + "-1440");
     await table.getByRole("link", { name: "@" + detailed.handle, exact: true }).click();
-    await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).waitFor();
-    assert.equal(
-      await page.locator("#author-analytics table").filter({ hasText: "Relative work" }).count(),
-      1,
-    );
-    const messages = locale === "ru" ? ru : en;
+    await page.getByRole("table").filter({ hasText: "Relative work" }).waitFor();
+    assert.equal(await page.getByRole("table").filter({ hasText: "Relative work" }).count(), 1);
+    assert.equal(new URL(page.url()).searchParams.get("learner"), detailed.id);
+    assert.equal(new URL(page.url()).pathname, base + "/analytics");
     const recovered = page
       .getByRole("row")
       .filter({ has: page.getByRole("cell", { name: messages.analytics.practice, exact: true }) })
@@ -168,5 +236,12 @@ export async function checkAuthorAnalytics({
     await recovered.getByRole("cell", { name: messages.quiz.right, exact: true }).waitFor();
     await capture("analytics-signals-learner-" + locale + "-1440");
     await capture("learner-" + locale + "-1440");
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.context().addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
+    await visit(base + "/analytics?learner=" + detailed.id);
+    await capture("learner-" + locale + "-390-dark");
+    await page.getByRole("link", { name: messages.analytics.cohort, exact: true }).click();
+    await table.waitFor();
+    await capture("overview-" + locale + "-390-dark");
   }
 }

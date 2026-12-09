@@ -254,8 +254,13 @@ export function enrollmentHttpTests(
     expect(await (await request(path, a)).text()).toContain(topic.title);
     const enroll = (code?: string) =>
       request("/api/tracks/enroll", b, "POST", { login: me.handle, slug: track.slug, code });
+    const authorPages = ["audit", "analytics", "codes"].map(
+      (section) => "/tracks/" + track.slug + "/" + section,
+    );
+    for (const page of authorPages) expect((await request(page, b)).status, page).toBe(404);
     expect((await enroll()).status).toBe(404);
     expect((await enroll(first.code)).status).toBe(201);
+    for (const page of authorPages) expect((await request(page, b)).status, page).toBe(404);
     for (const [name, args] of [
       ["start_audit_run", ref],
       ["get_track_audit", ref],
@@ -337,6 +342,16 @@ export function enrollmentHttpTests(
         const workspace = origin() + "/tracks/" + track.slug;
         await page.goto(workspace);
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const nav = page.getByRole("navigation", { name: en.trackPages.label });
+        await nav.getByRole("link", { name: en.trackPages.track, exact: true }).waitFor();
+        expect(await nav.getByRole("link", { name: en.trackPages.codes }).count()).toBe(0);
+        expect(await page.getByRole("link", { name: en.invite.title, exact: true }).count()).toBe(
+          0,
+        );
+        await page
+          .getByRole("link", { name: en.audit.title, exact: true })
+          .getByText(en.audit.inviteReady)
+          .waitFor();
         await page.getByRole("button", { name: en.track.actions }).click();
         await page.getByRole("menuitem", { name: en.visibility.title }).click();
         const dialog = page.getByRole("dialog");
@@ -345,6 +360,12 @@ export function enrollmentHttpTests(
         await dialog.getByRole("checkbox").check();
         await dialog.getByRole("button", { name: en.common.save }).click();
         await dialog.waitFor({ state: "hidden" });
+        await nav.getByRole("link", { name: en.trackPages.codes }).click();
+        await page.waitForURL(workspace + "/codes");
+        await nav
+          .getByRole("link", { name: en.trackPages.codes })
+          .and(page.locator('[aria-current="page"]'))
+          .waitFor();
         await page.getByLabel(en.invite.label).fill("Workshop participants");
         await page.getByRole("button", { name: en.invite.issue }).click();
         const code = await dialog.locator(".s-copy__value").innerText();
@@ -366,10 +387,38 @@ export function enrollmentHttpTests(
           title: "Using your code",
         });
         expect(await learner.page.getByRole("heading", { name: en.invite.title }).count()).toBe(0);
-        await page.reload();
-        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        expect(
+          await learner.page.getByRole("navigation", { name: en.trackPages.label }).count(),
+        ).toBe(0);
+        await page.goto(workspace);
+        const card = (name: string) => page.getByRole("link", { name, exact: true });
+        const count = (name: string, label: string) =>
+          card(name).getByText(label, { exact: true }).locator("..").locator("dd").innerText();
+        expect(await count(en.audit.title, en.audit.greenBlocks)).toBe("0 / 1");
+        expect(await count(en.audit.title, en.audit.uncheckedBlocks)).toBe("1");
+        expect(await count(en.analytics.title, en.analytics.totalLearners)).toBe("1");
+        expect(await count(en.invite.title, en.invite.issued)).toBe("1");
+        expect(await count(en.invite.title, en.invite.redeemedCount)).toBe("1");
+        expect(await count(en.invite.title, en.invite.revokedCount)).toBe("0");
+        const auditRequests: string[] = [];
+        const record = (request: { url(): string }) =>
+          auditRequests.push(new URL(request.url()).pathname);
+        page.on("request", record);
+        await card(en.audit.title).click();
+        await page.waitForURL(workspace + "/audit");
         await page.getByText(en.audit.level.unchecked, { exact: true }).waitFor();
         await page.getByText(/1 answer will become outdated/).waitFor();
+        page.off("request", record);
+        for (const path of [
+          `/api/tracks/${track.id}/audit`,
+          `/api/tracks/${track.slug}`,
+          `/api/tracks/${track.slug}/graph`,
+        ]) {
+          expect(auditRequests).not.toContain(path);
+        }
+        await owner.data.setTrackVisibility(track.id, "private", false);
+        await page.reload();
+        await nav.getByRole("link", { name: en.trackPages.codes }).click();
         await page.getByText(en.invite.redeemed, { exact: true }).waitFor();
         await page.getByRole("button", { name: en.invite.revoke }).click();
         await dialog.getByRole("button", { name: en.common.cancel }).click();
@@ -378,6 +427,9 @@ export function enrollmentHttpTests(
         await dialog.getByRole("button", { name: en.invite.revoke }).click();
         await page.getByText(en.invite.revoked, { exact: true }).waitFor();
         expect(await learner.data.getTrack(track.id)).toBeUndefined();
+        await nav.getByRole("link", { name: en.trackPages.track, exact: true }).click();
+        expect(await count(en.invite.title, en.invite.revokedCount)).toBe("1");
+        expect(await count(en.invite.title, en.invite.redeemedCount)).toBe("0");
       } finally {
         await browser.close();
       }
