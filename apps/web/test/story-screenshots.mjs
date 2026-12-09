@@ -76,7 +76,7 @@ export async function checkStory({ browser, origin, directory }) {
         await page.locator("#contact a").evaluateAll((links) => links.map((link) => link.href)),
         ["https://t.me/hmbanan666", "https://kosarev.space/", "https://github.com/hmbanan666"],
       );
-      assert.deepEqual(await page.locator("#results dd").allTextContents(), ["16", "6", "5"]);
+      assert.deepEqual(await page.locator("#results dd").allTextContents(), ["17", "7", "5"]);
       assert.equal(
         await page.getByRole("link", { name: copy.story.ownership.design }).getAttribute("href"),
         prefix + "/design",

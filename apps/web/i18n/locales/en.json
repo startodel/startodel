@@ -150,11 +150,11 @@
     "error": "Could not sign in. Please try again."
   },
   "story": {
-    "description": "Nick Kosarev on launching Startodel. Why I built a learning platform, how I review code written by AI agents and what the first 16 users have tried.",
+    "description": "Nick Kosarev on launching Startodel. Why I built a learning platform, how I review code written by AI agents and what the first 17 users have tried.",
     "overview": {
       "kicker": "Nick Kosarev · Product case study",
       "title": "I built Startodel alone in two weeks",
-      "lead": "A learning platform. First commit on 25 November, first user on 30 November, 16 people by 9 December.",
+      "lead": "A learning platform. First commit on 25 November, first user on 30 November, 17 people by 9 December.",
       "role": "Developers use it to learn their own codebase. Teams can use it to introduce new colleagues to a project. I own the product, architecture and delivery. AI agents write the code. I review and merge every change.",
       "discuss": "Discuss your project",
       "explore": "Explore the case",
@@ -220,7 +220,7 @@
       "activity": "Activity",
       "activityText": "I count someone as active if, in the last 7 days, they read a lesson, answered a quiz, tried an exercise, completed a review or started a grill session with their agent. A request to Startodel from their agent also counts.",
       "connections": "Connections and material",
-      "connectionsText": "6 people connected an agent. Learners created 7 private tracks.",
+      "connectionsText": "7 people connected an agent. Learners created 7 private tracks.",
       "quiz": "Quiz answers",
       "quizText": "11 of 14 answers were correct, about 79%. It’s too early to judge how well people are learning from just 14 answers.",
       "returns": "Returning to the material",
