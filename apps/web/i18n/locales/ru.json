@@ -118,7 +118,6 @@
   },
   "dashboard": {
     "continueTrack": "Продолжить трек",
-    "lessonsRead": "Прочитано уроков: {done} из {total}",
     "load": "Не удалось загрузить треки.",
     "tracks": "Мои треки",
     "completed": "Трек пройден",

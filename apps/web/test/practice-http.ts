@@ -83,15 +83,14 @@ export function practiceHttpTests(
       position: 1,
     }))!;
     await data.markLessonRead(tick.id);
-    expect(await dashboard()).toMatchObject({ slug: second.slug, done: 1 });
+    expect(await dashboard()).toMatchObject({ slug: second.slug, completed: 0, total: 1 });
     await data.markLessonRead(one.id);
     expect(await dashboard()).toEqual({
       title: first.title,
       slug: first.slug,
-      done: 1,
-      total: 2,
+      completed: 0,
+      total: 1,
       lessonId: two.id,
-      nextAction: { kind: "lesson", lessonId: two.id, started: true },
     });
     const page = await (await request("/dashboard", cookie)).text();
     expect(page).toContain('href="/lessons/' + two.id + "?track=" + first.slug + '"');

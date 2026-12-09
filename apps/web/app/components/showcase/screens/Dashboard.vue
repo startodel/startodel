@@ -48,8 +48,8 @@ const next = computed<DashboardNext>(() => ({
         loaded && !empty
           ? {
               title: sampleTrackRows[0]!.title,
-              done: 2,
-              total: 6,
+              completed: sampleTrackRows[0]!.completed,
+              total: sampleTrackRows[0]!.total,
               primary: true,
               to: screenPath('lesson'),
             }

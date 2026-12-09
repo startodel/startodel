@@ -1,5 +1,5 @@
 import { readableTrack } from "./enrollment.ts";
-import { trackNextActionWithTopic } from "@startodel/core";
+import { isTopicComplete, trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
 import {
   effectiveReadAt,
@@ -114,9 +114,8 @@ async function activeTrack(
       card: {
         title: track.title,
         slug: track.slug,
-        done: rows.reduce((n, m) => n + m.readCount, 0),
-        total: rows.reduce((n, m) => n + m.lessonCount, 0),
-        nextAction,
+        completed: rows.filter(isTopicComplete).length,
+        total: rows.length,
         lessonId: nextAction.lessonId,
       },
     };

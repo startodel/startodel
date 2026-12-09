@@ -118,7 +118,6 @@
   },
   "dashboard": {
     "continueTrack": "Continue track",
-    "lessonsRead": "Lessons read: {done} of {total}",
     "load": "Could not load your Tracks.",
     "tracks": "My Tracks",
     "completed": "Track complete",

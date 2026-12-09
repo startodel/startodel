@@ -18,7 +18,7 @@ const props = withDefaults(
     firstTrack?: { connected: boolean; prompt: string; connectTo?: LinkTarget };
     continueTrack?: {
       title: string;
-      done: number;
+      completed: number;
       total: number;
       primary: boolean;
       to: LinkTarget;
@@ -38,11 +38,11 @@ const props = withDefaults(
 defineEmits<{ retry: []; retryActivity: []; retryReviews: []; dismissAgentPrompt: [] }>();
 const countArgs = useCountArgs();
 const { t, n } = useI18n();
-const readingProgress = computed(
+const topicProgress = computed(
   () =>
     props.continueTrack &&
-    t("dashboard.lessonsRead", {
-      done: n(props.continueTrack.done),
+    t("progress.masteredOf", {
+      ...countArgs(props.continueTrack.completed),
       total: n(props.continueTrack.total),
     }),
 );
@@ -79,7 +79,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
       :tool="next.tool"
     >
       <template v-if="continueTrack?.primary" #default>
-        {{ continueTrack.title }} · {{ readingProgress }}
+        {{ continueTrack.title }} · {{ topicProgress }}
       </template>
       <template v-if="next.to" #actions>
         <UiButton variant="primary" :to="next.to" icon-right="arrow-right">{{
@@ -99,7 +99,7 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
     >
       <div class="s-stack" style="--s-gap: var(--s-3)">
         <h2 class="s-title">{{ continueTrack.title }}</h2>
-        <p>{{ readingProgress }}</p>
+        <p>{{ topicProgress }}</p>
         <div class="s-cluster">
           <UiButton variant="secondary" icon-right="arrow-right" :to="continueTrack.to">{{
             $t("next.openLesson")
