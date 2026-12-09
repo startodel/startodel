@@ -30,13 +30,30 @@ export async function checkStory({ browser, origin, directory }) {
       await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.locator("main h1").count(), 1);
+      assert.equal(await page.getByText(copy.home.hero.entry, { exact: true }).count(), 0);
+      const clipped = await page
+        .locator("#home .s-part__title")
+        .evaluateAll((titles) =>
+          titles.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
+        );
+      assert.deepEqual(clipped, [], "Every Topic title fits on the hero board");
       assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
       assert.deepEqual(
         await page.locator(".s-chapter").evaluateAll((els) => els.map((el) => el.id)),
         ["problem", "solution", "steps", "advantages", "authors", "build", "start"],
       );
       assert.equal(await page.locator("#steps .s-exhibit").count(), 4);
-      assert.equal(await page.locator("#authors .s-exhibit").count(), 3);
+      const authorExhibits = page.locator("#authors .s-exhibit");
+      assert.equal(await authorExhibits.count(), 4);
+      const report = authorExhibits.last();
+      for (const text of [
+        "05.4",
+        copy.story.authors.sample,
+        copy.story.authors.ownerQuestion,
+        copy.story.authors.ownerAnswer,
+      ]) {
+        assert.ok(await report.getByText(text, { exact: true }).isVisible(), text);
+      }
       assert.equal(
         await page.locator("#start .s-button--primary").getAttribute("href"),
         prefix + "/signin",

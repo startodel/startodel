@@ -1,5 +1,5 @@
 <script setup lang="ts">
-const props = defineProps<{ applied: boolean; error?: boolean }>();
+const props = defineProps<{ applied: boolean; error?: boolean; story?: boolean }>();
 const { level, topics, edges } = useLandingSample(() => props.applied);
 </script>
 <template>
@@ -13,9 +13,13 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
         </h1>
         <p class="s-home-hero__lead">{{ $t("home.hero.lead") }}</p>
         <slot />
-        <p class="s-home-hero__entry">{{ $t("home.hero.entry") }}</p>
+        <p v-if="!story" class="s-home-hero__entry">{{ $t("home.hero.entry") }}</p>
       </div>
-      <figure class="s-home-hero__board" data-theme="dark">
+      <figure
+        class="s-home-hero__board"
+        :class="{ 's-home-hero__board--story': story }"
+        data-theme="dark"
+      >
         <figcaption class="s-home-hero__plate">
           <span class="s-label">{{ $t("home.board.label") }}</span>
           <strong class="s-heading">{{ $t("home.board.title") }}</strong>
@@ -131,6 +135,17 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
 }
 .s-home-hero__foot a {
   align-items: center;
+}
+@container s-main (max-width: 32rem) {
+  .s-home-hero__board--story {
+    margin-inline: calc(-1 * var(--s-page-gutter, var(--s-5)));
+  }
+  .s-home-hero__board--story .s-home-hero__map {
+    --s-compact-topic-text: var(--s-text-md);
+  }
+  .s-home-hero__board--story :deep(.s-part--compact) {
+    padding-block: 0.125rem;
+  }
 }
 @container s-main (min-width: 58rem) {
   .s-home-hero__inner {

@@ -3,7 +3,7 @@ const applied = ref(false);
 </script>
 <template>
   <div>
-    <UiLandingHero :applied="applied" />
+    <UiLandingHero :applied="applied" story />
     <UiStoryProblem />
     <UiStorySolution />
     <UiStorySteps v-model:applied="applied" />

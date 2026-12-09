@@ -56,9 +56,22 @@ const lessons = computed(() => [
     >
       <UiContentAudit :lessons="lessons" :runs="sampleContentAudit.runs" />
     </UiExhibit>
-    <UiFacts :columns="2">
-      <UiFact :title="$t('story.authors.public')">{{ $t("story.authors.publicText") }}</UiFact>
-      <UiFact :title="$t('story.authors.owner')">{{ $t("story.authors.ownerText") }}</UiFact>
-    </UiFacts>
+    <UiExhibit
+      tag="05.4"
+      :title="$t('story.authors.owner')"
+      :text="$t('story.authors.ownerText')"
+      :label="$t('story.authors.sample')"
+    >
+      <div class="s-stack">
+        <UiAgentPrompt :text="$t('story.authors.ownerQuestion')" tool="get_signup_funnel" />
+        <UiCard :tag="$t('story.authors.answerLabel')">
+          <p>{{ $t("story.authors.ownerAnswer") }}</p>
+        </UiCard>
+      </div>
+    </UiExhibit>
+    <UiCard>
+      <h3 class="s-subtitle">{{ $t("story.authors.public") }}</h3>
+      <p>{{ $t("story.authors.publicText") }}</p>
+    </UiCard>
   </UiChapter>
 </template>
