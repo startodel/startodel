@@ -17,7 +17,7 @@
         />
         <dl class="s-cluster">
           <UiStat :label="$t('story.build.first')" :value="$t('story.build.date')" />
-          <UiStat :label="$t('story.build.merged')" value="180" />
+          <UiStat :label="$t('story.build.merged')" value="181" />
           <UiStat :label="$t('story.build.adrs')" value="48" />
           <UiStat :label="$t('story.build.tests')" value="826" />
         </dl>
