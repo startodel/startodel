@@ -45,6 +45,7 @@ const edges: BoardEdge[] = [
 <template>
   <UiExhibit
     flush
+    heading="h2"
     tag="01.1"
     :title="$t('story.map.title')"
     :text="$t('story.map.text')"
