@@ -59,7 +59,10 @@ export async function checkStory({ browser, origin, directory }) {
       assert.equal(await page.getByText(/Node\.js/).count(), 0, "The story sells no single stack");
       assert.equal(await page.locator("#overview .s-exhibit").count(), 1);
       assert.ok(
-        await page.locator("#overview .s-exhibit__label").getByText(copy.story.authors.sample).isVisible(),
+        await page
+          .locator("#overview .s-exhibit__label")
+          .getByText(copy.story.authors.sample)
+          .isVisible(),
       );
       assert.equal(await page.locator("#stacks .s-fact").count(), 6);
       assert.equal(
