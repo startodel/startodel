@@ -542,6 +542,7 @@ export function practiceHttpTests(
         ready.title,
         "/lessons/" + streamsLesson.id + "?track=" + current.slug,
       );
+      expect(mixed).toContain(prefix ? "Пройдено тем: 1 из 2" : "1 of 2 Topics completed");
       const secondary = mixed.match(/<a\b[^>]*\bs-button--ghost\b[^>]*>[\s\S]*?<\/a>/)?.[0];
       expect(secondary).toContain('href="' + prefix + '/reviews"');
       expect(secondary).toContain(
