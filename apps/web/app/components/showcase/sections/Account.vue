@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { specimenEmailActions } from "../signin";
-import { sampleMcpUrl, sampleTokens } from "../sample";
+import { sampleMcpUrl, sampleTokens, screenPath } from "../sample";
 import { sampleConnectedApps } from "../sample-specimens";
 const accountScreens = [
   {
@@ -237,14 +237,21 @@ function disconnect(id?: string) {
     >
       <div class="state">
         <p class="s-label">Connected</p>
-        <UiConnectedApps :connections="connections" @disconnect="disconnect" />
+        <UiConnectedApps
+          :connect-to="screenPath('connect') + '?state=settings'"
+          :connections="connections"
+          @disconnect="disconnect"
+        />
         <p v-if="disconnected">
           <UiButton size="sm" variant="ghost" icon="plus" @click="disconnect()">Reset</UiButton>
         </p>
       </div>
       <div class="state">
         <p class="s-label">None</p>
-        <UiConnectedApps :connections="[]" />
+        <UiConnectedApps
+          :connect-to="screenPath('connect') + '?state=settings'"
+          :connections="[]"
+        />
       </div>
     </ShowcaseSpecimen>
   </ShowcaseSection>

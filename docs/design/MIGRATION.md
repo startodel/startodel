@@ -88,6 +88,11 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Shared components — `UiSettings` with `UiConnectedApps`, `UiSignInMethods` and `UiMcpTokens` in its slots
 - Migration — `McpTokens` → `UiTable`, `UiCopyField`, `UiModal`; `LanguageSwitcher` → `UiLanguageSwitcher`
 
+### `/settings/connect`
+
+- `app` layout · `connect` screen, “From Settings” and “New connection from Settings” states
+- Both states of Connected apps link here. `UiConnectAgent` opens at the client picker, keeps Advanced available and confirms newly connected agents. The return action leads to Settings.
+
 ### `/onboarding`
 
 - Step 4 · `focus` layout · `onboarding` screen

@@ -7,7 +7,9 @@ import {
   languageCookie,
   privateTrackPath,
 } from "../../shared/locale";
-export default defineNuxtRouteMiddleware(async (to) => {
+const connectionSettings = /^\/settings(?:\/connect)?\/?$/;
+
+export default defineNuxtRouteMiddleware(async (to, from) => {
   const path = basePath(to.path);
   if (/^\/api(?:\/|$)/i.test(path)) return;
   if (!to.matched.length) {
@@ -78,8 +80,10 @@ export default defineNuxtRouteMiddleware(async (to) => {
   const account = await fetchMe();
   me.value = account;
   if (kind || to.meta.trackAuthorPage) return;
-  // An OAuth Client can connect before onboarding. Its Owner must be able to disconnect it.
-  if (!account.onboarded && /^\/settings\/?$/.test(path)) {
+  // An OAuth Client can connect before onboarding. Its Owner can manage connections in Settings.
+  if (!account.onboarded && connectionSettings.test(path)) {
+    // Keep the current Settings visit open after the Owner disconnects the last app.
+    if (import.meta.client && connectionSettings.test(basePath(from.path))) return;
     const connections = await useRequestFetch()("/api/connections");
     if (connections.length) return;
   }

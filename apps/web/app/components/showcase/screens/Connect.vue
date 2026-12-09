@@ -21,7 +21,23 @@ function create() {
 }
 </script>
 <template>
-  <UiFocusLayout :home="screenPath('landing')">
+  <ShowcaseApp
+    v-if="state === 'settings' || state === 'settings-connected'"
+    current="settings"
+    :crumbs="[{ label: $t('nav.settings') }]"
+  >
+    <UiConnectAgent
+      settings
+      :next="screenPath('settings')"
+      :endpoint="sampleMcpUrl"
+      :agents="state === 'settings-connected' ? sampleConnectAgents.slice(0, 1) : []"
+      :issued="issued ? { token: sampleToken } : undefined"
+      :token-busy="busy"
+      @token="create"
+      @dismiss="issued = false"
+    />
+  </ShowcaseApp>
+  <UiFocusLayout v-else :home="screenPath('landing')">
     <template #actions>
       <UiButton variant="ghost" size="sm" :to="screenPath('dashboard')">{{
         $t("agent.skip")

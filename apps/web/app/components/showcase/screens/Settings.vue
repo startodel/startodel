@@ -67,7 +67,11 @@ const { push: notify } = useToast();
       @logout="notify({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })"
     >
       <template #connections>
-        <UiConnectedApps :connections="connections" @disconnect="connections = []" />
+        <UiConnectedApps
+          :connect-to="screenPath('connect') + '?state=settings'"
+          :connections="connections"
+          @disconnect="connections = []"
+        />
       </template>
       <template #sign-in>
         <UiSignInMethods

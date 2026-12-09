@@ -963,6 +963,7 @@
     "locked": "Locked"
   },
   "settings": {
+    "back": "Back to Settings",
     "tokenAccess": "Each token gives an agent access to your learning data. Create a separate token for each agent so you can revoke access individually.",
     "token": "MCP Token",
     "edit": "Edit questionnaire",

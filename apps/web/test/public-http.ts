@@ -1421,7 +1421,12 @@ export function publicHttpTests(
         await visit("/dashboard");
         expect(await connect.count()).toBe(0);
         await visit("/settings");
-        expect(await connect.getAttribute("href")).toBe("/onboarding/connect");
+        expect(
+          await page
+            .locator("#connected-apps")
+            .getByRole("link", { name: en.dashboard.connect })
+            .getAttribute("href"),
+        ).toBe("/settings/connect");
         await page.getByRole("link", { name: en.settings.edit }).click();
         expect(await terms.count()).toBe(0);
         expect(await privacy.count()).toBe(0);
