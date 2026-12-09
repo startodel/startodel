@@ -4,15 +4,15 @@
     :index="6"
     :kicker="$t('story.build.kicker')"
     :title="$t('story.build.title')"
-    :lead="$t('story.build.architecture')"
+    :lead="$t('story.build.review')"
   >
     <UiCard padding="lg">
       <div class="s-stack">
         <UiChecklist
           :items="[
             { title: $t('story.build.decisions') },
-            { title: $t('story.build.review') },
             { title: $t('story.build.ci') },
+            { title: $t('story.build.architecture') },
           ]"
         />
         <dl class="s-cluster">
@@ -29,7 +29,7 @@
             $t("story.build.design")
           }}</NuxtLinkLocale>
           <a class="s-link" href="https://github.com/startodel/startodel/tree/main/docs/adr">{{
-            $t("story.build.adrs")
+            $t("story.build.decisionsLink")
           }}</a>
         </div>
       </div>

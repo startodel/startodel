@@ -85,7 +85,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/story` and `/ru/story`
 
 - `site` layout · `story` screen · `UiStory`
-- Seven chapters cover the audience, the problem, the working MVP, payment hypotheses, early usage, engineering and next steps. Chapter 03 uses the Node.js streams Track and sample author and Platform Owner reports. Chapter 05 holds the dated usage snapshot in the message catalogs and excludes the Platform Owner’s account. The closing actions lead to sign-in and the repository.
+- Seven chapters cover the audience, the problem, the working MVP, payment hypotheses, early usage, engineering and next steps. Chapter 03 shows the connection steps, one exhibit of six stacks and sample author and Platform Owner exhibits. Every exhibit after the connection URL is labelled as a sample and uses made-up numbers. It does not use the Landing’s sample Track. Chapter 05 holds the dated usage snapshot in the message catalogs and excludes the Platform Owner’s account. The closing actions lead to sign-in and the repository.
 - `pnpm shots --story --deterministic` captures the public routes under `.screenshots/story/`.
 
 ### `/settings`

@@ -655,6 +655,7 @@ test("the product case and its specimen share seven ordered chapters and the clo
   for (const file of vueFiles("components/ui/story/")) {
     expect(sourceOf(file), file).toMatch(/<template>\s*<Ui(Chapter|Exhibit)\b/);
     expect(sourceOf(file), file).not.toMatch(/<section|<h[12]\b/);
+    expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingGraph|["'`]home\./);
   }
   const closing = sourceOf("components/ui/story/StoryNext.vue");
   expect(closing).toContain('ground="copper"');
