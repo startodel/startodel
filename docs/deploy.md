@@ -32,7 +32,7 @@ Register a GitHub OAuth App with homepage `https://<domain>` and authorization c
 
 ## Verify the MCP connector
 
-In ChatGPT, open **Settings → Connectors**, add `https://startodel.com/mcp`, sign in to Startodel and select **Allow**. To disconnect, open **Settings → Connected apps** in Startodel and select **Disconnect**. For a self-hosted installation, use `https://<domain>/mcp`. Set the enabled provider’s redirect URL to its public callback and keep `NUXT_APP_SECRET` stable across restarts. Route `/.well-known/*`, `/oauth/*` and `/mcp` to the app. An explicit Origin must match the configured public origin exactly.
+In ChatGPT, open **Plugins → + → Add custom MCP server**, paste `https://startodel.com/mcp`, sign in to Startodel and select **Allow**. To disconnect, open **Settings → Connected apps** in Startodel and select **Disconnect**. For a self-hosted installation, use `https://<domain>/mcp`. Set the enabled provider’s redirect URL to its public callback and keep `NUXT_APP_SECRET` stable across restarts. Route `/.well-known/*`, `/oauth/*` and `/mcp` to the app. An explicit Origin must match the configured public origin exactly.
 
 Run `node scripts/oauth-smoke.mjs https://<domain>` to check the Bearer challenge, both discovery documents and dynamic registration. Each run registers a permanent public client. It needs no Session and creates no Connection.
 
