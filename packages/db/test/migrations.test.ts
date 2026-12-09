@@ -38,6 +38,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "review_items",
       "review_results",
       "signup_sources",
+      "subject_audits",
       "terms_acceptances",
       "topic_edges",
       "topic_mastery",
