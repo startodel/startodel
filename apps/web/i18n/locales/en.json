@@ -150,76 +150,115 @@
     "error": "Could not sign in. Please try again."
   },
   "story": {
-    "title": "Product case study",
-    "description": "How Startodel was built, what shipped in about two weeks, who uses it and what they might pay for.",
+    "title": "A Track for your stack, not a ready-made course",
+    "kicker": "Learning platform",
+    "description": "Startodel stores the study plan your agent builds. What already works, how many people use the platform and what they might pay for.",
     "overview": {
-      "title": "Startodel for experienced developers",
-      "lead": "Startodel is an open-source platform for personal learning. Learners connect their own AI agent (ChatGPT, Claude, Grok Bot or Codex) over MCP. The agent builds a Track for their goal. Startodel keeps its structure and Lessons, records Mastery and schedules spaced Reviews. Developers can study their own stack or codebase, teams can onboard colleagues, and authors can publish Tracks."
+      "title": "A platform for your own stack",
+      "lead": "An experienced developer connects the agent they already use: ChatGPT, Claude, Grok Bot or Codex. The agent builds a study plan for the problem in their code. Startodel stores the Lessons, checks whether the person understood and brings a Topic back when it starts to fade. The platform is free and open source under the MIT license. Nick Kosarev built it alone."
     },
     "problem": {
-      "title": "Understanding the code before release",
-      "lead": "Agents write code. Developers still have to understand how a change will behave in their own stack and repository before the release deadline.",
+      "kicker": "Why now",
+      "title": "Understand your code, not someone else’s course",
+      "lead": "Agents already write code. Developers still have to understand how a change will behave in their own stack and meet the deadline. Every stack is different.",
       "catalog": "The course starts with the basics",
-      "catalogText": "A developer who knows Node.js needs to understand why a report export uses more and more memory. In a course that starts from zero, the relevant topic is buried among familiar ones.",
+      "catalogText": "The person already runs their own project. They need to untangle one failure: a slow SQL query, a red job, an extra render. In a course that starts from zero, that topic sits among chapters they have already passed.",
       "chat": "The explanation stays in the chat",
-      "chatText": "The answer gets buried in the chat. A week later you’ve forgotten the details and still haven’t tried fixing the code yourself.",
-      "kicker": "Why now"
+      "chatText": "The answer sinks into the thread. A week later the details are gone, and the person still hasn’t fixed the code themselves."
     },
     "steps": {
       "kicker": "MVP",
       "title": "What already works",
-      "connect": "The learner connects their agent over MCP and describes a problem in their repository.",
+      "lead": "The first version was ready in two weeks. One path for any stack: a task from the repository, a Track from the agent, Mastery and Reviews, a group and analytics for the author. The stack names come from real learners’ Tracks. The topics and numbers inside the cards are examples. Live figures are only in chapter 05.",
+      "connect": "The learner connects their own agent and describes a task from their repository. Any stack works. The connection URL below is real.",
       "allow": "Add the URL in your agent’s settings and approve access in Startodel.",
       "ask": "Describe what you want to learn.",
-      "prompt": "I write Node.js. Memory usage climbs whenever we export a report. Build me a Track on streams so I can find and fix the cause.",
-      "lesson": "Read the explanation, decide what the code should do, then check your answer in the Quiz.",
-      "review": "Review the Topic",
-      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4.",
-      "lead": "The MVP took about two weeks to build. Try a Lesson on Node.js streams, check your answer and see the same Track from the author’s side. The exhibits use sample data."
+      "prompt": "My stack: [stack]. What breaks in our code: [symptom]. Build a Track so I can find the cause and fix it myself.",
+      "review": "Any Topic comes back for Review",
+      "grill": "Your answer sets the next Leitner interval. In a Grill, your agent asks you to explain the mechanism in your own words and confirms Mastery levels 3 and 4. A SQL Topic works the same way as a pipeline Topic. The numbers in this example are made up.",
+      "anyTopic": "Any Topic"
+    },
+    "stacks": {
+      "title": "Six stacks, one frame",
+      "text": "Each time the agent builds the same thing: Topics in order, a Lesson and a check. Only the subject changes. The Topics below are drawn as an example, not the contents of anyone’s Track.",
+      "sql": {
+        "name": "SQL",
+        "topics": "Query plan, index, tracing a slow report."
+      },
+      "rails": {
+        "name": "Ruby/Rails",
+        "topics": "Active Record, N+1, what to look for in the log."
+      },
+      "gitlab": {
+        "name": "GitLab CI/CD",
+        "topics": "Pipeline stages, cache, why the job is red."
+      },
+      "react": {
+        "name": "React/Next.js internals",
+        "topics": "Rendering, server components, extra re-renders."
+      },
+      "javascript": {
+        "name": "JavaScript/TypeScript internals",
+        "topics": "Types and runtime, the limits of any, where a type stops protecting you."
+      },
+      "python": {
+        "name": "Python backend",
+        "topics": "Workers, process memory, who holds the object."
+      }
     },
     "authors": {
       "invites": "Invite a new colleague",
-      "invitesText": "Give each new colleague a single-use Invite Code for the Track. You can see who has used theirs.",
+      "invitesText": "Give each new colleague a single-use Invite Code for the Track. You can see who has used theirs. The names and codes in this example are made up.",
       "sample": "Sample data",
-      "analytics": "The funnel shows how far learners get and where they stop. Quiz answers help the author pinpoint a difficult question.",
+      "batch": "New team",
+      "analytics": "A Track’s funnel shows how far people get and where they stop. The numbers in this example are made up: 20, 14 and 9. This is not the report from chapter 05.",
+      "first": "First Topic",
+      "second": "Second Topic",
+      "third": "Third Topic",
       "gate": "The Invite Gate",
-      "gateText": "An Invite Track can open once every Block has a green Content Audit result. In this example one question still needs work.",
-      "comment": "Explain when drain fires before asking about it.",
+      "gateText": "An Invite Track can open once every Block has been checked. In this example one question still has no explanation.",
+      "lesson": "Where it breaks",
+      "comment": "Explain the mechanism first, then ask about it.",
       "owner": "A report for the Platform Owner",
-      "ownerText": "Ask your agent what happens after signup. It can also report which pages people visit and where they come from.",
-      "ownerQuestion": "How many learners signed up in the past seven days? Where do they drop off?",
+      "ownerText": "Ask your agent what happens after signup. It can also report which pages people visit and where they come from. The answer in this example is made up.",
+      "ownerQuestion": "How many people signed up in the past seven days? Where do they drop off?",
       "answerLabel": "Agent’s answer",
-      "ownerAnswer": "In the past seven days, 8 learners signed up. Of those, 7 completed the questionnaire, but only 3 connected their agent."
+      "ownerAnswer": "A made-up example, not live figures. In this example, 40 people signed up this week, 30 completed the questionnaire and 12 connected an agent."
     },
     "pricing": {
       "kicker": "Revenue hypotheses",
       "title": "Who might pay, and for what?",
+      "lead": "There is no payment in the product yet. The nearest buyer: a team that spends senior developers’ time on onboarding newcomers.",
       "teams": "Teams",
-      "teamsText": "Would teams pay to onboard new colleagues? Invite Codes let them enrol a group, and Author Analytics show where learners need help.",
+      "teamsText": "Invite Codes enrol a group, and Author Analytics show where people need help.",
       "authors": "Authors of Public Tracks",
-      "authorsText": "A Public Track lets readers see the syllabus. We’re testing whether authors would pay to manage access to gated Tracks.",
+      "authorsText": "A Public Track shows its syllabus for free. Access to a gated continuation could be the paid part.",
       "hosting": "Hosted service",
-      "hostingText": "The code is available under the MIT license. We’re testing whether teams would pay for a hosted service to avoid running their own installation."
+      "hostingText": "The code is open under the MIT license. Those who don’t want to run their own server could pay."
     },
     "signals": {
-      "kicker": "Early usage",
-      "date": "As of 9 December 2026, no paid promotion",
-      "ownerExcluded": "All figures exclude the Platform Owner’s own account.",
-      "signups": "16 registered users",
-      "rate": "About 2–3 people have signed up per day since 3 December.",
-      "active": "6 active users in the last 7 days",
-      "activation": "In total, 6 users connected an agent and 5 read a first Lesson.",
-      "accuracy": "79% Quiz accuracy",
-      "answers": "11 of 14 answers were correct.",
-      "tracks": "Learners built 7 Tracks",
-      "subjects": "SQL, Ruby/Rails, GitLab CI/CD, React/Next.js internals, JavaScript/TypeScript internals and Python backend development."
+      "kicker": "First results",
+      "date": "Figures as of 9 December 2026",
+      "ownerExcluded": "No paid promotion. The owner’s account is not counted. Live figures appear only in this chapter.",
+      "signups": "16 registered",
+      "rate": "By day, UTC: 30 Nov: 1, 1 Dec: 1, 3 Dec: 3, 4 Dec: 2, 5 Dec: 2, 6 Dec: 3, 7 Dec: 3, 8 Dec: 1, 9 Dec: 0.",
+      "active": "6 active in 7 days",
+      "activeText": "Counted: anyone who in the past week read a Lesson, answered questions, reviewed a Topic or worked through an agent.",
+      "connected": "6 connected an agent",
+      "connectedText": "5 people read at least one Lesson.",
+      "accuracy": "11 of 14 answers correct",
+      "answers": "That is 79%. There are few answers so far.",
+      "reviews": "No Reviews or Grills yet",
+      "reviewsText": "Nobody has finished a Review or completed a Grill with an agent.",
+      "tracks": "7 Tracks from learners",
+      "subjects": "SQL, Ruby/Rails, GitLab CI/CD, React/Next.js internals, JavaScript/TypeScript internals and Python backend. All private."
     },
     "build": {
       "kicker": "Engineering",
       "title": "How Startodel is built",
-      "decisions": "We record each architectural decision and its rationale in an ADR before implementation.",
-      "review": "AI agents write the code. A person reviews every change before it’s merged.",
-      "ci": "CI runs the tests and deterministic visual checks with fixed data and browser settings.",
+      "decisions": "A decision and its reason are written down in an ADR first. The folder is linked below.",
+      "review": "AI agents write the code. Nick Kosarev reviews every change before it ships.",
+      "ci": "Automated checks run the tests and compare screens in the browser on the same data every time.",
       "first": "First commit",
       "date": "25 Nov 2026",
       "merged": "Merged pull requests",
@@ -227,20 +266,21 @@
       "tests": "Tests",
       "design": "Design system",
       "repo": "GitHub repository",
-      "architecture": "The Nuxt 4 web app and MCP tools share the same learning rules. Both scope queries for private learning data in PostgreSQL to the authenticated user."
+      "decisionsLink": "Architecture decisions",
+      "architecture": "Stack: Nuxt 4 and PostgreSQL. Private learning data is read only by a query made on behalf of that user, and the web app and the agent tools share the same learning rules."
     },
     "start": {
       "kicker": "What’s next",
-      "title": "Next steps toward revenue",
+      "title": "Three steps toward revenue",
       "plugin": "Plugin in the ChatGPT directory",
-      "pluginText": "We plan to let learners connect Startodel directly from the directory.",
+      "pluginText": "A plugin is planned so learners can connect Startodel straight from the directory.",
       "access": "Access by request",
       "accessText": "Readers will be able to request access to a gated Track. The author will decide who can join.",
       "action": "Sign in and connect your agent",
-      "model": "Server-side model",
-      "modelText": "We plan to offer a paid server-side model for learners who want to study without connecting their own agent.",
+      "model": "Language model on the server",
+      "modelText": "A paid language model on Startodel’s side is planned for learners who want to study without their own agent.",
       "risks": "Risks",
-      "risksText": "There are few users so far. We don’t yet know whether they’ll keep coming back to study. Learning with a personal Track depends on the learner’s agent and what it costs to use."
+      "risksText": "There are few people. No Reviews or Grills have happened yet, so it is unknown whether people will come back. A personal Track today depends on the learner’s agent and what that agent costs."
     }
   },
   "home": {

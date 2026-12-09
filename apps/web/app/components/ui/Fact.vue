@@ -1,15 +1,20 @@
 <script setup lang="ts">
 import type { IconName } from "../../ui-types/icons";
-/** One fact inside UiFacts: an optional tag, a title and a line of text in the slot. */
-defineProps<{ title: string; tag?: string; icon?: IconName }>();
+/**
+ * One fact inside UiFacts: an optional tag, a title and a line of text in the slot. The title is
+ * an `h3` unless `level` says the facts sit one level deeper, such as inside an exhibit.
+ */
+withDefaults(defineProps<{ title: string; tag?: string; icon?: IconName; level?: 3 | 4 }>(), {
+  level: 3,
+});
 </script>
 <template>
   <li class="s-fact">
     <span class="s-fact__trace" aria-hidden="true"><i class="s-fact__pad" /><i /></span>
     <p v-if="tag" class="s-label">{{ tag }}</p>
-    <h3 class="s-subtitle s-fact__title">
+    <component :is="'h' + level" class="s-subtitle s-fact__title">
       <UiIcon v-if="icon" :name="icon" :size="18" />{{ title }}
-    </h3>
+    </component>
     <p class="s-fact__text"><slot /></p>
   </li>
 </template>

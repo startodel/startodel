@@ -38,7 +38,7 @@ function expectSocialHead(
   const image =
     origin +
     "/og" +
-    (path.startsWith("/u/") || path.startsWith("/t/") ? path : "/site") +
+    (path.startsWith("/u/") || path.startsWith("/t/") || path === "/story" ? path : "/site") +
     ".png?lang=" +
     lang;
   const tags = html.match(/<meta\b(?:[^">]|"[^"]*")*>/g) ?? [];
@@ -509,6 +509,7 @@ export function publicHttpTests(
     await owner.setTrackVisibility(track.id, "public", true);
     for (const path of [
       "site",
+      "story",
       `u/${authorHandle}`,
       page.slice(1),
       page.slice(1) + "/lessons/" + lesson.id,

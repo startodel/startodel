@@ -10,15 +10,20 @@ type Block = {
   comment?: string | null;
 };
 type Run = { id: string; createdAt: string; finishedAt: string | null };
-defineProps<{
-  lessons: {
-    id: string;
-    title: string;
-    blocks: Block[];
-    answers: { blockId: string; questionIndex: number; count: number }[];
-  }[];
-  runs: Run[];
-}>();
+withDefaults(
+  defineProps<{
+    lessons: {
+      id: string;
+      title: string;
+      blocks: Block[];
+      answers: { blockId: string; questionIndex: number; count: number }[];
+    }[];
+    runs: Run[];
+    /** The level of its section headings. A story that embeds it in an exhibit passes `4`. */
+    headingLevel?: 2 | 3 | 4;
+  }>(),
+  { headingLevel: 2 },
+);
 const { t, locale } = useI18n();
 const date = computed(
   () =>
@@ -70,6 +75,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
     />
     <section v-for="lesson in lessons" :key="lesson.id" class="s-content-audit__group">
       <UiSectionHeading
+        :level="headingLevel"
         :title="lesson.title"
         :summary="
           $t('audit.summary', {
@@ -109,7 +115,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
         </li>
       </ul>
     </section>
-    <UiSectionHeading :title="$t('audit.history')" />
+    <UiSectionHeading :level="headingLevel" :title="$t('audit.history')" />
     <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
     <UiTable
       v-else

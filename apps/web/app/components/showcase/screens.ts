@@ -62,7 +62,7 @@ const screens: ScreenInfo[] = [
     title: "Product case study",
     group: "Public",
     route: "/story",
-    note: "A working MVP on Node.js streams, payment hypotheses, dated usage figures, engineering decisions and the roadmap.",
+    note: "The platform for any stack: a working MVP with sample author and owner exhibits, payment hypotheses, dated usage figures, engineering decisions and the roadmap.",
   },
   {
     id: "public-track",

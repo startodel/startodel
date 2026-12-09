@@ -33,12 +33,6 @@ export async function checkStory({ browser, origin, directory }) {
       assert.ok(await page.locator("#overview h1").isVisible());
       assert.equal(await page.locator(".s-home-hero").count(), 0);
       assert.equal(await page.getByText(copy.home.hero.entry, { exact: true }).count(), 0);
-      const clipped = await page
-        .locator("#graph .s-part__title")
-        .evaluateAll((titles) =>
-          titles.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
-        );
-      assert.deepEqual(clipped, [], "Every Topic title fits on the MVP Track Graph");
       assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
       assert.deepEqual(
         await page.locator(".s-chapter").evaluateAll((els) => els.map((el) => el.id)),
@@ -61,8 +55,26 @@ export async function checkStory({ browser, origin, directory }) {
         "03.5",
         "03.6",
         "03.7",
-        "03.8",
       ]);
+      assert.equal(await page.getByText(/Node\.js/).count(), 0, "The story sells no single stack");
+      assert.equal(await page.locator("#stacks .s-fact").count(), 6);
+      assert.equal(
+        await page.locator("#mvp .s-exhibit__label").count(),
+        6,
+        "Every exhibit after the real connection URL is labelled as a sample",
+      );
+      assert.equal(await page.locator("#signals .s-fact").count(), 6);
+      assert.ok(
+        await page.locator("#signals").getByText(copy.story.signals.reviewsText).isVisible(),
+      );
+      const levels = await page
+        .locator("main h1, main h2, main h3, main h4, main h5, main h6")
+        .evaluateAll((els) => els.map((el) => Number(el.tagName[1])));
+      assert.equal(levels[0], 1);
+      assert.ok(
+        levels.every((level, i) => i === 0 || level <= levels[i - 1] + 1),
+        "Headings never skip a level: " + levels.join(""),
+      );
       const report = page.locator("#mvp .s-exhibit").last();
       for (const text of [
         copy.story.authors.sample,
@@ -101,14 +113,6 @@ export async function checkStory({ browser, origin, directory }) {
         animations: "disabled",
       });
 
-      const quiz = page.locator("#lesson");
-      await quiz.getByRole("radio").nth(1).check();
-      await quiz.getByRole("button", { name: copy.quiz.submitSure }).click();
-      await page
-        .locator("#review")
-        .getByRole("status")
-        .getByText(copy.home.mastery.raised)
-        .waitFor();
       assert.deepEqual(errors, []);
     } finally {
       await context.close();
