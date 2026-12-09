@@ -7,6 +7,7 @@ import {
   signInWithGitHub,
   signInWithGoogle,
   type McpCredential,
+  type VisitorInput,
   type GoogleIdentity,
   type GitHubIdentity,
 } from "@startodel/db";
@@ -15,10 +16,14 @@ import { verifyAccess } from "./oauth-jwt";
 import { requireUser } from "../utils/require-user";
 import { learnerTimeZone } from "./time-zone";
 
-export function signIn(identity: GitHubIdentity | GoogleIdentity, linkOwner?: string) {
+export function signIn(
+  identity: GitHubIdentity | GoogleIdentity,
+  linkOwner?: string,
+  visitor?: VisitorInput,
+) {
   return "sub" in identity
-    ? signInWithGoogle(database(), identity, linkOwner)
-    : signInWithGitHub(database(), identity, linkOwner);
+    ? signInWithGoogle(database(), identity, linkOwner, visitor)
+    : signInWithGitHub(database(), identity, linkOwner, visitor);
 }
 
 export async function userData(event: RequestEvent) {

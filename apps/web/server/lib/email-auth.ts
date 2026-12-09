@@ -1,6 +1,8 @@
+import { requestVisitor } from "./visitor";
+import { clientIp } from "./client-ip";
 import { trackReturnTo } from "../../shared/return-to";
 import { publicOAuthCallback } from "../../shared/oauth-callback";
-import { defineHandler, createError, getRequestIP, readBody, type RequestEvent } from "nuxt/server";
+import { defineHandler, createError, readBody, type RequestEvent } from "nuxt/server";
 import { allowAuthRequest, issueEmailChallenge, verifyEmailChallenge } from "@startodel/db";
 import { z } from "zod";
 import { consentPath, pendingRequest } from "./oauth-http";
@@ -25,8 +27,7 @@ async function protection(event: RequestEvent, action: "request" | "verify") {
   if (mailTransportMode() === "unavailable") fail(503, "unavailable");
   const secret = useRuntimeConfig().appSecret;
   if (!secret) throw new Error("NUXT_APP_SECRET is required");
-  const ip =
-    getRequestIP(event, { xForwardedFor: process.env.TRUST_PROXY_IP !== "false" }) || "unknown";
+  const ip = clientIp(event);
   if (!(await allowAuthRequest(database(), secret, ip, action))) fail(429, "limited");
   // JSON prevents a third-party HTML form from submitting credentials or changing an address.
   if (event.req.headers.get("content-type")?.split(";")[0] !== "application/json")
@@ -76,7 +77,14 @@ export function verifyEmail(change: boolean) {
       await readBody(event),
     );
     if (!input.success) fail(400, "invalid");
-    const result = await verifyEmailChallenge(database(), secret, input.data.id, input.data, owner);
+    const result = await verifyEmailChallenge(
+      database(),
+      secret,
+      input.data.id,
+      input.data,
+      owner,
+      requestVisitor(event),
+    );
     if (result.status === "wrong") fail(400, "wrong", result.remaining);
     if (result.status !== "ok") fail(result.status === "conflict" ? 409 : 400, result.status);
     if (!owner) {

@@ -173,6 +173,35 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
   });
 
+  test.each(["github", "google"])(
+    "%s signup attributes the callback browser's landing",
+    async (provider) => {
+      const headers = { accept: "text/html", "user-agent": "Mozilla/5.0 " + crypto.randomUUID() };
+      await fetch(origin + "/privacy?utm_source=" + provider, { headers });
+      const route = origin + "/auth/" + provider;
+      const start = await fetch(route, { headers, redirect: "manual" });
+      const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+      const cookie = start.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      const callback = await fetch(route + "?" + new URLSearchParams({ code: "traffic", state }), {
+        headers: { ...headers, cookie },
+        redirect: "manual",
+      });
+      expect(callback.headers.get("location")).toBe("/dashboard");
+      const email = github.email(provider === "github" ? "traffic" : "google-traffic");
+      expect(
+        (
+          await db.$client.query(
+            `select path,utm_source from signup_sources s join users u on u.id=s.user_id where u.email=$1`,
+            [email],
+          )
+        ).rows,
+      ).toEqual([{ path: "/privacy", utm_source: provider }]);
+    },
+  );
+
   test("Google sign-in resumes only the Track start intent saved with its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [

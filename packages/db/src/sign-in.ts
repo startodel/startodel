@@ -1,3 +1,4 @@
+import { attributeSignup, type VisitorInput } from "./traffic.ts";
 import { randomInt } from "node:crypto";
 import { PublicHandle } from "@startodel/core";
 import { and, eq, or, sql } from "drizzle-orm";
@@ -61,6 +62,7 @@ async function createUser(
   input: AccountInput,
   base: string,
   method: Provider | "email",
+  visitor?: VisitorInput,
   githubLogin?: string,
 ) {
   for (let n = 1; ; n++) {
@@ -76,11 +78,14 @@ async function createUser(
       })
       .onConflictDoNothing({ target: users.handle })
       .returning(sessionFields);
-    if (user) return ensureProfile(tx, user);
+    if (user) {
+      if (visitor) await attributeSignup(tx, user.id, visitor);
+      return ensureProfile(tx, user);
+    }
   }
 }
 
-export async function accountForEmail(tx: Connection, email: string) {
+export async function accountForEmail(tx: Connection, email: string, visitor?: VisitorInput) {
   // The caller holds the email lock through account creation or a change of address.
   const [existing] = await tx
     .select(sessionFields)
@@ -88,7 +93,7 @@ export async function accountForEmail(tx: Connection, email: string) {
     .where(eq(users.email, email))
     .for("update");
   if (existing) return ensureProfile(tx, existing);
-  return createUser(tx, { email }, handleBase(email.split("@")[0]!), "email");
+  return createUser(tx, { email }, handleBase(email.split("@")[0]!), "email", visitor);
 }
 
 export class SignInConflict extends Error {}
@@ -103,7 +108,12 @@ type ProviderAccount = {
   avatarUrl: string | null;
 };
 
-export function signInWithGitHub(db: Database, identity: GitHubIdentity, linkOwner?: string) {
+export function signInWithGitHub(
+  db: Database,
+  identity: GitHubIdentity,
+  linkOwner?: string,
+  visitor?: VisitorInput,
+) {
   const { githubId, login, name, avatarUrl, verifiedPrimaryEmail } = identity;
   const base = login.toLowerCase();
   return signInWithProvider(
@@ -118,10 +128,16 @@ export function signInWithGitHub(db: Database, identity: GitHubIdentity, linkOwn
       avatarUrl,
     },
     linkOwner,
+    visitor,
   );
 }
 
-export function signInWithGoogle(db: Database, identity: GoogleIdentity, linkOwner?: string) {
+export function signInWithGoogle(
+  db: Database,
+  identity: GoogleIdentity,
+  linkOwner?: string,
+  visitor?: VisitorInput,
+) {
   const { sub, email, emailVerified, name, avatarUrl } = identity;
   if (!sub) throw new Error("Missing Google subject");
   const verifiedEmail = emailVerified === true ? email : undefined;
@@ -137,10 +153,16 @@ export function signInWithGoogle(db: Database, identity: GoogleIdentity, linkOwn
       avatarUrl,
     },
     linkOwner,
+    visitor,
   );
 }
 
-function signInWithProvider(db: Database, identity: ProviderAccount, linkOwner?: string) {
+function signInWithProvider(
+  db: Database,
+  identity: ProviderAccount,
+  linkOwner?: string,
+  visitor?: VisitorInput,
+) {
   const { provider, subject, label, base, name, avatarUrl } = identity;
   const email = identity.verifiedEmail && normalizeEmail(identity.verifiedEmail);
   const githubLogin = provider === "github" ? label : undefined;
@@ -207,6 +229,7 @@ function signInWithProvider(db: Database, identity: ProviderAccount, linkOwner?:
         { email: email || null, name, avatarUrl },
         base,
         provider,
+        visitor,
         githubLogin,
       );
     }

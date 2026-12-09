@@ -23,6 +23,7 @@ import type {
 import {
   type AnyPgColumn,
   check,
+  date,
   foreignKey,
   integer,
   jsonb,
@@ -69,6 +70,51 @@ const owner = () =>
     .notNull()
     .references(() => users.id, { onDelete: "cascade" });
 const time = (name: string) => timestamp(name, { withTimezone: true });
+
+export const trafficState = pgTable(
+  "traffic_state",
+  {
+    singleton: boolean("singleton").primaryKey().default(true),
+    saltDay: date("salt_day").notNull(),
+    salt: text("salt").notNull(),
+    collectedSince: time("collected_since").defaultNow().notNull(),
+  },
+  (t) => [check("traffic_state_singleton", sql`${t.singleton}`)],
+);
+
+function landingColumns() {
+  return {
+    path: text("path").notNull(),
+    referrerHost: text("referrer_host"),
+    utmSource: varchar("utm_source", { length: 128 }),
+    utmMedium: varchar("utm_medium", { length: 128 }),
+    utmCampaign: varchar("utm_campaign", { length: 128 }),
+  };
+}
+
+export const pageVisits = pgTable(
+  "page_visits",
+  {
+    id: uuid("id")
+      .default(sql`uuidv7()`)
+      .primaryKey(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    ...landingColumns(),
+    device: text("device").$type<"mobile" | "tablet" | "desktop">().notNull(),
+    visitorHash: text("visitor_hash").notNull(),
+  },
+  (t) => [
+    check("page_visits_device", sql`${t.device} in ('mobile', 'tablet', 'desktop')`),
+    index("page_visits_created").on(t.createdAt),
+    index("page_visits_visitor_created").on(t.visitorHash, t.createdAt),
+  ],
+);
+
+export const signupSources = pgTable("signup_sources", {
+  userId: owner().primaryKey(),
+  ...landingColumns(),
+});
+
 export const termsAcceptances = pgTable(
   "terms_acceptances",
   {
