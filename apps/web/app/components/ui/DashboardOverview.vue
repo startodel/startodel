@@ -79,7 +79,8 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
       :tool="next.tool"
     >
       <template v-if="continueTrack?.primary" #default>
-        {{ continueTrack.title }} · {{ topicProgress }}
+        <p class="s-card-title s-clamp-2" :title="continueTrack.title">{{ continueTrack.title }}</p>
+        <p>{{ topicProgress }}</p>
       </template>
       <template v-if="next.to" #actions>
         <UiButton variant="primary" :to="next.to" icon-right="arrow-right">{{
@@ -98,7 +99,9 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
       :tag="$t('dashboard.continueTrack')"
     >
       <div class="s-stack" style="--s-gap: var(--s-3)">
-        <h2 class="s-title">{{ continueTrack.title }}</h2>
+        <h2 class="s-card-title s-clamp-2" :title="continueTrack.title">
+          {{ continueTrack.title }}
+        </h2>
         <p>{{ topicProgress }}</p>
         <div class="s-cluster">
           <UiButton variant="secondary" icon-right="arrow-right" :to="continueTrack.to">{{

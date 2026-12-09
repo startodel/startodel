@@ -134,6 +134,19 @@ html :where(.s-root) :focus-visible {
   line-height: 1.65;
 }
 
+/* Short headings for actions that feature a Topic, Lesson or Track name. */
+:where(.s-root) .s-card-title {
+  font: 600 clamp(1.125rem, 3cqi, var(--s-text-xl)) / 1.25 var(--s-font-ui);
+  letter-spacing: -0.02em;
+}
+:where(.s-root) .s-clamp-2 {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
 :where(.s-root) .s-muted {
   color: var(--s-ink-3);
 }
