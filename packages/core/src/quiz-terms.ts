@@ -8,6 +8,8 @@ import { quizInlineTokens, quizTextFields } from "./quiz-text.ts";
 const MAX_REPORTED_TERMS = 5;
 const vocabularyToken = /[\p{L}\p{M}\p{N}_]+(?:\.[\p{L}\p{M}\p{N}_]+)*/gu;
 const routePath = /(?<![\p{L}\p{N}_])\/[\p{L}\p{M}\p{N}_~.%:/?&=+#-]+/gu;
+const fileName =
+  /^(?:[\p{L}\p{M}\p{N}_-]+\.)+(?:js|mjs|cjs|jsx|ts|mts|cts|tsx|json|html|css|md|txt)$/iu;
 const identifierShape = /[._\p{N}]|\p{Ll}\p{Lu}|\p{Lu}{2}\p{Ll}|^\p{Lu}{2,}$/u;
 
 function termKey(word: string) {
@@ -42,6 +44,15 @@ const codeRoles = tagHighlighter([
 
 type CodeSpan = { from: number; to: number; role: string };
 
+function parseQuizCode(source: string) {
+  const tree = parser.parse(source);
+  const cursor = tree.cursor();
+  do {
+    if (cursor.type.isError) return;
+  } while (cursor.next());
+  return tree;
+}
+
 function quizWording(text: string) {
   const bindings = new Set<string>();
   const parts: { text: string; code?: CodeSpan[] }[] = [];
@@ -53,8 +64,11 @@ function quizWording(text: string) {
       prose = "";
       const source = token.content.trim();
       if (source.startsWith("/") && !source.replace(routePath, "")) continue;
+      if (fileName.test(source)) continue;
+      const tree = parseQuizCode(source);
+      if (!tree) continue;
       const code: CodeSpan[] = [];
-      highlightTree(parser.parse(source), codeRoles, (from, to, role) => {
+      highlightTree(tree, codeRoles, (from, to, role) => {
         if (role === "keyword" && from === 0 && to === source.length) return;
         if (role === "binding") bindings.add(source.slice(from, to));
         code.push({ from, to, role });
@@ -104,12 +118,9 @@ function questionSnippets(question: Record<string, unknown>) {
 type Question = Record<string, unknown>;
 export type UntaughtQuizTerm = { term: string; optionIndex?: number; variantIndex?: number };
 
-/** Advance the Topic vocabulary in Lesson order. Question snippets apply only in this Lesson. */
-export function collectLessonVocabulary(
-  taught: Set<string>,
-  blocks: readonly unknown[],
-  terms: LessonTerms,
-) {
+/** Teaching words carry over to other Lessons. Question snippets stay within this Lesson. */
+export function collectLessonVocabulary(blocks: readonly unknown[], terms: LessonTerms) {
+  const taught = new Set<string>();
   const snippets = new Map<Question, ReturnType<typeof questionSnippets>>();
   // null marks words shared by snippets on different questions.
   const snippetQuestion = new Map<string, Question | null>();

@@ -12,6 +12,7 @@ import {
   MIN_TRACK_DESCRIPTION_LENGTH,
   QUIZ_NEAR_DUPLICATE_MIN_LENGTH,
   TOPIC_LESSON_COUNT,
+  type TrackCheckLesson,
   trackPublishBlockedMessage,
 } from "@startodel/core";
 
@@ -1593,6 +1594,45 @@ test("inline declarations and literals leave the exact unfamiliar APIs in the wa
   ]);
 });
 
+test.each([
+  ["а", "б", "готово"],
+  ["x", "y", "done"],
+])("an option can show output assembled from %s and %s", (first, second, status) => {
+  const block = quiz([
+    {
+      ...asked("What does this print?", 0, [`\`${first}${second} ${status}\``, "Nothing"]),
+      code: { language: "js", source: `console.log('${first}' + '${second}', '${status}');` },
+    },
+  ]);
+  expect(report([lesson([block])]).issues.filter((i) => i.code === "quiz_term_not_taught")).toEqual(
+    [],
+  );
+});
+
+test.each(["node main.mjs", "node sample.mjs", "main.mjs", "sample.json"])(
+  "a shell command or standalone file name in a code span supplies no Quiz terms: %s",
+  (source) => {
+    const block = quiz([asked(`What happens with \`${source}\`?`, 0, ["It starts", "It stops"])]);
+    expect(
+      report([lesson([block])]).issues.filter((i) => i.code === "quiz_term_not_taught"),
+    ).toEqual([]);
+  },
+);
+
+test("an API introduced in a distractor still warns when the feedback explains it", () => {
+  const block = quiz([
+    {
+      ...asked("How would you read this?", 0, ["Open the file", "Call `Readable.from(x)`"]),
+      code: { language: "js", source: "const x = ['a'];" },
+      explanation: "Readable.from creates a stream.",
+    },
+  ]);
+  const warnings = report([lesson([block])]).issues.filter(
+    (i) => i.code === "quiz_term_not_taught",
+  );
+  expect(warnings).toMatchObject([{ untaughtTerms: [{ term: "Readable.from", optionIndex: 1 }] }]);
+});
+
 test("an option sees bindings from its prompt only when every Question Variant supplies them", () => {
   const q = asked("Given `let batchSize = 2`, which value is larger?", 0, [
     "`batchSize`",
@@ -1650,7 +1690,38 @@ test("Unicode acronym shapes work in Russian prose without stemming", () => {
   expect(check("tcp " + acronym.toLowerCase())).toEqual([]);
 });
 
-test("only this and earlier Lessons in the Topic teach a Quiz term", () => {
+function topicWithLessons(slug: string, ...lessons: TrackCheckLesson[]) {
+  return { slug, topicId: slug, lessons };
+}
+
+test.each([
+  { name: "direct", edges: [{ from: "promises", to: "streams" }] },
+  {
+    name: "transitive",
+    edges: [
+      { from: "promises", to: "iteration" },
+      { from: "iteration", to: "streams" },
+    ],
+  },
+])("prompts and Question Variants can use terms from $name prerequisites", ({ edges }) => {
+  const prompt = "When would you use `Promise.all`?";
+  const block = quiz([
+    asked(prompt, 0, ["Together", "In order"]),
+    { ...asked("Which order works?", 1, ["Together", "In order"]), variants: [{ prompt }] },
+  ]);
+  const result = checkTrack({
+    topics: ["streams", "iteration", "promises"],
+    edges,
+    topicsContent: [
+      topicWithLessons("streams", lesson([block])),
+      topicWithLessons("iteration", lesson([theory()], "iterator")),
+      topicWithLessons("promises", lesson([theory("all", "Use Promise.all.")], "all")),
+    ],
+  });
+  expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toEqual([]);
+});
+
+test("without edges only this and earlier Lessons in the Topic teach a Quiz term", () => {
   const tcp = theory("read", "Read a TCP socket.");
   const block = quiz([asked("What does TCP carry?", 1, ["A file", "Data"])]);
   const other = { topicId: "other", slug: "other", lessons: [lesson([tcp], "other-lesson")] };
@@ -1664,6 +1735,56 @@ test("only this and earlier Lessons in the Topic teach a Quiz term", () => {
   });
   expect(result.issues.filter((issue) => issue.code === "quiz_term_not_taught")).toMatchObject([
     { lessonId },
+  ]);
+});
+
+test("a cyclic proposal teaches prerequisite aliases and preserves Lesson order and snippet scope", () => {
+  const snippet = {
+    ...asked("Which value is shown?", 0, ["One", "Two"]),
+    code: { language: "js", source: "snippetOnly()" },
+  };
+  const source = {
+    ...lesson([quiz([snippet])], "source"),
+    terms: [{ id: "stream", term: "stream", aliases: ["StreamAlias"], definition: "A sequence." }],
+  };
+  const block = quiz([asked("Does StreamAlias use snippetOnly or laterCall?", 0, ["Yes", "No"])]);
+  const result = checkTrack({
+    topics: ["source", "reader"],
+    edges: [{ from: "reader", to: "source" }],
+    proposedEdges: [{ from: "source", to: "reader" }],
+    topicsContent: [
+      topicWithLessons("source", source),
+      topicWithLessons(
+        "reader",
+        lesson([block]),
+        lesson([theory("next", "Use laterCall.")], "later"),
+      ),
+    ],
+  });
+  expect(result.issues).toContainEqual(expect.objectContaining({ code: "cycle" }));
+  expect(result.issues.filter((i) => i.code === "quiz_term_not_taught")).toMatchObject([
+    { lessonId, untaughtTerms: [{ term: "snippetOnly" }, { term: "laterCall" }] },
+  ]);
+});
+
+test("a sibling cannot teach Quiz wording through a Topic outside the Track", () => {
+  const block = quiz([asked("When does Promise.all settle?", 0, ["Immediately", "Later"])]);
+  const result = checkTrack({
+    topics: ["root", "promises", "streams"],
+    edges: [
+      { from: "root", to: "promises" },
+      { from: "root", to: "streams" },
+      { from: "promises", to: "outside" },
+    ],
+    proposedEdges: [{ from: "outside", to: "streams" }],
+    topicsContent: [
+      topicWithLessons("root", lesson([theory()], "root")),
+      topicWithLessons("promises", lesson([theory("all", "Use Promise.all.")], "all")),
+      topicWithLessons("streams", lesson([block])),
+    ],
+  });
+  expect(result.issues.filter((i) => i.code === "quiz_term_not_taught")).toMatchObject([
+    { lessonId, untaughtTerms: [{ term: "Promise.all" }] },
   ]);
 });
 
