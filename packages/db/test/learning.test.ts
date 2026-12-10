@@ -53,6 +53,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     }
   });
 
+  const footer = async (lessonId: string, trackId?: string, reader = alice) =>
+    reader.getLessonNextStep((await reader.getLessonDetails(lessonId))!, trackId);
+
   test("the Lesson end previews the selected Track after reading without changing progress", async () => {
     await alice.updateProfile({ onboardedAt: new Date() });
     const track = await alice.createTrack("Queues");
@@ -62,15 +65,21 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.addEdge(start.id, end.id);
     const first = (await alice.createLesson({ topicId: start.id, title: "Enqueue" }))!;
     const next = (await alice.createLesson({ topicId: end.id, title: "Dequeue" }))!;
-    const step = { kind: "study", topic: { firstLessonId: next.id, trackId: track.id } };
-    expect(await alice.getLessonNextStep(track.id, first.id)).toMatchObject(step);
+    const step = {
+      nextStep: { kind: "study", lessonId: next.id, topicId: end.id },
+      secondaryReview: null,
+    };
+    expect(await footer(first.id, track.id)).toMatchObject(step);
     expect((await alice.getLessonDetails(first.id))?.readAt).toBeNull();
     await alice.markLessonRead(first.id);
-    expect(await alice.getLessonNextStep(track.id)).toMatchObject(step);
-    expect(await alice.getLessonNextStep(track.id, next.id)).toEqual({ kind: "plan" });
+    expect(await footer(first.id, track.id)).toMatchObject(step);
+    expect(await footer(next.id, track.id)).toEqual({
+      nextStep: { kind: "plan" },
+      secondaryReview: null,
+    });
   });
 
-  test("the Lesson end previews the immediately due Review without marking or enrolling", async () => {
+  test("the Lesson end previews the unlocked Lesson and its secondary Review without writing progress", async () => {
     await alice.updateProfile({ onboardedAt: new Date() });
     const track = await alice.createTrack("Queues");
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
@@ -85,17 +94,27 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         },
       ],
     }))!;
-    const preview = await alice.getLessonNextStep(track.id, lesson.id);
+    const dependent = await alice.upsertTopic({ slug: "delivery", title: "Delivery" });
+    await alice.attachTopics(track.id, [dependent.slug]);
+    await alice.addEdge(topic.id, dependent.id);
+    const next = (await alice.createLesson({ topicId: dependent.id, title: "Receive" }))!;
+    const preview = await footer(lesson.id, track.id);
     expect(preview).toMatchObject({
-      kind: "review",
-      topicId: topic.id,
-      href: "/reviews/" + topic.id + "/practice?track=" + track.slug,
+      nextStep: { kind: "study", lessonId: next.id, topicId: dependent.id },
+      secondaryReview: {
+        topicId: topic.id,
+        href: "/reviews/" + topic.id + "/practice?track=" + track.slug,
+      },
     });
     expect((await alice.getLessonDetails(lesson.id))?.readAt).toBeNull();
     expect(await alice.getMastery(topic.id)).toBeUndefined();
     expect(await alice.getPractice(topic.id)).toBeUndefined();
     await alice.markLessonRead(lesson.id);
-    expect(await alice.getLessonNextStep(track.id)).toEqual(preview);
+    expect(await footer(lesson.id, track.id)).toEqual(preview);
+    expect(await footer(next.id, track.id)).toMatchObject({
+      nextStep: { kind: "plan" },
+      secondaryReview: { topicId: topic.id },
+    });
     expect(await alice.listDueReviews(new Date(), 10)).toMatchObject([
       { topicId: topic.id, box: 0 },
     ]);
@@ -117,17 +136,23 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [quiz, { ...quiz, id: "retry" }],
     }))!;
     const last = (await alice.createLesson({ topicId: topic.id, title: "Delivery" }))!;
-    expect(await alice.getLessonNextStep(track.id, first.id)).toMatchObject({
-      kind: "study",
-      topic: { firstLessonId: last.id },
+    expect(await footer(first.id, track.id)).toMatchObject({
+      nextStep: { kind: "study", lessonId: last.id },
+      secondaryReview: null,
     });
     await alice.markLessonRead(first.id);
     await alice.recordQuizAttempt(first.id, quiz.id, [1], "ui");
     await alice.updateLesson(first.id, { blocks: [quiz] });
     // The pending mark will earn level 2 directly after the unattempted Quiz was removed.
-    expect(await alice.getLessonNextStep(track.id, last.id)).toEqual({ kind: "plan" });
+    expect(await footer(last.id, track.id)).toEqual({
+      nextStep: { kind: "plan" },
+      secondaryReview: null,
+    });
     expect((await alice.markLessonRead(last.id))?.mastery).toBe(2);
-    expect(await alice.getLessonNextStep(track.id)).toEqual({ kind: "plan" });
+    expect(await footer(last.id, track.id)).toEqual({
+      nextStep: { kind: "plan" },
+      secondaryReview: null,
+    });
     const [scheduled] = (await alice.listReviews()).upcoming;
     expect(scheduled?.topicId).toBe(topic.id);
 
@@ -137,12 +162,98 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [quiz],
     }))!;
     await alice.setMastery(topic.id, 1);
-    expect(await alice.getLessonNextStep(track.id, extra.id)).toEqual({ kind: "plan" });
+    expect(await footer(extra.id, track.id)).toEqual({
+      nextStep: { kind: "plan" },
+      secondaryReview: null,
+    });
     await alice.markLessonRead(extra.id);
-    expect(await alice.getLessonNextStep(track.id)).toEqual({ kind: "plan" });
+    expect(await footer(extra.id, track.id)).toEqual({
+      nextStep: { kind: "plan" },
+      secondaryReview: null,
+    });
     expect((await alice.listReviews()).upcoming).toMatchObject([
       { topicId: topic.id, dueAt: scheduled!.dueAt, box: scheduled!.box },
     ]);
+  });
+
+  test("unfinished onboarding and an open Grill leave the following Lesson first", async () => {
+    const track = await alice.createTrack("Events");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lessons = [];
+    for (const title of ["Start", "Continue", "Finish"])
+      lessons.push((await alice.createLesson({ topicId: topic.id, title }))!);
+    const [, current, next] = lessons;
+    await alice.startGrill({ trackId: track.id, title: "Recall" });
+    for (const kind of ["onboarding", "grill"]) {
+      expect((await alice.getNextStepState(track.id)).nextStep.kind).toBe(kind);
+      expect(await footer(current!.id, track.id)).toMatchObject({
+        nextStep: { kind: "study", lessonId: next!.id },
+        secondaryReview: null,
+      });
+      await alice.updateProfile({ onboardedAt: new Date() });
+    }
+  });
+
+  test("standalone navigation stays within the Topic, including its due Review", async () => {
+    const other = await alice.upsertTopic({ slug: "other", title: "Other" });
+    const track = await alice.createTrack("Queues");
+    await alice.attachTopics(track.id, [other.slug]);
+    await alice.createLesson({ topicId: other.id, title: "Work" });
+    await alice.recordReviewResult(other.id, "weak");
+    await db.$client.query("update review_items set due_at=now() where user_id=$1", [owners[0]]);
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const first = (await alice.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const last = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Receive",
+      blocks: [
+        {
+          type: "quiz",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    expect(await footer(first.id)).toEqual({
+      nextStep: { kind: "study", topicId: topic.id, lessonId: last.id },
+      secondaryReview: null,
+    });
+    await alice.markLessonRead(first.id);
+    expect(await footer(last.id)).toMatchObject({
+      nextStep: { kind: "plan" },
+      secondaryReview: { href: "/reviews/" + topic.id + "/practice" },
+    });
+  });
+
+  test("the first enrolled read previews a Review before the learner has a same-slug Topic", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Ordering",
+      blocks: [
+        {
+          type: "quiz",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+      ],
+    }))!;
+    await alice.setTrackVisibility(track.id, "public", true);
+    await bob.enrollTrack(handle, track.slug);
+    expect(await footer(lesson.id, track.id, bob)).toMatchObject({
+      nextStep: { kind: "plan" },
+      secondaryReview: { title: topic.title, href: null },
+    });
+    expect(await bob.getTopicBySlug(topic.slug)).toBeUndefined();
+    await bob.markLessonRead(lesson.id);
+    const anchor = (await bob.getTopicBySlug(topic.slug))!;
+    expect(await footer(lesson.id, track.id, bob)).toMatchObject({
+      secondaryReview: {
+        title: topic.title,
+        href: "/reviews/" + anchor.id + "/practice?track=" + track.slug,
+      },
+    });
   });
 
   test("Exercise attempts keep the Owner's answers and only count the latest per Block toward Mastery", async () => {
@@ -298,6 +409,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.attachTopics(other.id, [jsx.slug]);
     await alice.recordReviewResult(jsx.id, "weak");
     await db.$client.query("update review_items set due_at=now() where user_id=$1", [owners[0]]);
+    expect(await footer(lesson.id, track.id)).toEqual({
+      nextStep: { kind: "awaiting_author", topicId: delivery.id },
+      secondaryReview: null,
+    });
     expect(await alice.getDashboard()).toMatchObject({
       nextStep: { kind: "awaiting_author", topic: { trackId: track.id, id: delivery.id } },
       continueTrack: null,
@@ -317,6 +432,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
 
     await alice.addEdge(jsx.id, delivery.id);
     await alice.recordReviewResult(intro.id, "strong");
+    expect(await footer(lesson.id, track.id)).toEqual({
+      nextStep: { kind: "awaiting_author", topicId: undefined },
+      secondaryReview: null,
+    });
     expect(await alice.getDashboard()).toMatchObject({
       nextStep: { kind: "awaiting_author", topic: null, track: { id: track.id } },
       continueTrack: null,
@@ -742,6 +861,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(graph?.topics[0]).toMatchObject({ level: 1, readCount: 3 });
     expect(graph?.suggestedNextTopics.map((topic) => topic.id)).toEqual([queues.id]);
     expect(graph?.nextAction).toEqual({ kind: "lesson", lessonId: next!.id, started: true });
+    expect(await footer(quizzes.at(-1)!.id, track.trackId, bob)).toMatchObject({
+      nextStep: { kind: "study", lessonId: next!.id, topicId: queues.id },
+      secondaryReview: { href: "/reviews/" + anchor.id + "/practice?track=" + track.slug },
+    });
     expect(await bob.getDashboard()).toMatchObject({
       nextStep: { kind: "review", topicId: anchor.id },
       continueTrack: { completed: 1, total: 2, lessonId: next!.id },

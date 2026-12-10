@@ -1,12 +1,13 @@
 import { readableTrack, enrolledTrack } from "./enrollment.ts";
 import { hasOAuthConnection } from "./oauth.ts";
-import { catalogForUser, topicCompletedSql } from "./catalog.ts";
+import { catalogForUser, topicCompletedSql, trackStudyTopics } from "./catalog.ts";
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
 import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
-import { startOfNextLocalDay, type MasteryLevel } from "@startodel/core";
-import { ownedId, quizAttemptColumns, type Transaction } from "./owned.ts";
+import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
+import { nextDueReview } from "./practice.ts";
+import { quizAttemptColumns, type Transaction } from "./owned.ts";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
@@ -86,33 +87,49 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
     tx.$count(tracks, and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined));
   return {
     async getLessonNextStep(
+      {
+        lesson,
+        readAt,
+        next,
+      }: {
+        lesson: { id: string; topicId: string };
+        readAt: Date | null;
+        next?: { id: string };
+      },
       trackId?: string,
-      readingLessonId?: string,
-      standaloneTopicId?: string,
     ) {
       const now = new Date();
-      if (!readingLessonId) await enrollLevelOneReviews(db, userId, now);
+      const readingLessonId = readAt ? undefined : lesson.id;
+      if (readAt) await enrollLevelOneReviews(db, userId, now);
       return db.transaction(
         async (tx) => {
-          const { nextStep, dueReviewsCount } = await learningNextStep(
-            tx,
-            userId,
-            await countTracks(tx, trackId),
-            dueBefore(now),
+          const review = await nextDueReview(tx, userId, dueBefore(now), {
             trackId,
+            topicId: trackId ? undefined : lesson.topicId,
             readingLessonId,
-          );
-          if (standaloneTopicId && nextStep.kind === "first-track" && !dueReviewsCount) {
-            const complete = await tx.$count(
-              topics,
-              and(
-                ownedId(topics, userId, standaloneTopicId),
-                topicCompletedSql(tx, userId, topics.id, readingLessonId),
-              ),
-            );
-            if (complete) return { kind: "plan" } as const;
+          });
+          const secondaryReview = review && {
+            topicId: review.memberTopicId ?? review.topicId,
+            title: review.title,
+            href: review.href,
+          };
+          async function primary() {
+            if (next) return { kind: "study", lessonId: next.id, topicId: lesson.topicId } as const;
+            if (trackId) {
+              const rows = await trackStudyTopics(tx, userId, [trackId], readingLessonId);
+              const { action, topic } = trackNextActionWithTopic(rows);
+              if (action.kind === "lesson" && topic)
+                return {
+                  kind: "study",
+                  lessonId: action.lessonId,
+                  topicId: topic.topic.id,
+                } as const;
+              if (action.kind === "awaiting_author")
+                return { kind: "awaiting_author", topicId: topic?.topic.id } as const;
+            }
+            return { kind: "plan" } as const;
           }
-          return nextStep;
+          return { nextStep: await primary(), secondaryReview: secondaryReview ?? null };
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );

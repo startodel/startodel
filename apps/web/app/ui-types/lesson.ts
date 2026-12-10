@@ -13,6 +13,7 @@ export function lessonEndAction(
     topic,
     track,
     step,
+    secondaryReview,
     read,
     topicComplete,
     quizPending,
@@ -21,6 +22,7 @@ export function lessonEndAction(
     topic: { id: string; title: string };
     track?: { slug: string; title: string };
     step: LessonNextStep;
+    secondaryReview?: { title: string; href: string | null } | null;
     read?: boolean;
     topicComplete?: boolean;
     quizPending?: boolean;
@@ -29,30 +31,20 @@ export function lessonEndAction(
 ) {
   const back = "/topics/" + topic.id;
   function destination() {
-    switch (step.kind) {
-      case "review":
-        return { title: t("lesson.reviewDestination", { title: step.title }), to: step.href };
-      case "study":
-        if (step.lessonId !== lessonId)
-          return {
-            title: step.title,
-            to: { path: "/lessons/" + step.lessonId, query: { track: step.trackSlug } },
-          };
-        break;
-      case "awaiting_author":
-        return { title: step.title, to: privateTrackPath(step.trackSlug) };
-      case "grill":
-        return { title: step.title, to: "/grills/" + step.id };
-      case "onboarding":
-        return { title: t("next.complete"), to: "/onboarding" };
-      case "first-track":
-        return { title: t("dashboard.first"), to: "/dashboard" };
+    if (step.kind === "study" && step.lessonId !== lessonId)
+      return {
+        description: t("lesson.nextLesson", { title: step.title }),
+        to: { path: "/lessons/" + step.lessonId, query: { track: track?.slug } },
+      };
+    if (track) {
+      const description =
+        step.kind === "awaiting_author" && step.title
+          ? t("lesson.awaitingLesson", { title: step.title })
+          : t("lesson.trackDestination", { title: track.title });
+      return { description, to: privateTrackPath(track.slug) };
     }
-    return track
-      ? { title: track.title, to: privateTrackPath(track.slug) }
-      : { title: topic.title, to: back };
+    return { description: t("lesson.topicDestination", { title: topic.title }), to: back };
   }
-  const { title, to } = destination();
   const detail = quizPending
     ? t("lesson.quizPending")
     : topicComplete
@@ -60,10 +52,14 @@ export function lessonEndAction(
       : undefined;
   return {
     status: read ? [t("lesson.read"), detail].filter(Boolean).join(" · ") : undefined,
-    label: t("lesson.next", { destination: title }),
-    to,
+    ...destination(),
+    review: secondaryReview
+      ? {
+          label: t("lesson.reviewDestination", { title: secondaryReview.title }),
+          to: secondaryReview.href ?? undefined,
+        }
+      : undefined,
     back,
     marks: !read,
-    hint: !read,
   };
 }

@@ -139,13 +139,9 @@ export async function presentLessonPage(
       readingLanguage,
     );
   }
-  const [summaries, step] = await Promise.all([
+  const [summaries, { nextStep: step, secondaryReview }] = await Promise.all([
     lessonSummaries(details.topic.id),
-    data.getLessonNextStep(
-      selected?.id,
-      details.readAt ? undefined : id,
-      member ? undefined : details.topic.id,
-    ),
+    data.getLessonNextStep(details, member?.id),
   ]);
   const summaryById = new Map(summaries.map((row) => [row.id, row]));
   const titled = <T extends { id: string; title: string }>(row: T | undefined) => {
@@ -180,34 +176,16 @@ export async function presentLessonPage(
     switch (step.kind) {
       case "study": {
         const rows =
-          step.topic.id === details.topic.id ? summaries : await lessonSummaries(step.topic.id);
-        const target = rows.find((row) => row.id === step.topic.firstLessonId);
+          step.topicId === details.topic.id ? summaries : await lessonSummaries(step.topicId);
+        const target = rows.find((row) => row.id === step.lessonId);
         return target
-          ? {
-              kind: "study",
-              lessonId: target.id,
-              title: target.title,
-              trackSlug: step.topic.trackSlug,
-            }
+          ? { kind: "study", lessonId: target.id, title: target.title }
           : { kind: "plan" };
       }
       case "awaiting_author":
-        return step.topic
-          ? {
-              kind: step.kind,
-              title: graphById.get(step.topic.id)?.title ?? step.topic.title,
-              trackSlug: step.topic.trackSlug,
-            }
-          : {
-              kind: step.kind,
-              title: trackById.get(step.track.id)?.title ?? step.track.title,
-              trackSlug: step.track.slug,
-            };
-      case "review":
         return {
           kind: step.kind,
-          title: graphById.get(step.topicId)?.title ?? step.title,
-          href: step.href,
+          title: step.topicId ? graphById.get(step.topicId)?.title : undefined,
         };
       default:
         return step;
@@ -216,6 +194,14 @@ export async function presentLessonPage(
   return {
     ...details,
     nextStep: await presentNextStep(),
+    secondaryReview: secondaryReview && {
+      title:
+        (secondaryReview.topicId === details.topic.id
+          ? topic
+          : graphById.get(secondaryReview.topicId)
+        )?.title ?? secondaryReview.title,
+      href: secondaryReview.href,
+    },
     publicLink:
       track?.visibility === "public"
         ? await publicLink({ lessonId: id, memberId: track.id }, uiLocale)

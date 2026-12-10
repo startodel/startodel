@@ -21,7 +21,7 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, isNotNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion } from "./translations.ts";
@@ -140,9 +140,17 @@ export async function nextDueReview(
   db: Transaction,
   userId: string,
   before: Date,
-  activeTrackId?: string,
-  scope?: string,
-  readingLessonId?: string,
+  {
+    activeTrackId,
+    trackId: scope,
+    topicId,
+    readingLessonId,
+  }: {
+    activeTrackId?: string;
+    trackId?: string;
+    topicId?: string;
+    readingLessonId?: string;
+  },
 ) {
   const trackId = scope ?? activeTrackId;
   const inTrack = isNotNull(trackTopics.topicId);
@@ -150,6 +158,7 @@ export async function nextDueReview(
     .select({ topicId: reviewItems.topicId, dueAt: reviewItems.dueAt })
     .from(reviewItems)
     .where(and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, before)));
+  let unanchoredTopicId: string | undefined;
   if (readingLessonId) {
     const [lesson] = await db
       .select({
@@ -159,14 +168,23 @@ export async function nextDueReview(
       .from(lessons)
       .innerJoin(topics, eq(lessons.topicId, topics.id))
       .where(readableLesson(userId, readingLessonId));
-    const pending = lesson?.anchorId
-      ? {
-          lessonId: readingLessonId,
-          topicId: lesson.anchorId,
-          earnedLevel: (await earnedLessonMastery(db, userId, lesson.topicId, readingLessonId))
-            .level,
-        }
-      : undefined;
+    const earned =
+      lesson && (await earnedLessonMastery(db, userId, lesson.topicId, readingLessonId));
+    // The first enrolled read creates the learner's same-slug Topic. Until then the
+    // author's Topic identifies the preview, and the Practice URL waits for the read.
+    if (lesson && !lesson.anchorId && earned?.level === 1 && earned.hasQuiz) {
+      unanchoredTopicId = lesson.topicId;
+      dueItems.unionAll(
+        db
+          .select({ topicId: lessons.topicId, dueAt: sql<Date>`now()` })
+          .from(lessons)
+          .where(readableLesson(userId, readingLessonId)),
+      );
+    }
+    const pending =
+      lesson?.anchorId && earned
+        ? { lessonId: readingLessonId, topicId: lesson.anchorId, earnedLevel: earned.level }
+        : undefined;
     const eligible = levelOneReviewTopics(db, userId, undefined, pending).as("eligible");
     dueItems.unionAll(
       db.select({ topicId: eligible.topicId, dueAt: sql<Date>`now()` }).from(eligible),
@@ -178,6 +196,7 @@ export async function nextDueReview(
       topicId: topics.id,
       title: topics.title,
       hasQuiz: topicHasQuiz(userId),
+      memberTopicId: trackTopics.topicId,
       inTrack: sql<boolean>`${inTrack}`,
       trackSlug: tracks.slug,
       total: sql<number>`count(*) over ()`.mapWith(Number),
@@ -185,19 +204,41 @@ export async function nextDueReview(
         sql<number>`count(*) filter (where ${trackTopics.topicId} is null) over ()`.mapWith(Number),
     })
     .from(due)
-    .innerJoin(topics, and(eq(topics.userId, userId), eq(topics.id, due.topicId)))
+    .innerJoin(
+      topics,
+      and(
+        eq(topics.id, due.topicId),
+        or(
+          eq(topics.userId, userId),
+          unanchoredTopicId ? eq(topics.id, unanchoredTopicId) : undefined,
+        ),
+      ),
+    )
     .leftJoin(
       trackTopics,
       and(
-        sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topics.id)})`,
+        or(
+          unanchoredTopicId ? eq(trackTopics.topicId, topics.id) : undefined,
+          sql`${trackTopics.topicId} in (${studyTopicsForAnchor(userId, topics.id)})`,
+        ),
         trackId ? eq(trackTopics.trackId, trackId) : sql`false`,
       ),
     )
     .leftJoin(tracks, and(readableTrack(userId), eq(tracks.id, trackTopics.trackId)))
-    .where(scope ? inTrack : undefined)
+    .where(and(scope ? inTrack : undefined, topicId ? eq(topics.id, topicId) : undefined))
     .orderBy(desc(inTrack), due.dueAt, topics.id)
     .limit(1);
-  return review;
+  if (!review) return;
+  const query = review.trackSlug ? "?track=" + encodeURIComponent(review.trackSlug) : "";
+  return {
+    ...review,
+    href:
+      review.topicId === unanchoredTopicId
+        ? null
+        : review.hasQuiz
+          ? "/reviews/" + review.topicId + "/practice" + query
+          : "/reviews",
+  };
 }
 
 function reviewsBefore(db: Connection, userId: string, before: Date) {

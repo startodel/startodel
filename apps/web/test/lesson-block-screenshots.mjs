@@ -200,7 +200,10 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
                 ]
               : [
                   footer.getByRole("link", { name: (locale === "en" ? en : ru).lesson.toTopic }),
-                  footer.getByRole("button", { name: next.title }),
+                  footer.getByRole("button", {
+                    name: (locale === "en" ? en : ru).lesson.next,
+                    exact: true,
+                  }),
                 ];
           const bounds = await footer.boundingBox();
           for (const button of buttons) {
@@ -460,15 +463,13 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
     if (reader === "owner") {
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
-      await footer
-        .getByRole("button", { name: en.lesson.next.replace("{destination}", next.title) })
-        .click();
+      await footer.getByRole("button", { name: en.lesson.next, exact: true }).click();
       await page.waitForURL((url) => url.pathname === "/lessons/" + next.id);
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const status = footer.getByRole("status");
       await status.getByText(en.lesson.read).waitFor();
       assert.equal(await footer.getByRole("button").count(), 0);
-      const forward = footer.getByRole("link", { name: next.title });
+      const forward = footer.getByRole("link", { name: en.lesson.next, exact: true });
       assert.equal(
         await forward.getAttribute("href"),
         "/lessons/" + next.id + "?track=" + track.slug,
@@ -484,11 +485,13 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         }
         if (width === 390) {
           assert.ok(read.y + read.height <= primary.y);
-          assert.ok(Math.abs(primary.width - bounds.width) <= 1);
+          assert.ok(primary.width < bounds.width);
         }
         assert.ok(
-          width === 390 ? primary.y + primary.height <= back.y : back.x + back.width <= primary.x,
-          "long navigation titles fit side by side on desktop and the primary action leads on mobile",
+          width === 390
+            ? primary.y + primary.height <= back.y
+            : primary.x + primary.width <= back.x,
+          "Next and Back to Topic share a row on desktop and stack on mobile",
         );
         await shot("lesson-footer-read-" + width, { locator: footer });
       }

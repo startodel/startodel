@@ -428,28 +428,33 @@ In production, prefer \`perf_hooks.monitorEventLoopDelay()\`. It samples in nati
 
 export function useSampleLessonEnd() {
   const { t } = useI18n();
-  return (read: boolean, quizPending: boolean, topicComplete = false) => {
+  return (
+    read: boolean,
+    quizPending: boolean,
+    state: "study" | "review-due" | "finished" = "study",
+  ) => {
+    const finished = state === "finished";
     const action = lessonEndAction(
       {
-        lessonId: topicComplete ? sampleLesson.id : "first",
+        lessonId: "first",
         topic: sampleLesson.topic,
-        step: topicComplete
-          ? { kind: "review", title: sampleLesson.topic.title, href: screenPath("reviews") }
-          : {
-              kind: "study",
-              lessonId: sampleLesson.id,
-              title: sampleLesson.title,
-              trackSlug: "node",
-            },
+        track: { slug: "node", title: sampleTrack.title },
+        step: finished
+          ? { kind: "plan" }
+          : { kind: "study", lessonId: sampleLesson.id, title: sampleLesson.title },
+        secondaryReview:
+          state === "study"
+            ? null
+            : { title: sampleLesson.topic.title, href: screenPath("reviews") },
         read,
         quizPending,
-        topicComplete,
+        topicComplete: state !== "study" && read,
       },
       t,
     );
     return {
       ...action,
-      to: topicComplete ? screenPath("reviews") : screenPath("lesson"),
+      to: screenPath(finished ? "track" : "lesson"),
       back: screenPath("track") + "?state=topic",
     };
   };
