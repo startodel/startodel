@@ -1,6 +1,4 @@
 <script setup lang="ts">
-import { sampleContentAudit } from "../../showcase/sample-specimens";
-
 const { t } = useI18n();
 const lessons = computed(() => [
   {
@@ -57,7 +55,7 @@ const lessons = computed(() => [
       :label="$t('story.sample')"
       :status="$t('audit.inviteNotReady')"
     >
-      <UiContentAudit :lessons="lessons" :runs="sampleContentAudit.runs" :heading-level="4" />
+      <UiContentAudit :lessons="lessons" :heading-level="4" />
     </UiExhibit>
     <div class="s-cluster">
       <UiButton to="/" icon-right="arrow-right">{{ $t("story.product.action") }}</UiButton>

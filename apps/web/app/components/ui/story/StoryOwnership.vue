@@ -32,12 +32,7 @@ block: hash, audit`;
         }}</UiFact>
       </UiFacts>
     </div>
-    <UiExhibit
-      id="audit-review"
-      tag="03.1"
-      :title="$t('story.fieldReview.title')"
-      :text="$t('story.fieldReview.task')"
-    >
+    <UiExhibit id="audit-review" tag="03.1" :title="$t('story.fieldReview.title')">
       <template #note>
         <div class="s-cluster">
           <a class="s-link" href="https://github.com/startodel/startodel/pull/289">{{
@@ -51,13 +46,19 @@ block: hash, audit`;
         </div>
       </template>
       <div class="s-stack">
-        <UiLessonDiff
-          class="s-story-ownership__fields"
-          :before="before"
-          :after="after"
-          :switcher="false"
-        />
-        <p>{{ $t("story.fieldReview.reason") }}</p>
+        <p>{{ $t("story.fieldReview.problem") }}</p>
+        <p>{{ $t("story.fieldReview.rename") }}</p>
+        <UiCollapsible :title="$t('story.fieldReview.details')">
+          <div class="s-stack">
+            <UiLessonDiff
+              class="s-story-ownership__fields"
+              :before="before"
+              :after="after"
+              :switcher="false"
+            />
+            <p>{{ $t("story.fieldReview.reason") }}</p>
+          </div>
+        </UiCollapsible>
       </div>
     </UiExhibit>
     <UiExhibit :title="$t('story.ownership.snapshot')" :text="$t('story.ownership.stack')">

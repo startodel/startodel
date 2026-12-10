@@ -27,7 +27,8 @@ const props = defineProps<{
       terms: (Subject & { termId: string; term: string })[];
     }[];
   };
-  runs: Run[];
+  /** Omit the history when showing only audit findings. An empty list shows the empty state. */
+  runs?: Run[];
   headingLevel?: 2 | 3 | 4;
 }>();
 const { t, locale } = useI18n();
@@ -168,38 +169,40 @@ const when = (iso: string) => date.value.format(new Date(iso));
         </li>
       </ul>
     </section>
-    <UiSectionHeading :level="headingLevel" :title="$t('audit.history')" />
-    <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
-    <UiTable
-      v-else
-      :columns="runColumns"
-      :rows="runs"
-      :row-key="(row) => row.id"
-      :caption="$t('audit.history')"
-      dense
-    >
-      <template #cell-createdAt="{ row }">
-        <time :datetime="row.createdAt">{{ when(row.createdAt) }}</time>
-      </template>
-      <template #cell-status="{ row }">
-        <span class="s-content-audit__status">
-          <UiBadge
-            :icon="row.finishedAt ? 'check' : 'clock'"
-            :tone="row.finishedAt ? 'verdigris' : 'neutral'"
-            >{{ row.finishedAt ? $t("audit.finished") : $t("audit.inProgress") }}</UiBadge
-          >
-          <time
-            v-if="narrow && row.finishedAt"
-            :datetime="row.finishedAt"
-            class="s-content-audit__meta"
-            >{{ when(row.finishedAt) }}</time
-          >
-        </span>
-      </template>
-      <template #cell-finishedAt="{ row }">
-        <time v-if="row.finishedAt" :datetime="row.finishedAt">{{ when(row.finishedAt) }}</time>
-      </template>
-    </UiTable>
+    <template v-if="runs">
+      <UiSectionHeading :level="headingLevel" :title="$t('audit.history')" />
+      <UiEmptyState v-if="!runs.length" icon="clock" compact :title="$t('audit.noRuns')" />
+      <UiTable
+        v-else
+        :columns="runColumns"
+        :rows="runs"
+        :row-key="(row) => row.id"
+        :caption="$t('audit.history')"
+        dense
+      >
+        <template #cell-createdAt="{ row }">
+          <time :datetime="row.createdAt">{{ when(row.createdAt) }}</time>
+        </template>
+        <template #cell-status="{ row }">
+          <span class="s-content-audit__status">
+            <UiBadge
+              :icon="row.finishedAt ? 'check' : 'clock'"
+              :tone="row.finishedAt ? 'verdigris' : 'neutral'"
+              >{{ row.finishedAt ? $t("audit.finished") : $t("audit.inProgress") }}</UiBadge
+            >
+            <time
+              v-if="narrow && row.finishedAt"
+              :datetime="row.finishedAt"
+              class="s-content-audit__meta"
+              >{{ when(row.finishedAt) }}</time
+            >
+          </span>
+        </template>
+        <template #cell-finishedAt="{ row }">
+          <time v-if="row.finishedAt" :datetime="row.finishedAt">{{ when(row.finishedAt) }}</time>
+        </template>
+      </UiTable>
+    </template>
   </section>
 </template>
 <style scoped>

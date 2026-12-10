@@ -5,16 +5,19 @@
  * board and even ones on the surface, unless `ground` says otherwise. The copper ground is for
  * the chapter that asks for the action.
  */
-const props = defineProps<{
-  id?: string;
-  /** The position in the story, shown as a two-digit designator. */
-  index: number;
-  kicker: string;
-  title: string;
-  heading?: "h1" | "h2";
-  lead?: string;
-  ground?: "bg" | "surface" | "copper";
-}>();
+type ChapterHeader =
+  | { continuation?: false; kicker: string; title: string }
+  | { continuation: true; kicker?: never; title?: never };
+const props = defineProps<
+  ChapterHeader & {
+    id?: string;
+    /** The position in the story, shown as a two-digit designator. */
+    index: number;
+    heading?: "h1" | "h2";
+    lead?: string;
+    ground?: "bg" | "surface" | "copper";
+  }
+>();
 const root = useTemplateRef<HTMLElement>("root");
 const waiting = useEnter(root);
 const tag = computed(() => String(props.index).padStart(2, "0"));
@@ -28,7 +31,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
     :class="['s-chapter--' + tone, { 'is-waiting': waiting }]"
   >
     <div class="s-page s-chapter__inner">
-      <header class="s-chapter__head">
+      <header v-if="!continuation" class="s-chapter__head">
         <p class="s-chapter__kicker">
           <span class="s-chapter__index">{{ tag }}</span>
           <span>{{ kicker }}</span>
