@@ -12,7 +12,6 @@ import {
   MAX_LESSON_TEXT_LENGTH,
   MIN_TRACK_DESCRIPTION_LENGTH,
   QUIZ_NEAR_DUPLICATE_MIN_LENGTH,
-  TOPIC_LESSON_COUNT,
   type TrackCheckLesson,
   trackPublishBlockedMessage,
 } from "@startodel/core";
@@ -114,7 +113,7 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
 
 function lessonCountMessage(slug: string, count: number) {
   const noun = count === 1 ? "Lesson" : "Lessons";
-  return `Topic ${slug} has ${count} ${noun}. The recommended range is ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max}.`;
+  return `Topic ${slug} has ${count} ${noun}. The recommended range is 2–6.`;
 }
 
 /** Two Lessons inside the recommended range, with Quizzes that are not skewed. */
@@ -186,9 +185,8 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
       ),
     );
   }
-  for (const count of [TOPIC_LESSON_COUNT.min, 3, TOPIC_LESSON_COUNT.max])
-    expect(counted(count).issues, String(count)).toEqual([]);
-  for (const count of [1, TOPIC_LESSON_COUNT.max + 1]) {
+  for (const count of [2, 3, 4, 5, 6]) expect(counted(count).issues, String(count)).toEqual([]);
+  for (const count of [1, 7]) {
     const result = counted(count);
     expect(result.ok, String(count)).toBe(true);
     expect(result.issues, String(count)).toEqual([

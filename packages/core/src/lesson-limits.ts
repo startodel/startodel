@@ -5,12 +5,9 @@ export const LESSON_TARGET_MINUTES = { min: 5, max: 10 } as const;
 export const LESSON_QUIZ_QUESTION_COUNT = { min: 2, max: 4 } as const;
 
 /** Lessons that belong to one Topic. */
-export const TOPIC_LESSON_COUNT = { min: 2, max: 4 } as const;
+export const TOPIC_LESSON_COUNT = { min: 2, max: 6 } as const;
 
-/**
- * Soft maximum Blocks in one Lesson. The schema still accepts 200.
- * The worked browser-tasks Lesson uses 8.
- */
+/** Soft maximum Blocks in one Lesson. The schema still accepts 200. */
 export const MAX_LESSON_BLOCKS = 12;
 
 /** Soft maximum characters of learner-facing prose in one Lesson. */
