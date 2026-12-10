@@ -21,3 +21,7 @@ For a `write` Exercise (the default kind) with a programming `language`, Lesson 
 ## Consequences
 
 A Lesson can be read or replaced in one operation. Reordering preserves Block identity. A Quiz Attempt records the chosen indices, Answer Source and score computed against the stored Quiz at submission time. Free-text Exercises are assessed by the User's external agent.
+
+## Amendment — Lesson authoring contract
+
+The [six beats](../agent-guide/07-lessons-and-blocks.md#lesson-contract) are the learner’s problem, an unscored prediction, the smallest example, its trace, the name for the idea and practice. Trace every Code Block immediately in a Theory Block. Its optional code explanation is a one-sentence caption. Practice ends with a practical tip and a checkable recap. Each Topic includes an Exercise and a prediction before its first code. These are authoring rules for the existing Block types.

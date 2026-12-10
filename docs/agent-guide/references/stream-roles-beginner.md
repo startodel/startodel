@@ -1,0 +1,263 @@
+# Four stream roles in a CSV copy
+
+For developers who know basic JavaScript and are new to Node.js streams. The previous Lesson read a file in chunks with `for await`. Split the four roles into two Lessons so each example has room for a trace and each new role has its own introduction. The second Lesson changes one chunk in isolation.
+
+Use an empty working directory. Save `log.csv` with exactly the ASCII row `ok,no` and one LF newline. Save each program under its Block title and run it with Node.js 26 in that directory. The writer creates or replaces `copy.csv`.
+
+Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatereadstreampath-options), [file writers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatewritestreampath-options), [stream roles](https://nodejs.org/docs/latest-v26.x/api/stream.html#types-of-streams) and [processing a Transform chunk](https://nodejs.org/docs/latest-v26.x/api/stream.html#transform_transformchunk-encoding-callback).
+
+## Take and give
+
+```json
+{
+  "title": "Who gives you the CSV and who takes it?",
+  "terms": [
+    {
+      "term": "Readable",
+      "definition": "A stream you can read chunks from."
+    },
+    {
+      "term": "Writable",
+      "definition": "A stream you can write chunks to."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "theory",
+      "title": "Follow one row",
+      "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row: `ok,no` followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
+    },
+    {
+      "type": "exercise",
+      "kind": "predict",
+      "title": "Mark the cut",
+      "prompt": "The file contains the single row ok,no followed by one newline. Predict each piece printed when the reader takes three bytes at a time. Include the comma and newline in your answer.",
+      "starterCode": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
+      "language": "js",
+      "hints": ["Number the six ASCII bytes, including the newline."],
+      "solution": "The first printed piece is `\"ok,\"`. The second is `\"no\\n\"`. Each takes three bytes. The cut comes from reading the file in pieces."
+    },
+    {
+      "type": "code",
+      "title": "read.mjs",
+      "language": "js",
+      "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
+    },
+    {
+      "type": "theory",
+      "title": "Trace the two pieces",
+      "markdown": "Line 1 brings in the file-opening function you used to read chunks. Line 2 points it at your log. The encoding gives you text, and the three-byte setting makes the cut visible in this tiny file. Each character here takes one byte. Line 3 waits for a piece and gives it the name `chunk` for one pass through the loop. Line 4 prints it in quotes so you can see the newline. You see `\"ok,\"` and then `\"no\\n\"`. Line 5 takes you back for another piece until the file runs out. The comma happened to land at the cut. The reader did not look for it."
+    },
+    {
+      "type": "theory",
+      "title": "Name the source",
+      "markdown": "The file stream playing this role is a **Readable**: a stream you can read chunks from. Point to the side of your copy that supplies the text."
+    },
+    {
+      "type": "code",
+      "title": "write.mjs",
+      "language": "js",
+      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();"
+    },
+    {
+      "type": "theory",
+      "title": "Trace the copy",
+      "markdown": "Line 1 brings in the function that opens a destination file. Line 2 chooses `copy.csv` in the folder where you run the program. Line 3 calls `write` with the first piece, so that text is queued for the file. Line 4 queues the second piece after it. The newline is part of that piece. Neither call prints anything to the console. Line 5 calls `end` to say you have finished sending pieces. The stream can finish writing what it has accepted. After the program exits, open the copy. You should see one row, `ok,no`, with a newline after it, just as in the log."
+    },
+    {
+      "type": "theory",
+      "title": "Name the destination",
+      "markdown": "The destination file stream is a **Writable**: a stream you can write chunks to. You choose the text to send and tell the stream when there is no more."
+    },
+    {
+      "type": "quiz",
+      "questions": [
+        {
+          "prompt": "Which role supplies chunks from the original CSV?",
+          "options": [
+            {
+              "text": "Readable",
+              "feedback": "Yes. The file reader gives the loop its next piece."
+            },
+            {
+              "text": "Writable",
+              "feedback": "The destination accepts pieces you already have."
+            }
+          ],
+          "correctIndex": 0,
+          "explanation": "The loop reads chunks from a Readable."
+        },
+        {
+          "prompt": "Where do the two pieces sent to the destination appear?",
+          "options": [
+            {
+              "text": "In the console",
+              "feedback": "Neither write asks the console to print anything."
+            },
+            {
+              "text": "In the copy",
+              "feedback": "Yes. Both writes use the stream opened for the copy."
+            }
+          ],
+          "correctIndex": 1,
+          "explanation": "The destination receives the pieces in order."
+        },
+        {
+          "prompt": "What tells the destination that you have sent the whole row?",
+          "options": [
+            {
+              "text": "Writing its newline",
+              "feedback": "The newline is just another character in the row."
+            },
+            {
+              "text": "Ending the stream",
+              "feedback": "Yes. Ending signals that all the pieces have been sent."
+            }
+          ],
+          "correctIndex": 1,
+          "explanation": "Ending lets the stream finish the queued writes."
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "title": "Try it today",
+      "variant": "tip",
+      "markdown": "Print each chunk with `JSON.stringify` when you compare a copy with its input. The surrounding quotes expose a missing newline."
+    },
+    {
+      "type": "theory",
+      "title": "Check your result",
+      "markdown": "- The two printed pieces join to make the original row.\n- The copy contains the comma and the final newline.\n- The copy program finishes without printing a row to the console.\n\nIn the next Lesson you will change a chunk on its way to the copy."
+    }
+  ]
+}
+```
+
+## Change and exchange
+
+```json
+{
+  "title": "Change one CSV chunk on its way to the copy",
+  "terms": [
+    {
+      "term": "callback",
+      "definition": "Here, the function supplied by the stream to report the result of processing one chunk."
+    },
+    {
+      "term": "Transform",
+      "definition": "A stream that takes input and gives you output derived from that input."
+    },
+    {
+      "term": "Duplex",
+      "definition": "A stream with both a readable side and a writable side. The two sides can carry independent data."
+    }
+  ],
+  "blocks": [
+    {
+      "type": "theory",
+      "title": "Keep the comma",
+      "markdown": "You can copy the row by accepting the same pieces the file gives you. Now the copy needs capital letters. Take just the first piece, `ok,`, so you can see whether the letters and the comma make it through."
+    },
+    {
+      "type": "theory",
+      "title": "Predict the returned piece",
+      "markdown": "If you send `ok,` into the step that capitalizes the copy, which three characters should you be able to read back?"
+    },
+    {
+      "type": "code",
+      "title": "upper.mjs",
+      "language": "js",
+      "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}"
+    },
+    {
+      "type": "theory",
+      "title": "Trace one chunk through the function",
+      "markdown": "Line 1 imports the constructor. Lines 2–3 build the middle step and give it a function to run for each incoming chunk. Node supplies the chunk, its encoding information (unused here) and a **callback**, a function you call once when that chunk is done. Line 4 turns these ASCII bytes into text and uppercases the letters. In `callback(null, output)`, the first argument means success and the second supplies the changed chunk. On failure you would call `callback(error)` instead. Lines 5–6 close the function and construction. Line 7 writes the piece and line 8 ends the input, just as in your copy. Lines 9–11 read the result, print `OK,` and finish the loop."
+    },
+    {
+      "type": "theory",
+      "title": "Name the middle step",
+      "markdown": "A **Transform** is a stream whose output comes from its input. You can write the original chunk to one side and read its uppercase version from the other."
+    },
+    {
+      "type": "theory",
+      "title": "Two independent directions",
+      "markdown": "A socket that sends the CSV to another program and receives an independent reply is a **Duplex**: one stream with a readable side and a writable side."
+    },
+    {
+      "type": "diagram",
+      "title": "Follow the CSV in each direction",
+      "source": "flowchart LR\n  R[Readable file] --> T[Transform to uppercase] --> W[Writable copy]\n  App -->|send CSV| S[Duplex socket]\n  S -->|receive reply| App",
+      "caption": "The file supplies chunks. The uppercase step produces changed chunks for the copy to accept. On a Duplex socket the sent CSV and the received reply can be independent."
+    },
+    {
+      "type": "link",
+      "title": "Node.js 26: types of streams",
+      "url": "https://nodejs.org/docs/latest-v26.x/api/stream.html#types-of-streams",
+      "note": "Find the file functions and the socket in the examples. Label the arrows in your CSV diagram with the roles listed there."
+    },
+    {
+      "type": "quiz",
+      "questions": [
+        {
+          "prompt": "Which role changes the letters between the original CSV and its copy?",
+          "options": [
+            {
+              "text": "Writable",
+              "feedback": "The file destination accepts the changed text."
+            },
+            {
+              "text": "Transform",
+              "feedback": "Yes. Its output comes from changing its input."
+            }
+          ],
+          "correctIndex": 1,
+          "explanation": "The Transform takes a chunk and supplies its uppercase version."
+        },
+        {
+          "prompt": "What should the uppercase step report after changing one chunk successfully?",
+          "options": [
+            {
+              "text": "Success and the changed chunk",
+              "feedback": "Yes. The callback reports both together."
+            },
+            {
+              "text": "An error and the changed chunk",
+              "feedback": "An error reports a failed chunk."
+            }
+          ],
+          "correctIndex": 0,
+          "explanation": "Call the callback once with null and the output."
+        },
+        {
+          "prompt": "The socket sends your CSV and receives an independent reply. Which role describes it?",
+          "options": [
+            {
+              "text": "A Transform of the CSV",
+              "feedback": "The reply need not be derived from the CSV bytes."
+            },
+            {
+              "text": "A Duplex connection",
+              "feedback": "Yes. The sent and received text can be independent."
+            }
+          ],
+          "correctIndex": 1,
+          "explanation": "The socket supports reading and writing in separate directions."
+        }
+      ]
+    },
+    {
+      "type": "callout",
+      "title": "Try it today",
+      "variant": "tip",
+      "markdown": "Send one chunk with punctuation through the middle step on its own. Compare the returned text character by character before adding the file destination."
+    },
+    {
+      "type": "theory",
+      "title": "Check your result",
+      "markdown": "- Sending `ok,` gives you `OK,` with the comma intact.\n- You can point to the single callback call that supplies that result.\n- You can trace the socket’s reply arrow without passing through the uppercase step.\n\nIn the next Lesson you will join the file reader, uppercase step and file writer."
+    }
+  ]
+}
+```

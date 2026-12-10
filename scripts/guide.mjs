@@ -1,5 +1,5 @@
 import { readFile, readdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
+import { join, posix } from "node:path";
 import { pathToFileURL } from "node:url";
 
 async function markdownFiles(directory) {
@@ -47,7 +47,7 @@ export async function readGuide(source) {
 
 export function renderLinks(document, documents, href) {
   return document.body.replace(/\]\(((?:references\/)?[\w-]+\.md)\)/g, (_, file) => {
-    const target = documents.get(file);
+    const target = documents.get(posix.join(posix.dirname(document.file), file));
     if (!target) throw new Error(`Unknown guide link ${file} in ${document.id}`);
     return `](${href(target)})`;
   });

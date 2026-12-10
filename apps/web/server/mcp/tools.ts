@@ -47,7 +47,7 @@ export function createToolServer(
   const register = registerTools(server);
   register(
     "get_profile",
-    "Read your Profile and Onboarding Questionnaire before planning a Track. Includes your GitHub login and preferred UI language (ru, en or null). Use it with what you already know to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. Teach in the requested technology.",
+    "Read your Profile and Onboarding Questionnaire before planning a Track. Includes your GitHub login and preferred UI language (ru, en or null). For the Owner’s learning, use it to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. For a Track written for others, use its Audience line. Teach in the requested technology.",
     empty,
     () => data.getProfileWithLogin(),
     { readOnlyHint: true },
@@ -113,9 +113,11 @@ export function createToolServer(
     description: summary,
     sources: TrackSources.optional(),
   });
+  const trackDescription =
+    "Open the description with one or two outcome sentences (up to 200 characters total). After a blank line write the Audience line: who will learn, what they know and what is new. Ask the author if unclear. For other learners this sets the level independently of the Owner’s Profile. After another blank line add a plain Markdown list of two to six outcomes.";
   register(
     "create_track",
-    "Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. Describe the learning outcome and scope in one or two sentences, then list two to six things the learner will be able to do as a plain Markdown list. The Public Track shows that list as its outcomes. Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track with an authoring hint. A new Track has zero Topics: save and attach its roadmap next.",
+    `Create a Track for a learning goal. Set language explicitly when you know the content language (lowercase tag such as pt-br). That language is the Primary Language. Available Languages start as that language alone. Suggest the other Translation Language and set availableLanguages with update_track only after you and the learner agree. The app never translates. ${trackDescription} Put versioned references in sources (one GitHub repo and up to 20 documentation links). Returns the Track with an authoring hint. A new Track has zero Topics: save and attach its roadmap next.`,
     track,
     async (input) => {
       const track = await data.createTrack(input);
@@ -124,7 +126,7 @@ export function createToolServer(
   );
   register(
     "update_track",
-    "Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. Open the description with one or two sentences on the learning outcome and scope, then list two to six things the learner will be able to do as a plain Markdown list. The Public Track shows that list as its outcomes. Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.",
+    `Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. ${trackDescription} Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.`,
     track
       .partial()
       .extend({
@@ -245,7 +247,7 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    "Call first and after a learning step. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Read learnerContext to match depth and ask the learner when levelHint is null. Omit track for the overall study guide.",
+    "Call first and after a learning step. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. learnerContext and levelHint describe the token Owner. Use the Track description’s Audience line for other learners and ask the author if unclear. Omit track for the overall study guide.",
     z.strictObject({ track: trackRef.optional() }),
     ({ track }) => guide(data, track),
     { readOnlyHint: true },
