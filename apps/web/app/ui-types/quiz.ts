@@ -6,7 +6,7 @@ export interface QuizDraft {
   confidence?: QuizConfidence;
 }
 
-export type QuizFeedback = { correctIndex: number; explanation?: string };
+export type QuizFeedback = { correctIndex: number; explanation?: string; optionFeedback?: string };
 
 export type QuizCheck = QuizFeedback & {
   correct: boolean | null;

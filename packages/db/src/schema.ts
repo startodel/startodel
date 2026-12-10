@@ -531,7 +531,7 @@ export const quizAttempts = pgTable(
     blockId: text("block_id").notNull(),
     submissionId: uuid("submission_id"),
     submissionResult: jsonb("submission_result").$type<{
-      feedback: { correctIndex: number; explanation?: string }[];
+      feedback: { correctIndex: number; explanation?: string; optionFeedback?: string }[];
       mastery: MasteryLevel;
       reasks: (QuizReasks[number] & { correct: boolean })[];
     }>(),

@@ -49,9 +49,20 @@ function invalidText(text: string) {
 }
 
 /** Stored Quiz text and Translation overlays can predate validation. */
-export function* quizTextFields(question: Record<string, unknown>, questionIndex: number) {
+export function* quizTextFields(
+  question: Record<string, unknown>,
+  questionIndex: number,
+  scope: "wording" | "inline" | "all" = "inline",
+) {
   const prefix = `questions[${questionIndex}]`;
   const base = { questionIndex, optionIndex: undefined, variantIndex: undefined };
+  if (scope === "all" && typeof question.explanation === "string")
+    yield {
+      ...base,
+      text: question.explanation,
+      path: ["questions", questionIndex, "explanation"],
+      patchPath: prefix + ".explanation",
+    };
   if (typeof question.prompt === "string")
     yield {
       ...base,
@@ -70,15 +81,18 @@ export function* quizTextFields(question: Record<string, unknown>, questionIndex
           patchPath: `${prefix}.variants[${variantIndex}].prompt`,
         };
   if (Array.isArray(question.options))
-    for (const [optionIndex, text] of question.options.entries())
-      if (typeof text === "string")
-        yield {
-          ...base,
-          optionIndex,
-          text,
-          path: ["questions", questionIndex, "options", optionIndex],
-          patchPath: `${prefix}.options[${optionIndex}]`,
-        };
+    for (const [optionIndex, option] of question.options.entries())
+      for (const key of scope === "wording" ? ["text"] : ["text", "feedback"]) {
+        const text: unknown = option?.[key];
+        if (typeof text === "string")
+          yield {
+            ...base,
+            optionIndex,
+            text,
+            path: ["questions", questionIndex, "options", optionIndex, key],
+            patchPath: `${prefix}.options[${optionIndex}].${key}`,
+          };
+      }
 }
 
 export function* quizTextIssues(questions: unknown) {
@@ -96,6 +110,51 @@ export function* quizTextIssues(questions: unknown) {
           message: `${reason} Put snippets in questions[${questionIndex}].code with language and source.`,
         };
     }
+  }
+}
+
+const optionLabel = /^\s*[A-FА-Е][.):](?=\s|$)|(?<![\p{L}\p{N}])\([a-fа-е]\)(?![\p{L}\p{N}])/imu;
+const namedOption =
+  /(?<![\p{L}\p{N}])(?:[Oo]ption|[Aa]nswer|[Вв]ариант(?:а|е|ом|у)?|[Оо]твет(?:а|е|ом|у)?)\s+(?:[A-FА-Е]|\d+)(?![\p{L}\p{N}])/u;
+const relativeOption =
+  /(?<![\p{L}\p{N}])(?:(?:first|second|third|fourth|fifth|sixth|last|previous|next)\s+(?:answer|option)|(?:answer|option)\s+(?:above|below)|(?:all|none) of the above|(?:перв|втор|трет|четв[её]рт|пят|шест|последн|предыдущ|следующ)(?:ый|ой|ий|его|ого|ем|ом|ему|ому|им|ым)\s+(?:ответ|вариант)(?:а|у|е|ом)?|(?:ответ|вариант)\s+(?:выше|ниже))(?![\p{L}\p{N}])/iu;
+
+const proseMarkdown = new MarkdownIt();
+function referencesOption(text: string) {
+  for (const block of proseMarkdown.parse(text, {})) {
+    if (block.type !== "inline") continue;
+    let prose = "";
+    for (const [i, token] of (block.children ?? []).entries()) {
+      if (token.type === "text") {
+        if (
+          block.children?.[i - 1]?.type === "strong_open" &&
+          /^[A-FА-Е][.):]$/u.test(token.content)
+        )
+          return true;
+        prose += token.content;
+      } else if (token.type === "softbreak" || token.type === "hardbreak") prose += "\n";
+      else if (token.type === "code_inline" || token.type === "image") prose += "…";
+    }
+    if (optionLabel.test(prose) || namedOption.test(prose) || relativeOption.test(prose))
+      return true;
+  }
+  return false;
+}
+
+export function* quizPositionIssues(questions: unknown) {
+  if (!Array.isArray(questions)) return;
+  for (const [questionIndex, question] of questions.entries()) {
+    if (!question || typeof question !== "object") continue;
+    for (const { text, patchPath, optionIndex } of quizTextFields(question, questionIndex, "all"))
+      if (referencesOption(text))
+        yield {
+          code: "quiz_option_position_reference" as const,
+          severity: "warning" as const,
+          questionIndex,
+          patchPath,
+          ...(optionIndex !== undefined && { optionIndex }),
+          message: "Refer to the option by its content. Practice Quizzes shuffle options.",
+        };
   }
 }
 

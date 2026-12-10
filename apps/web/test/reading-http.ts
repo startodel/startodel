@@ -19,7 +19,7 @@ const quiz = {
   questions: [
     {
       prompt: "Which stops?",
-      options: ["break", "continue"],
+      options: [{ text: "break" }, { text: "continue" }],
       correctIndex: 0,
       explanation: "break leaves the loop.",
     },
@@ -57,7 +57,7 @@ export function readingHttpTests(
           ...quiz,
           questions: Array.from({ length: 5 }, (_, i) => ({
             prompt: `Which number follows ${i}?`,
-            options: [String(i), String(i + 1)],
+            options: [{ text: String(i) }, { text: String(i + 1) }],
             correctIndex: 1,
           })),
         },
@@ -294,14 +294,14 @@ export function readingHttpTests(
     await data.setReadingLanguage(track.id, "ru");
     const sum = {
       prompt: "What is 2 + 2?",
-      options: ["4", "5"],
+      options: [{ text: "4" }, { text: "5" }],
       correctIndex: 0,
       explanation: "Two pairs make four.",
       variants: [{ prompt: "Count two pairs." }],
     };
     const next = {
       prompt: "What follows 5?",
-      options: ["5", "6"],
+      options: [{ text: "5" }, { text: "6" }],
       correctIndex: 1,
       explanation: "Add one.",
     };
@@ -321,8 +321,8 @@ export function readingHttpTests(
     ];
     await data.updateLessonBlock(lesson.id, quiz.id, { questions: texts }, "ru");
     const lessonPath = "/api/lessons/" + lesson.id;
-    const reordered = { ...sum, options: ["5", "4"], correctIndex: 1 };
-    return { data, cookie, lesson, topic, sum, next, texts, reordered, lessonPath };
+    const reordered = { ...sum, options: [{ text: "5" }, { text: "4" }], correctIndex: 1 };
+    return { data, cookie, track, lesson, topic, sum, next, texts, reordered, lessonPath };
   }
 
   test.runIf(!!chromePath())(
@@ -330,7 +330,10 @@ export function readingHttpTests(
     async () => {
       const { data, cookie, lesson, next, texts, reordered } = await countingQuiz("quiz-lang");
       await data.updateProfile({ onboardedAt: new Date() });
-      const translated = { prompt: texts[1]!.prompt, options: ["пять", "шесть"] };
+      const translated = {
+        prompt: texts[1]!.prompt,
+        options: [{ text: "пять" }, { text: "шесть" }],
+      };
       await data.updateLessonBlock(lesson.id, quiz.id, { questions: [texts[0], translated] }, "ru");
       await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: [reordered, next] }] });
 
@@ -355,7 +358,7 @@ export function readingHttpTests(
         ] as const;
         for (const [i, [q, lang]] of questions.entries()) {
           await expectLanguage(q.prompt, lang);
-          await expectLanguage(q.options[1]!, lang);
+          await expectLanguage(q.options[1]!.text, lang);
           await expectLanguage(en.quiz.unknown, "en");
           await block.getByRole("radio").nth(1).check();
           await block.getByRole("button", { name: en.quiz.submitSure }).click();
@@ -369,7 +372,7 @@ export function readingHttpTests(
         for (const row of await block.locator("summary").all()) await row.click();
         for (const [q, lang] of questions) {
           await expectLanguage(q.prompt, lang);
-          await expectLanguage(q.options[1]!, lang);
+          await expectLanguage(q.options[1]!.text, lang);
         }
         await expectLanguage(reordered.explanation, "en");
         await expectLanguage(next.explanation, "en");
@@ -460,6 +463,55 @@ export function readingHttpTests(
     }
   });
 
+  test("translated option feedback follows the checked answer and a feedback edit stales the Translation", async () => {
+    const { data, cookie, track, lesson, sum, next, texts, lessonPath } =
+      await countingQuiz("choice-feedback");
+    const options = [
+      { text: "4" },
+      { text: "5", feedback: "Counting the starting point adds one." },
+    ];
+    const translatedOptions = [
+      { text: "Четыре" },
+      { text: "Пять", feedback: "Начальная точка не добавляет единицу." },
+    ];
+    await data.updateLessonBlock(lesson.id, quiz.id, {
+      ...quiz,
+      questions: [{ ...sum, options }, next],
+    });
+    await data.updateLessonBlock(
+      lesson.id,
+      quiz.id,
+      { questions: [{ ...texts[0], options: translatedOptions }, texts[1]] },
+      "ru",
+    );
+    const view = await (await request(lessonPath, cookie)).json();
+    expect(view.lesson.blocks[0].questions[0].options).toEqual(["Четыре", "Пять"]);
+    const checked = await request(lessonPath + "/quiz/check/check", cookie, "POST", {
+      lessonId: lesson.id,
+      blockId: quiz.id,
+      revision: view.quizRevision,
+      questionIndex: 0,
+      response: { choice: 1 },
+    });
+    expect(await checked.json()).toMatchObject({
+      correct: false,
+      optionFeedback: translatedOptions[1]!.feedback,
+      explanation: texts[0]!.explanation,
+    });
+    await data.editLessonBlocks(lesson.id, [
+      {
+        op: "patch",
+        blockId: quiz.id,
+        set: { "questions[0].options[1].feedback": "Start from zero." },
+      },
+    ]);
+    expect((await data.getTranslationStatus(track.id, "ru"))?.lessons[0]?.languages).toMatchObject([
+      { status: "stale" },
+    ]);
+    const stale = await (await request(lessonPath, cookie)).json();
+    expect(stale.lesson.blocks[0].questions[0].options).toEqual(["4", "5"]);
+  });
+
   test.each(["options", "questions"])(
     "Lesson checks and stores original answers after reordering %s",
     async (order) => {
@@ -469,7 +521,7 @@ export function readingHttpTests(
       const view = async () => (await request(lessonPath, cookie)).json();
       const before = await view();
       expect(before.lesson.blocks[0].questions).toMatchObject(
-        texts.map(({ prompt, options }) => ({ prompt, options })),
+        texts.map(({ prompt, options }) => ({ prompt, options: options.map((o) => o.text) })),
       );
       const questions = order === "options" ? [reordered, next] : [next, sum];
       await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions }] });
@@ -478,7 +530,7 @@ export function readingHttpTests(
       expect(shown.lesson.blocks[0].questions).toEqual(
         expected.map(({ prompt, options }, i) => ({
           prompt,
-          options,
+          options: options.map((o) => o.text),
           lang: order === "options" && i === 1 ? "ru" : "en",
         })),
       );
@@ -511,7 +563,7 @@ export function readingHttpTests(
         total: 2,
         questionResults: questions.map((q) => ({
           prompt: q.prompt,
-          chosen: q.options[q.correctIndex],
+          chosen: q.options[q.correctIndex]!.text,
           correct: true,
         })),
       });
@@ -524,7 +576,11 @@ export function readingHttpTests(
           : [texts[1]!, texts[0]!];
       await data.updateLesson(lesson.id, { blocks: [{ ...quiz, questions: refreshed }] }, "ru");
       expect((await view()).lesson.blocks[0].questions).toEqual(
-        refreshed.map(({ prompt, options }) => ({ prompt, options, lang: "ru" })),
+        refreshed.map(({ prompt, options }) => ({
+          prompt,
+          options: options.map((o) => o.text),
+          lang: "ru",
+        })),
       );
     },
   );
@@ -614,7 +670,11 @@ export function readingHttpTests(
     expect((await submit(previousRevision)).status).toBe(409);
     const fresh = await view();
     expect(fresh.questions).toContainEqual(
-      expect.objectContaining({ index: 0, prompt: refreshed.prompt, options: reordered.options }),
+      expect.objectContaining({
+        index: 0,
+        prompt: refreshed.prompt,
+        options: reordered.options.map((o) => o.text),
+      }),
     );
     expect(await (await check(fresh.revision, 0)).json()).toMatchObject({
       correct: false,

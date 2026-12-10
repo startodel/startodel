@@ -17,6 +17,16 @@ function canonicalHash(content: object) {
 }
 
 export function blockHash({ id: _id, ...content }: Block) {
+  if (content.type === "quiz") {
+    // A storage migration alone must preserve an existing Block Audit.
+    return canonicalHash({
+      ...content,
+      questions: content.questions?.map((q) => ({
+        ...q,
+        options: q.options?.map((option) => (option.feedback === undefined ? option.text : option)),
+      })),
+    });
+  }
   return canonicalHash(content);
 }
 

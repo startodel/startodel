@@ -112,7 +112,13 @@ export function enrollmentHttpTests(
         {
           type: "quiz",
           id: "private-question",
-          questions: [{ prompt: "Which operation?", options: ["Plan", "Scan"], correctIndex: 1 }],
+          questions: [
+            {
+              prompt: "Which operation?",
+              options: [{ text: "Plan" }, { text: "Scan" }],
+              correctIndex: 1,
+            },
+          ],
         },
       ],
     }))!;
@@ -353,7 +359,11 @@ export function enrollmentHttpTests(
           id: "invite",
           type: "quiz",
           questions: [
-            { prompt: "What grants access?", options: ["Code", "Title"], correctIndex: 0 },
+            {
+              prompt: "What grants access?",
+              options: [{ text: "Code" }, { text: "Title" }],
+              correctIndex: 0,
+            },
           ],
         };
         const lesson = (await owner.data.createLesson({

@@ -20,7 +20,7 @@ const quiz = {
   questions: [
     {
       prompt: "Which stops?",
-      options: ["break", "continue"],
+      options: [{ text: "break" }, { text: "continue" }],
       correctIndex: 0,
       explanation: "break leaves the loop.",
     },
@@ -142,7 +142,7 @@ describe.skipIf(!url)("translations", () => {
     }))!;
     const text = {
       prompt: "Что остановит цикл?",
-      options: ["break", "continue"],
+      options: [{ text: "break" }, { text: "continue" }],
       explanation: "break прерывает цикл.",
     };
     await db.insert(lessonTranslations).values({
@@ -155,14 +155,23 @@ describe.skipIf(!url)("translations", () => {
     await alice.setTrackVisibility(track.id, "public", true);
     const preview = async () =>
       (await publicReader(db).lesson(handle, track.slug, lesson.id, "ru"))!.blocks[0];
-    const visible = (prompt: string, options: string[], lang: string, title?: string) => ({
+    const visible = (
+      prompt: string,
+      options: { text: string }[],
+      lang: string,
+      title?: string,
+    ) => ({
       type: "quiz",
       id: quiz.id,
       title,
-      questions: [{ prompt, options, lang }],
+      questions: [{ prompt, options: options.map((o) => o.text), lang }],
     });
     expect(await preview()).toEqual(visible(text.prompt, text.options, "ru"));
-    const reordered = { ...quiz.questions[0]!, options: ["continue", "break"], correctIndex: 1 };
+    const reordered = {
+      ...quiz.questions[0]!,
+      options: [{ text: "continue" }, { text: "break" }],
+      correctIndex: 1,
+    };
     const current = (await alice.updateLessonBlock(lesson.id, quiz.id, {
       ...quiz,
       questions: [reordered],
@@ -231,7 +240,7 @@ describe.skipIf(!url)("translations", () => {
       alice.updateLessonBlock(
         lesson.id,
         "check",
-        { ...quiz, questions: [{ ...quiz.questions[0], options: ["break"] }] },
+        { ...quiz, questions: [{ ...quiz.questions[0], options: [{ text: "break" }] }] },
         "en",
       ),
     ).rejects.toThrow(/must keep 2 options/);
@@ -288,7 +297,11 @@ describe.skipIf(!url)("translations", () => {
       {
         ...quiz,
         questions: [
-          { ...quiz.questions[0], prompt: "What stops?", options: ["break", "continue"] },
+          {
+            ...quiz.questions[0],
+            prompt: "What stops?",
+            options: [{ text: "break" }, { text: "continue" }],
+          },
         ],
       },
       "en",

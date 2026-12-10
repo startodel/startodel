@@ -1,5 +1,6 @@
 import {
   lessonEffort,
+  publicLessonBlock,
   applyTermTranslation,
   overlayPublicBlocks,
   shownLanguage,
@@ -50,7 +51,7 @@ function publicTrack(db: Connection, login: string | undefined, slug: string, au
 // preserves the authored order of both Blocks and questions.
 const previewBlocks = sql<PublicBlock[]>`(select coalesce(jsonb_agg(case b->>'type'
   when 'quiz' then jsonb_strip_nulls(jsonb_build_object('type','quiz','id',b->'id','title',b->'title','questions',
-    (select jsonb_agg(jsonb_build_object('prompt',q->'prompt','options',q->'options','code',q->'code','sourceHash',quiz_question_hash(q)) order by qi)
+    (select jsonb_agg(jsonb_build_object('prompt',q->'prompt','options',jsonb_path_query_array(q,'$.options[*].text'),'code',q->'code','sourceHash',quiz_translation_hash(q)) order by qi)
      from jsonb_array_elements(b->'questions') with ordinality as questions(q,qi))))
   when 'exercise' then b - 'solution'
   else b end order by bi),'[]'::jsonb)
@@ -149,7 +150,7 @@ async function readTrack(
         originalLanguage: text?.originalLanguage ?? track.language,
         translation: text?.translation ?? "original",
         translationLanguages: text?.translationLanguages ?? [],
-        effort: lessonEffort(blocks),
+        effort: lessonEffort(blocks.map(publicLessonBlock)),
       });
     }
   }

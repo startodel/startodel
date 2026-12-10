@@ -1,5 +1,5 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
-import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
+import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { lessonTermOccurrences } from "./lesson-terms.ts";
 import { ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
@@ -39,6 +39,7 @@ export type TrackCheckIssueCode =
   | "quiz_correct_index"
   | "quiz_too_few_options"
   | "quiz_duplicate_options"
+  | "quiz_option_position_reference"
   | "quiz_invalid_text"
   | "lesson_term_unused"
   | "lesson_without_quiz"
@@ -153,6 +154,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_too_few_options",
   "quiz_duplicate_options",
   "quiz_invalid_text",
+  "quiz_option_position_reference",
   "backwards_edge",
   "missing_prerequisite",
   "unreachable",
@@ -200,7 +202,9 @@ function blocksOf(lesson: TrackCheckLesson): unknown[] | undefined {
 }
 
 function optionList(question: Record<string, unknown> | undefined) {
-  return Array.isArray(question?.options) ? question.options : undefined;
+  return Array.isArray(question?.options)
+    ? question.options.map((option) => option?.text)
+    : undefined;
 }
 
 /** In-range correctIndex values. Invalid questions stay out of the skew count. */
@@ -574,6 +578,8 @@ function quizIssues(
       ),
     );
   }
+  for (const issue of quizPositionIssues(questions))
+    issues.push(draft({ ...place, ...issue }, topicIndex, lessonIndex));
   if (!questions || questions.length === 0) {
     issues.push(
       draft(
@@ -669,7 +675,7 @@ function quizIssues(
               ...base,
               code: "quiz_duplicate_options",
               optionIndex: duplicateIndex,
-              patchPath: `${questionPath}.options[${duplicateIndex}]`,
+              patchPath: `${questionPath}.options[${duplicateIndex}].text`,
               message: `${where} has duplicate options.`,
             },
             topicIndex,
@@ -723,7 +729,7 @@ function quizIssues(
               code: "quiz_correct_longer",
               severity: "warning",
               optionIndex: correct,
-              patchPath: `${questionPath}.options[${correct}]`,
+              patchPath: `${questionPath}.options[${correct}].text`,
               message: `${where} has a correct option of ${correctLength} characters, longer than 1.3x the average distractor of ${average} characters.`,
             },
             topicIndex,
@@ -952,6 +958,18 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         lessonId: lesson.id,
       };
       for (const [languageIndex, translation] of (lesson.translations ?? []).entries()) {
+        for (const [blockId, block] of Object.entries(translation.blocks ?? {})) {
+          if (block.type !== "quiz") continue;
+          for (const issue of quizPositionIssues(block.questions))
+            issues.push(
+              draft(
+                { ...place, ...issue, blockId, language: translation.language },
+                topicIndex + 1,
+                lessonIndex,
+                languageIndex + 1,
+              ),
+            );
+        }
         for (const { path: _path, ...issue } of translatedQuizTextIssues(
           translation.blocks ?? {},
         )) {

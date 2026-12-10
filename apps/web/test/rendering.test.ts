@@ -4,7 +4,7 @@ import { EditorState } from "@codemirror/state";
 import { syntaxTree } from "@codemirror/language";
 import { classHighlighter, highlightTree } from "@lezer/highlight";
 import { editorLanguage } from "../app/utils/exercise-editor";
-import { lessonTermOccurrences, publicBlock } from "@startodel/core";
+import { lessonTermOccurrences, publicLessonBlock } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 import { practiceQuizProps, practiceSubmissions } from "../app/utils/practice-quiz";
 import {
@@ -272,14 +272,16 @@ test("Practice restores shuffled questions and options for grading and reveals f
       blockId: "quiz",
       perQuestion: [true],
       questionResults: [{ confidence: "unsure" }],
-      feedback: [{ correctIndex: 0, explanation: "only b" }],
+      feedback: [
+        { correctIndex: 0, explanation: "only b", optionFeedback: "Matching option on b" },
+      ],
     },
   ]);
   expect(submitted.result).toEqual({
     perQuestion: [true, null, true],
     questionResults: [{ confidence: "unsure" }, {}, { confidence: "sure" }],
     feedback: [
-      { correctIndex: 1, explanation: "only b" },
+      { correctIndex: 1, explanation: "only b", optionFeedback: "Matching option on b" },
       { correctIndex: 2, explanation: "second on a" },
       { correctIndex: 2, explanation: "first on a" },
     ],
@@ -291,7 +293,14 @@ test("the Lesson Block projection drops keys, explanations and solutions from en
   const quiz = {
     id: "q",
     type: "quiz" as const,
-    questions: [{ prompt: "Choose", options: ["a", "b"], correctIndex: 1, explanation: "private" }],
+    questions: [
+      {
+        prompt: "Choose",
+        options: [{ text: "a" }, { text: "b" }],
+        correctIndex: 1,
+        explanation: "private",
+      },
+    ],
   };
   const exercise = {
     id: "e",
@@ -300,12 +309,12 @@ test("the Lesson Block projection drops keys, explanations and solutions from en
     hints: ["Start here"],
     solution: "private",
   };
-  expect(publicBlock(quiz)).toEqual({
+  expect(publicLessonBlock(quiz)).toEqual({
     id: "q",
     type: "quiz",
     questions: [{ prompt: "Choose", options: ["a", "b"] }],
   });
-  expect(publicBlock(exercise)).toEqual({
+  expect(publicLessonBlock(exercise)).toEqual({
     id: "e",
     type: "exercise",
     prompt: "Build",

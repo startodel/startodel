@@ -58,7 +58,7 @@ const blocks: LessonBlocks = [
       {
         prompt: "What will this print?",
         code: { language: "js", source: "console.log(42); // ```" },
-        options: ["Alpha", "Beta"],
+        options: [{ text: "Alpha", feedback: "Alpha runs later." }, { text: "Beta" }],
         correctIndex: 1,
         explanation: "Feedback.",
       },
@@ -86,7 +86,7 @@ test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => 
   expect(document).toContain("````js\n// ```\n````");
   expect(document).toContain("```mermaid\ngraph LR\nA-->B\n```");
   expect(document).toContain(
-    "1. What will this print?\n\n   ````js\n   console.log(42); // ```\n   ````\n\n   - [ ] Alpha\n   - [x] Beta",
+    "1. What will this print?\n\n   ````js\n   console.log(42); // ```\n   ````\n\n   - [ ] Alpha\n     Alpha runs later.\n   - [x] Beta",
   );
   for (const text of [
     "Read twice.",
@@ -113,6 +113,7 @@ test("exclusions drop the same field groups from both content formats", () => {
     const text = JSON.stringify(view);
     for (const removed of [
       "correctIndex",
+      "Alpha runs later.",
       "[x]",
       "console.log(42)",
       "Feedback.",

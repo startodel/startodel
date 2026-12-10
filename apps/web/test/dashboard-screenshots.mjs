@@ -31,7 +31,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         questions: [
           {
             prompt: "Когда выполняются микрозадачи?",
-            options: ["После текущей задачи", "После отрисовки страницы"],
+            options: [{ text: "После текущей задачи" }, { text: "После отрисовки страницы" }],
             correctIndex: 0,
             explanation: "Очередь микрозадач опустошается после завершения текущей задачи.",
           },

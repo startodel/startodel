@@ -34,7 +34,7 @@ export const tracks = [
               {
                 prompt:
                   "Тропа поднимается от линии 120 м на два сечения по 10 м. На какой высоте она окажется?",
-                options: ["130 м", "140 м", "150 м"],
+                options: [{ text: "130 м" }, { text: "140 м" }, { text: "150 м" }],
                 correctIndex: 1,
                 explanation: "Два перехода между линиями дают 20 м набора.",
               },
@@ -116,7 +116,7 @@ export const tracks = [
               {
                 prompt:
                   "A trail climbs two 10 m intervals from the 120 m line. Where does it finish?",
-                options: ["130 m", "140 m", "150 m"],
+                options: [{ text: "130 m" }, { text: "140 m" }, { text: "150 m" }],
                 correctIndex: 1,
                 explanation: "Each gap adds 10 m, so two gaps add 20 m.",
               },

@@ -18,7 +18,11 @@ export function analyticsHttpTests(
       slug: "cost-" + crypto.randomUUID(),
     });
     const topic = await author.upsertTopic({ slug: "plan-cost", title: "Plan cost" });
-    const q = { prompt: "What does cost estimate?", options: ["Time", "Work"], correctIndex: 1 };
+    const q = {
+      prompt: "What does cost estimate?",
+      options: [{ text: "Time" }, { text: "Work" }],
+      correctIndex: 1,
+    };
     await author.createLesson({
       topicId: topic.id,
       title: "Costs",

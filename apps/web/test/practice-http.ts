@@ -168,11 +168,11 @@ export function practiceHttpTests(
           questions: [
             {
               prompt: "Choose",
-              options: ["A", "B"],
+              options: [{ text: "A" }, { text: "B" }],
               correctIndex: 0,
               explanation: "Private explanation",
             },
-            { prompt: "Choose again", options: ["X", "Y"], correctIndex: 1 },
+            { prompt: "Choose again", options: [{ text: "X" }, { text: "Y" }], correctIndex: 1 },
           ],
         },
         {
@@ -285,7 +285,9 @@ export function practiceHttpTests(
         {
           type: "quiz",
           id: "q",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
         },
       ],
     }))!;
@@ -510,7 +512,7 @@ export function practiceHttpTests(
           questions: [
             {
               prompt: "Which serves the first item added?",
-              options: ["Queue", "Stack"],
+              options: [{ text: "Queue" }, { text: "Stack" }],
               correctIndex: 0,
               explanation: "A queue.",
             },
@@ -915,7 +917,10 @@ export function practiceHttpTests(
           questions: [
             {
               prompt: "How many?",
-              options: ["One", "Two"],
+              options: [
+                { text: "One", feedback: "One counts only half the pair." },
+                { text: "Two" },
+              ],
               correctIndex: 1,
               explanation: "Count both.",
               variants: [{ prompt: "Count the pair." }],
@@ -927,7 +932,9 @@ export function practiceHttpTests(
     await data.markLessonRead(lesson.id);
     const url = "/api/reviews/" + topic.id + "/practice";
     const quiz = await (await request(url, cookie)).json();
-    expect(JSON.stringify(quiz)).not.toMatch(/Count the pair|Count both|correctIndex/);
+    expect(JSON.stringify(quiz)).not.toMatch(
+      /Count the pair|Count both|half the pair|correctIndex/,
+    );
     const answer = {
       revision: quiz.revision,
       lessonId: lesson.id,
@@ -944,6 +951,17 @@ export function practiceHttpTests(
       correctIndex: 1,
       explanation: "Count both.",
       variant: { index: 0, prompt: "Count the pair." },
+    });
+    const presented = quiz.questions[0];
+    const display = presented.optionOrder.map((i: number) => presented.options[i]);
+    const wrong = {
+      ...answer,
+      response: { choice: presented.optionOrder[display.indexOf("One")] },
+    };
+    expect(await (await request(url + "/check", cookie, "POST", wrong)).json()).toMatchObject({
+      correct: false,
+      optionFeedback: "One counts only half the pair.",
+      explanation: "Count both.",
     });
     const repeat = { questionIndex: 0, variant: 0, response: { choice: 1 } };
     const submit = (answers: number[], reasks: unknown[]) =>
@@ -987,7 +1005,7 @@ export function practiceHttpTests(
           questions: [
             {
               prompt: "Which is a duplicate?",
-              options: ["redelivery", "first delivery"],
+              options: [{ text: "redelivery" }, { text: "first delivery" }],
               correctIndex: 0,
               explanation: "private key",
             },
@@ -996,7 +1014,13 @@ export function practiceHttpTests(
         {
           type: "quiz",
           id: "second",
-          questions: [{ prompt: "Select first delivery", options: ["A", "B"], correctIndex: 1 }],
+          questions: [
+            {
+              prompt: "Select first delivery",
+              options: [{ text: "A" }, { text: "B" }],
+              correctIndex: 1,
+            },
+          ],
         },
         { type: "exercise", id: "exercise", prompt: "Explain", solution: "private solution" },
       ],

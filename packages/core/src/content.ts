@@ -133,16 +133,23 @@ export class StaleLessonQuiz extends Error {
   }
 }
 
-export function checkQuizResponse(
-  question: { options: string[]; correctIndex: number; explanation?: string } | undefined,
-  response: QuizResponse,
-) {
+type FeedbackQuestion = { options: QuizOption[]; correctIndex: number; explanation?: string };
+
+export function quizAnswerFeedback(question: FeedbackQuestion, choice: number | null) {
+  const optionFeedback = choice === null ? undefined : question.options[choice]?.feedback;
+  return {
+    correctIndex: question.correctIndex,
+    explanation: question.explanation,
+    ...(optionFeedback !== undefined && { optionFeedback }),
+  };
+}
+
+export function checkQuizResponse(question: FeedbackQuestion | undefined, response: QuizResponse) {
   if (!question || ("choice" in response && question.options[response.choice] === undefined))
     throw new RangeError("Invalid Quiz question or option");
   return {
     correct: "choice" in response ? response.choice === question.correctIndex : null,
-    correctIndex: question.correctIndex,
-    explanation: question.explanation,
+    ...quizAnswerFeedback(question, "choice" in response ? response.choice : null),
   };
 }
 export const quizAnswersMessage =
@@ -162,6 +169,17 @@ export const QuizCode = z.strictObject({ language: codeLanguage, source: markdow
 
 const quizInlineDescription =
   "Single-line inline text: `code`, **bold**, *italic* or _italic_; put code snippets in `code`.";
+const optionText = z.string().min(1).max(5000).describe(quizInlineDescription);
+export const QuizOption = z.strictObject({ text: optionText, feedback: optionText.optional() });
+export type QuizOption = z.infer<typeof QuizOption>;
+const quizOptions = z.array(QuizOption).min(2).max(6);
+export const QuizOptionsInput = z.preprocess(
+  (options) =>
+    Array.isArray(options)
+      ? options.map((option) => (typeof option === "string" ? { text: option } : option))
+      : options,
+  quizOptions,
+);
 const quizPrompt = z.string().min(1).max(50_000).describe(quizInlineDescription);
 export const QuestionVariant = z.strictObject({
   prompt: quizPrompt.optional(),
@@ -180,7 +198,7 @@ export const QuizReasks = z
   .max(maxQuizQuestions);
 export type QuizReasks = z.infer<typeof QuizReasks>;
 
-const readableQuestion = z
+const questionPayload = z
   .strictObject({
     prompt: quizPrompt,
     variants: z
@@ -193,7 +211,7 @@ const readableQuestion = z
     code: QuizCode.optional().describe(
       'Snippet shown between prompt and options, for example {"language":"js","source":"console.log(42)"} for "What will this print?".',
     ),
-    options: z.array(z.string().min(1).max(5000)).min(2).max(6).describe(quizInlineDescription),
+    options: QuizOptionsInput,
     correctIndex: z.int().nonnegative(),
     explanation: markdown.optional(),
   })
@@ -201,7 +219,7 @@ const readableQuestion = z
     path: ["correctIndex"],
     message: "Expected an option index",
   });
-const authoredQuestion = readableQuestion.superRefine((q, ctx) => {
+const authoredQuestion = questionPayload.superRefine((q, ctx) => {
   const key = ({ prompt = q.prompt, code = q.code }: QuestionVariant) =>
     JSON.stringify([prompt.trim(), code?.language, code?.source]);
   const used = new Set([key(q)]);
@@ -217,7 +235,7 @@ const authoredQuestion = readableQuestion.superRefine((q, ctx) => {
   });
 });
 
-function lessonBlock<T extends z.ZodType>(idSchema: T, question = authoredQuestion) {
+function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, question: Q) {
   return z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("theory"), id: idSchema, title: shortTitle, markdown }),
     z.strictObject({
@@ -327,13 +345,16 @@ function validateQuiz(
 
 // The transport checks the payload shape. The write validates Quiz text with the
 // resolved Lesson and Block ids, including after applying a patch or Translation.
-export const BlockPayload = lessonBlock(id.optional());
+export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
 // An existing Translation must stay readable and patchable while its author repairs legacy text.
 // A variant falling back to the original can coincide with a translated prompt.
-export const ReadableBlock = lessonBlock(id, readableQuestion);
-export const Block = lessonBlock(id).superRefine(validateQuiz);
+export const ReadableBlock = lessonBlock(id, questionPayload.safeExtend({ options: quizOptions }));
+export const Block = lessonBlock(
+  id,
+  authoredQuestion.safeExtend({ options: quizOptions }),
+).superRefine(validateQuiz);
 export type Block = z.infer<typeof Block>;
 
 const uniqueBlockIds = "Block ids must be unique within a Lesson";

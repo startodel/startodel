@@ -16,7 +16,7 @@ Score against the stored Quizzes and record the UI Quiz Attempts, resulting Mast
 
 The UI accepts the first answer to an unanswered Grill Question in an open GrillSession. A saved answer is read-only in the UI. A repeat submission, a judged question or a finished session returns 409. Both interfaces preserve judged answers. Only the external agent adds questions and assesses free text. It can judge an existing answer after the session finishes.
 
-Both Lesson and Practice Quizzes present one question at a time. Checking an answer reveals its correct option and explanation before the learner continues. In Practice, a missed question receives one delayed Re-ask. Only first responses determine the attempt and Review outcome. [ADR 0043](0043-practice-reask-and-question-variants.md)
+Both Lesson and Practice Quizzes present one question at a time. Checking an answer reveals its correct option, the selected option’s feedback when present, and the question explanation before the learner continues. In Practice, a missed question receives one delayed Re-ask. Only first responses determine the attempt and Review outcome. [ADR 0043](0043-practice-reask-and-question-variants.md)
 
 ## Consequences
 

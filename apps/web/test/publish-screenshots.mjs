@@ -15,7 +15,7 @@ export const socketLesson = {
       questions: [
         {
           prompt: "Which read uses the network?",
-          options: ["File read", "TCP socket"],
+          options: [{ text: "File read" }, { text: "TCP socket" }],
           correctIndex: 1,
         },
       ],

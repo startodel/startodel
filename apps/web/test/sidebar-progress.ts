@@ -15,7 +15,11 @@ export async function sidebarProgressFixture(owner: ReturnType<typeof forUser>) 
     id: "state",
     type: "quiz",
     questions: [
-      { prompt: "Which hook stores state?", options: ["useState", "useEffect"], correctIndex: 0 },
+      {
+        prompt: "Which hook stores state?",
+        options: [{ text: "useState" }, { text: "useEffect" }],
+        correctIndex: 0,
+      },
     ],
   };
   const first = (await owner.createLesson({ topicId, title: "Hooks", blocks: [quiz] }))!;

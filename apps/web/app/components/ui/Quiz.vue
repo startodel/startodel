@@ -139,11 +139,20 @@ const options = computed(() =>
               "
             />
             <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
-            <span class="s-quiz__option-text"
-              ><UiInline
+            <span class="s-quiz__option-body">
+              <UiInline
+                class="s-quiz__option-text"
                 :lang="option.text === null ? undefined : q.lang"
                 :text="option.text ?? $t('quiz.unknown')"
-            /></span>
+              />
+              <UiInline
+                v-if="option.picked && result?.feedback?.[i]?.optionFeedback"
+                :id="name + '-option-feedback-' + i"
+                class="s-quiz__option-feedback"
+                :lang="q.lang"
+                :text="result.feedback[i]!.optionFeedback!"
+              />
+            </span>
             <span v-if="option.state === 'correct'" class="s-quiz__mark"
               ><UiIcon name="check" :size="12" />{{ $t("quiz.right") }}</span
             >
@@ -162,8 +171,13 @@ const options = computed(() =>
           :tabindex="$slots.continue ? -1 : undefined"
           :role="$slots.continue ? 'region' : undefined"
           :aria-describedby="
-            $slots.continue && result.feedback?.[i]?.explanation
-              ? name + '-explanation-' + i
+            $slots.continue
+              ? [
+                  result.feedback?.[i]?.optionFeedback && name + '-option-feedback-' + i,
+                  result.feedback?.[i]?.explanation && name + '-explanation-' + i,
+                ]
+                  .filter(Boolean)
+                  .join(' ') || undefined
               : undefined
           "
           :aria-labelledby="$slots.continue ? name + '-outcome-' + i : undefined"
@@ -286,6 +300,12 @@ const options = computed(() =>
   font-stretch: 75%;
   color: var(--s-copper);
 }
+.s-quiz__option-feedback {
+  display: block;
+  margin-top: var(--s-2);
+  color: var(--s-ink-2);
+  font-size: var(--s-text-sm);
+}
 .s-quiz__options {
   display: grid;
   gap: var(--s-2);
@@ -335,7 +355,7 @@ const options = computed(() =>
   font-stretch: 75%;
   color: var(--s-ink-2);
 }
-.s-quiz__option-text {
+.s-quiz__option-body {
   flex: 1;
   min-width: 0;
   line-height: 1.45;

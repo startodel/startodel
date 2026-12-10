@@ -68,6 +68,7 @@ const families = {
     "quiz_correct_index",
     "quiz_duplicate_options",
     "quiz_invalid_text",
+    "quiz_option_position_reference",
     "quiz_term_not_taught",
     "invalid_content",
   ],

@@ -124,8 +124,10 @@ export function visitBlockFields(
             );
           }
         if (Array.isArray(question.options))
-          for (const [j, option] of question.options.entries())
-            field(`questions[${i}].options[${j}]`, option);
+          for (const [j, option] of question.options.entries()) {
+            field(`questions[${i}].options[${j}].text`, option?.text);
+            field(`questions[${i}].options[${j}].feedback`, option?.feedback);
+          }
         field(`questions[${i}].explanation`, question.explanation);
       }
       break;

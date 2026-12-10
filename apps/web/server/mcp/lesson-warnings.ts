@@ -61,7 +61,10 @@ export function lessonWarnings(lesson: { summary?: string | null; blocks: Lesson
         for (const [i, question] of block.questions.entries()) {
           const path = field(`questions[${i}]`);
           check(`${path}.prompt`, question.prompt);
-          question.options.forEach((option, j) => check(`${path}.options[${j}]`, option));
+          question.options.forEach((option, j) => {
+            check(`${path}.options[${j}].text`, option.text);
+            check(`${path}.options[${j}].feedback`, option.feedback);
+          });
           check(`${path}.explanation`, question.explanation);
         }
         break;

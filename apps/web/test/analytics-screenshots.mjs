@@ -44,7 +44,11 @@ export async function checkAuthorAnalytics({
   ];
   const question = {
     prompt: "What does a plan’s cost estimate?",
-    options: ["Elapsed milliseconds", "Relative work", "Number of rows"],
+    options: [
+      { text: "Elapsed milliseconds" },
+      { text: "Relative work" },
+      { text: "Number of rows" },
+    ],
     correctIndex: 1,
     variants: [{ prompt: "Two plans have different costs. Which quantity is being compared?" }],
   };

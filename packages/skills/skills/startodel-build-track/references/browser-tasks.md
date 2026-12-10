@@ -60,13 +60,25 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
           "language": "js",
           "source": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');"
         },
-        "options": ["The message from the timer", "The message from the last line"],
+        "options": [
+          {
+            "text": "The message from the timer",
+            "feedback": "A zero delay schedules a later task. It cannot interrupt synchronous code."
+          },
+          { "text": "The message from the last line" }
+        ],
         "correctIndex": 1,
         "explanation": "The last line prints first because it belongs to the current task. A zero delay makes the timer eligible to run later. It cannot move the timer ahead of the current task."
       },
       {
         "prompt": "When does the body of a JavaScript function declaration run?",
-        "options": ["When the function is called", "When the function is declared"],
+        "options": [
+          { "text": "When the function is called" },
+          {
+            "text": "When the function is declared",
+            "feedback": "Declaring the function creates it. A call runs its body."
+          }
+        ],
         "correctIndex": 0,
         "explanation": "A declaration defines what the function will do. Calling the function runs its body."
       }
@@ -82,13 +94,22 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
           "language": "js",
           "source": "let phase = \"sync\";\nsetTimeout(() => { phase = \"timer\"; }, 10);\nconst start = performance.now();\nwhile (performance.now() - start < 80) {\n  // Simulate synchronous parsing.\n}\nconsole.log(phase);"
         },
-        "options": ["timer", "sync"],
+        "options": [
+          { "text": "timer", "feedback": "An expired timer waits for the current task to finish." },
+          { "text": "sync" }
+        ],
         "correctIndex": 1,
         "explanation": "The 10 milliseconds pass during the loop. The current task prints `sync` before the timer callback gets a turn to change the value."
       },
       {
         "prompt": "A browser timer becomes eligible while a synchronous loop is running. When can its callback run?",
-        "options": ["After the current task ends", "Inside the running loop"],
+        "options": [
+          { "text": "After the current task ends" },
+          {
+            "text": "Inside the running loop",
+            "feedback": "The delay controls eligibility. The running task keeps control."
+          }
+        ],
         "correctIndex": 0,
         "explanation": "The timer can run after the task finishes. Reaching the delay during the loop does not interrupt that task."
       }

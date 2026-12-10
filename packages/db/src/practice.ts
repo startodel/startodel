@@ -9,12 +9,13 @@ import { createHash, randomInt } from "node:crypto";
 import { env } from "node:process";
 import {
   applyLessonTranslation,
+  quizAnswerFeedback,
   calendarDay,
   checkQuizResponse,
   translationStatus,
   type QuizResponse,
   startOfNextLocalDay,
-  publicQuizQuestion,
+  learnerQuizQuestion,
   practiceVerdict,
   shufflePractice,
   type MasteryLevel,
@@ -298,7 +299,7 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
               lessonId,
               blockId: quiz.id,
               index,
-              ...publicQuizQuestion(question),
+              ...learnerQuizQuestion(question),
               optionOrder: shufflePractice(
                 question.options.map((_, i) => i),
                 practiceIndex,
@@ -384,10 +385,7 @@ export function practiceForUser(db: Connection, userId: string, timeZone = "UTC"
             blockId: quiz.id,
             reasks: attempt.reasks,
             perQuestion: attempt.perQuestion,
-            feedback: shown.questions.map(({ correctIndex, explanation }) => ({
-              correctIndex,
-              explanation,
-            })),
+            feedback: shown.questions.map((q, i) => quizAnswerFeedback(q, attempt.answers[i]!)),
             questionResults: attempt.questionResults,
           });
         }

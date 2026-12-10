@@ -179,6 +179,7 @@ export function quizTermWarning(
   for (const { text, patchPath, optionIndex, variantIndex } of quizTextFields(
     question,
     questionIndex,
+    "wording",
   )) {
     const shown =
       variantIndex !== undefined

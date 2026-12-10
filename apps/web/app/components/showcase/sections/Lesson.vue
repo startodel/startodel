@@ -1,8 +1,10 @@
 <script setup lang="ts">
+import { checkQuizResponse, quizAnswerFeedback } from "@startodel/core";
 import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
   type SampleBlock,
   sampleLesson,
+  sampleLessonQuestions,
   useSampleLessonEnd,
   sampleTopicLessons,
   sampleTrack,
@@ -45,18 +47,15 @@ function advance(target: "next" | "review") {
 const specimenAnswers = ref<QuizDraft[]>([]);
 const specimenComplete = ref(false);
 function checkSpecimen(index: number, response: import("@startodel/core").QuizResponse) {
-  const question = quizQuestions[index]!;
-  return Promise.resolve({
-    correct: "choice" in response ? response.choice === question.correct : null,
-    correctIndex: question.correct,
-    explanation: question.explanation,
-  });
+  return Promise.resolve(checkQuizResponse(sampleLessonQuestions[index], response));
 }
 const specimenResult = computed(() => ({
   perQuestion: specimenAnswers.value.map((a, i) =>
     a.unknown ? null : a.choice === quizQuestions[i]!.correct,
   ),
-  feedback: quizResult.feedback,
+  feedback: sampleLessonQuestions.map((q, i) =>
+    quizAnswerFeedback(q, specimenAnswers.value[i]?.choice ?? null),
+  ),
 }));
 const quizDone = ref<QuizDraft[]>(
   quiz.questions.map((q, i) => (i ? { unknown: true } : { choice: q.correct, confidence: "sure" })),
@@ -65,7 +64,9 @@ const quizResult: QuizResult = {
   perQuestion: quiz.questions.map((q, i) =>
     quizDone.value[i]?.unknown ? null : quizDone.value[i]?.choice === q.correct,
   ),
-  feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
+  feedback: sampleLessonQuestions.map((q, i) =>
+    quizAnswerFeedback(q, quizDone.value[i]?.choice ?? null),
+  ),
 };
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
@@ -150,7 +151,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-quiz-answering"
       label="Quiz · answering"
-      note="The correct option arrives with the result, never with the questions"
+      note="Choose a wrong answer to see its feedback and the question summary."
       layout="block"
     >
       <UiQuizSession

@@ -35,7 +35,7 @@ test("checks Quiz and Exercise Markdown and leaves literal code alone", () => {
         questions: [
           {
             prompt: "Use <App />?",
-            options: ["<div", "ok"],
+            options: [{ text: "<div" }, { text: "ok" }],
             correctIndex: 0,
             explanation: "See </main>.",
           },
