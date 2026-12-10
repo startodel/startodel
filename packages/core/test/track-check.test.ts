@@ -771,10 +771,19 @@ test.each([
 });
 
 test.each([
-  { type: "code", language: "jsx", code: "function Panel(props) { return props.children }" },
-  { type: "comparison", language: "jsx", before: "<Panel />", after: "<Frame />" },
-  { type: "comparison", language: "jsx", before: "<Frame />", after: "<Panel />" },
-])("a question naming an earlier $type identifier warns across intervening Blocks", (example) => {
+  {
+    type: "code",
+    language: "jsx",
+    code: "function Panel(props) { return <p>{props.children}</p> }",
+  },
+  { type: "comparison", language: "jsx", before: "function Panel() {}", after: "<Frame />" },
+  {
+    type: "comparison",
+    language: "tsx",
+    before: "<Frame />",
+    after: "const frame: JSX.Element = <Frame />; function Panel() { return frame }",
+  },
+])("a question naming an earlier $type declaration warns across intervening Blocks", (example) => {
   const prompt = "How does the Panel component receive the paragraph?";
   const prediction = asked(prompt, 1, ["A property", "Nested content"]);
   const code = { language: "jsx", source: "<Panel><p>Hello</p></Panel>" };
@@ -803,11 +812,11 @@ test.each([
   ]);
 });
 
-test("only whole, distinctive identifiers in earlier examples belong to a Quiz question", () => {
+test("only whole, case-sensitive names declared earlier in the same Lesson belong to a Quiz question", () => {
   const example = {
     type: "code",
     language: "js",
-    code: "function readValue(props, id, type, data, value, name, children, component, x) { return props[id] }",
+    code: "const x = 0; function readValue(props, id, type, data, value, name, children, component) { return props[id] }",
   };
   const result = report([
     lesson([
@@ -819,10 +828,10 @@ test("only whole, distinctive identifiers in earlier examples belong to a Quiz q
           "id type data value",
           "name children component x",
         ]),
-        asked("Which calls return a value?", 1, ["readValues", "unreadValue"]),
+        asked("Which calls return a value?", 1, ["readValues", "unreadValue", "readvalue"]),
         asked("When does handleClick run?", 0, ["On entry", "On exit"]),
       ]),
-      { type: "code", language: "js", code: "handleClick()" },
+      { type: "code", language: "js", code: "function handleClick() {}" },
     ]),
     lesson([quiz([asked("Who calls readValue?", 1, ["Caller", "Callee"])])], "lesson-2"),
   ]);
@@ -848,17 +857,144 @@ test("words in comments, string literals and JSX text do not identify an earlier
   expect(result.issues).toEqual([]);
 });
 
-test("an option can name a function used inside an earlier generic TypeScript arrow function", () => {
+function needsCodeAfterTheory(language: string, code: string, question: Record<string, unknown>) {
+  const result = report([lesson([{ type: "code", language, code }, theory(), quiz([question])])]);
+  return result.issues.some((issue) => issue.code === "quiz_question_needs_code");
+}
+
+test.each([
+  {
+    code: "import { Transform } from 'node:stream'",
+    question: asked("Какой тип описывает источник байтов из файла?", 0, [
+      "Readable",
+      "Writable",
+      "Transform",
+    ]),
+  },
+  {
+    code: "const sink = new Writable({ write(chunk, encoding, callback) { callback() } })",
+    question: asked("`write(chunk)` вернул false. Что случилось с порцией?", 0, [
+      "Принята",
+      "Отброшена",
+    ]),
+  },
+  {
+    code: "import { setInterval } from 'node:timers/promises'",
+    question: asked("Какое значение возвращает setInterval из node:timers/promises?", 0, [
+      "Итератор",
+      "Число",
+    ]),
+  },
+])("a standalone API question needs no snippet: $question.prompt", ({ code, question }) => {
+  expect(needsCodeAfterTheory("js", code, question)).toBe(false);
+});
+
+test("a call inside a generic TypeScript arrow function does not declare the callee", () => {
+  const code = "const copy = <T>(input: T) => cloneItem(input); let copied = copy(original)";
+  expect(
+    needsCodeAfterTheory(
+      "ts",
+      code,
+      asked("Which call duplicates the argument?", 1, ["slice", "cloneItem"]),
+    ),
+  ).toBe(false);
+  expect(
+    needsCodeAfterTheory("ts", code, asked("Where is the result?", 0, ["copied", "original"])),
+  ).toBe(true);
+});
+
+test("only top-level bindings in declarations and destructuring patterns need a snippet", () => {
+  const code = `export const { counts: [combined = fallback], ...rest } = input;
+    let first = 0, second = 1;
+    var value = 2;
+    export class Counter { reset() {} }
+    function run(limit) { let subtotal = limit; }
+    for (const item of rest) { const entry = item; }
+    { const local = 3; }`;
+  function needsSnippet(name: string) {
+    return needsCodeAfterTheory("js", code, asked(`What is ${name}?`, 0, ["1", "2"]));
+  }
+  for (const name of ["combined", "rest", "first", "second", "value", "Counter", "run"]) {
+    expect(needsSnippet(name), name).toBe(true);
+  }
+  for (const name of [
+    "counts",
+    "fallback",
+    "input",
+    "reset",
+    "limit",
+    "subtotal",
+    "item",
+    "entry",
+    "local",
+  ]) {
+    expect(needsSnippet(name), name).toBe(false);
+  }
+});
+
+test("an anonymous class declares no name for its base class", () => {
+  const code = "export default class extends Factory {}";
+  expect(
+    needsCodeAfterTheory("js", code, asked("What is Factory?", 0, ["A class", "A module"])),
+  ).toBe(false);
+});
+
+const sumQuestion = asked("What is one plus two?", 1, ["2", "3"]);
+const sumSnippet = { language: "js", source: "const combined = 1 + 2; console.log(combined)" };
+
+test("a Quiz prompt naming the example's combined result needs its own snippet", () => {
+  const question = { ...sumQuestion, prompt: "Каков результат `combined`?" };
+  expect(needsCodeAfterTheory("js", sumSnippet.source, question)).toBe(true);
+});
+
+test.each([
+  ["What does this code print?", "What value does the example above log?"],
+  ["Каков результат `combined`?", "Which value is stored in combined?"],
+])("a Question Variant without a snippet warns once for its question: %s", (first, second) => {
+  const variants = [
+    { prompt: "What is the sum of one and two?" },
+    { prompt: first },
+    { prompt: second },
+  ];
   const result = report([
     lesson([
-      { type: "code", language: "ts", code: "const copy = <T>(input: T) => cloneItem(input)" },
+      { type: "code", language: sumSnippet.language, code: sumSnippet.source },
       theory(),
-      quiz([asked("Which call duplicates the argument?", 1, ["slice", "cloneItem"])]),
+      quiz([{ ...sumQuestion, variants }]),
     ]),
-    lesson([quiz([question(0)])], "lesson-2"),
   ]);
-  expect(result.issues).toEqual([
-    expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
+  expect(result.issues.filter((issue) => issue.code === "quiz_question_needs_code")).toEqual([
+    expect.objectContaining({ questionIndex: 0, patchPath: "questions[0].code" }),
+  ]);
+});
+
+test.each([
+  { origin: "its own", variant: { code: sumSnippet }, question: {} },
+  { origin: "the question's", variant: {}, question: { code: sumSnippet } },
+])("a Question Variant can refer to $origin snippet", ({ variant, question }) => {
+  expect(
+    needsCodeAfterTheory("js", sumSnippet.source, {
+      ...sumQuestion,
+      ...question,
+      variants: [{ prompt: "What does this code print for combined?", ...variant }],
+    }),
+  ).toBe(false);
+});
+
+test("Python examples can trigger position and wording warnings", () => {
+  const example = { type: "code", language: "python", code: "def total(): return 42" };
+  const total = asked("What does total return?", 0, ["42", "0"]);
+  const result = report([
+    lesson([
+      example,
+      quiz([total], "adjacent"),
+      theory(),
+      quiz([total, asked("Что выведет этот код?", 0, ["42", "0"])], "after-theory"),
+    ]),
+  ]);
+  expect(result.issues.filter((issue) => issue.code === "quiz_question_needs_code")).toEqual([
+    expect.objectContaining({ blockId: "adjacent", questionIndex: 0 }),
+    expect.objectContaining({ blockId: "after-theory", questionIndex: 1 }),
   ]);
 });
 
