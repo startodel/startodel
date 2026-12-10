@@ -790,7 +790,20 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
         }
         if (!read) {
           const hint = await footer.getByText(ruCopy.lesson.markHint).boundingBox();
-          assert.ok(Math.abs(hint.x - button.x) <= 1 && hint.y >= button.y + button.height);
+          const hintGap = hint.y - (button.y + button.height);
+          assert.ok(Math.abs(hint.x - button.x) <= 1 && hintGap >= 0);
+          if (width < 400) {
+            const reviewGap = secondary.y - (hint.y + hint.height);
+            const backGap = topicLink.y - (secondary.y + secondary.height);
+            assert.ok(
+              reviewGap > hintGap && reviewGap > backGap,
+              "Leave more space between the hint and Review than within either action group",
+            );
+          } else {
+            assert.ok(
+              hint.y >= secondary.y + secondary.height && hint.y >= topicLink.y + topicLink.height,
+            );
+          }
         }
         if (width < 400) {
           assert.ok(

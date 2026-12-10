@@ -66,9 +66,11 @@ const destinationId = useId();
   margin-top: var(--s-2);
   row-gap: var(--s-2);
 }
-.lesson-end__hint {
-  order: 1;
-  flex-basis: 100%;
+@container lesson-end (width > 36rem) {
+  .lesson-end__hint {
+    order: 1;
+    flex-basis: 100%;
+  }
 }
 @container lesson-end (max-width: 36rem) {
   .lesson-end__actions {
@@ -76,8 +78,7 @@ const destinationId = useId();
     align-items: flex-start;
   }
   .lesson-end__hint {
-    order: 0;
-    flex-basis: auto;
+    margin-block-end: var(--s-2);
   }
 }
 </style>
