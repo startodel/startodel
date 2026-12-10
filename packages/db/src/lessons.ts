@@ -31,6 +31,7 @@ import {
   QuizAnswers,
   QuizReasks,
   checkQuizResponse,
+  quizAnswerFeedback,
   StaleLessonQuiz,
   resolveReadingLanguage,
   type QuizResponse,
@@ -329,10 +330,7 @@ export async function recordQuizAttempt(
     ...attempt!,
     reasks: scored,
     perQuestion,
-    feedback: quiz.questions.map(({ correctIndex, explanation }) => ({
-      correctIndex,
-      explanation,
-    })),
+    feedback: quiz.questions.map((q, i) => quizAnswerFeedback(q, choices[i]!)),
   };
 }
 
@@ -592,8 +590,8 @@ function applyLessonBlockEdit(
       if (index < 0) return undefined;
       const current = blocks[index];
       const patched = patchBlock(current, edit);
-      const input = parseLessonWrite(Block, patched, lessonId, edit.blockId);
-      if (input.id !== edit.blockId)
+      const input = parseLessonWrite(BlockInput, patched, lessonId, edit.blockId);
+      if (input.id !== undefined && input.id !== edit.blockId)
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
       if (!current || input.type !== current.type) {
         throw new RangeError(
@@ -601,7 +599,7 @@ function applyLessonBlockEdit(
         );
       }
       const next = blocks.slice();
-      next[index] = input;
+      next[index] = { ...input, id: edit.blockId };
       return next;
     }
   }
@@ -1417,10 +1415,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         const submissionResult = {
           reasks: result.reasks,
           feedback: shown
-            ? shown.questions.map(({ correctIndex, explanation }) => ({
-                correctIndex,
-                explanation,
-              }))
+            ? shown.questions.map((q, i) => quizAnswerFeedback(q, result.answers[i]!))
             : result.feedback,
           mastery: await raiseMastery(tx, userId, topic.anchorId, topic.topicId),
         };

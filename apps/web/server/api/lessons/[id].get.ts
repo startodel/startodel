@@ -1,4 +1,9 @@
-import { publicBlock, quizQuestionHash, type Block } from "@startodel/core";
+import {
+  publicLessonBlock,
+  quizAnswerFeedback,
+  quizQuestionHash,
+  type Block,
+} from "@startodel/core";
 import { defineHandler } from "nuxt/server";
 import { userData } from "../../lib/database";
 import {
@@ -32,10 +37,7 @@ function reviewForAttempt(
       answers,
       questionResults,
       perQuestion: questionResults.map((q) => q.correct),
-      feedback: presented.questions.map(({ correctIndex, explanation }) => ({
-        correctIndex,
-        explanation,
-      })),
+      feedback: presented.questions.map((q, i) => quizAnswerFeedback(q, answers[i]!)),
     }),
   };
 }
@@ -61,6 +63,6 @@ export default defineHandler(async (event) => {
     solutionBlockIds: page.lesson.blocks.flatMap((block) =>
       block.type === "exercise" && block.solution ? [block.id] : [],
     ),
-    lesson: { ...page.lesson, blocks: page.lesson.blocks.map(publicBlock) },
+    lesson: { ...page.lesson, blocks: page.lesson.blocks.map(publicLessonBlock) },
   };
 });

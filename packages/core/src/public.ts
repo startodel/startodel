@@ -16,7 +16,8 @@ import type {
 } from "./translation.ts";
 
 type Quiz = Extract<Block, { type: "quiz" }>;
-export type PublicQuizQuestion = Pick<Quiz["questions"][number], "prompt" | "options" | "code"> & {
+export type PublicQuizQuestion = Pick<Quiz["questions"][number], "prompt" | "code"> & {
+  options: string[];
   lang?: string;
   explanationLang?: string;
 };
@@ -34,6 +35,26 @@ export function publicQuizQuestion({
     ...(explanationLang && { explanationLang }),
     ...(code && { code: { language: code.language, source: code.source } }),
   };
+}
+
+export function learnerQuizQuestion(
+  question: Quiz["questions"][number] & Pick<PublicQuizQuestion, "lang" | "explanationLang">,
+) {
+  return publicQuizQuestion({
+    ...question,
+    options: (question.options ?? []).map((option) => option.text),
+  });
+}
+
+export function publicLessonBlock(block: Block): PublicBlock {
+  return block.type === "quiz"
+    ? {
+        type: block.type,
+        id: block.id,
+        title: block.title,
+        questions: (block.questions ?? []).map(learnerQuizQuestion),
+      }
+    : publicBlock(block);
 }
 
 export type PublicBlock<Q extends PublicQuizQuestion = PublicQuizQuestion> =
@@ -170,7 +191,10 @@ function overlayPublicBlock(
           );
           return {
             ...question,
-            ...(text && { prompt: text.prompt, options: text.options }),
+            ...(text && {
+              prompt: text.prompt,
+              options: text.options.map((option) => option.text),
+            }),
             ...(languages && { lang: text ? languages.reading : languages.original }),
           };
         }),

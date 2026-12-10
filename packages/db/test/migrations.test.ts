@@ -1,4 +1,4 @@
-import { quizQuestionHash } from "@startodel/core";
+import { quizQuestionHash, validateBlockTranslation } from "@startodel/core";
 import { readFile } from "node:fs/promises";
 import { expect, test } from "vite-plus/test";
 import { createDatabase } from "@startodel/db";
@@ -708,7 +708,11 @@ test.skipIf(!url)(
   async () => {
     const db = createDatabase(url!);
     try {
-      const original = { prompt: "How many?", options: ["One", "Two"], correctIndex: 1 };
+      const original = {
+        prompt: "How many?",
+        options: [{ text: "One" }, { text: "Two" }],
+        correctIndex: 1,
+      };
       for (const q of [
         original,
         { ...original, variants: [{ prompt: "Count them." }] },
@@ -722,14 +726,26 @@ test.skipIf(!url)(
       const question = {
         prompt: 'Сколько ", " и пробелов?',
         code: { language: "js", source: "/* 😀 */\n  1 + 1" },
-        options: ["a, b", "a", "б"],
+        options: [{ text: "a, b" }, { text: "a" }, { text: "б" }],
         correctIndex: 2,
       };
-      for (const q of [original, question]) {
-        const { rows } = await db.$client.query("select quiz_question_hash($1::jsonb) as hash", [
-          q,
-        ]);
+      const withFeedback = {
+        ...question,
+        options: [
+          { text: "a, b", feedback: 'Сохраните ", " внутри строки.' },
+          ...question.options.slice(1),
+        ],
+      };
+      for (const q of [original, question, withFeedback]) {
+        const { rows } = await db.$client.query(
+          "select quiz_question_hash($1::jsonb) as hash, quiz_translation_hash($1::jsonb) as signature",
+          [q],
+        );
         expect(quizQuestionHash(q)).toBe(rows[0].hash);
+        const block = { type: "quiz" as const, id: "q", questions: [q] };
+        expect(validateBlockTranslation(block, block).questions![0]!.sourceHash).toBe(
+          rows[0].signature,
+        );
       }
     } finally {
       await db.$client.end();
@@ -775,6 +791,64 @@ test.skipIf(!url).each([null, "cost"])(
         code: "23505",
         constraint: "lesson_flags_open_target",
       });
+    } finally {
+      await client.query("rollback");
+      client.release();
+      await db.$client.end();
+    }
+  },
+);
+
+test.skipIf(!url)(
+  "option migration preserves text, indices, and keyed Translation overlays",
+  async () => {
+    const db = createDatabase(url!);
+    const client = await db.$client.connect();
+    try {
+      await client.query("begin");
+      await client.query("create schema option_upgrade");
+      await client.query("set local search_path to option_upgrade");
+      await client.query(
+        "create table lessons (blocks jsonb); create table lesson_translations (blocks jsonb)",
+      );
+      const question = {
+        prompt: "Pick",
+        options: ["X", "Y"],
+        correctIndex: 1,
+        explanation: "**A.** Keep this.",
+        variants: [{ prompt: "Pick again" }],
+      };
+      const quiz = { id: "q", type: "quiz", questions: [question] };
+      const theory = { id: "notes", type: "theory", markdown: "Notes" };
+      const translation = {
+        type: "quiz",
+        questions: [{ prompt: "Выбери", options: ["Икс", "Игрек"], sourceHash: "stale" }],
+      };
+      await client.query("insert into lessons values ($1)", [JSON.stringify([theory, quiz])]);
+      await client.query("insert into lesson_translations values ($1)", [
+        { q: translation, notes: { type: "theory", markdown: "Заметки" } },
+      ]);
+      await client.query(
+        await readFile(
+          new URL("../migrations/0038_quiz_option_feedback.sql", import.meta.url),
+          "utf8",
+        ),
+      );
+      expect((await client.query("select blocks from lessons")).rows[0].blocks).toEqual([
+        theory,
+        { ...quiz, questions: [{ ...question, options: [{ text: "X" }, { text: "Y" }] }] },
+      ]);
+      expect((await client.query("select blocks from lesson_translations")).rows[0].blocks).toEqual(
+        {
+          notes: { type: "theory", markdown: "Заметки" },
+          q: {
+            ...translation,
+            questions: [
+              { ...translation.questions[0], options: [{ text: "Икс" }, { text: "Игрек" }] },
+            ],
+          },
+        },
+      );
     } finally {
       await client.query("rollback");
       client.release();

@@ -1,9 +1,11 @@
 <script setup lang="ts">
+import { checkQuizResponse, quizAnswerFeedback } from "@startodel/core";
 import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../../ui-types/quiz";
 import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
+  sampleLessonQuestions,
   useSampleLessonEnd,
   sampleTrack,
   sampleUser,
@@ -44,19 +46,16 @@ const answers = ref<QuizDraft[]>(
 const result = ref<QuizResult>();
 const busy = ref(false);
 function check(index: number, response: QuizResponse) {
-  const q = quiz.questions[index]!;
-  return Promise.resolve({
-    correct: "choice" in response ? response.choice === q.correct : null,
-    correctIndex: q.correct,
-    explanation: q.explanation,
-  });
+  return Promise.resolve(checkQuizResponse(sampleLessonQuestions[index], response));
 }
 function judge() {
   result.value = {
     perQuestion: quiz.questions.map((q, i) =>
       answers.value[i]?.unknown ? null : answers.value[i]?.choice === q.correct,
     ),
-    feedback: quiz.questions.map((q) => ({ correctIndex: q.correct, explanation: q.explanation })),
+    feedback: sampleLessonQuestions.map((q, i) =>
+      quizAnswerFeedback(q, answers.value[i]?.choice ?? null),
+    ),
   };
 }
 if (props.state === "answered") judge();

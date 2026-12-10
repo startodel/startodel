@@ -9,6 +9,8 @@ import {
   TermText,
   PreferredLanguage,
   QuizCode,
+  type QuizOption,
+  QuizOptionsInput,
   QuestionVariant,
   ReadableBlock,
   parseLessonWrite,
@@ -37,7 +39,21 @@ function sourceHash(fields: (string | string[] | number | null)[]) {
 }
 
 export function quizQuestionHash({ prompt, code, options, correctIndex }: QuizQuestion) {
-  return sourceHash([prompt, code?.language ?? null, code?.source ?? null, options, correctIndex]);
+  return sourceHash([
+    prompt,
+    code?.language ?? null,
+    code?.source ?? null,
+    options.map((o) => o.text),
+    correctIndex,
+  ]);
+}
+
+// Editorial feedback can invalidate a Translation while the recorded choice still matches.
+function quizTranslationHash(question: QuizQuestion) {
+  const hash = quizQuestionHash(question);
+  return question.options.some((option) => option.feedback !== undefined)
+    ? sourceHash([hash, ...question.options.map((option) => option.feedback ?? null)])
+    : hash;
 }
 
 function variantHash(question: QuizQuestion, variant: QuestionVariant) {
@@ -60,7 +76,7 @@ export interface TranslatedQuizQuestion {
   sourceHash?: string | null;
   variants?: (QuestionVariant & { sourceHash?: string })[];
   prompt: string;
-  options: string[];
+  options: QuizOption[];
   explanation?: string;
 }
 
@@ -397,24 +413,28 @@ function quizQuestions(
     if ("correctIndex" in record && !same(record.correctIndex, question.correctIndex)) {
       throw new RangeError(`Translation cannot change correctIndex in question ${index + 1}`);
     }
-    if ("options" in record) {
-      if (!Array.isArray(record.options) || record.options.length !== question.options.length) {
-        throw new RangeError(
-          `Quiz translation must keep ${question.options.length} options in question ${index + 1}`,
-        );
-      }
-    }
-    const prompt = requireText("prompt" in record ? record.prompt : question.prompt, "prompt");
-    const options = "options" in record ? record.options : question.options;
-    if (!Array.isArray(options) || options.some((option) => typeof option !== "string")) {
+    const inputOptions = "options" in record ? record.options : question.options;
+    if (!Array.isArray(inputOptions) || inputOptions.length !== question.options.length)
       throw new RangeError(
         `Quiz translation must keep ${question.options.length} options in question ${index + 1}`,
       );
+    const prompt = requireText("prompt" in record ? record.prompt : question.prompt, "prompt");
+    const parsedOptions = QuizOptionsInput.safeParse(inputOptions);
+    if (!parsedOptions.success)
+      throw new RangeError(
+        `Invalid translated option at questions[${index}].options: ${parsedOptions.error.issues[0]?.message}`,
+      );
+    const options = parsedOptions.data;
+    for (const [i, option] of options.entries()) {
+      if ((option.feedback === undefined) !== (question.options[i]!.feedback === undefined))
+        throw new RangeError(
+          `Translate questions[${index}].options[${i}].feedback wherever the original supplies feedback.`,
+        );
     }
     const translated: TranslatedQuizQuestion = {
       prompt,
       options,
-      sourceHash: quizQuestionHash(question),
+      sourceHash: quizTranslationHash(question),
     };
     if (record.variants !== undefined) {
       const parsed = z
@@ -548,7 +568,7 @@ export function validateLessonTranslation(
 }
 
 export function compatibleQuizQuestion(
-  question: { options: string[] },
+  question: { options: readonly unknown[] },
   sourceHash: string | undefined,
   translated: TranslatedQuizQuestion | undefined,
   trustUnsigned: boolean,
@@ -577,7 +597,7 @@ export function applyQuizTranslation(
       if (!stored) return question;
       const next = compatibleQuizQuestion(
         question,
-        quizQuestionHash(question),
+        quizTranslationHash(question),
         stored,
         current && translated.questions?.length === original.questions.length,
       );

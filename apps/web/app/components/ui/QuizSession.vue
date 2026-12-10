@@ -39,6 +39,7 @@ const feedback = computed(
         {
           correctIndex: checked.value.correctIndex,
           explanation: checked.value.explanation,
+          optionFeedback: checked.value.optionFeedback,
         },
       ],
     },

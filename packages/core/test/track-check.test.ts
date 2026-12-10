@@ -34,7 +34,11 @@ function quiz(questions: Record<string, unknown>[], id = "check") {
 let questionNumber = 0;
 function question(correctIndex: number, options = ["first", "second", "third"]) {
   questionNumber += 1;
-  return { prompt: `Run order ${questionNumber}`, options, correctIndex };
+  return {
+    prompt: `Run order ${questionNumber}`,
+    options: options.map((text) => ({ text })),
+    correctIndex,
+  };
 }
 
 function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
@@ -42,7 +46,9 @@ function lesson(blocks: unknown, id = lessonId, title = "When a timer runs") {
 }
 
 test("check_track locates legacy Quiz text in original and translated Blocks", () => {
-  const block = quiz([{ prompt: "> quote", options: ["a", "![alt](url)"], correctIndex: 0 }]);
+  const block = quiz([
+    { prompt: "> quote", options: [{ text: "a" }, { text: "![alt](url)" }], correctIndex: 0 },
+  ]);
   const report = checkTrack({
     topics: [topic.slug],
     edges: [],
@@ -57,7 +63,18 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
                 language: "ru",
                 sourceRevision: 1,
                 blocks: {
-                  check: { type: "quiz", questions: [{ prompt: "?", options: ["1. list", "b"] }] },
+                  check: {
+                    type: "quiz",
+                    questions: [
+                      {
+                        prompt: "?",
+                        options: [
+                          { text: "1. list" },
+                          { text: "b", feedback: "Второй вариант\nневерен." },
+                        ],
+                      },
+                    ],
+                  },
                 },
               },
             ],
@@ -68,11 +85,20 @@ test("check_track locates legacy Quiz text in original and translated Blocks", (
   });
   expect(report.ok).toBe(false);
   const found = report.issues.filter((issue) => issue.code === "quiz_invalid_text");
-  expect(found).toHaveLength(3);
+  expect(found).toHaveLength(4);
+  expect(report.issues.filter((i) => i.code === "quiz_option_position_reference")).toMatchObject([
+    {
+      language: "ru",
+      optionIndex: 1,
+      patchPath: "questions[0].options[1].feedback",
+      severity: "warning",
+    },
+  ]);
   for (const [patchPath, language, optionIndex] of [
     ["questions[0].prompt", undefined, undefined],
-    ["questions[0].options[1]", undefined, 1],
-    ["questions[0].options[0]", "ru", 0],
+    ["questions[0].options[1].text", undefined, 1],
+    ["questions[0].options[0].text", "ru", 0],
+    ["questions[0].options[1].feedback", "ru", 1],
   ]) {
     const issue = found.find((item) => item.patchPath === patchPath && item.language === language);
     expect(issue).toMatchObject({
@@ -222,12 +248,12 @@ test("Quiz questions report a bad correctIndex, too few options and duplicates",
   const result = report([
     lesson([
       quiz([
-        { prompt: "Missing", options: ["a", "b"] },
-        { prompt: "High", options: ["a", "b"], correctIndex: 2 },
-        { prompt: "Fraction", options: ["a", "b"], correctIndex: 0.5 },
-        { prompt: "Negative", options: ["a", "b"], correctIndex: -1 },
-        { prompt: "One", options: ["only"], correctIndex: 0 },
-        { prompt: "Copied", options: ["same", " same "], correctIndex: 0 },
+        { prompt: "Missing", options: [{ text: "a" }, { text: "b" }] },
+        { prompt: "High", options: [{ text: "a" }, { text: "b" }], correctIndex: 2 },
+        { prompt: "Fraction", options: [{ text: "a" }, { text: "b" }], correctIndex: 0.5 },
+        { prompt: "Negative", options: [{ text: "a" }, { text: "b" }], correctIndex: -1 },
+        { prompt: "One", options: [{ text: "only" }], correctIndex: 0 },
+        { prompt: "Copied", options: [{ text: "same" }, { text: " same " }], correctIndex: 0 },
         question(1),
       ]),
       quiz([], "empty"),
@@ -279,7 +305,7 @@ test("Quiz questions report a bad correctIndex, too few options and duplicates",
     ["check", 3, undefined, "questions[3].correctIndex"],
     ["empty", undefined, undefined, "questions"],
     ["check", 4, undefined, "questions[4].options"],
-    ["check", 5, 1, "questions[5].options[1]"],
+    ["check", 5, 1, "questions[5].options[1].text"],
   ]);
   expect(
     quizIssues.every((issue) => issue.topicId === topic.topicId && issue.lessonId === lessonId),
@@ -353,7 +379,7 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
         question(1),
         question(1),
         question(1),
-        { prompt: "Broken", options: ["a", "b"], correctIndex: 9 },
+        { prompt: "Broken", options: [{ text: "a" }, { text: "b" }], correctIndex: 9 },
       ]),
     ]),
   ]);
@@ -654,7 +680,7 @@ test("saved Lesson size warnings name the same thresholds and stay silent at the
 });
 
 function asked(prompt: string, correctIndex: number, options: string[]) {
-  return { prompt, options, correctIndex };
+  return { prompt, options: options.map((text) => ({ text })), correctIndex };
 }
 
 test.each([
@@ -727,7 +753,7 @@ test("standalone conceptual questions can refer to their own options and numeric
     ]),
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
-  expect(result.issues).toEqual([]);
+  expect(result.issues.map((issue) => issue.code)).toEqual(["quiz_option_position_reference"]);
 });
 
 test.each([
@@ -1047,7 +1073,7 @@ test("a correct option much longer than its distractors is a warning", () => {
       lessonId: "lesson-2",
       blockId: "long",
       questionIndex: 0,
-      patchPath: "questions[0].options[0]",
+      patchPath: "questions[0].options[0].text",
       optionIndex: 0,
       message:
         'Quiz question 1 in Lesson "The longer answer" (lesson-2), Block long, has a correct option of 55 characters, longer than 1.3x the average distractor of 40 characters.',
@@ -1412,7 +1438,9 @@ test("only teaching prose can introduce a Term for check_track", () => {
     ),
     { type: "code", id: "sample", code: "timer" },
     { type: "diagram", id: "drawing", source: "flowchart LR\nA[timer] --> B", caption: "`timer`" },
-    quiz([{ prompt: "What is a timer?", options: ["a", "b"], correctIndex: 0 }]),
+    quiz([
+      { prompt: "What is a timer?", options: [{ text: "a" }, { text: "b" }], correctIndex: 0 },
+    ]),
     { type: "exercise", id: "work", prompt: "Create a `timer`." },
   ];
   const terms = [
@@ -1496,7 +1524,7 @@ test("a Quiz option that renames a network socket points to the wording to edit"
       blockId: "check",
       questionIndex: 0,
       optionIndex: 1,
-      patchPath: "questions[0].options[1]",
+      patchPath: "questions[0].options[1].text",
       message: expect.stringMatching(/Quiz question 1.*TCP.*option 2/),
     }),
   ]);
@@ -1565,10 +1593,10 @@ test.each([
       prompt:
         "Обработчик `/report` делает 2 секунды синхронных вычислений. В это же время приходит запрос `/health`. Что произойдёт?",
       options: [
-        "`/health` ответит сразу, потому что его обработает другой поток",
-        "Node прервёт `/report` и обслужит `/health`",
-        "`/health` получит ошибку 503 автоматически",
-        "`/health` будет ждать, пока `/report` не закончит вычисления",
+        { text: "`/health` ответит сразу, потому что его обработает другой поток" },
+        { text: "Node прервёт `/report` и обслужит `/health`" },
+        { text: "`/health` получит ошибку 503 автоматически" },
+        { text: "`/health` будет ждать, пока `/report` не закончит вычисления" },
       ],
       correctIndex: 3,
     },
@@ -1586,10 +1614,12 @@ test.each([
       prompt:
         "Нужно загрузить профиль и заказы пользователя, запросы независимы, ошибку любого из них надо поймать в `try/catch`. Какой вариант правильный?",
       options: [
-        "`const p = await getProfile(); const o = await getOrders();`",
-        "`const pp = getProfile(); const op = getOrders(); const p = await pp; const o = await op;`",
-        "`const [p, o] = await Promise.all([getProfile(), getOrders()]);`",
-        "`const [p, o] = [await getProfile(), getOrders()];`",
+        { text: "`const p = await getProfile(); const o = await getOrders();`" },
+        {
+          text: "`const pp = getProfile(); const op = getOrders(); const p = await pp; const o = await op;`",
+        },
+        { text: "`const [p, o] = await Promise.all([getProfile(), getOrders()]);`" },
+        { text: "`const [p, o] = [await getProfile(), getOrders()];`" },
       ],
       correctIndex: 2,
     },
@@ -1612,10 +1642,10 @@ test.each([
       },
       prompt: "Что вернёт `await Readable.from(['ab', 'cd']).toArray()` в этом коде?",
       options: [
-        "`[ 'a', 'b', 'c', 'd' ]`",
-        "`[ 'ab', 'cd' ]`",
-        "`[ <Buffer 61 62>, <Buffer 63 64> ]`",
-        "`[ <Buffer 61 62 63 64> ]`",
+        { text: "`[ 'a', 'b', 'c', 'd' ]`" },
+        { text: "`[ 'ab', 'cd' ]`" },
+        { text: "`[ <Buffer 61 62>, <Buffer 63 64> ]`" },
+        { text: "`[ <Buffer 61 62 63 64> ]`" },
       ],
       correctIndex: 1,
     },
@@ -1963,7 +1993,10 @@ test("Quiz wording and teaching text both come from the original Lesson", () => 
         sourceRevision: 1,
         blocks: {
           idea: { type: "theory", markdown: "TCP carries data." },
-          check: { type: "quiz", questions: [{ prompt: "Read UDP?", options: ["Yes", "No"] }] },
+          check: {
+            type: "quiz",
+            questions: [{ prompt: "Read UDP?", options: [{ text: "Yes" }, { text: "No" }] }],
+          },
         },
       },
     ],
@@ -1983,4 +2016,74 @@ test("a variant-only snippet cannot teach a term in the primary prompt", () => {
   expect(
     report([lesson([block])]).issues.filter((issue) => issue.code === "quiz_term_not_taught"),
   ).toMatchObject([{ patchPath: "questions[0].prompt", untaughtTerms: [{ term: "DNS" }] }]);
+});
+
+test("position warnings identify each affected Quiz field in either language", () => {
+  // Excerpts from the Node.js streams Quiz explanations supplied for triage.
+  const markers = [
+    "**A.** for await не запускает несколько тел параллельно при поступлении данных.",
+    "**B.** close не управляет окончанием отдельного сохранения.",
+    "**C.** Цикл сам не создаёт параллелизм обработки.",
+    "**A.** Преждевременное закрытие может произойти без успешного end.",
+    "**B.** Несколько порций ещё не означают, что получены все данные.",
+  ];
+  const positive = [
+    ...markers,
+    "A) A timer fires.",
+    "B: The stream ends.",
+    "Б. Поток закрывается.",
+    "См. (в).",
+    "Выберите вариант 2.",
+    "Сравните вариант Б.",
+    "See option 3 or answer C.",
+    "Проверьте первый ответ.",
+    "Подходит второй вариант.",
+    "Consider the second answer.",
+    "Try the last option.",
+    "См. ответ выше.",
+    "Используйте ответ ниже.",
+  ];
+  const negative = [
+    "Use a buffer to collect bytes.",
+    "Передайте поток в обработчик.",
+    "Ответ с сервера готов.",
+    "Запишите ответ в буфер.",
+    "Inspect `answer C` and `(в)`.",
+    "Run an A/B testing experiment.",
+    "Plan B: retry the request.",
+    "Promise A+ describes chaining.",
+    "HTTP 2 supports multiplexing.",
+    "Node 26 supports ES2015 syntax.",
+    "Первый chunk может быть пустым.",
+    "The first call opens a file.",
+    "1. Open a file.\n2. Close it.",
+    "- Read\n- Write",
+    "Pass a value of type A.",
+  ];
+  const warnings = (q: Record<string, unknown>) =>
+    report([lesson([quiz([q])])]).issues.filter((i) => i.code === "quiz_option_position_reference");
+  const base = {
+    prompt: "Choose a stream.",
+    options: [{ text: "Readable" }, { text: "Writable" }],
+    correctIndex: 0,
+  };
+  for (const explanation of positive)
+    expect(warnings({ ...base, explanation }), explanation).toMatchObject([
+      { patchPath: "questions[0].explanation", severity: "warning" },
+    ]);
+  for (const explanation of negative)
+    expect(warnings({ ...base, explanation }), explanation).toEqual([]);
+  expect(
+    warnings({
+      ...base,
+      prompt: "See option 3",
+      variants: [{ prompt: "See answer C" }],
+      options: [{ text: "The last option", feedback: "См. вариант Б." }, { text: "Writable" }],
+    }).map((i) => i.patchPath),
+  ).toEqual([
+    "questions[0].prompt",
+    "questions[0].variants[0].prompt",
+    "questions[0].options[0].text",
+    "questions[0].options[0].feedback",
+  ]);
 });

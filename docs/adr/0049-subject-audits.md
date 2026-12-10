@@ -26,3 +26,5 @@ Migration 0037 adds the append-only `subject_audits` table. Each row references 
 ## Consequences
 
 The Author Zone marks a stale finding unchecked and displays its previous comment. The author can compare the latest inspected hash with the current hash in `get_track_audit`. Existing content starts unchecked. The fix loop now covers Track text, summaries and Terms. Subject Audits are advisory. The Invite Gate still considers the publishing checks, the presence of a Lesson and the current Block Audits alone.
+
+A Quiz Block Hash covers each option’s text and feedback. Text-only options keep their historical hash representation, so migrating their storage preserves existing Block Audits. Adding, editing or removing feedback requires a new audit. The Markdown view of Track content places feedback beneath its option.

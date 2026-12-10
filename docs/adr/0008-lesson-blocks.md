@@ -12,6 +12,8 @@ A Lesson can interleave prose, examples, external resources and practice. Record
 
 Store full Lesson content as an ordered JSONB array of Theory, Code, Callout, Link, Video, Quiz and Exercise Blocks. Keep documentation and YouTube videos as links. Each Block carries a type and a stable ID unique in the Lesson. Validate writes with the shared Zod discriminated union and LessonBlocks schema in the framework-free core package.
 
+Each authored Quiz option stores its `text` and optional single-line inline `feedback` together. On Lesson and Translation writes, a plain string option is shorthand for an object with only `text`. Moving an option moves its feedback in the same edit, and every Question Variant shares those options. A parallel feedback array would need a separate edit to preserve that association. `correctIndex` and Quiz Attempts still address authored indices. The question’s `explanation` summarizes why the correct answer is right.
+
 An Exercise uses Markdown for its `prompt`, `hints` and `solution`. The learner can reveal the solution after trying the Exercise. Put solution code in a fenced block with a language. Supply `starterCode` as raw source without a Markdown fence.
 
 For a `write` Exercise (the default kind) with a programming `language`, Lesson writes and dry runs warn when the solution lacks nonempty fenced code. The warning identifies the Block’s `solution` field and allows the write. It uses the same rule and message as `exercise_solution_without_code` in `check_track`. See [Block-level Lesson edits](0024-lesson-block-edits.md) and [Track content checks](0025-track-content-checks.md).

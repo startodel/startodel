@@ -18,10 +18,10 @@ const quiz = {
   id: "q",
   title: "Check",
   questions: [
-    { prompt: "Now?", options: ["Yes", "No"], correctIndex: 0 },
+    { prompt: "Now?", options: [{ text: "Yes" }, { text: "No" }], correctIndex: 0 },
     {
       prompt: "Later?",
-      options: ["Queue", "Stack", "Heap"],
+      options: [{ text: "Queue" }, { text: "Stack" }, { text: "Heap" }],
       correctIndex: 0,
       explanation: "Because",
     },
@@ -86,7 +86,10 @@ test("a char change reports before, after and delta, and a missing Block is zero
       ...quiz,
       questions: [
         quiz.questions[0],
-        { ...quiz.questions[1], options: ["Queue", "Stack", "Later"] },
+        {
+          ...quiz.questions[1],
+          options: [{ text: "Queue" }, { text: "Stack" }, { text: "Later" }],
+        },
       ],
     },
   ]);
@@ -105,11 +108,11 @@ test("a char change reports before, after and delta, and a missing Block is zero
 
 test("a path set changes one nested value and leaves the Block otherwise intact", () => {
   const set = BlockPatchSet.parse({
-    "questions[1].options[2]": "Later",
+    "questions[1].options[2].text": "Later",
     "questions[1].explanation": "The timer queues the callback.",
   });
   const patched = applyBlockPatch(quiz, set);
-  expect(quiz.questions[1]?.options[2]).toBe("Heap");
+  expect(quiz.questions[1]?.options[2]?.text).toBe("Heap");
   expect(patched).toMatchObject({
     id: "q",
     title: "Check",
@@ -117,7 +120,7 @@ test("a path set changes one nested value and leaves the Block otherwise intact"
       quiz.questions[0],
       {
         prompt: "Later?",
-        options: ["Queue", "Stack", "Later"],
+        options: [{ text: "Queue" }, { text: "Stack" }, { text: "Later" }],
         correctIndex: 0,
         explanation: "The timer queues the callback.",
       },
@@ -151,7 +154,7 @@ test("a patch rejects an empty set, a missing path, id, type and an index that i
 });
 
 test("Quiz patches preserve question and option counts across ancestor replacements", () => {
-  const shorter = { ...quiz.questions[1], options: ["a", "b"] };
+  const shorter = { ...quiz.questions[1], options: [{ text: "a" }, { text: "b" }] };
   for (const set of [
     { questions: [quiz.questions[0]] },
     { questions: [quiz.questions[0], shorter] },

@@ -35,7 +35,7 @@ async function sampleTrack(db, owner, userId, language, { board, lesson, quiz })
         questions: [
           {
             prompt: quiz.prompt,
-            options: [quiz.again, quiz.wait, quiz.close],
+            options: [{ text: quiz.again }, { text: quiz.wait }, { text: quiz.close }],
             correctIndex: 1,
             explanation: quiz.feedback,
           },

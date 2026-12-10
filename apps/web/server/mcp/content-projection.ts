@@ -32,7 +32,11 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
             code: undefined,
             variants: question.variants?.map((v) => ({ ...v, code: undefined })),
           }),
-          ...(exclude.includes("solutions") && { correctIndex: undefined, explanation: undefined }),
+          ...(exclude.includes("solutions") && {
+            correctIndex: undefined,
+            explanation: undefined,
+            options: question.options.map(({ text }) => ({ text, feedback: undefined })),
+          }),
         })),
       };
     default:
@@ -102,7 +106,8 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
               : j === question.correctIndex
                 ? "[x] "
                 : "[ ] ";
-          lines.push(`${indent}- ${answer}${option.replaceAll("\n", "\n" + indent + "  ")}`);
+          lines.push(`${indent}- ${answer}${option.text.replaceAll("\n", "\n" + indent + "  ")}`);
+          if (option.feedback) lines.push(indent + "  " + option.feedback);
         }
         if (question.explanation)
           lines.push("", indent + question.explanation.replaceAll("\n", "\n" + indent));

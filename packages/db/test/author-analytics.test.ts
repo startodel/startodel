@@ -347,7 +347,13 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         {
           type: "quiz",
           id: "q",
-          questions: [{ prompt: "Reads all rows?", options: ["Yes", "No"], correctIndex: 0 }],
+          questions: [
+            {
+              prompt: "Reads all rows?",
+              options: [{ text: "Yes" }, { text: "No" }],
+              correctIndex: 0,
+            },
+          ],
         },
       ],
     }))!;
@@ -422,7 +428,13 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
         {
           id: "q",
           type: "quiz",
-          questions: [{ prompt: "Which scan?", options: ["All rows", "One row"], correctIndex: 0 }],
+          questions: [
+            {
+              prompt: "Which scan?",
+              options: [{ text: "All rows" }, { text: "One row" }],
+              correctIndex: 0,
+            },
+          ],
         },
       ],
     }))!;
@@ -491,7 +503,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await author.attachTopics(source.id, [topic.slug]);
     const q = {
       prompt: "What does cost estimate?",
-      options: ["Milliseconds", "Work"],
+      options: [{ text: "Milliseconds" }, { text: "Work" }],
       correctIndex: 1,
     };
     const quiz = { type: "quiz" as const, id: "cost", questions: [q] };
@@ -543,7 +555,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await author.attachTopics(source.id, [topic.slug]);
     const q = {
       prompt: "How many?",
-      options: ["One", "Two"],
+      options: [{ text: "One" }, { text: "Two" }],
       correctIndex: 1,
       variants: [{ prompt: "Count the pair." }],
     };
@@ -665,7 +677,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       questions: [
         {
           prompt: "Which value comes first?",
-          options: ["X", "Y"],
+          options: [{ text: "X" }, { text: "Y" }],
           correctIndex: 0,
           code: { language: "text", source: "X < Y" },
         },
@@ -709,7 +721,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const topic = await author.upsertTopic({ slug: "estimates", title: "Estimates" });
     const q = {
       prompt: "What does cost estimate?",
-      options: ["Rows", "Time", "Work"],
+      options: [{ text: "Rows" }, { text: "Time" }, { text: "Work" }],
       correctIndex: 2,
     };
     await author.createLesson({

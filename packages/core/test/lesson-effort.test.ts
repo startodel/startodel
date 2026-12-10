@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { lessonEffort, type PublicBlock } from "@startodel/core";
+import { lessonEffort, publicLessonBlock, type Block, type PublicBlock } from "@startodel/core";
 
 const words = (n: number) => "слово ".repeat(n);
 const minutes = (blocks: PublicBlock[]) => lessonEffort(blocks).minutes;
@@ -47,6 +47,10 @@ test("Lesson effort reads Blocks stored before validation without their lists", 
     { type: "quiz", id: "quiz" },
     { type: "quiz", id: "open", questions: [{ prompt: "Which?" }] },
     { type: "exercise", id: "try", prompt: "Write it." },
-  ] as unknown as PublicBlock[];
-  expect(lessonEffort(stored)).toEqual({ minutes: 5, questions: 1, exercises: 1 });
+  ] as unknown as Block[];
+  expect(lessonEffort(stored.map(publicLessonBlock))).toEqual({
+    minutes: 5,
+    questions: 1,
+    exercises: 1,
+  });
 });

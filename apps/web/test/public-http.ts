@@ -181,7 +181,7 @@ export function publicHttpTests(
           questions: [
             {
               prompt: "Pick one",
-              options: ["First", "Second"],
+              options: [{ text: "First" }, { text: "Second" }],
               correctIndex: 1,
               explanation: "Hidden-explanation-sentinel",
               variants: [{ prompt: "Hidden-variant-sentinel" }],

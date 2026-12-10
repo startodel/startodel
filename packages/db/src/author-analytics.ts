@@ -202,7 +202,7 @@ async function questionStats(db: Connection, base: SQL) {
       coalesce(s.reasks,0) as reasks, coalesce(s.recovered,0) as recovered,
       coalesce(s.total,0) as "firstAttempts",coalesce(s.correct,0) as correct,
       coalesce(s.unknown,0) as unknown,coalesce(s.confident_wrong,0) as "confidentWrong",
-      q.q->'options'->>s.wrong as "wrongOption",coalesce(s.outdated,0) as outdated
+      q.q->'options'->s.wrong->>'text' as "wrongOption",coalesce(s.outdated,0) as outdated
     from source_questions q full join stats s using(lesson_id,block_id,idx)
     order by lesson_id,block_id,idx`);
   return {

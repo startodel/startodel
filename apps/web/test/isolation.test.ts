@@ -442,7 +442,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         {
           type: "quiz",
           id: "q",
-          questions: [{ prompt: "Pick", options: ["A", "B"], correctIndex: 1 }],
+          questions: [{ prompt: "Pick", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 }],
         },
       ],
     }))!;

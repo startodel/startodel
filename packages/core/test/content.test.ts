@@ -5,8 +5,10 @@ import {
   LessonBlocks,
   lessonSizeMetrics,
   prepareLessonBlocks,
+  ReadableBlock,
   prepareLessonTerms,
-  publicBlock,
+  QuizOptionsInput,
+  publicLessonBlock,
   TopicSlug,
   TrackLookup,
   TopicLookup,
@@ -15,7 +17,11 @@ import {
   ProfileQuestionnaire,
 } from "@startodel/core";
 
-const question = { prompt: "Which?", options: ["first", "second"], correctIndex: 1 };
+const question = {
+  prompt: "Which?",
+  options: [{ text: "first" }, { text: "second" }],
+  correctIndex: 1,
+};
 test("a Quiz accepts one to ten questions with zero-based indices into their own options", () => {
   const accepts = (length: number, correctIndex: number) =>
     Block.safeParse({
@@ -33,14 +39,20 @@ test("a Quiz accepts one to ten questions with zero-based indices into their own
 
 test("a Quiz question carries a Code Block snippet separately from its inline prose", () => {
   const code = { language: "js", source: "const n = 2;\nconsole.log(n);" };
-  const question = { prompt: "What will `n` print?", options: ["`2`", "3"], correctIndex: 0 };
+  const question = {
+    prompt: "What will `n` print?",
+    options: [{ text: "`2`" }, { text: "3" }],
+    correctIndex: 0,
+  };
   const quiz = (fields: object) => ({
     type: "quiz",
     id: "output",
     questions: [{ ...question, ...fields }],
   });
   const block = Block.parse(quiz({ code }));
-  expect(publicBlock(block)).toMatchObject({ questions: [{ code, prompt: question.prompt }] });
+  expect(publicLessonBlock(block)).toMatchObject({
+    questions: [{ code, prompt: question.prompt }],
+  });
   expect(lessonSizeMetrics([block])).toMatchObject({
     codeChars: code.source.length,
     textChars: 24,
@@ -51,8 +63,10 @@ test("a Quiz question carries a Code Block snippet separately from its inline pr
     expect(BlockInput.safeParse(quiz({ code: invalid })).success).toBe(false);
   for (const invalid of [
     { prompt: "```js" },
-    { options: ["a```", "b"] },
-    ...["\n", "\r", "\r\n", "\u2028", "\u2029"].map((eol) => ({ options: ["a" + eol + "b", "c"] })),
+    { options: [{ text: "a```" }, { text: "b" }] },
+    ...["\n", "\r", "\r\n", "\u2028", "\u2029"].map((eol) => ({
+      options: [{ text: "a" + eol + "b" }, { text: "c" }],
+    })),
   ])
     expect(BlockInput.safeParse(quiz(invalid)).success).toBe(false);
 });
@@ -81,7 +95,7 @@ test("Quiz writes locate unsupported markup in prompts and individual options", 
   ]) {
     for (const [field, invalid] of [
       ["prompt", { ...question, prompt: text }],
-      ["options[1]", { ...question, options: ["first", text] }],
+      ["options[1].text", { ...question, options: [{ text: "first" }, { text }] }],
     ] as const) {
       const blocks = [{ type: "quiz", id: "output", questions: [question, invalid] }];
       let message = "";
@@ -108,7 +122,11 @@ test("Quiz writes locate unsupported markup in prompts and individual options", 
         {
           ...question,
           prompt: "Which **operation** is *fast* or _slow_?",
-          options: ["`<b>**literal**</b>`", "`[link](url)`", "a < b and my_snake_case"],
+          options: [
+            { text: "`<b>**literal**</b>`" },
+            { text: "`[link](url)`" },
+            { text: "a < b and my_snake_case" },
+          ],
         },
       ],
     }).success,
@@ -134,7 +152,7 @@ test.each([
 ])("validates %s Blocks", (type, valid, invalid) => {
   expect(Block.safeParse({ id: "one", type, ...valid }).success).toBe(true);
   const titled = Block.parse({ id: "one", type, ...valid, title: "Timer callbacks" });
-  expect(publicBlock(titled)).toMatchObject({ title: "Timer callbacks" });
+  expect(publicLessonBlock(titled)).toMatchObject({ title: "Timer callbacks" });
   expect(Block.safeParse({ id: "one", type, ...invalid }).success).toBe(false);
 });
 
@@ -147,8 +165,8 @@ test("Exercise editor fields survive validation and the learner-facing projectio
     { starterCode: "x", language: "ts" },
   ]) {
     const block = Block.parse({ ...exercise, ...fields });
-    expect(publicBlock(block)).toMatchObject({ prompt: exercise.prompt, ...fields });
-    expect(publicBlock(block)).not.toHaveProperty("solution");
+    expect(publicLessonBlock(block)).toMatchObject({ prompt: exercise.prompt, ...fields });
+    expect(publicLessonBlock(block)).not.toHaveProperty("solution");
   }
 });
 
@@ -266,7 +284,7 @@ test("Comparison Blocks preserve each version and label mode in the public Lesso
   };
   for (const labels of ["before-after", "bad-good"]) {
     const block = { ...comparison, labels };
-    expect(publicBlock(Block.parse(block))).toEqual(block);
+    expect(publicLessonBlock(Block.parse(block))).toEqual(block);
   }
   for (const fields of [
     { before: " " },
@@ -290,7 +308,7 @@ test("Diagram Blocks require bounded Mermaid source, a title and a readable text
     caption: "The worker runs each queued job.",
     source: "flowchart LR\n  Queue --> Worker",
   };
-  expect(publicBlock(Block.parse(diagram))).toEqual(diagram);
+  expect(publicLessonBlock(Block.parse(diagram))).toEqual(diagram);
   for (const fields of [
     { title: " " },
     { title: "t".repeat(121) },
@@ -335,7 +353,12 @@ test("a Lesson assigns stable Term ids and validates the whole glossary", () => 
 
 test("Question Variants are distinct wordings of the same options", () => {
   const code = { language: "js", source: "print(2)" };
-  const question = { prompt: "What prints?", code, options: ["1", "2"], correctIndex: 1 };
+  const question = {
+    prompt: "What prints?",
+    code,
+    options: [{ text: "1" }, { text: "2" }],
+    correctIndex: 1,
+  };
   const quiz = (variants: unknown[]) => ({
     type: "quiz",
     id: "q",
@@ -351,13 +374,58 @@ test("Question Variants are distinct wordings of the same options", () => {
     [{ prompt: question.prompt }],
     [{ code }],
     [{ prompt: "X" }, { prompt: "X", code }],
-    [{ prompt: "X", options: ["x"] }],
+    [{ prompt: "X", options: [{ text: "x" }] }],
     [{ prompt: "A\nB" }],
     [{ code: { source: "x" } }],
     ["A", "B", "C", "D"].map((prompt) => ({ prompt })),
   ])
     expect(Block.safeParse(quiz(variants)).success).toBe(false);
-  expect(publicBlock(Block.parse(quiz([{ prompt: "Which value appears?" }])))).not.toHaveProperty(
-    "questions.0.variants",
-  );
+  expect(
+    publicLessonBlock(Block.parse(quiz([{ prompt: "Which value appears?" }]))),
+  ).not.toHaveProperty("questions.0.variants");
+});
+
+test("Quiz writes expand string options while stored and readable Blocks require objects", () => {
+  const option = { text: "One", feedback: "A pair has two items." };
+  const input = {
+    type: "quiz",
+    id: "count",
+    questions: [{ ...question, options: [option, "Two"] }],
+  };
+  expect(prepareLessonBlocks([input])).toEqual([
+    { ...input, questions: [{ ...question, options: [option, { text: "Two" }] }] },
+  ]);
+  expect(Block.safeParse(input).success).toBe(false);
+  expect(ReadableBlock.safeParse(input).success).toBe(false);
+  expect(QuizOptionsInput.toJSONSchema({ io: "input" }).items).toMatchObject({
+    type: "object",
+    properties: { text: { type: "string" }, feedback: { type: "string" } },
+    required: ["text"],
+  });
+});
+
+test("authored options keep their inline feedback and validate it at the option path", () => {
+  const block = {
+    type: "quiz",
+    id: "q",
+    questions: [
+      {
+        prompt: "Which value?",
+        correctIndex: 1,
+        options: [
+          { text: "Old value", feedback: "The assignment **replaced** it." },
+          { text: "New value" },
+        ],
+      },
+    ],
+  };
+  expect(Block.parse(block)).toEqual(block);
+  block.questions[0]!.options[0]!.feedback = "Two\nlines";
+  expect(Block.safeParse(block).error?.issues[0]?.path).toEqual([
+    "questions",
+    0,
+    "options",
+    0,
+    "feedback",
+  ]);
 });

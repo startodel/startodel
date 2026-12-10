@@ -90,7 +90,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [
         {
           type: "quiz",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
         },
       ],
     }))!;
@@ -128,7 +130,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const quiz = {
       type: "quiz",
       id: "order",
-      questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+      questions: [
+        { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+      ],
     };
     const first = (await alice.createLesson({
       topicId: topic.id,
@@ -330,7 +334,12 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         id,
         type: "quiz",
         questions: [
-          { prompt: "Which?", options: ["A", "B"], correctIndex: 0, explanation: "First." },
+          {
+            prompt: "Which?",
+            options: [{ text: "A" }, { text: "B" }],
+            correctIndex: 0,
+            explanation: "First.",
+          },
         ],
       })),
     }))!;
@@ -479,7 +488,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         {
           type: "quiz",
           id: "q",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
         },
       ],
     }))!;
@@ -514,7 +525,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     async (_, dueCount) => {
       const quiz = {
         type: "quiz",
-        questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        questions: [
+          { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+        ],
       };
       async function addQuizToReadLesson(owner: typeof alice) {
         const topic = await owner.upsertTopic({ slug: "events", title: "Events" });
@@ -547,7 +560,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       blocks: [
         {
           type: "quiz",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
         },
       ],
     });
@@ -567,8 +582,8 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           type: "quiz",
           id: "q",
           questions: [
-            { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
-            { prompt: "Where?", options: ["Here", "There"], correctIndex: 0 },
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+            { prompt: "Where?", options: [{ text: "Here" }, { text: "There" }], correctIndex: 0 },
           ],
         },
       ],
@@ -658,7 +673,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           id: "count",
           questions: [1, 2, 3, 4, 5].map((n) => ({
             prompt: `What follows ${n}?`,
-            options: [String(n + 1), String(n)],
+            options: [{ text: String(n + 1) }, { text: String(n) }],
             correctIndex: 0,
           })),
         },
@@ -682,7 +697,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         {
           type: "quiz",
           id: "q",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          questions: [
+            { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+          ],
         },
       ],
     }))!;
@@ -764,7 +781,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         {
           id: "quiz",
           type: "quiz",
-          questions: [{ prompt: "Choose", options: ["a.b", "axb"], correctIndex: 0 }],
+          questions: [
+            { prompt: "Choose", options: [{ text: "a.b" }, { text: "axb" }], correctIndex: 0 },
+          ],
         },
       ],
     }))!;
@@ -772,7 +791,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       {
         op: "patch",
         blockId: "quiz",
-        replace: { path: "questions[0].options[0]", find: "a.b", with: "$&" },
+        replace: { path: "questions[0].options[0].text", find: "a.b", with: "$&" },
       },
       {
         op: "patch",
@@ -811,7 +830,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const saved = await alice.editLessonBlocks(lesson.id, edits);
     expect(saved?.blocks).toMatchObject([
       { code: "$& $&" },
-      { questions: [{ options: ["$&", "axb"] }] },
+      { questions: [{ options: [{ text: "$&" }, { text: "axb" }] }] },
     ]);
   });
 
@@ -838,7 +857,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
             id: "q",
             questions: ["A", "B", "C"].map((prompt) => ({
               prompt,
-              options: ["True", "False"],
+              options: [{ text: "True" }, { text: "False" }],
               correctIndex: 0,
             })),
           },
@@ -923,7 +942,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
                   {
                     type: "quiz" as const,
                     id: "q",
-                    questions: [{ prompt: "Which?", options: ["A", "B"], correctIndex: 0 }],
+                    questions: [
+                      {
+                        prompt: "Which?",
+                        options: [{ text: "A" }, { text: "B" }],
+                        correctIndex: 0,
+                      },
+                    ],
                   },
                 ]
               : [],
@@ -1586,7 +1611,9 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       {
         id: "check",
         type: "quiz",
-        questions: [{ prompt: "Pick", options: ["one", "two"], correctIndex: 1 }],
+        questions: [
+          { prompt: "Pick", options: [{ text: "one" }, { text: "two" }], correctIndex: 1 },
+        ],
       },
     ];
     const input = { topicId: topic.id, title: "Queries", position: 1, blocks };
@@ -1691,7 +1718,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const quiz = {
       type: "quiz" as const,
       id: "q",
-      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+      questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 }],
     };
     const code = { type: "code" as const, id: "sample", language: "js", code: "1" };
     const lesson = (await alice.createLesson({
@@ -1800,7 +1827,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const quiz = {
       id: "q",
       type: "quiz" as const,
-      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
     };
     const first = (await alice.createLesson({
       topicId: topic.id,
@@ -1922,7 +1949,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const quiz = {
       id: "q",
       type: "quiz" as const,
-      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+      questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 }],
     };
     const code = { type: "code" as const, id: "sample", language: "js", code: "1" };
     const lesson = (await alice.createLesson({
@@ -2194,8 +2221,12 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       type: "quiz" as const,
       id: "q",
       questions: [
-        { prompt: "Now?", options: ["Yes", "No"], correctIndex: 0 },
-        { prompt: "Later?", options: ["Queue", "Stack", "Heap"], correctIndex: 0 },
+        { prompt: "Now?", options: [{ text: "Yes" }, { text: "No" }], correctIndex: 0 },
+        {
+          prompt: "Later?",
+          options: [{ text: "Queue" }, { text: "Stack" }, { text: "Heap" }],
+          correctIndex: 0,
+        },
       ],
     };
     const code = {
@@ -2219,13 +2250,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.getLesson(lesson.id)).toEqual(before);
     expect(
       await bob.editLessonBlocks(lesson.id, [
-        { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+        { op: "patch", blockId: "q", set: { "questions[1].options[2].text": "Later" } },
       ]),
     ).toBeUndefined();
     const preview = (await alice.editLessonBlocks(
       lesson.id,
       [
-        { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+        { op: "patch", blockId: "q", set: { "questions[1].options[2].text": "Later" } },
         { op: "patch", blockId: "sample", set: { code: "// note\nconst n = 1" } },
         { op: "move", blockId: "q" },
       ],
@@ -2257,13 +2288,16 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(lessonCharCounts(preview.blocks).codeChars).toBe("// note\nconst n = 1".length);
     expect(await alice.getLesson(lesson.id)).toEqual(before);
     const edited = (await alice.editLessonBlocks(lesson.id, [
-      { op: "patch", blockId: "q", set: { "questions[1].options[2]": "Later" } },
+      { op: "patch", blockId: "q", set: { "questions[1].options[2].text": "Later" } },
     ]))!;
     expect(edited.results).toEqual([{ index: 0, op: "patch", blockId: "q" }]);
     expect(edited.blocks[1]).toMatchObject({
       questions: [
         quiz.questions[0],
-        { ...quiz.questions[1], options: ["Queue", "Stack", "Later"] },
+        {
+          ...quiz.questions[1],
+          options: [{ text: "Queue" }, { text: "Stack" }, { text: "Later" }],
+        },
       ],
     });
     expect(edited.blocks[0]).toEqual(code);
@@ -2275,7 +2309,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(translated.blocks[1]).toMatchObject({
       questions: [
         quiz.questions[0],
-        { prompt: "Позже?", options: ["Queue", "Stack", "Later"], correctIndex: 0 },
+        {
+          prompt: "Позже?",
+          options: [{ text: "Queue" }, { text: "Stack" }, { text: "Later" }],
+          correctIndex: 0,
+        },
       ],
     });
     expect(translated.blocks[0]).toEqual(code);
@@ -2293,7 +2331,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const topic = await alice.upsertTopic({ slug: "count", title: "Count", language: "en" });
     const question = {
       prompt: "How many wheels?",
-      options: ["One", "Two"],
+      options: [{ text: "One" }, { text: "Two" }],
       correctIndex: 1,
       explanation: "A bicycle has two wheels.",
       variants: [{ prompt: "Count the wheels on this bicycle." }],
@@ -2315,7 +2353,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
                 {
                   ...question,
                   prompt: "Сколько колёс?",
-                  options: ["Одно", "Два"],
+                  options: [{ text: "Одно" }, { text: "Два" }],
                   explanation: "У велосипеда два колеса.",
                   variants: [{ prompt }],
                 },
@@ -2362,7 +2400,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const topic = await alice.upsertTopic({ slug: "queues", title: "Queues" });
     const questions = Array.from({ length: 8 }, (_, i) => ({
       prompt: "Question " + i,
-      options: ["A", "B"],
+      options: [{ text: "A" }, { text: "B" }],
       correctIndex: 0,
     }));
     await alice.createLesson({
@@ -2395,7 +2433,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           id: "check",
           questions: Array.from({ length: count }, (_, i) => ({
             prompt: `What follows ${i}?`,
-            options: [String(i + 1), String(i)],
+            options: [{ text: String(i + 1) }, { text: String(i) }],
             correctIndex: 0,
           })),
         },
@@ -2647,7 +2685,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const quiz = (id: string) => ({
       type: "quiz" as const,
       id,
-      questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+      questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
     });
     const source = await alice.upsertTopic({ slug: "source", title: "Source", language: "en" });
     const target = await alice.upsertTopic({ slug: "target", title: "Target", language: "en" });

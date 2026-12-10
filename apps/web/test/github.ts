@@ -51,6 +51,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "practice-reask",
       "reader-next-step",
       "saved-quiz",
+      "choice-feedback",
       "lesson-order-options",
       "lesson-order-questions",
       "practice-order",

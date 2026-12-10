@@ -34,17 +34,17 @@ A new Topic takes the language passed to `upsert_topics`, then the Primary Langu
 
 Translatable fields per Block type:
 
-| Block        | Translated                                                             | Taken from the original                                          |
-| ------------ | ---------------------------------------------------------------------- | ---------------------------------------------------------------- |
-| `theory`     | `title`, `markdown`                                                    | id, type, position                                               |
-| `code`       | `title`, `explanation`                                                 | `language`, `code`                                               |
-| `comparison` | `title`, `explanation`; `before` and `after` when `language` is `text` | `labels`, `language`; code `before` and `after`                  |
-| `diagram`    | `title`, `caption`, `source` with the same nodes and edges             | diagram type; the agent keeps the shape                          |
-| `callout`    | `title`, `markdown`                                                    | `variant`                                                        |
-| `link`       | `title`, `note`                                                        | `url`                                                            |
-| `video`      | `title`, `note`                                                        | `url`                                                            |
-| `quiz`       | question `prompt`, `options`, `explanation`, `title`                   | number of questions, number and order of options, `correctIndex` |
-| `exercise`   | `title`, `prompt`, `solution`, `hints`                                 | `starterCode`, `language`                                        |
+| Block        | Translated                                                              | Taken from the original                                          |
+| ------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| `theory`     | `title`, `markdown`                                                     | id, type, position                                               |
+| `code`       | `title`, `explanation`                                                  | `language`, `code`                                               |
+| `comparison` | `title`, `explanation`; `before` and `after` when `language` is `text`  | `labels`, `language`; code `before` and `after`                  |
+| `diagram`    | `title`, `caption`, `source` with the same nodes and edges              | diagram type; the agent keeps the shape                          |
+| `callout`    | `title`, `markdown`                                                     | `variant`                                                        |
+| `link`       | `title`, `note`                                                         | `url`                                                            |
+| `video`      | `title`, `note`                                                         | `url`                                                            |
+| `quiz`       | question `prompt`, option `text` and `feedback`, `explanation`, `title` | number of questions, number and order of options, `correctIndex` |
+| `exercise`   | `title`, `prompt`, `solution`, `hints`                                  | `starterCode`, `language`                                        |
 
 Code, identifiers and established technical terms stay as in the original, also inside translated Markdown. A translated Block is keyed by the original Block id and must have the same type. A Quiz translation must keep the number of questions and the number and order of options, so a Quiz Attempt means the same thing in every language. A write that breaks these rules is rejected.
 
@@ -139,7 +139,7 @@ Every original write now bumps a revision, so a small fix marks Translations sta
 
 ## Amendment — Source alignment for Quiz Translations
 
-On a Translation write, record the original Question Hash in each translated question and a signature of the effective original prompt and snippet in each translated Question Variant. Store both in the existing Block Translation JSON. Readers compare each signature at its authored position. A question mismatch restores its original prompt, ordered options, explanation and Question Variants together. A variant mismatch restores that variant’s original wording. Matching questions and other translated Blocks remain readable in a Stale Translation.
+On a Translation write, record a source signature in each translated question. Without option feedback it equals the Question Hash. With feedback it hashes the Question Hash and each original option’s feedback in order, including null for absent feedback. Translate feedback wherever the original supplies it. Each translated Question Variant also stores a signature of its effective original prompt and snippet. Both signatures live in the existing Block Translation JSON. Readers compare each signature at its authored position. A question mismatch restores its original prompt, ordered options with feedback, explanation and Question Variants together. A variant mismatch restores that variant’s original wording. Matching questions and other translated Blocks remain readable in a Stale Translation.
 
 In the Lesson reader, saved Quiz result and Practice Quiz, authored prompts and options carry the language of the question actually shown. An explanation or Question Variant prompt that falls back separately carries the Original Language. Confidence and other interface labels use the UI locale.
 

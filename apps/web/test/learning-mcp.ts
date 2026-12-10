@@ -132,7 +132,11 @@ export function learningMcpTests(
       const { call, user } = await connect();
       const author = forUser(environment().db, user.id);
       const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
-      const question = { prompt: "Which index?", options: ["A", "B"], correctIndex: 0 };
+      const question = {
+        prompt: "Which index?",
+        options: [{ text: "A" }, { text: "B" }],
+        correctIndex: 0,
+      };
       const quiz = {
         type: "quiz",
         id: "index",
@@ -234,7 +238,7 @@ export function learningMcpTests(
       await call("attach_topics_to_track", { ...ref, slugs: [topic] });
       const code = { language: "js", source: "console.log(42)" };
       const prompt = "What will this print?";
-      const q = { prompt, options: ["42", "0"], correctIndex: 0, code };
+      const q = { prompt, options: [{ text: "42" }, { text: "0" }], correctIndex: 0, code };
       const quiz = { id: "output", type: "quiz", questions: [q] };
       const lesson = await call("create_lesson", { topic, title: "Trace", blocks: [quiz] });
       const lessonId = lesson.id;
@@ -267,8 +271,11 @@ export function learningMcpTests(
       expect((await call("search_track_content", { ...search, fields: ["text"] })).matches).toEqual(
         [],
       );
-      const path = "questions[0].options[1]";
-      const bad = { ...quiz, questions: [{ ...q, options: ["42", "[zero](url)"] }] };
+      const path = "questions[0].options[1].text";
+      const bad = {
+        ...quiz,
+        questions: [{ ...q, options: ["42", "[zero](url)"] }],
+      };
       async function reject(tool: string, args: object, context = lessonId) {
         const { error } = await call(tool, { ...args }, true);
         for (const text of [
@@ -307,12 +314,78 @@ export function learningMcpTests(
       expect(error).toContain("6001 characters of code");
     });
 
+    test("Lesson writes store string Quiz options as objects for cached MCP clients", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "queues", title: "Queues" }] });
+      const question = { prompt: "Which item leaves a FIFO queue next?", correctIndex: 0 };
+      const quiz = {
+        type: "quiz",
+        id: "q",
+        questions: [{ ...question, options: ["Oldest", "Newest"] }],
+      };
+      const { id } = await call("create_lesson", {
+        topic: "queues",
+        title: "FIFO",
+        language: "en",
+        blocks: [quiz],
+      });
+      const options = async (blockId = "q", language = "en") => {
+        const lesson = await call("get_lesson", { id, language });
+        return lesson.blocks.find((block: { id: string }) => block.id === blockId).questions[0]
+          .options;
+      };
+      expect(await options()).toEqual([{ text: "Oldest" }, { text: "Newest" }]);
+      const wrong = { text: "Last arrival", feedback: "A stack removes the last arrival." };
+      await call("update_lesson", {
+        id,
+        blocks: [{ ...quiz, questions: [{ ...question, options: ["First arrival", wrong] }] }],
+      });
+      expect(await options()).toEqual([{ text: "First arrival" }, wrong]);
+      const translated = { text: "Последний", feedback: "Так работает стек." };
+      await call("update_lesson", {
+        id,
+        language: "ru",
+        blocks: [{ ...quiz, questions: [{ ...question, options: ["Первый", translated] }] }],
+      });
+      expect(await options("q", "ru")).toEqual([{ text: "Первый" }, translated]);
+
+      const blockId = "copy";
+      const edit = (op: object) => call("edit_lesson_blocks", { id, ops: [op] });
+      await edit({ op: "insert", block: { ...quiz, id: blockId } });
+      expect(await options(blockId)).toEqual([{ text: "Oldest" }, { text: "Newest" }]);
+      await edit({
+        op: "patch",
+        blockId,
+        set: {
+          "questions[0]": { ...question, options: ["Earliest", wrong] },
+        },
+      });
+      expect(await options(blockId)).toEqual([{ text: "Earliest" }, wrong]);
+      await edit({ op: "patch", blockId, set: { "questions[0].options": ["First", wrong] } });
+      expect(await options(blockId)).toEqual([{ text: "First" }, wrong]);
+      await edit({
+        op: "patch",
+        blockId,
+        replace: {
+          path: "questions[0].options[1]",
+          find: "Last",
+          with: "Latest",
+        },
+      });
+      expect(await options(blockId)).toEqual([
+        { text: "First" },
+        { ...wrong, text: "Latest arrival" },
+      ]);
+      await edit({ op: "patch", blockId, set: { "questions[0].options[1]": "Most recent" } });
+      expect(await options(blockId)).toEqual([{ text: "First" }, { text: "Most recent" }]);
+    });
+
     test("Question Variants round-trip through authoring, translation and learner Re-asks", async () => {
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "pairs", title: "Pairs" }] });
       const q = {
         prompt: "How many?",
-        options: ["One", "Two"],
+        options: [{ text: "One", feedback: "Counting one misses its partner." }, { text: "Two" }],
         correctIndex: 1,
         variants: [{ prompt: "Count these shoes." }, { code: { language: "js", source: "1 + 1" } }],
       };
@@ -335,7 +408,7 @@ export function learningMcpTests(
       const translated = {
         ...q,
         prompt: "Сколько?",
-        options: ["Один", "Два"],
+        options: [{ text: "Один", feedback: "У пары два предмета." }, { text: "Два" }],
         variants: [{ prompt: "Сколько колёс у велосипеда?" }],
       };
       await call("update_lesson", {
@@ -344,6 +417,7 @@ export function learningMcpTests(
         blocks: [{ ...quiz, questions: [translated] }],
       });
       const read = () => call("get_lesson", { id, language: "ru" });
+      expect((await read()).blocks[0].questions[0].options).toEqual(translated.options);
       expect((await read()).blocks[0].questions[0].variants).toEqual([
         ...translated.variants,
         { code: { language: "js", source: "2 * 1" } },
@@ -401,7 +475,7 @@ export function learningMcpTests(
       const submission = {
         id,
         blockId: "q",
-        answers: [{ unknown: true }],
+        answers: [{ choice: 0 }],
         reasks: [reask],
         submissionId: randomUUID(),
       };
@@ -409,6 +483,7 @@ export function learningMcpTests(
       expect(attempt).toMatchObject({
         correct: 0,
         total: 1,
+        feedback: [{ correctIndex: 1, optionFeedback: "Counting one misses its partner." }],
         reasks: [{ ...reask, correct: true }],
       });
       expect(await call("record_quiz_result", submission)).toEqual(attempt);
@@ -426,7 +501,7 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 }],
       };
       const lesson = await call("create_lesson", {
         topic: "loops",
@@ -573,7 +648,7 @@ export function learningMcpTests(
       await call("upsert_topics", { topics: [{ slug: "tasks", title: "Tasks" }] });
       const questions = Array.from({ length: 10 }, (_, i) => ({
         prompt: `Pick the correct answer to question ${i + 1}`,
-        options: ["A", "B"],
+        options: [{ text: "A" }, { text: "B" }],
         correctIndex: i % 2,
       }));
       const lesson = await call("create_lesson", {
@@ -704,7 +779,10 @@ export function learningMcpTests(
           /leave out another framework’s code, terminology.*side-by-side comparisons unless the learner explicitly asks/i,
         );
         expect(description, name).toMatch(
-          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*after the idea is taught.*misconception.*optional tiny exercise.*three recap bullets.*next Lesson/i,
+          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*after the idea is taught.*optional tiny exercise.*three recap bullets.*next Lesson/i,
+        );
+        expect(description, name).toMatch(
+          /each wrong option’s misconception in its feedback.*explanation as the short reason the correct answer is right/i,
         );
         expect(description, name).toMatch(
           /beginner.*scenario before code.*one new term.*100–150 words/i,
@@ -1331,7 +1409,9 @@ export function learningMcpTests(
           {
             type: "quiz",
             id: "q",
-            questions: [{ prompt: "First?", options: ["A", "B"], correctIndex: 0 }],
+            questions: [
+              { prompt: "First?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+            ],
           },
         ],
       });
@@ -1483,7 +1563,9 @@ export function learningMcpTests(
           {
             id: "q",
             type: "quiz",
-            questions: [{ prompt: "Pick one", options: ["A", "B"], correctIndex: 0 }],
+            questions: [
+              { prompt: "Pick one", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 },
+            ],
           },
         ],
       });
@@ -1739,7 +1821,10 @@ export function learningMcpTests(
             id: "pick",
             questions: [0, 1, 1, 1, 1].map((correctIndex, index) => ({
               prompt: "Which side " + index,
-              options: index === 1 ? ["left", "same", " same"] : ["left", "right"],
+              options:
+                index === 1
+                  ? [{ text: "left" }, { text: "same" }, { text: " same" }]
+                  : [{ text: "left" }, { text: "right" }],
               correctIndex,
             })),
           },
@@ -1750,6 +1835,7 @@ export function learningMcpTests(
           {
             type: "quiz",
             id: "broken",
+            // Simulate a stored Lesson that missed the option migration.
             questions: [{ prompt: "Pick", options: ["only"], correctIndex: 5 }],
           },
         ]),
@@ -1781,7 +1867,7 @@ export function learningMcpTests(
           blockId: "pick",
           questionIndex: 1,
           optionIndex: 2,
-          patchPath: "questions[1].options[2]",
+          patchPath: "questions[1].options[2].text",
         }),
       ]);
       expect(
@@ -1856,7 +1942,7 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
       };
       const first = await call("create_lesson", {
         topic: "order",
@@ -1957,7 +2043,7 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
       };
       const first = await call("create_lesson", {
         topic: "source",
@@ -2178,7 +2264,7 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 1 }],
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 1 }],
       };
       const code = { id: "sample", type: "code", language: "js", code: "1" };
       const lesson = await call("create_lesson", {
@@ -2311,7 +2397,7 @@ export function learningMcpTests(
       const patched = await call("edit_lesson_blocks", {
         lessonId: lesson.id,
         dryRun: true,
-        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1]": "Beta" } }],
+        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1].text": "Beta" } }],
       });
       expect(patched.results).toEqual([
         expect.objectContaining({
@@ -2329,7 +2415,7 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id: lesson.id })).blocks).toEqual(afterBulky.blocks);
       const saved = await call("edit_lesson_blocks", {
         lessonId: lesson.id,
-        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1]": "Beta" } }],
+        ops: [{ op: "patch", blockId: "q", set: { "questions[0].options[1].text": "Beta" } }],
       });
       expect(saved.results).toEqual([{ index: 0, op: "patch", blockId: "q" }]);
       expect(saved).not.toHaveProperty("textCharsBefore");
@@ -2337,7 +2423,7 @@ export function learningMcpTests(
         (block: { id: string }) => block.id === "q",
       );
       expect(question.questions[0]).toMatchObject({
-        options: ["A", "Beta"],
+        options: [{ text: "A" }, { text: "Beta" }],
         correctIndex: 1,
         prompt: "Next?",
       });
@@ -2357,7 +2443,7 @@ export function learningMcpTests(
         (await call("get_lesson", { id: lesson.id })).blocks.find(
           (block: { id: string }) => block.id === "q",
         ).questions[0].options,
-      ).toEqual(["A", "Beta"]);
+      ).toEqual([{ text: "A" }, { text: "Beta" }]);
     });
 
     test("dryRun previews Lesson limits and failOnWarning rejects crossing a limit in either mode", async () => {
@@ -2376,7 +2462,7 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Next?", options: ["A", "B"], correctIndex: 0 }],
+        questions: [{ prompt: "Next?", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
       };
       const lesson = await call("create_lesson", {
         topic: "limits",
@@ -2667,7 +2753,7 @@ export function learningMcpTests(
       const quiz = {
         type: "quiz",
         id: "output",
-        questions: [{ prompt: "Next?", options: ["0", "1"], correctIndex: 1 }],
+        questions: [{ prompt: "Next?", options: [{ text: "0" }, { text: "1" }], correctIndex: 1 }],
       };
       const lesson = await call("create_lesson", {
         topic,
@@ -2745,8 +2831,12 @@ export function learningMcpTests(
             type: "quiz",
             id: "q",
             questions: [
-              { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
-              { prompt: "Where?", options: ["FIFO queue", "Stack"], correctIndex: 0 },
+              { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+              {
+                prompt: "Where?",
+                options: [{ text: "FIFO queue" }, { text: "Stack" }],
+                correctIndex: 0,
+              },
             ],
           },
         ],
@@ -2770,7 +2860,7 @@ export function learningMcpTests(
           blockId: "q",
           questionIndex: 1,
           optionIndex: 0,
-          patchPath: "questions[1].options[0]",
+          patchPath: "questions[1].options[0].text",
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
       ]);
@@ -2837,7 +2927,7 @@ export function learningMcpTests(
         {
           id: "quiz",
           type: "quiz",
-          questions: [{ prompt: "Pick", options: ["A", "B"], correctIndex: 0 }],
+          questions: [{ prompt: "Pick", options: [{ text: "A" }, { text: "B" }], correctIndex: 0 }],
         },
         {
           type: "exercise",
@@ -3204,7 +3294,7 @@ export function learningMcpTests(
         questions: [
           {
             prompt: "Which stops?",
-            options: ["break", "continue"],
+            options: [{ text: "break" }, { text: "continue" }],
             correctIndex: 0,
             explanation: "break leaves the loop.",
           },
@@ -3316,7 +3406,7 @@ export function learningMcpTests(
               questions: [
                 {
                   ...quiz.questions[0],
-                  options: ["break", "continue", "return"],
+                  options: [{ text: "break" }, { text: "continue" }, { text: "return" }],
                 },
               ],
             },
@@ -3703,8 +3793,12 @@ export function learningMcpTests(
             type: "quiz",
             id: "check",
             questions: [
-              { prompt: "When?", options: ["Now", "Later"], correctIndex: 1 },
-              { prompt: "Where?", options: ["Queue", "Stack"], correctIndex: 0 },
+              { prompt: "When?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
+              {
+                prompt: "Where?",
+                options: [{ text: "Queue" }, { text: "Stack" }],
+                correctIndex: 0,
+              },
             ],
           },
         ],
@@ -3718,8 +3812,8 @@ export function learningMcpTests(
             type: "quiz",
             id: "next-check",
             questions: [
-              { prompt: "Next?", options: ["Task", "Timer"], correctIndex: 0 },
-              { prompt: "After?", options: ["Now", "Later"], correctIndex: 1 },
+              { prompt: "Next?", options: [{ text: "Task" }, { text: "Timer" }], correctIndex: 0 },
+              { prompt: "After?", options: [{ text: "Now" }, { text: "Later" }], correctIndex: 1 },
             ],
           },
         ],
@@ -3734,8 +3828,12 @@ export function learningMcpTests(
             type: "quiz",
             id: "job-check",
             questions: [
-              { prompt: "Who?", options: ["Worker", "Client"], correctIndex: 0 },
-              { prompt: "When?", options: ["Empty", "Ready"], correctIndex: 1 },
+              {
+                prompt: "Who?",
+                options: [{ text: "Worker" }, { text: "Client" }],
+                correctIndex: 0,
+              },
+              { prompt: "When?", options: [{ text: "Empty" }, { text: "Ready" }], correctIndex: 1 },
             ],
           },
         ],
@@ -3958,7 +4056,13 @@ export function learningMcpTests(
       const quiz = {
         id: "q",
         type: "quiz",
-        questions: [{ prompt: "Choose", options: ["Try A.b and a.b", "axb"], correctIndex: 0 }],
+        questions: [
+          {
+            prompt: "Choose",
+            options: [{ text: "Try A.b and a.b" }, { text: "axb" }],
+            correctIndex: 0,
+          },
+        ],
       };
       const lesson = await call("create_lesson", {
         topic: "second",
@@ -3978,7 +4082,7 @@ export function learningMcpTests(
         lessonId: lesson.id,
         blockId: "q",
         blockType: "quiz",
-        patchPath: "questions[0].options[0]",
+        patchPath: "questions[0].options[0].text",
         snippet: "Try A.b and a.b",
       };
       expect(page.matches).toEqual([
@@ -4090,7 +4194,13 @@ export function learningMcpTests(
       const quiz = {
         type: "quiz",
         id: "check",
-        questions: [{ prompt: "Which runs first?", options: ["timer", "sync"], correctIndex: 1 }],
+        questions: [
+          {
+            prompt: "Which runs first?",
+            options: [{ text: "timer" }, { text: "sync" }],
+            correctIndex: 1,
+          },
+        ],
       };
       const first = await call("create_lesson", {
         topic: "alpha",

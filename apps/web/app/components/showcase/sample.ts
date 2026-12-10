@@ -1,5 +1,5 @@
 import { lessonEndAction } from "../../ui-types/lesson";
-import type { PublicBlock, PublicQuizQuestion } from "@startodel/core";
+import { learnerQuizQuestion, type PublicBlock, type PublicQuizQuestion } from "@startodel/core";
 import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../../ui-types/board";
 import type { NavItem, NavTrack, NavUser } from "../../ui-types/nav";
@@ -282,6 +282,53 @@ export type SampleBlock =
     }
   | { id: string; type: "exercise"; prompt: string; hints: string[]; solution: string };
 
+export const sampleLessonQuestions = [
+  {
+    prompt:
+      "A timer expires during a synchronous loop. Why does its callback **not** interrupt the loop?",
+    options: [
+      {
+        text: "The timer resets whenever the loop iterates.",
+        feedback: "The delay keeps counting while the loop runs.",
+      },
+      { text: "The callback passed to `setTimeout` waits for the loop to return." },
+      {
+        text: "The timer delay starts when the loop returns.",
+        feedback: "The delay starts when the timer is scheduled.",
+      },
+      {
+        text: "The timer drops the callback when it misses its deadline.",
+        feedback: "The callback stays eligible after the delay expires.",
+      },
+    ],
+    correctIndex: 1,
+    explanation:
+      "JavaScript runs the loop to completion. The expired timer becomes eligible to run when control returns to the event loop.",
+  },
+  {
+    prompt: "What will this print?",
+    code: {
+      language: "js",
+      source:
+        'readFile("input.txt", () => {\n  setTimeout(() => console.log("timer"), 0);\n  setImmediate(() => console.log("immediate"));\n});',
+    },
+    options: [
+      {
+        text: "timer then immediate",
+        feedback: "An immediate scheduled inside the I/O callback runs in the check phase.",
+      },
+      { text: "immediate then timer" },
+      {
+        text: "The order is not defined.",
+        feedback: "Scheduling inside the I/O callback fixes the order here.",
+      },
+    ],
+    correctIndex: 1,
+    explanation:
+      "After the poll phase the loop enters the check phase, where immediates run, before it returns to timers.",
+  },
+];
+
 export const sampleLesson = {
   id: "design-timers",
   terms: [
@@ -371,33 +418,11 @@ console.log("sync done", since());`,
     {
       id: "b06",
       type: "quiz",
-      questions: [
-        {
-          prompt:
-            "A timer expires during a synchronous loop. Why does its callback **not** interrupt the loop?",
-          options: [
-            "The timer resets whenever the loop iterates.",
-            "The callback passed to `setTimeout` waits for the loop to return.",
-            "The timer delay starts when the loop returns.",
-            "The timer drops the callback when it misses its deadline.",
-          ],
-          correct: 1,
-          explanation:
-            "JavaScript runs the loop to completion. The expired timer becomes eligible to run when control returns to the event loop.",
-        },
-        {
-          prompt: "What will this print?",
-          code: {
-            language: "js",
-            source:
-              'readFile("input.txt", () => {\n  setTimeout(() => console.log("timer"), 0);\n  setImmediate(() => console.log("immediate"));\n});',
-          },
-          options: ["timer then immediate", "immediate then timer", "The order is not defined."],
-          correct: 1,
-          explanation:
-            "After the poll phase the loop enters the check phase, where immediates run, before it returns to timers.",
-        },
-      ],
+      questions: sampleLessonQuestions.map((q) => ({
+        ...learnerQuizQuestion(q),
+        correct: q.correctIndex,
+        explanation: q.explanation,
+      })),
     },
     {
       id: "b07",

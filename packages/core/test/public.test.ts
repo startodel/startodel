@@ -25,7 +25,13 @@ test("a public Translation replaces text and leaves answer keys out", () => {
       t: { type: "theory", markdown: "Перевод." },
       q: {
         type: "quiz",
-        questions: [{ prompt: "Выбери", options: ["А", "Б"], explanation: "secret" }],
+        questions: [
+          {
+            prompt: "Выбери",
+            options: [{ text: "А" }, { text: "Б", feedback: "secret feedback" }],
+            explanation: "secret",
+          },
+        ],
       },
       e: { type: "exercise", prompt: "Сделай", hints: ["Начни"], solution: "secret" },
       gone: { type: "theory", markdown: "Ignored." },

@@ -17,7 +17,9 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
   const firstTurns = [];
   async function capture(state) {
     const lessonResult = state === "result" && !practice;
-    for (const width of locale === "ru" || lessonResult ? [1440, 390] : [1440]) {
+    for (const width of locale === "ru" || lessonResult || state === "feedback"
+      ? [1440, 390]
+      : [1440]) {
       await page.setViewportSize({ width, height: 1000 });
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
       await page.setViewportSize({ width, height });
@@ -62,6 +64,13 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         if (kind === "lesson")
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
+      if (state === "feedback" && kind === "lesson" && locale === "en") {
+        for (const theme of ["light", "dark"]) {
+          await page.emulateMedia({ colorScheme: theme });
+          await shot(`lesson-option-feedback-${theme}-${width}`, { locator: form });
+        }
+        await page.emulateMedia({ colorScheme: null });
+      }
       const prefix = state === "variant" ? "practice-reask" : "quiz-flow-" + kind;
       await shot(`${prefix}-${state}-${locale}-${width}`, { fullPage: false });
     }
@@ -92,7 +101,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     assert.equal(await field.locator(".s-quiz__option-text").last().innerText(), quiz.unknown);
     const unknown = turn === 1 || turn === 4;
     const choice = q.options[turn === 0 ? (q.correctIndex + 1) % q.options.length : q.correctIndex];
-    const option = field.getByRole("radio", { name: choice, exact: true });
+    const option = field.getByRole("radio", { name: choice.text, exact: true });
     await option.press("Enter");
     assert.ok(await option.isChecked());
     if (!turn) await capture("selected");
@@ -110,10 +119,15 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     await page.keyboard.press(turn % 2 ? "Enter" : "Space");
     if (!practice && turn === turns - 1) break;
     await feedback.getByText(q.explanation, { exact: true }).waitFor();
+    const optionFeedback = field.locator(".s-quiz__option-feedback");
+    if (!unknown && choice.feedback) {
+      assert.equal(await optionFeedback.innerText(), choice.feedback);
+      assert.ok(await optionFeedback.locator("xpath=ancestor::label").locator("input").isChecked());
+    } else assert.equal(await optionFeedback.count(), 0);
     await focused(feedback);
     await field
-      .locator(".is-correct .s-quiz__option-text")
-      .getByText(q.options[q.correctIndex], { exact: true })
+      .locator("label.is-correct .s-quiz__option-text")
+      .getByText(q.options[q.correctIndex].text, { exact: true })
       .waitFor();
     if (!unknown)
       await feedback.getByText(confident ? quiz.sure : quiz.unsure, { exact: true }).waitFor();
@@ -153,7 +167,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const missed = questions[0];
     assert.equal(
       await wrong.locator(".s-quiz__option-text").innerText(),
-      missed.options[(missed.correctIndex + 1) % missed.options.length],
+      missed.options[(missed.correctIndex + 1) % missed.options.length].text,
     );
     assert.equal(await unknown.locator(".s-quiz__option-text").innerText(), quiz.unknown);
     for (const chosen of [wrong, unknown]) {
@@ -168,8 +182,8 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     for (const [i, q] of questions.entries()) {
       const row = rows.nth(i);
       assert.equal(
-        await row.locator(".is-correct > .s-quiz__option-text").innerText(),
-        q.options[q.correctIndex],
+        await row.locator("label.is-correct .s-quiz__option-text").innerText(),
+        q.options[q.correctIndex].text,
       );
       assert.equal(await row.locator("label.is-correct .s-quiz__mark").textContent(), quiz.right);
       const note = row.locator(".quiz-result__note");
@@ -200,7 +214,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
 export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   const questions = Array.from({ length: 8 }, (_, i) => ({
     prompt: `What follows ${i}?`,
-    options: [String(i + 1), String(i)],
+    options: [{ text: String(i + 1) }, { text: String(i) }],
     correctIndex: 0,
     explanation: `Add one to ${i} to get ${i + 1}.`,
   }));
@@ -371,17 +385,30 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
             "How much climbing would a hiker log if only the uphill legs count?",
           ];
     const questions = [
-      interval,
+      {
+        ...interval,
+        options: interval.options.map((option, i) =>
+          i === 2
+            ? {
+                ...option,
+                feedback:
+                  locale === "ru"
+                    ? "30 м соответствуют трём переходам между линиями."
+                    : "A 30 m gain would require three contour intervals.",
+              }
+            : option,
+        ),
+      },
       {
         prompt: slope.prompt,
-        options: ["200 m", "400 m"],
+        options: [{ text: "200 m" }, { text: "400 m" }],
         correctIndex: locale === "ru" ? 0 : 1,
         explanation: slope.solution,
       },
       {
         prompt: climb.prompt,
         code: { language: "text", source: "100 → 140 → 120 → 150 → 130 (m)" },
-        options: ["50 m", "70 m", "90 m"],
+        options: [{ text: "50 m" }, { text: "70 m" }, { text: "90 m" }],
         correctIndex: 1,
         explanation: climb.solution,
       },
@@ -407,6 +434,14 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
     }
     if (locale === "en") await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id });
   }
+  await visit("/design/screens/lesson");
+  const sample = page.locator("#lesson-block-b06");
+  await sample.getByRole("radio", { name: "The timer resets whenever the loop iterates." }).check();
+  await sample.getByRole("button", { name: en.quiz.submitSure }).click();
+  assert.equal(
+    await sample.locator("label.is-wrong .s-quiz__option-feedback").innerText(),
+    "The delay keeps counting while the loop runs.",
+  );
 }
 
 export async function checkSidebarProgress(page, owner, origin) {
@@ -444,14 +479,14 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
         prompt: ru
           ? "Что отобразит счётчик при первом рендере?"
           : "What does the counter show on its first render?",
-        options: ["0", "1", "2"],
+        options: [{ text: "0" }, { text: "1" }, { text: "2" }],
         correctIndex: 0,
       },
       {
         prompt: ru
           ? "Какой хук сохранит значение между рендерами?"
           : "Which hook keeps the count between renders?",
-        options: ["useState", "useEffect", "useMemo"],
+        options: [{ text: "useState" }, { text: "useEffect" }, { text: "useMemo" }],
         correctIndex: 0,
       },
     ];
@@ -730,13 +765,17 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
         questions: [
           {
             prompt: "Какой элемент появится первым?",
-            options: ["Первый добавленный", "Последний добавленный"],
+            options: [{ text: "Первый добавленный" }, { text: "Последний добавленный" }],
             correctIndex: 0,
           },
-          { prompt: "Как обозначают этот порядок?", options: ["FIFO", "LIFO"], correctIndex: 0 },
+          {
+            prompt: "Как обозначают этот порядок?",
+            options: [{ text: "FIFO" }, { text: "LIFO" }],
+            correctIndex: 0,
+          },
           {
             prompt: "Куда добавляется новое событие?",
-            options: ["В конец", "В начало"],
+            options: [{ text: "В конец" }, { text: "В начало" }],
             correctIndex: 0,
           },
         ],

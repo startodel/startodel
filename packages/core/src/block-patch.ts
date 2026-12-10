@@ -131,7 +131,9 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
 export function applyBlockReplacement(block: unknown, replacement: BlockPatchReplace): unknown {
   const { path, find, with: value, count = 1 } = BlockPatchReplace.parse(replacement);
   const next = structuredClone(block);
-  updatePath(next, path, (current) => {
+  const optionText =
+    isRecord(block) && block.type === "quiz" && /^questions\[\d+\]\.options\[\d+\]$/.test(path);
+  updatePath(next, optionText ? path + ".text" : path, (current) => {
     if (typeof current !== "string")
       throw new RangeError(`Patch path "${path}" must name a string`);
     const parts = current.split(find);
