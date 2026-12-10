@@ -1220,6 +1220,28 @@ export function learningMcpTests(
       );
     });
 
+    test("create_lesson describes Exercise solution and starterCode formats", async () => {
+      const { client } = await connect();
+      const { tools } = await client.listTools();
+      const create = tools.find((tool) => tool.name === "create_lesson");
+      expect(create?.inputSchema.properties?.blocks).toMatchObject({
+        items: {
+          oneOf: expect.arrayContaining([
+            expect.objectContaining({
+              properties: expect.objectContaining({
+                solution: expect.objectContaining({
+                  description: expect.stringMatching(/Markdown.*```js\nconsole\.log\(42\);\n```/s),
+                }),
+                starterCode: expect.objectContaining({
+                  description: expect.stringMatching(/raw source without a Markdown fence/i),
+                }),
+              }),
+            }),
+          ]),
+        },
+      });
+    });
+
     test("Lesson writes save the content and report advisory Markdown warnings", async () => {
       const { call } = await connect();
       await call("upsert_topics", { topics: [{ slug: "markup", title: "Markup" }] });
@@ -1227,7 +1249,7 @@ export function learningMcpTests(
         type: "exercise",
         id: "element",
         prompt: "Try <App />",
-        solution: "Done",
+        solution: "render()",
         starterCode: "<App />",
         language: "tsx",
       };
@@ -1239,7 +1261,10 @@ export function learningMcpTests(
       expect(saved).toMatchObject({
         blockIds: ["element"],
         blockCount: 1,
-        warnings: [expect.stringContaining("element")],
+        warnings: [
+          expect.stringContaining("element.prompt"),
+          "element.solution: Include fenced tsx code in the Exercise solution.",
+        ],
       });
       expect(saved).not.toHaveProperty("blocks");
       expect((await call("get_lesson", { id: saved.id })).blocks).toEqual([exercise]);
@@ -1252,6 +1277,43 @@ export function learningMcpTests(
       expect(await call("update_lesson", { id: saved.id, blocks: [] })).not.toHaveProperty(
         "warnings",
       );
+    });
+
+    test("Exercise solution patches warn only for unfenced write solutions in a programming language", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "output", title: "Output" }] });
+      const { id, revision } = await call("create_lesson", {
+        topic: "output",
+        title: "Print a number",
+        blocks: [
+          {
+            id: "print",
+            type: "exercise",
+            kind: "write",
+            prompt: "Print the number 42.",
+            language: "js",
+            solution: "```js\nconsole.log(6 * 7)\n```",
+          },
+        ],
+      });
+      const preview = (set: Record<string, string>) =>
+        call("edit_lesson_blocks", {
+          lessonId: id,
+          expectedRevision: revision,
+          dryRun: true,
+          ops: [{ op: "patch", blockId: "print", set }],
+        });
+      const code = "console.log(42)";
+      expect((await preview({ solution: code })).warnings).toEqual([
+        "print.solution: Include fenced js code in the Exercise solution.",
+      ]);
+      expect(await preview({ solution: "```js\n" + code + "\n```" })).not.toHaveProperty(
+        "warnings",
+      );
+      for (const kind of ["predict", "explain"]) {
+        expect(await preview({ kind, solution: "It prints 42." })).not.toHaveProperty("warnings");
+      }
+      expect(await preview({ language: "text", solution: code })).not.toHaveProperty("warnings");
     });
 
     test("a new unread Lesson reopens study in a previously completed Topic", async () => {
