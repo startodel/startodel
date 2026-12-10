@@ -331,7 +331,7 @@ test("only the first eligible spelling in Lesson reading order opens each defini
       id: "first",
       markdown: [
         "# колбэк",
-        "`callback` [колбэк](https://example.org) ![колбэк](https://example.org/img)",
+        "[`callback`](https://example.org) ![колбэк](https://example.org/img)",
         "```js\nqueue\n```",
         "Колбэками **КОЛБЭКА**. Callback. TASK QUEUE. <i>x</i>",
       ].join("\n\n"),
@@ -350,6 +350,36 @@ test("only the first eligible spelling in Lesson reading order opens each defini
   expect(html("first").match(/data-term-id=/g)).toHaveLength(2);
   expect(html("example").match(/data-term-id=/g)).toHaveLength(1);
   expect(html("example")).toContain(">Queue</a>. queue.");
+});
+
+test("the first Term in inline code links to its definition inside one escaped code span", () => {
+  const terms = ["AbortSignal", "queueMicrotask"].map((term) => ({
+    id: term,
+    term,
+    definition: term,
+  }));
+  const markdown =
+    "Use AbortSignal with `queueMicrotask(fn) /* <b> & AbortSignal */`. Then `queueMicrotask(fn)`.";
+  const { byBlock } = lessonTermOccurrences([{ id: "intro", type: "theory", markdown }], terms);
+  const html = renderTermProse(byBlock.get("intro")!, "Image", "entry-", (s) => "Define " + s);
+  expect(html).toContain(
+    '>AbortSignal</a> with <code><a href="#entry-queueMicrotask" data-term-id="queueMicrotask" role="button"',
+  );
+  expect(html).toContain(
+    ">queueMicrotask</a>(fn) /* &lt;b&gt; &amp; AbortSignal */</code>. Then <code>queueMicrotask(fn)</code>",
+  );
+});
+
+test("a definition inside angle brackets preserves the literal code around it", () => {
+  const markdown = '`Cafe\u0301<Timer>("de\u0301lai")`';
+  const terms = [
+    { id: "cafe", term: "Café", definition: "A type." },
+    { id: "timer", term: "Timer", definition: "A clock." },
+  ];
+  const { byBlock } = lessonTermOccurrences([{ id: "intro", type: "theory", markdown }], terms);
+  const html = renderTermProse(byBlock.get("intro")!, "Image", "entry-", (s) => s);
+  expect(html).toContain(">Cafe\u0301</a>&lt;<a ");
+  expect(html).toContain(">Timer</a>&gt;(&quot;de\u0301lai&quot;)</code>");
 });
 
 test("visible word boundaries cross emphasis and literal markup never consumes a Term", () => {
