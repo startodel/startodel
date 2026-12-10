@@ -3,6 +3,7 @@
     <UiStoryOverview />
     <UiStoryProblem />
     <UiStoryOwnership />
+    <UiStoryProblemExhibits />
     <UiStoryProduct />
     <UiStoryResults />
     <UiStoryNext />

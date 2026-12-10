@@ -154,7 +154,7 @@
     "overview": {
       "kicker": "Nick Kosarev · Product case study",
       "title": "I built Startodel alone in two weeks",
-      "lead": "A learning platform. First commit on 25 November, first user on 30 November, 17 people by 9 December.",
+      "lead": "A learning platform for developers and teams. First commit on 25 November, first user on 30 November. By 9 December, 17 people had registered.",
       "role": "Developers use it to learn their own codebase. Teams can use it to introduce new colleagues to a project. I own the product, architecture and delivery. AI agents write the code. I review and merge every change.",
       "discuss": "Discuss your project",
       "explore": "Explore the case",
@@ -235,7 +235,7 @@
       "step": "Next step",
       "pilot": "A pilot with one team",
       "pilotText": "I want to choose one task with the team and agree up front on what a new developer should be able to do on their own. I’ll watch where they need help. After the pilot, I’ll ask if the team would pay to continue.",
-      "risk": "A personal track needs your own AI agent, and that costs money. I don’t know yet whether people will come back."
+      "risk": "Creating your own track requires a compatible AI agent. Whether it can be connected, and what it costs, depends on the service you choose."
     },
     "contact": {
       "kicker": "Working together",
@@ -282,15 +282,17 @@
       }
     },
     "fieldReview": {
-      "title": "Why I asked for two fields to be renamed",
-      "task": "For issue #285, Codex added audit findings for track text, short summaries of topics and lessons, and terms to get_track_content. In the first version, the track, topic and lesson all had fields with the same names.",
+      "title": "So the agent understands what exactly was checked",
+      "problem": "In Codex’s first version, the audit fields for the track text, a topic and a lesson had the same names: hash and audit. An agent could read lesson.hash as a hash of the whole lesson.",
+      "rename": "In review, I asked for them to be renamed to textHash and summaryHash, so it is clear which part of the material they refer to.",
+      "details": "See the technical change",
       "reason": "An agent could read lesson.hash as a hash of the whole lesson, and a client copying a lesson into an update could send the read-only fields back with it.",
       "result": "See the result in PR #289",
       "decision": "ADR 0049"
     },
     "repetition": {
       "title": "A topic comes back for review",
-      "text": "“Query plan” is in the first box, due for review in 1 day. A strong answer moves the topic forward one box. The next boxes have intervals of 3, 7, 16 and 35 days. A partial answer leaves the topic in place. A weak answer sends it back to the first box.",
+      "text": "Startodel schedules the next review by the result of the answer. After a strong answer the interval grows; after a weak one the topic returns for the nearest review.",
       "topic": "Query plan"
     },
     "gate": {

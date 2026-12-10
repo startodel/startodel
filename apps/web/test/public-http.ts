@@ -557,7 +557,7 @@ export function publicHttpTests(
       expect(html).toContain(messages.story.description);
       expect(html.match(/<h1\b[^>]*>([^<]*)<\/h1>/)?.[1]).toBe(messages.story.overview.title);
       expect(html).toContain(messages.story.connect.prompt);
-      expect(html).toContain(messages.story.fieldReview.reason);
+      expect(html).toContain(messages.story.fieldReview.rename);
       expect(html).toContain(messages.story.gate.comment);
       expect(html).toContain(messages.story.ownership.snapshot);
       expect(html).toContain(messages.story.results.lead);
