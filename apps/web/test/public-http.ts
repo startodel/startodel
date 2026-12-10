@@ -547,6 +547,24 @@ export function publicHttpTests(
       expect(await res.json()).toEqual({ message: "Not found" });
     }
   });
+  test("the invite story Open Graph image uses only the Track lead", async () => {
+    const { owner, track, page } = await curriculum();
+    await auditTrackGreen(owner, track.id);
+    await owner.setTrackVisibility(track.id, "invite", true);
+    async function image(description: string) {
+      await owner.updateTrack(track.id, { description });
+      const response = await request("/og" + page + ".png");
+      expect(response.status).toBe(200);
+      expect(response.headers.get("content-type")).toBe("image/png");
+      return Buffer.from(await response.arrayBuffer());
+    }
+    const lead = "Trace timers.";
+    const reference = await image(lead);
+    expect(
+      (await image(lead + "\n- Read a trace\n- Find a timer\n\nBring a laptop.")).equals(reference),
+    ).toBe(true);
+    expect((await image("Study queues.")).equals(reference)).toBe(false);
+  });
   test("the product case renders its localized usage snapshot and social preview for a guest", async () => {
     for (const lang of ["ru", "en"] as const) {
       const res = await request(lang === "ru" ? "/ru/story" : "/story");

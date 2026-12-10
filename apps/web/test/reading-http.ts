@@ -646,7 +646,8 @@ export function readingHttpTests(
     const track = await data.createTrack({
       title: "Loops",
       language: "en",
-      description: "How loops stop.",
+      description:
+        "How loops stop. Trace the exit.\n- Identify a condition\n- Explain a break\n\nBring a debugger.",
       availableLanguages: ["en", "ru"],
     });
     await data.updateTrack(track.id, {
@@ -974,6 +975,11 @@ export function readingHttpTests(
     expect([200, 302]).toContain(switching.status);
     const followed = await page("/tracks/" + track.slug);
     expect(followed).toContain("Loops");
+    const header = followed.match(/<header class="s-page-header"[^>]*>[\s\S]*?<\/header>/)?.[0];
+    expect(header?.replace(/<!--[\s\S]*?-->/g, "")).toMatch(
+      /<p\b[^>]*lang="en"[^>]*>\s*How loops stop\. Trace the exit\.\s*<\/p>/,
+    );
+    expect(header).not.toMatch(/Identify a condition|Explain a break|Bring a debugger/);
     expect(followed).toContain(en.reading.label);
     expect(followed).not.toContain("Циклы");
   });

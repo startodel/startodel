@@ -1,8 +1,6 @@
 <script setup lang="ts">
-import { sampleTrack } from "../sample";
-import { sampleDescriptionLong, sampleDescriptionShort, sampleDocument } from "../sample-specimens";
+import { sampleDocument } from "../sample-specimens";
 const indexTag = useIndexTag();
-const { title: trackTitle, sources: trackSources } = sampleTrack;
 </script>
 <template>
   <ShowcaseSection id="surfaces" title="Surfaces" :index="4">
@@ -116,31 +114,6 @@ const { title: trackTitle, sources: trackSources } = sampleTrack;
         >
         <template #actions><UiButton icon="track">Open track</UiButton></template>
       </UiPageHeader>
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-page-header-clamped"
-      label="Page header · clamped description"
-      note="A description written by the learner or an agent is cut at three lines"
-      layout="block"
-    >
-      <UiPageHeader
-        :title="trackTitle"
-        kicker="Track · 12 Topics"
-        voice="content"
-        :description="sampleDescriptionLong"
-        clamp-description
-      >
-        <template #actions><UiButton icon="track">Open track</UiButton></template>
-      </UiPageHeader>
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-clamped-description"
-      label="Clamped description"
-      note="The control appears only when the text is longer than three lines"
-      layout="grid"
-    >
-      <UiClampedDescription :text="sampleDescriptionShort" />
-      <UiClampedDescription :text="sampleDescriptionLong" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-document"
