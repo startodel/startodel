@@ -246,19 +246,14 @@ export function unmetLessonSources(db: Connection, userId: string, topicId: stri
     .orderBy(topics.slug);
 }
 
-async function workspaceStudyTopics(
-  db: Connection,
-  userId: string,
-  trackId?: string,
-  readingLessonId?: string,
-) {
+async function workspaceStudyTopics(db: Connection, userId: string, trackId?: string) {
   const available = await db
     .select({ id: tracks.id, slug: tracks.slug })
     .from(tracks)
     .where(and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined))
     .orderBy(tracks.createdAt, tracks.id);
   const slugs = new Map(available.map((t) => [t.id, t.slug]));
-  const members = await trackStudyTopics(db, userId, [...slugs.keys()], readingLessonId);
+  const members = await trackStudyTopics(db, userId, [...slugs.keys()]);
   const rank = new Map(available.map((track, index) => [track.id, index]));
   return members
     .filter((member) => !member.blocked)
@@ -280,34 +275,19 @@ async function workspaceStudyTopics(
     }));
 }
 
-async function eligibleTopics(
-  db: Connection,
-  userId: string,
-  trackId?: string,
-  readingLessonId?: string,
-) {
-  const members = await workspaceStudyTopics(db, userId, trackId, readingLessonId);
+async function eligibleTopics(db: Connection, userId: string, trackId?: string) {
+  const members = await workspaceStudyTopics(db, userId, trackId);
   return members.flatMap(({ lessonCount: _count, firstLessonId, ...topic }) =>
     firstLessonId ? [{ ...topic, firstLessonId, hasUnreadLesson: true }] : [],
   );
 }
 
-export async function nextStudyTopic(
-  db: Connection,
-  userId: string,
-  trackId?: string,
-  readingLessonId?: string,
-) {
-  return (await eligibleTopics(db, userId, trackId, readingLessonId))[0];
+export async function nextStudyTopic(db: Connection, userId: string, trackId?: string) {
+  return (await eligibleTopics(db, userId, trackId))[0];
 }
 
-export async function nextUnwrittenTopic(
-  db: Connection,
-  userId: string,
-  trackId?: string,
-  readingLessonId?: string,
-) {
-  const members = await workspaceStudyTopics(db, userId, trackId, readingLessonId);
+export async function nextUnwrittenTopic(db: Connection, userId: string, trackId?: string) {
+  const members = await workspaceStudyTopics(db, userId, trackId);
   const topic = members.find((member) => member.lessonCount === 0);
   if (topic)
     return {

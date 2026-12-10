@@ -114,14 +114,14 @@ async function openAnyway() {
     opening.value = false;
   }
 }
-const marking = ref(false);
+const marking = ref<"next" | "review">();
 const readError = ref(false);
 const localePath = useLocalePath();
 const unlocked = ref<string[]>([]);
-async function advance() {
+async function advance(target: "next" | "review") {
   const details = data.value;
   if (!details || marking.value || details.readAt) return;
-  marking.value = true;
+  marking.value = target;
   readError.value = false;
   try {
     const before = graph.value;
@@ -142,10 +142,13 @@ async function advance() {
   } catch {
     readError.value = true;
   } finally {
-    marking.value = false;
+    marking.value = undefined;
   }
   const action = endAction.value;
-  if (!readError.value && action && !action.marks) await navigateTo(localePath(action.to));
+  if (!readError.value && action && !action.marks)
+    await navigateTo(
+      localePath(target === "review" && action.review?.to ? action.review.to : action.to),
+    );
 }
 
 function draftsFromAttempt(attempt: {
@@ -318,6 +321,7 @@ const endAction = computed(() => {
       topic: details.topic,
       track: track.value,
       step: details.nextStep,
+      secondaryReview: details.secondaryReview,
       read: !!details.readAt,
       topicComplete: details.topicComplete,
       quizPending: details.lesson.blocks.some((block) => block.type === "quiz" && !done(block.id)),

@@ -639,9 +639,13 @@
     "lockError": "Не удалось запомнить выбор. Попробуйте ещё раз.",
     "topicComplete": "тема пройдена",
     "unlocked": "Открыта: {title}",
-    "next": "Дальше: {destination}",
+    "next": "Дальше",
+    "nextLesson": "Следующий урок: {title}",
+    "awaitingLesson": "Пока нет урока: {title}",
+    "trackDestination": "Трек: {title}",
+    "topicDestination": "Тема: {title}",
     "quizPending": "тест ещё не сдан",
-    "reviewDestination": "Повторение · {title}",
+    "reviewDestination": "Повторение: {title}",
     "startPractice": "Начните трек, чтобы практиковаться"
   },
   "review": {

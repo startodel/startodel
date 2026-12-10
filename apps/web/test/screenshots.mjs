@@ -212,7 +212,7 @@ async function exercise() {
     if (
       !onboardingOnly &&
       !name.startsWith("public-profile-") &&
-      !name.startsWith("lesson-") && // Includes the lesson-end-final- walkthroughs.
+      !name.startsWith("lesson-") &&
       !name.startsWith("quiz-flow-") &&
       !name.startsWith("quiz-buttons-") &&
       !name.startsWith("publish-quiz-wording-warning-") &&
@@ -936,10 +936,7 @@ async function exercise() {
       (r) => r.url() === origin + lessonApi + "/read" && r.request().method() === "POST",
     ),
     page.waitForURL((url) => url.pathname !== "/lessons/" + lesson.id),
-    page
-      .locator(".lesson-end")
-      .getByRole("button", { name: /^Next:/ })
-      .click(),
+    page.locator(".lesson-end").getByRole("button", { name: en.lesson.next, exact: true }).click(),
   ]);
   assert.ok(read.ok());
   await visit(lessonPath);

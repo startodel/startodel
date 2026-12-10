@@ -64,15 +64,15 @@ export function readingHttpTests(
       ],
     }))!;
     const next = (await data.createLesson({ topicId: topic.id, title: "Receive" }))!;
-    const grill = (await data.startGrill({ trackId: second.id, title: "Recall" }))!;
+    await data.startGrill({ trackId: second.id, title: "Recall" });
     const path = "/api/lessons/" + current.id;
     const view = async (track: string) =>
       (
         await fetch(env().origin + path, { headers: { cookie, "x-startodel-track": track } })
       ).json();
-    const step = { kind: "study", lessonId: next.id, title: next.title, trackSlug: first.slug };
+    const step = { kind: "study", lessonId: next.id, title: next.title };
     expect(await view(first.slug)).toMatchObject({ readAt: null, nextStep: step });
-    expect((await view(second.id)).nextStep).toMatchObject({ kind: "grill", id: grill.id });
+    expect((await view(second.id)).nextStep).toEqual(step);
     expect((await request(path + "/read", cookie, "POST")).status).toBe(200);
     expect(await view(first.id)).toMatchObject({ readAt: expect.any(String), nextStep: step });
     const footer = async () => {
@@ -92,10 +92,12 @@ export function readingHttpTests(
       "update review_items set due_at=now() where user_id=$1 and topic_id=$2",
       [user.id, topic.id],
     );
-    expect((await view(first.slug)).nextStep).toEqual({
-      kind: "review",
-      title: topic.title,
-      href: "/reviews/" + topic.id + "/practice?track=" + first.slug,
+    expect(await view(first.slug)).toMatchObject({
+      nextStep: step,
+      secondaryReview: {
+        title: topic.title,
+        href: "/reviews/" + topic.id + "/practice?track=" + first.slug,
+      },
     });
   });
 
@@ -132,15 +134,15 @@ export function readingHttpTests(
           headers: { cookie, "x-startodel-track": second.slug },
         })
       ).json();
-    const { nextStep } = await view();
-    expect(nextStep).toEqual({
-      kind: "review",
+    const { nextStep, secondaryReview } = await view();
+    expect(nextStep).toEqual({ kind: "plan" });
+    expect(secondaryReview).toEqual({
       title: "Циклы",
       href: "/reviews/" + topic.id + "/practice?track=" + second.slug,
     });
     expect((await request(path + "/read", cookie, "POST")).status).toBe(200);
-    expect((await view()).nextStep).toEqual(nextStep);
-    const practice = await request(nextStep.href, cookie);
+    expect(await view()).toMatchObject({ nextStep, secondaryReview });
+    const practice = await request(secondaryReview.href, cookie);
     expect(practice.status).toBe(200);
     expect(await practice.text()).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
 
@@ -178,9 +180,7 @@ export function readingHttpTests(
         await page.goto(origin + "/ru/lessons/" + lesson.id);
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
         const next = page.locator("footer").getByRole("button");
-        expect
-          .soft(await next.innerText())
-          .toBe(ru.lesson.next.replace("{destination}", topic.title));
+        expect(await next.innerText()).toBe(ru.lesson.next);
         await next.click();
         await page.waitForURL((url) => !url.pathname.includes("/lessons/"));
         expect(new URL(page.url()).pathname).toBe("/ru/topics/" + topic.id);

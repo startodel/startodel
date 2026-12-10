@@ -639,9 +639,13 @@
     "lockError": "Could not remember that choice. Try again.",
     "topicComplete": "Topic completed",
     "unlocked": "Unlocked: {title}",
-    "next": "Next: {destination}",
+    "next": "Next",
+    "nextLesson": "Next Lesson: {title}",
+    "awaitingLesson": "Awaiting a Lesson: {title}",
+    "trackDestination": "Track: {title}",
+    "topicDestination": "Topic: {title}",
     "quizPending": "Quiz not yet passed",
-    "reviewDestination": "Review · {title}",
+    "reviewDestination": "Review: {title}",
     "startPractice": "Start the Track to practice"
   },
   "review": {

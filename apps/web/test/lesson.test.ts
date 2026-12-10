@@ -11,7 +11,7 @@ const context = {
   lessonId: "first",
   topic: { id: "events", title: "Events" },
   track: { slug: "node", title: "Node" },
-  step: { kind: "study", lessonId: "second", trackSlug: "node", title: "Timers" },
+  step: { kind: "study", lessonId: "second", title: "Timers" },
 } as const;
 
 test.each([
@@ -25,28 +25,24 @@ test.each([
   (read, topicComplete, quizPending, status) => {
     expect(lessonEndAction({ ...context, read, topicComplete, quizPending }, t)).toEqual({
       status,
-      label: "Next: Timers",
+      description: "Next Lesson: Timers",
+      review: undefined,
       to: { path: "/lessons/second", query: { track: "node" } },
       back: "/topics/events",
       marks: !read,
-      hint: !read,
     });
   },
 );
 
-test.each([
-  [context.track, "/reviews/events/practice?track=node"],
-  [undefined, "/reviews/events/practice"],
-  [context.track, "/reviews"],
-] as const)(
-  "the Lesson end follows the presented Review destination with its Track scope",
-  (track, href) => {
-    expect(
-      lessonEndAction({ ...context, track, step: { kind: "review", title: "Events", href } }, t),
-    ).toMatchObject({
-      label: "Next: Review · Events",
-      to: href,
-      back: "/topics/events",
+test.each([true, false])(
+  "Next and the secondary Review have distinct targets when read=%s",
+  (read) => {
+    const review = { title: "Events", href: "/reviews/events/practice?track=node" };
+    expect(lessonEndAction({ ...context, read, secondaryReview: review }, t)).toMatchObject({
+      description: "Next Lesson: Timers",
+      to: { path: "/lessons/second", query: { track: "node" } },
+      review: { label: "Review: Events", to: review.href },
+      marks: !read,
     });
   },
 );
@@ -55,7 +51,7 @@ test("a stale study target pointing to this Lesson and a finished graph lead bac
   for (const step of [{ ...context.step, lessonId: "first" }, { kind: "plan" }] as const) {
     for (const read of [true, false]) {
       expect(lessonEndAction({ ...context, read, step }, t)).toMatchObject({
-        label: "Next: Node",
+        description: "Track: Node",
         to: "/tracks/node",
         back: "/topics/events",
       });
@@ -64,7 +60,7 @@ test("a stale study target pointing to this Lesson and a finished graph lead bac
   expect(
     lessonEndAction({ ...context, track: undefined, step: { kind: "plan" } }, t),
   ).toMatchObject({
-    label: "Next: Events",
+    description: "Topic: Events",
     to: "/topics/events",
     back: "/topics/events",
   });
@@ -72,12 +68,9 @@ test("a stale study target pointing to this Lesson and a finished graph lead bac
 
 test("an awaiting-author step opens its Track and names the chosen Topic", () => {
   expect(
-    lessonEndAction(
-      { ...context, step: { kind: "awaiting_author", title: "Scheduling", trackSlug: "node" } },
-      t,
-    ),
+    lessonEndAction({ ...context, step: { kind: "awaiting_author", title: "Scheduling" } }, t),
   ).toMatchObject({
-    label: "Next: Scheduling",
+    description: "Awaiting a Lesson: Scheduling",
     to: "/tracks/node",
     back: "/topics/events",
   });

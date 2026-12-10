@@ -1,12 +1,7 @@
 import { readableTrack } from "./enrollment.ts";
 import { isTopicComplete, trackNextActionWithTopic } from "@startodel/core";
 import { and, count, desc, eq, isNotNull, sql } from "drizzle-orm";
-import {
-  effectiveReadAt,
-  nextStudyTopic,
-  nextUnwrittenTopic,
-  trackStudyTopics,
-} from "./catalog.ts";
+import { nextStudyTopic, nextUnwrittenTopic, trackStudyTopics } from "./catalog.ts";
 import { nextDueReview } from "./practice.ts";
 import type { Transaction } from "./owned.ts";
 import {
@@ -44,12 +39,7 @@ export function openGrillCounts(tx: Transaction, userId: string, trackId?: strin
     .orderBy(desc(grillSessions.createdAt), grillSessions.id);
 }
 
-async function activeTrack(
-  tx: Transaction,
-  userId: string,
-  trackId?: string,
-  readingLessonId?: string,
-) {
+async function activeTrack(tx: Transaction, userId: string, trackId?: string) {
   const studied = await tx
     .select({ id: tracks.id, slug: tracks.slug, title: tracks.title })
     .from(tracks)
@@ -68,23 +58,18 @@ async function activeTrack(
     .where(
       and(
         readableTrack(userId),
-        isNotNull(effectiveReadAt(readingLessonId)),
+        isNotNull(lessonProgress.readAt),
         trackId ? eq(tracks.id, trackId) : undefined,
       ),
     )
     .groupBy(tracks.id)
-    .orderBy(
-      sql`max(${effectiveReadAt(readingLessonId)}) desc`,
-      desc(tracks.createdAt),
-      desc(tracks.id),
-    );
+    .orderBy(sql`max(${lessonProgress.readAt}) desc`, desc(tracks.createdAt), desc(tracks.id));
   if (!studied.length) return null;
   // Load graph rows in one batch, then visit studied Tracks most recent first.
   const members = await trackStudyTopics(
     tx,
     userId,
     studied.map((t) => t.id),
-    readingLessonId,
   );
   const byTrack = Map.groupBy(members, (m) => m.trackId);
   for (const track of studied) {
@@ -129,7 +114,6 @@ export async function learningNextStep(
   trackCount: number,
   dueBefore: Date,
   trackId?: string,
-  readingLessonId?: string,
 ) {
   const [profile] = await tx
     .select({
@@ -144,15 +128,11 @@ export async function learningNextStep(
     .from(profiles)
     .where(eq(profiles.userId, userId));
   const grills = await openGrillCounts(tx, userId, trackId);
-  const active = await activeTrack(tx, userId, trackId, readingLessonId);
-  const review = await nextDueReview(
-    tx,
-    userId,
-    dueBefore,
-    active?.trackId,
+  const active = await activeTrack(tx, userId, trackId);
+  const review = await nextDueReview(tx, userId, dueBefore, {
+    activeTrackId: active?.trackId,
     trackId,
-    readingLessonId,
-  );
+  });
 
   async function primary() {
     if (!profile?.onboardedAt) return { kind: "onboarding" } as const;
@@ -166,19 +146,18 @@ export async function learningNextStep(
         unanswered: grill.questionCount - grill.answered,
         waiting: grill.answered - grill.judged,
       } as const;
-    if (review && (!active || review.inTrack)) {
-      const query = review.trackSlug ? "?track=" + encodeURIComponent(review.trackSlug) : "";
+    if (review?.href && (!active || review.inTrack)) {
       return {
         kind: "review",
         topicId: review.topicId,
         title: review.title,
-        href: review.hasQuiz ? "/reviews/" + review.topicId + "/practice" + query : "/reviews",
+        href: review.href,
       } as const;
     }
     if (active) return active.nextStep;
-    const topic = await nextStudyTopic(tx, userId, trackId, readingLessonId);
+    const topic = await nextStudyTopic(tx, userId, trackId);
     if (topic) return { kind: "study", topic } as const;
-    const unwritten = await nextUnwrittenTopic(tx, userId, trackId, readingLessonId);
+    const unwritten = await nextUnwrittenTopic(tx, userId, trackId);
     if (unwritten) return { kind: "awaiting_author", topic: unwritten } as const;
     return { kind: "plan" } as const;
   }

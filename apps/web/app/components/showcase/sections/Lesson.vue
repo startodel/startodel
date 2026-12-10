@@ -38,9 +38,9 @@ const {
   solution: exerciseSolution,
 } = exercise;
 const lessonRead = ref(false);
-function advance() {
+function advance(target: "next" | "review") {
   lessonRead.value = true;
-  return navigateTo(localePath(screenPath("lesson")));
+  return navigateTo(localePath(screenPath(target === "review" ? "reviews" : "lesson")));
 }
 const specimenAnswers = ref<QuizDraft[]>([]);
 const specimenComplete = ref(false);
@@ -249,12 +249,12 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-end"
       label="Lesson end"
-      note="Next marks the first Lesson read and opens its destination. The other examples show an unfinished Quiz, a completed Topic with a due Review, and a failed mark."
+      note="Continue to the next Lesson or take the due Review. A finished Track, a pending Quiz and a failed read are shown below."
       layout="stack"
     >
-      <UiLessonEnd :action="end(lessonRead, true)" @advance="advance" />
+      <UiLessonEnd :action="end(lessonRead, true, 'review-due')" @advance="advance" />
       <UiLessonEnd :action="end(true, true)" />
-      <UiLessonEnd :action="end(true, false, true)" :unlocked="['Microtasks']" />
+      <UiLessonEnd :action="end(true, false, 'finished')" />
       <UiLessonEnd :action="end(false, false)" failed />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

@@ -85,9 +85,9 @@ function reveal() {
 const done = (id: string) =>
   id === quiz.id ? quizPassed.value : id === exercise.id ? !!solution.value : undefined;
 const read = ref(props.state === "answered");
-function advance() {
+function advance(target: "next" | "review") {
   read.value = true;
-  return navigateTo(localePath(screenPath("reviews")));
+  return navigateTo(localePath(screenPath(target === "review" ? "reviews" : "track")));
 }
 const dismissed = ref(false);
 const lock = computed(() =>
@@ -208,11 +208,7 @@ const lock = computed(() =>
         />
       </template>
       <template #end>
-        <UiLessonEnd
-          :action="end(read, !done(quiz.id), true)"
-          :unlocked="read ? ['Microtasks'] : []"
-          @advance="advance"
-        />
+        <UiLessonEnd :action="end(read, !done(quiz.id), 'finished')" @advance="advance" />
       </template>
     </UiLessonReader>
   </ShowcaseApp>
