@@ -49,7 +49,7 @@ Define each term as you use it in the prose. When you first introduce a term of 
 
 Pass up to 20 entries to `create_lesson` or `update_lesson`. Each name and alias fits in 80 characters, each definition in 400. Term names are case-insensitively unique. Each Term accepts up to eight aliases. A new Term may omit its id. The write assigns a stable id with the same format as a Block id. `get_lesson` returns the ordered glossary. Omit `terms` on update to keep it. Send the full list to replace it, retaining existing ids through reordering and renaming. An empty list clears it.
 
-The first matching name or alias in teaching prose opens the definition. The Lesson also lists every Term for reference. `check_track` warns with `lesson_term_unused` if no spelling occurs in that prose. A Quiz, Exercise, code sample or link label cannot introduce a Term for this purpose.
+The first matching name or alias in teaching prose opens the definition. The Lesson also lists every Term for reference. `check_track` warns with `lesson_term_unused` if no spelling occurs in that prose. Inline code in teaching prose counts. For example, `queueMicrotask(fn)` can introduce the Term `queueMicrotask`. The scan skips headings, link labels, images, fenced and indented code, code samples in Code or Comparison Blocks, Diagram sources and all Quiz and Exercise fields.
 
 ## Match the learner’s level
 

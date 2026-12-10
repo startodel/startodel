@@ -65,7 +65,10 @@ const endsWord = /[\p{L}\p{N}\p{M}_]$/u;
 function markText(token: Token, scan: Scan, left = "", right = "", caption = false) {
   const content = token.content.normalize("NFC");
   const reserved = new Uint8Array(content.length);
-  for (const { start, end } of protectedRanges(content, caption)) reserved.fill(1, start, end);
+  // Angle brackets in inline code are part of the example, including type arguments.
+  if (token.type !== "code_inline") {
+    for (const { start, end } of protectedRanges(content, caption)) reserved.fill(1, start, end);
+  }
   const hits: { id: string; start: number; end: number }[] = [];
   for (const { spellings, regex } of scan.patterns) {
     for (const match of content.matchAll(regex)) {
@@ -95,7 +98,28 @@ function markText(token: Token, scan: Scan, left = "", right = "", caption = fal
   }
   if (!result.length) return [token];
   if (start < content.length) result.push(textToken(content.slice(start)));
-  return result;
+  if (token.type !== "code_inline") return result;
+  if (content !== token.content) {
+    // Match in NFC, but keep the author's code verbatim. Canonically equivalent
+    // spellings have the same decomposed length, even when their source offsets differ.
+    let end = 0;
+    let remaining = 0;
+    for (const part of result) {
+      const begin = end;
+      remaining += part.content.normalize("NFD").length;
+      while (remaining > 0) {
+        const char = String.fromCodePoint(token.content.codePointAt(end)!);
+        end += char.length;
+        remaining -= char.normalize("NFD").length;
+      }
+      part.content = token.content.slice(begin, end);
+    }
+  }
+  return [
+    new MarkdownIt.Token("code_open", "code", 1),
+    ...result,
+    new MarkdownIt.Token("code_close", "code", -1),
+  ];
 }
 
 function visibleText(token: Token) {
@@ -131,7 +155,7 @@ parser.core.ruler.push("lesson_terms", (state) => {
       if (child.type === "link_open") inLink = true;
       if (child.type === "link_close") inLink = false;
       let parts = [child];
-      if (child.type === "text" && !inLink) {
+      if (!inLink && (child.type === "text" || child.type === "code_inline")) {
         let next = i + 1;
         while (next < visible.length && !visible[next]) next++;
         parts = markText(child, scan, left, visible[next]);

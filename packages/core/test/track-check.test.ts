@@ -5,6 +5,7 @@ import {
   checkTrack,
   checkTrackGraph,
   lessonSizeWarnings,
+  lessonTermOccurrences,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -1365,6 +1366,66 @@ test("Exercise warnings locate short prompts, copied solutions and missing fence
   ]);
 });
 
+test.each(["", "*", "**", "`"])("formatting a Term with %j gives the same seen set", (markup) => {
+  const markdown = `${markup}AbortController${markup} принимает решение`;
+  const terms = [
+    { id: "controller", term: "AbortController", definition: "Cancels an operation." },
+  ];
+  const { seen } = lessonTermOccurrences([theory("intro", markdown)], terms);
+  expect([...seen]).toEqual(["controller"]);
+});
+
+test("inline code matches whole names and aliases in reading order, reserving longer spellings first", () => {
+  const terms = [
+    { id: "task", term: "task", definition: "A unit of work." },
+    { id: "tasks", term: "task queue", definition: "Pending tasks." },
+    {
+      id: "abort",
+      term: "abort signal",
+      aliases: ["AbortSignal"],
+      definition: "Signals cancellation.",
+    },
+    { id: "queue", term: "queueMicrotask", definition: "Schedules a microtask." },
+    { id: "other", term: "other signal", aliases: ["AbortSignal"], definition: "Another signal." },
+  ];
+  const blocks = [
+    theory("names", "Use `queueMicrotask(fn)` with `AbortSignal.timeout(ms)`."),
+    theory("tasks", "Look in the `TASK QUEUE` for the other signal."),
+    theory("again", "Handle the `other signal` from a `subtask`."),
+  ];
+  const { seen, byBlock } = lessonTermOccurrences(blocks, terms);
+  expect([...seen]).toEqual(["queue", "abort", "tasks", "other"]);
+  expect([...byBlock.keys()]).toEqual(["names", "tasks"]);
+});
+
+test("only teaching prose can introduce a Term for check_track", () => {
+  const blocks = [
+    theory("intro", "`AbortController` принимает решение"),
+    theory(
+      "references",
+      [
+        "# `timer`",
+        "[`timer`](https://example.org) ![timer](https://example.org/img)",
+        "```js\ntimer\n```",
+        "    timer",
+      ].join("\n\n"),
+    ),
+    { type: "code", id: "sample", code: "timer" },
+    { type: "diagram", id: "drawing", source: "flowchart LR\nA[timer] --> B", caption: "`timer`" },
+    quiz([{ prompt: "What is a timer?", options: ["a", "b"], correctIndex: 0 }]),
+    { type: "exercise", id: "work", prompt: "Create a `timer`." },
+  ];
+  const terms = [
+    { id: "controller", term: "AbortController", definition: "Cancels an operation." },
+    { id: "timer", term: "timer", definition: "A clock." },
+  ];
+  const withTerms = { ...lesson(blocks), terms };
+  const { issues } = report([withTerms]);
+  expect(issues.filter((issue) => issue.code === "lesson_term_unused")).toMatchObject([
+    { lessonId, patchPath: "terms[1]" },
+  ]);
+});
+
 test("unused Terms and missing glossary Translations are advisory and identify the Lesson", () => {
   const report = checkTrack({
     topics: ["queue"],
@@ -1389,6 +1450,7 @@ test("unused Terms and missing glossary Translations are advisory and identify t
             terms: [
               { id: "callback", term: "callback", aliases: ["handler"], definition: "A function." },
               { id: "timer", term: "timer", definition: "A clock." },
+              { id: "clock", term: "clock", definition: "A time source." },
             ],
             translations: [
               {
@@ -1404,7 +1466,7 @@ test("unused Terms and missing glossary Translations are advisory and identify t
   });
   expect(report.ok).toBe(true);
   expect(report.issues.filter((i) => i.code === "lesson_term_unused")).toMatchObject([
-    { lessonId: "l", patchPath: "terms[1]", severity: "warning" },
+    { lessonId: "l", patchPath: "terms[2]", severity: "warning" },
   ]);
   expect(report.issues).toContainEqual(
     expect.objectContaining({

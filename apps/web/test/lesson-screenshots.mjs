@@ -478,7 +478,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
           markdown: [
             ru
               ? "Первый рендер создаёт представление. Следующий рендер обновляет его."
-              : "The first render creates the view. A later render updates it.",
+              : "The first call to `root.render(view)` displays the component. A later render updates it.",
             "",
             "```js",
             "const [count, setCount] = useState(0);",
@@ -531,9 +531,6 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
-      await visit(path);
-      await editor.waitFor();
-      await page.evaluate(() => document.fonts.ready);
       const capture = async (name, locator) => {
         await page.mouse.move(0, 0);
         await shot(`lesson-${name}-${locale}-${width}`, { locator });
@@ -541,22 +538,38 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
       const trigger = page.getByRole("button", {
         name: ru ? "Показать определение термина «рендер»" : "Show definition of render",
       });
-      assert.equal(await trigger.count(), 1);
-      assert.equal(await trigger.textContent(), term);
-      assert.equal(
-        await trigger.evaluate((el) => el.previousSibling?.textContent),
-        ru ? "Первый " : "The first ",
-      );
-      await page
-        .getByRole("region", { name: ru ? "Термины" : "Terms", exact: true })
-        .getByText(definition)
-        .waitFor();
-      await trigger.focus();
-      for (const key of ["Enter", "Space"]) {
+      for (const [theme, key] of [
+        ["dark", "Space"],
+        ["light", "Enter"],
+      ]) {
+        await page
+          .context()
+          .addCookies([{ name: "startodel-theme", value: theme, url: new URL(page.url()).origin }]);
+        await visit(path);
+        await editor.waitFor();
+        await page.evaluate(() => document.fonts.ready);
+        assert.equal(await trigger.count(), 1);
+        assert.equal(await trigger.textContent(), term);
+        if (ru)
+          assert.equal(await trigger.evaluate((el) => el.previousSibling?.textContent), "Первый ");
+        else {
+          assert.equal(
+            await trigger.evaluate((el) => el.closest("code")?.textContent),
+            "root.render(view)",
+          );
+          assert.equal(
+            await trigger.evaluate((el) => getComputedStyle(el).textDecorationStyle),
+            "dotted",
+          );
+        }
+        await page
+          .getByRole("region", { name: ru ? "Термины" : "Terms", exact: true })
+          .getByText(definition)
+          .waitFor();
         await trigger.press(key);
         const dialog = page.getByRole("dialog");
         await dialog.getByText(definition, { exact: false }).waitFor();
-        if (key === "Enter") await shot(`lesson-term-${locale}-${width}`, { fullPage: false });
+        await shot(`lesson-term-${locale}-${theme}-${width}`, { fullPage: false });
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "hidden" });
         await page.waitForFunction(
