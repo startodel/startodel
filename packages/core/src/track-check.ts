@@ -3,7 +3,7 @@ import { quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
 import { lessonTermOccurrences } from "./lesson-terms.ts";
 import { ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
-import jsTokens from "js-tokens";
+import { parser } from "@lezer/javascript";
 import * as languages from "linguist-languages";
 import MarkdownIt from "markdown-it";
 import {
@@ -281,26 +281,52 @@ const EXAMPLE_REFERENCES = [
 ];
 
 const IDENTIFIER = /(?<![$\p{ID_Continue}])[$_\p{ID_Start}][$\p{ID_Continue}]*/gu;
-const COMMON_IDENTIFIERS = new Set(
-  `abstract any arguments as async await bigint boolean break case catch class const constructor
-   continue debugger declare default delete do else enum eval export extends false finally for from
-   function get if implements import in infer instanceof interface is keyof let module namespace never
-   new null number object of package private protected public readonly require return satisfies set
-   static string super switch symbol this throw true try type typeof undefined unknown var void while
-   with yield children component console data id log name props value`.split(/\s+/),
-);
+
+const typescriptParser = parser.configure({ dialect: "ts" });
+const exampleParsers = new Map([
+  ["javascript", parser],
+  ["js", parser],
+  ["cjs", parser],
+  ["mjs", parser],
+  ["typescript", typescriptParser],
+  ["ts", typescriptParser],
+  ["cts", typescriptParser],
+  ["mts", typescriptParser],
+  ["jsx", parser.configure({ dialect: "jsx" })],
+  ["tsx", parser.configure({ dialect: "ts jsx" })],
+]);
 
 function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
+  if (typeof block.language !== "string") return;
+  const languageParser = exampleParsers.get(block.language.trim().toLowerCase());
+  if (!languageParser) return;
   const sources = block.type === "comparison" ? [block.before, block.after] : [block.code];
-  const jsx =
-    typeof block.language === "string" && /^(?:jsx?|tsx|javascript)$/i.test(block.language);
   for (const source of sources) {
     if (typeof source !== "string") continue;
-    const tokens = jsx ? jsTokens(source, { jsx: true }) : jsTokens(source);
-    for (const { type, value } of tokens) {
-      if (type !== "IdentifierName" && type !== "JSXIdentifier") continue;
-      if (value.length > 1 && !COMMON_IDENTIFIERS.has(value)) names.add(value);
-    }
+    languageParser.parse(source).iterate({
+      enter(node) {
+        // Follow top-level declarations and their binding patterns, skipping bodies and initializers.
+        switch (node.name) {
+          case "Script":
+          case "ExportDeclaration":
+          case "AmbientDeclaration":
+          case "FunctionDeclaration":
+          case "AmbientFunctionDeclaration":
+          case "ObjectPattern":
+          case "ArrayPattern":
+          case "PatternProperty":
+            return true;
+          case "ClassDeclaration":
+            // In an anonymous default export, Lezer can recover past `extends` and label the base as the class name.
+            return !node.node.getChild("⚠", "class", "VariableDefinition");
+          case "VariableDeclaration":
+            return ["const", "let", "var"].includes(node.node.firstChild?.name ?? "");
+          case "VariableDefinition":
+            if (node.to - node.from > 1) names.add(source.slice(node.from, node.to));
+        }
+        return false;
+      },
+    });
   }
 }
 
@@ -312,6 +338,27 @@ function refersToExample(text: unknown, names: ReadonlySet<string>) {
     " ",
   );
   return EXAMPLE_REFERENCES.some((pattern) => pattern.test(words));
+}
+
+function hasSnippet(code: unknown) {
+  const source = asRecord(code)?.source;
+  return typeof source === "string" && source.trim().length > 0;
+}
+
+function questionNeedsCode(
+  question: Record<string, unknown> | undefined,
+  followsExample: boolean,
+  names: ReadonlySet<string>,
+) {
+  if (hasSnippet(question?.code)) return false;
+  if (followsExample || refersToExample(question?.prompt, names)) return true;
+  if (optionList(question)?.some((option) => refersToExample(option, names))) return true;
+  return (
+    Array.isArray(question?.variants) &&
+    question.variants.some(
+      (variant) => !hasSnippet(variant?.code) && refersToExample(variant?.prompt, names),
+    )
+  );
 }
 
 function fingerprint(prompt: string) {
@@ -578,12 +625,7 @@ function quizIssues(
         ),
       );
     }
-    const source = asRecord(row?.code)?.source;
-    if (
-      !(typeof source === "string" && source.trim()) &&
-      (followsExample ||
-        [row?.prompt, ...(options ?? [])].some((text) => refersToExample(text, exampleIdentifiers)))
-    ) {
+    if (questionNeedsCode(row, followsExample, exampleIdentifiers)) {
       issues.push(
         draft(
           {
