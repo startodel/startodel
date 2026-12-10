@@ -116,11 +116,38 @@ function lessonCountMessage(slug: string, count: number) {
   return `Topic ${slug} has ${count} ${noun}. The recommended range is 2–6.`;
 }
 
+const practiceBlocks = [
+  {
+    type: "exercise",
+    id: "try",
+    prompt: "Predict the order of the callbacks.",
+    solution: "The timer runs last.",
+  },
+  {
+    type: "diagram",
+    id: "flow",
+    title: "Queue",
+    source: "flowchart LR\nA --> B",
+    caption: "The task finishes before the timer runs.",
+  },
+  {
+    type: "link",
+    id: "docs",
+    title: "Timers",
+    url: "https://nodejs.org/api/timers.html",
+    note: "Find the default timer delay.",
+  },
+];
+
 /** Two Lessons inside the recommended range, with Quizzes that are not skewed. */
 function inRangeLessons() {
   return [
-    lesson([theory(), quiz([question(0), question(1)])]),
-    lesson([theory("next"), quiz([question(1), question(0)], "next")], "lesson-2", "The next turn"),
+    lesson([...practiceBlocks, theory(), quiz([question(0), question(1)])]),
+    lesson(
+      [...practiceBlocks, theory("next"), quiz([question(1), question(0)], "next")],
+      "lesson-2",
+      "The next turn",
+    ),
   ];
 }
 
@@ -178,7 +205,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     return report(
       Array.from({ length: count }, (_, index) =>
         lesson(
-          [theory(), quiz([question(index % 3), question((index + 1) % 3)])],
+          [...practiceBlocks, theory(), quiz([question(index % 3), question((index + 1) % 3)])],
           `lesson-${index}`,
           `Part ${index}`,
         ),
@@ -202,7 +229,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     expect(blocked).not.toContain("event-loop");
     expect(blocked).not.toContain("recommended range");
   }
-  const ready = [theory(), quiz([question(0), question(1)])];
+  const ready = [...practiceBlocks, theory(), quiz([question(0), question(1)])];
   const empty = checkTrack({
     topics: ["streams", "event-loop"],
     edges: [{ from: "streams", to: "event-loop" }],
@@ -322,6 +349,9 @@ test("correct answers skewed inside a Lesson and across the Track are warnings",
     "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
+    "topic_without_exercise",
+    "track_without_links",
+    "topic_without_diagram",
   ]);
   expect(lessonReport.issues.find((issue) => issue.code === "answer_skew_lesson")).toMatchObject({
     severity: "warning",
@@ -366,7 +396,12 @@ test("three of four answers warn and three of five do not", () => {
     report([
       lesson([quiz([question(0), question(0), question(0), question(1), question(2)])]),
     ]).issues.map((issue) => issue.code),
-  ).toEqual(["topic_lesson_count"]);
+  ).toEqual([
+    "topic_lesson_count",
+    "topic_without_exercise",
+    "track_without_links",
+    "topic_without_diagram",
+  ]);
 });
 
 test("an out-of-range correctIndex is excluded from the skew count", () => {
@@ -386,11 +421,20 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
     "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
+    "topic_without_exercise",
+    "track_without_links",
+    "topic_without_diagram",
   ]);
 });
 
 test("a Lesson with Blocks and no Quiz is a warning", () => {
-  const result = report([lesson([theory()])]);
+  const result = report([
+    lesson([
+      ...practiceBlocks,
+      theory(),
+      { type: "exercise", id: "explain", prompt: "Explain the timer order." },
+    ]),
+  ]);
   expect(result).toEqual({
     ok: true,
     issues: [
@@ -422,8 +466,9 @@ test("an oversized Lesson warns for Blocks, text and Code Blocks without failing
   ];
   const result = report([lesson(blocks)]);
   expect(result.ok).toBe(true);
-  expect(result.issues.map((issue) => issue.code)).toEqual([
-    "topic_lesson_count",
+  expect(
+    result.issues.map((issue) => issue.code).filter((code) => code.startsWith("lesson_")),
+  ).toEqual([
     "lesson_without_quiz",
     "lesson_too_many_blocks",
     "lesson_text_too_long",
@@ -518,6 +563,10 @@ test("content errors keep graph errors and do not block on warnings", () => {
     "missing_prerequisite",
     "topic_lesson_count",
     "lesson_without_quiz",
+    "topic_without_exercise",
+    "track_without_links",
+    "topic_without_diagram",
+    "lesson_too_short",
     "short_track_description",
   ]);
   expect(result.issues.find((issue) => issue.code === "topic_lesson_count")).toMatchObject({
@@ -706,7 +755,7 @@ test.each([
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
-  expect(result.issues).toEqual([
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     {
       code: "quiz_question_needs_code",
       severity: "warning",
@@ -729,7 +778,7 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
       lesson([quiz([{ ...prediction, code: { language: "js", source: "  " } }])]),
       lesson([quiz([question(1)])], "lesson-2"),
     ]);
-    expect(result.issues).toEqual([
+    expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
       expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
     ]);
   },
@@ -751,7 +800,9 @@ test("standalone conceptual questions can refer to their own options and numeric
     ]),
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
-  expect(result.issues.map((issue) => issue.code)).toEqual(["quiz_option_position_reference"]);
+  expect(
+    result.issues.map((issue) => issue.code).filter((code) => code.startsWith("quiz_")),
+  ).toEqual(["quiz_option_position_reference"]);
 });
 
 test.each([
@@ -782,7 +833,7 @@ test.each([
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
-  expect(result.issues).toEqual([
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     expect.objectContaining({
       code: "quiz_question_needs_code",
       blockId: "check",
@@ -823,7 +874,7 @@ test.each([
     lesson([quiz([question(0)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
-  expect(result.issues).toEqual([
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     {
       code: "quiz_question_needs_code",
       severity: "warning",
@@ -862,7 +913,7 @@ test("only whole, case-sensitive names declared earlier in the same Lesson belon
     lesson([quiz([asked("Who calls readValue?", 1, ["Caller", "Callee"])])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
-  expect(result.issues).toEqual([
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     expect.objectContaining({ code: "quiz_question_needs_code", lessonId, questionIndex: 0 }),
   ]);
 });
@@ -880,7 +931,7 @@ test("words in comments, string literals and JSX text do not identify an earlier
     ]),
     lesson([quiz([question(1)])], "lesson-2"),
   ]);
-  expect(result.issues).toEqual([]);
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([]);
 });
 
 function needsCodeAfterTheory(language: string, code: string, question: Record<string, unknown>) {
@@ -1040,7 +1091,7 @@ test.each([
     lesson([quiz([question(1)])], "lesson-2"),
   ]);
   expect(result.ok).toBe(true);
-  expect(result.issues).toEqual([
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     expect.objectContaining({ code: "quiz_question_needs_code", patchPath: "questions[0].code" }),
   ]);
 });
@@ -1062,7 +1113,7 @@ test("a correct option much longer than its distractors is a warning", () => {
     ),
   ]);
   expect(exact.ok).toBe(true);
-  expect(exact.issues).toEqual([
+  expect(exact.issues.filter((i) => i.code.startsWith("quiz_"))).toEqual([
     {
       code: "quiz_correct_longer",
       severity: "warning",
@@ -1116,7 +1167,7 @@ test("track answer skew warns above 40% once enough questions exist, and a fair 
   };
   const mild = report([spread([0, 1, 2]), spread([0, 1, 2]), spread([0, 1, 3]), spread([0, 0, 2])]);
   expect(mild.ok).toBe(true);
-  expect(mild.issues).toEqual([
+  expect(mild.issues.filter((i) => i.code.startsWith("answer_skew"))).toEqual([
     {
       code: "answer_skew_track",
       severity: "warning",
@@ -1153,7 +1204,7 @@ test("track answer skew warns above 40% once enough questions exist, and a fair 
       "Second half",
     ),
   ]);
-  expect(under.issues.map((issue) => issue.code)).toEqual([]);
+  expect(under.issues.filter((i) => i.code.startsWith("answer_skew"))).toEqual([]);
 
   const pair = ["yes", "no"];
   const binary = (indexes: number[], id: string) =>
@@ -1167,7 +1218,9 @@ test("track answer skew warns above 40% once enough questions exist, and a fair 
       id,
     );
   expect(
-    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 0, 1, 1], "right")]).issues,
+    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 0, 1, 1], "right")]).issues.filter((i) =>
+      i.code.startsWith("answer_skew"),
+    ),
   ).toEqual([
     expect.objectContaining({
       code: "answer_skew_track",
@@ -1176,8 +1229,8 @@ test("track answer skew warns above 40% once enough questions exist, and a fair 
     }),
   ]);
   expect(
-    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 1, 1, 1], "right")]).issues.map(
-      (issue) => issue.code,
+    report([binary([0, 0, 0, 1, 1], "left"), binary([0, 0, 1, 1, 1], "right")]).issues.filter((i) =>
+      i.code.startsWith("answer_skew"),
     ),
   ).toEqual([]);
 });
@@ -1231,10 +1284,7 @@ test("duplicate and near-duplicate questions across Lessons are warnings and sta
     ],
   });
   expect(result.ok).toBe(true);
-  expect(result.issues.map((issue) => issue.code)).toEqual([
-    "quiz_duplicate_question",
-    "quiz_duplicate_question",
-  ]);
+  expect(result.issues.filter((i) => i.code.startsWith("quiz_"))).toHaveLength(2);
   expect(result.issues.filter((issue) => issue.code === "quiz_duplicate_question")).toEqual([
     {
       code: "quiz_duplicate_question",

@@ -1,6 +1,7 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import { lessonTermOccurrences } from "./lesson-terms.ts";
+import { lessonTeachingIssues } from "./lesson-quality.ts";
+import { lessonEffort } from "./lesson-effort.ts";
 import { ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
@@ -10,6 +11,7 @@ import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
   ANSWER_SKEW_MIN_SHARE_NUMERATOR,
+  LESSON_TARGET_MINUTES,
   lessonSizeMetrics,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -57,6 +59,15 @@ export type TrackCheckIssueCode =
   | "lesson_text_too_long"
   | "lesson_code_too_long"
   | "lesson_too_many_code_blocks"
+  | "theory_too_short"
+  | "code_explanation_too_short"
+  | "block_too_many_new_terms"
+  | "teaching_forward_reference"
+  | "code_without_trace"
+  | "topic_without_exercise"
+  | "track_without_links"
+  | "topic_without_diagram"
+  | "lesson_too_short"
   | "short_track_description"
   | "translation_missing"
   | "translation_stale";
@@ -175,6 +186,15 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "lesson_text_too_long",
   "lesson_code_too_long",
   "lesson_too_many_code_blocks",
+  "theory_too_short",
+  "code_explanation_too_short",
+  "block_too_many_new_terms",
+  "teaching_forward_reference",
+  "code_without_trace",
+  "topic_without_exercise",
+  "track_without_links",
+  "topic_without_diagram",
+  "lesson_too_short",
   "short_track_description",
   "translation_missing",
   "translation_stale",
@@ -182,6 +202,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
 export { CODE_ORDER as trackCheckIssueCodes };
 
 interface Draft extends TrackCheckIssue {
+  blockIndex?: number;
   topicIndex: number;
   lessonIndex: number;
   languageIndex: number;
@@ -896,17 +917,23 @@ function contentIssues(input: TrackCheckInput): Draft[] {
   const trackSlugs: string[] = [];
   let trackMaxOptions = 0;
   const seenQuestions: SeenQuestion[] = [];
+  let hasLink = false;
   const topics = input.topicsContent ?? [];
   const lessonVocabulary = new Map<TrackCheckLesson, ReturnType<typeof collectLessonVocabulary>>();
   const topicWords = new Map<string, Set<string>>();
+  const topicTeachingWords = new Map<string, Set<string>>();
   for (const topic of topics) {
+    const teachingWords = new Set<string>();
     const words = new Set<string>();
     for (const lesson of topic.lessons) {
       const vocabulary = collectLessonVocabulary(blocksOf(lesson) ?? [], lesson.terms ?? []);
       lessonVocabulary.set(lesson, vocabulary);
+      for (const blockWords of vocabulary.byBlock)
+        for (const word of blockWords) teachingWords.add(word);
       for (const word of vocabulary.taught) words.add(word);
     }
     topicWords.set(topic.slug, words);
+    topicTeachingWords.set(topic.slug, teachingWords);
   }
   const members = new Set(input.topics);
   const incoming = Map.groupBy(
@@ -931,6 +958,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       );
       continue;
     }
+    const blockTypes = new Set<string>();
     const count = topic.lessons.length;
     if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
       const noun = count === 1 ? "Lesson" : "Lessons";
@@ -948,6 +976,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       );
     }
     const taught = prerequisiteVocabulary(topic.slug, incoming, topicWords);
+    const teachingWords = prerequisiteVocabulary(topic.slug, incoming, topicTeachingWords);
     for (const [lessonIndex, lesson] of topic.lessons.entries()) {
       const blocks = blocksOf(lesson);
       const vocabulary = lessonVocabulary.get(lesson)!;
@@ -1004,9 +1033,8 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
       }
       if (lesson.terms?.length) {
-        const { seen } = lessonTermOccurrences(blocks ?? [], lesson.terms);
         for (const [index, term] of lesson.terms.entries()) {
-          if (!seen.has(term.id))
+          if (!vocabulary.seenTerms.has(term.id))
             issues.push(
               draft(
                 {
@@ -1022,9 +1050,10 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             );
         }
       }
+      const records = (blocks ?? []).map(asRecord);
       const exampleIdentifiers = new Set<string>();
-      for (const [blockIndex, block] of (blocks ?? []).entries()) {
-        const record = asRecord(block);
+      for (const [blockIndex, record] of records.entries()) {
+        if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type === "exercise") {
@@ -1044,7 +1073,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           }
         }
         if (record?.type !== "quiz") continue;
-        const previousType = asRecord(blocks?.[blockIndex - 1])?.type;
+        const previousType = records[blockIndex - 1]?.type;
         const followsExample = previousType === "code" || previousType === "comparison";
         issues.push(
           ...quizIssues(
@@ -1077,6 +1106,15 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           });
         }
       }
+      for (const issue of lessonTeachingIssues(
+        records,
+        teachingWords,
+        vocabulary.byBlock,
+        exampleIdentifiers,
+      ))
+        issues.push(
+          draft({ ...place, ...issue, severity: "warning" }, topicIndex + 1, lessonIndex),
+        );
       if (blocks && blocks.length > 0 && !hasQuiz(blocks)) {
         issues.push(
           draft(
@@ -1113,6 +1151,20 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (!trackSlugs.includes(topic.slug)) trackSlugs.push(topic.slug);
       }
       if (!blocks || blocks.length === 0) continue;
+      const { minutes } = lessonEffort(blocks);
+      if (minutes < LESSON_TARGET_MINUTES.min)
+        issues.push(
+          draft(
+            {
+              ...place,
+              code: "lesson_too_short",
+              severity: "warning",
+              message: `Estimated study time is ${minutes} min. Add a worked example or practice to reach ${LESSON_TARGET_MINUTES.min} min.`,
+            },
+            topicIndex + 1,
+            lessonIndex,
+          ),
+        );
       const metrics = lessonSizeMetrics(blocks);
       const named = `${lessonLabel(lesson)} in ${topic.slug}`;
       if (metrics.blocks > MAX_LESSON_BLOCKS) {
@@ -1172,7 +1224,43 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
       }
     }
+    if (!blockTypes.has("exercise"))
+      issues.push(
+        draft(
+          {
+            code: "topic_without_exercise",
+            severity: "warning",
+            slugs: [topic.slug],
+            topicId: topic.topicId,
+            message: `Add an Exercise to a Lesson in Topic ${topic.slug} so the learner can practice.`,
+          },
+          topicIndex + 1,
+        ),
+      );
+    if (!blockTypes.has("diagram"))
+      issues.push(
+        draft(
+          {
+            code: "topic_without_diagram",
+            severity: "warning",
+            slugs: [topic.slug],
+            topicId: topic.topicId,
+            message: `Add a Diagram to a Lesson in Topic ${topic.slug} to show a relationship or sequence.`,
+          },
+          topicIndex + 1,
+        ),
+      );
+    if (blockTypes.has("link")) hasLink = true;
   }
+  if (!hasLink && topics.some((topic) => topic.lessons.length))
+    issues.push(
+      draft({
+        code: "track_without_links",
+        severity: "warning",
+        slugs: [],
+        message: "Add a Link Block to a Lesson and give the learner a task for the resource.",
+      }),
+    );
   issues.push(...duplicateQuestionIssues(seenQuestions));
   const trackSkew = trackSkewed(trackIndexes, trackMaxOptions);
   if (trackSkew) {
@@ -1211,7 +1299,13 @@ function contentIssues(input: TrackCheckInput): Draft[] {
 }
 
 function present(issue: Draft): TrackCheckIssue {
-  const { topicIndex: _topic, lessonIndex: _lesson, languageIndex: _language, ...rest } = issue;
+  const {
+    blockIndex: _block,
+    topicIndex: _topic,
+    lessonIndex: _lesson,
+    languageIndex: _language,
+    ...rest
+  } = issue;
   if (!rest.topicId) delete rest.topicId;
   if (!rest.lessonId) delete rest.lessonId;
   if (!rest.language) delete rest.language;
@@ -1251,6 +1345,8 @@ export function checkTrack(input: TrackCheckInput): TrackCheckReport {
     if (byTopic) return byTopic;
     const byLesson = left.lessonIndex - right.lessonIndex;
     if (byLesson) return byLesson;
+    const byBlock = (left.blockIndex ?? 0) - (right.blockIndex ?? 0);
+    if (byBlock) return byBlock;
     const byQuestion = (left.questionIndex ?? 0) - (right.questionIndex ?? 0);
     if (byQuestion) return byQuestion;
     const byLanguage = left.languageIndex - right.languageIndex;

@@ -287,7 +287,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   expect(contract).toMatch(/at most three things.*Trace each one/);
   expect(contract).toMatch(/Immediately after each Code Block.*`theory` Block.*line by line/);
   expect(contract).toMatch(
-    /2–4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
+    /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
   expect(lesson).toMatch(/100–150 words per beginner explanation Block/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);
@@ -298,7 +298,7 @@ test("a Lesson teaches one concept inside the recommended size", () => {
     const body = workflow(id);
     expect(body).toMatch(/one concept per Lesson/i);
     expect(body).toMatch(/5–10 minutes/);
-    expect(body).toMatch(/2–4 Quiz questions/);
+    expect(body).toMatch(/2 to 4 Quiz questions/);
     expect(body).toMatch(/2–6 Lessons/);
     expect(body).toMatch(
       /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,
