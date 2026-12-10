@@ -826,8 +826,8 @@ function isProgrammingLanguage(language: string) {
 }
 let markdown: InstanceType<typeof MarkdownIt> | undefined;
 
-function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
-  const issues: Pick<TrackCheckIssue, "code" | "patchPath" | "message">[] = [];
+export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
+  const issues: Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>[] = [];
   const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
   if (prompt.length < MIN_EXERCISE_PROMPT_LENGTH)
     issues.push({

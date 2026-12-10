@@ -23,7 +23,12 @@ import {
 import { z } from "zod";
 import { registerTrackContent } from "./track-content";
 import { lessonWarnings } from "./lesson-warnings";
-import { lessonCodeFields, quizWriting, registerLessonBlocks } from "./lesson-blocks";
+import {
+  exerciseSolutionGuidance,
+  lessonCodeFields,
+  quizWriting,
+  registerLessonBlocks,
+} from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
 import {
   authoringHint,
@@ -383,6 +388,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     "Use the level in the Track description or notes first, then Profile experience and stack, then ask. For a beginner, explain why before how and set a familiar scenario before code. Introduce at most one new term per Block with a plain one-sentence definition and an analogy. Use 100–150 words per explanation Block. Work through an example before any exercise. Skip internals and use a tip instead of a production Callout.",
     "For confident middle and senior learners, write like a colleague at a whiteboard. Teach one idea per theory Block in short, direct sentences. Avoid one-line stubs and filler. Use a gotcha or production caveat when relevant. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.",
     "For every learner, keep all citations in Track Sources. Use a Link or Video Block when the learner needs the resource for a teaching activity.",
+    exerciseSolutionGuidance,
     "Prefer explicit starterCode and language for a coding Exercise. Otherwise its first prompt fence supplies the starter and its language is inferred.",
     "For the sticky Lesson contents sidebar, set a short, descriptive title on major theory, callout and exercise Blocks. Use a filename for code when it fits. These titles are optional (max 120 characters). Without one, the sidebar uses a phrase from the body, or for code, its explanation or first line. A Quiz entry shows the question count and ignores its optional title. Link and video Blocks require a title.",
   ].join(" ");

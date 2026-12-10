@@ -300,11 +300,18 @@ function lessonBlock<T extends z.ZodType>(idSchema: T, question = authoredQuesti
       }),
       id: idSchema,
       title: shortTitle,
-      prompt: markdown,
-      solution: markdown,
-      starterCode: z.string().max(50_000).optional(),
+      prompt: markdown.meta({ description: "Markdown instructions for the learner." }),
+      solution: markdown.meta({
+        description:
+          "Markdown revealed after the learner tries the Exercise. Put code in a language-tagged fence.\n\n```js\nconsole.log(42);\n```",
+      }),
+      starterCode: z.string().max(50_000).optional().meta({
+        description: "Raw source without a Markdown fence.",
+      }),
       language: z.string().min(1).max(100).optional(),
-      hints: z.array(markdown).max(20).optional(),
+      hints: z.array(markdown).max(20).optional().meta({
+        description: "Markdown hints shown one at a time.",
+      }),
     }),
   ]);
 }

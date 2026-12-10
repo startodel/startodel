@@ -1,4 +1,4 @@
-import type { LessonBlocks } from "@startodel/core";
+import { exerciseIssues, type LessonBlocks } from "@startodel/core";
 import MarkdownIt from "markdown-it";
 
 // Keep escapes and entities in their own tokens so \<App> is distinguishable from <App>.
@@ -65,11 +65,17 @@ export function lessonWarnings(lesson: { summary?: string | null; blocks: Lesson
           check(`${path}.explanation`, question.explanation);
         }
         break;
-      case "exercise":
+      case "exercise": {
         check(field("prompt"), block.prompt);
         block.hints?.forEach((hint, i) => check(field(`hints[${i}]`), hint));
         check(field("solution"), block.solution);
+        const solutionIssue = exerciseIssues(block).find(
+          (issue) => issue.code === "exercise_solution_without_code",
+        );
+        if (solutionIssue)
+          warnings.push(`${field(solutionIssue.patchPath)}: ${solutionIssue.message}`);
         break;
+      }
     }
   }
   return warnings;

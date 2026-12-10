@@ -12,6 +12,10 @@ A Lesson can interleave prose, examples, external resources and practice. Record
 
 Store full Lesson content as an ordered JSONB array of Theory, Code, Callout, Link, Video, Quiz and Exercise Blocks. Keep documentation and YouTube videos as links. Each Block carries a type and a stable ID unique in the Lesson. Validate writes with the shared Zod discriminated union and LessonBlocks schema in the framework-free core package.
 
+An Exercise uses Markdown for its `prompt`, `hints` and `solution`. The learner can reveal the solution after trying the Exercise. Put solution code in a fenced block with a language. Supply `starterCode` as raw source without a Markdown fence.
+
+For a `write` Exercise (the default kind) with a programming `language`, Lesson writes and dry runs warn when the solution lacks nonempty fenced code. The warning identifies the Block’s `solution` field and allows the write. It uses the same rule and message as `exercise_solution_without_code` in `check_track`. See [Block-level Lesson edits](0024-lesson-block-edits.md) and [Track content checks](0025-track-content-checks.md).
+
 ## Consequences
 
 A Lesson can be read or replaced in one operation. Reordering preserves Block identity. A Quiz Attempt records the chosen indices, Answer Source and score computed against the stored Quiz at submission time. Free-text Exercises are assessed by the User's external agent.
