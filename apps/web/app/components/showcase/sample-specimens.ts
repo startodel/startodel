@@ -180,12 +180,6 @@ export const sampleLessonIndex = sampleLesson.blocks.map((block) => ({
 
 export const sampleHeatmapEmpty = { through: "2026-11-01", days: [], total: 0 };
 
-export const sampleDescriptionShort =
-  "From the call stack to production profiling: how Node.js spends time and memory.";
-
-export const sampleDescriptionLong =
-  "Follow a request from the first JavaScript frame to the runtime work that delays a response. The Track starts with the call stack and execution contexts, moves through the phases of the event loop, microtasks and timers, and then turns to streams, memory and garbage collection. Every Topic ends with a measurement you can take on a running service, so that each mechanism is tied to a number you can chart. The last Topics cover worker threads and profiling in production.";
-
 export const sampleStarter = `export function measureLag(intervalMs, report) {
   // Report how late each tick fires.
 }`;

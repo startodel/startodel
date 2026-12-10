@@ -1,6 +1,7 @@
 import { createError, defineHandler, getRequestURL } from "nuxt/server";
 import en from "../../../i18n/locales/en.json";
 import ru from "../../../i18n/locales/ru.json";
+import { splitTrackDescription } from "../../../shared/utils/track-description";
 import { ogImage } from "../../lib/og-image";
 import { publicData } from "../../lib/public-reader";
 import { found, parseRowId } from "../../utils/input";
@@ -41,7 +42,7 @@ export default defineHandler(async (event) => {
       track.title,
       "topics" in track
         ? copy.track.topics + " · " + track.topics.length
-        : (track.description ?? ""),
+        : splitTrackDescription(track.description).lead,
       "@" + track.author.login,
     );
   }

@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { splitTrackDescription } from "../app/utils/track-description";
+import { splitTrackDescription } from "../shared/utils/track-description";
 
 test("a short pitch belongs entirely in the hero", () => {
   const pitch = "Understand the event loop. Trace a timer through Node.js.";

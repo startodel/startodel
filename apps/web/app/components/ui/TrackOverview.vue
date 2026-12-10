@@ -87,9 +87,8 @@ async function selectAction(id: string) {
     <template v-else>
       <div>
         <UiPageHeader
-          clamp-description
           :title="track.title"
-          :description="track.description ?? undefined"
+          :description="splitTrackDescription(track.description).lead || undefined"
           :lang="lang"
         >
           <template #meta>

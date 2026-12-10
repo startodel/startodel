@@ -7,7 +7,6 @@ withDefaults(
     /** system: a page the product names. content: a title written for the learner. */
     voice?: "system" | "content";
     description?: string;
-    clampDescription?: boolean;
     /** Language of the title and description, when it differs from the interface. */
     lang?: string;
   }>(),
@@ -34,13 +33,7 @@ withDefaults(
       >
         {{ title }}
       </h1>
-      <UiClampedDescription
-        v-if="clampDescription && description && !$slots.default"
-        class="s-page-header__description"
-        :lang="lang"
-        :text="description"
-      />
-      <p v-else-if="description || $slots.default" class="s-page-header__description" :lang="lang">
+      <p v-if="description || $slots.default" class="s-page-header__description" :lang="lang">
         <slot>{{ description }}</slot>
       </p>
       <div v-if="$slots.meta" class="s-page-header__meta"><slot name="meta" /></div>

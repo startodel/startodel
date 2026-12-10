@@ -716,7 +716,6 @@ async function exercise() {
   assert.equal(await sources.getByRole("link").count(), 5);
   assert.equal(await sources.getByRole("button").count(), 0);
   const header = page.locator(".s-page-header");
-  assert.equal(await header.getByRole("button", { name: "Show more", exact: true }).count(), 0);
 
   const editLanguage = (tag) =>
     page.getByRole("button", { name: "Change Track language (" + tag + ")" });
@@ -737,10 +736,14 @@ async function exercise() {
   await saveLanguage.click();
   await editLanguage("en").waitFor();
 
-  // This pitch fits the desktop header and overflows three lines on a phone.
   const pitch =
     "Trace the browser event loop from a timer callback through the microtask queue to the next paint. Use the performance timeline to explain why a busy page misses a frame.";
-  await owner.updateTrack(track.id, { description: pitch, sources: { docs } });
+  const overview = "Read a browser trace alongside the HTML specification.";
+  const outcomes = ["Identify the next task.", "Explain when a frame can paint."];
+  const description = [pitch, overview, outcomes.map((line) => "- " + line).join("\n")].join(
+    "\n\n",
+  );
+  await owner.updateTrack(track.id, { description, sources: { docs } });
   for (const prefix of ["/ru", ""]) {
     const locale = prefix ? "ru" : "en";
     await visit(prefix + "/tracks/" + track.slug);
@@ -755,42 +758,21 @@ async function exercise() {
       name: prefix ? "Действия с треком" : "Track actions",
     });
     assert.ok(await actions.isVisible());
-    const more = header.getByRole("button", {
-      name: prefix ? "Показать полностью" : "Show more",
-      exact: true,
-    });
-    const less = header.getByRole("button", {
-      name: prefix ? "Свернуть" : "Show less",
-      exact: true,
-    });
-    const description = header.getByText(pitch, { exact: true });
-    await more.waitFor();
-    assert.equal(await more.getAttribute("aria-expanded"), "false");
-    assert.equal(await more.getAttribute("aria-controls"), await description.getAttribute("id"));
-    const textLeft = (el) => {
-      const range = document.createRange();
-      range.selectNodeContents(el);
-      return range.getClientRects()[0].left;
-    };
-    assert.ok(
-      Math.abs((await more.evaluate(textLeft)) - (await description.evaluate(textLeft))) < 1,
+    const lead = header.getByRole("paragraph").filter({ hasText: pitch });
+    assert.equal(await lead.innerText(), pitch);
+    assert.ok(await lead.evaluate((el) => el.scrollHeight <= el.clientHeight));
+    for (const text of [overview, ...outcomes])
+      assert.ok(!(await header.innerText()).includes(text));
+    assert.equal(
+      await header
+        .getByRole("button", {
+          name: prefix ? /Показать полностью|Свернуть/ : /Show more|Show less/,
+        })
+        .count(),
+      0,
     );
-    const clipped = () => description.evaluate((el) => el.scrollHeight > el.clientHeight);
-    assert.ok(await clipped());
-    const collapsedHeight = await description.evaluate(
-      (el) => el.clientHeight / parseFloat(getComputedStyle(el).lineHeight),
-    );
-    assert.ok(Math.abs(collapsedHeight - 3) < 0.1);
     await shot("track-header-" + locale + "-390", { fullPage: false });
-    await more.press("Enter");
-    assert.equal(await clipped(), false);
-    assert.equal(await less.getAttribute("aria-expanded"), "true");
-    await less.click();
-    assert.ok(await clipped());
-    await more.click();
     await page.setViewportSize({ width: 1440, height: 900 });
-    await less.waitFor({ state: "hidden" });
-    assert.equal(await more.count(), 0);
     const board = page.locator(".s-board");
     const title = prefix ? "Карта тем" : "Topic map";
     assert.equal(await board.locator(".s-board__lead").textContent(), title);
@@ -1125,11 +1107,6 @@ async function exercise() {
   await page.getByRole("tab", { name: /Activity/ }).click();
   await page.locator(".s-timeline-item").first().waitFor();
   await shot("pr9-progress");
-  const overview = "Read a browser trace alongside the HTML specification.";
-  const outcomes = ["Identify the next task.", "Explain when a frame can paint."];
-  await owner.updateTrack(track.id, {
-    description: [pitch, overview, outcomes.map((line) => "- " + line).join("\n")].join("\n\n"),
-  });
   await owner.createLesson({
     topicId: by.runtime.id,
     title: "The call stack",
@@ -1412,7 +1389,7 @@ async function exercise() {
       translation: {
         language: "ru",
         title: track.title,
-        description: [pitch, overview, outcomes.map((line) => "- " + line).join("\n")].join("\n\n"),
+        description,
       },
     });
     for (const topic of topics) {
