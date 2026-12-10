@@ -867,17 +867,49 @@ function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boole
   return issues;
 }
 
-function contentIssues(input: {
-  description?: string | null;
-  topicsContent?: readonly TrackCheckTopic[];
-  checkStarterTodo?: boolean;
-}): Draft[] {
+function prerequisiteVocabulary(
+  slug: string,
+  incoming: Map<string, TrackGraphEdge[]>,
+  topicWords: Map<string, Set<string>>,
+) {
+  const taught = new Set<string>();
+  const visited = new Set([slug]);
+  for (const dependent of visited) {
+    for (const { from } of incoming.get(dependent) ?? []) {
+      if (visited.has(from)) continue;
+      visited.add(from);
+      for (const word of topicWords.get(from) ?? []) taught.add(word);
+    }
+  }
+  return taught;
+}
+
+function contentIssues(input: TrackCheckInput): Draft[] {
   const issues: Draft[] = [];
   const trackIndexes: number[] = [];
   const trackSlugs: string[] = [];
   let trackMaxOptions = 0;
   const seenQuestions: SeenQuestion[] = [];
-  for (const [topicIndex, topic] of (input.topicsContent ?? []).entries()) {
+  const topics = input.topicsContent ?? [];
+  const lessonVocabulary = new Map<TrackCheckLesson, ReturnType<typeof collectLessonVocabulary>>();
+  const topicWords = new Map<string, Set<string>>();
+  for (const topic of topics) {
+    const words = new Set<string>();
+    for (const lesson of topic.lessons) {
+      const vocabulary = collectLessonVocabulary(blocksOf(lesson) ?? [], lesson.terms ?? []);
+      lessonVocabulary.set(lesson, vocabulary);
+      for (const word of vocabulary.taught) words.add(word);
+    }
+    topicWords.set(topic.slug, words);
+  }
+  const members = new Set(input.topics);
+  const incoming = Map.groupBy(
+    [...input.edges, ...(input.proposedEdges ?? [])].filter(
+      ({ from, to }) => members.has(from) && members.has(to),
+    ),
+    ({ to }) => to,
+  );
+  for (const [topicIndex, topic] of topics.entries()) {
     if (topic.lessons.length === 0) {
       issues.push(
         draft(
@@ -909,10 +941,11 @@ function contentIssues(input: {
         ),
       );
     }
-    const taught = new Set<string>();
+    const taught = prerequisiteVocabulary(topic.slug, incoming, topicWords);
     for (const [lessonIndex, lesson] of topic.lessons.entries()) {
       const blocks = blocksOf(lesson);
-      const vocabulary = collectLessonVocabulary(taught, blocks ?? [], lesson.terms ?? []);
+      const vocabulary = lessonVocabulary.get(lesson)!;
+      for (const word of vocabulary.taught) taught.add(word);
       const place = {
         slugs: [topic.slug],
         topicId: topic.topicId,
@@ -997,7 +1030,7 @@ function contentIssues(input: {
         const followsExample = previousType === "code" || previousType === "comparison";
         issues.push(
           ...quizIssues(
-            vocabulary,
+            { ...vocabulary, taught },
             record,
             followsExample,
             exampleIdentifiers,
@@ -1167,7 +1200,7 @@ function present(issue: Draft): TrackCheckIssue {
   return rest;
 }
 
-export function checkTrack(input: {
+interface TrackCheckInput {
   /** Topic Slugs in Track order. */
   topics: readonly string[];
   /** TopicEdges already inside the Track, prerequisite to dependent. */
@@ -1181,7 +1214,9 @@ export function checkTrack(input: {
   checkStarterTodo?: boolean;
   /** Omit to skip Translation warnings. */
   translations?: TrackCheckTranslations;
-}): TrackCheckReport {
+}
+
+export function checkTrack(input: TrackCheckInput): TrackCheckReport {
   const graph = checkTrackGraph(input);
   const issues = [
     ...graph.issues.map((issue) => draft(issue)),
