@@ -37,6 +37,7 @@ export type TrackCheckIssueCode =
   | TrackGraphIssueCode
   | "topic_without_lessons"
   | "topic_lesson_count"
+  | "topic_summary_not_plain_text"
   | "lesson_without_blocks"
   | "quiz_correct_index"
   | "quiz_too_few_options"
@@ -118,6 +119,7 @@ export interface TrackCheckLesson {
 export interface TrackCheckTopic {
   slug: string;
   topicId: string;
+  summary?: string | null;
   language?: string;
   revision?: number;
   translations?: readonly TrackCheckTranslationRef[];
@@ -170,6 +172,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "missing_prerequisite",
   "unreachable",
   "topic_lesson_count",
+  "topic_summary_not_plain_text",
   "lesson_without_quiz",
   "lesson_term_unused",
   "answer_skew_lesson",
@@ -943,6 +946,20 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     ({ to }) => to,
   );
   for (const [topicIndex, topic] of topics.entries()) {
+    if (topic.summary?.trim() && /[\r\n]|^\s*(?:[-*+•]|\d+[.)]|#{1,6}) /.test(topic.summary)) {
+      issues.push(
+        draft(
+          {
+            code: "topic_summary_not_plain_text",
+            severity: "warning",
+            slugs: [topic.slug],
+            topicId: topic.topicId,
+            message: `The summary for Topic ${topic.slug} must be 1–2 plain-text sentences without Markdown, lists or line breaks.`,
+          },
+          topicIndex + 1,
+        ),
+      );
+    }
     if (topic.lessons.length === 0) {
       issues.push(
         draft(

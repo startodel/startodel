@@ -200,6 +200,65 @@ test("a Topic with no Lessons is an error, in Track order", () => {
   ]);
 });
 
+function checkSummary(summary: string | null | undefined, lessons = inRangeLessons()) {
+  return checkTrack({
+    topics: [topic.slug],
+    edges: [],
+    topicsContent: [{ ...topic, summary, lessons }],
+  });
+}
+
+test("a multiline Topic summary warns once even when the Topic has no Lessons", () => {
+  const { issues } = checkSummary("- Trace the queue.\n- Predict the next callback.", []);
+  expect(issues.filter((issue) => issue.code === "topic_summary_not_plain_text")).toEqual([
+    {
+      code: "topic_summary_not_plain_text",
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      message:
+        "The summary for Topic event-loop must be 1–2 plain-text sentences without Markdown, lists or line breaks.",
+    },
+  ]);
+});
+
+test("line breaks and leading list or heading markers in a Topic summary are advisory", () => {
+  for (const summary of [
+    "Trace the queue.\n",
+    "\rTrace the queue.",
+    "- Trace",
+    "  * Trace",
+    "\t+ Trace",
+    "• Trace",
+    "12. Trace",
+    "1. ",
+    "1) Trace",
+    "# Trace",
+    "###### Trace",
+  ]) {
+    const result = checkSummary(summary);
+    expect(result.ok, summary).toBe(true);
+    const codes = result.issues.map((issue) => issue.code);
+    expect(codes, summary).toEqual(["topic_summary_not_plain_text"]);
+  }
+});
+
+test("plain text, inline punctuation and empty Topic summaries pass the summary check", () => {
+  for (const summary of [
+    "Trace the event-loop phases. Predict the next callback.",
+    "3.5 seconds elapse before the timer fires.",
+    "Compare `poll` and *check* — two phases.",
+    "####### Trace",
+    "-\tTrace",
+    "",
+    " \r\n\t",
+    null,
+    undefined,
+  ]) {
+    expect(checkSummary(summary).issues, String(summary)).toEqual([]);
+  }
+});
+
 test("a Topic outside the recommended Lesson count warns, and zero Lessons stays an error only", () => {
   function counted(count: number) {
     return report(

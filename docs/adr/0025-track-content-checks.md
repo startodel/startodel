@@ -32,7 +32,7 @@ Call `check_track` after building or editing a Track, and again before publishin
 
 ## Amendment — Topic Lesson count
 
-`TOPIC_LESSON_COUNT` in `@startodel/core` is the recommended range, 2–6 Lessons per Topic. Write 3–6 observable objectives in the Topic summary, then group them into Lessons. Each objective needs teaching, an example, practice and a Quiz. The four-Lesson stream roles Topic compressed role selection, creating a source, handling callbacks, distinguishing modes and limiting a buffer. Allowing six gives an objective its own Lesson when a larger cluster would crowd out its trace or practice. `check_track` adds a warning `topic_lesson_count` when a Topic has at least one Lesson and that count is outside the range. The message names the Topic slug, the count and the range, and the issue carries `topicId`. A Topic with no Lessons keeps the error `topic_without_lessons` and does not also receive this warning. The warning leaves `ok` true. `set_track_visibility` and the HTTP publish handler still block only on errors, so this warning does not block publishing.
+`TOPIC_LESSON_COUNT` in `@startodel/core` is the recommended range, 2–6 Lessons per Topic. In the roadmap, plan 3–6 observable objectives per Topic (verb + object) and group related objectives into Lessons. Each objective needs teaching, an example, practice and a Quiz. The four-Lesson stream roles Topic compressed role selection, creating a source, handling callbacks, distinguishing modes and limiting a buffer. Allowing six gives an objective its own Lesson when a larger cluster would crowd out its trace or practice. `check_track` adds a warning `topic_lesson_count` when a Topic has at least one Lesson and that count is outside the range. The message names the Topic slug, the count and the range, and the issue carries `topicId`. A Topic with no Lessons keeps the error `topic_without_lessons` and does not also receive this warning. The warning leaves `ok` true. `set_track_visibility` and the HTTP publish handler still block only on errors, so this warning does not block publishing.
 
 ## Amendment — Quiz quality warnings
 
@@ -78,3 +78,7 @@ The 2–6 Lesson range gives each objective room for an example and practice. Ch
 - `lesson_too_short` flags a nonempty Lesson below the five-minute lower bound of `LESSON_TARGET_MINUTES`. Use the reader’s `lessonEffort` estimate. It budgets 200 words per minute, one minute per Code or Comparison Block and Quiz question, and three minutes per Exercise, rounded up.
 
 Defer a beginner-specific production or gotcha Callout check until the Track has a structured audience.
+
+## Amendment — Plain-text Topic summaries
+
+Write each Topic summary as 1–2 plain-text sentences describing what the learner will understand or do. Use no Markdown, lists or line breaks. `topic_summary_not_plain_text` warns once per Topic when its nonblank original summary contains a carriage return or newline, or starts with a list or heading marker after leading whitespace. This also applies to Topics with no Lessons.

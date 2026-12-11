@@ -4,9 +4,7 @@ For beginners who know basic JavaScript and have read text chunks with `for awai
 
 ## Topic summary
 
-- Trace the pieces supplied by a Readable file.
-- Reconstruct one row by writing its pieces to a Writable file.
-- Choose a Transform for an uppercase copy and distinguish it from a Duplex carrying an independent reply.
+Trace the chunks a Readable file supplies and write them in order to reconstruct the CSV row in a Writable file. Choose a Transform for an uppercase copy and explain how its output differs from an independent reply on a Duplex stream.
 
 ## Three Lessons
 

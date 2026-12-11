@@ -37,7 +37,7 @@ At every level, show observable behavior first, then the one mechanism that expl
 
 ## Plan the Topic
 
-Group the 3–6 observable objectives in the Topic summary into Lessons. Use one Lesson per objective cluster and check the resulting count against the recommended 2–6 Lessons. For every objective, locate its explanation, example, practice and Quiz question. Include at least one Exercise per Topic. Before its first code, ask for a prediction in theory or a predict Exercise. Include a small, captioned Mermaid Diagram Block of the Topic’s mental model and at least one Link Block to a primary documentation section. Its note gives the learner a task.
+Group each Topic’s 3–6 observable objectives from the roadmap into Lessons, one per cluster. Check the resulting count against the recommended 2–6 Lessons. For every objective, locate its explanation, example, practice and Quiz question. Include at least one Exercise per Topic. Before its first code, ask for a prediction in theory or a predict Exercise. Include a small, captioned Mermaid Diagram Block of the Topic’s mental model and at least one Link Block to a primary documentation section. Its note gives the learner a task.
 
 ## Draft and check the Lesson
 
