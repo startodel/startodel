@@ -75,18 +75,41 @@ export async function checkLessonFlags({
   await control.getByText("You flagged this").waitFor();
   await learner.enrollTrack(me.handle, track.slug);
   await page.setViewportSize({ width: 390, height: 844 });
-  await visit("/lessons/" + lesson.id + "?track=" + track.slug);
-  await page
-    .locator(".lesson__end")
-    .getByRole("button", { name: "Flag Lesson", exact: true })
-    .click();
-  const harder = page.getByRole("radio", { name: "Too hard" });
-  await harder.press("Space");
-  assert.ok(await harder.isChecked());
-  await page.getByRole("textbox").fill("Could we work through a small example first?");
+  const workspace = "/lessons/" + lesson.id + "?track=" + track.slug;
+  await visit(workspace);
+  const end = page.locator(".lesson__end");
+  const popover = end.getByRole("button", { name: "Flag Lesson", exact: true });
+  await popover.click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("radio", { name: "Error", exact: true }).waitFor();
+  await dialog.getByRole("radio", { name: "Outdated", exact: true }).waitFor();
+  assert.equal(await dialog.getByRole("radio").count(), 2);
+  await page.keyboard.press("Escape");
+  const harder = end.getByRole("button", { name: "Too hard", exact: true });
+  await harder.click();
+  const chosen = end.getByRole("form", { name: "Too hard" });
+  await chosen.waitFor();
+  const publicTarget = { scope: "public", track: track.slug, lessonId: lesson.id };
+  const hardFlag = async () =>
+    (await learner.ownLessonFlags(publicTarget)).find((f) => f.kind === "too-hard");
+  const saved = await hardFlag();
+  assert.ok(saved && saved.blockId === null && saved.comment === "");
+  const detail = "Could we work through a small example first?";
+  await chosen.getByRole("textbox").fill(detail);
+  const updated = page.waitForResponse(
+    (r) => r.url().includes("/api/lesson-flags/") && r.request().method() === "POST",
+  );
+  await chosen.getByRole("button", { name: "Save changes" }).click();
+  assert.ok((await updated).ok());
+  await visit(workspace);
+  await chosen.waitFor();
+  assert.equal(await chosen.getByRole("textbox").inputValue(), detail);
+  assert.deepEqual(await hardFlag(), { ...saved, comment: detail });
+  await chosen.scrollIntoViewIfNeeded();
   await shot("workspace-lesson-390");
-  await page.getByRole("button", { name: "Send flag", exact: true }).click();
-  await page.getByText("You flagged this", { exact: true }).waitFor();
+  await chosen.getByRole("button", { name: "Withdraw" }).click();
+  await harder.waitFor();
+  assert.equal(await hardFlag(), undefined);
   await signIn("bob");
   await page.setViewportSize({ width: 1280, height: 900 });
   await visit("/flags");

@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { blockHash, canonicalHash, subjectHash } from "@startodel/core";
+import { BlockAudit, SubjectAudit, blockHash, canonicalHash, subjectHash } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {
@@ -79,4 +79,37 @@ test("empty pedagogy fields preserve Subject Hashes and authored fields bind the
     subjectHash.track({ title: "", description: null, audience: "For analysts." }),
   ).not.toBeNull();
   expect(subjectHash.topic({ ...topic, summary: null, objectives })).not.toBeNull();
+});
+
+test("a clarity finding targets a Block or a whole Lesson's ordered flow", () => {
+  const title = "Query plans";
+  const first = { id: "intro", type: "theory" as const, markdown: "Read a plan." };
+  const last = { ...first, id: "scan", markdown: "Find the scan." };
+  const flow = (blocks: (typeof first)[]) => subjectHash.flow({ title, blocks });
+  const hash = flow([first, last]);
+  expect(hash).toBe("9839e40ddbbf9d69388f36d0944b9dc838f3273305edeff9281e0d6e71cfbc76");
+  expect(flow([{ ...first, id: "renamed" }, last])).toBe(hash);
+  for (const changed of [
+    [last, first],
+    [first],
+    [first, first, last],
+    [{ ...first, markdown: "Edited" }, last],
+  ])
+    expect(flow(changed)).not.toBe(hash);
+  expect(subjectHash.flow({ title: "Scans", blocks: [first, last] })).not.toBe(hash);
+  expect(flow([])).toBeNull();
+  const finding = {
+    lessonId: "9839e899-1759-443b-a4c9-e2cde798d395",
+    level: "yellow",
+    category: "clarity",
+    comment: "Explain the cost before comparing scans.",
+    hash,
+  };
+  expect(SubjectAudit.safeParse({ ...finding, kind: "lesson_flow" }).success).toBe(true);
+  expect(SubjectAudit.safeParse({ ...finding, kind: "lesson_flow", termId: "cost" }).success).toBe(
+    false,
+  );
+  expect(
+    BlockAudit.safeParse({ ...finding, blockId: first.id, hash: blockHash(first) }).success,
+  ).toBe(true);
 });

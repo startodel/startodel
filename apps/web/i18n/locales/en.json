@@ -1216,6 +1216,10 @@
   },
   "comments": {
     "flag": "Flag",
+    "clarityQuestion": "Was everything clear?",
+    "somethingUnclear": "Something was unclear",
+    "unclearDetail": "What exactly was unclear? (optional)",
+    "tooHardDetail": "What felt too hard? (optional)",
     "flagLesson": "Flag Lesson",
     "flagBlock": "Flag Block {block}",
     "flagged": "You flagged this",
@@ -1583,6 +1587,7 @@
     "trackAndTopics": "Track and Topic text",
     "trackText": "Track text",
     "topicSummary": "Topic text “{title}”",
+    "lessonFlow": "Lesson flow",
     "lessonSummary": "Lesson summary",
     "term": "Term “{term}”",
     "subjectFindings": "Subject findings (yellow or red)",
@@ -1613,7 +1618,8 @@
       "facts": "Facts",
       "code": "Code",
       "fluff": "Filler",
-      "gaps": "Gaps"
+      "gaps": "Gaps",
+      "clarity": "Clarity"
     },
     "history": "Audit runs",
     "noRuns": "No audits yet.",

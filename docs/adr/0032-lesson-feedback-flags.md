@@ -25,3 +25,9 @@ The Fork Owner can receive feedback on local additions and on content whose sour
 A reporter can have one open Flag per Track, Lesson, optional Block and kind. An absent Block identifies feedback on the whole Lesson. The reader lists the reporter’s open Flags for the selected Track and Lesson. Submitting the same kind at the same place updates its comment. Submitting from another Track creates a separate Flag and evaluates that Track’s Fork mapping. Reopening checks the original Track even when the source Owner requests it from the inbox.
 
 Migration `0031_lesson_flags_track_scope` adds the Track ID to the open-Flag unique index and keeps the existing treatment of a null Block ID. Every row allowed by the stricter previous index satisfies the new one. The migration only replaces the index, preserving every Flag’s recorded Track Owner and source recipients.
+
+## Amendment — Lesson clarity feedback
+
+One tap at the end of a Lesson saves an ordinary whole-Lesson `unclear` or `too-hard` Flag. The reader can add a comment to the saved Flag or withdraw it. The Lesson popover offers error and outdated feedback. Block popovers keep all four kinds. The existing reporting limits, uniqueness and Track Owner inbox apply.
+
+In `get_track_audit`, every Lesson has `learnerFlags: { unclear, tooHard }`. Each count includes open Flags of that kind on the selected Track, both on the whole Lesson and on its Blocks. An absent kind counts as zero. Only the Track Owner can read this audit and use `list_flags` for the comments.

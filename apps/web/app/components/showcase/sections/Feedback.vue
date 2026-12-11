@@ -152,6 +152,9 @@ const lessons = sampleTopicLessons.map((l, i) => ({
       <UiSkeletonList variant="cards" :rows="2" label="Loading Public Tracks" />
       <UiSkeletonList variant="table" :rows="4" label="Loading reviews" />
     </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-lesson-clarity" label="UiLessonClarity">
+      <UiLessonClarity :feedback="feedback" />
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-block-flags" label="UiBlockComments">
       <UiBlockComments :feedback="feedback" />
       <UiBlockComments :feedback="feedback" block-id="cost" :block-label="indexTag('block', 1)" />

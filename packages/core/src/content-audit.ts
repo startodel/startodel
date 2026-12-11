@@ -42,11 +42,13 @@ export const subjectHash = {
   },
   lesson: ({ summary }: { summary: string | null }) =>
     summary?.trim() ? canonicalHash({ summary }) : null,
+  flow: ({ title, blocks }: { title: string; blocks: Block[] }) =>
+    blocks.length ? canonicalHash({ title, blocks: blocks.map(blockHash) }) : null,
   term: ({ term, aliases, definition }: Omit<LessonTerm, "id">) =>
     canonicalHash({ term, aliases: aliases?.toSorted(), definition }),
 };
 
-const category = z.enum(["facts", "code", "fluff", "gaps"]);
+const category = z.enum(["facts", "code", "fluff", "gaps", "clarity"]);
 const comment = z.string().trim().min(1);
 function auditEntry<const T extends z.ZodRawShape>(target: T) {
   const entry = z.strictObject({ ...target, hash: z.string().regex(/^[0-9a-f]{64}$/) });
@@ -67,6 +69,7 @@ export const SubjectAudit = z.discriminatedUnion("kind", [
   auditEntry({ kind: z.literal("track_text"), trackId: targetId }),
   auditEntry({ kind: z.literal("topic_summary"), topicId: targetId }),
   auditEntry({ kind: z.literal("lesson_summary"), lessonId: targetId }),
+  auditEntry({ kind: z.literal("lesson_flow"), lessonId: targetId }),
   auditEntry({ kind: z.literal("lesson_term"), lessonId: targetId, termId: LessonTerm.shape.id }),
 ]);
 export type SubjectAudit = z.infer<typeof SubjectAudit>;

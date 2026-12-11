@@ -11,6 +11,31 @@ import type { Connection } from "./index.ts";
 import { ownedId } from "./owned.ts";
 import { auditRuns, lessons, subjectAudits, topics, tracks, trackTopics } from "./schema.ts";
 
+export function memberLessons(
+  db: Connection,
+  ownerId: string,
+  trackId: string,
+  lessonIds?: string[],
+) {
+  return db
+    .select({
+      id: lessons.id,
+      title: lessons.title,
+      blocks: lessons.blocks,
+      summary: lessons.summary,
+      terms: lessons.terms,
+    })
+    .from(trackTopics)
+    .innerJoin(lessons, and(eq(lessons.userId, ownerId), eq(lessons.topicId, trackTopics.topicId)))
+    .where(
+      and(
+        eq(trackTopics.userId, ownerId),
+        eq(trackTopics.trackId, trackId),
+        lessonIds && inArray(lessons.id, lessonIds),
+      ),
+    );
+}
+
 export function auditTrackText(db: Connection, ownerId: string, trackId: string) {
   return db
     .select({
@@ -103,6 +128,10 @@ export async function subjectVerdicts(
       const hash = subjectHash.lesson(lesson);
       return hash ? verdict("lesson_summary", lesson.id, hash) : null;
     },
+    flow: (lesson: Pick<Lesson, "id" | "title" | "blocks">) => {
+      const hash = subjectHash.flow(lesson);
+      return hash ? verdict("lesson_flow", lesson.id, hash) : null;
+    },
     term: (lessonId: string, term: LessonTerm) =>
       verdict("lesson_term", lessonId, subjectHash.term(term), term.id),
   };
@@ -131,22 +160,7 @@ export function recordSubjectAudits(
       : [];
     const lessonIds = audits.flatMap((a) => ("lessonId" in a ? [a.lessonId] : []));
     const lessonRows = lessonIds.length
-      ? await tx
-          .select({ id: lessons.id, summary: lessons.summary, terms: lessons.terms })
-          .from(trackTopics)
-          .innerJoin(
-            lessons,
-            and(eq(lessons.userId, ownerId), eq(lessons.topicId, trackTopics.topicId)),
-          )
-          .where(
-            and(
-              eq(trackTopics.userId, ownerId),
-              eq(trackTopics.trackId, run.trackId),
-              inArray(lessons.id, lessonIds),
-            ),
-          )
-          .orderBy(lessons.id)
-          .for("share")
+      ? await memberLessons(tx, ownerId, run.trackId, lessonIds).orderBy(lessons.id).for("share")
       : [];
     const byTopic = new Map(topicRows.map((t) => [t.id, t]));
     const byLesson = new Map(lessonRows.map((l) => [l.id, l]));
@@ -161,9 +175,12 @@ export function recordSubjectAudits(
           if (topic) hash = subjectHash.topic(topic);
           break;
         }
+        case "lesson_flow":
         case "lesson_summary": {
           const lesson = byLesson.get(audit.lessonId);
-          if (lesson) hash = subjectHash.lesson(lesson);
+          if (lesson)
+            hash =
+              audit.kind === "lesson_flow" ? subjectHash.flow(lesson) : subjectHash.lesson(lesson);
           break;
         }
         case "lesson_term": {

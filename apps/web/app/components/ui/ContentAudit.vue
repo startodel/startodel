@@ -24,6 +24,7 @@ const props = defineProps<{
     lessons: {
       lessonId: string;
       summary: Subject | null;
+      flow: Subject | null;
       terms: (Subject & { termId: string; term: string })[];
     }[];
   };
@@ -59,6 +60,7 @@ const groups = computed(() => {
     const rows: Row[] = [];
     if (subject?.summary)
       rows.push(subjectRow("summary", t("audit.lessonSummary"), subject.summary));
+    if (subject?.flow) rows.push(subjectRow("flow", t("audit.lessonFlow"), subject.flow));
     for (const term of subject?.terms ?? []) {
       rows.push(subjectRow("term/" + term.termId, t("audit.term", { term: term.term }), term));
     }

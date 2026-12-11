@@ -1,18 +1,27 @@
 <script setup lang="ts">
 import type { FlagKind } from "@startodel/core";
-import { useFlagKinds, type LessonFeedback } from "../../ui-types/comments";
+import {
+  isClarityKind,
+  useFlagAction,
+  useFlagKinds,
+  type LessonFeedback,
+} from "../../ui-types/comments";
 
 const props = defineProps<{ feedback: LessonFeedback; blockId?: string; blockLabel?: string }>();
 const { t } = useI18n();
 const { options } = useFlagKinds();
 const id = useId();
 const open = ref(false);
-const busy = ref(false);
-const failure = ref("");
+const { busy, failure, submit } = useFlagAction();
+const kinds = computed(() =>
+  props.blockId ? options.value : options.value.filter((o) => !isClarityKind(o.value)),
+);
 const kind = ref<FlagKind>("unclear");
 const comment = ref("");
 const mine = computed(() =>
-  props.feedback.flags.filter((f) => f.blockId === (props.blockId ?? null)),
+  props.feedback.flags.filter(
+    (f) => f.blockId === (props.blockId ?? null) && (props.blockId || !isClarityKind(f.kind)),
+  ),
 );
 const selected = computed(() => mine.value.find((f) => f.kind === kind.value));
 const label = computed(() =>
@@ -22,7 +31,7 @@ const label = computed(() =>
 );
 watch(open, (value) => {
   if (value) {
-    kind.value = mine.value[0]?.kind ?? "unclear";
+    kind.value = mine.value[0]?.kind ?? kinds.value[0]!.value;
     comment.value = selected.value?.comment ?? "";
     failure.value = "";
   }
@@ -31,11 +40,8 @@ watch(kind, () => {
   comment.value = selected.value?.comment ?? "";
   failure.value = "";
 });
-async function send(withdraw = false) {
-  if (busy.value) return;
-  busy.value = true;
-  failure.value = "";
-  try {
+function send(withdraw = false) {
+  return submit(async () => {
     if (withdraw && selected.value) await props.feedback.withdraw(selected.value.id);
     else
       await props.feedback.save({
@@ -44,14 +50,7 @@ async function send(withdraw = false) {
         blockId: props.blockId,
       });
     open.value = false;
-  } catch (error) {
-    failure.value =
-      (error as { statusCode?: number }).statusCode === 429
-        ? t("comments.limited")
-        : t("comments.failed");
-  } finally {
-    busy.value = false;
-  }
+  });
 }
 </script>
 <template>
@@ -74,7 +73,7 @@ async function send(withdraw = false) {
         v-model="kind"
         :legend="t('comments.kind')"
         :name="id"
-        :options="options"
+        :options="kinds"
         :disabled="busy"
       />
       <UiField :label="t('comments.text')" :error="failure || undefined">

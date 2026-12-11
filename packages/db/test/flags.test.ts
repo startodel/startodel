@@ -53,6 +53,25 @@ describe.skipIf(!url)("Lesson flags", () => {
     expect(await learner.submitFlag(target, { kind: "error", blockId: "missing" })).toBeUndefined();
   });
 
+  test("audit counts only open clarity Flags on the selected Owner's Track", async () => {
+    const shared = await author.createTrack({ title: "Another path", language: "en" });
+    await author.attachTopics(shared.id, ["plans"]);
+    await author.setTrackVisibility(shared.id, "public", true);
+    const foreign = await createFlagSource(db, owners[2]!);
+    await learner.submitFlag(foreign.target, { kind: "too-hard" });
+    await learner.submitFlag({ ...target, track: shared.slug }, { kind: "too-hard" });
+    const first = (await learner.submitFlag(target, { kind: "unclear" }))!;
+    await learner.submitFlag(target, { kind: "unclear", blockId: "cost" });
+    await learner.submitFlag(target, { kind: "too-hard" });
+    await learner.submitFlag(target, { kind: "outdated" });
+    const counts = async () => (await author.getTrackAudit(track.id))!.lessons[0]!.learnerFlags;
+    expect(await counts()).toEqual({ unclear: 2, tooHard: 1 });
+    await author.setFlagStatus(first.id, "resolved");
+    expect(await counts()).toEqual({ unclear: 1, tooHard: 1 });
+    expect(await author.getTrackAudit(foreign.track.id)).toBeUndefined();
+    expect(await outsider.getTrackAudit(track.id)).toBeUndefined();
+  });
+
   test("learners can flag an unpublished Track they study and only its author can resolve feedback", async () => {
     await learner.enrollTrack((await author.getPublicHandle())!, track.slug);
     await author.setTrackVisibility(track.id, "private");

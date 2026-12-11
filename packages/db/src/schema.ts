@@ -858,7 +858,7 @@ export const blockAudits = pgTable(
     ),
     check("block_audits_hash", sql`${t.blockHash} ~ '^[0-9a-f]{64}$'`),
     check("block_audits_level", sql`${t.level} in ('green','yellow','red')`),
-    check("block_audits_category", sql`${t.category} in ('facts','code','fluff','gaps')`),
+    check("block_audits_category", sql`${t.category} in ('facts','code','fluff','gaps','clarity')`),
     check(
       "block_audits_feedback",
       sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
@@ -916,12 +916,16 @@ export const subjectAudits = pgTable(
         when 'track_text' then ${t.trackId} is not null and ${t.termId} is null
         when 'topic_summary' then ${t.topicId} is not null and ${t.termId} is null
         when 'lesson_summary' then ${t.lessonId} is not null and ${t.termId} is null
+        when 'lesson_flow' then ${t.lessonId} is not null and ${t.termId} is null
         when 'lesson_term' then ${t.lessonId} is not null and ${t.termId} is not null and ${t.termId} <> ''
         else false end`,
     ),
     check("subject_audits_hash", sql`${t.contentHash} ~ '^[0-9a-f]{64}$'`),
     check("subject_audits_level", sql`${t.level} in ('green','yellow','red')`),
-    check("subject_audits_category", sql`${t.category} in ('facts','code','fluff','gaps')`),
+    check(
+      "subject_audits_category",
+      sql`${t.category} in ('facts','code','fluff','gaps','clarity')`,
+    ),
     check(
       "subject_audits_feedback",
       sql`${t.level} = 'green' or (${t.category} is not null and ${t.comment} is not null and ${t.comment} ~ '[^[:space:]]')`,
