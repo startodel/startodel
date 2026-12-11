@@ -1,6 +1,18 @@
 /** One Lesson teaches one concept and takes about this long to study. */
 export const LESSON_TARGET_MINUTES = { min: 5, max: 10 } as const;
 
+/** Maximum distinctive new spellings introduced in a single teaching Block. */
+export const MAX_NEW_TERMS_PER_BLOCK = 2;
+
+/** Minimum words for a Theory Block that teaches one idea. */
+export const MIN_THEORY_WORDS = 40;
+/** Minimum nonempty source lines for the walkthrough length check. */
+export const MIN_TRACE_LINES = 6;
+/** Words of caption and walkthrough per nonempty source line. */
+export const TRACE_WORDS_PER_LINE = 6;
+/** Upper bound on the recommended caption and walkthrough word count. */
+export const MAX_TRACE_WORD_TARGET = 110;
+
 /** Quiz questions in one Lesson. */
 export const LESSON_QUIZ_QUESTION_COUNT = { min: 2, max: 4 } as const;
 

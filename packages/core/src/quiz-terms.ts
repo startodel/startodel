@@ -2,7 +2,7 @@ import { highlightTree, tagHighlighter, tags } from "@lezer/highlight";
 import { parser } from "@lezer/javascript";
 import { normalizedTerm, type LessonTerms } from "./content.ts";
 import { visitBlockFields } from "./lesson-limits.ts";
-import { lessonMarkdownText } from "./lesson-terms.ts";
+import { lessonMarkdownText, lessonTermOccurrences } from "./lesson-terms.ts";
 import { quizInlineTokens, quizTextFields } from "./quiz-text.ts";
 
 const MAX_REPORTED_TERMS = 5;
@@ -53,12 +53,13 @@ function parseQuizCode(source: string) {
   return tree;
 }
 
-function quizWording(text: string) {
+function parseWording(tokens: ReturnType<typeof quizInlineTokens>) {
   const bindings = new Set<string>();
   const parts: { text: string; code?: CodeSpan[] }[] = [];
   let prose = "";
-  for (const token of quizInlineTokens(text)) {
+  for (const token of tokens) {
     if (token.type === "text") prose += token.content;
+    else if (token.type.endsWith("break")) prose += " ";
     else if (token.type === "code_inline") {
       parts.push({ text: prose });
       prose = "";
@@ -80,7 +81,7 @@ function quizWording(text: string) {
   return { bindings, parts };
 }
 
-function* distinctiveWords({ parts, bindings }: ReturnType<typeof quizWording>) {
+function* distinctiveWords({ parts, bindings }: ReturnType<typeof parseWording>) {
   for (const { text, code } of parts) {
     if (!code) {
       const prose = text.replace(routePath, " ");
@@ -97,6 +98,27 @@ function* distinctiveWords({ parts, bindings }: ReturnType<typeof quizWording>) 
     }
     yield* distinctiveWordsIn(visible + text.slice(end), true);
   }
+}
+
+/** First distinctive spelling of each new word, using the same rules as Quiz wording. */
+export function newTeachingTerms(
+  paragraphs: ReturnType<typeof quizInlineTokens>[],
+  taught: ReadonlySet<string>,
+  declarations: ReadonlySet<string>,
+) {
+  const words = new Map<string, string>();
+  for (const paragraph of paragraphs)
+    for (const word of distinctiveWords(parseWording(paragraph))) {
+      const key = termKey(word);
+      if (
+        !fileName.test(word) &&
+        !declarations.has(word.split(".")[0]!) &&
+        !taught.has(key) &&
+        !words.has(key)
+      )
+        words.set(key, word);
+    }
+  return [...words.values()];
 }
 
 function snippetWords(code: unknown) {
@@ -120,11 +142,18 @@ export type UntaughtQuizTerm = { term: string; optionIndex?: number; variantInde
 
 /** Teaching words carry over to other Lessons. Question snippets stay within this Lesson. */
 export function collectLessonVocabulary(blocks: readonly unknown[], terms: LessonTerms) {
-  const taught = new Set<string>();
+  const quizVocabulary = new Set<string>();
+  const byBlock = blocks.map(() => new Set<string>());
+  const termsById = new Map(terms.map((term) => [term.id, term]));
+  const { seen } = lessonTermOccurrences(blocks, terms, (index, id) => {
+    const { term, aliases } = termsById.get(id)!;
+    for (const spelling of [term, ...(aliases ?? [])]) addWords(byBlock[index]!, spelling);
+  });
   const snippets = new Map<Question, ReturnType<typeof questionSnippets>>();
   // null marks words shared by snippets on different questions.
   const snippetQuestion = new Map<string, Question | null>();
-  for (const block of blocks) {
+  for (const [index, block] of blocks.entries()) {
+    const taught = byBlock[index]!;
     if (!block || typeof block !== "object" || !("type" in block)) continue;
     if (block.type === "quiz") {
       if ("title" in block && typeof block.title === "string") addWords(taught, block.title);
@@ -146,7 +175,8 @@ export function collectLessonVocabulary(blocks: readonly unknown[], terms: Lesso
           ["markdown", "explanation", "note", "prompt", "solution"].includes(path) ||
           path.startsWith("hints[")
         )
-          for (const text of lessonMarkdownText(value)) addWords(taught, text);
+          for (const text of lessonMarkdownText(value))
+            addWords(path === "solution" ? quizVocabulary : taught, text);
         else if (path === "source" && block.type === "diagram") {
           // Diagram labels can be bare node names. Skip comments and the diagram header.
           addWords(
@@ -160,10 +190,17 @@ export function collectLessonVocabulary(blocks: readonly unknown[], terms: Lesso
       });
     }
   }
+  for (const words of byBlock) for (const word of words) quizVocabulary.add(word);
   for (const { term, aliases, definition } of terms)
-    for (const text of [term, ...(aliases ?? []), definition]) addWords(taught, text);
+    for (const text of [term, ...(aliases ?? []), definition]) addWords(quizVocabulary, text);
 
-  return { taught, snippets, snippetQuestion };
+  return {
+    taught: quizVocabulary,
+    snippets,
+    snippetQuestion,
+    byBlock,
+    seenTerms: seen,
+  };
 }
 
 export function quizTermWarning(
@@ -190,7 +227,7 @@ export function quizTermWarning(
               .filter((v) => optionIndex !== undefined || v.inheritsPrompt)
               .map((v) => v.words),
           ];
-    const wording = quizWording(text);
+    const wording = parseWording(quizInlineTokens(text));
     if (optionIndex === undefined) {
       sharedPromptBindings =
         sharedPromptBindings?.intersection(wording.bindings) ?? wording.bindings;

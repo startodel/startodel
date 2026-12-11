@@ -30,7 +30,11 @@ function termPatterns(terms: LessonTerms) {
     });
 }
 
-type Scan = { patterns: ReturnType<typeof termPatterns>; seen: Set<string> };
+type Scan = {
+  patterns: ReturnType<typeof termPatterns>;
+  seen: Set<string>;
+  onFirstUse?: (id: string) => void;
+};
 
 // These rules only measure literal syntax. None of their HTML or link tokens are rendered.
 // Diagram captions remain plain text, including any Markdown delimiters the author typed.
@@ -90,6 +94,7 @@ function markText(token: Token, scan: Scan, left = "", right = "", caption = fal
   for (const hit of hits.sort((a, b) => a.start - b.start)) {
     if (scan.seen.has(hit.id)) continue;
     scan.seen.add(hit.id);
+    scan.onFirstUse?.(hit.id);
     if (hit.start > start) result.push(textToken(content.slice(start, hit.start)));
     const term = textToken(content.slice(hit.start, hit.end), "lesson_term");
     term.attrSet("data-term-id", hit.id);
@@ -177,18 +182,23 @@ const fields = new Map([
 ]);
 
 /** One pass in Lesson order. Only fields containing a first occurrence need special rendering. */
-export function lessonTermOccurrences(blocks: readonly unknown[], terms: LessonTerms) {
+export function lessonTermOccurrences(
+  blocks: readonly unknown[],
+  terms: LessonTerms,
+  onFirstUse?: (index: number, id: string) => void,
+) {
   const byBlock = new Map<string, Token[]>();
   const seen = new Set<string>();
   if (terms.length) {
-    const termScan = { patterns: termPatterns(terms), seen };
-    for (const block of blocks) {
+    const termScan: Scan = { patterns: termPatterns(terms), seen };
+    for (const [index, block] of blocks.entries()) {
       if (!block || typeof block !== "object") continue;
       const row = block as Record<string, unknown>;
       const field = typeof row.type === "string" && fields.get(row.type);
       if (!field || typeof row.id !== "string") continue;
       const source = row[field];
       if (typeof source !== "string") continue;
+      if (onFirstUse) termScan.onFirstUse = (id) => onFirstUse(index, id);
       const before = seen.size;
       const tokens =
         field === "caption"

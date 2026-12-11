@@ -771,7 +771,7 @@ export function learningMcpTests(
           /previous Lesson.*unscored prediction.*smallest example.*trace each Code Block.*in theory.*terms/i,
         );
         expect(description, name).toMatch(
-          /2–4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
+          /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
         );
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
@@ -1634,6 +1634,18 @@ export function learningMcpTests(
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
       expect(description).toMatch(/topic_lesson_count/);
+      for (const code of [
+        "theory_too_short",
+        "code_without_trace",
+        "code_explanation_too_short",
+        "block_too_many_new_terms",
+        "teaching_forward_reference",
+        "topic_without_exercise",
+        "topic_without_diagram",
+        "track_without_links",
+        "lesson_too_short",
+      ])
+        expect(description).toContain(code);
       expect(description).toMatch(/does not also warn about the Lesson count/);
       expect(description).toMatch(/translation_missing/);
       expect(description).toMatch(/translation_stale/);
@@ -2876,6 +2888,14 @@ export function learningMcpTests(
           optionIndex: 0,
           patchPath: "questions[1].options[0].text",
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
+        }),
+        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.timers }),
+        expect.objectContaining({ code: "track_without_links", slugs: [] }),
+        expect.objectContaining({ code: "topic_without_diagram", topicId: ids.timers }),
+        expect.objectContaining({
+          code: "lesson_too_short",
+          lessonId: lesson.id,
+          severity: "warning",
         }),
       ]);
       expect(report.issues[0].message).toMatch(/2–6/);

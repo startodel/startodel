@@ -3,7 +3,9 @@ import {
   LessonBlockInputs,
   LessonTermInputs,
   NonemptyText,
+  checkTrack,
   lessonSizeWarnings,
+  type TrackCheckIssueCode,
 } from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
 import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
@@ -67,6 +69,45 @@ test("every worked reference payload passes the Lesson write schemas", () => {
     }
   }
 });
+
+const lessonQualityCodes = new Set<TrackCheckIssueCode>([
+  "theory_too_short",
+  "block_too_many_new_terms",
+  "teaching_forward_reference",
+  "code_without_trace",
+  "code_explanation_too_short",
+  "lesson_too_short",
+]);
+
+test.each([
+  ["stream-roles-beginner", 2],
+  ["array-reduce-beginner", 1],
+  ["browser-tasks", 1],
+] as const)(
+  "%s teaches each complete reference Lesson without quality warnings",
+  async (slug, count) => {
+    const source = await readFile(`docs/agent-guide/references/${slug}.md`, "utf8");
+    const lessons = [...source.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map(([, json]) => {
+      const payload = JSON.parse(json);
+      const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
+      const terms = LessonTermInputs.parse(payload.terms ?? []);
+      const title = payload.title ?? slug;
+      return {
+        id: title,
+        title,
+        blocks: blocks.map((block, i) => ({ id: `block-${i + 1}`, ...block })),
+        terms: terms.map((term) => ({ id: term.term, ...term })),
+      };
+    });
+    expect(lessons).toHaveLength(count);
+    const { issues } = checkTrack({
+      topics: [slug],
+      edges: [],
+      topicsContent: [{ slug, topicId: slug, lessons }],
+    });
+    expect(issues.filter((issue) => lessonQualityCodes.has(issue.code))).toEqual([]);
+  },
+);
 
 test("the MCP guide index explains how to read resources", () => {
   const index = workflow("index");
@@ -287,7 +328,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   expect(contract).toMatch(/at most three things.*Trace each one/);
   expect(contract).toMatch(/Immediately after each Code Block.*`theory` Block.*line by line/);
   expect(contract).toMatch(
-    /2–4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
+    /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
   expect(lesson).toMatch(/100–150 words per beginner explanation Block/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);
@@ -298,7 +339,7 @@ test("a Lesson teaches one concept inside the recommended size", () => {
     const body = workflow(id);
     expect(body).toMatch(/one concept per Lesson/i);
     expect(body).toMatch(/5–10 minutes/);
-    expect(body).toMatch(/2–4 Quiz questions/);
+    expect(body).toMatch(/2 to 4 Quiz questions/);
     expect(body).toMatch(/2–6 Lessons/);
     expect(body).toMatch(
       /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,

@@ -1,5 +1,3 @@
-import type { PublicBlock } from "./public.ts";
-
 /** What a Lesson asks of a learner: the estimated study time and the practice in it. */
 export interface LessonEffort {
   /** Estimated minutes of study, at least one. */
@@ -10,23 +8,30 @@ export interface LessonEffort {
   exercises: number;
 }
 
-const list = <T>(value: T[] | undefined): T[] => (Array.isArray(value) ? value : []);
+function record(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
+
+/** Count whitespace-separated words containing at least one letter or number. */
+export function lessonWordCount(text: string) {
+  return text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+}
 
 /**
  * Read 200 words/minute, plus one minute per code example or Quiz question and three per Exercise.
  * Include only learner-visible prose. Round the total up, with a minimum of one minute.
  * Stored content can predate validation, so a missing list counts as empty.
  */
-export function lessonEffort(blocks: readonly PublicBlock[]): LessonEffort {
+export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
   let words = 0;
   let practice = 0;
   let questions = 0;
   let exercises = 0;
-  function count(text?: string) {
-    if (typeof text !== "string") return;
-    words += text.split(/\s+/u).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+  function count(text: unknown) {
+    if (typeof text === "string") words += lessonWordCount(text);
   }
-  for (const block of blocks) {
+  for (const entry of blocks) {
+    const block = record(entry);
     switch (block.type) {
       case "theory":
       case "callout":
@@ -45,15 +50,18 @@ export function lessonEffort(blocks: readonly PublicBlock[]): LessonEffort {
         practice += 1;
         break;
       case "quiz":
-        for (const question of list(block.questions)) {
+        for (const item of Array.isArray(block.questions) ? block.questions : []) {
+          const question = record(item);
           count(question.prompt);
-          list(question.options).forEach(count);
+          if (Array.isArray(question.options))
+            for (const option of question.options)
+              count(typeof option === "string" ? option : record(option).text);
           questions += 1;
         }
         break;
       case "exercise":
         count(block.prompt);
-        list(block.hints).forEach(count);
+        if (Array.isArray(block.hints)) block.hints.forEach(count);
         exercises += 1;
         break;
     }
