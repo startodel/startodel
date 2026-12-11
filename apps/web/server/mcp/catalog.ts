@@ -142,17 +142,23 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_topic",
-    "Revise the title or summary of an existing Topic across its Tracks. Identify it by exactly one id or slug. Omit summary to preserve it or pass null to clear it. Pass language to write a Translation instead of the original. Keep identifiers and technical terms as in the original. The app never translates. Topic Translations are shared by every Track that includes the Topic. The original language, or no language, writes the original and increments its revision when the text changes.",
+    "Revise the title or summary of an existing Topic across its Tracks. Identify it by exactly one id or slug. Omit summary to preserve it or pass null to clear it. Pass language to write a Translation instead of the original. Keep identifiers and technical terms as in the original. The app never translates. Topic Translations are shared by every Track that includes the Topic. The original language, or no language, writes the original and increments its revision when the text changes. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations.",
     TopicLookup.safeExtend({
+      expectedRevision,
+      dryRun: z.boolean().optional(),
       title: title.optional(),
       summary,
       language: TrackLanguage.optional(),
     }),
-    async ({ id, slug, ...patch }) => {
-      const topic = await data.updateTopic(catalogKey({ id, slug }), patch);
+    async ({ id, slug, expectedRevision, dryRun, ...patch }) => {
+      const topic = await data.updateTopic(catalogKey({ id, slug }), patch, {
+        expectedRevision,
+        dryRun,
+      });
       if (!topic) return;
-      if ("translation" in topic && topic.translation) return topic;
-      return data.presentTopic(topic, patch.language);
+      const viewed =
+        "translation" in topic ? topic : await data.presentTopic(topic, patch.language);
+      return { ...viewed, ...(dryRun && { dryRun: true }) };
     },
   );
   register(
@@ -382,14 +388,15 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   ].join(" ");
   register(
     "create_lesson",
-    `Create in topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId or pass null to append, or name a Lesson in the same Topic to insert after it. To insert first, append then move_lesson without afterLessonId. Supply Block ids to keep them or omit to assign. Omit language to use the Topic’s. Pass track for a scoped authoring hint, includeBlocks for the full Lesson. ${lessonWriting}`,
+    `Create in topic (slug or UUID), id (Topic UUID) or slug. Omit afterLessonId or pass null to append, or name a Lesson in the same Topic to insert after it. To insert first, append then move_lesson without afterLessonId. Supply Block ids to keep them or omit to assign. Omit language to use the Topic’s. Pass track for a scoped authoring hint, includeBlocks for the full Lesson. Use dryRun to preview. The preview id is not reserved. ${lessonWriting}`,
     lessonParent.safeExtend({
       ...lesson.shape,
       track: trackRef.optional(),
+      dryRun: z.boolean().optional(),
       afterLessonId: id.nullable().optional(),
       includeBlocks: z.boolean().optional(),
     }),
-    async ({ topic, id, slug, track, afterLessonId, includeBlocks, ...input }) => {
+    async ({ topic, id, slug, track, afterLessonId, includeBlocks, dryRun, ...input }) => {
       const parent = await parentTopic({ topic, id, slug });
       if (!parent) return;
       const memberships = await data.tracksForTopic(parent.id);
@@ -400,11 +407,13 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
           ? memberships[0]
           : undefined;
       if (track && !selected) return;
-      const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId });
+      const row = await data.createLesson({ ...input, topicId: parent.id, afterLessonId }, dryRun);
       if (!row) return;
       return {
         ...lessonCard(row, parent.slug, { includeBlocks, blockIds: true, warn: true }),
-        authoring: selected && (await authoringHint(data, selected.id)),
+        ...(dryRun
+          ? { dryRun: true }
+          : { authoring: selected && (await authoringHint(data, selected.id)) }),
       };
     },
     undefined,
@@ -412,9 +421,11 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "move_lesson",
-    `Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns a summary: id, title, topicSlug, position, url, blockCount, charCount, textChars and codeChars, plus updatedAt, language, revision and translation. charCount equals textChars. codeChars counts ${lessonCodeFields}. It does not include Block content. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson.`,
+    `Move one Lesson. Identify it by lessonId or id. Omit topicId and topicSlug to reorder it inside its Topic. Pass one topicId or topicSlug to move it into another Topic of the same Owner. The Lesson id, Blocks and Translations stay. Lesson Progress and Quiz Attempts stay on that id. Pass afterLessonId to place it immediately after that Lesson in the destination Topic, or omit afterLessonId to move it to the start, matching move_lesson_block. Null is rejected. Moving a Lesson after itself inside its Topic leaves the order unchanged. A move does not change the Lesson revision, inside a Topic or across Topics, because the text and Blocks are unchanged and Translations stay current. Use expectedRevision to reject stale content edits and dryRun to preview. The revision cannot detect another move. The destination Topic's original language must match the Lesson's original language. A mismatch is rejected and nothing is written. The Lesson then follows the destination Topic's readiness. A soft-lock open stays on the Topic it was recorded for and is not copied or cleared. language, when set, must be the Lesson's original language. Change structure only on the original. Returns a summary: id, title, topicSlug, position, url, blockCount, charCount, textChars and codeChars, plus updatedAt, language, revision and translation. charCount equals textChars. codeChars counts ${lessonCodeFields}. It does not include Block content. Pass includeBlocks true for the full Blocks. get_lesson reads one full Lesson.`,
     lessonLookup
       .safeExtend({
+        expectedRevision,
+        dryRun: z.boolean().optional(),
         afterLessonId: id.optional(),
         includeBlocks: z.boolean().optional(),
         language: TrackLanguage.optional(),
@@ -425,6 +436,8 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     async ({
       lessonId,
       id: lesson,
+      expectedRevision,
+      dryRun,
       afterLessonId,
       includeBlocks,
       language,
@@ -437,12 +450,17 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
           ? await data.getTopicBySlug(topicSlug)
           : undefined;
       if ((topicId || topicSlug) && !target) return;
-      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language, target?.id);
+      const row = await data.moveLesson(lessonId ?? lesson!, afterLessonId, language, target?.id, {
+        expectedRevision,
+        dryRun,
+      });
       if (!row) return;
       const presented = await data.presentLesson(row, language);
       const topic = target ?? (await data.getTopic(row.topicId));
-      if (!topic) return lessonLink(presented);
-      return lessonCard(presented, topic.slug, { includeBlocks });
+      const card = topic
+        ? lessonCard(presented, topic.slug, { includeBlocks })
+        : lessonLink(presented);
+      return { ...card, ...(dryRun && { dryRun: true }) };
     },
     undefined,
     lessonCardResult,

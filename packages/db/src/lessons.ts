@@ -58,6 +58,12 @@ import {
   type LessonTranslationBlocks,
   type TranslatedBlock,
 } from "@startodel/core";
+import {
+  checkRevision,
+  contentWrite,
+  previewVersion,
+  type ContentWriteOptions,
+} from "./content-write.ts";
 import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
@@ -457,7 +463,7 @@ function keepUnpatchedQuizText(
   return { ...next, questions };
 }
 
-type LessonWriteOptions = { expectedRevision?: number; dryRun?: boolean; failOnWarning?: boolean };
+type LessonWriteOptions = ContentWriteOptions & { failOnWarning?: boolean };
 
 type LessonEditResult = {
   index: number;
@@ -480,16 +486,6 @@ function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
   if (!dryRun) return {};
   const counts = lessonCharCounts(blocks);
   return { textCharsBefore: counts.textChars, codeCharsBefore: counts.codeChars };
-}
-
-// The preview is built inside the write transaction, then the transaction rolls back.
-class LessonPreview extends Error {
-  readonly preview: unknown;
-
-  constructor(preview: unknown) {
-    super("Lesson preview");
-    this.preview = preview;
-  }
 }
 
 function editedBlockId(op: LessonBlockEdit, before: LessonBlocks, after: LessonBlocks) {
@@ -515,10 +511,7 @@ function settleLesson<T extends { blocks: unknown; revision: number; updatedAt: 
     const warnings = lessonSizeWarnings(row.blocks, lessonSizeMetrics(before));
     if (warnings.length > 0) throw new RangeError(warnings.join(" "));
   }
-  if (options?.dryRun) {
-    throw new LessonPreview({ ...row, revision: original.revision, updatedAt: original.updatedAt });
-  }
-  return row;
+  return { ...row, ...previewVersion(original, options?.dryRun) };
 }
 
 function placeLessonId(
@@ -624,23 +617,13 @@ async function presentedQuiz(
 }
 
 export function lessonsForUser(db: Connection, userId: string) {
-  // A dry run uses the same write, then rolls the transaction back.
-  function inTransaction<T>(run: (tx: Transaction) => Promise<T>): Promise<T> {
-    return db.transaction(run).catch((error: unknown) => {
-      if (error instanceof LessonPreview) return error.preview as T;
-      throw error;
-    });
-  }
   async function lockLesson(tx: Transaction, id: string, expectedRevision?: number) {
     const [row] = await tx
       .select()
       .from(lessons)
       .where(ownedId(lessons, userId, id))
       .for("update");
-    if (row && expectedRevision !== undefined && expectedRevision !== row.revision)
-      throw new RangeError(
-        `Lesson ${id} is at revision ${row.revision}, expected ${expectedRevision}`,
-      );
+    if (row) checkRevision("Lesson", row, expectedRevision);
     return row;
   }
   async function settleOriginal<
@@ -669,7 +652,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     language?: string,
     options?: LessonWriteOptions,
   ) {
-    return inTransaction(async (tx) => {
+    return contentWrite(db, options?.dryRun, async (tx) => {
       const row = await lockLesson(tx, id, options?.expectedRevision);
       if (!row) return undefined;
       assertOriginalLanguage(row.language, language);
@@ -693,83 +676,50 @@ export function lessonsForUser(db: Connection, userId: string) {
     return explicit === undefined ? topicLanguage : TrackLanguage.parse(explicit);
   }
   return {
-    async createLesson(input: LessonInput & { topicId: string; afterLessonId?: string | null }) {
-      const { title, position, topicId, afterLessonId } = input;
+    async createLesson(
+      input: LessonInput & { topicId: string; afterLessonId?: string | null },
+      dryRun?: boolean,
+    ) {
+      const { title, topicId, afterLessonId } = input;
       const fields = lessonFields(input);
-      const authored = (topicLanguage: string) => ({
-        language: lessonLanguage(input.language, topicLanguage),
-        revision: input.revision ?? 1,
-      });
-      if (afterLessonId) {
-        return db.transaction(async (tx) => {
-          const [topic] = await tx
-            .select({ id: topics.id, language: topics.language })
-            .from(topics)
-            .where(ownedId(topics, userId, topicId))
-            .for("update");
-          if (!topic) return undefined;
-          const rows = await orderedLessonIds(tx, userId, topicId);
-          const after = rows.findIndex((row) => row.id === afterLessonId);
-          if (after < 0) return undefined;
-          const insertAt = after + 1;
-          const [created] = await tx
-            .insert(lessons)
-            .values({
-              ...fields,
-              ...authored(topic.language),
-              title,
-              userId,
-              topicId,
-              position: insertAt,
-            })
-            .returning();
-          if (!created) return undefined;
-          const order = [
-            ...rows.slice(0, insertAt).map((row) => row.id),
-            created.id,
-            ...rows.slice(insertAt).map((row) => row.id),
-          ];
-          await writeLessonPositions(tx, userId, order);
-          return { ...created, position: insertAt };
-        });
-      }
-      if (position !== undefined) {
-        const [topic] = await db
-          .select({ language: topics.language })
-          .from(topics)
-          .where(ownedId(topics, userId, topicId));
-        if (!topic) return undefined;
-        return referencedRow(
-          db
-            .insert(lessons)
-            .values({ ...fields, ...authored(topic.language), title, userId, topicId, position })
-            .returning(),
-        );
-      }
-      return db.transaction(async (tx) => {
+      return contentWrite(db, dryRun, async (tx) => {
         const [topic] = await tx
-          .select({ id: topics.id, language: topics.language })
+          .select({ language: topics.language })
           .from(topics)
           .where(ownedId(topics, userId, topicId))
           .for("update");
         if (!topic) return undefined;
-        const [last] = await tx
-          .select({ position: max(lessons.position) })
-          .from(lessons)
-          .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)));
-        return (
-          await tx
-            .insert(lessons)
-            .values({
-              ...fields,
-              ...authored(topic.language),
-              title,
-              userId,
-              topicId,
-              position: (last?.position ?? -1) + 1,
-            })
-            .returning()
-        )[0];
+        let position = input.position;
+        let order: string[] | undefined;
+        if (afterLessonId) {
+          order = (await orderedLessonIds(tx, userId, topicId)).map((row) => row.id);
+          const after = order.indexOf(afterLessonId);
+          if (after < 0) return undefined;
+          position = after + 1;
+        } else if (position === undefined) {
+          const [last] = await tx
+            .select({ position: max(lessons.position) })
+            .from(lessons)
+            .where(and(eq(lessons.userId, userId), eq(lessons.topicId, topicId)));
+          position = (last?.position ?? -1) + 1;
+        }
+        const [created] = await tx
+          .insert(lessons)
+          .values({
+            ...fields,
+            userId,
+            topicId,
+            title,
+            position,
+            language: lessonLanguage(input.language, topic.language),
+            revision: input.revision ?? 1,
+          })
+          .returning();
+        if (created && order) {
+          order.splice(position, 0, created.id);
+          await writeLessonPositions(tx, userId, order);
+        }
+        return created;
       });
     },
     async updateLesson(
@@ -778,7 +728,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       language?: string,
       options?: LessonWriteOptions,
     ) {
-      return inTransaction(async (tx) => {
+      return contentWrite(db, options?.dryRun, async (tx) => {
         const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language && language !== current.language) {
@@ -833,7 +783,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           options,
         );
       }
-      return inTransaction(async (tx) => {
+      return contentWrite(db, options?.dryRun, async (tx) => {
         const current = await lockLesson(tx, id, options?.expectedRevision);
         if (!current) return undefined;
         if (language === current.language) {
@@ -920,7 +870,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       if (ops.length > MAX_LESSON_BLOCK_OPS)
         throw new RangeError(`A Lesson accepts at most ${MAX_LESSON_BLOCK_OPS} Block edits`);
-      return inTransaction(async (tx) => {
+      return contentWrite(db, options?.dryRun, async (tx) => {
         const row = await lockLesson(tx, id, options?.expectedRevision);
         if (!row) return undefined;
         if (language && language !== row.language) {
@@ -1026,8 +976,9 @@ export function lessonsForUser(db: Connection, userId: string) {
       afterLessonId?: string,
       language?: string,
       targetTopicId?: string,
+      options?: ContentWriteOptions,
     ) {
-      return db.transaction(async (tx) => {
+      return contentWrite(db, options?.dryRun, async (tx) => {
         const [preview] = await tx
           .select({ topicId: lessons.topicId })
           .from(lessons)
@@ -1053,6 +1004,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .for("update");
         const lesson = sourceRows.find((row) => row.id === id);
         if (!lesson) return undefined;
+        checkRevision("Lesson", lesson, options?.expectedRevision);
         assertOriginalLanguage(lesson.language, language);
         const sourceIds = sourceRows.map((row) => row.id);
         if (destinationId === lesson.topicId) {
@@ -1064,7 +1016,7 @@ export function lessonsForUser(db: Connection, userId: string) {
             .select()
             .from(lessons)
             .where(ownedId(lessons, userId, id));
-          return stored;
+          return stored && { ...stored, ...previewVersion(lesson, options?.dryRun) };
         }
         const destination = lockedTopics.get(destinationId);
         if (!destination) return undefined;
@@ -1102,7 +1054,7 @@ export function lessonsForUser(db: Connection, userId: string) {
           .select()
           .from(lessons)
           .where(ownedId(lessons, userId, id));
-        return stored;
+        return stored && { ...stored, ...previewVersion(lesson, options?.dryRun) };
       });
     },
     async deleteLesson(id: string) {

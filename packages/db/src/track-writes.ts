@@ -1,3 +1,10 @@
+import {
+  checkRevision,
+  contentWrite,
+  previewVersion,
+  type ContentWriteOptions,
+} from "./content-write.ts";
+import { publicLinkTargets } from "./public-links.ts";
 import { lockIdentity } from "./sign-in.ts";
 import { enrolledTrack } from "./enrollment.ts";
 import {
@@ -34,7 +41,7 @@ import {
   tracks,
   users,
 } from "./schema.ts";
-import { saveTrackTranslation } from "./translations.ts";
+import { saveTrackTranslation, translationsForUser } from "./translations.ts";
 import { reservedTrackSlug, trackSlugFromTitle } from "./track-slug.ts";
 
 type TrackInput = {
@@ -83,6 +90,89 @@ export function trackWrites(db: Connection, userId: string) {
     return profile?.preference ?? contentLanguageFromTitle(title);
   }
   const ownTrack = (id: string) => and(eq(tracks.userId, userId), eq(tracks.id, id));
+  async function writeTrack(
+    tx: Transaction,
+    key: CatalogKey,
+    input: string | Partial<TrackInput>,
+    expectedRevision?: number,
+  ) {
+    const values = typeof input === "string" ? { title: input } : input;
+    const patch = fields(values);
+    if (patch.slug && reservedTrackSlug(patch.slug)) throw new RangeError("Reserved Track Slug");
+    if (patch.slug) await lockIdentity(tx, "workspace-slug:" + userId);
+    const [current] = await tx
+      .select(workspaceTrackColumns(userId))
+      .from(tracks)
+      .where(ownedCatalogRow(tracks, userId, key))
+      .for("update");
+    if (!current) return undefined;
+    checkRevision("Track", current, expectedRevision);
+    if (
+      patch.slug &&
+      patch.slug !== current.slug &&
+      (await tx.$count(tracks, and(eq(tracks.slug, patch.slug), enrolledTrack(userId, tracks.id))))
+    )
+      throw new RangeError("Track slug already in use");
+    if (current.visibility !== "private" && patch.slug && patch.slug !== current.slug)
+      await claimPublicSlug(tx, patch.slug);
+    const language = patch.language ?? current.language;
+    const nextTranslation = TranslationLanguage.safeParse(language);
+    if (language !== current.language && nextTranslation.success) {
+      const [clash] = await tx
+        .select({ language: trackTranslations.language })
+        .from(trackTranslations)
+        .where(
+          and(
+            eq(trackTranslations.userId, userId),
+            eq(trackTranslations.trackId, current.id),
+            eq(trackTranslations.language, nextTranslation.data),
+          ),
+        );
+      const removesClash =
+        values.translation?.language === language &&
+        values.translation.title === null &&
+        (values.translation.description === null || values.translation.description === undefined);
+      if (clash && !removesClash) {
+        throw new RangeError(
+          `Remove the Track Translation in ${language} before making it the Primary Language`,
+        );
+      }
+    }
+    const availableLanguages = resolveAvailableLanguages(
+      language,
+      values.availableLanguages,
+      current.availableLanguages,
+    );
+    const textChanged = patch.title !== undefined || patch.description !== undefined;
+    const [track] = await tx
+      .update(tracks)
+      .set({
+        ...patch,
+        language,
+        availableLanguages,
+        readingLanguage:
+          current.readingLanguage && availableLanguages.includes(current.readingLanguage)
+            ? current.readingLanguage
+            : null,
+        revision: textChanged ? sql`${tracks.revision} + 1` : undefined,
+        updatedAt: new Date(),
+      })
+      .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
+      .returning(workspaceTrackColumns(userId));
+    if (!track) return undefined;
+    if (values.translation) {
+      await saveTrackTranslation(
+        tx,
+        userId,
+        track.id,
+        track.language,
+        values.translation.language,
+        track.revision,
+        values.translation,
+      );
+    }
+    return { current, track };
+  }
   return {
     async createTrack(input: string | TrackInput) {
       const values = typeof input === "string" ? { title: input } : input;
@@ -116,87 +206,21 @@ export function trackWrites(db: Connection, userId: string) {
         }
       });
     },
-    async updateTrack(key: CatalogKey, input: string | Partial<TrackInput>) {
-      const values = typeof input === "string" ? { title: input } : input;
-      const patch = fields(values);
-      if (patch.slug && reservedTrackSlug(patch.slug)) throw new RangeError("Reserved Track Slug");
-      return db.transaction(async (tx) => {
-        if (patch.slug) await lockIdentity(tx, "workspace-slug:" + userId);
-        const [current] = await tx
-          .select(workspaceTrackColumns(userId))
-          .from(tracks)
-          .where(ownedCatalogRow(tracks, userId, key))
-          .for("update");
-        if (!current) return undefined;
-        if (
-          patch.slug &&
-          patch.slug !== current.slug &&
-          (await tx.$count(
-            tracks,
-            and(eq(tracks.slug, patch.slug), enrolledTrack(userId, tracks.id)),
-          ))
-        )
-          throw new RangeError("Track slug already in use");
-        if (current.visibility !== "private" && patch.slug && patch.slug !== current.slug)
-          await claimPublicSlug(tx, patch.slug);
-        const language = patch.language ?? current.language;
-        const nextTranslation = TranslationLanguage.safeParse(language);
-        if (language !== current.language && nextTranslation.success) {
-          const [clash] = await tx
-            .select({ language: trackTranslations.language })
-            .from(trackTranslations)
-            .where(
-              and(
-                eq(trackTranslations.userId, userId),
-                eq(trackTranslations.trackId, current.id),
-                eq(trackTranslations.language, nextTranslation.data),
-              ),
-            );
-          const removesClash =
-            values.translation?.language === language &&
-            values.translation.title === null &&
-            (values.translation.description === null ||
-              values.translation.description === undefined);
-          if (clash && !removesClash) {
-            throw new RangeError(
-              `Remove the Track Translation in ${language} before making it the Primary Language`,
-            );
-          }
-        }
-        const availableLanguages = resolveAvailableLanguages(
-          language,
-          values.availableLanguages,
-          current.availableLanguages,
-        );
-        const textChanged = patch.title !== undefined || patch.description !== undefined;
-        const [track] = await tx
-          .update(tracks)
-          .set({
-            ...patch,
-            language,
-            availableLanguages,
-            readingLanguage:
-              current.readingLanguage && availableLanguages.includes(current.readingLanguage)
-                ? current.readingLanguage
-                : null,
-            revision: textChanged ? sql`${tracks.revision} + 1` : undefined,
-            updatedAt: new Date(),
-          })
-          .where(and(eq(tracks.userId, userId), eq(tracks.id, current.id)))
-          .returning(workspaceTrackColumns(userId));
-        if (!track) return undefined;
-        if (values.translation) {
-          await saveTrackTranslation(
-            tx,
-            userId,
-            track.id,
-            track.language,
-            values.translation.language,
-            track.revision,
-            values.translation,
-          );
-        }
-        return track;
+    updateTrack(key: CatalogKey, input: string | Partial<TrackInput>) {
+      return db.transaction(async (tx) => (await writeTrack(tx, key, input))?.track);
+    },
+    updateTrackDetails(key: CatalogKey, patch: Partial<TrackInput>, options: ContentWriteOptions) {
+      return contentWrite(db, options.dryRun, async (tx) => {
+        const updated = await writeTrack(tx, key, patch, options.expectedRevision);
+        if (!updated) return;
+        const { track, current } = updated;
+        const language = patch.translation?.language ?? track.language;
+        const viewed = await translationsForUser(tx, userId).presentTrack(track, language);
+        const targets =
+          track.visibility === "private"
+            ? []
+            : await publicLinkTargets(tx, { trackId: track.id }, language === "ru" ? "ru" : "en");
+        return { track: { ...viewed, ...previewVersion(current, options.dryRun) }, targets };
       });
     },
     async setReadingLanguage(key: CatalogKey, language: string) {

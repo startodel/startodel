@@ -1,3 +1,9 @@
+import {
+  checkRevision,
+  contentWrite,
+  previewVersion,
+  type ContentWriteOptions,
+} from "./content-write.ts";
 import { trackTopicOrder } from "./track-order.ts";
 import {
   readableTrack,
@@ -615,14 +621,16 @@ export function catalogForUser(db: Connection, userId: string) {
     async updateTopic(
       key: CatalogKey,
       patch: { title?: string | null; summary?: string | null; language?: string },
+      options?: ContentWriteOptions,
     ) {
-      return db.transaction(async (tx) => {
+      return contentWrite(db, options?.dryRun, async (tx) => {
         const [current] = await tx
           .select()
           .from(topics)
           .where(ownedCatalogRow(topics, userId, key))
           .for("update");
         if (!current) return undefined;
+        checkRevision("Topic", current, options?.expectedRevision);
         if (patch.language && patch.language !== current.language) {
           assertTranslationLanguage(current.language, patch.language);
           await saveTopicTranslation(
@@ -649,7 +657,7 @@ export function catalogForUser(db: Connection, userId: string) {
           })
           .where(ownedId(topics, userId, current.id))
           .returning();
-        return topic;
+        return topic && { ...topic, ...previewVersion(current, options?.dryRun) };
       });
     },
     async deleteTopic(key: CatalogKey) {

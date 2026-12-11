@@ -122,7 +122,7 @@ export function registerTrackContent(register: Register, data: UserData) {
   }
   register(
     "get_track_content",
-    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, slug, title and description, then Topics in teaching order. Each Topic has id, slug, title, optional summary, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Owner-only audit fields cover original content. The Track has textHash and textAudit for its title and description. A Topic with a summary has summaryHash and summaryAudit for its title and summary. A Lesson with a summary has summaryHash and summaryAudit for the summary alone. Each Term and Block has its own hash and audit. Audit states are unchecked, green, yellow or red. Omit all these read-only fields when sending edits. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
+    "Read every Lesson on one Track in a single call. Pass exactly one of track (slug or UUID) or trackId (UUID). Returns the Track id, revision, slug, title and description, then Topics in teaching order. Each Topic has id, revision, slug, title, optional summary, position and Lessons. Each Lesson has id, revision, updatedAt, title, position, summary when one is set, Terms, Blocks, and whole-Lesson textChars, codeChars, blockCount and codeBlockCount. Owner-only audit fields cover original content. The Track has textHash and textAudit for its title and description. A Topic with a summary has summaryHash and summaryAudit for its title and summary. A Lesson with a summary has summaryHash and summaryAudit for the summary alone. Each Term and Block has its own hash and audit. Audit states are unchecked, green, yellow or red. Omit all these read-only fields when sending edits. Every page includes the recommended per-Lesson maxima under the same keys in limits. The counts always cover all stored Blocks. Use exclude to drop solutions (Exercise solution and Quiz answers and feedback), starterCode, code (Code source, Quiz question snippets, code Comparison sides and Diagram source), or links (Link and Video URLs). Set format to markdown for one markdown document per Lesson with Block anchors, Quiz lists and fenced code. For a Quiz such as “What will this print?”, JSON includes questions[i].code with language and source. Markdown fences the snippet between prompt and options. Both formats include the Exercise kind (write by default, predict or explain). JSON with full Blocks is the default. This is the same private read as list_lessons with includeBlocks: Quiz answers and Exercise solutions are included. An active Enrollment gives read access to the author’s current Lessons. Use it to proofread or audit a Track instead of calling list_lessons once per Topic. Pass topicSlugs to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass blockTypes to keep only those Block types, for example quiz. Lessons and Topics with no remaining Blocks are omitted. Pass limit from 1 to 100 to page by Topic. limit counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block. When more Topics remain, the response includes nextCursor, a Topic id. Pass it as cursor to continue. Omit limit to return every selected Topic.",
     trackPage.safeExtend({
       exclude: z.array(z.enum(fieldGroups)).max(fieldGroups.length).optional(),
       format: z.enum(["json", "markdown"]).optional(),
@@ -195,6 +195,7 @@ export function registerTrackContent(register: Register, data: UserData) {
             id: topic.id,
             slug: topic.slug,
             title: topic.title,
+            revision: topic.revision,
             position: topic.position,
             ...(topic.summary && { summary: topic.summary }),
             summaryHash: topicSummary?.hash,
@@ -208,6 +209,7 @@ export function registerTrackContent(register: Register, data: UserData) {
         id: track.id,
         slug: track.slug,
         title: track.title,
+        revision: track.revision,
         description: track.description,
         textHash: trackText?.hash,
         textAudit: trackText?.audit,
@@ -223,9 +225,12 @@ export function registerTrackContent(register: Register, data: UserData) {
     },
     { readOnlyHint: true },
     z.looseObject({
+      revision: z.int(),
       textHash: hash,
       textAudit: audit,
-      topics: z.array(z.looseObject({ ...summaryFields, lessons: z.array(auditedLesson) })),
+      topics: z.array(
+        z.looseObject({ revision: z.int(), ...summaryFields, lessons: z.array(auditedLesson) }),
+      ),
     }),
   );
   register(
