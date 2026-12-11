@@ -241,6 +241,11 @@ export const sampleTopicLessons = [
 ];
 
 // Track
+export const timerObjectives = [
+  "Trace a timer callback through the event loop.",
+  "Measure the delay before a callback runs.",
+  "Identify the work that delayed a timer.",
+];
 const sampleSummaries: Record<string, string> = {
   t04: "When a timer callback actually runs, and why its delay is only a lower bound.",
 };
@@ -256,6 +261,7 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
       title: topic.title,
       slug: topic.slug,
       summary: sampleSummaries[topic.id],
+      objectives: topic.id === "t04" ? timerObjectives : [],
     },
     mastery: { level: topic.level },
     lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
@@ -910,6 +916,8 @@ const publicPitch =
   "From the call stack to production profiling: how Node.js schedules work, manages memory and where latency comes from.";
 
 export const samplePublicTrack = {
+  audience:
+    "For developers who write asynchronous JavaScript and are learning to diagnose runtime delays.",
   language: "en",
   sources: sampleTrack.sources,
   title: "Node.js runtime internals",
@@ -968,6 +976,7 @@ export const sampleSyllabus = [
   { summary: "Use a CPU profile to explain a slow request.", lessons: [] },
 ].map(({ summary, lessons }, i) => ({
   slug: sampleTopics[i]!.id,
+  objectives: sampleTopics[i]!.id === "t04" ? timerObjectives : [],
   title: sampleTopics[i]!.title,
   summary,
   lessons: lessons.map((title, j) => ({

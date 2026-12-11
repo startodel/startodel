@@ -536,6 +536,7 @@
     "lessonShareText": "A Lesson from {track} on Startodel",
     "profileShareText": "{name} on Startodel",
     "cover": {
+      "audience": "Who it is for",
       "lessons": "Lessons",
       "questions": "Quiz questions",
       "time": "Study time",
@@ -592,6 +593,7 @@
     "startHint": "Start studying to save your progress."
   },
   "topic": {
+    "objectives": "After this Topic you can",
     "lessons": "Topic Lessons",
     "load": "Could not load this Topic.",
     "read": "Read",
@@ -1579,8 +1581,8 @@
   },
   "audit": {
     "trackAndTopics": "Track and Topic text",
-    "trackText": "Track title and description",
-    "topicSummary": "Topic summary “{title}”",
+    "trackText": "Track text",
+    "topicSummary": "Topic text “{title}”",
     "lessonSummary": "Lesson summary",
     "term": "Term “{term}”",
     "subjectFindings": "Subject findings (yellow or red)",

@@ -24,9 +24,11 @@ The external agent knows the Primary Language when it builds a Track. It suggest
 
 A **Translation** is the learner-facing text of one Track, Topic or Lesson in a language other than its original language. Translations live on the entity that owns the text:
 
-- Track: title and description. The original language of this text is the Primary Language.
-- Topic: title and summary. A Topic has its own original language.
+- Track: title, description and audience. The original language of this text is the Primary Language.
+- Topic: title, summary and objectives. A Topic has its own original language.
 - Lesson: title, summary and Block text. A Lesson has its own original language.
+
+A null translated audience or objectives field falls back to the original. A translated objectives array replaces the whole original list, including when empty. Editing either original field advances its entity’s revision.
 
 Topic and Lesson Translations are shared by every Track that includes the Topic, like the Lessons themselves.
 
@@ -98,7 +100,7 @@ The warnings leave `ok` true and do not block publishing, as in ADR 0025. Removi
 - Existing Tools take an optional `language`: `get_track`, `get_track_graph`, `get_topic`, `list_topics`, `get_lesson`, `list_lessons`, `update_topic`, `update_lesson`, `update_lesson_block`, `edit_lesson_blocks`. Reads return text in that language, falling back to the original, with a `translation` status per entity: `original`, `up_to_date`, `stale` or `missing`. A write with the original language, or with no `language`, writes the original and increments its revision. A write with another language writes the Translation.
 - Structure belongs to the original. `insert_lesson_block`, `delete_lesson_block`, `move_lesson_block`, `move_lesson` and `insert`, `delete` and `move` ops in `edit_lesson_blocks` reject a `language` other than the original's. `move_lesson` can place a Lesson in another Topic of the same Owner when that Topic's original language matches the Lesson's. The move does not increment the revision, because the text and Blocks are unchanged, so Translations do not become stale. `delete_lesson` removes that Lesson's Translations with the Lesson.
 - `create_lesson` and `upsert_topics` take `language` as the original language of the new entity.
-- `update_track` keeps `language` as the Primary Language. It adds `availableLanguages` and a `translation` object (`language`, `title`, `description`) for the Track's own text. Changing the Primary Language to a language that already has a Track Translation is rejected until that Translation is removed.
+- `update_track` keeps `language` as the Primary Language. It adds `availableLanguages` and a `translation` object (`language`, `title`, `description`, `audience`) for the Track's own text. Changing the Primary Language to a language that already has a Track Translation is rejected until that Translation is removed.
 - A new read-only Tool, `get_translation_status`, takes a Track and an optional language. It returns the Visible Languages and, for the Track text, each Topic and each Lesson, the status per Available Language and the Block ids that have no translated text.
 
 The agent guide says: suggest other languages when building a Track, translate with these Tools, and after editing an original, refresh its Translations and call `check_track`.
@@ -114,8 +116,8 @@ Names are indicative. The implementation PR decides final names.
 - `tracks`: `language` stays (Primary Language). Add `available_languages text[] not null`, `revision integer not null default 1`, `reading_language text null` for the Owner's remembered choice.
 - `topics`: add `language text not null`, `revision integer not null default 1`.
 - `lessons`: add `language text not null`, `revision integer not null default 1`.
-- `track_translations`: `user_id`, `track_id`, `language`, `title`, `description`, `source_revision`, timestamps. Unique on `track_id, language`.
-- `topic_translations`: `user_id`, `topic_id`, `language`, `title`, `summary`, `source_revision`, timestamps. Unique on `topic_id, language`.
+- `track_translations`: `user_id`, `track_id`, `language`, `title`, `description`, `audience`, `source_revision`, timestamps. Unique on `track_id, language`.
+- `topic_translations`: `user_id`, `topic_id`, `language`, `title`, `summary`, `objectives jsonb`, `source_revision`, timestamps. Unique on `topic_id, language`.
 - `lesson_translations`: `user_id`, `lesson_id`, `language`, `title`, `summary`, `blocks jsonb` (translated fields keyed by Block id), `source_revision`, timestamps. Unique on `lesson_id, language`.
 
 Translation tables use composite Owner foreign keys with cascade delete, as in [ADR 0011](0011-composite-ownership.md). The server rejects a Translation in the entity's own original language.

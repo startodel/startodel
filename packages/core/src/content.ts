@@ -3,6 +3,16 @@ import { z } from "zod";
 
 export const NonemptyText = z.string().regex(/\S/, "Expected nonempty text");
 
+const singleLine = z
+  .string()
+  .regex(/^[^\r\n]*$/, "Expected a single line")
+  .trim();
+export const TrackAudience = singleLine
+  .max(300)
+  .transform((line) => line || null)
+  .nullish();
+export const TopicObjectives = z.array(singleLine.min(1).max(160)).max(8);
+
 export const TopicSlug = z
   .string()
   .max(120)

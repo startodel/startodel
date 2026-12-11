@@ -536,6 +536,7 @@
     "lessonShareText": "Урок из трека «{track}» на Startodel",
     "profileShareText": "{name} на Startodel",
     "cover": {
+      "audience": "Для кого",
       "lessons": "Уроки",
       "questions": "Вопросы в тестах",
       "time": "Время",
@@ -592,6 +593,7 @@
     "startHint": "Начните обучение, чтобы сохранять прогресс."
   },
   "topic": {
+    "objectives": "После темы вы сможете",
     "lessons": "Уроки по теме",
     "load": "Не удалось загрузить тему.",
     "read": "Пройден",
@@ -1579,8 +1581,8 @@
   },
   "audit": {
     "trackAndTopics": "Текст трека и тем",
-    "trackText": "Название и описание трека",
-    "topicSummary": "Аннотация темы «{title}»",
+    "trackText": "Текст трека",
+    "topicSummary": "Текст темы «{title}»",
     "lessonSummary": "Аннотация урока",
     "term": "Термин «{term}»",
     "subjectFindings": "Замечания к элементам трека",

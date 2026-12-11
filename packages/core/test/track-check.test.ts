@@ -2194,3 +2194,52 @@ test("position warnings identify each affected Quiz field in either language", (
     "questions[0].options[0].feedback",
   ]);
 });
+
+test("check_track locates missing, miscounted and marked objectives without echoing their text", () => {
+  const check = (audience: string | null, objectives: string[], lessons = inRangeLessons()) =>
+    checkTrack({
+      topics: [topic.slug],
+      edges: [],
+      track: { slug: "timers", audience },
+      topicsContent: [{ ...topic, objectives, lessons }],
+    });
+  const missing = check(" ", []);
+  expect(missing.ok).toBe(true);
+  expect(missing.issues).toEqual([
+    {
+      code: "track_audience_missing",
+      severity: "warning",
+      slugs: [],
+      message: "Track timers has no audience.",
+    },
+    {
+      code: "topic_objectives_missing",
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      message: "Topic event-loop has no objectives.",
+    },
+  ]);
+  expect(check(null, [], []).issues.map((i) => i.code)).toEqual(["topic_without_lessons"]);
+  for (const marker of ["- ", "* ", "+ ", "• ", "12. ", "1) ", "# ", "###### "]) {
+    const marked = check("For developers.", ["  " + marker + "Trace", "- Predict"]);
+    expect(marked.ok).toBe(true);
+    expect(marked.issues.map((i) => i.code)).toEqual([
+      "topic_objectives_count",
+      "topic_objective_not_plain_text",
+    ]);
+    expect(marked.issues[1]).toEqual({
+      code: "topic_objective_not_plain_text",
+      severity: "warning",
+      slugs: [topic.slug],
+      topicId: topic.topicId,
+      message: "Remove list or heading markers from objectives in Topic event-loop.",
+    });
+  }
+  expect(check("For developers.", Array(7).fill("Trace")).issues.map((i) => i.code)).toEqual([
+    "topic_objectives_count",
+  ]);
+  expect(
+    check("For developers.", ["Trace a - b", "3.5 seconds", "C# basics", "####### text"]).issues,
+  ).toEqual([]);
+});

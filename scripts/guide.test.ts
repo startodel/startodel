@@ -3,6 +3,8 @@ import {
   LessonBlockInputs,
   LessonTermInputs,
   NonemptyText,
+  TopicObjectives,
+  TopicSlug,
   checkTrack,
   lessonSizeWarnings,
   type TrackCheckIssueCode,
@@ -45,12 +47,19 @@ test("the Lesson workflow links to every worked reference as an MCP resource", (
   expect(lesson.body).not.toContain("```json");
 });
 
-test("every worked reference payload passes the Lesson write schemas", () => {
+test("every worked reference payload passes its content write schema", () => {
   for (const { id, body } of guide.filter((document) => document.id.startsWith("references/"))) {
     const fences = [...body.matchAll(/^```json\n([\s\S]*?)\n```$/gm)];
     if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
     for (const [, json] of fences) {
       const payload = JSON.parse(json);
+      if (payload.objectives) {
+        TopicSlug.parse(payload.slug);
+        NonemptyText.parse(payload.title);
+        NonemptyText.parse(payload.summary);
+        TopicObjectives.min(3).max(6).parse(payload.objectives);
+        continue;
+      }
       if (payload.type) {
         expect(() => BlockInput.parse(payload), id).not.toThrow();
         continue;
@@ -372,13 +381,13 @@ test("the beginner receipt Lesson traces each addition before asking for the tot
   expect(blocks[6].variant).toBe("tip");
 });
 
-test("prediction precedes explanation and caveats are calibrated to the Audience line", () => {
+test("prediction precedes explanation and caveats are calibrated to the Track Audience", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
     /Before explaining.*unscored prediction.*`theory`.*predict.*out of Quizzes and Callouts/,
   );
   expect(lesson).toMatch(
-    /deeper internals.*`production` or `gotcha` Callouts.*Audience line naming intermediate or senior learners/,
+    /deeper internals.*`production` or `gotcha` Callouts.*Track Audience naming intermediate or senior learners/,
   );
   expect(lesson).toContain("Beginners get `tip` Callouts");
   expect(lesson).toMatch(/non-obvious condition.*detect or address/i);

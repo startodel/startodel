@@ -38,6 +38,10 @@ export type TrackCheckIssueCode =
   | "topic_without_lessons"
   | "topic_lesson_count"
   | "topic_summary_not_plain_text"
+  | "track_audience_missing"
+  | "topic_objectives_missing"
+  | "topic_objectives_count"
+  | "topic_objective_not_plain_text"
   | "lesson_without_blocks"
   | "quiz_correct_index"
   | "quiz_too_few_options"
@@ -120,6 +124,7 @@ export interface TrackCheckTopic {
   slug: string;
   topicId: string;
   summary?: string | null;
+  objectives?: readonly string[];
   language?: string;
   revision?: number;
   translations?: readonly TrackCheckTranslationRef[];
@@ -173,6 +178,10 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "unreachable",
   "topic_lesson_count",
   "topic_summary_not_plain_text",
+  "track_audience_missing",
+  "topic_objectives_missing",
+  "topic_objectives_count",
+  "topic_objective_not_plain_text",
   "lesson_without_quiz",
   "lesson_term_unused",
   "answer_skew_lesson",
@@ -914,6 +923,10 @@ function prerequisiteVocabulary(
   return taught;
 }
 
+function startsWithListOrHeading(text: string) {
+  return /^(?:[-*+•]|\d+[.)]|#{1,6}) /.test(text.trimStart());
+}
+
 function contentIssues(input: TrackCheckInput): Draft[] {
   const issues: Draft[] = [];
   const trackIndexes: number[] = [];
@@ -946,7 +959,10 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     ({ to }) => to,
   );
   for (const [topicIndex, topic] of topics.entries()) {
-    if (topic.summary?.trim() && /[\r\n]|^\s*(?:[-*+•]|\d+[.)]|#{1,6}) /.test(topic.summary)) {
+    if (
+      topic.summary?.trim() &&
+      (/[\r\n]/.test(topic.summary) || startsWithListOrHeading(topic.summary))
+    ) {
       issues.push(
         draft(
           {
@@ -959,6 +975,25 @@ function contentIssues(input: TrackCheckInput): Draft[] {
           topicIndex + 1,
         ),
       );
+    }
+    const objectives = topic.objectives;
+    if (objectives) {
+      const warn = (code: TrackCheckIssueCode, message: string) =>
+        issues.push(
+          draft(
+            { code, severity: "warning", slugs: [topic.slug], topicId: topic.topicId, message },
+            topicIndex + 1,
+          ),
+        );
+      if (!objectives.length && topic.lessons.length)
+        warn("topic_objectives_missing", `Topic ${topic.slug} has no objectives.`);
+      if (objectives.length && (objectives.length < 3 || objectives.length > 6))
+        warn("topic_objectives_count", `Write 3–6 objectives for Topic ${topic.slug}.`);
+      if (objectives.some(startsWithListOrHeading))
+        warn(
+          "topic_objective_not_plain_text",
+          `Remove list or heading markers from objectives in Topic ${topic.slug}.`,
+        );
     }
     if (topic.lessons.length === 0) {
       issues.push(
@@ -1269,7 +1304,17 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       );
     if (blockTypes.has("link")) hasLink = true;
   }
-  if (!hasLink && topics.some((topic) => topic.lessons.length))
+  const hasLessons = topics.some((topic) => topic.lessons.length);
+  if (hasLessons && input.track && !input.track.audience?.trim())
+    issues.push(
+      draft({
+        code: "track_audience_missing",
+        severity: "warning",
+        slugs: [],
+        message: `Track ${input.track.slug} has no audience.`,
+      }),
+    );
+  if (!hasLink && hasLessons)
     issues.push(
       draft({
         code: "track_without_links",
@@ -1338,6 +1383,7 @@ interface TrackCheckInput {
   proposedEdges?: readonly TrackGraphEdge[];
   /** Pass null or "" when the Track has no description. Omit to skip this warning. */
   description?: string | null;
+  track?: { slug: string; audience: string | null };
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
   checkStarterTodo?: boolean;

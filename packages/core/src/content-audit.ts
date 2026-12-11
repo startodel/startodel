@@ -1,6 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
+import type { Topic, Track } from "./index.ts";
 import { LessonTerm, type Block } from "./content.ts";
 
 export function canonicalHash(content: object) {
@@ -31,10 +32,14 @@ export function blockHash({ id: _id, ...content }: Block) {
 }
 
 export const subjectHash = {
-  track: ({ title, description }: { title: string; description: string | null }) =>
-    title.trim() || description?.trim() ? canonicalHash({ title, description }) : null,
-  topic: ({ title, summary }: { title: string; summary: string | null }) =>
-    summary?.trim() ? canonicalHash({ title, summary }) : null,
+  track: ({ title, description, audience }: Pick<Track, "title" | "description" | "audience">) => {
+    if (audience?.trim()) return canonicalHash({ title, description, audience });
+    return title.trim() || description?.trim() ? canonicalHash({ title, description }) : null;
+  },
+  topic: ({ title, summary, objectives }: Pick<Topic, "title" | "summary" | "objectives">) => {
+    if (objectives.length) return canonicalHash({ title, summary, objectives });
+    return summary?.trim() ? canonicalHash({ title, summary }) : null;
+  },
   lesson: ({ summary }: { summary: string | null }) =>
     summary?.trim() ? canonicalHash({ summary }) : null,
   term: ({ term, aliases, definition }: Omit<LessonTerm, "id">) =>

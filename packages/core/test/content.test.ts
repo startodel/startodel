@@ -10,6 +10,8 @@ import {
   QuizOptionsInput,
   publicLessonBlock,
   TopicSlug,
+  TrackAudience,
+  TopicObjectives,
   TrackLookup,
   TopicLookup,
   TrackSources,
@@ -428,4 +430,17 @@ test("authored options keep their inline feedback and validate it at the option 
     0,
     "feedback",
   ]);
+});
+
+test("Track Audience and Topic Objectives validate single lines and preserve authored markers", () => {
+  expect(TrackAudience.parse("  For beginners. ")).toBe("For beginners.");
+  for (const empty of ["", "  ", null]) expect(TrackAudience.parse(empty)).toBeNull();
+  expect(TrackAudience.parse(undefined)).toBeUndefined();
+  for (const bad of ["line\nbreak", "\rleading", "trailing\n", "a".repeat(301)])
+    expect(TrackAudience.safeParse(bad).success).toBe(false);
+  expect(TopicObjectives.parse(["  - Keep the marker  "])).toEqual(["- Keep the marker"]);
+  expect(TopicObjectives.parse([])).toEqual([]);
+  expect(TopicObjectives.parse(Array(8).fill("a".repeat(160)))).toHaveLength(8);
+  for (const bad of [[""], [" "], ["a".repeat(161)], ["x\r"], ["\ny"], Array(9).fill("x")])
+    expect(TopicObjectives.safeParse(bad).success).toBe(false);
 });

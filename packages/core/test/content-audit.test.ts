@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { blockHash, subjectHash } from "@startodel/core";
+import { blockHash, canonicalHash, subjectHash } from "@startodel/core";
 import { expect, test } from "vite-plus/test";
 
 test("the Block Hash uses sorted JSON keys, preserves array order and excludes the Block id", () => {
@@ -30,6 +30,8 @@ test("Subject Hashes cover only the original fields of each subject", () => {
   const text = {
     title: "Plans",
     description: "Compare plans",
+    audience: null,
+    objectives: [],
     summary: "Read a plan",
     term: "Cost",
     aliases: ["work", "estimate"],
@@ -56,7 +58,25 @@ test("Subject Hashes cover only the original fields of each subject", () => {
   expect(subjectHash.lesson({ summary: "Edited" })).not.toBe(subjectHash.lesson(text));
   for (const patch of [{ term: "Costs" }, { aliases: ["work"] }, { definition: "Edited" }])
     expect(subjectHash.term({ ...text, ...patch })).not.toBe(subjectHash.term(text));
-  expect(subjectHash.track({ title: " ", description: null })).toBeNull();
-  expect(subjectHash.topic({ title: "Plans", summary: null })).toBeNull();
+  expect(subjectHash.track({ title: " ", description: null, audience: null })).toBeNull();
+  expect(subjectHash.topic({ title: "Plans", summary: null, objectives: [] })).toBeNull();
   expect(subjectHash.lesson({ summary: "  " })).toBeNull();
+});
+
+test("empty pedagogy fields preserve Subject Hashes and authored fields bind the verdict", () => {
+  const track = { title: "Plans", description: "Compare plans" };
+  const topic = { title: "Cost", summary: "Read a plan" };
+  for (const audience of [null, " "])
+    expect(subjectHash.track({ ...track, audience })).toBe(canonicalHash(track));
+  expect(subjectHash.topic({ ...topic, objectives: [] })).toBe(canonicalHash(topic));
+  expect(subjectHash.track({ ...track, audience: "For analysts." })).not.toBe(canonicalHash(track));
+  const objectives = ["Locate cost", "Compare estimates"];
+  expect(subjectHash.topic({ ...topic, objectives })).not.toBe(canonicalHash(topic));
+  expect(subjectHash.topic({ ...topic, objectives: objectives.toReversed() })).not.toBe(
+    subjectHash.topic({ ...topic, objectives }),
+  );
+  expect(
+    subjectHash.track({ title: "", description: null, audience: "For analysts." }),
+  ).not.toBeNull();
+  expect(subjectHash.topic({ ...topic, summary: null, objectives })).not.toBeNull();
 });

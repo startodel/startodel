@@ -218,6 +218,7 @@ export interface PublicTrackSummary {
   language: TrackLanguage;
   title: string;
   description: string | null;
+  audience: string | null;
   slug: string;
   /** Visible Languages. Public lists and filters use this, not only the Primary Language. */
   visibleLanguages: string[];
@@ -250,6 +251,7 @@ export interface PublicTopic {
   slug: string;
   title: string;
   summary: string | null;
+  objectives: string[];
   position: number;
   originalLanguage: string;
   translation: TranslationStatus;

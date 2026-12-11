@@ -16,10 +16,8 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
         };
         await tx.execute(sql`create schema visibility_upgrade`);
         await tx.execute(sql`set local search_path to visibility_upgrade`);
-        for (const file of (await readdir(dir))
-          .filter((f) => f.endsWith(".sql") && f < "0034")
-          .sort())
-          await apply(file);
+        const migrations = (await readdir(dir)).filter((file) => file.endsWith(".sql")).sort();
+        for (const file of migrations.filter((file) => file < "0034")) await apply(file);
         const {
           rows: [owner],
         } = await tx.execute<{ id: string }>(
@@ -28,7 +26,7 @@ test.skipIf(!process.env.DATABASE_URL_TEST)(
         await tx.execute(sql`insert into profiles(user_id) values (${owner!.id})`);
         await tx.execute(sql`insert into tracks(user_id,slug,title,language,available_languages,public)
         select ${owner!.id},slug,slug,'en','{en}',visible from (values ('listed',true),('draft',false)) old(slug,visible)`);
-        await apply("0034_invite_tracks.sql");
+        for (const file of migrations.filter((file) => file >= "0034")) await apply(file);
         const tracks = await forUser(tx, owner!.id).listTracks();
         expect(tracks.map(({ slug, visibility }) => ({ slug, visibility }))).toEqual([
           { slug: "listed", visibility: "public" },

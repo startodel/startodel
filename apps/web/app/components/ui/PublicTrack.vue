@@ -17,6 +17,7 @@ const props = withDefaults(
     title: string;
     slug: string;
     visibility: TrackVisibility;
+    audience?: string | null;
     description: ReturnType<typeof splitTrackDescription>;
     author: PublicAuthor;
     profileTo?: string;
@@ -109,6 +110,7 @@ const shareLine = computed(() =>
       :title="title"
       :slug="slug"
       :lead="description.lead"
+      :audience="audience"
       :outcomes="description.outcomes"
       :author="author"
       :profile-to="profileTo"

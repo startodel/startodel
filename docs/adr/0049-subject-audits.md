@@ -12,14 +12,14 @@ An author found incorrect Term definitions during a Content Audit. Recording the
 
 A **Subject Audit** records an Owner-only verdict on one non-Block part of a Track. Its **Subject Hash** is SHA-256 over the UTF-8 canonical JSON of the original fields below. Sort object keys as for a Block Hash and sort aliases by their string value. Preserve the strings themselves.
 
-| Kind             | Target in the Audit Run’s Track | Fields                    |
-| ---------------- | ------------------------------- | ------------------------- |
-| `track_text`     | Track ID                        | title, description        |
-| `topic_summary`  | Member Topic ID                 | title, summary            |
-| `lesson_summary` | Member Lesson ID                | summary                   |
-| `lesson_term`    | Member Lesson ID and Term ID    | term, aliases, definition |
+| Kind             | Target in the Audit Run’s Track | Fields                                       |
+| ---------------- | ------------------------------- | -------------------------------------------- |
+| `track_text`     | Track ID                        | title, description, nonblank audience        |
+| `topic_summary`  | Member Topic ID                 | title, summary, nonempty objectives in order |
+| `lesson_summary` | Member Lesson ID                | summary                                      |
+| `lesson_term`    | Member Lesson ID and Term ID    | term, aliases, definition                    |
 
-Skip missing and blank summaries and Track text with neither a title nor a description. A Track with only a title still has auditable text. Translations, IDs and positions are outside the hash. Reordering Topics, Lessons, Terms or aliases preserves the verdict. The latest Subject Audit of a target applies across the Owner’s Tracks that share it, as for a shared Lesson’s Blocks. A subject is checked when its latest inspected hash equals its current hash. Editing the original fields can make it unchecked. Removing a Term removes it from current results.
+Audit Track text when any of its fields has nonblank text. Audit a Topic when its summary is nonblank or it has objectives. Skip blank Lesson summaries. Omit blank audience and empty objectives from the hash input so earlier verdicts still match. Reordering objectives changes the Topic hash. Translations, IDs and positions are outside the hash. Reordering Topics, Lessons, Terms or aliases preserves the verdict. The latest Subject Audit of a target applies across the Owner’s Tracks that share it, as for a shared Lesson’s Blocks. A subject is checked when its latest inspected hash equals its current hash. Editing the original fields can make it unchecked. Removing a Term removes it from current results.
 
 Migration 0037 adds the append-only `subject_audits` table. Each row references the Audit Run and its typed target through composite ownership keys with cascading deletion, following [ADR 0011](0011-composite-ownership.md). A target can appear once per run. Level, category and feedback follow the Block Audit rules. In `get_track_content`, the Track exposes `textHash` and `textAudit`, Topic and Lesson summaries expose `summaryHash` and `summaryAudit`, and each Term exposes `hash` and `audit`. The author sends the inspected value as `hash` in `record_subject_audits`. Recording locks the open Audit Run, the relevant membership and the inspected content. A missing target, changed hash or duplicate rejects the whole batch.
 

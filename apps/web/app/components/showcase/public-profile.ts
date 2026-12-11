@@ -2,6 +2,7 @@ import { sampleProfile, samplePublicTracks } from "./sample";
 
 export const specimenTracks = samplePublicTracks.map((track, i) => ({
   ...track,
+  audience: null,
   topicCount: track.topics,
   pinOrder: i === 0 ? 1 : null,
   updatedAt: "2026-10-22",

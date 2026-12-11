@@ -8,14 +8,21 @@ const lesson = (id: string, minutes?: number) => ({
   effort: minutes ? { minutes, questions: 2, exercises: 1 } : undefined,
 });
 const topics = [
-  { slug: "streams", title: "Streams", summary: "Read in chunks.", lessons: [lesson("c", 9)] },
+  {
+    slug: "streams",
+    title: "Streams",
+    summary: "Read in chunks.",
+    objectives: ["Trace a chunk"],
+    lessons: [lesson("c", 9)],
+  },
   {
     slug: "loop",
     title: "Event loop",
     summary: null,
+    objectives: [],
     lessons: [lesson("a", 5), lesson("b", 7), lesson("draft")],
   },
-  { slug: "timers", title: "Timers", summary: null, lessons: [] },
+  { slug: "timers", title: "Timers", summary: null, objectives: [], lessons: [] },
 ];
 const edges = [
   { from: "loop", to: "streams" },
@@ -29,6 +36,7 @@ test("Public Track Topics come in study order with their Lessons, links and stud
     ["streams", "T2"],
     ["timers", "T3"],
   ]);
+  expect(ordered[1]!.objectives).toEqual(["Trace a chunk"]);
   expect(ordered[0]!.effort).toEqual({ minutes: 12, questions: 4, exercises: 2 });
   expect(ordered[0]!.lessons).toEqual([
     { id: "a", title: "Lesson a", minutes: 5, to: "/lessons/a" },

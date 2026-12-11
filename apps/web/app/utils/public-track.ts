@@ -7,7 +7,7 @@ import {
 } from "@startodel/core";
 import type { BoardEdge } from "../ui-types/board";
 
-type Topic = Pick<PublicTopic, "slug" | "title" | "summary"> & {
+type Topic = Pick<PublicTopic, "slug" | "title" | "summary" | "objectives"> & {
   lessons: (Pick<PublicLessonSummary, "id" | "title"> & { effort?: LessonEffort })[];
 };
 

@@ -15,6 +15,7 @@ const props = defineProps<{
   title: string;
   slug: string;
   lead?: string;
+  audience?: string | null;
   outcomes: string[];
   author: PublicAuthor;
   profileTo?: string;
@@ -69,6 +70,10 @@ const destination = computed(() =>
         <span :title="slug">/ {{ slug }}</span>
       </p>
     </template>
+    <div v-if="audience" class="s-stack s-public-cover__audience" style="--s-gap: var(--s-1)">
+      <span class="s-label">{{ $t("public.cover.audience") }}</span>
+      <p :lang="contentLanguage">{{ audience }}</p>
+    </div>
     <dl v-if="topics.length" class="s-public-cover__readouts">
       <UiStat :label="$t('track.topics')" :value="$n(topics.length)" />
       <UiStat :label="$t('public.cover.lessons')" :value="$n(lessonCount)" />
@@ -146,6 +151,10 @@ const destination = computed(() =>
 .s-public-cover__login:hover {
   text-decoration: underline;
   text-underline-offset: 0.2em;
+}
+.s-public-cover__audience {
+  max-width: 54ch;
+  overflow-wrap: anywhere;
 }
 .s-public-cover__readouts {
   display: grid;

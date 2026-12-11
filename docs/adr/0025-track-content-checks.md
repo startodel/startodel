@@ -77,8 +77,12 @@ The 2–6 Lesson range gives each objective room for an example and practice. Ch
 - `topic_without_exercise` and `topic_without_diagram` each report once for a Topic with Lessons. `track_without_links` reports once for a Track with Lessons and no Link Block. Use the existing warning severity for Diagrams. The MCP contract exposes two severities and the publish dialog presents advisories at a single warning level.
 - `lesson_too_short` flags a nonempty Lesson below the five-minute lower bound of `LESSON_TARGET_MINUTES`. Use the reader’s `lessonEffort` estimate. It budgets 200 words per minute, one minute per Code or Comparison Block and Quiz question, and three minutes per Exercise, rounded up.
 
-Defer a beginner-specific production or gotcha Callout check until the Track has a structured audience.
+A beginner-specific production or gotcha Callout check remains deferred. The Track Audience describes learners in prose.
 
 ## Amendment — Plain-text Topic summaries
 
 Write each Topic summary as 1–2 plain-text sentences describing what the learner will understand or do. Use no Markdown, lists or line breaks. `topic_summary_not_plain_text` warns once per Topic when its nonblank original summary contains a carriage return or newline, or starts with a list or heading marker after leading whitespace. This also applies to Topics with no Lessons.
+
+## Amendment — Track Audience and Topic Objectives
+
+Once a Track has a Lesson, `track_audience_missing` warns when the original `audience` is blank. `topic_objectives_missing` warns once for each Topic with Lessons and an empty `objectives` list. For a nonempty list, `topic_objectives_count` warns outside the recommended 3–6 items. `topic_objective_not_plain_text` warns once per Topic if an item begins with the same list or heading marker checked in summaries. These warnings are advisory, including for publishing.

@@ -268,6 +268,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
       ]),
     ),
     UiReportLink: "UiPublicTrackColophon",
+    UiTopicObjectives: "UiTopicDetails",
     UiPublicTopicRow: "UiPublicTrackProgramme",
     UiLessonDiff: "UiLessonComparison",
     UiLessonExpand: "UiLessonComparison",

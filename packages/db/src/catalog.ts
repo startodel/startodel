@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util";
 import {
   checkRevision,
   contentWrite,
@@ -20,6 +21,7 @@ import {
   cycleRejectionMessage,
   introducedCycles,
   isTopicComplete,
+  TopicObjectives,
   TopicSlug,
   TrackLanguage,
   TranslationLanguage,
@@ -314,7 +316,13 @@ async function topicsBySlug(tx: Transaction, userId: string, slugs: string[]) {
   return new Map(rows.map((row) => [row.slug, row]));
 }
 
-type TopicInput = { slug: string; title: string; summary?: string | null; language?: string };
+type TopicInput = {
+  slug: string;
+  title: string;
+  summary?: string | null;
+  objectives?: string[];
+  language?: string;
+};
 type TopicWriteOptions = { language?: string; trackLanguage?: string };
 
 export function catalogForUser(db: Connection, userId: string) {
@@ -396,13 +404,14 @@ export function catalogForUser(db: Connection, userId: string) {
     const preference = await preferredLanguage();
     const explicit = new Map<string, string>();
     const values = inputs
-      .map(({ slug, title, summary, language }) => {
+      .map(({ slug, title, summary, objectives, language }) => {
         const parsed = TopicSlug.parse(slug);
         if (language !== undefined) explicit.set(parsed, TrackLanguage.parse(language));
         return {
           slug: parsed,
           title,
           summary,
+          objectives: TopicObjectives.optional().parse(objectives),
           userId,
           language: resolveTopicLanguage(
             title,
@@ -445,6 +454,10 @@ export function catalogForUser(db: Connection, userId: string) {
       topics.slug,
       values.filter((t) => t.summary === undefined).map((t) => t.slug),
     );
+    const preserveObjectives = inArray(
+      topics.slug,
+      values.filter((t) => t.objectives === undefined).map((t) => t.slug),
+    );
     const languageUpdate = explicitSlugs.length
       ? sql`case when ${inArray(topics.slug, explicitSlugs)} then excluded.language else ${topics.language} end`
       : sql`${topics.language}`;
@@ -457,10 +470,12 @@ export function catalogForUser(db: Connection, userId: string) {
         set: {
           title: sql`excluded.title`,
           summary: sql`case when ${preserveSummary} then ${topics.summary} else excluded.summary end`,
+          objectives: sql`case when ${preserveObjectives} then ${topics.objectives} else excluded.objectives end`,
           language: languageUpdate,
           revision: sql`case
             when ${topics.title} is distinct from excluded.title
               or (not (${preserveSummary}) and ${topics.summary} is distinct from excluded.summary)
+              or (not (${preserveObjectives}) and ${topics.objectives} is distinct from excluded.objectives)
             then ${topics.revision} + 1
             else ${topics.revision}
           end`,
@@ -620,7 +635,12 @@ export function catalogForUser(db: Connection, userId: string) {
     },
     async updateTopic(
       key: CatalogKey,
-      patch: { title?: string | null; summary?: string | null; language?: string },
+      patch: {
+        title?: string | null;
+        summary?: string | null;
+        objectives?: string[] | null;
+        language?: string;
+      },
       options?: ContentWriteOptions,
     ) {
       return contentWrite(db, options?.dryRun, async (tx) => {
@@ -646,12 +666,19 @@ export function catalogForUser(db: Connection, userId: string) {
         const title =
           patch.title === undefined || patch.title === null ? current.title : patch.title;
         const summary = patch.summary === undefined ? current.summary : patch.summary;
-        const changed = title !== current.title || summary !== current.summary;
+        if (patch.objectives === null)
+          throw new RangeError("Pass [] to clear original Topic objectives.");
+        const objectives = TopicObjectives.optional().parse(patch.objectives);
+        const changed =
+          title !== current.title ||
+          summary !== current.summary ||
+          (objectives !== undefined && !isDeepStrictEqual(objectives, current.objectives));
         const [topic] = await tx
           .update(topics)
           .set({
             title,
             summary,
+            objectives,
             revision: changed ? current.revision + 1 : current.revision,
             updatedAt: new Date(),
           })

@@ -10,6 +10,8 @@ import {
   assertRequestedLanguage,
   assertTranslationLanguage,
   translationStatus,
+  TrackAudience,
+  TopicObjectives,
   TranslationLanguage,
   type LessonBlocks,
   type LessonTranslationBlocks,
@@ -29,16 +31,17 @@ type TrackText = {
   revision: number;
   title: string;
   description: string | null;
+  audience: string | null;
 };
-type TopicText = {
+type LessonSummary = {
   id: string;
   language: string;
   revision: number;
   title: string;
   summary: string | null;
 };
-type LessonText = TopicText & { blocks: LessonBlocks; terms: LessonTerms };
-type LessonSummary = TopicText;
+type TopicText = LessonSummary & { objectives: string[] };
+type LessonText = LessonSummary & { blocks: LessonBlocks; terms: LessonTerms };
 
 type TopicTranslationText = {
   language: TranslationLanguage;
@@ -142,6 +145,7 @@ export async function presentTracks<T extends TrackText>(
       ...row,
       title: translation.title ?? row.title,
       description: translation.description ?? row.description,
+      audience: translation.audience ?? row.audience,
       translation: status,
     };
   });
@@ -177,6 +181,7 @@ export async function presentTopics<T extends TopicText>(
       ...row,
       title: translation.title ?? row.title,
       summary: translation.summary ?? row.summary,
+      objectives: translation.objectives ?? row.objectives,
       translation: status,
     };
   });
@@ -309,7 +314,7 @@ export async function saveTrackTranslation(
   originalLanguage: string,
   language: string,
   sourceRevision: number,
-  patch: { title?: string | null; description?: string | null },
+  patch: { title?: string | null; description?: string | null; audience?: string | null },
 ) {
   const parsed = TranslationLanguage.safeParse(language);
   if (!parsed.success) throw new RangeError("Translations are only available in ru or en");
@@ -323,22 +328,26 @@ export async function saveTrackTranslation(
     eq(trackTranslations.trackId, trackId),
     eq(trackTranslations.language, tag),
   );
-  if (title == null && description == null) {
+  const audience =
+    patch.audience === undefined
+      ? (existing?.audience ?? null)
+      : TrackAudience.parse(patch.audience);
+  if (title == null && description == null && audience == null) {
     if (existing) await db.delete(trackTranslations).where(where);
     else if (language === originalLanguage) {
       throw new RangeError(
         `Cannot store a Translation in the original language ${originalLanguage}`,
       );
-    } else throw new RangeError("A Track Translation needs a title or a description");
+    } else throw new RangeError("A Track Translation needs a title, description or audience");
     return;
   }
   assertTranslationLanguage(originalLanguage, tag);
   await db
     .insert(trackTranslations)
-    .values({ userId, trackId, language: tag, title, description, sourceRevision })
+    .values({ userId, trackId, language: tag, title, description, audience, sourceRevision })
     .onConflictDoUpdate({
       target: [trackTranslations.trackId, trackTranslations.language],
-      set: { title, description, sourceRevision, updatedAt: new Date() },
+      set: { title, description, audience, sourceRevision, updatedAt: new Date() },
     });
 }
 
@@ -348,7 +357,7 @@ export async function saveTopicTranslation(
   topicId: string,
   language: string,
   sourceRevision: number,
-  patch: { title?: string | null; summary?: string | null },
+  patch: { title?: string | null; summary?: string | null; objectives?: string[] | null },
 ) {
   const tag = languageTag(language);
   const [existing] = await db
@@ -369,17 +378,21 @@ export async function saveTopicTranslation(
     eq(topicTranslations.topicId, topicId),
     eq(topicTranslations.language, tag),
   );
-  if (title == null && summary == null) {
+  const objectives =
+    patch.objectives === undefined
+      ? (existing?.objectives ?? null)
+      : TopicObjectives.nullable().parse(patch.objectives);
+  if (title == null && summary == null && objectives == null) {
     if (existing) await db.delete(topicTranslations).where(where);
-    else throw new RangeError("A Topic Translation needs a title or a summary");
+    else throw new RangeError("A Topic Translation needs a title, summary or objectives");
     return;
   }
   await db
     .insert(topicTranslations)
-    .values({ userId, topicId, language: tag, title, summary, sourceRevision })
+    .values({ userId, topicId, language: tag, title, summary, objectives, sourceRevision })
     .onConflictDoUpdate({
       target: [topicTranslations.topicId, topicTranslations.language],
-      set: { title, summary, sourceRevision, updatedAt: new Date() },
+      set: { title, summary, objectives, sourceRevision, updatedAt: new Date() },
     });
 }
 

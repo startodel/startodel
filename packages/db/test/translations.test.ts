@@ -61,6 +61,134 @@ describe.skipIf(!url)("translations", () => {
     }
   });
 
+  test("guarded pedagogy edits preserve omitted fields, replace translated lists and fall back per field", async () => {
+    const track = await alice.createTrack({
+      title: "Plans",
+      audience: " For analysts. ",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await alice.upsertTopic({
+      slug: "cost",
+      title: "Cost",
+      objectives: [" Read cost "],
+    });
+    expect(track.audience).toBe("For analysts.");
+    expect(topic.objectives).toEqual(["Read cost"]);
+    const patch = (audience: string | null, revision: number, dryRun = false) =>
+      alice.updateTrackDetails(track.id, { audience }, { expectedRevision: revision, dryRun });
+    const localize = (translation: { audience?: string | null; title?: string }, dryRun = false) =>
+      alice.updateTrackDetails(
+        track.id,
+        { translation: { language: "ru", ...translation } },
+        { expectedRevision: 1, dryRun },
+      );
+    expect((await localize({ title: "Планы" }))?.track.audience).toBe("For analysts.");
+    expect((await localize({ audience: "Для аналитиков." }, true))?.track.audience).toBe(
+      "Для аналитиков.",
+    );
+    expect((await alice.presentTrack(track, "ru")).audience).toBe("For analysts.");
+    await localize({ audience: "Для аналитиков." });
+    expect((await patch("", 1, true))?.track).toMatchObject({ audience: null, revision: 1 });
+    expect((await alice.getTrack(track.id))?.audience).toBe("For analysts.");
+    expect((await patch(null, 1))?.track).toMatchObject({ audience: null, revision: 2 });
+    await expect(patch("For students.", 1)).rejects.toThrow(/revision/);
+    const changed = (await alice.getTrack(track.id))!;
+    expect(await alice.presentTrack(changed, "ru")).toMatchObject({
+      audience: "Для аналитиков.",
+      translation: "stale",
+    });
+    await expect(
+      alice.updateTrack(track.id, { language: "ru", translation: { language: "ru", title: null } }),
+    ).rejects.toThrow(/original language/);
+    expect((await alice.getTrack(track.id))?.language).toBe("en");
+    expect(
+      await alice.updateTrack(track.id, {
+        language: "ru",
+        translation: { language: "ru", title: null, audience: null },
+      }),
+    ).toMatchObject({ language: "ru" });
+    const original = { slug: topic.slug, title: topic.title };
+    expect((await alice.upsertTopic(original)).revision).toBe(1);
+    expect(
+      (await alice.updateTopic(topic.id, { language: "ru", title: "Стоимость" }))?.objectives,
+    ).toEqual(["Read cost"]);
+    await alice.updateTopic(topic.id, { language: "ru", objectives: ["Сравнить планы"] });
+    expect(
+      await alice.updateTopic(topic.id, { objectives: [] }, { dryRun: true, expectedRevision: 1 }),
+    ).toMatchObject({ objectives: [], revision: 1 });
+    expect(
+      await alice.updateTopic(
+        topic.id,
+        { language: "ru", objectives: [] },
+        { dryRun: true, expectedRevision: 1 },
+      ),
+    ).toMatchObject({ objectives: [] });
+    expect((await alice.getTopic(topic.id))?.objectives).toEqual(["Read cost"]);
+    const updated = await alice.upsertTopic({
+      ...original,
+      objectives: ["Locate cost", "Compare plans"],
+    });
+    expect(updated.revision).toBe(2);
+    expect(await alice.presentTopic(updated, "ru")).toMatchObject({
+      objectives: ["Сравнить планы"],
+      translation: "stale",
+    });
+    await expect(
+      alice.updateTopic(topic.id, { language: "ru", objectives: [] }, { expectedRevision: 1 }),
+    ).rejects.toThrow(/revision/);
+    expect(await alice.updateTopic(topic.id, { language: "ru", objectives: [] })).toMatchObject({
+      objectives: [],
+    });
+    expect(await alice.updateTopic(topic.id, { language: "ru", objectives: null })).toMatchObject({
+      objectives: updated.objectives,
+    });
+    expect(await alice.updateTopic(topic.id, { objectives: [] })).toMatchObject({
+      objectives: [],
+      revision: 3,
+    });
+  });
+
+  test("Public Tracks and Enrollments read translated pedagogy with original field fallback", async () => {
+    const track = await alice.createTrack({
+      title: "Elevation",
+      language: "en",
+      availableLanguages: ["ru", "en"],
+      audience: "For walkers.",
+    });
+    const topic = await alice.upsertTopic({
+      title: "Contours",
+      slug: "contours",
+      language: "en",
+      objectives: ["Read a contour"],
+    });
+    await alice.attachTopics(track.id, [topic.slug]);
+    await alice.createLesson({
+      title: "Find the ridge",
+      topicId: topic.id,
+      blocks: [{ type: "theory", markdown: "Trace the contour." }],
+    });
+    await alice.updateTrack(track.id, {
+      translation: { language: "ru", title: "Высота", description: "Читаем карту." },
+    });
+    await alice.updateTopic(topic.id, { language: "ru", title: "Горизонтали" });
+    await alice.setTrackVisibility(track.id, "public", true);
+    const read = () => publicReader(db).track(handle, track.slug, "ru");
+    expect(await read()).toMatchObject({
+      audience: "For walkers.",
+      topics: [{ title: "Горизонтали", objectives: ["Read a contour"] }],
+    });
+    await alice.updateTrack(track.id, {
+      translation: { language: "ru", audience: "Для туристов." },
+    });
+    await alice.updateTopic(topic.id, { language: "ru", objectives: [] });
+    expect(await read()).toMatchObject({ audience: "Для туристов.", topics: [{ objectives: [] }] });
+    await bob.enrollTrack(handle, track.slug);
+    const graph = (await bob.getTrackGraph(track.id))!;
+    expect(await bob.presentTrack(graph.track, "ru")).toMatchObject({ audience: "Для туристов." });
+    expect(await bob.presentTopics(graph.topics, "ru")).toMatchObject([{ objectives: [] }]);
+  });
+
   test("new Topics and Lessons take the explicit language, then the Track, preference, or title", async () => {
     const track = await alice.createTrack({ title: "SQL", language: "pt-br" });
     expect(track).toMatchObject({

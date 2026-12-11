@@ -2,9 +2,20 @@
 
 For beginners who know basic JavaScript and have read text chunks with `for await`. Use a file named `log.csv` containing the ASCII text `ok,no` followed by one LF newline. The capstone is a copy of the CSV with its letters uppercased.
 
-## Topic summary
+## Topic summary and objectives
 
-Trace the chunks a Readable file supplies and write them in order to reconstruct the CSV row in a Writable file. Choose a Transform for an uppercase copy and explain how its output differs from an independent reply on a Duplex stream.
+```json
+{
+  "slug": "csv-stream-roles",
+  "title": "Four stream roles",
+  "summary": "Trace the chunks a Readable file supplies and write them in order to reconstruct the CSV row in a Writable file. Choose a Transform for an uppercase copy and explain how its output differs from an independent reply on a Duplex stream.",
+  "objectives": [
+    "Trace the chunks a Readable file supplies.",
+    "Reconstruct the CSV row in a Writable file.",
+    "Choose a Transform for an uppercase copy and distinguish it from a Duplex reply."
+  ]
+}
+```
 
 ## Three Lessons
 

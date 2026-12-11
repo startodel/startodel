@@ -50,6 +50,7 @@ function start() {
       visibility="public"
       :title="track.title"
       :slug="track.slug"
+      :audience="track.audience"
       :description="description"
       :author="{ ...track.owner, avatarUrl: null }"
       :profile-to="screenPath('public-profile')"
