@@ -15,6 +15,7 @@ import {
   trackCheckIssueCodes,
 } from "@startodel/core";
 import legal from "../app/utils/legal.generated.json";
+import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { afterEach, describe, expect, test } from "vite-plus/test";
@@ -723,7 +724,71 @@ export function learningMcpTests(
       }
     });
 
-    test("only tools that read learning data advertise readOnlyHint", async () => {
+    test("read_guide lists every chapter and reference for either Owner", async () => {
+      const { client, call } = await connect();
+      const other = await connect();
+      await finishOnboarding(other.user.id);
+      const catalog = await call("read_guide");
+      const { resources } = await client.listResources();
+      expect(catalog).toHaveLength(resources.length);
+      for (const { name: id, title, uri } of resources) {
+        const [chapter, reference] = id.split("/");
+        expect(catalog).toContainEqual({
+          name: reference ?? chapter,
+          uri,
+          title,
+          kind: reference ? "reference" : "chapter",
+        });
+      }
+      expect(await other.call("read_guide")).toEqual(catalog);
+    });
+
+    test("read_guide resolves guide names, section ids and URIs to the resource Markdown", async () => {
+      const { client, call } = await connect();
+      const other = await connect();
+      for (const [name, id, kind] of [
+        ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
+        ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
+        ["reference-topic", "references/reference-topic", "reference"],
+      ] as const) {
+        const uri = "startodel://guide/" + id;
+        const [resource] = (await client.readResource({ uri })).contents;
+        if (!resource || !("text" in resource)) throw new Error("Expected Markdown for " + uri);
+        for (const alias of new Set([name, id, uri])) {
+          expect(await call("read_guide", { name: alias })).toEqual({
+            name,
+            uri,
+            kind,
+            title: expect.any(String),
+            body: resource.text,
+          });
+        }
+        expect((await other.call("read_guide", { name })).body).toBe(resource.text);
+      }
+    });
+
+    test("read_guide reports an unknown name with the available short names", async () => {
+      const { call } = await connect();
+      const catalog = await call("read_guide");
+      const { error } = await call("read_guide", { name: "missing" }, true);
+      expect(error).toContain('Unknown guide name "missing"');
+      for (const { name } of catalog) expect(error).toContain(name);
+    });
+
+    test("get_guide returns the same contractVersion across MCP server builds", async () => {
+      const { client, call } = await connect();
+      const other = await connect();
+      const { contractVersion } = await call("get_guide");
+      expect(contractVersion).toMatch(/^[a-f0-9]{12}$/);
+      expect((await other.call("get_guide")).contractVersion).toBe(contractVersion);
+      const { tools } = await client.listTools();
+      const catalog = Object.fromEntries(
+        tools.map(({ name, ...definition }) => [name, definition]),
+      );
+      expect(contractVersion).toBe(deriveContractVersion(catalog, sections));
+    });
+
+    test("only Tools that read guidance or learning data advertise readOnlyHint", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
       expect(
@@ -754,6 +819,7 @@ export function learningMcpTests(
         "list_lessons",
         "list_topics",
         "list_tracks",
+        "read_guide",
         "search_track_content",
       ]);
     });

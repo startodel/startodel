@@ -378,7 +378,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     `Use one scenario: ${LESSON_QUIZ_QUESTION_COUNT.min} to ${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions on what was taught, optional Exercise, one practical tip, then three checkable statements and the next Lesson.`,
     "Quiz prompts, option text and feedback use one line with only inline code, bold or italic markup. Put snippets in questions[i].code. Use { text, feedback? } options: explain each wrong choice in its feedback and the right answer in the question’s explanation. Keep authored order. Practice shuffles questions and options and keeps the option order on Re-ask. Refer to choices by content.",
     `Teach one concept in ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes within ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} text characters, ${MAX_LESSON_CODE_LENGTH} code characters and ${MAX_LESSON_CODE_BLOCKS} Code Blocks.`,
-    "Read startodel://guide/lessons-and-blocks for the contract, Block formats and worked references.",
+    "For the contract, Block formats and worked references, read startodel://guide/lessons-and-blocks or call read_guide with name lessons-and-blocks.",
   ].join(" ");
   register(
     "create_lesson",

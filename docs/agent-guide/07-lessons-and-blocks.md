@@ -51,7 +51,7 @@ Group the 3–6 observable objectives in the Topic summary into Lessons. Use one
 
 ## Worked references
 
-Read each reference with `resources/read` at `startodel://guide/references/<name>` (omit `.md`).
+Read each reference with `resources/read` at `startodel://guide/references/<name>` or call `read_guide` with its bare name, for example `stream-roles-beginner`.
 
 - [Stream roles for beginners](references/stream-roles-beginner.md) splits a crowded Lesson into two traces.
 - [A running total for beginners](references/array-reduce-beginner.md) teaches one operation from a receipt.

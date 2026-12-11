@@ -119,7 +119,12 @@ function resultSchema(success: z.ZodObject) {
     .meta({ anyOf: [{ required: z.toJSONSchema(success).required }, { required: ["error"] }] });
 }
 
-export function registerTools(server: McpServer) {
+export type ToolCatalog = Record<
+  string,
+  { description?: string; inputSchema: object; outputSchema?: object; annotations?: object }
+>;
+
+export function registerTools(server: McpServer, catalog?: ToolCatalog) {
   return function register<Shape extends z.ZodRawShape>(
     name: string,
     description: string,
@@ -128,25 +133,29 @@ export function registerTools(server: McpServer) {
     annotations?: { readOnlyHint: boolean },
     outputSchema?: z.ZodObject,
   ) {
-    server.registerTool<z.ZodObject, typeof inputSchema>(
-      name,
-      {
-        description,
-        inputSchema,
-        annotations,
-        outputSchema: outputSchema && resultSchema(outputSchema),
-      },
-      async (args) => {
-        try {
-          const value = await run(args);
-          if (value !== undefined) return toolResult(name, value);
-          return toolResult(name, { error: "Not found" }, true);
-        } catch (error) {
-          const message = error instanceof RangeError ? error.message : "Tool operation failed";
-          return toolResult(name, { error: message }, true);
-        }
-      },
-    );
+    const config = {
+      description,
+      inputSchema,
+      annotations,
+      outputSchema: outputSchema && resultSchema(outputSchema),
+    };
+    if (catalog) {
+      catalog[name] = {
+        ...config,
+        inputSchema: inputSchema.toJSONSchema({ io: "input" }),
+        outputSchema: config.outputSchema?.toJSONSchema(),
+      };
+    }
+    server.registerTool<z.ZodObject, typeof inputSchema>(name, config, async (args) => {
+      try {
+        const value = await run(args);
+        if (value !== undefined) return toolResult(name, value);
+        return toolResult(name, { error: "Not found" }, true);
+      } catch (error) {
+        const message = error instanceof RangeError ? error.message : "Tool operation failed";
+        return toolResult(name, { error: message }, true);
+      }
+    });
   };
 }
 export type Register = ReturnType<typeof registerTools>;

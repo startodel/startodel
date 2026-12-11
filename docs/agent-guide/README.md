@@ -17,7 +17,7 @@ Call `get_guide` on connection and after each learning step. Use the Next Step a
 3. **Teach and assess.** [Choose the next Topic](04-agent-workflow.md), [write a Lesson](07-lessons-and-blocks.md) when needed, and [work through it with the learner](03-user-workflow.md). For an oral or written assessment, [continue a GrillSession](08-grill-session.md). For due Topics, [conduct a Review](09-review-loop.md). Finish with the learner’s recorded evidence.
 4. **Audit a Track.** [Run a Content Audit](11-content-audit.md) before opening a Track by invitation or when its Blocks change.
 
-Call `resources/list` to discover guide sections and worked examples. Fetch a linked resource with `resources/read` using its `startodel://guide/…` URI.
+Discover chapters and worked references with `resources/list` or `read_guide` without arguments. Open one with `resources/read` using its URI, or pass its short name or URI as `name` to `read_guide`.
 
 Tool responses include JSON text and a `structuredContent` object. For a list, read `structuredContent.items`. Share the entity’s `url` with its learner. Read it from `track.url` on `get_track_graph`, `topic.url` on `get_topic` and `session.url` on `start_grill`. Use `url` on `update_grill` and on Lesson reads and writes. For public sharing, use `publicUrl` from `get_track`, `list_tracks` or the `track` in `get_track_graph` when present. It points to a visible version at `/t/<slug>` in English or `/ru/t/<slug>` in Russian.
 

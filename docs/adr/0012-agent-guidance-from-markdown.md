@@ -35,3 +35,9 @@ Verify primary sources before authoring and record all citations in Track Source
 Keep workflow sections at the top level. Put standalone worked examples in `docs/agent-guide/references/` with an H1 and link to them from the relevant section. The guide build publishes them as separate Markdown resources under `startodel://guide/references/<name>`. The skills build copies linked examples into each consuming skill at the same relative path. The existing freshness checks cover both representations.
 
 The Track skills disclose the beginner stream roles and running total Lessons, the confident browser tasks Lesson, the level pair, the annotated reference Topic and the roadmap skeleton.
+
+## Amendment (accepted 2026-12-11)
+
+Tool-only clients can discover every chapter and worked reference with `read_guide`. With a short name, section ID or resource URI, the Tool returns the same Markdown as `resources/read`. Short names must be unique across chapters and references. All Users read the same guide.
+
+`get_guide` returns a `contractVersion` so clients can detect a stale Tool list even when the number of Tools stays the same. Hash the generated guide and the registered Tool names, descriptions, JSON schemas and annotations. Cache the first 12 hexadecimal digits of SHA-256 per visible catalog, since Platform Owners have additional Tools. Clients compare the value across calls and list Tools again when it changes.

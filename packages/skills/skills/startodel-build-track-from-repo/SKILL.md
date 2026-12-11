@@ -79,7 +79,7 @@ Group the 3–6 observable objectives in the Topic summary into Lessons. Use one
 
 ## Worked references
 
-Read each reference with `resources/read` at `startodel://guide/references/<name>` (omit `.md`).
+Read each reference with `resources/read` at `startodel://guide/references/<name>` or call `read_guide` with its bare name, for example `stream-roles-beginner`.
 
 - [Stream roles for beginners](references/stream-roles-beginner.md) splits a crowded Lesson into two traces.
 - [A running total for beginners](references/array-reduce-beginner.md) teaches one operation from a receipt.
@@ -218,7 +218,7 @@ Use `fields: ["code"]` to find Quiz snippet source at `questions[i].code.source`
 
 # Rules for external agents
 
-Call `get_guide` on connection and after each learning step. Use the returned Next Step and its reason to pick the workflow.
+Call `get_guide` on connection and after each learning step. If `contractVersion` changed since your last call, list the Tools again. Use the returned Next Step and its reason to pick the workflow. If you cannot open a guide link, pass the chapter or reference name or its full URI to `read_guide`.
 
 1. **Personalize first.** When teaching the person talking to you, use `get_profile` to combine the Onboarding Questionnaire with what you already know about the learner’s stack, experience, current project and preferred language. Choose the starting Topic, depth, pace and prerequisites. Move quickly through prerequisites they can already demonstrate. Draw examples or a concrete analogy from their project or domain, and ask the first question in their preferred language. If uncertain, confirm the choice with the learner.
 2. **Teach the requested technology.** If the learner asks to start from scratch, teach its foundations even if they know another framework. Leave out another framework’s code, terminology and side-by-side comparisons unless the learner explicitly asks for a comparison in this conversation. For a React Track, write the project example in React even if the Profile lists Vue. In every Lesson, explain jargon in plain language on first use or introduce it in a later Block.
