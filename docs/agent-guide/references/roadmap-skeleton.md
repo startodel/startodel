@@ -1,20 +1,24 @@
 # Plan a Track from its outcomes
 
-| Track description | Template                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------- |
-| Lead              | One or two sentences, up to 200 characters total. Name the result the learner can demonstrate.      |
-| Audience line     | For [learners] who know [prerequisites] and are new to [subject]. Give this line its own paragraph. |
-| Outcomes list     | Two to six flat Markdown bullets, each naming something the learner will do.                        |
+| Track field                 | Template                                                                                       |
+| --------------------------- | ---------------------------------------------------------------------------------------------- |
+| `description` lead          | One or two sentences, up to 200 characters total. Name the result the learner can demonstrate. |
+| `audience`                  | For [learners] who know [prerequisites] and are new to [subject].                              |
+| `description` outcomes list | Two to six flat Markdown bullets, each naming something the learner will do.                   |
 
 | Topic   | Objectives (3–6, verb + object)        | Lessons (one per objective cluster) | Practice (Exercise kind) | Diagram                | Link (primary section and task) | Prerequisite Topics                    |
 | ------- | -------------------------------------- | ----------------------------------- | ------------------------ | ---------------------- | ------------------------------- | -------------------------------------- |
 | [Topic] | [Observable objectives for this Topic] | [Title → objectives]                | [Action and kind]        | [Relationship to draw] | [What to find and record]       | [Topics needed to understand this one] |
 
+Save each planned objective as one item in that Topic’s `objectives` array, in order, without the planning numbers.
+
 ## Filled example
 
-Build a piece-by-piece copy of a CSV file and verify its contents.
+**`audience`** — For developers who know basic JavaScript and have never used Node.js file streams.
 
-For developers who know basic JavaScript and have never used Node.js file streams.
+**`description`**
+
+Build a piece-by-piece copy of a CSV file and verify its contents.
 
 - Read a CSV file in chunks.
 - Reassemble the same row in a second file.

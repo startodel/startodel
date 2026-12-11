@@ -27,11 +27,26 @@ function labDatabaseUrl() {
 }
 
 async function publishTrack(owner, { topics, ...input }) {
-  if (await owner.getTrackBySlug(input.slug)) return;
+  const existing = await owner.getTrackBySlug(input.slug);
+  if (existing) {
+    if (!existing.audience) await owner.updateTrack(existing.id, { audience: input.audience });
+    for (const { slug, objectives, summary } of topics.filter((topic) => topic.objectives)) {
+      const row = await owner.getTopicBySlug(slug);
+      if (row && !row.objectives.length)
+        await owner.updateTopic(row.id, { objectives, summary: row.summary ?? summary });
+    }
+    return;
+  }
   const track = await owner.createTrack(input);
   const slugs = topics.map((topic) => topic.slug);
-  for (const { slug, title, lesson, blocks } of topics) {
-    const topic = await owner.upsertTopic({ slug, title, language: input.language });
+  for (const { slug, title, summary, objectives, lesson, blocks } of topics) {
+    const topic = await owner.upsertTopic({
+      slug,
+      title,
+      summary,
+      objectives,
+      language: input.language,
+    });
     await owner.createLesson({ topicId: topic.id, title: lesson, blocks });
   }
   await owner.attachTopics(track.id, slugs);

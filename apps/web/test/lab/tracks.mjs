@@ -3,6 +3,7 @@ export const tracks = [
   {
     language: "ru",
     slug: "lab-gorizontali",
+    audience: "Для тех, кто умеет находить тропы на карте и впервые читает рельеф по горизонталям.",
     title: "Читаем рельеф по горизонталям",
     description: `На схеме прогулочного маршрута две тропы ведут на один холм. Определите по карте, сколько предстоит набрать и на какой тропе подъём круче.
 
@@ -12,6 +13,12 @@ export const tracks = [
     topics: [
       {
         slug: "ru-vysota",
+        summary: "Горизонтали помогают определить высоту даже там, где нет подписи.",
+        objectives: [
+          "Найти на карте линию заданной высоты.",
+          "Определить высоту неподписанной горизонтали.",
+          "Посчитать набор высоты между двумя линиями.",
+        ],
         title: "Высотные отметки",
         lesson: "Одна линия — одна высота",
         blocks: [
@@ -85,6 +92,8 @@ export const tracks = [
   {
     language: "en",
     slug: "lab-contours",
+    audience:
+      "For walkers who can follow a mapped trail and are learning to read elevation from contours.",
     title: "Read a landscape from its contour lines",
     description: `Two paths on a walking map reach the same ridge. Use contour lines to estimate the climb and decide which path has the gentler slope.
 
@@ -94,6 +103,12 @@ export const tracks = [
     topics: [
       {
         slug: "en-elevation",
+        summary: "Use the contour interval to read elevations between labels.",
+        objectives: [
+          "Find a contour at a given elevation.",
+          "Determine the elevation of an unlabelled contour.",
+          "Calculate the climb between two contours.",
+        ],
         title: "Contour intervals",
         lesson: "Follow a line of equal elevation",
         blocks: [

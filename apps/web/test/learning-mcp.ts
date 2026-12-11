@@ -666,27 +666,107 @@ export function learningMcpTests(
       ).toMatchObject({ correct: 10, total: 10 });
     });
 
-    test("a mixed Topic upsert preserves omitted summaries and clears only explicit values", async () => {
+    test("Track and Topic tools author, translate and read structured pedagogy within the Owner’s catalog", async () => {
+      const { call } = await connect();
+      const other = await connect();
+      const audience = "For walkers who read maps and are new to contours.";
+      const objectives = ["Locate contours", "Read elevation", "Compare slopes"];
+      const track = await call("create_track", {
+        title: "Elevation",
+        description: "Read a map.",
+        language: "en",
+        audience,
+      });
+      const { contours: id } = await call("upsert_topics", {
+        topics: [
+          {
+            slug: "contours",
+            title: "Contours",
+            summary: "Read elevation from lines.",
+            objectives,
+          },
+        ],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["contours"] });
+      await call("create_lesson", {
+        topic: "contours",
+        title: "Read a line",
+        blocks: [{ type: "theory", markdown: "Follow the contour." }],
+      });
+      const ref = { trackId: track.id };
+      expect(await call("get_track", { id: track.id })).toMatchObject({ audience });
+      expect(await call("list_tracks")).toMatchObject([{ audience }]);
+      expect(await call("get_topic", { id })).toMatchObject({ topic: { objectives } });
+      expect(await call("list_topics")).toMatchObject([{ objectives }]);
+      expect(await call("get_track_graph", ref)).toMatchObject({
+        track: { audience },
+        topics: [{ objectives }],
+      });
+      expect(await call("get_track_content", ref)).toMatchObject({
+        audience,
+        topics: [{ objectives }],
+      });
+      expect(await call("get_track_content", { ...ref, format: "markdown" })).toMatchObject({
+        markdown: "# Elevation\n\nRead a map.\n\n" + audience,
+        topics: [
+          {
+            markdown:
+              "## Contours\n\nRead elevation from lines.\n\n- Locate contours\n- Read elevation\n- Compare slopes",
+          },
+        ],
+      });
+      await call("update_track", {
+        id: track.id,
+        translation: { language: "ru", audience: "Для туристов." },
+      });
+      await call("update_topic", { id, language: "ru", objectives: ["Определить высоту"] });
+      expect(await call("get_track", { id: track.id, language: "ru" })).toMatchObject({
+        audience: "Для туристов.",
+      });
+      expect(await call("get_topic", { id, language: "ru" })).toMatchObject({
+        topic: { objectives: ["Определить высоту"] },
+      });
+      await call("update_track", { id: track.id, audience: "" });
+      await call("update_topic", { id, objectives: [] });
+      expect((await call("check_track", ref)).issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ code: "track_audience_missing", severity: "warning" }),
+          expect.objectContaining({ code: "topic_objectives_missing", topicId: id }),
+        ]),
+      );
+      for (const [tool, args] of [
+        ["get_track", { id: track.id }],
+        ["get_topic", { id }],
+        ["get_track_content", ref],
+        ["get_track_graph", ref],
+      ] as const)
+        expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      expect(await other.call("list_tracks")).toEqual([]);
+      expect(await other.call("list_topics")).toEqual([]);
+    });
+
+    test("a mixed Topic upsert preserves omitted summaries and objectives and clears only explicit values", async () => {
       const { call } = await connect();
       const original = ["keep", "clear", "empty"].map((slug) => ({
         slug,
         title: slug,
         summary: "Prior",
+        objectives: ["Keep this outcome"],
       }));
       await call("upsert_topics", { topics: original });
       await call("upsert_topics", {
         topics: [
           { slug: "keep", title: "Renamed" },
-          { slug: "clear", title: "Clear", summary: null },
+          { slug: "clear", title: "Clear", summary: null, objectives: [] },
           { slug: "empty", title: "Empty", summary: "" },
           { slug: "new", title: "New" },
         ],
       });
       expect(await call("list_topics")).toMatchObject([
-        { slug: "clear", summary: null },
-        { slug: "empty", summary: "" },
-        { slug: "keep", title: "Renamed", summary: "Prior" },
-        { slug: "new", summary: null },
+        { slug: "clear", summary: null, objectives: [] },
+        { slug: "empty", summary: "", objectives: ["Keep this outcome"] },
+        { slug: "keep", title: "Renamed", summary: "Prior", objectives: ["Keep this outcome"] },
+        { slug: "new", summary: null, objectives: [] },
       ]);
     });
 
@@ -869,7 +949,7 @@ export function learningMcpTests(
         expect(content.text).toMatch(rule);
       for (const name of ["create_track", "update_track"]) {
         expect(tools.find((tool) => tool.name === name)?.description).toMatch(
-          /outcome sentences.*blank line.*Audience line.*Owner’s Profile.*Markdown list/i,
+          /outcome sentences.*blank line.*Markdown list.*audience as one plain-text line/i,
         );
       }
     });
@@ -3161,6 +3241,13 @@ export function learningMcpTests(
           topicId: ids.timers,
           message: expect.stringMatching(/1 Lesson/),
         }),
+        expect.objectContaining({ code: "track_audience_missing", severity: "warning", slugs: [] }),
+        expect.objectContaining({
+          code: "topic_objectives_missing",
+          severity: "warning",
+          slugs: ["timers"],
+          topicId: ids.timers,
+        }),
         expect.objectContaining({
           code: "quiz_term_not_taught",
           severity: "warning",
@@ -4553,6 +4640,7 @@ export function learningMcpTests(
         slug: "timer-track",
         title: "Timers",
         description: null,
+        audience: null,
         textHash: unchecked.hash,
         textAudit: "unchecked",
         limits,
@@ -4560,6 +4648,7 @@ export function learningMcpTests(
           {
             revision: 1,
             id: ids.gamma,
+            objectives: [],
             slug: "gamma",
             title: "Gamma",
             position: 0,
@@ -4582,6 +4671,7 @@ export function learningMcpTests(
           {
             revision: 1,
             id: ids.alpha,
+            objectives: [],
             slug: "alpha",
             title: "Alpha",
             position: 1,
@@ -4623,6 +4713,7 @@ export function learningMcpTests(
           {
             revision: 1,
             id: ids.beta,
+            objectives: [],
             slug: "beta",
             title: "Beta",
             position: 2,

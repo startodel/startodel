@@ -7,6 +7,7 @@ export interface TopicDetails {
     title: string;
     slug: string;
     summary?: string | null;
+    objectives?: string[];
     language?: string;
     translation?: TranslationStatus;
     lang?: string;

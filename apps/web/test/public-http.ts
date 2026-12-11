@@ -151,6 +151,7 @@ export function publicHttpTests(
     const track = await owner.createTrack({
       slug: fixtureIdentity("public-curriculum"),
       title: "Public curriculum",
+      audience: "For SQL users learning to read XML.",
       language: "en",
       sources: { docs: ["https://example.org/docs"] },
     });
@@ -158,7 +159,15 @@ export function publicHttpTests(
       title: "Hidden-track-sentinel",
       slug: fixtureIdentity("hidden"),
     });
-    const topic = await owner.upsertTopic({ slug: "public-topic", title: "Public topic" });
+    const topic = await owner.upsertTopic({
+      slug: "public-topic",
+      title: "Public topic",
+      objectives: [
+        "Identify an XML element.",
+        "Read an XML attribute.",
+        "Extract a value from a node.",
+      ],
+    });
     const kept = await owner.upsertTopic({ slug: "reuse", title: "Source topic" });
     const unrelated = await owner.upsertTopic({
       slug: "unrelated",
@@ -1247,6 +1256,10 @@ export function publicHttpTests(
           const messages = prefix ? ru : en;
           if (suffix === path) {
             expect(main).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
+            expect(main).toContain(messages.public.cover.audience);
+            expect(main).toContain(track.audience);
+            expect(main).toContain(messages.topic.objectives);
+            for (const objective of topic.objectives) expect(main).toContain(objective);
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
             const syllabus = main.match(
@@ -1288,7 +1301,9 @@ export function publicHttpTests(
       "en_US",
     );
     const graph = await (await request(api)).json();
+    expect(graph.audience).toBe(track.audience);
     expect(Object.keys(graph).sort()).toEqual([
+      "audience",
       "author",
       "availableLanguages",
       "createdAt",
@@ -1317,6 +1332,7 @@ export function publicHttpTests(
       slug: topic.slug,
       title: topic.title,
       summary: null,
+      objectives: topic.objectives,
       position: 0,
       originalLanguage: "en",
       translation: "original",

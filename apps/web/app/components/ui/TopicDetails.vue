@@ -5,7 +5,13 @@ import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
 const props = defineProps<{
   details: {
-    topic: { title: string; slug: string; summary?: string | null; lang?: string };
+    topic: {
+      title: string;
+      slug: string;
+      summary?: string | null;
+      objectives?: string[];
+      lang?: string;
+    };
     mastery: { level: number };
     lessons: { id: string; title: string; readAt: string | null; lang?: string }[];
     prerequisites: { id: string; title: string; lang?: string }[];
@@ -53,6 +59,11 @@ function topicLink(id: string): LinkTarget {
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
         <p v-if="details.topic.summary">{{ details.topic.summary }}</p>
+        <UiTopicObjectives
+          v-if="details.topic.objectives?.length"
+          :objectives="details.topic.objectives"
+          :lang="details.topic.lang"
+        />
       </UiTopicCard>
       <template v-if="lessons.length">
         <UiSectionHeading :title="$t('topic.lessons')" :count="lessons.length" />

@@ -2,6 +2,7 @@
 import { topicStates } from "../../../ui-types/board";
 import {
   sampleEdges,
+  timerObjectives,
   sampleTopicLessons,
   sampleBoardTopics,
   sampleTrack,
@@ -43,6 +44,7 @@ const detailsState = states.get("t04");
 const topicDetails = {
   topic: {
     title: detailsTopic.title,
+    objectives: timerObjectives,
     slug: detailsTopic.slug,
     summary: "When the event loop runs a timer, and what can delay it.",
   },

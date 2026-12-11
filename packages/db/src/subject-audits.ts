@@ -13,14 +13,24 @@ import { auditRuns, lessons, subjectAudits, topics, tracks, trackTopics } from "
 
 export function auditTrackText(db: Connection, ownerId: string, trackId: string) {
   return db
-    .select({ id: tracks.id, title: tracks.title, description: tracks.description })
+    .select({
+      id: tracks.id,
+      title: tracks.title,
+      description: tracks.description,
+      audience: tracks.audience,
+    })
     .from(tracks)
     .where(ownedId(tracks, ownerId, trackId));
 }
 
 export function auditTopics(db: Connection, ownerId: string, trackId: string, ids?: string[]) {
   return db
-    .select({ id: topics.id, title: topics.title, summary: topics.summary })
+    .select({
+      id: topics.id,
+      title: topics.title,
+      summary: topics.summary,
+      objectives: topics.objectives,
+    })
     .from(trackTopics)
     .innerJoin(topics, and(eq(topics.userId, ownerId), eq(topics.id, trackTopics.topicId)))
     .where(
@@ -81,11 +91,11 @@ export async function subjectVerdicts(
     };
   }
   return {
-    track: (track: Pick<Track, "id" | "title" | "description">) => {
+    track: (track: Pick<Track, "id" | "title" | "description" | "audience">) => {
       const hash = subjectHash.track(track);
       return hash ? verdict("track_text", track.id, hash) : null;
     },
-    topic: (topic: Pick<Topic, "id" | "title" | "summary">) => {
+    topic: (topic: Pick<Topic, "id" | "title" | "summary" | "objectives">) => {
       const hash = subjectHash.topic(topic);
       return hash ? verdict("topic_summary", topic.id, hash) : null;
     },

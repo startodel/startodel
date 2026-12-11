@@ -27,6 +27,7 @@ const trackSummary = {
   language: tracks.language,
   title: tracks.title,
   description: tracks.description,
+  audience: tracks.audience,
   slug: tracks.slug,
   createdAt: tracks.createdAt,
   updatedAt: tracks.updatedAt,
@@ -112,6 +113,7 @@ async function readTrack(
       slug: topics.slug,
       title: topics.title,
       summary: topics.summary,
+      objectives: topics.objectives,
       position: trackTopics.position,
       lesson: { ...lessonSummary, blocks: lessons.blocks },
     })
@@ -133,6 +135,7 @@ async function readTrack(
         ...topic,
         title: text?.title ?? topic.title,
         summary: text?.summary ?? topic.summary,
+        objectives: text?.objectives ?? topic.objectives,
         originalLanguage: text?.originalLanguage ?? track.language,
         translation: text?.translation ?? "original",
         lessons: [],
@@ -160,6 +163,7 @@ async function readTrack(
     ...published,
     title: reading?.title ?? track.title,
     description: reading?.description ?? track.description,
+    audience: reading?.audience ?? track.audience,
     visibleLanguages: reading?.visibleLanguages ?? [track.language],
     availableLanguages: reading?.availableLanguages ?? [track.language],
     readingLanguage: reading?.readingLanguage ?? track.language,
@@ -260,6 +264,7 @@ export function sharedTrackReader(db: Connection, viewer?: string) {
         .select({
           title: tracks.title,
           description: tracks.description,
+          audience: tracks.audience,
           language: tracks.language,
           author: { ...author, profileEnabled: profiles.publicProfileEnabled },
           visibility: sql<"invite">`'invite'`,
@@ -329,6 +334,7 @@ export function publicReader(db: Connection) {
               ...track,
               title: reading?.title ?? track.title,
               description: reading?.description ?? track.description,
+              audience: reading?.audience ?? track.audience,
               visibleLanguages: reading?.visibleLanguages ?? [track.language],
             };
           }),

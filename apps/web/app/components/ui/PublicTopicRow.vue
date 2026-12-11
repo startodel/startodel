@@ -54,6 +54,11 @@ const progressId = useId();
       <UiIcon class="public-topic__chevron" name="chevron-right" :size="16" />
     </summary>
     <div class="public-topic__lessons">
+      <UiTopicObjectives
+        v-if="topic.objectives.length"
+        class="public-topic__objectives"
+        :objectives="topic.objectives"
+      />
       <UiLessonList v-if="topic.lessons.length" :lessons="topic.lessons" />
       <p v-else class="s-muted">{{ $t("topic.empty") }}</p>
     </div>
@@ -102,6 +107,9 @@ const progressId = useId();
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+.public-topic__summary,
+.public-topic__objectives {
   font-size: var(--s-text-sm);
   color: var(--s-ink-3);
 }

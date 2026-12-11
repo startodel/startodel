@@ -27,6 +27,7 @@ export interface Topic extends OwnedRecord {
   revision: number;
   title: string;
   summary: string | null;
+  objectives: string[];
 }
 export interface TopicEdge extends OwnedRecord {
   fromTopicId: string;
@@ -41,6 +42,7 @@ export interface Track extends OwnedRecord {
   visibility: TrackVisibility;
   title: string;
   description: string | null;
+  audience: string | null;
   sources: TrackSources;
 }
 export interface Lesson extends OwnedRecord {

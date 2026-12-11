@@ -28,7 +28,7 @@ Commit the output of `pnpm guide:build && pnpm skills:build` with the source. CI
 
 ## Amendment — teaching workflows and disclosed references
 
-For a personal Track, use the Onboarding Questionnaire to choose a starting Topic, examples and language. For other learners, ask the author to identify the audience. Write the Audience line between the outcome lead and outcomes list in the Track description, separated by blank lines. It sets teaching depth independently of the token Owner’s `learnerContext`.
+For a personal Track, use the Onboarding Questionnaire to choose a starting Topic, examples and language. For other learners, ask the author to identify the audience. Store the Track Audience in the Track’s `audience` field and the Topic Objectives in each Topic’s `objectives` array. Keep the outcome lead and outcomes list in the Track description. The Track Audience sets teaching depth independently of the token Owner’s `learnerContext`.
 
 Verify primary sources before authoring and record all citations in Track Sources. Each Topic also has a Link Block to a primary documentation section with a task in its note. Use comparison mode on request. In deep-dive mode, show behavior first, then its mechanism. Reserve further internals and additional production or gotcha Callouts for intermediate or senior audiences. Repository Tracks pin a revision and trace real code and tests. GrillSessions and Reviews use the learner’s answer as evidence for the Verdict and any Mastery assessment.
 

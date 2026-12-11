@@ -15,6 +15,7 @@ import {
   inviteAuditIssues,
   InviteAuditError,
   PublicSlugConflict,
+  TrackAudience,
   TrackLanguage,
   type TrackVisibility,
   TrackSlug,
@@ -49,6 +50,7 @@ type TrackInput = {
   language?: TrackLanguage;
   slug?: string;
   description?: string | null;
+  audience?: string | null;
   sources?: TrackSources;
   availableLanguages?: readonly string[];
   revision?: number;
@@ -56,6 +58,7 @@ type TrackInput = {
     language: string;
     title?: string | null;
     description?: string | null;
+    audience?: string | null;
   };
 };
 
@@ -64,6 +67,7 @@ function fields(input: Partial<TrackInput>) {
     title: input.title,
     language: input.language === undefined ? undefined : TrackLanguage.parse(input.language),
     description: input.description,
+    audience: TrackAudience.parse(input.audience),
     sources: input.sources === undefined ? undefined : TrackSources.parse(input.sources),
     slug: input.slug === undefined ? undefined : TrackSlug.parse(input.slug),
   };
@@ -117,7 +121,12 @@ export function trackWrites(db: Connection, userId: string) {
       await claimPublicSlug(tx, patch.slug);
     const language = patch.language ?? current.language;
     const nextTranslation = TranslationLanguage.safeParse(language);
-    if (language !== current.language && nextTranslation.success) {
+    // A simultaneous Translation patch is checked after merging its omitted fields in saveTrackTranslation.
+    if (
+      language !== current.language &&
+      nextTranslation.success &&
+      values.translation?.language !== language
+    ) {
       const [clash] = await tx
         .select({ language: trackTranslations.language })
         .from(trackTranslations)
@@ -128,11 +137,7 @@ export function trackWrites(db: Connection, userId: string) {
             eq(trackTranslations.language, nextTranslation.data),
           ),
         );
-      const removesClash =
-        values.translation?.language === language &&
-        values.translation.title === null &&
-        (values.translation.description === null || values.translation.description === undefined);
-      if (clash && !removesClash) {
+      if (clash) {
         throw new RangeError(
           `Remove the Track Translation in ${language} before making it the Primary Language`,
         );
@@ -143,7 +148,10 @@ export function trackWrites(db: Connection, userId: string) {
       values.availableLanguages,
       current.availableLanguages,
     );
-    const textChanged = patch.title !== undefined || patch.description !== undefined;
+    const textChanged =
+      patch.title !== undefined ||
+      patch.description !== undefined ||
+      (patch.audience !== undefined && patch.audience !== current.audience);
     const [track] = await tx
       .update(tracks)
       .set({

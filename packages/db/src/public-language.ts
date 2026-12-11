@@ -32,6 +32,7 @@ export interface PublicTopicReading {
   slug: string;
   title: string;
   summary: string | null;
+  objectives: string[];
   originalLanguage: string;
   translation: TranslationStatus;
   lessons: PublicLessonReading[];
@@ -47,6 +48,7 @@ export interface PublicTrackReading {
   translation: TranslationStatus;
   title: string;
   description: string | null;
+  audience: string | null;
   topics: PublicTopicReading[];
 }
 
@@ -69,6 +71,7 @@ export async function readPublicTracks(
       revision: tracks.revision,
       title: tracks.title,
       description: tracks.description,
+      audience: tracks.audience,
     })
     .from(tracks)
     .where(inArray(tracks.id, trackIds));
@@ -78,6 +81,7 @@ export async function readPublicTracks(
       language: trackTranslations.language,
       title: trackTranslations.title,
       description: trackTranslations.description,
+      audience: trackTranslations.audience,
       sourceRevision: trackTranslations.sourceRevision,
     })
     .from(trackTranslations)
@@ -91,6 +95,7 @@ export async function readPublicTracks(
       revision: topics.revision,
       title: topics.title,
       summary: topics.summary,
+      objectives: topics.objectives,
     })
     .from(trackTopics)
     .innerJoin(topics, eq(topics.id, trackTopics.topicId))
@@ -103,6 +108,7 @@ export async function readPublicTracks(
           language: topicTranslations.language,
           title: topicTranslations.title,
           summary: topicTranslations.summary,
+          objectives: topicTranslations.objectives,
           sourceRevision: topicTranslations.sourceRevision,
         })
         .from(topicTranslations)
@@ -195,6 +201,7 @@ export async function readPublicTracks(
         slug: topic.slug,
         title: useText ? (translation?.title ?? topic.title) : topic.title,
         summary: useText ? (translation?.summary ?? topic.summary) : topic.summary,
+        objectives: useText ? (translation?.objectives ?? topic.objectives) : topic.objectives,
         originalLanguage: topic.language,
         translation: status,
         lessons: topicLessons,
@@ -219,6 +226,7 @@ export async function readPublicTracks(
       description: useTrackText
         ? (trackTranslation?.description ?? track.description)
         : track.description,
+      audience: useTrackText ? (trackTranslation?.audience ?? track.audience) : track.audience,
       topics: presentedTopics,
     });
   }

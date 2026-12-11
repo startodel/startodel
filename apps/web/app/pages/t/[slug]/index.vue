@@ -212,6 +212,7 @@ onMounted(() => {
     v-else
     :title="track.title"
     :slug="slug"
+    :audience="track.audience"
     :description="description"
     :author="track.author"
     :profile-to="track.author.profileEnabled ? profilePath : undefined"
