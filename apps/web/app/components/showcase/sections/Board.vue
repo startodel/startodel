@@ -3,6 +3,7 @@ import { topicStates } from "../../../ui-types/board";
 import {
   sampleEdges,
   timerObjectives,
+  timerSummary,
   sampleTopicLessons,
   sampleBoardTopics,
   sampleTrack,
@@ -46,7 +47,7 @@ const topicDetails = {
     title: detailsTopic.title,
     objectives: timerObjectives,
     slug: detailsTopic.slug,
-    summary: "When the event loop runs a timer, and what can delay it.",
+    summary: timerSummary,
   },
   mastery: { level: detailsTopic.level },
   lessons: sampleTopicLessons.map((l) => ({
@@ -61,7 +62,7 @@ const topicDetailsNew = {
   topic: {
     title: "Profiling in production",
     slug: "node/profiling-production",
-    summary: "Find where a running service spends its time.",
+    summary: "A CPU profile shows where a running service spends its time.",
   },
   mastery: { level: 0 },
   lessons: [],
@@ -182,7 +183,7 @@ function saveLanguage(tag: string) {
     <ShowcaseSpecimen
       id="specimen-topic-details"
       label="Topic details"
-      note="On the Track page its neighbours carry their designator and Mastery from the board. On its own page a Topic with no Lessons yet says so"
+      note="Open the question mark beside Mastery to read the requirement for that level."
       layout="stack"
     >
       <div class="state">

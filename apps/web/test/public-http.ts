@@ -162,6 +162,7 @@ export function publicHttpTests(
     const topic = await owner.upsertTopic({
       slug: "public-topic",
       title: "Public topic",
+      summary: "XML represents nested data as a tree.",
       objectives: [
         "Identify an XML element.",
         "Read an XML attribute.",
@@ -328,6 +329,54 @@ export function publicHttpTests(
     }
     expect((await requestPage("/lessons/" + lesson.id.toUpperCase(), a)).status).toBe(200);
   });
+  test.runIf(!!chromePath())(
+    "the Topic card shows its outcomes and discloses the current Mastery requirement",
+    async () => {
+      const { owner, topic, origin, a } = await curriculum();
+      await owner.updateProfile({ onboardedAt: new Date() });
+      await owner.setMastery(topic.id, 2);
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = a.split("=");
+        await page.context().addCookies([{ url: origin, name, value }]);
+        await page.goto(origin + "/topics/" + topic.id);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const card = page.getByRole("article").filter({ hasText: topic.title });
+        await card.getByText(topic.summary!, { exact: true }).waitFor();
+        expect(
+          await card
+            .getByRole("list", { name: en.topic.objectives })
+            .getByRole("listitem")
+            .allTextContents(),
+        ).toEqual(topic.objectives);
+        const button = card.getByRole("button", { name: "Mastery requirements" });
+        const hint = page.getByText(en.mastery.evidence2, { exact: true });
+        expect(await hint.count()).toBe(0);
+        await button.click();
+        await hint.waitFor();
+        expect(await button.getAttribute("aria-expanded")).toBe("true");
+        const dialog = page.getByRole("dialog", { name: en.mastery.requirements });
+        expect(await dialog.getAttribute("id")).toBe(await button.getAttribute("aria-controls"));
+        await button.click();
+        await hint.waitFor({ state: "detached" });
+        await button.press("Enter");
+        await hint.waitFor();
+        await page.keyboard.press("Escape");
+        await hint.waitFor({ state: "detached" });
+        expect(await button.evaluate((element) => element === document.activeElement)).toBe(true);
+        await page.keyboard.press("Space");
+        await hint.waitFor();
+        await card.getByRole("heading", { name: topic.title }).click();
+        await hint.waitFor({ state: "detached" });
+        expect(await button.getAttribute("aria-expanded")).toBe("false");
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
   test.runIf(!!chromePath())(
     "cabinet Share offers the public destination for a Track and its Lessons",
     async () => {
@@ -1258,14 +1307,14 @@ export function publicHttpTests(
             expect(main).toMatch(/<h1\b[^>]*>Public curriculum<\/h1>/);
             expect(main).toContain(messages.public.cover.audience);
             expect(main).toContain(track.audience);
-            expect(main).toContain(messages.topic.objectives);
-            for (const objective of topic.objectives) expect(main).toContain(objective);
             expect(main).toContain("s-part is-outline");
             expect(main).not.toMatch(/s-part__mastery|s-part__lock/);
             const syllabus = main.match(
               /<ol[^>]*class="s-public-programme"[^>]*>([\s\S]*?)<\/section>/,
             )?.[1];
-            expect(syllabus).toBeDefined();
+            expect(syllabus).toContain(topic.summary);
+            expect(syllabus).not.toContain(messages.topic.objectives);
+            for (const objective of topic.objectives) expect(syllabus).not.toContain(objective);
             expect(syllabus!.match(/<details\b/g)).toHaveLength(2);
             expect(syllabus!.match(/<details\b[^>]*\sopen(?:[\s=>])/g)).toHaveLength(1);
             expect(syllabus!.includes('class="s-mastery ')).toBe(cookie === a);
@@ -1331,8 +1380,7 @@ export function publicHttpTests(
     expect(graph.topics[0]).toEqual({
       slug: topic.slug,
       title: topic.title,
-      summary: null,
-      objectives: topic.objectives,
+      summary: topic.summary,
       position: 0,
       originalLanguage: "en",
       translation: "original",

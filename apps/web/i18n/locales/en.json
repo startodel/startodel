@@ -906,6 +906,7 @@
     "level2": "apply",
     "level3": "explain",
     "level4": "internals",
+    "requirements": "Mastery requirements",
     "evidence0": "Mark every Lesson as read to reach level 1.",
     "evidence1": "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.",
     "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. If the Topic has no Quizzes, choose “Got it” on your latest attempt at each Exercise.",

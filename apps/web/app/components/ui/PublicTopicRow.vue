@@ -24,10 +24,7 @@ const progressId = useId();
       :aria-describedby="progress ? progressId : undefined"
     >
       <span class="s-label public-topic__tag">{{ topic.tag }}</span>
-      <span class="public-topic__text">
-        <span :id="titleId" class="public-topic__title">{{ topic.title }}</span>
-        <span v-if="topic.summary" class="public-topic__summary">{{ topic.summary }}</span>
-      </span>
+      <span :id="titleId" class="public-topic__title">{{ topic.title }}</span>
       <span class="public-topic__meta">
         <span v-if="topic.effort.minutes" class="public-topic__time">{{
           $t("lesson.minutes", { n: $n(topic.effort.minutes) })
@@ -52,13 +49,9 @@ const progressId = useId();
         </span>
       </span>
       <UiIcon class="public-topic__chevron" name="chevron-right" :size="16" />
+      <span v-if="topic.summary" class="public-topic__summary">{{ topic.summary }}</span>
     </summary>
     <div class="public-topic__lessons">
-      <UiTopicObjectives
-        v-if="topic.objectives.length"
-        class="public-topic__objectives"
-        :objectives="topic.objectives"
-      />
       <UiLessonList v-if="topic.lessons.length" :lessons="topic.lessons" />
       <p v-else class="s-muted">{{ $t("topic.empty") }}</p>
     </div>
@@ -73,7 +66,7 @@ const progressId = useId();
   display: grid;
   grid-template-columns: var(--tag-width) minmax(0, 1fr) auto auto;
   align-items: center;
-  column-gap: var(--column-gap);
+  gap: var(--s-1) var(--column-gap);
   padding: var(--s-3) var(--s-2);
   list-style: none;
   cursor: pointer;
@@ -89,11 +82,6 @@ const progressId = useId();
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
-.public-topic__text {
-  display: grid;
-  gap: var(--s-1);
-  min-width: 0;
-}
 .public-topic__title {
   display: -webkit-box;
   -webkit-line-clamp: 2;
@@ -104,12 +92,8 @@ const progressId = useId();
   line-height: 1.3;
 }
 .public-topic__summary {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-}
-.public-topic__summary,
-.public-topic__objectives {
+  grid-column: 2 / -1;
+  overflow-wrap: anywhere;
   font-size: var(--s-text-sm);
   color: var(--s-ink-3);
 }

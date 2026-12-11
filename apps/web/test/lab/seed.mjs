@@ -26,7 +26,7 @@ function labDatabaseUrl() {
   return value;
 }
 
-async function publishTrack(owner, { topics, ...input }) {
+export async function publishTrack(owner, { topics, ...input }) {
   const existing = await owner.getTrackBySlug(input.slug);
   if (existing) {
     if (!existing.audience) await owner.updateTrack(existing.id, { audience: input.audience });

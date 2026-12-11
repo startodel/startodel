@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ruCopy from "../i18n/locales/ru.json" with { type: "json" };
+import { checkCascade } from "./cascade.mjs";
+import { publishTrack } from "./lab/seed.mjs";
 import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
@@ -741,6 +743,58 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
   }
 }
 
+export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlug, cascade }) {
+  await owner.updateProfile({ onboardedAt: new Date() });
+  for (const sample of contourTracks) {
+    const {
+      language,
+      topics: [first],
+    } = sample;
+    const prefix = language === "ru" ? "/ru" : "";
+    const messages = language === "ru" ? ruCopy : en;
+    const slug = screenshotSlug(sample.slug);
+    await publishTrack(owner, { ...sample, slug });
+    const topic = await owner.getTopicBySlug(first.slug);
+    const [lesson] = await owner.listLessonSummaries(topic.id);
+    await owner.markLessonRead(lesson.id);
+    await owner.recordQuizAttempt(lesson.id, "interval", [1], "ui");
+    for (const width of [1280, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await visit(prefix + "/t/" + slug + "#programme");
+      await page.evaluate(() => document.fonts.ready);
+      const programme = page.getByRole("region", { name: messages.public.syllabus });
+      await programme.getByText(first.summary, { exact: true }).waitFor();
+      assert.equal(await programme.getByText(first.objectives[0], { exact: true }).count(), 0);
+      await programme.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      if (cascade) await checkCascade(page, prefix + "/t/" + slug, [width]);
+      await shot(`topic-syllabus-${language}-${width}`, { fullPage: false });
+
+      await visit(prefix + "/topics/" + topic.id);
+      const button = page.getByRole("button", { name: messages.mastery.requirements });
+      const hint = page.getByText(messages.mastery.evidence2, { exact: true });
+      await button.waitFor();
+      assert.equal(await hint.count(), 0);
+      await shot(`topic-card-closed-${language}-${width}`, { fullPage: false });
+      if (width === 390) await button.tap();
+      else await button.click();
+      await hint.waitFor();
+      const bounds = await page
+        .getByRole("dialog", { name: messages.mastery.requirements })
+        .boundingBox();
+      assert.ok(
+        bounds &&
+          bounds.x >= 0 &&
+          bounds.x + bounds.width <= width &&
+          bounds.y >= 0 &&
+          bounds.y + bounds.height <= 900,
+      );
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+      if (cascade) await checkCascade(page, prefix + "/topics/" + topic.id, [width]);
+      await shot(`topic-card-open-${language}-${width}`, { fullPage: false });
+    }
+  }
+}
+
 export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   const track = await owner.createTrack({ title: "Как устроена очередь событий", language: "ru" });
@@ -892,11 +946,12 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await captureState(lesson.id, "read", nextTitle);
   for (const prefix of ["", "/ru"]) {
     const ru = !!prefix;
-    const gloss = ru
-      ? "Уровень 1 — за чтение всех уроков темы. Результаты тестов или задач могут повысить его до 2."
-      : "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.";
+    const { mastery } = ru ? ruCopy : en;
+    const hint = page.getByText(mastery.evidence1, { exact: true });
+    const help = page.getByRole("button", { name: mastery.requirements });
     await visit(prefix + "/topics/" + events.id);
-    assert.ok(await page.getByText(gloss, { exact: true }).isVisible());
+    await help.click();
+    await hint.waitFor();
     await visit(prefix + "/tracks/" + track.slug + "?topic=" + events.id);
     const header = page.locator(".s-page-header");
     assert.ok(
@@ -907,7 +962,8 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     const node = page.locator(".s-part").filter({ hasText: events.title });
     await node.getByText(complete, { exact: true }).waitFor();
     const topic = page.locator(".s-topic");
-    assert.ok(await topic.getByText(gloss, { exact: true }).isVisible());
+    await help.click();
+    await hint.waitFor();
     assert.ok(await topic.getByText(complete, { exact: true }).isVisible());
   }
   await visit("/ru/tracks/" + track.slug);

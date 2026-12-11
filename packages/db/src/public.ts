@@ -113,7 +113,6 @@ async function readTrack(
       slug: topics.slug,
       title: topics.title,
       summary: topics.summary,
-      objectives: topics.objectives,
       position: trackTopics.position,
       lesson: { ...lessonSummary, blocks: lessons.blocks },
     })
@@ -135,7 +134,6 @@ async function readTrack(
         ...topic,
         title: text?.title ?? topic.title,
         summary: text?.summary ?? topic.summary,
-        objectives: text?.objectives ?? topic.objectives,
         originalLanguage: text?.originalLanguage ?? track.language,
         translation: text?.translation ?? "original",
         lessons: [],

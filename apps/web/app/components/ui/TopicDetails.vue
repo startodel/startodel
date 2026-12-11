@@ -52,18 +52,16 @@ function topicLink(id: string): LinkTarget {
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
         :title="details.topic.title"
+        :summary="details.topic.summary"
         :level="details.mastery.level"
         :tag="selected?.tag"
         :state="state"
         :lang="details.topic.lang"
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
-        <p v-if="details.topic.summary">{{ details.topic.summary }}</p>
-        <UiTopicObjectives
-          v-if="details.topic.objectives?.length"
-          :objectives="details.topic.objectives"
-          :lang="details.topic.lang"
-        />
+        <template v-if="details.topic.objectives?.length" #default>
+          <UiTopicObjectives :objectives="details.topic.objectives" :lang="details.topic.lang" />
+        </template>
       </UiTopicCard>
       <template v-if="lessons.length">
         <UiSectionHeading :title="$t('topic.lessons')" :count="lessons.length" />
