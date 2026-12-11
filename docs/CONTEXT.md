@@ -22,7 +22,8 @@
 | Track                    | A selection of Topics assembled by the User's external agent around a learning goal. Each member has a position within the Track.                                                                                                           |
 | Track Graph              | A Track's Topics and the TopicEdges whose two endpoints both belong to that Track.                                                                                                                                                          |
 | Track Audience           | The intended learners of a Track, what they already know and what is new to them.                                                                                                                                                           |
-| Topic Objectives         | The ordered, observable outcomes a learner can demonstrate after a Topic.                                                                                                                                                                   |
+| Topic Summary            | One short plain-text sentence stating the problem a Topic solves or its core mental model.                                                                                                                                                  |
+| Topic Objectives         | An ordered list of 3–6 verifiable outcomes a learner can demonstrate after a Topic. Each plain-text item describes a distinct action without repeating the Topic Summary.                                                                   |
 | Track Sources            | An optional GitHub repository and up to 20 documentation links that inform a Track.                                                                                                                                                         |
 | Lesson                   | A unit of study belonging to one Topic. Lessons have a position within their Topic and are shared by every Track containing it.                                                                                                             |
 | Term                     | A named concept introduced in a Lesson, with a stable id, a short definition and optional aliases for other spellings or inflected forms.                                                                                                   |
@@ -119,6 +120,7 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | ------------------------ | ----------------------------------------------------------------------------- |
 | Track                    | трек                                                                          |
 | Track Audience           | аудитория трека                                                               |
+| Topic Summary            | краткое описание темы                                                         |
 | Topic Objectives         | цели темы                                                                     |
 | Active Track             | активный трек                                                                 |
 | Public Track             | публичный трек                                                                |

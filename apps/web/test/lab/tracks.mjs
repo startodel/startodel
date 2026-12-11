@@ -13,14 +13,14 @@ export const tracks = [
     topics: [
       {
         slug: "ru-vysota",
-        summary: "Горизонтали помогают определить высоту даже там, где нет подписи.",
+        summary: "Высота вдоль горизонтали постоянна.",
         objectives: [
           "Найти на карте линию заданной высоты.",
           "Определить высоту неподписанной горизонтали.",
           "Посчитать набор высоты между двумя линиями.",
         ],
         title: "Высотные отметки",
-        lesson: "Одна линия — одна высота",
+        lesson: "Высота точек на одной линии",
         blocks: [
           {
             type: "theory",
@@ -103,7 +103,7 @@ export const tracks = [
     topics: [
       {
         slug: "en-elevation",
-        summary: "Use the contour interval to read elevations between labels.",
+        summary: "A contour connects points of equal elevation.",
         objectives: [
           "Find a contour at a given elevation.",
           "Determine the elevation of an unlabelled contour.",

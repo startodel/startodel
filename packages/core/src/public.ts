@@ -251,7 +251,6 @@ export interface PublicTopic {
   slug: string;
   title: string;
   summary: string | null;
-  objectives: string[];
   position: number;
   originalLanguage: string;
   translation: TranslationStatus;

@@ -246,9 +246,7 @@ export const timerObjectives = [
   "Measure the delay before a callback runs.",
   "Identify the work that delayed a timer.",
 ];
-const sampleSummaries: Record<string, string> = {
-  t04: "When a timer callback actually runs, and why its delay is only a lower bound.",
-};
+export const timerSummary = "A timer sets the earliest time its callback can run.";
 /** A sample Topic in the shape of the product's Topic details. */
 export function sampleTopicDetails(id: string | undefined): TopicDetails | undefined {
   const topic = sampleTopics.find((t) => t.id === id);
@@ -260,7 +258,7 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
       id: topic.id,
       title: topic.title,
       slug: topic.slug,
-      summary: sampleSummaries[topic.id],
+      summary: topic.id === "t04" ? timerSummary : null,
       objectives: topic.id === "t04" ? timerObjectives : [],
     },
     mastery: { level: topic.level },
@@ -933,50 +931,52 @@ export const samplePublicTrack = {
 /** Companion material for the Topics on the public outline, in the same order. */
 export const sampleSyllabus = [
   {
-    summary: "Follow a function call from entry to return.",
+    summary: "A stack frame holds the state of a single function call.",
     lessons: ["Inside a stack frame", "Name lookup and scope", "Reading a stack trace"],
   },
   {
-    summary: "Track a callback through one turn of the loop.",
+    summary: "Event loop phases determine which callbacks run next.",
     lessons: ["Polling for I/O", "The check phase", "Closing handles", "Tracing a loop iteration"],
   },
   {
-    summary: "Predict when queued callbacks run.",
+    summary: "Microtasks run before the event loop picks up its next task.",
     lessons: ["Promise reactions", "Draining the microtask queue", "Recognising starvation"],
   },
   {
-    summary: "Measure the gap between a timer’s scheduled and actual execution.",
+    summary: timerSummary,
     lessons: sampleTopicLessons.map((lesson) => lesson.title),
   },
   {
-    summary: "Trace how an async function suspends and resumes.",
+    summary: "An async function can yield while it waits for a promise.",
     lessons: ["Suspending at await", "Rejection and unwinding"],
   },
   {
-    summary: "Control the rate of data moving between streams.",
+    summary: "Backpressure lets a slow consumer regulate a stream.",
     lessons: ["Reading in chunks", "Waiting for drain", "Building a pipeline"],
   },
   {
-    summary: "Move CPU-bound work off the event loop.",
+    summary: "Worker threads keep long computations off the event loop.",
     lessons: ["Starting a worker", "Transferring a buffer"],
   },
   {
-    summary: "Connect allocation patterns to collection pauses.",
+    summary: "Object lifetimes affect the cost of garbage collection.",
     lessons: ["Young and old space", "Marking reachable objects", "Measuring a pause"],
   },
   {
-    summary: "Find the reference that keeps an object alive.",
+    summary: "A retaining path explains why an object stays in memory.",
     lessons: ["Comparing snapshots", "Following a retaining path"],
   },
   {
-    summary: "Inspect how object shapes affect property access.",
+    summary: "Objects with the same shape can share a fast property lookup.",
     lessons: ["Shape transitions", "Monomorphic call sites"],
   },
-  { summary: "Follow a hot function through the compiler tiers.", lessons: [] },
-  { summary: "Use a CPU profile to explain a slow request.", lessons: [] },
+  {
+    summary: "Frequently executed functions qualify for more expensive optimizations.",
+    lessons: [],
+  },
+  { summary: "A CPU profile shows where a running service spends its time.", lessons: [] },
 ].map(({ summary, lessons }, i) => ({
   slug: sampleTopics[i]!.id,
-  objectives: sampleTopics[i]!.id === "t04" ? timerObjectives : [],
   title: sampleTopics[i]!.title,
   summary,
   lessons: lessons.map((title, j) => ({

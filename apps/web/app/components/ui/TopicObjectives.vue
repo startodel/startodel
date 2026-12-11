@@ -16,7 +16,6 @@ const labelId = useId();
 <style scoped>
 .s-topic-objectives {
   --s-gap: var(--s-1);
-  margin-block: var(--s-3);
 }
 .s-topic-objectives ul {
   padding-inline-start: var(--s-5);

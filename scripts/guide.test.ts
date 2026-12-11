@@ -237,6 +237,16 @@ test("get_track_content reads a Track and check_track warns on quiz quality", ()
   expect(workflow("build-track-from-repo")).toMatch(/`get_track_content`/);
 });
 
+test("Topic authors and auditors distinguish the summary from the outcomes", () => {
+  for (const id of ["build-track-technology", "build-track-from-repo", "rules", "content-audit"]) {
+    const body = workflow(id);
+    expect(body).toMatch(/summary.{0,70}one short plain-text sentence/i);
+    expect(body).toMatch(/problem.{0,60}mental model/i);
+    expect(body).toMatch(/3–6.{0,45}(verifiable|observable) outcomes/i);
+    expect(body).toMatch(/without repeating the summary/i);
+  }
+});
+
 test("the guide explains the 2–6 Lesson recommendation and the empty Topic error", () => {
   for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
     const body = workflow(id);

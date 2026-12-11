@@ -32,7 +32,6 @@ export interface PublicTopicReading {
   slug: string;
   title: string;
   summary: string | null;
-  objectives: string[];
   originalLanguage: string;
   translation: TranslationStatus;
   lessons: PublicLessonReading[];
@@ -95,7 +94,6 @@ export async function readPublicTracks(
       revision: topics.revision,
       title: topics.title,
       summary: topics.summary,
-      objectives: topics.objectives,
     })
     .from(trackTopics)
     .innerJoin(topics, eq(topics.id, trackTopics.topicId))
@@ -108,7 +106,6 @@ export async function readPublicTracks(
           language: topicTranslations.language,
           title: topicTranslations.title,
           summary: topicTranslations.summary,
-          objectives: topicTranslations.objectives,
           sourceRevision: topicTranslations.sourceRevision,
         })
         .from(topicTranslations)
@@ -201,7 +198,6 @@ export async function readPublicTracks(
         slug: topic.slug,
         title: useText ? (translation?.title ?? topic.title) : topic.title,
         summary: useText ? (translation?.summary ?? topic.summary) : topic.summary,
-        objectives: useText ? (translation?.objectives ?? topic.objectives) : topic.objectives,
         originalLanguage: topic.language,
         translation: status,
         lessons: topicLessons,

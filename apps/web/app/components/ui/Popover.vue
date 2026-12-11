@@ -39,7 +39,7 @@ function restoreFocus(event: Event) {
     <PopoverPortal :to="layer">
       <PopoverContent
         class="s-popup s-popover"
-        :aria-label="reference ? title : undefined"
+        :aria-label="title"
         @escape-key-down="returnTo = reference"
         @close-auto-focus="restoreFocus"
         :align="align"

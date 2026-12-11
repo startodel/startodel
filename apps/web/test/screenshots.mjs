@@ -11,6 +11,7 @@ import {
   checkQuizSignals,
   checkSidebarProgress,
   checkTopicCompletion,
+  checkTopicHeader,
 } from "./lesson-screenshots.mjs";
 import { checkConnectAnother } from "./connect-screenshots.mjs";
 import { checkOnboarding } from "./onboarding-screenshots.mjs";
@@ -47,6 +48,7 @@ const flows = [
   "--progress",
   "--lesson-blocks",
   "--topic-completion",
+  "--topic-header",
   "--quiz-signals",
   "--lesson-flags",
   "--author-analytics",
@@ -115,6 +117,7 @@ async function exercise() {
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
+    hasTouch: flow === "--topic-header",
     deviceScaleFactor: 1,
   });
   const request = context.request;
@@ -219,6 +222,7 @@ async function exercise() {
       !name.startsWith("invite-audit-required-") &&
       !name.startsWith("practice-reask-") &&
       !name.startsWith("track-header-") &&
+      flow !== "--topic-header" &&
       !name.startsWith("pr12-") &&
       !name.startsWith("pr11-") &&
       !name.startsWith("pr9-") &&
@@ -238,6 +242,11 @@ async function exercise() {
   };
   if (flow === "--quiz-signals") {
     await checkQuizSignals({ page, owner, visit, shot });
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (flow === "--topic-header") {
+    await checkTopicHeader({ page, owner, visit, shot, screenshotSlug, cascade });
     assert.deepEqual(errors, []);
     return;
   }

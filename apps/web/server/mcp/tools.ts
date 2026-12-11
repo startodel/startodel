@@ -234,10 +234,12 @@ export function createToolServer(
     z.strictObject({ runId: id, audits: z.array(BlockAudit).min(1) }),
     ({ runId, audits }) => data.recordBlockAudits(runId, audits),
   );
+  const topicAuditHelp =
+    "For topic_summary, check for one short plain-text sentence naming the problem or core mental model and 3–6 distinct, verifiable plain-text objectives that do not repeat it.";
   register(
     "record_subject_audits",
-    "Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. For lesson_flow pass lessonId and the Lesson’s flowHash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Use clarity for a correct but unclear subject. Subject Audits are advisory for invite visibility.",
-    z.strictObject({ runId: id, audits: z.array(SubjectAudit).min(1) }),
+    `Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. For lesson_flow pass lessonId and the Lesson’s flowHash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Use clarity for a correct but unclear subject. ${topicAuditHelp} Subject Audits are advisory for invite visibility.`,
+    z.strictObject({ runId: id, audits: z.array(SubjectAudit).min(1).describe(topicAuditHelp) }),
     ({ runId, audits }) => data.recordSubjectAudits(runId, audits),
   );
   register(

@@ -217,7 +217,7 @@ test("a multiline Topic summary warns once even when the Topic has no Lessons", 
       slugs: [topic.slug],
       topicId: topic.topicId,
       message:
-        "The summary for Topic event-loop must be 1–2 plain-text sentences without Markdown, lists or line breaks.",
+        "The summary for Topic event-loop should state its problem or core mental model in one short plain-text sentence without Markdown, lists or line breaks.",
     },
   ]);
 });

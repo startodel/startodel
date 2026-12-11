@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-import { NuxtLinkLocale } from "#components";
 import type { TopicState } from "../../ui-types/board";
 /** A Topic outside the board: in a list, a grid, or as the header of its detail panel. */
 defineProps<{
@@ -8,6 +7,7 @@ defineProps<{
   tag?: string;
   /** The Topic Slug. */
   slug?: string;
+  summary?: string | null;
   level: number;
   state?: TopicState;
   /** Lessons read and Lessons in total. */
@@ -23,13 +23,8 @@ defineProps<{
 const { topicWord } = useStateWords();
 </script>
 <template>
-  <component
-    :is="to ? NuxtLinkLocale : 'article'"
-    :to="to"
-    class="s-topic"
-    :class="[state && 'is-' + state, { 's-topic--link': to }]"
-  >
-    <p class="s-topic__meta">
+  <article class="s-topic" :class="[state && 'is-' + state, { 's-topic--link': to }]">
+    <p v-if="tag || state || after?.length" class="s-topic__meta">
       <span v-if="tag" class="s-topic__tag">{{ tag }}</span>
       <span v-if="state" class="s-topic__state"
         ><UiIcon v-if="state === 'blocked'" name="lock" :size="11" />{{ topicWord(state) }}</span
@@ -38,18 +33,35 @@ const { topicWord } = useStateWords();
         $t("board.after", { topics: after.join(", ") })
       }}</span>
     </p>
-    <h3 class="s-topic__title" :lang="lang">{{ title }}</h3>
+    <h3 class="s-topic__title" :lang="lang">
+      <NuxtLinkLocale v-if="to" class="s-topic__link" :to="to">{{ title }}</NuxtLinkLocale>
+      <template v-else>{{ title }}</template>
+    </h3>
     <p v-if="slug" class="s-topic__slug">{{ slug }}</p>
+    <p v-if="summary" :lang="lang">{{ summary }}</p>
+    <div v-if="$slots.default" :lang="lang"><slot /></div>
     <div class="s-topic__foot">
-      <UiMastery :level="level" show="full" />
+      <div class="s-cluster" style="--s-gap: var(--s-1)">
+        <UiMastery :level="level" show="full" />
+        <UiPopover align="start" :title="$t('mastery.requirements')">
+          <template #trigger>
+            <UiButton
+              class="s-topic__help"
+              variant="ghost"
+              size="sm"
+              icon="help"
+              :label="$t('mastery.requirements')"
+            />
+          </template>
+          <p>{{ $t(`mastery.evidence${level}`) }}</p>
+        </UiPopover>
+      </div>
       <span v-if="lessons" class="s-topic__fact"
         ><UiIcon name="lesson" :size="12" />{{ $t("topic.lessonsRead", lessons) }}</span
       >
       <span v-if="due" class="s-topic__fact"><UiIcon name="review" :size="12" />{{ due }}</span>
     </div>
-    <p class="s-topic__evidence">{{ $t(`mastery.evidence${level}`) }}</p>
-    <div v-if="$slots.default" class="s-topic__body" :lang="lang"><slot /></div>
-  </component>
+  </article>
 </template>
 <style scoped>
 .s-topic {
@@ -64,6 +76,7 @@ const { topicWord } = useStateWords();
   text-decoration: none;
 }
 .s-topic--link {
+  position: relative;
   transition:
     border-color var(--s-dur-1) var(--s-ease),
     box-shadow var(--s-dur-1) var(--s-ease);
@@ -134,11 +147,16 @@ const { topicWord } = useStateWords();
   gap: 0.3125rem;
   letter-spacing: 0.02em;
 }
-.s-topic__evidence {
-  color: var(--s-ink-2);
-  font-size: var(--s-text-sm);
+.s-topic__link {
+  color: inherit;
+  text-decoration: none;
 }
-.s-topic__body {
-  margin-top: var(--s-2);
+.s-topic__link::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.s-topic--link .s-topic__help {
+  position: relative;
 }
 </style>

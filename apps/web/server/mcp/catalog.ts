@@ -65,12 +65,14 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     z.strictObject({ id }),
     ({ id }) => data.setFlagStatus(id, "resolved"),
   );
+  const summaryHelp =
+    "Write the Topic summary as one short plain-text sentence naming the problem it solves or its core mental model. Omit Markdown, lists, line breaks, Lesson outlines and learner-outcome phrasing.";
   const objectivesHelp =
-    "Write objectives as 3–6 short observable plain-text outcomes, one per item, without Markdown or bullet markers.";
+    "Write 3–6 distinct, verifiable outcomes the learner can demonstrate after the Topic, one plain-text action per item, without repeating the summary.";
   const topicInput = z.strictObject({
     slug: TopicSlug,
     title,
-    summary,
+    summary: summary.describe(summaryHelp),
     objectives: TopicObjectives.optional().describe(objectivesHelp),
     language: TrackLanguage.optional(),
   });
@@ -79,7 +81,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     .refine((e) => e.from !== e.to, "Expected distinct endpoints");
   register(
     "upsert_topics",
-    `Create or revise up to 100 Topics, once per slug. Returns a slug-to-ID map, or { topics: map, authoring } when track is supplied. The authoring hint counts attached Topics only. Write each Topic summary as 1–2 plain-text sentences describing what the learner will understand or do. Use no Markdown, lists or line breaks. ${objectivesHelp} Omit objectives to keep them or pass [] to clear them. Omit summary to keep it, or supply null or an empty string to clear it. language sets the original language of a new Topic: the Topic's language, then the batch language, then the Primary Language of track when you pass one, then the preferred UI language, then the title. An existing Topic keeps its language unless that Topic sets language.`,
+    `Create or revise up to 100 Topics, once per slug. Returns a slug-to-ID map, or { topics: map, authoring } when track is supplied. The authoring hint counts attached Topics only. ${summaryHelp} ${objectivesHelp} Omit objectives to keep them or pass [] to clear them. Omit summary to keep it, or supply null or an empty string to clear it. language sets the original language of a new Topic: the Topic's language, then the batch language, then the Primary Language of track when you pass one, then the preferred UI language, then the title. An existing Topic keeps its language unless that Topic sets language.`,
     z.strictObject({
       language: TrackLanguage.optional(),
       track: trackRef.optional(),
@@ -146,12 +148,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "update_topic",
-    `Revise the title, summary or objectives of an existing Topic across its Tracks. Identify it by exactly one id or slug. Write each Topic summary as 1–2 plain-text sentences describing what the learner will understand or do. Use no Markdown, lists or line breaks. ${objectivesHelp} Omit objectives to keep them or pass [] to clear them. Omit summary to preserve it or pass null to clear it. Pass language to write a Translation instead of the original. Set translated objectives to null to restore the original list. Keep identifiers and technical terms as in the original. The app never translates. Topic Translations are shared by every Track that includes the Topic. The original language, or no language, writes the original and increments its revision when the text changes. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations.`,
+    `Revise the title, summary or objectives of an existing Topic across its Tracks. Identify it by exactly one id or slug. ${summaryHelp} ${objectivesHelp} Omit objectives to keep them or pass [] to clear them. Omit summary to preserve it or pass null to clear it. Pass language to write a Translation instead of the original. Set translated objectives to null to restore the original list. Keep identifiers and technical terms as in the original. The app never translates. Topic Translations are shared by every Track that includes the Topic. The original language, or no language, writes the original and increments its revision when the text changes. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations.`,
     TopicLookup.safeExtend({
       expectedRevision,
       dryRun: z.boolean().optional(),
       title: title.optional(),
-      summary,
+      summary: summary.describe(summaryHelp),
       objectives: TopicObjectives.nullish().describe(objectivesHelp),
       language: TrackLanguage.optional(),
     }),

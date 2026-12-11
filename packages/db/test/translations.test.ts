@@ -160,6 +160,7 @@ describe.skipIf(!url)("translations", () => {
       title: "Contours",
       slug: "contours",
       language: "en",
+      summary: "Each contour joins points at the same elevation.",
       objectives: ["Read a contour"],
     });
     await alice.attachTopics(track.id, [topic.slug]);
@@ -176,13 +177,22 @@ describe.skipIf(!url)("translations", () => {
     const read = () => publicReader(db).track(handle, track.slug, "ru");
     expect(await read()).toMatchObject({
       audience: "For walkers.",
-      topics: [{ title: "Горизонтали", objectives: ["Read a contour"] }],
+      topics: [
+        { title: "Горизонтали", summary: "Each contour joins points at the same elevation." },
+      ],
     });
     await alice.updateTrack(track.id, {
       translation: { language: "ru", audience: "Для туристов." },
     });
-    await alice.updateTopic(topic.id, { language: "ru", objectives: [] });
-    expect(await read()).toMatchObject({ audience: "Для туристов.", topics: [{ objectives: [] }] });
+    await alice.updateTopic(topic.id, {
+      language: "ru",
+      summary: "Горизонталь соединяет точки одной высоты.",
+      objectives: [],
+    });
+    expect(await read()).toMatchObject({
+      audience: "Для туристов.",
+      topics: [{ summary: "Горизонталь соединяет точки одной высоты." }],
+    });
     await bob.enrollTrack(handle, track.slug);
     const graph = (await bob.getTrackGraph(track.id))!;
     expect(await bob.presentTrack(graph.track, "ru")).toMatchObject({ audience: "Для туристов." });
