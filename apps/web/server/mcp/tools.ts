@@ -1,3 +1,4 @@
+import { publicLinkFromTargets } from "../lib/public-link";
 import { ownerPublicTrackLink } from "../lib/reading";
 import { McpServer } from "@modelcontextprotocol/server";
 import {
@@ -22,6 +23,7 @@ import {
   authoringHint,
   catalogKey,
   empty,
+  expectedRevision,
   id,
   registerTools,
   trackRef,
@@ -72,7 +74,9 @@ export function createToolServer(
     translation?: string;
   };
   async function trackLinks(track: Track, requested?: string) {
-    const link = await ownerPublicTrackLink(track, requested);
+    return linkedTrack(track, await ownerPublicTrackLink(track, requested));
+  }
+  function linkedTrack(track: Track, link?: { to: string }) {
     return {
       ...track,
       translation: track.translation ?? "original",
@@ -132,11 +136,13 @@ export function createToolServer(
   );
   register(
     "update_track",
-    `Revise a Track by id or slug. With id, slug renames the Track. Set language when correcting the Primary Language. ${trackDescription} Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.`,
+    `Revise a Track by id or slug. Use expectedRevision to reject stale edits and dryRun to preview. Both check the original revision, including for Translations. With id, slug renames the Track. Set language when correcting the Primary Language. ${trackDescription} Put versioned references in sources. Supplied sources replace previous sources. availableLanguages always includes the Primary Language; other entries are ru or en. Suggest the other Translation Language and set availableLanguages only after you and the learner agree. The app never translates. translation writes the Track title and description in another language. Pass null title and null description to remove that Track Translation. Changing the Primary Language to a language that still has a Track Translation is rejected. After you edit original text, call get_translation_status, refresh each Stale Translation, then call check_track. Fix every missing Translation and Stale Translation warning or justify it. Returns the updated Track.`,
     track
       .partial()
       .extend({
         id: id.optional(),
+        expectedRevision,
+        dryRun: z.boolean().optional(),
         availableLanguages: z.array(TrackLanguage).min(1).max(8).optional(),
         translation: z
           .strictObject({
@@ -147,16 +153,18 @@ export function createToolServer(
           .optional(),
       })
       .refine((ref) => !!(ref.id || ref.slug), "Supply a Track id or slug"),
-    async ({ id, slug, ...patch }) => {
-      const track = await data.updateTrack(catalogKey({ id, slug }), {
-        ...patch,
-        slug: id ? slug : undefined,
-      });
-      if (!track) return;
-      const viewed = patch.translation
-        ? await data.presentTrack(track, patch.translation.language)
-        : track;
-      return trackLinks(viewed, patch.translation?.language);
+    async ({ id, slug, dryRun, expectedRevision, ...patch }) => {
+      const updated = await data.updateTrackDetails(
+        catalogKey({ id, slug }),
+        { ...patch, slug: id ? slug : undefined },
+        { dryRun, expectedRevision },
+      );
+      if (!updated) return;
+      const link = publicLinkFromTargets(
+        updated.targets,
+        patch.translation?.language ?? updated.track.language,
+      );
+      return { ...linkedTrack(updated.track, link), ...(dryRun && { dryRun: true }) };
     },
   );
   register(

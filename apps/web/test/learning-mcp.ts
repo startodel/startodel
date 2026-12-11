@@ -2022,6 +2022,49 @@ export function learningMcpTests(
       );
     });
 
+    test("create_lesson previews warnings and insertion without creating or reordering Lessons", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Writing" });
+      const topic = "drafts";
+      await call("upsert_topics", { topics: [{ slug: topic, title: "Drafts" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: [topic] });
+      const first = await call("create_lesson", { topic, title: "First", blocks: [] });
+      await call("create_lesson", { topic, title: "Last", blocks: [] });
+      const before = await call("list_lessons", { topic });
+      const markdown = "x".repeat(MAX_LESSON_TEXT_LENGTH + 1);
+      const blocks = [{ id: "body", type: "theory", markdown }];
+      const input = { topic, title: "Middle", blocks, includeBlocks: true, track: track.id };
+      for (const [afterLessonId, position] of [
+        [first.id, 1],
+        [null, 2],
+      ] as const) {
+        const preview = await call("create_lesson", { ...input, afterLessonId, dryRun: true });
+        expect(preview).toMatchObject({
+          dryRun: true,
+          title: "Middle",
+          topicSlug: topic,
+          position,
+          blocks,
+          blockIds: ["body"],
+          textChars: markdown.length,
+          codeChars: 0,
+          blockCount: 1,
+          warnings: [expect.stringContaining(String(MAX_LESSON_TEXT_LENGTH))],
+        });
+        expect(preview).not.toHaveProperty("authoring");
+        expect(await call("get_lesson", { id: preview.id }, true)).toEqual({ error: "Not found" });
+        expect(await call("list_lessons", { topic })).toEqual(before);
+      }
+      const afterLessonId = randomUUID();
+      for (const dryRun of [true, false]) {
+        expect(await call("create_lesson", { ...input, afterLessonId, dryRun }, true)).toEqual({
+          error: "Not found",
+        });
+      }
+      const saved = await call("create_lesson", { ...input, afterLessonId: first.id });
+      expect(saved).toMatchObject({ title: "Middle", position: 1, authoring: { emptyTopics: 0 } });
+    });
+
     test("create_lesson inserts after a Lesson and move_lesson reorders without new ids", async () => {
       const { call } = await connect();
       const other = await connect();
@@ -2301,6 +2344,178 @@ export function learningMcpTests(
       expect(
         await call("record_quiz_result", { lessonId: first.id, blockId: "q", answers: [0] }),
       ).toMatchObject({ lessonId: first.id });
+    });
+
+    test("move_lesson previews both Topic orders and checks the original Lesson revision", async () => {
+      const { call } = await connect();
+      await call("upsert_topics", {
+        topics: [
+          { slug: "source", title: "Source", language: "en" },
+          { slug: "target", title: "Target", language: "en" },
+          { slug: "other", title: "Other", language: "ru" },
+        ],
+      });
+      const lesson = await call("create_lesson", { topic: "source", title: "First", blocks: [] });
+      const second = await call("create_lesson", { topic: "source", title: "Second", blocks: [] });
+      await call("create_lesson", { topic: "target", title: "Last", blocks: [] });
+      const ref = { lessonId: lesson.id };
+      const { revision } = await call("update_lesson", { ...ref, title: "Revised" });
+      await call("update_lesson", { ...ref, title: "Translated", language: "ru" });
+      const orders = () =>
+        Promise.all(
+          ["source", "target"].map((topic) => call("list_lessons", { topic, language: "ru" })),
+        );
+      expect(await call("mark_lesson_read", { id: second.id })).toMatchObject({ mastery: 0 });
+      const sourceMastery = async () => (await call("get_topic", { slug: "source" })).mastery.level;
+      const before = await orders();
+      const move = { ...ref, expectedRevision: revision, topicSlug: "target" };
+      for (const dryRun of [true, false]) {
+        expect(
+          await call("move_lesson", { ...move, dryRun, expectedRevision: lesson.revision }, true),
+        ).toEqual({
+          error: `Lesson ${lesson.id} is at revision ${revision}, expected ${lesson.revision}`,
+        });
+        expect(
+          await call("move_lesson", { ...move, dryRun, afterLessonId: second.id }, true),
+        ).toEqual({ error: "Not found" });
+        expect(await call("move_lesson", { ...move, dryRun, topicSlug: "other" }, true)).toEqual({
+          error: "Lesson original language en does not match Topic original language ru",
+        });
+      }
+      expect(
+        await call("move_lesson", { ...ref, afterLessonId: second.id, dryRun: true }),
+      ).toMatchObject({ dryRun: true, position: 1, topicSlug: "source" });
+      expect(await call("move_lesson", { ...move, dryRun: true })).toMatchObject({
+        dryRun: true,
+        position: 0,
+        topicSlug: "target",
+        revision,
+      });
+      expect(await orders()).toEqual(before);
+      expect(await sourceMastery()).toBe(0);
+      expect(await call("move_lesson", move)).toMatchObject({
+        position: 0,
+        topicSlug: "target",
+        revision,
+      });
+      expect(await sourceMastery()).toBe(1);
+      expect((await orders())[1][0]).toMatchObject({
+        id: lesson.id,
+        translation: "up_to_date",
+        revision,
+      });
+    });
+
+    test("update_track previews a public rename and Translation and checks the original revision", async () => {
+      const { call, user } = await connect();
+      const { id } = await call("create_track", {
+        title: "Writing",
+        language: "en",
+        slug: fixtureIdentity("writing"),
+      });
+      await forUser(environment().db, user.id).setTrackVisibility(id, "public", true);
+      const read = (language?: string) => call("get_track", { id, language });
+      const original = await read();
+      const translation = { language: "ru", title: "Translated", description: "Overview" };
+      const edit = {
+        id,
+        slug: fixtureIdentity("revised"),
+        availableLanguages: ["en", "ru"],
+        translation,
+        expectedRevision: original.revision,
+      };
+      const preview = await call("update_track", { ...edit, dryRun: true });
+      expect(preview).toMatchObject({
+        dryRun: true,
+        title: translation.title,
+        slug: edit.slug,
+        translation: "up_to_date",
+        revision: original.revision,
+        updatedAt: original.updatedAt,
+        publicUrl: environment().publicOrigin + "/ru/t/" + edit.slug,
+      });
+      const occupied = await call("create_track", { title: "Occupied" });
+      for (const slug of [occupied.slug, "edit"]) {
+        const error = await call("update_track", { id, slug }, true);
+        expect(await call("update_track", { id, slug, dryRun: true }, true)).toEqual(error);
+      }
+      expect(await read()).toEqual(original);
+      expect((await read("ru")).translation).toBe("missing");
+      const saved = await call("update_track", edit);
+      expect(saved).toMatchObject({
+        slug: edit.slug,
+        publicUrl: preview.publicUrl,
+        title: translation.title,
+        revision: original.revision,
+      });
+      const title = { id, title: "Revised", expectedRevision: original.revision };
+      expect(await call("update_track", { ...title, dryRun: true })).toMatchObject({
+        title: title.title,
+        revision: original.revision,
+        dryRun: true,
+      });
+      expect(await read("ru")).toEqual(saved);
+      const revised = await call("update_track", title);
+      expect(revised.revision).toBe(original.revision + 1);
+      const stale = await read("ru");
+      expect(stale.translation).toBe("stale");
+      for (const dryRun of [false, true]) {
+        for (const patch of [title, edit]) {
+          expect(await call("update_track", { ...patch, dryRun }, true)).toEqual({
+            error: `Track ${id} is at revision ${revised.revision}, expected ${original.revision}`,
+          });
+        }
+      }
+      expect(await read("ru")).toEqual(stale);
+    });
+
+    test("update_topic previews original and translated text and rejects stale revisions", async () => {
+      const { call } = await connect();
+      const slug = "writing";
+      await call("upsert_topics", { topics: [{ slug, title: "Writing", language: "en" }] });
+      const read = async (language?: string) => (await call("get_topic", { slug, language })).topic;
+      const original = await read();
+      const edit = { slug, title: "New title", expectedRevision: original.revision };
+      const translation = {
+        slug,
+        language: "ru",
+        title: "Translated",
+        expectedRevision: original.revision,
+      };
+      await call("update_topic", translation);
+      const translated = await read("ru");
+      expect(await call("update_topic", { ...edit, dryRun: true })).toMatchObject({
+        title: edit.title,
+        dryRun: true,
+        revision: original.revision,
+        updatedAt: original.updatedAt,
+      });
+      expect(
+        await call("update_topic", { ...translation, title: "Draft", dryRun: true }),
+      ).toMatchObject({
+        title: "Draft",
+        translation: "up_to_date",
+        dryRun: true,
+      });
+      for (const dryRun of [true, false]) {
+        expect(
+          await call("update_topic", { ...translation, language: "fr", dryRun }, true),
+        ).toEqual({ error: "Translations are only available in ru or en" });
+      }
+      expect(await read()).toEqual(original);
+      expect(await read("ru")).toEqual(translated);
+      const saved = await call("update_topic", edit);
+      expect(saved).toMatchObject({ title: edit.title, revision: original.revision + 1 });
+      const stale = await read("ru");
+      expect(stale.translation).toBe("stale");
+      for (const dryRun of [true, false]) {
+        for (const patch of [edit, translation]) {
+          expect(await call("update_topic", { ...patch, dryRun }, true)).toEqual({
+            error: `Topic ${original.id} is at revision ${saved.revision}, expected ${original.revision}`,
+          });
+        }
+      }
+      expect(await read("ru")).toEqual(stale);
     });
 
     test("Lesson edits enforce the revision from a content read for writes and previews", async () => {
@@ -4331,6 +4546,7 @@ export function learningMcpTests(
       const uncheckedSummary = { summaryHash: unchecked.hash, summaryAudit: "unchecked" };
       expect(full).toEqual({
         id: track.id,
+        revision: track.revision,
         slug: "timer-track",
         title: "Timers",
         description: null,
@@ -4339,6 +4555,7 @@ export function learningMcpTests(
         limits,
         topics: [
           {
+            revision: 1,
             id: ids.gamma,
             slug: "gamma",
             title: "Gamma",
@@ -4360,6 +4577,7 @@ export function learningMcpTests(
             ],
           },
           {
+            revision: 1,
             id: ids.alpha,
             slug: "alpha",
             title: "Alpha",
@@ -4400,6 +4618,7 @@ export function learningMcpTests(
             ],
           },
           {
+            revision: 1,
             id: ids.beta,
             slug: "beta",
             title: "Beta",

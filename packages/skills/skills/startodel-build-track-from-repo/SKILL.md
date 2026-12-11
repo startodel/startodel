@@ -147,7 +147,9 @@ To change a phrase in a string, pass `replace` with `path`, `find`, `with` and a
 
 Omit `count` to require one match. Matching is case-sensitive and counts non-overlapping occurrences. The replacement text is literal, including dollar signs. A mismatch reports the op index, path and actual count and rolls back every op. A dry run reports the same character deltas as a `set` patch.
 
-Pass the Lesson’s `revision` from `get_track_content` as `expectedRevision` on `update_lesson`, `edit_lesson_blocks` or any single-Block edit. The write and its dry run check the Original Language revision, including when editing a Translation. If another write changed that revision, read the Lesson again and reapply the intended change to its current content.
+Use `dryRun: true` on `create_lesson` to preview its position, size and warnings. The preview id is not reserved. Only the saved Lesson can be used in a later move.
+
+Pass the Lesson’s `revision` from `get_track_content` as `expectedRevision` on `move_lesson`, `update_lesson`, `edit_lesson_blocks` or any single-Block edit. Preview a move with `dryRun: true`. A move preserves the Lesson revision, so the check detects content changes only. The write and its dry run check the Original Language revision, including when editing a Translation. If another write changed that revision, read the Lesson again and reapply the intended change to its current content.
 
 The warning `quiz_option_position_reference` points to Quiz wording that relies on display order. Rewrite that field using the content of the option. For a Quiz question issue from `check_track`, pass its `lessonId` to `edit_lesson_blocks` and its `blockId` to the patch op. Use its `patchPath` as the key in `set`. For example, `questions[1].options[2].text` addresses the text of the third option of the second question. The structured `questionIndex` and optional `optionIndex` are zero-based. The human message numbers questions from one. An empty Quiz points to the whole `questions` array.
 
