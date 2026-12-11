@@ -106,6 +106,7 @@ export function trackChecks(db: Connection, userId: string) {
     const topics = graph.topics.map((topic) => ({
       id: topic.id,
       slug: topic.slug,
+      summary: topic.summary,
       language: topic.language,
       revision: topic.revision,
       translations: translationsByTopic.get(topic.id) ?? [],
@@ -154,6 +155,7 @@ export function trackChecks(db: Connection, userId: string) {
         topicsContent: loaded.topics.map((topic) => ({
           slug: topic.slug,
           topicId: topic.id,
+          summary: topic.summary,
           language: topic.language,
           revision: topic.revision,
           translations: topic.translations,

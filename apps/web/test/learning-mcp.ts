@@ -1894,7 +1894,7 @@ export function learningMcpTests(
       });
       const ids = await call("upsert_topics", {
         topics: [
-          { slug: "gap", title: "Gap" },
+          { slug: "gap", title: "Gap", summary: "- Trace the chunks.\n- Copy the row." },
           { slug: "draft", title: "Draft" },
           { slug: "flow", title: "Flow" },
         ],
@@ -1944,6 +1944,9 @@ export function learningMcpTests(
           topicId: ids.gap,
           message: "Topic gap has no Lessons.",
         }),
+      ]);
+      expect(byCode("topic_summary_not_plain_text")).toEqual([
+        expect.objectContaining({ severity: "warning", slugs: ["gap"], topicId: ids.gap }),
       ]);
       expect(byCode("quiz_correct_index")).toEqual([
         expect.objectContaining({ lessonId: empty.id, topicId: ids.draft, severity: "error" }),

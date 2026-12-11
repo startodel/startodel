@@ -6,9 +6,9 @@
 | Audience line     | For [learners] who know [prerequisites] and are new to [subject]. Give this line its own paragraph. |
 | Outcomes list     | Two to six flat Markdown bullets, each naming something the learner will do.                        |
 
-| Topic   | Objectives (3–6, verb + object)          | Lessons (one per objective cluster) | Practice (Exercise kind) | Diagram                | Link (primary section and task) | Prerequisite Topics                    |
-| ------- | ---------------------------------------- | ----------------------------------- | ------------------------ | ---------------------- | ------------------------------- | -------------------------------------- |
-| [Topic] | [Observable objectives from its summary] | [Title → objectives]                | [Action and kind]        | [Relationship to draw] | [What to find and record]       | [Topics needed to understand this one] |
+| Topic   | Objectives (3–6, verb + object)        | Lessons (one per objective cluster) | Practice (Exercise kind) | Diagram                | Link (primary section and task) | Prerequisite Topics                    |
+| ------- | -------------------------------------- | ----------------------------------- | ------------------------ | ---------------------- | ------------------------------- | -------------------------------------- |
+| [Topic] | [Observable objectives for this Topic] | [Title → objectives]                | [Action and kind]        | [Relationship to draw] | [What to find and record]       | [Topics needed to understand this one] |
 
 ## Filled example
 
