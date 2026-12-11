@@ -71,9 +71,11 @@
 | Invite Track             | A Track with `invite` visibility. A guest sees only its story page and a field for an Invite Code, with no Lessons. It is absent from the catalog, search, Public Profile lists, the Landing and the sitemap.                               |
 | Invite Code              | A personal, single-use code that grants an Enrollment in one Invite Track and binds to the first account that redeems it. The Owner issues codes in batches, sees who redeemed each and can revoke one, which keeps history.                |
 | Content Audit            | An agent-side inspection of a Track’s original content that records Block Audits and Subject Audits. The server never calls an LLM. It is not a Review, which is a Leitner Review.                                                          |
-| Block Audit              | The stored result of a Content Audit for one Block: a level (green, yellow or red), a category (facts, code, fluff or gaps) and a comment, tied to the Block Hash it audited. Visible to the Owner only. It is not a Verdict.               |
-| Subject Audit            | The Owner-only result of a Content Audit on Track text, a Topic’s summary and objectives, a Lesson summary or one Term. Its level, category and comment apply to the inspected Subject Hash.                                                |
-| Subject Hash             | A fingerprint of a subject’s original text. The subject is checked while its latest Subject Audit has the current Subject Hash.                                                                                                             |
+| Block Audit              | The stored result of a Content Audit for one Block: a level (green, yellow or red), a category (facts, code, fluff, gaps or clarity) and a comment, tied to the Block Hash it audited. Visible to the Owner only. It is not a Verdict.      |
+| Subject Audit            | The Owner-only result of a Content Audit on Track text, a Topic’s summary and objectives, a Lesson summary, Lesson flow or one Term. Its level, category and comment apply to the inspected Subject Hash.                                   |
+| Lesson Flow Audit        | A Subject Audit of how a Lesson’s ordered Blocks build understanding for the Track audience.                                                                                                                                                |
+| clarity                  | The audit category for correct content whose explanation, pace or prerequisites are unclear for the Track audience.                                                                                                                         |
+| Subject Hash             | A fingerprint of a subject’s original content. The subject is checked while its latest Subject Audit has the current Subject Hash.                                                                                                          |
 | Audit Run                | One recorded Content Audit of a Track, kept as history with its Block Audits and Subject Audits.                                                                                                                                            |
 | Block Hash               | A fingerprint of a Block’s content without its ID. A Block is checked while its latest Block Audit has the current Block Hash, and unchecked after any edit.                                                                                |
 | Invite Gate              | A Track needs at least one Lesson, passing publishing checks and a green Block Audit on every current Block Hash to become an Invite Track. A Public Track has no Gate.                                                                     |
@@ -146,6 +148,8 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Content Audit            | аудит контента                                                                |
 | Block Audit              | оценка блока                                                                  |
 | Subject Audit            | оценка элемента трека                                                         |
+| Lesson Flow Audit        | оценка последовательности объяснения в уроке                                  |
+| clarity                  | ясность                                                                       |
 | Subject Hash             | хеш элемента трека                                                            |
 | Audit Run                | запуск аудита                                                                 |
 | Block Hash               | хеш блока                                                                     |

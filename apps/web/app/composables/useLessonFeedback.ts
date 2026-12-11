@@ -37,6 +37,6 @@ export function useLessonFeedback(
     await refreshDashboard();
   }
   return computed<LessonFeedback | undefined>(() =>
-    url.value ? { flags: data.value ?? [], save, withdraw } : undefined,
+    url.value && data.value ? { flags: data.value, save, withdraw } : undefined,
   );
 }

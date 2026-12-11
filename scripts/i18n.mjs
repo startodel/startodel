@@ -52,7 +52,7 @@ const families = {
   "visibility.hints.": visibility,
   "invite.": ["unused", "redeemed", "revoked"],
   "audit.level.": ["unchecked", "green", "yellow", "red"],
-  "audit.category.": ["facts", "code", "fluff", "gaps"],
+  "audit.category.": ["facts", "code", "fluff", "gaps", "clarity"],
   "visibility.issues.": [
     "invite_needs_lesson",
     "audit_unchecked",

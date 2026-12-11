@@ -35,6 +35,21 @@ function flagTarget(db: Connection, userId: string, target: FlagTarget, blockId?
     );
 }
 
+export async function clarityFlagCounts(db: Connection, ownerId: string, trackId: string) {
+  const rows = await db
+    .select({
+      lessonId: flags.lessonId,
+      unclear: sql<number>`count(*) filter (where ${flags.kind} = 'unclear')::int`,
+      tooHard: sql<number>`count(*) filter (where ${flags.kind} = 'too-hard')::int`,
+    })
+    .from(flags)
+    .where(
+      and(eq(flags.trackOwnerId, ownerId), eq(flags.trackId, trackId), isNull(flags.resolvedAt)),
+    )
+    .groupBy(flags.lessonId);
+  return new Map(rows.map(({ lessonId, unclear, tooHard }) => [lessonId, { unclear, tooHard }]));
+}
+
 export function flagsForUser(db: Connection, userId: string) {
   const received = eq(flags.trackOwnerId, userId);
   const ownOpen = and(eq(flags.userId, userId), isNull(flags.resolvedAt));

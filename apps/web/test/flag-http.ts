@@ -154,6 +154,11 @@ export function flagHttpTests(
     expect((await call(reader, "list_flags", {})).structuredContent.items).toEqual([]);
     expect((await call(reader, "list_flags", { track: track!.id })).isError).toBe(true);
     expect((await call(reader, "resolve_flag", { id })).isError).toBe(true);
+    const trackAudit = () => call(author, "get_track_audit", { trackId: track!.id });
+    expect((await trackAudit()).structuredContent.lessons).toMatchObject([
+      { id: lesson.id, learnerFlags: { unclear: 1, tooHard: 0 } },
+    ]);
+    expect((await call(reader, "get_track_audit", { trackId: track!.id })).isError).toBe(true);
     const listed = await call(author, "list_flags", { track: track!.slug });
     expect(JSON.stringify(listed)).not.toContain(providerLogin);
     expect(listed.structuredContent.items).toEqual([
@@ -169,6 +174,10 @@ export function flagHttpTests(
     expect((await call(author, "resolve_flag", { id })).structuredContent).toEqual({
       id,
       status: "resolved",
+    });
+    expect((await trackAudit()).structuredContent.lessons[0].learnerFlags).toEqual({
+      unclear: 0,
+      tooHard: 0,
     });
     expect((await call(author, "list_flags", {})).structuredContent.items).toEqual([]);
     expect(

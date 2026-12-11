@@ -194,7 +194,7 @@ export function enrollmentHttpTests(
     ]);
     expect(await call(0, "get_track_audit", ref)).toMatchObject({
       inviteReady: true,
-      subjects: { counts: { red: 1, unchecked: 3 } },
+      subjects: { counts: { red: 1, unchecked: 4 } },
       lessons: [{ blocks: [{ comment: audit.comment }] }],
     });
     await author.setTrackVisibility(track.id, "public", true);
@@ -297,11 +297,11 @@ export function enrollmentHttpTests(
     expect((await request("/api/tracks/" + track.id + "/audit", b)).status).toBe(404);
     const shared = await call(1, "get_track_content", ref);
     expect(JSON.stringify(shared)).not.toMatch(
-      /"(?:textHash|textAudit|summaryHash|summaryAudit|hash|audit)"/,
+      /"(?:textHash|textAudit|summaryHash|summaryAudit|flowHash|flowAudit|hash|audit)"/,
     );
     const sharedMarkdown = await call(1, "get_track_content", { ...ref, format: "markdown" });
     expect(sharedMarkdown.topics[0].lessons[0].markdown).not.toMatch(
-      /Lesson summary hash|Subject Hash|Block Hash/,
+      /Lesson (?:summary|flow) hash|Subject Hash|Block Hash/,
     );
     const analytics = await call(0, "get_track_analytics", { id: track.id });
     expect(analytics.counts.learners).toBe(1);

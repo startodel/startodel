@@ -230,13 +230,13 @@ export function createToolServer(
   );
   register(
     "record_block_audits",
-    "Record one result per Block per Audit Run. Use the hash from get_track_content. For yellow or red, give the most important category and a comment. A stale hash rejects the entire batch.",
+    "Record one result per Block per Audit Run. Use the hash from get_track_content. For yellow or red, give the most important category and a comment. Use clarity for a correct Block whose explanation, pacing or prerequisites are unclear for the Track audience. A stale hash rejects the entire batch.",
     z.strictObject({ runId: id, audits: z.array(BlockAudit).min(1) }),
     ({ runId, audits }) => data.recordBlockAudits(runId, audits),
   );
   register(
     "record_subject_audits",
-    "Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Subject Audits are advisory for invite visibility.",
+    "Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. For lesson_flow pass lessonId and the Lesson’s flowHash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Use clarity for a correct but unclear subject. Subject Audits are advisory for invite visibility.",
     z.strictObject({ runId: id, audits: z.array(SubjectAudit).min(1) }),
     ({ runId, audits }) => data.recordSubjectAudits(runId, audits),
   );
@@ -248,7 +248,7 @@ export function createToolServer(
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Subject results appear in subjects.track, subjects.topics and subjects.lessons (summary and terms). Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track, subjects.topics and subjects.lessons (summary, flow and terms). Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },

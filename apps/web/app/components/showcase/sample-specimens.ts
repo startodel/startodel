@@ -244,6 +244,12 @@ export const sampleContentAudit = {
       {
         lessonId: "queues",
         summary: { checked: false, level: null },
+        flow: {
+          checked: true,
+          level: "yellow" as const,
+          category: "clarity" as const,
+          comment: "Trace the first item before introducing FIFO.",
+        },
         terms: [
           {
             termId: "fifo",
@@ -256,7 +262,7 @@ export const sampleContentAudit = {
         ],
       },
     ],
-    counts: { green: 1, yellow: 0, red: 1, unchecked: 2 },
+    counts: { green: 1, yellow: 1, red: 1, unchecked: 2 },
   },
   lessons: [
     {

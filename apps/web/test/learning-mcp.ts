@@ -793,6 +793,7 @@ export function learningMcpTests(
         "track_text",
         "topic_summary",
         "lesson_summary",
+        "lesson_flow",
         "lesson_term",
       ];
       const skills = "packages/skills/skills";
@@ -3887,6 +3888,7 @@ export function learningMcpTests(
         ["properties", "textHash", "textAudit"],
         [topicFields, "summaryHash", "summaryAudit"],
         [lessonFields, "summaryHash", "summaryAudit"],
+        [lessonFields, "flowHash", "flowAudit"],
         [lessonFields + ".terms.items.properties", "hash", "audit"],
       ]) {
         expect(contract).toHaveProperty(fields + "." + hash);
@@ -3927,11 +3929,12 @@ export function learningMcpTests(
         { kind: "topic_summary", topicId: topicId.toUpperCase(), hash: topic.summaryHash },
         { kind: "lesson_summary", lessonId, hash: lesson.summaryHash },
         { kind: "lesson_term", lessonId, termId: term.id, hash: lesson.terms[0].hash },
+        { kind: "lesson_flow", lessonId, hash: lesson.flowHash },
       ];
       const audits = targets.map((target, i) => ({
         ...target,
         level: i % 2 ? "red" : "yellow",
-        category: "facts",
+        category: target.kind === "lesson_flow" ? "clarity" : "facts",
         comment: "Define " + target.kind,
       }));
       const { id: runId } = await call("start_audit_run", ref);
@@ -3942,19 +3945,19 @@ export function learningMcpTests(
         green: 0,
         red: 0,
         yellow: 0,
-        unchecked: 4,
+        unchecked: 5,
       });
       expect(
         (await record([audits[0]!, { ...audits[3]!, hash: "0".repeat(64) }], true)).error,
       ).toMatch(/hash/i);
-      expect(await record(audits)).toEqual({ recorded: 4 });
+      expect(await record(audits)).toEqual({ recorded: 5 });
       expect((await record(audits, true)).error).toMatch(/once/);
       const finding = (i: number) => ({
         checked: true,
         hash: audits[i]!.hash,
         currentHash: audits[i]!.hash,
         level: audits[i]!.level,
-        category: "facts",
+        category: audits[i]!.category,
         comment: audits[i]!.comment,
       });
       expect((await trackAudit()).subjects).toEqual({
@@ -3965,10 +3968,11 @@ export function learningMcpTests(
             lessonId,
             title: lesson.title,
             summary: finding(2),
+            flow: finding(4),
             terms: [{ termId: term.id, term: term.term, ...finding(3) }],
           },
         ],
-        counts: { green: 0, red: 2, yellow: 2, unchecked: 0 },
+        counts: { green: 0, red: 2, yellow: 3, unchecked: 0 },
       });
       const checked = await content();
       const checkedTopic = checked.topics[0];
@@ -3979,10 +3983,12 @@ export function learningMcpTests(
         [checkedTopic.summaryHash, checkedTopic.summaryAudit],
         [checkedLesson.summaryHash, checkedLesson.summaryAudit],
         [checkedTerm.hash, checkedTerm.audit],
+        [checkedLesson.flowHash, checkedLesson.flowAudit],
       ]).toEqual(audits.map(({ hash, level }) => [hash, level]));
       const markdown = (await call("get_track_content", { ...ref, format: "markdown" })).topics[0]
         .lessons[0].markdown;
       expect(markdown).toContain("Lesson summary hash: " + lesson.summaryHash + " · yellow");
+      expect(markdown).toContain("Lesson flow hash: " + lesson.flowHash + " · yellow");
       expect(markdown).toContain(lesson.terms[0].hash + " · red");
       const invalid = await client.callTool({
         name: "update_lesson",
@@ -4019,7 +4025,7 @@ export function learningMcpTests(
         currentHash: changed.hash,
       });
       expect(await call("list_audit_runs", ref)).toMatchObject([
-        { id: runId, subjectAuditCount: 4 },
+        { id: runId, subjectAuditCount: 5 },
       ]);
       const next = await call("start_audit_run", ref);
       await call("record_subject_audits", {
@@ -4070,6 +4076,7 @@ export function learningMcpTests(
           { kind: "track_text", trackId },
           { kind: "topic_summary", topicId },
           { kind: "lesson_summary", lessonId },
+          { kind: "lesson_flow", lessonId },
           { kind: "lesson_term", lessonId, termId: "x" },
         ]) {
           expect(
@@ -4633,6 +4640,7 @@ export function learningMcpTests(
       const orderCounts = { textChars: 65, codeChars: 18, blockCount: 4, codeBlockCount: 1 };
       const full = await call("get_track_content", { track: "timer-track" });
       const unchecked = { hash: expect.stringMatching(/^[0-9a-f]{64}$/), audit: "unchecked" };
+      const uncheckedFlow = { flowHash: unchecked.hash, flowAudit: "unchecked" };
       const uncheckedSummary = { summaryHash: unchecked.hash, summaryAudit: "unchecked" };
       expect(full).toEqual({
         id: track.id,
@@ -4657,6 +4665,7 @@ export function learningMcpTests(
                 id: gammaLesson.id,
                 revision: gammaLesson.revision,
                 updatedAt: gammaLesson.updatedAt,
+                ...uncheckedFlow,
                 title: "Prediction",
                 position: 0,
                 textChars: 26,
@@ -4680,6 +4689,7 @@ export function learningMcpTests(
                 id: first.id,
                 revision: first.revision,
                 updatedAt: first.updatedAt,
+                ...uncheckedFlow,
                 title: "Order",
                 position: 0,
                 summary: "Timer versus the current task.",
@@ -4692,6 +4702,7 @@ export function learningMcpTests(
                 id: second.id,
                 revision: second.revision,
                 updatedAt: second.updatedAt,
+                ...uncheckedFlow,
                 title: "Follow-up",
                 position: 1,
                 textChars: 29,
@@ -4722,6 +4733,7 @@ export function learningMcpTests(
                 id: betaLesson.id,
                 revision: betaLesson.revision,
                 updatedAt: betaLesson.updatedAt,
+                ...uncheckedFlow,
                 title: "Notes",
                 position: 0,
                 textChars: 17,
@@ -4774,6 +4786,8 @@ export function learningMcpTests(
           position: 0,
           summary: "Timer versus the current task.",
           ...uncheckedSummary,
+          flowHash: full.topics[1].lessons[0].flowHash,
+          flowAudit: "unchecked",
           ...orderCounts,
           terms: [],
           blocks: [{ ...quiz, ...unchecked }],

@@ -66,7 +66,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     }));
     await author.recordBlockAudits(run.id, [
       { ...a!, level: "red", category: "facts", comment: "Incorrect definition" },
-      { ...b!, level: "yellow", category: "gaps", comment: "Missing example" },
+      { ...b!, level: "yellow", category: "clarity", comment: "Explain the example in two steps" },
     ]);
     const invite = () => author.setTrackVisibility(source.id, "invite", true);
     await expect(invite()).rejects.toThrow(/a.*red[\s\S]*b.*yellow[\s\S]*c.*unchecked/);
@@ -159,6 +159,47 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await auditTrackGreen(author, trackId);
     return lesson;
   }
+
+  test("Lesson flow is advisory and a changed Block requires a new inspection", async () => {
+    const lesson = await auditedLesson(source.id);
+    const audit = () => author.getTrackAudit(source.id);
+    const initial = (await audit())!;
+    expect(initial.inviteReady).toBe(true);
+    const flow = initial.subjects.lessons.find((row) => row.lessonId === lesson.id)!.flow!;
+    expect(flow.checked).toBe(false);
+    expect(await author.setTrackVisibility(source.id, "invite", true)).toMatchObject({
+      visibility: "invite",
+    });
+    const run = (await author.startAuditRun(source.id))!;
+    const finding = {
+      kind: "lesson_flow",
+      lessonId: lesson.id,
+      hash: flow.currentHash,
+      level: "yellow",
+      category: "clarity",
+      comment: "Explain a scan before comparing costs.",
+    } as const;
+    expect(await author.recordSubjectAudits(run.id, [finding])).toEqual({ recorded: 1 });
+    expect(await audit()).toMatchObject({
+      inviteReady: true,
+      subjects: { lessons: [{ flow: { checked: true, level: "yellow", category: "clarity" } }] },
+    });
+    await author.updateLessonBlock(lesson.id, "scan", {
+      type: "theory",
+      markdown: "Trace the scan.",
+    });
+    expect((await audit())!.subjects.lessons[0]!.flow).toMatchObject({
+      checked: false,
+      hash: finding.hash,
+    });
+    const next = (await author.startAuditRun(source.id))!;
+    await expect(author.recordSubjectAudits(next.id, [finding])).rejects.toThrow(
+      /Subject Hash changed/,
+    );
+    await author.deleteLessonBlock(lesson.id, "scan");
+    expect((await audit())!.subjects.lessons).toEqual([]);
+    expect(await author.recordSubjectAudits(next.id, [finding])).toBeUndefined();
+  });
 
   test.each(["yellow", "red", "unchecked"] as const)(
     "a single %s Block prevents invite access",

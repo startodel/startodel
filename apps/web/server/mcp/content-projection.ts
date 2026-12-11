@@ -145,6 +145,7 @@ export function projectLessonContent(
   options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
   audits?: Map<string, AuditStamp>,
   summaryAudit?: AuditStamp,
+  flowAudit?: AuditStamp,
 ) {
   const { exclude = [] } = options;
   const projected = blocks.map((block) => projectBlock(block, exclude));
@@ -155,6 +156,7 @@ export function projectLessonContent(
         heading,
         lesson.summary,
         summaryAudit && `Lesson summary hash: ${summaryAudit.hash} · ${summaryAudit.audit}`,
+        flowAudit && `Lesson flow hash: ${flowAudit.hash} · ${flowAudit.audit}`,
         ...projected.map((block) => {
           const content = blockMarkdown(block);
           const audit = audits?.get(block.id);

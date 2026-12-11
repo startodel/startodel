@@ -27,6 +27,31 @@ export interface InboxFlag extends PersonalFlag {
   createdAt: string;
 }
 
+export const isClarityKind = (kind: FlagKind): kind is "unclear" | "too-hard" =>
+  kind === "unclear" || kind === "too-hard";
+
+export function useFlagAction() {
+  const { t } = useI18n();
+  const busy = ref(false);
+  const failure = ref("");
+  async function submit(action: () => Promise<void>) {
+    if (busy.value) return;
+    busy.value = true;
+    failure.value = "";
+    try {
+      await action();
+    } catch (error) {
+      failure.value =
+        (error as { statusCode?: number }).statusCode === 429
+          ? t("comments.limited")
+          : t("comments.failed");
+    } finally {
+      busy.value = false;
+    }
+  }
+  return { busy, failure, submit };
+}
+
 export const flagKindIcon: Record<FlagKind, IconName> = {
   unclear: "unclear",
   error: "alert",

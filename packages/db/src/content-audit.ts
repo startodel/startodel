@@ -7,11 +7,13 @@ import {
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import { clarityFlagCounts } from "./flags.ts";
 import { trackChecks } from "./track-check.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { ownedId, referencedRow } from "./owned.ts";
 import {
   auditTrackText,
+  memberLessons,
   auditTopics,
   recordSubjectAudits,
   subjectVerdicts,
@@ -19,26 +21,6 @@ import {
 import { subjectAudits, auditRuns, blockAudits, lessons, trackTopics, tracks } from "./schema.ts";
 
 type AuditLesson = { id: string; title: string; blocks: LessonBlocks };
-
-function memberLessons(db: Connection, ownerId: string, trackId: string, lessonIds?: string[]) {
-  return db
-    .select({
-      id: lessons.id,
-      title: lessons.title,
-      blocks: lessons.blocks,
-      summary: lessons.summary,
-      terms: lessons.terms,
-    })
-    .from(trackTopics)
-    .innerJoin(lessons, and(eq(lessons.userId, ownerId), eq(lessons.topicId, trackTopics.topicId)))
-    .where(
-      and(
-        eq(trackTopics.userId, ownerId),
-        eq(trackTopics.trackId, trackId),
-        lessonIds && inArray(lessons.id, lessonIds),
-      ),
-    );
-}
 
 export function auditsForOwner(db: Connection, ownerId: string) {
   const ownRun = (id: string) => and(eq(auditRuns.id, id), eq(auditRuns.ownerId, ownerId));
@@ -130,14 +112,21 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         }),
         lessons: rows.flatMap((lesson) => {
           const summary = verdicts.lesson(lesson);
+          const flow = verdicts.flow(lesson);
           const terms = lesson.terms.map((term) => ({
             termId: term.id,
             term: term.term,
             ...count(verdicts.term(lesson.id, term)),
           }));
-          if (!summary && !terms.length) return [];
+          if (!summary && !flow && !terms.length) return [];
           return [
-            { lessonId: lesson.id, title: lesson.title, summary: summary && count(summary), terms },
+            {
+              lessonId: lesson.id,
+              title: lesson.title,
+              summary: summary && count(summary),
+              flow: flow && count(flow),
+              terms,
+            },
           ];
         }),
         counts,
@@ -148,11 +137,16 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         ownerId,
         rows.flatMap((row) => questionsAtRisk(row.id, row.blocks)),
       );
+      const flags = await clarityFlagCounts(db, ownerId, trackId);
       const byLesson = Map.groupBy(answers, (answer) => answer.lessonId);
       return {
         subjects,
         inviteReady: report.ok && summary.length > 0 && !inviteAuditIssues(summary).length,
-        lessons: summary.map((lesson) => ({ ...lesson, answers: byLesson.get(lesson.id) ?? [] })),
+        lessons: summary.map((lesson) => ({
+          ...lesson,
+          learnerFlags: flags.get(lesson.id) ?? { unclear: 0, tooHard: 0 },
+          answers: byLesson.get(lesson.id) ?? [],
+        })),
       };
     },
     startAuditRun(trackId: string, connectionId?: string) {

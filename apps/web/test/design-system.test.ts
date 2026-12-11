@@ -173,6 +173,12 @@ test("notice actions align with the title and use the button's own ink", () => {
   expect(actions).not.toMatch(/align-self:\s*center/);
 });
 
+test("Lesson readers and the feedback showcase offer the same Lesson clarity prompt", () => {
+  const end = sourceOf("components/ui/LessonReader.vue").split("#end>").at(-1)!;
+  expect(end).toContain('<UiLessonClarity v-if="feedback"');
+  expect(sourceOf("components/showcase/sections/Feedback.vue")).toContain("<UiLessonClarity");
+});
+
 test("every UI component is rendered by a showcase specimen", () => {
   const components = new Map(
     vueFiles("components/ui/").map((file) => ["Ui" + file.split("/").at(-1)!.split(".")[0], file]),

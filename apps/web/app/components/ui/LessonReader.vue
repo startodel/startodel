@@ -244,6 +244,7 @@ const outline = computed(() =>
       <template v-if="readingBlocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
       <template v-if="!lock && ($slots.end || feedback || publicUrl)" #end>
         <slot name="end" />
+        <UiLessonClarity v-if="feedback" :feedback="feedback" />
         <div v-if="feedback || publicUrl" class="s-cluster lesson__feedback">
           <UiBlockComments v-if="feedback" :feedback="feedback" />
           <UiReportLink v-if="publicUrl" :public-url="publicUrl" />
