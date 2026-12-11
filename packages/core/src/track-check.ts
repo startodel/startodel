@@ -970,7 +970,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
             severity: "warning",
             slugs: [topic.slug],
             topicId: topic.topicId,
-            message: `The summary for Topic ${topic.slug} must be 1–2 plain-text sentences without Markdown, lists or line breaks.`,
+            message: `The summary for Topic ${topic.slug} should state its problem or core mental model in one short plain-text sentence without Markdown, lists or line breaks.`,
           },
           topicIndex + 1,
         ),

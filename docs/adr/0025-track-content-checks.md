@@ -81,8 +81,8 @@ A beginner-specific production or gotcha Callout check remains deferred. The Tra
 
 ## Amendment — Plain-text Topic summaries
 
-Write each Topic summary as 1–2 plain-text sentences describing what the learner will understand or do. Use no Markdown, lists or line breaks. `topic_summary_not_plain_text` warns once per Topic when its nonblank original summary contains a carriage return or newline, or starts with a list or heading marker after leading whitespace. This also applies to Topics with no Lessons.
+Write the Topic summary as one short plain-text sentence naming the problem the Topic solves or its core mental model. Use no Markdown, lists or line breaks. Leave out Lesson outlines and openings such as “you will understand”, “you will learn” or “you will be able to”. `topic_summary_not_plain_text` warns once per Topic when its nonblank original summary contains a carriage return or newline, or starts with a list or heading marker after leading whitespace. This also applies to Topics with no Lessons.
 
 ## Amendment — Track Audience and Topic Objectives
 
-Once a Track has a Lesson, `track_audience_missing` warns when the original `audience` is blank. `topic_objectives_missing` warns once for each Topic with Lessons and an empty `objectives` list. For a nonempty list, `topic_objectives_count` warns outside the recommended 3–6 items. `topic_objective_not_plain_text` warns once per Topic if an item begins with the same list or heading marker checked in summaries. These warnings are advisory, including for publishing.
+In `objectives`, give 3–6 distinct, verifiable outcomes the learner can demonstrate after the Topic, one plain-text action per item, without repeating the summary. Once a Track has a Lesson, `track_audience_missing` warns when the original `audience` is blank. `topic_objectives_missing` warns once for each Topic with Lessons and an empty `objectives` list. For a nonempty list, `topic_objectives_count` warns outside the recommended 3–6 items. `topic_objective_not_plain_text` warns once per Topic if an item begins with the same list or heading marker checked in summaries. These warnings are advisory, including for publishing.

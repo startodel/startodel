@@ -4,11 +4,13 @@ For beginners who know basic JavaScript and have read text chunks with `for awai
 
 ## Topic summary and objectives
 
+Write the Topic summary as one short plain-text sentence naming the problem the Topic solves or its core mental model. Use no Markdown, lists or line breaks. Leave out Lesson outlines and openings such as “you will understand”, “you will learn” or “you will be able to”. In `objectives`, give 3–6 distinct, verifiable outcomes the learner can demonstrate after the Topic, one plain-text action per item, without repeating the summary.
+
 ```json
 {
   "slug": "csv-stream-roles",
   "title": "Four stream roles",
-  "summary": "Trace the chunks a Readable file supplies and write them in order to reconstruct the CSV row in a Writable file. Choose a Transform for an uppercase copy and explain how its output differs from an independent reply on a Duplex stream.",
+  "summary": "The direction of data flow determines the role of each stream in a CSV pipeline.",
   "objectives": [
     "Trace the chunks a Readable file supplies.",
     "Reconstruct the CSV row in a Writable file.",

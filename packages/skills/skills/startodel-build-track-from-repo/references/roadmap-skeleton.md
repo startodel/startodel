@@ -10,7 +10,7 @@
 | ------- | -------------------------------------- | ----------------------------------- | ------------------------ | ---------------------- | ------------------------------- | -------------------------------------- |
 | [Topic] | [Observable objectives for this Topic] | [Title → objectives]                | [Action and kind]        | [Relationship to draw] | [What to find and record]       | [Topics needed to understand this one] |
 
-Save each planned objective as one item in that Topic’s `objectives` array, in order, without the planning numbers.
+Use the Topic summary for one short plain-text sentence about the problem or core mental model. Save each planned objective as one item in that Topic’s `objectives` array, in order, without the planning numbers.
 
 ## Filled example
 
