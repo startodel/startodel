@@ -1,10 +1,35 @@
-import type { ProfileQuestionnaire } from "@startodel/core";
+import { canonicalHash, type ProfileQuestionnaire } from "@startodel/core";
 import ru from "../../i18n/locales/ru.json";
 import { primaryReviewCount } from "../../shared/next-step";
 import { nextStep } from "../lib/next-step";
 import sections from "./guide.generated.json";
-import { resolveTrack, type UserData } from "./register";
+import { resolveTrack, type ToolCatalog, type UserData } from "./register";
 export { sections };
+
+export function deriveContractVersion(tools: ToolCatalog, guide: readonly object[]) {
+  return canonicalHash({ tools, guide }).slice(0, 12);
+}
+
+function catalogEntry({ id, uri, title }: (typeof sections)[number]) {
+  const name = id.replace(/^references\//, "");
+  return { name, uri, title, kind: name === id ? "chapter" : "reference" };
+}
+const catalog = sections.map(catalogEntry);
+const names = catalog.map(({ name }) => name);
+if (new Set(names).size !== names.length) throw new Error("Guide short names must be unique");
+
+export function readGuide(name?: string) {
+  if (name === undefined) return catalog;
+  const match = sections.find(
+    (s) => s.id === name || s.uri === name || s.id === `references/${name}`,
+  );
+  if (!match) {
+    throw new RangeError(
+      `Unknown guide name ${JSON.stringify(name)}. Valid names: ${names.join(", ")}.`,
+    );
+  }
+  return { ...catalogEntry(match), body: match.body };
+}
 
 function section(id: string) {
   const match = sections.find((s) => s.id === id);
@@ -49,7 +74,7 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
   }
 }
 
-export async function guide(data: UserData, track?: string) {
+export async function guide(data: UserData, contractVersion: string, track?: string) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
   const [learning, authoring] = await Promise.all([
@@ -88,6 +113,7 @@ export async function guide(data: UserData, track?: string) {
   const tools = [...introduction(current.body).matchAll(/`([a-z]+_[a-z_]+)`/g)].map((m) => m[1]);
   if (first && !tools.includes("create_lesson")) tools.unshift("create_lesson");
   return {
+    contractVersion,
     state,
     secondaryReview: step.secondaryReview,
     learnerContext: {

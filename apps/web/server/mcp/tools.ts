@@ -27,12 +27,16 @@ import {
   trackRef,
   summary,
   title,
+  type ToolCatalog,
   type UserData,
 } from "./register";
 import { registerCatalog } from "./catalog";
 import { registerPlatformTools, type PlatformStats } from "./platform";
 import { registerPractice } from "./practice";
-import { guide, instructions, sections } from "./guide";
+import { deriveContractVersion, guide, instructions, readGuide, sections } from "./guide";
+
+// Platform Owners see an extended catalog. Requests with the same catalog share its version.
+const contractVersions = new Map<boolean, string>();
 
 export function createToolServer(
   data: UserData,
@@ -44,7 +48,9 @@ export function createToolServer(
     { name: "Startodel", version: "1.0.0", icons: serverIcons(origin) },
     { instructions },
   );
-  const register = registerTools(server);
+  const cachedVersion = contractVersions.get(!!platform);
+  const catalog: ToolCatalog = {};
+  const register = registerTools(server, cachedVersion ? undefined : catalog);
   register(
     "get_profile",
     "Read your Profile and Onboarding Questionnaire before planning a Track. Includes your GitHub login and preferred UI language (ru, en or null). For the Owner’s learning, use it to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. For a Track written for others, use its Audience line. Teach in the requested technology.",
@@ -247,11 +253,20 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    "Call first and after a learning step. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. learnerContext and levelHint describe the token Owner. Use the Track description’s Audience line for other learners and ask the author if unclear. Omit track for the overall study guide.",
+    "Call first and after a learning step. Compare contractVersion with the value from your previous call. If it changed, list Tools again. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. learnerContext and levelHint describe the token Owner. Use the Track description’s Audience line for other learners and ask the author if unclear. Omit track for the overall study guide.",
     z.strictObject({ track: trackRef.optional() }),
-    ({ track }) => guide(data, track),
+    ({ track }) => guide(data, contractVersion, track),
     { readOnlyHint: true },
   );
+  register(
+    "read_guide",
+    "List guide chapters and worked references. Pass a short name, section id or full guide URI to read its Markdown.",
+    z.strictObject({ name: z.string().optional() }),
+    async ({ name }) => readGuide(name),
+    { readOnlyHint: true },
+  );
+  const contractVersion = cachedVersion ?? deriveContractVersion(catalog, sections);
+  if (!cachedVersion) contractVersions.set(!!platform, contractVersion);
   for (const section of sections) {
     server.registerResource(
       section.id,

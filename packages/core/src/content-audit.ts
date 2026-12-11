@@ -3,7 +3,7 @@ import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
 import { LessonTerm, type Block } from "./content.ts";
 
-function canonicalHash(content: object) {
+export function canonicalHash(content: object) {
   const json = JSON.stringify(content, (_key, value: unknown) =>
     value && typeof value === "object" && !Array.isArray(value)
       ? Object.fromEntries(

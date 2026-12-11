@@ -172,6 +172,13 @@ export function platformOwnerHttpTests() {
       }
     });
 
+    test("the Platform Owner's extended Tool catalog has its own contract version", async () => {
+      const owner = await call("get_guide", {}, ownerToken);
+      const learner = await call("get_guide", {}, regularToken);
+      expect(owner.contractVersion).toMatch(/^[a-f0-9]{12}$/);
+      expect(owner.contractVersion).not.toBe(learner.contractVersion);
+    });
+
     test("the overview counts distinct people, current content and recorded learning", async () => {
       const traffic = {
         visits7d: 5,
