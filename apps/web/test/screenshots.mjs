@@ -524,16 +524,16 @@ async function exercise() {
       markdown: "Compare two performance.now() readings to measure how late the callback ran.",
     },
   );
+  const trace = blocks.find((block) => block.type === "exercise" && block.kind === "explain");
+  assert.ok(trace, "Missing explain Exercise in the walkthrough");
+  const traceBlock = page.locator("#lesson-block-" + trace.id);
+  const answerField = (messages) =>
+    traceBlock.getByRole("textbox", { name: messages.exerciseWorkbench.answer, exact: true });
+  const traceAnswer = "My answer";
   async function checkLesson(prefix, isPublic) {
     // Only the private reader accepts an answer. It keeps the one saved earlier in the walk.
-    const editor = page.getByRole("textbox", {
-      name: prefix ? "Редактор задачи" : "Exercise editor",
-    });
-    if (isPublic) assert.equal(await editor.count(), 0);
-    else {
-      await editor.waitFor();
-      assert.deepEqual(await editor.locator(".cm-line").allTextContents(), ["My answer"]);
-    }
+    if (isPublic) assert.equal(await traceBlock.getByRole("textbox").count(), 0);
+    else assert.equal(await answerField(prefix ? ru : en).inputValue(), traceAnswer);
     const trackPath = prefix + (isPublic ? "/t/" : "/tracks/") + track.slug;
     const crumbs = page.locator(".lesson .s-crumbs");
     assert.deepEqual(await crumbs.locator(".s-crumbs__link, .s-crumbs__here").allTextContents(), [
@@ -590,7 +590,7 @@ async function exercise() {
       blocks.find((b) => b.id === "docs").title,
       blocks.find((b) => b.id === "talk").title,
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
-      prefix ? "Задача: Move the save" : "Exercise: Move the save",
+      (prefix ? ru : en).lesson.exerciseOutline.replace("{title}", trace.title),
     ]);
     assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
     assert.equal(
@@ -876,11 +876,14 @@ async function exercise() {
   checkReadingBlocks(projected);
   const rendered = await page.locator("main").innerText();
   assert.doesNotMatch(rendered, /Preloaded solution|Preloaded explanation/);
+  assert.ok(!rendered.includes(trace.solution));
   assert.equal(await page.locator(".s-quiz .is-correct, .s-quiz__feedback").count(), 0);
+  await answerField(en).fill(traceAnswer);
   assert.equal(reveals, 0);
-  await page.locator(".s-exercise .cm-content").fill("My answer");
-  await page.getByRole("button", { name: "Save answer" }).click();
-  await page.locator(".s-exercise__solution.is-open").waitFor();
+  await traceBlock
+    .getByRole("button", { name: en.exerciseWorkbench.saveAnswer, exact: true })
+    .click();
+  await traceBlock.locator(".s-exercise__solution.is-open").getByText(trace.solution).waitFor();
   assert.equal(reveals, 1);
   const quizSnippet = blocks.find((block) => block.id === "timers").questions[0].code;
   const codeView = timersQuiz.locator(".s-code__pre--numbered");
