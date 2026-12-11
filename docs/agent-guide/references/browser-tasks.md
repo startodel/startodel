@@ -14,7 +14,7 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "type": "theory",
     "id": "one-task",
     "title": "Predict the order",
-    "markdown": "Before you run the handler, put the two messages in the order you expect. Does asking for zero milliseconds let the timer interrupt the handler?"
+    "markdown": "Before you run the handler, put the two messages in the order you expect. Does asking for zero milliseconds let the timer interrupt the handler? Find the line that schedules the timer and the line inside the function it schedules. Which line would have to run for the timer’s message to appear?"
   },
   {
     "type": "code",

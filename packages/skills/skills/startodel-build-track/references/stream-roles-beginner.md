@@ -25,7 +25,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Follow one row",
-      "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row: `ok,no` followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
+      "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row with two entries, “ok” and “no”, separated by a comma and followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
     },
     {
       "type": "exercise",
@@ -51,7 +51,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the source",
-      "markdown": "The file stream playing this role is a **Readable**: a stream you can read chunks from. Point to the side of your copy that supplies the text."
+      "markdown": "The file stream playing this role is a **Readable**. Each time the loop asks for another piece, it reads from the same source. You could erase the line that prints each piece and the loop would still read the whole row. Printing shows you what the source supplied."
     },
     {
       "type": "code",
@@ -67,7 +67,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the destination",
-      "markdown": "The destination file stream is a **Writable**: a stream you can write chunks to. You choose the text to send and tell the stream when there is no more."
+      "markdown": "The stream you opened for the copy is a **Writable**. It accepts the pieces in the order you send them. Look at where the newline came from in this copy. The second write supplied that character along with the letters. Ending the stream tells the destination that it has received the last piece."
     },
     {
       "type": "quiz",
@@ -157,12 +157,12 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Keep the comma",
-      "markdown": "You can copy the row by accepting the same pieces the file gives you. Now the copy needs capital letters. Take just the first piece, `ok,`, so you can see whether the letters and the comma make it through."
+      "markdown": "You can already copy the row by sending the pieces to the destination in order. Now the copy needs capital letters, and the comma still has to separate the two entries. Use just the first piece, `ok,`, to check what the middle step does to letters and punctuation."
     },
     {
       "type": "theory",
       "title": "Predict the returned piece",
-      "markdown": "If you send `ok,` into the step that capitalizes the copy, which three characters should you be able to read back?"
+      "markdown": "Write the three characters from the first piece in a row on paper. Under each one, write the character you expect to reach the copy after the letters are capitalized. When you run the program, how will you tell whether it also kept the separator?"
     },
     {
       "type": "code",
@@ -178,12 +178,12 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the middle step",
-      "markdown": "A **Transform** is a stream whose output comes from its input. You can write the original chunk to one side and read its uppercase version from the other."
+      "markdown": "A **Transform** is a stream whose output comes from its input. In the example you can account for every character you read back by pointing to a character you sent in. If the first chunk were `no,` instead, the same step would return `NO,` with the comma still in place."
     },
     {
       "type": "theory",
       "title": "Two independent directions",
-      "markdown": "A socket that sends the CSV to another program and receives an independent reply is a **Duplex**: one stream with a readable side and a writable side."
+      "markdown": "A socket lets you send the CSV to another program and read its reply. That makes the socket a **Duplex**, a stream with a writable side and a readable side. The other program might reply with a receipt number. To predict what comes back, you need to know what that program does with the row."
     },
     {
       "type": "diagram",

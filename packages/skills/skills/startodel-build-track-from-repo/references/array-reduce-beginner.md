@@ -15,12 +15,12 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Print the receipt total",
-      "markdown": "You can already list the prices on a receipt. The checkout needs one number to print underneath them. Your two items cost 3 and 5 coins."
+      "markdown": "You can already list the prices on a receipt. The checkout needs one number to print underneath them. Your two items cost 3 and 5 coins. Imagine scanning them one at a time. By the time you scan the second item, how can the checkout still account for the first?"
     },
     {
       "type": "theory",
       "title": "Think like the cashier",
-      "markdown": "Start with an empty till. What amount would you write down after the first item, and what amount would you carry away after the second?"
+      "markdown": "Start with zero on a slip of paper and cover the second price with your hand. What amount would you write on the slip after the first item? Uncover the second price. Which two numbers would you add now to get the amount the customer owes?"
     },
     {
       "type": "code",
@@ -36,7 +36,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Name the carried value",
-      "markdown": "The amount you carry from one item to the next is the **accumulator**. Here it starts at zero and takes the value returned by each addition."
+      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Look at the second addition. The 5 comes from the next price on the receipt. The 3 comes from the result you wrote down after scanning the first item."
     },
     {
       "type": "quiz",

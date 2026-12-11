@@ -3,7 +3,9 @@ import {
   LessonBlockInputs,
   LessonTermInputs,
   NonemptyText,
+  checkTrack,
   lessonSizeWarnings,
+  type TrackCheckIssueCode,
 } from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
 import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
@@ -67,6 +69,45 @@ test("every worked reference payload passes the Lesson write schemas", () => {
     }
   }
 });
+
+const lessonQualityCodes = new Set<TrackCheckIssueCode>([
+  "theory_too_short",
+  "block_too_many_new_terms",
+  "teaching_forward_reference",
+  "code_without_trace",
+  "code_explanation_too_short",
+  "lesson_too_short",
+]);
+
+test.each([
+  ["stream-roles-beginner", 2],
+  ["array-reduce-beginner", 1],
+  ["browser-tasks", 1],
+] as const)(
+  "%s teaches each complete reference Lesson without quality warnings",
+  async (slug, count) => {
+    const source = await readFile(`docs/agent-guide/references/${slug}.md`, "utf8");
+    const lessons = [...source.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map(([, json]) => {
+      const payload = JSON.parse(json);
+      const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
+      const terms = LessonTermInputs.parse(payload.terms ?? []);
+      const title = payload.title ?? slug;
+      return {
+        id: title,
+        title,
+        blocks: blocks.map((block, i) => ({ id: `block-${i + 1}`, ...block })),
+        terms: terms.map((term) => ({ id: term.term, ...term })),
+      };
+    });
+    expect(lessons).toHaveLength(count);
+    const { issues } = checkTrack({
+      topics: [slug],
+      edges: [],
+      topicsContent: [{ slug, topicId: slug, lessons }],
+    });
+    expect(issues.filter((issue) => lessonQualityCodes.has(issue.code))).toEqual([]);
+  },
+);
 
 test("the MCP guide index explains how to read resources", () => {
   const index = workflow("index");
