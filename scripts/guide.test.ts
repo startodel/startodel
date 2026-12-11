@@ -1,3 +1,10 @@
+import {
+  BlockInput,
+  LessonBlockInputs,
+  LessonTermInputs,
+  NonemptyText,
+  lessonSizeWarnings,
+} from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
 import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -17,10 +24,11 @@ test("committed MCP resources match the guide source", async () => {
   await checkGuide("docs/agent-guide", "apps/web/server/mcp/guide.generated.json");
 });
 
-test("the Lesson workflow discloses the complete Block example as a Markdown resource", () => {
+test("the Lesson workflow links to every worked reference as an MCP resource", () => {
   const lesson = guide.find((section) => section.id === "lessons-and-blocks")!;
-  const uri = /\]\((startodel:\/\/guide\/references\/[^)]+)\)/.exec(lesson.body)?.[1];
-  expect(uri).toBe("startodel://guide/references/browser-tasks");
+  const references = guide.filter((document) => document.id.startsWith("references/"));
+  expect(references.map((document) => document.id)).toContain("references/stream-roles-beginner");
+  for (const reference of references) expect(lesson.body).toContain(`](${reference.uri})`);
   expect(lesson.body).toContain("resources/read");
   for (const field of [
     "markdown",
@@ -33,8 +41,31 @@ test("the Lesson workflow discloses the complete Block example as a Markdown res
   ])
     expect(lesson.body).toContain("`" + field + "`");
   expect(lesson.body).not.toContain("```json");
-  const reference = guide.find((document) => document.uri === uri);
-  expect(reference?.body).toContain("```json");
+});
+
+test("every worked reference payload passes the Lesson write schemas", () => {
+  for (const { id, body } of guide.filter((document) => document.id.startsWith("references/"))) {
+    const fences = [...body.matchAll(/^```json\n([\s\S]*?)\n```$/gm)];
+    if (id !== "references/roadmap-skeleton") expect(fences.length, id).toBeGreaterThan(0);
+    for (const [, json] of fences) {
+      const payload = JSON.parse(json);
+      if (payload.type) {
+        expect(() => BlockInput.parse(payload), id).not.toThrow();
+        continue;
+      }
+      if (!Array.isArray(payload)) {
+        NonemptyText.parse(payload.title);
+        LessonTermInputs.parse(payload.terms);
+      }
+      const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
+      expect(lessonSizeWarnings(blocks), id).toEqual([]);
+      for (const [index, block] of blocks.entries()) {
+        if (block.type === "code") expect(blocks[index + 1]?.type, id).toBe("theory");
+      }
+      expect(blocks.at(-2), id).toMatchObject({ type: "callout", variant: "tip" });
+      expect(blocks.at(-1)?.type, id).toBe("theory");
+    }
+  }
 });
 
 test("the MCP guide index explains how to read resources", () => {
@@ -156,10 +187,10 @@ test("get_track_content reads a Track and check_track warns on quiz quality", ()
   expect(workflow("build-track-from-repo")).toMatch(/`get_track_content`/);
 });
 
-test("check_track warns when a Topic has fewer or more than 2–4 Lessons", () => {
+test("the guide explains the 2–6 Lesson recommendation and the empty Topic error", () => {
   for (const id of ["build-track-technology", "build-track-from-repo", "rules"]) {
     const body = workflow(id);
-    expect(body).toMatch(/fewer or more/);
+    expect(body).toContain("2–6 Lessons");
     expect(body).toMatch(/no Lessons/);
     expect(body).not.toMatch(/topic_lesson_count/);
   }
@@ -191,7 +222,9 @@ test("Track design and Lesson writing require checked primary sources before aut
     expect(body).toMatch(/version or date/i);
   }
   expect(workflow("build-track-technology")).toContain("Track Sources");
-  expect(workflow("lessons-and-blocks")).toMatch(/Link Block or Video Block/);
+  expect(workflow("lessons-and-blocks")).toMatch(
+    /Link Block to a primary documentation section.*note gives the learner a task/s,
+  );
   expect(workflow("build-track-from-repo")).toMatch(/revision.*permalink/is);
 });
 
@@ -200,7 +233,9 @@ test("Track modes lead to different demonstrations of understanding", () => {
   expect(plan).toMatch(
     /Comparison mode.*mental model.*architecture.*tradeoffs.*decision criteria.*scenario.*Quiz/is,
   );
-  expect(plan).toMatch(/Deep-dive mode.*mental model.*setup.*internals.*production.*Exercise/is);
+  expect(plan).toMatch(
+    /Deep-dive mode.*observable behavior.*mechanism.*beginner.*production failure only for an intermediate or senior audience.*Exercise/is,
+  );
   expect(workflow("build-track-from-repo")).toMatch(/comparison mode.*deep-dive mode/i);
 });
 
@@ -209,12 +244,12 @@ test("a complete Lesson explains, demonstrates, cautions, cites and tests transf
   for (const criterion of [
     /mechanism/i,
     /minimal runnable or traceable example/i,
-    /Callout Block/,
+    /practical `tip` Callout/,
     /`production`/,
     /`gotcha`/,
     /`tip`/,
     /primary source/i,
-    /Quiz.*diagnos/i,
+    /Quiz questions about what this Lesson taught/i,
     /transfer Exercise/i,
     /stable IDs/i,
     /read the Lesson back/i,
@@ -239,13 +274,23 @@ test("Track workflows continue through every Topic and explain how to resume", (
 
 test("the Lesson contract teaches the idea and example before assessing it", () => {
   const lesson = workflow("lessons-and-blocks");
-  const contract = lesson.split("## Lesson contract")[1].split("## Match the learner")[0];
+  const contract = lesson.split("## Lesson contract")[1].split("## Lesson Terms")[0];
+  expect([...contract.matchAll(/^\d+\. \*\*(.*?)\.\*\*/gm)].map((match) => match[1])).toEqual([
+    "Problem",
+    "Predict",
+    "Smallest example",
+    "Trace",
+    "Name the idea",
+    "Practice",
+  ]);
+  expect(contract).toMatch(/previous Lesson.*Track’s goal/);
+  expect(contract).toMatch(/at most three things.*Trace each one/);
+  expect(contract).toMatch(/Immediately after each Code Block.*`theory` Block.*line by line/);
   expect(contract).toMatch(
-    /theory.*why.*theory.*one idea.*analogy.*worked example.*line by line.*second example.*quiz.*2–4.*after the idea has been taught.*wrong option.*misconception.*Exercise with hints.*three recap bullets.*next Lesson/is,
+    /2–4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
-  expect(lesson).toMatch(
-    /beginner.*scenario before code.*one new term per Block.*100–150 words.*worked example before any Exercise.*tip.*citations in Track Sources/is,
-  );
+  expect(lesson).toMatch(/100–150 words per beginner explanation Block/);
+  expect(lesson).toMatch(/all citations and background reading in Track Sources/);
 });
 
 test("a Lesson teaches one concept inside the recommended size", () => {
@@ -254,12 +299,12 @@ test("a Lesson teaches one concept inside the recommended size", () => {
     expect(body).toMatch(/one concept per Lesson/i);
     expect(body).toMatch(/5–10 minutes/);
     expect(body).toMatch(/2–4 Quiz questions/);
-    expect(body).toMatch(/2–4 Lessons/);
+    expect(body).toMatch(/2–6 Lessons/);
     expect(body).toMatch(
       /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/,
     );
-    expect(body).toMatch(/one idea per `theory` Block/i);
-    expect(body).toMatch(/avoid one-line (?:`theory` )?stubs/i);
+    expect(body).toMatch(/at most one new idea and one new term per Block/i);
+    expect(body).toMatch(/one-line stubs/i);
   }
   expect(workflow("lessons-and-blocks")).toMatch(/schema still accepts up to 200 Blocks/i);
   expect(workflow("lessons-and-blocks")).toMatch(/size warning does not block the save/i);
@@ -268,19 +313,33 @@ test("a Lesson teaches one concept inside the recommended size", () => {
   );
 });
 
-test("the worked opening explains the score before the Quiz", () => {
-  const opening = workflow("lessons-and-blocks").split("## Good vs Bad Lesson opening")[1];
-  expect(opening).toMatch(/\*\*Bad\*\*.*`theory`/);
-  const good = opening.split("**Good**")[1].split("## Comparisons")[0];
-  expect(good).toMatch(/`theory`.*scorecard.*```js\n.+?```.*`theory`.*prints 3.*`quiz`/s);
+test("the beginner receipt Lesson traces each addition before asking for the total", () => {
+  const example = workflow("references/array-reduce-beginner");
+  const { blocks } = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(example)![1]);
+  expect(blocks.map((block: { type: string }) => block.type)).toEqual([
+    "theory",
+    "theory",
+    "code",
+    "theory",
+    "theory",
+    "quiz",
+    "callout",
+    "theory",
+  ]);
+  expect(blocks[1].markdown).toContain("after the first item");
+  expect(blocks[3].markdown).toMatch(/Line 1.*line 2.*Line 3 prints `8`/i);
+  expect(blocks[6].variant).toBe("tip");
 });
 
-test("think prompts may precede teaching and stay out of Callouts", () => {
+test("prediction precedes explanation and caveats are calibrated to the Audience line", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
-    /unscored prompt to think or predict may come before the walkthrough.*`theory` Block.*Do not use a graded `quiz` for that prompt.*Lesson Quiz only after the behavior has been taught/is,
+    /Before explaining.*unscored prediction.*`theory`.*predict.*out of Quizzes and Callouts/,
   );
-  expect(lesson).toMatch(/beginners.*`tip`.*confident learners.*production caveat/i);
+  expect(lesson).toMatch(
+    /deeper internals.*`production` or `gotcha` Callouts.*Audience line naming intermediate or senior learners/,
+  );
+  expect(lesson).toContain("Beginners get `tip` Callouts");
   expect(lesson).toMatch(/non-obvious condition.*detect or address/i);
   expect(lesson).toMatch(
     /never put prediction questions, Quiz prompts or Exercise prompts in a Callout/i,

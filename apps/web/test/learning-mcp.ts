@@ -758,51 +758,53 @@ export function learningMcpTests(
       ]);
     });
 
-    test("both Lesson writing Tools describe how to order, explain and source Blocks", async () => {
+    test("Lesson writing Tools give the call-time contract and link to detailed authoring rules", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
+      const uri = "startodel://guide/lessons-and-blocks";
+      const content = (await client.readResource({ uri })).contents[0];
+      if (!content || !("text" in content)) throw new Error("Expected Lesson guide");
       for (const name of ["create_lesson", "update_lesson"]) {
         const description = tools.find((tool) => tool.name === name)?.description;
+        expect(description, name).toContain(uri);
         expect(description, name).toMatch(
-          /schema accepts up to 200 ordered Blocks with unique IDs/i,
-        );
-        expect(description, name).toMatch(/one concept per Lesson/i);
-        expect(description, name).toMatch(/5–10 minutes/i);
-        expect(description, name).toMatch(/2–4 Quiz questions/i);
-        expect(description, name).toMatch(/2–4 Lessons/i);
-        expect(description, name).toMatch(
-          /12 Blocks, 6000 characters of learner-facing text, 6000 characters of code and 3 Code Blocks/i,
-        );
-        expect(description, name).toMatch(/soft warning and still saves/i);
-        expect(description, name).toMatch(/avoid one-line stubs/i);
-        expect(description, name).toMatch(
-          /leave out another framework’s code, terminology.*side-by-side comparisons unless the learner explicitly asks/i,
+          /previous Lesson.*unscored prediction.*smallest example.*trace each Code Block.*in theory.*terms/i,
         );
         expect(description, name).toMatch(
-          /Lesson contract.*theory hook.*analogy.*worked example.*line-by-line.*optional second example.*quiz.*after the idea is taught.*optional tiny exercise.*three recap bullets.*next Lesson/i,
+          /2–4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
         );
         expect(description, name).toMatch(
-          /each wrong option’s misconception in its feedback.*explanation as the short reason the correct answer is right/i,
+          /one line.*inline code, bold or italic.*questions\[i\].code/,
         );
         expect(description, name).toMatch(
-          /beginner.*scenario before code.*one new term.*100–150 words/i,
+          /wrong choice in its feedback.*right answer.*explanation.*authored order.*Re-ask/,
         );
         expect(description, name).toMatch(
-          /confident middle and senior.*colleague at a whiteboard/i,
+          /5–10 minutes.*12 Blocks, 6000 text characters, 6000 code characters and 3 Code Blocks/,
         );
-        expect(description, name).toMatch(
-          /never put prediction questions, Quiz prompts or Exercise prompts in a Callout/i,
+      }
+      expect(tools.find((tool) => tool.name === "create_lesson")?.description).toMatch(
+        /afterLessonId.*null to append.*move_lesson/,
+      );
+      expect(tools.find((tool) => tool.name === "update_lesson")?.description).toMatch(
+        /expectedRevision.*dryRun.*replaces that list.*retain existing ids/,
+      );
+      for (const rule of [
+        /up to 200 ordered Blocks per Lesson/,
+        /size warning does not block the save/,
+        /one-line stubs/,
+        /100–150 words per beginner explanation Block/,
+        /confident learners.*colleague at a whiteboard/i,
+        /Keep all citations and background reading in Track Sources/,
+        /sticky Lesson contents sidebar.*major Theory, Callout and Exercise Blocks.*filename/i,
+        /optional and accept up to 120 characters/,
+        /Quiz.*question count and ignores/i,
+      ])
+        expect(content.text).toMatch(rule);
+      for (const name of ["create_track", "update_track"]) {
+        expect(tools.find((tool) => tool.name === name)?.description).toMatch(
+          /outcome sentences.*blank line.*Audience line.*Owner’s Profile.*Markdown list/i,
         );
-        expect(description, name).toMatch(
-          /for every learner, keep all citations in Track Sources/i,
-        );
-        if (name === "create_lesson")
-          expect(description).toMatch(/before calling.*check the draft.*Lesson contract.*rewrite/i);
-        expect(description, name).toMatch(
-          /sticky Lesson contents sidebar.*major theory, callout and exercise Blocks.*filename/i,
-        );
-        expect(description, name).toMatch(/optional.*120 characters/i);
-        expect(description, name).toMatch(/Quiz.*question count.*ignores.*title/i);
       }
     });
 
@@ -824,6 +826,11 @@ export function learningMcpTests(
         "rules",
         "content-audit",
         "references/browser-tasks",
+        "references/array-reduce-beginner",
+        "references/level-pair",
+        "references/reference-topic",
+        "references/roadmap-skeleton",
+        "references/stream-roles-beginner",
       ];
       expect(resources.map((r) => r.uri).sort()).toEqual(
         guideIds.map((id) => "startodel://guide/" + id).sort(),
@@ -840,9 +847,13 @@ export function learningMcpTests(
       for (const name of toolNames) expect(documents.join("\n")).toContain("`" + name + "`");
       const lessonGuide =
         documents[resources.findIndex((r) => r.uri === "startodel://guide/lessons-and-blocks")];
-      const exampleUri = /\]\((startodel:\/\/guide\/references\/[^)]+)\)/.exec(lessonGuide)?.[1];
-      expect(exampleUri).toBe("startodel://guide/references/browser-tasks");
-      const example = documents[resources.findIndex((r) => r.uri === exampleUri)];
+      for (const id of guideIds.filter((id) => id.startsWith("references/"))) {
+        expect(lessonGuide).toContain(`](startodel://guide/${id})`);
+      }
+      const example =
+        documents[
+          resources.findIndex((r) => r.uri === "startodel://guide/references/browser-tasks")
+        ];
       const blocks = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(example)![1]);
       expect(blocks.map((b: { type: string }) => b.type)).toEqual([
         "theory",
@@ -855,9 +866,12 @@ export function learningMcpTests(
         "quiz",
         "quiz",
         "exercise",
+        "callout",
         "theory",
       ]);
       expect(blocks[0].markdown).not.toMatch(/predict|which.*first|\?/i);
+      expect(blocks[1].markdown).toMatch(/order you expect/);
+      expect(blocks.at(-2).variant).toBe("tip");
       expect(blocks[2].title).toMatch(/\.js$/);
       expect(blocks[3].markdown).toMatch(/`sync` first/);
       expect(blocks[4]).toMatchObject({ id: "latency", variant: "production" });
@@ -2864,7 +2878,7 @@ export function learningMcpTests(
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
       ]);
-      expect(report.issues[0].message).toMatch(/2–4/);
+      expect(report.issues[0].message).toMatch(/2–6/);
       expect(
         await call("set_track_visibility", { trackId: track.id, visibility: "public" }),
       ).toMatchObject({ visibility: "public" });

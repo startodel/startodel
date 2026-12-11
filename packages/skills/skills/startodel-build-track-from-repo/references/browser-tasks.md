@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This worked Lesson uses seven Block types for a learner who already writes JavaScript. The snippet runs in a browser console. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
+This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The snippet runs in a browser console. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
 
 ```json
 [
@@ -13,8 +13,8 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
   {
     "type": "theory",
     "id": "one-task",
-    "title": "Finish one job at a time",
-    "markdown": "A task is one piece of work the browser runs to completion. Think of a cashier serving one customer at a time. Even if the next customer is ready, the cashier finishes the current sale first. A timer works the same way: its delay says when it can join the line. It cannot interrupt the JavaScript already running."
+    "title": "Predict the order",
+    "markdown": "Before you run the handler, put the two messages in the order you expect. Does asking for zero milliseconds let the timer interrupt the handler?"
   },
   {
     "type": "code",
@@ -27,7 +27,7 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
     "type": "theory",
     "id": "order-trace",
     "title": "Trace the two log calls",
-    "markdown": "The console shows `sync` first. The first three lines define `report`: when called, it prints `timer`. Defining it prints nothing. The fourth line, `setTimeout(report, 0)`, asks the browser to call it later. The browser finishes its current piece of work, called a *task*. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits for this task to finish. The browser can then call `report`, which prints `timer`."
+    "markdown": "The console shows `sync` first. The first three lines define `report`: when called, it prints `timer`. Defining it prints nothing. The fourth line, `setTimeout(report, 0)`, asks the browser to call it later. The browser finishes its current piece of work. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits. The browser can then call `report`, which prints `timer`. One piece of work the browser runs to completion is called a **task**."
   },
   {
     "type": "callout",
@@ -71,7 +71,7 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
         "explanation": "The last line prints first because it belongs to the current task. A zero delay makes the timer eligible to run later. It cannot move the timer ahead of the current task."
       },
       {
-        "prompt": "When does the body of a JavaScript function declaration run?",
+        "prompt": "When does the body of a function declaration run?",
         "options": [
           { "text": "When the function is called" },
           {
@@ -118,10 +118,18 @@ This worked Lesson uses seven Block types for a learner who already writes JavaS
   {
     "type": "exercise",
     "id": "trace",
+    "kind": "explain",
     "title": "Move the save",
     "prompt": "A counter starts at 0. A timer adds 1 to it. The line just after `setTimeout` saves the counter. Where would you move the save so it always records 1? Trace both versions.",
     "solution": "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",
     "hints": ["Which line first has the value you want to save?"]
+  },
+  {
+    "type": "callout",
+    "id": "trace-tip",
+    "title": "Label both messages",
+    "variant": "tip",
+    "markdown": "Give the handler and the timer distinct log labels before measuring a delay. Check which label appears during the handler."
   },
   {
     "type": "theory",

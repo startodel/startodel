@@ -82,11 +82,13 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("only Track skills install the linked browser tasks Lesson and check its contents", async () => {
+test("only Track skills install the complete set of linked reference files", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
-  const example = await readFile(join(source, file), "utf8");
+  const files = (await readdir(join(source, "references")))
+    .map((name) => "references/" + name)
+    .sort();
   for (const name of Object.keys(workflows)) {
     const skill = await readFile(join(output, name, "SKILL.md"), "utf8");
     const references = [...skill.matchAll(/\]\((references\/[^)]+)\)/g)].map((match) => match[1]);
@@ -95,9 +97,12 @@ test("only Track skills install the linked browser tasks Lesson and check its co
       expect(await readdir(join(output, name))).toEqual(["SKILL.md"]);
       continue;
     }
-    expect(references).toEqual([file]);
+    expect([...new Set(references)].sort()).toEqual(files);
     expect(skill).not.toContain("```json");
-    expect(await readFile(join(output, name, file), "utf8")).toBe(example);
+    for (const reference of files)
+      expect(await readFile(join(output, name, reference), "utf8")).toBe(
+        await readFile(join(source, reference), "utf8"),
+      );
   }
   await appendFile(join(output, "startodel-build-track", file), "edited\n");
   await rm(join(output, "startodel-build-track-from-repo", file));

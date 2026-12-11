@@ -2,7 +2,7 @@
 
 The six installable skills cover onboarding, technology Tracks, repository Tracks, GrillSessions, Reviews and Content Audits. Both Track skills teach comparison and deep-dive modes, then guide the agent through writing a Lesson. The repository workflow adds a trace through source and tests at a real revision.
 
-Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The Track skills also include a worked Lesson using all seven Block types under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
+Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The Track skills also include worked Lessons at different levels, an annotated Topic and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
 
 ## Install
 
@@ -14,4 +14,4 @@ Each folder under [skills](skills/) contains a generated `SKILL.md` with workflo
    cp -R packages/skills/skills/startodel-* ~/.agents/skills/
    ```
 
-3. Check that each installed folder contains `SKILL.md` and that the browser tasks link inside each Track skill opens its local reference. Ask the connected agent to call `get_guide` for the Next Step.
+3. Check that each installed folder contains `SKILL.md` and that each Track skill opens its linked local references. Ask the connected agent to call `get_guide` for the Next Step.
