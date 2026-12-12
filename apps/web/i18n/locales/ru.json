@@ -25,10 +25,6 @@
   "nav": {
     "language": "Язык",
     "dashboard": "Главная",
-    "homeShort": "Домой",
-    "reviewsShort": "Повтор",
-    "progressShort": "Итоги",
-    "settingsShort": "Опции",
     "grills": "Разборы",
     "reviews": "Повторение",
     "progress": "Прогресс",
@@ -1227,9 +1223,7 @@
   },
   "comments": {
     "flag": "Отметить",
-    "clarityQuestion": "Всё ли было понятно?",
-    "clear": "Понятно",
-    "somethingUnclear": "Не понятно",
+    "clarityQuestion": "Что в уроке стоит улучшить?",
     "unclearDetail": "Что именно осталось непонятным? (необязательно)",
     "tooHardDetail": "Что оказалось слишком сложным? (необязательно)",
     "flagLesson": "Отметить урок",

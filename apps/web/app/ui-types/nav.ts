@@ -9,8 +9,6 @@ export type LinkTarget = RouteLocationNamedI18n;
 export interface NavItem {
   id: string;
   label: string;
-  /** A shorter label for the tab bar, where space is tight. */
-  short?: string;
   icon: IconName;
   to: LinkTarget;
   /** A small readout beside the label, such as due reviews. */

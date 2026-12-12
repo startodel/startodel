@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
-defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
+defineProps<{ wrap?: boolean; items: { label: string; to?: LinkTarget }[] }>();
 </script>
 <template>
-  <nav class="s-crumbs" :aria-label="$t('nav.breadcrumb')">
+  <nav class="s-crumbs" :class="{ 's-crumbs--wrap': wrap }" :aria-label="$t('nav.breadcrumb')">
     <ol class="s-crumbs__list">
       <li v-for="(item, i) in items" :key="i" class="s-crumbs__item">
         <span v-if="i" class="s-crumbs__sep" aria-hidden="true">/</span>
@@ -63,5 +63,22 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--s-ink);
+}
+.s-crumbs--wrap .s-crumbs__list {
+  flex-wrap: wrap;
+  row-gap: var(--s-1);
+}
+.s-crumbs--wrap :is(.s-crumbs__link, .s-crumbs__here) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-overflow: clip;
+}
+@container s-main (max-width: 34rem) {
+  .s-crumbs--wrap .s-crumbs__list {
+    gap: 0 var(--s-2);
+  }
+  .s-crumbs--wrap .s-crumbs__sep {
+    margin-left: 0;
+  }
 }
 </style>

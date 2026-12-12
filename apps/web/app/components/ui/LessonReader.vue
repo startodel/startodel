@@ -123,7 +123,7 @@ useStudyOutline(() => props.study);
     <slot name="header">
       <div class="lesson__intro">
         <div v-if="crumbs || (languages && languages.length > 1)" class="lesson__trail">
-          <UiBreadcrumbs v-if="crumbs" :items="crumbs" />
+          <UiBreadcrumbs v-if="crumbs" :items="crumbs" wrap />
           <UiLanguageSwitcher
             v-if="languages && languages.length > 1"
             variant="inline"

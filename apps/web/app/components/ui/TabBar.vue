@@ -9,13 +9,6 @@ defineProps<{ items: NavItem[]; current?: string }>();
       :key="item.id"
       :to="item.to"
       class="s-tabbar__item"
-      :aria-label="
-        item.short
-          ? [item.label, item.count && item.count + ' ' + $t('nav.pending')]
-              .filter(Boolean)
-              .join(' ')
-          : undefined
-      "
       :class="{ 'is-current': item.id === current }"
       :aria-current="item.id === current ? 'page' : undefined"
     >
@@ -25,7 +18,7 @@ defineProps<{ items: NavItem[]; current?: string }>();
           >{{ item.count }}<span class="s-sr">{{ " " + $t("nav.pending") }}</span></span
         >
       </span>
-      <span class="s-tabbar__label">{{ item.short ?? item.label }}</span>
+      <span class="s-tabbar__label">{{ item.label }}</span>
     </NuxtLinkLocale>
   </nav>
 </template>
@@ -33,14 +26,17 @@ defineProps<{ items: NavItem[]; current?: string }>();
 .s-tabbar {
   display: grid;
   grid-auto-flow: column;
+  grid-auto-columns: minmax(max-content, 1fr);
   padding: 0 var(--s-1) env(safe-area-inset-bottom);
+  letter-spacing: -0.015em;
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
 }
 .s-tabbar__item {
   position: relative;
   display: grid;
-  min-width: 0;
+  min-width: 2.75rem;
+  min-height: 2.75rem;
   justify-items: center;
   gap: var(--s-1);
   padding: var(--s-3) 2px var(--s-2);
@@ -88,14 +84,33 @@ defineProps<{ items: NavItem[]; current?: string }>();
   text-align: center;
 }
 .s-tabbar__label {
-  max-width: 100%;
-  overflow-wrap: anywhere;
   text-align: center;
 }
-@container s-shell (max-width: 22rem) {
+@container s-shell (width < 24rem) {
+  .s-tabbar {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   .s-tabbar__item {
-    padding-inline: 1px;
-    letter-spacing: -0.025em;
+    align-content: center;
+    gap: var(--s-1);
+    padding-block: var(--s-2);
+  }
+  .s-tabbar__item.is-current {
+    background: var(--s-well);
+    border-radius: var(--s-radius-sm);
+  }
+}
+@container s-shell (19.5rem <= width < 24rem) {
+  .s-tabbar__item {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  .s-tabbar__count {
+    top: -0.75rem;
+    left: -0.25rem;
   }
 }
 </style>

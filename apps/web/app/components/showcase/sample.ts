@@ -30,14 +30,12 @@ export function useSampleNav() {
     {
       id: "dashboard",
       label: t("nav.dashboard"),
-      short: t("nav.homeShort"),
       icon: "dashboard",
       to: screenPath("dashboard"),
     },
     {
       id: "reviews",
       label: t("nav.reviews"),
-      short: t("nav.reviewsShort"),
       icon: "review",
       to: screenPath("reviews"),
       count: 4,
@@ -46,7 +44,6 @@ export function useSampleNav() {
     {
       id: "progress",
       label: t("nav.progress"),
-      short: t("nav.progressShort"),
       icon: "progress",
       to: screenPath("progress"),
     },
@@ -54,7 +51,6 @@ export function useSampleNav() {
     {
       id: "settings",
       label: t("nav.settings"),
-      short: t("nav.settingsShort"),
       icon: "settings",
       to: screenPath("settings"),
     },

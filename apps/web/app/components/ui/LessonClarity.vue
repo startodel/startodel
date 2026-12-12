@@ -9,11 +9,9 @@ import {
 const props = defineProps<{ feedback: LessonFeedback }>();
 const { t } = useI18n();
 const { busy, failure, submit } = useFlagAction();
-// Positive acknowledgement belongs to this reading. Only open concerns create Flags.
-const clear = ref(false);
 const kinds = ["unclear", "too-hard"] as const;
 const label = (kind: PersonalFlag["kind"]) =>
-  kind === "unclear" ? t("comments.somethingUnclear") : t("comments.tooHard");
+  kind === "unclear" ? t("comments.unclear") : t("comments.tooHard");
 const mine = computed(() =>
   props.feedback.flags.filter((f) => f.blockId === null && isClarityKind(f.kind)),
 );
@@ -38,26 +36,14 @@ function withdraw(id: string) {
   <section class="s-lesson-clarity" :aria-label="t('comments.clarityQuestion')">
     <div class="s-cluster">
       <p>{{ t("comments.clarityQuestion") }}</p>
-      <div v-if="!mine.length" class="s-cluster">
-        <UiButton
-          size="sm"
-          :icon="clear ? 'check' : undefined"
-          :aria-pressed="clear"
-          :disabled="busy"
-          @click="clear = !clear"
-        >
-          {{ t("comments.clear") }}
-        </UiButton>
+      <div v-if="!mine.length" class="s-cluster s-lesson-clarity__choices">
         <UiButton
           v-for="kind in kinds"
-          :variant="kind === 'too-hard' ? 'ghost' : 'secondary'"
+          :icon="kind === 'too-hard' ? 'scale' : 'unclear'"
           :key="kind"
           size="sm"
           :disabled="busy"
-          @click="
-            clear = false;
-            submit(() => feedback.save({ kind }));
-          "
+          @click="submit(() => feedback.save({ kind }))"
           >{{ label(kind) }}</UiButton
         >
       </div>
@@ -80,7 +66,7 @@ function withdraw(id: string) {
           @update:model-value="drafts.set(flag.id, $event ?? '')"
         />
       </UiField>
-      <div class="s-cluster">
+      <div class="s-cluster s-lesson-clarity__choices">
         <UiButton
           type="submit"
           size="sm"
@@ -107,8 +93,10 @@ function withdraw(id: string) {
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }
-.s-lesson-clarity :deep(.s-button[aria-pressed="true"]) {
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+.s-lesson-clarity__choices {
+  gap: var(--s-2);
+}
+.s-lesson-clarity__choices :deep(.s-button) {
+  min-height: 2.75rem;
 }
 </style>

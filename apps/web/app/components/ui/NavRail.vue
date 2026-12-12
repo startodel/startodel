@@ -221,13 +221,16 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 .s-rail__outline {
   display: grid;
   gap: var(--s-2);
-  margin: var(--s-2) var(--s-2) var(--s-4);
+  margin: var(--s-2) 0 var(--s-4);
+}
+.s-rail__outline :deep(.s-progress) {
+  margin-inline: var(--s-2);
 }
 .s-rail__topic {
   position: relative;
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  gap: var(--s-2);
   min-height: 2.75rem;
   padding: var(--s-1) var(--s-2);
   border-radius: var(--s-radius-sm);

@@ -44,7 +44,6 @@ const rows = computed(() =>
 <template>
   <section class="quiz-result s-stack">
     <h3 ref="heading" tabindex="-1" class="s-label">
-      {{ $t("block.quiz") }} ·
       {{ passed ? $t("quiz.passedScore", score) : $t("quiz.failedScore", score) }}
     </h3>
     <div class="quiz-result__rows">
@@ -166,12 +165,6 @@ summary.quiz-result__prompt {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-details.quiz-result__row:not([open]) .quiz-result__text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
-}
 summary:hover .quiz-result__text {
   text-decoration: underline;
 }
@@ -208,5 +201,15 @@ details[open] > .quiz-result__prompt {
 }
 .quiz-result__note :deep(.s-prose > p:first-child) {
   display: inline;
+}
+@container s-main (max-width: 34rem) {
+  .quiz-result__prompt {
+    padding: var(--s-3);
+    gap: var(--s-2);
+    font-size: var(--s-text-md);
+  }
+  .quiz-result__caret {
+    margin-inline-start: calc(-1 * var(--s-1));
+  }
 }
 </style>

@@ -1,5 +1,5 @@
 <template>
-  <div class="lesson__layout">
+  <div class="lesson__layout s-lesson-grid">
     <div class="lesson__blocks">
       <slot />
       <footer v-if="$slots.end" class="lesson__end"><slot name="end" /></footer>
@@ -10,7 +10,6 @@
 <style scoped>
 .lesson__layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-6);
 }
 .lesson__blocks {
@@ -31,9 +30,6 @@
   border-top: 1px solid var(--s-line);
 }
 @container s-main (width > 56rem) {
-  .lesson__layout {
-    grid-template-columns: minmax(0, 1fr) 13rem;
-  }
   .lesson__aside {
     display: block;
     position: sticky;

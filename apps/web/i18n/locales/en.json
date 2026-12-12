@@ -25,10 +25,6 @@
   "nav": {
     "language": "Language",
     "dashboard": "Dashboard",
-    "homeShort": "Home",
-    "reviewsShort": "Review",
-    "progressShort": "Stats",
-    "settingsShort": "Setup",
     "grills": "Grills",
     "reviews": "Reviews",
     "progress": "Progress",
@@ -1227,9 +1223,7 @@
   },
   "comments": {
     "flag": "Flag",
-    "clarityQuestion": "Was everything clear?",
-    "clear": "Clear",
-    "somethingUnclear": "Not clear",
+    "clarityQuestion": "Flag a problem with this Lesson",
     "unclearDetail": "What exactly was unclear? (optional)",
     "tooHardDetail": "What felt too hard? (optional)",
     "flagLesson": "Flag Lesson",

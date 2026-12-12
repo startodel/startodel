@@ -62,6 +62,13 @@ withDefaults(
   .s-topbar {
     padding: 0 var(--s-4);
   }
+  .s-topbar__crumbs :deep(.s-crumbs__item:has(+ .s-crumbs__item)) {
+    flex-shrink: 0;
+    max-width: 45%;
+  }
+  .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
+    display: none;
+  }
   .s-topbar__home,
   .s-topbar__user {
     display: inline-flex;

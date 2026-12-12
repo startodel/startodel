@@ -7,7 +7,7 @@ import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
 async function checkQuizTurns({ page, questions, locale, kind, shot }) {
-  const { block, review, quiz } = locale === "ru" ? ruCopy : en;
+  const { review, quiz } = locale === "ru" ? ruCopy : en;
   const practice = kind === "practice";
   const form = page.locator("form.s-quiz");
   const field = form.locator("fieldset");
@@ -168,7 +168,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const score = result.getByRole("heading");
     assert.equal(
       (await score.textContent()).trim(),
-      block.quiz + " · " + quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
+      quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
     );
     await focused(score);
     const rows = result.locator(".quiz-result__row");
@@ -279,7 +279,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     ["second"],
   );
   await button(second, en.common.retry).click();
-  const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
+  const passed = second.getByRole("heading", { name: /Passed · 7 of 8/i });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
@@ -316,7 +316,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(first, en.quiz.retry).click();
   await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
   await visit(path);
-  assert.equal((await passed.textContent()).trim(), "Quiz · Passed · 7 of 8");
+  assert.equal((await passed.textContent()).trim(), "Passed · 7 of 8");
   assert.equal(await second.locator("details[open]").count(), 0);
   await rows.last().locator("summary").press("Enter");
   await rows.last().locator(".is-wrong input:checked").waitFor();
@@ -335,10 +335,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   });
   await owner.markLessonRead(lesson.id);
   await visit(path);
-  assert.equal(
-    (await second.locator(".quiz-result h3").textContent()).trim(),
-    "Quiz · Passed · 7 of 8",
-  );
+  assert.equal((await second.locator(".quiz-result h3").textContent()).trim(), "Passed · 7 of 8");
   assert.equal(
     await second.locator("details, input, .quiz-result__note, .s-quiz__mark").count(),
     0,
@@ -367,10 +364,10 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(second, en.quiz.retry).click();
   await second.getByText(revised[0].prompt, { exact: true }).waitFor();
   await check(second);
-  await second.getByRole("heading", { name: /Quiz · Passed · 1 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: /Passed · 1 of 1/i }).waitFor();
   await button(second, en.quiz.retry).click();
   await check(second, 1);
-  await second.getByRole("heading", { name: /Quiz · Not passed · 0 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: /Not passed · 0 of 1/i }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {

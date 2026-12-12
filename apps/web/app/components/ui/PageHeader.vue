@@ -128,8 +128,13 @@ withDefaults(
     margin-inline-start: auto;
   }
 }
-@container s-main (max-width: 20rem) {
+@container s-main (max-width: 22rem) {
+  .s-page-header__actions {
+    gap: var(--s-1);
+  }
   .s-page-header__actions :deep(.s-button--md:not(.s-button--icon)) {
+    font-size: var(--s-text-xs);
+    gap: var(--s-1);
     padding-inline: var(--s-2);
   }
 }

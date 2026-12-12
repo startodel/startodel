@@ -341,6 +341,16 @@ html :where(.s-root) :focus-visible {
   }
 }
 
+/* The Lesson title and Blocks share a column, as do Mastery and the index. */
+:where(.s-root) .s-lesson-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container s-main (width > 56rem) {
+  :where(.s-root) .s-lesson-grid {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+  }
+}
+
 /* Shared by panel tabs and Track navigation links. */
 .s-root .s-tabs__list {
   display: flex;

@@ -16,14 +16,12 @@ const items = computed<NavItem[]>(() => [
   {
     id: "dashboard",
     label: t("nav.dashboard"),
-    short: t("nav.homeShort"),
     icon: "dashboard",
     to: "/dashboard",
   },
   {
     id: "reviews",
     label: t("nav.reviews"),
-    short: t("nav.reviewsShort"),
     icon: "review",
     to: "/reviews",
     count: dashboard.value?.dueReviewsCount,
@@ -32,7 +30,6 @@ const items = computed<NavItem[]>(() => [
   {
     id: "progress",
     label: t("nav.progress"),
-    short: t("nav.progressShort"),
     icon: "progress",
     to: "/progress",
   },
@@ -46,7 +43,6 @@ const items = computed<NavItem[]>(() => [
   {
     id: "settings",
     label: t("nav.settings"),
-    short: t("nav.settingsShort"),
     icon: "settings",
     to: "/settings",
   },

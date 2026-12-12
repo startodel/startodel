@@ -654,9 +654,48 @@ async function exercise() {
       [trackPath, trackPath + (isPublic ? "#topic-tasks" : "?topic=" + by.tasks.id)],
     );
     const previousViewport = page.viewportSize();
-    for (const width of [390, 1280]) {
+    for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(
+        await crumbs
+          .getByRole("link")
+          .evaluateAll((links) => links.every((el) => el.clientWidth >= el.scrollWidth)),
+      );
+      if (!isPublic && width < 400) {
+        const tabs = page.locator(".s-tabbar__item");
+        const copy = prefix ? ru : en;
+        assert.deepEqual(await tabs.locator(".s-tabbar__label").allTextContents(), [
+          copy.nav.dashboard,
+          copy.nav.reviews,
+          copy.nav.grills,
+          copy.nav.progress,
+          copy.comments.nav,
+          copy.nav.settings,
+        ]);
+        assert.ok(
+          await tabs.evaluateAll((items) =>
+            items.every((el) => {
+              const { width, height } = el.getBoundingClientRect();
+              const label = el.querySelector(".s-tabbar__label");
+              return (
+                width >= 44 &&
+                height >= 44 &&
+                label.scrollWidth <= label.clientWidth &&
+                label.clientHeight <= 18
+              );
+            }),
+          ),
+        );
+        if (width === 390)
+          assert.equal(
+            await tabs.evaluateAll(
+              (items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size,
+            ),
+            1,
+          );
+      }
     }
     await page.setViewportSize(previousViewport);
     const header = page.locator(".lesson .s-page-header");
@@ -1014,7 +1053,7 @@ async function exercise() {
   await page.emulateMedia({ colorScheme: null });
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
   await timersQuiz.getByRole("button", { name: en.quiz.submitSure }).click();
-  await timersQuiz.getByRole("heading", { name: /Quiz · Passed · 1 of 1/i }).waitFor();
+  await timersQuiz.getByRole("heading", { name: /Passed · 1 of 1/i }).waitFor();
   await timersQuiz.locator("summary").press("Enter");
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await timersQuiz.getByRole("button", { name: "Copy" }).click();
@@ -1848,6 +1887,14 @@ async function exercise() {
     await visit(path + "?track=" + track.slug);
     const header = page.locator(".lesson .s-page-header");
     await header.scrollIntoViewIfNeeded();
+    const blocks = await page.locator(".lesson__blocks").boundingBox();
+    const outline = await page.locator(".lesson__aside").boundingBox();
+    const share = await header.locator(".s-page-header__title-actions").boundingBox();
+    const mastery = await header.locator(".s-mastery").boundingBox();
+    assert.equal(share.x + share.width, blocks.x + blocks.width);
+    assert.equal(mastery.x, outline.x);
+    assert.equal((await header.locator("h1").boundingBox()).x, blocks.x);
+    assert.equal((await header.locator(".lesson-meta").boundingBox()).x, blocks.x);
     await shot("lesson-cabinet-share-header-" + (prefix ? "ru" : "en") + "-1440", {
       fullPage: false,
     });

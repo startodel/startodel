@@ -108,9 +108,8 @@ const prompt =
         title="The timers phase"
         :minutes="1"
         :share="{ url: publicUrl, title: 'The timers phase' }"
-      >
-        <UiMasteryRing :level="sampleLesson.topic.level" size="lg" named />
-      </UiLessonHeader>
+        :mastery="sampleLesson.topic.level"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-lesson-index"
