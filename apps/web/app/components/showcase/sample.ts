@@ -30,7 +30,7 @@ export function useSampleNav() {
     {
       id: "dashboard",
       label: t("nav.dashboard"),
-      short: t("common.home"),
+      short: t("nav.homeShort"),
       icon: "dashboard",
       to: screenPath("dashboard"),
     },

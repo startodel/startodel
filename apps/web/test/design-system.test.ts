@@ -23,21 +23,12 @@ function contrast(a: string, b: string) {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const grounds = ["bg", "surface", "raised", "sunken"];
+const tones = ["copper", "verdigris", "brass", "oxide", "steel"];
+const grounds = ["bg", "surface", "raised", "sunken", ...tones.map((tone) => `${tone}-soft`)];
 const pairs: [foreground: string, background: string, minimum: number][] = [
-  ...["ink", "ink-2", "ink-3", "copper", "verdigris", "brass", "oxide", "steel"].flatMap((ink) =>
+  ...["ink", "ink-2", "ink-3", ...tones].flatMap((ink) =>
     grounds.map((ground): [string, string, number] => [ink, ground, 4.5]),
   ),
-  ...["copper", "verdigris", "brass", "oxide", "steel"].map((tone): [string, string, number] => [
-    tone,
-    `${tone}-soft`,
-    4.5,
-  ]),
-  ["ink", "copper-soft", 4.5],
-  ["ink", "verdigris-soft", 4.5],
-  ["ink", "brass-soft", 4.5],
-  ["ink", "oxide-soft", 4.5],
-  ["ink", "steel-soft", 4.5],
   ["on-copper", "copper-fill", 4.5],
   ["on-copper", "copper-fill-hover", 4.5],
   ["on-inverse", "inverse", 4.5],

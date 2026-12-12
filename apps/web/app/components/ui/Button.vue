@@ -121,7 +121,7 @@ const classes = computed(() => [
   --_ink: var(--s-on-copper);
   box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2);
 }
-.s-button--primary:hover {
+.s-button--primary:hover:not(:disabled, .is-loading) {
   --_bg: var(--s-copper-fill-hover);
 }
 .s-button--secondary {
@@ -129,25 +129,24 @@ const classes = computed(() => [
   --_line: var(--s-line-strong);
   box-shadow: inset 0 -2px 0 var(--s-line);
 }
-.s-button--secondary:hover {
+.s-button--secondary:hover:not(:disabled, .is-loading) {
   --_line: var(--s-ink);
 }
 .s-button--ghost {
   --_ink: var(--s-ink-2);
 }
-.s-button--ghost:hover {
+.s-button--ghost:hover:not(:disabled, .is-loading) {
   --_bg: var(--s-sunken);
   --_ink: var(--s-ink);
 }
 .s-button--danger {
   --_bg: var(--s-raised);
   --_ink: var(--s-oxide);
-  --_line: var(--s-oxide-line);
+  --_line: var(--s-oxide);
   box-shadow: inset 0 -2px 0 var(--s-oxide-soft);
 }
-.s-button--danger:hover {
+.s-button--danger:hover:not(:disabled, .is-loading) {
   --_bg: var(--s-oxide-soft);
-  --_line: var(--s-oxide);
 }
 .s-button:active:not(:disabled, .is-loading) {
   translate: 0 1px;

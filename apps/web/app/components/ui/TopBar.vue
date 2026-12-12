@@ -66,5 +66,12 @@ withDefaults(
   .s-topbar__user {
     display: inline-flex;
   }
+  .s-topbar__home {
+    align-items: center;
+    justify-content: center;
+    width: var(--s-control-md);
+    height: var(--s-control-md);
+    margin-inline: calc((22px - var(--s-control-md)) / 2);
+  }
 }
 </style>

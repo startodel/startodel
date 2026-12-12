@@ -16,7 +16,7 @@ const items = computed<NavItem[]>(() => [
   {
     id: "dashboard",
     label: t("nav.dashboard"),
-    short: t("common.home"),
+    short: t("nav.homeShort"),
     icon: "dashboard",
     to: "/dashboard",
   },

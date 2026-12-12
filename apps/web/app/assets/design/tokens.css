@@ -19,12 +19,12 @@
 
   /* Tin: hairlines and control outlines. */
   --s-line: light-dark(#d9d4c7, #252e2b);
-  --s-line-strong: light-dark(#827d6e, #66726d);
+  --s-line-strong: light-dark(#827d6e, #707c77);
 
   /* Ink: text. */
   --s-ink: light-dark(#141b19, #e8ebe5);
   --s-ink-2: light-dark(#414b47, #b7c0ba);
-  --s-ink-3: light-dark(#5e6762, #8d9892);
+  --s-ink-3: light-dark(#58615c, #95a19b);
 
   /* Copper: the one accent. Action, progress and anything that carries signal. */
   --s-copper: light-dark(#a5460e, #f0935a);
@@ -174,9 +174,9 @@
 @media (pointer: coarse) {
   :root,
   [data-theme] {
-    --s-field-sm: 2.25rem;
-    --s-field-md: 2.75rem;
-    --s-field-lg: 3rem;
+    --s-control-sm: 2.25rem;
+    --s-control-md: 2.75rem;
+    --s-control-lg: 3rem;
     --s-field-text: 1rem;
     --s-field-text-sm: 1rem;
   }

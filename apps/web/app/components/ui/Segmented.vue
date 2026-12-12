@@ -45,8 +45,8 @@ const model = defineModel<T>({ required: true });
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  min-width: 1.75rem;
-  min-height: 1.75rem;
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-3);
   border: 1px solid transparent;
   border-radius: var(--s-radius-xs);
@@ -56,8 +56,8 @@ const model = defineModel<T>({ required: true });
   transition: color var(--s-dur-1) var(--s-ease);
 }
 .s-root .s-segmented--sm .s-segmented__option {
-  min-width: 1.5rem;
-  min-height: 1.5rem;
+  min-width: calc(var(--s-control-sm) - var(--s-1));
+  min-height: calc(var(--s-control-sm) - var(--s-1));
   padding: 0 var(--s-2);
 }
 .s-root .s-segmented__option:has(> svg:only-child) {

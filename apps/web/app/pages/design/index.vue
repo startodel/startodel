@@ -387,7 +387,7 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-control-heights"
         label="Control and field heights"
-        note="A field follows the control height with a mouse. On a touch screen it grows and its text becomes 16px, so iOS does not zoom in on focus."
+        note="Buttons and fields share a height. Both grow on touch screens, where field text becomes 16px to prevent zoom on focus."
         layout="stack"
       >
         <UiTable
@@ -419,7 +419,7 @@ onMounted(async () => {
           </template>
           <template #cell-touch="{ row }"
             ><span class="s-mono s-muted token">{{
-              sized(touchValue("field-" + row.size) ?? "")
+              sized(touchValue("control-" + row.size) ?? "")
             }}</span></template
           >
           <template #cell-input="{ row }"
