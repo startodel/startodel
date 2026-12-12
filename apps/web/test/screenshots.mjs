@@ -113,6 +113,56 @@ function startServer(capture) {
     },
   });
 }
+async function checkNarrowShowcase(page, visit) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 900 });
+  for (const path of ["/ru/design/components", "/ru/design", "/design/components", "/design"]) {
+    await visit(path);
+    await page.evaluate(() => document.fonts.ready);
+    const specimens = page.locator(".specimen");
+    assert.ok(await specimens.count(), path);
+    const clipped = await specimens.evaluateAll((frames) =>
+      frames.flatMap((frame) => {
+        const bounds = frame.getBoundingClientRect();
+        return [
+          ...frame.querySelectorAll(
+            ".specimen__label,.specimen__note,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
+          ),
+        ].flatMap((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width &&
+            (el.scrollWidth > el.clientWidth + 1 ||
+              box.right > bounds.right + 1 ||
+              box.left < bounds.left - 1)
+            ? [frame.id + " " + el.className + " " + el.textContent.trim()]
+            : [];
+        });
+      }),
+    );
+    assert.deepEqual(clipped, [], path);
+    if (path === "/ru/design/components") {
+      const meters = page.locator("#specimen-mastery .s-mastery--sm");
+      const steps = await meters.evaluateAll((meters) =>
+        meters.map((meter) =>
+          [...meter.querySelectorAll("i")].map((bar) => bar.getBoundingClientRect().height),
+        ),
+      );
+      assert.deepEqual(
+        steps.map((bars) => bars.filter((h) => h > steps[0][0]).length),
+        [0, 1, 2, 3, 4],
+      );
+      for (const id of ["mastery", "shell-narrow", "lesson-end", "invite-codes"]) {
+        await page.locator("#specimen-" + id).screenshot({
+          path: directory + "/specimen-" + id + "-ru-320.png",
+          style: ".s-root .docs .docs__bar { position: static }",
+          animations: "disabled",
+        });
+      }
+    }
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function exercise() {
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
@@ -141,6 +191,7 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (!flow) await checkNarrowShowcase(page, visit);
   const captureDashboard = () =>
     checkDashboard({ page, visit, signIn, request, origin, db, directory });
   if (flow === "--dashboard") {

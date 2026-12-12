@@ -70,6 +70,10 @@ const destinationId = useId();
   gap: var(--s-1);
   min-height: var(--s-control-md);
 }
+.lesson-end__actions :deep(.s-button__text) {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .lesson-end__actions {
   margin-top: var(--s-2);
   row-gap: var(--s-2);
