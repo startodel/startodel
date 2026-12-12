@@ -42,27 +42,10 @@ interface Point {
   y: number;
 }
 
-/**
- * One hop of a trace, drawn left to right the way a board routes slate: a horizontal run,
- * a 45-degree corner, a vertical run at `trunk`, another corner and a horizontal run.
- */
-export function traceHop(from: Point, to: Point, trunk: number, chamfer = 8) {
-  const rise = to.y - from.y;
-  if (Math.abs(rise) < 0.5) return `H${round(to.x)}`;
-  const cut = Math.min(
-    chamfer,
-    Math.abs(rise) / 2,
-    Math.abs(trunk - from.x),
-    Math.abs(to.x - trunk),
-  );
-  const sign = Math.sign(rise);
-  return [
-    `H${round(trunk - cut)}`,
-    `L${round(trunk)} ${round(from.y + sign * cut)}`,
-    `V${round(to.y - sign * cut)}`,
-    `L${round(trunk + cut)} ${round(to.y)}`,
-    `H${round(to.x)}`,
-  ].join("");
+/** Horizontal tangents let neighbouring curves meet smoothly in each free lane. */
+export function traceHop(from: Point, to: Point, lane: number) {
+  if (from.y === to.y) return "H" + round(to.x);
+  return "C" + [lane, from.y, lane, to.y, to.x, to.y].map(round).join(" ");
 }
 
 const round = (value: number) => Math.round(value * 10) / 10;
@@ -126,27 +109,36 @@ export function layoutBoard(
     return { edge: e, points: [start, ...passes, end], firstRank: rankOf(a.x) };
   });
 
-  // Hops that leave the same point share a trunk. Other hops in a gap get their own lane.
-  const lanes = new Map<number, number[]>();
-  for (const route of routes) {
-    route.points.slice(0, -1).forEach((p, hop) => {
-      const gap = route.firstRank + hop;
-      const taken = lanes.get(gap) ?? [];
-      if (!taken.some((y) => Math.abs(y - p.y) < 0.5)) taken.push(p.y);
-      lanes.set(gap, taken);
-    });
+  // Fan out ports in the order of the adjacent waypoints. Keep the centre clear of corners.
+  for (const side of ["from", "to"] as const) {
+    const groups = new Map<string, typeof routes>();
+    for (const route of routes) {
+      const id = route.edge[side];
+      const group = groups.get(id) ?? [];
+      group.push(route);
+      groups.set(id, group);
+    }
+    const adjacent = side === "from" ? 1 : -2;
+    for (const group of groups.values()) {
+      group.sort((a, b) => a.points.at(adjacent)!.y - b.points.at(adjacent)!.y);
+      const pitch = Math.min(24, (nodeHeight - 36) / Math.max(1, group.length - 1));
+      group.forEach(({ points }, i) => {
+        const port = points.at(side === "from" ? 0 : -1)!;
+        port.y = round(port.y + (i - (group.length - 1) / 2) * pitch);
+      });
+    }
   }
-  for (const taken of lanes.values()) taken.sort((a, b) => a - b);
 
   const traces = routes.map(({ edge, points, firstRank }) => {
-    let d = `M${round(points[0]!.x)} ${round(points[0]!.y)}`;
+    let d = "M" + round(points[0]!.x) + " " + points[0]!.y;
     points.slice(0, -1).forEach((p, hop) => {
-      const gap = firstRank + hop;
-      const taken = lanes.get(gap)!;
-      const lane = taken.findIndex((y) => Math.abs(y - p.y) < 0.5);
-      const left = ranks[gap]! + nodeWidth / 2;
-      const trunk = left + (rankGap * (lane + 1)) / (taken.length + 1);
-      d += traceHop(p, points[hop + 1]!, trunk);
+      // Only curve in the gap between columns. Traverse a skipped rank horizontally
+      // at the height Dagre reserved for the long edge.
+      const left = ranks[firstRank + hop]! + nodeWidth / 2;
+      const next = points[hop + 1]!;
+      const right = hop === points.length - 2 ? next.x : next.x - nodeWidth / 2;
+      d += traceHop({ x: left, y: p.y }, { x: right, y: next.y }, (left + right) / 2);
+      if (hop < points.length - 2) d += "H" + round(next.x + nodeWidth / 2);
     });
     return {
       id: `${edge.from}:${edge.to}`,
@@ -172,8 +164,8 @@ export function layoutBoard(
 
 /** The two part sizes. The compact one is for small decorative boards. */
 export const BOARD_SIZES = {
-  regular: { nodeWidth: 184, nodeHeight: 66, rankGap: 64, nodeGap: 18, padding: 28 },
-  compact: { nodeWidth: 148, nodeHeight: 54, rankGap: 48, nodeGap: 14, padding: 20 },
+  regular: { nodeWidth: 212, nodeHeight: 112, rankGap: 72, nodeGap: 32, padding: 28 },
+  compact: { nodeWidth: 196, nodeHeight: 106, rankGap: 64, nodeGap: 32, padding: 20 },
 } satisfies Record<string, Required<BoardOptions>>;
 
 /** Everything a renderer needs: placed parts with their state, and routed traces. */

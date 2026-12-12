@@ -1,6 +1,23 @@
 <script setup lang="ts">
+import { topicStates } from "../../../ui-types/board";
 const props = defineProps<{ applied: boolean; error?: boolean; entry?: string }>();
-const { level, topics, edges } = useLandingSample(() => props.applied);
+const { topics, edges } = useLandingSample(() => props.applied);
+const { t } = useI18n();
+const { topicWord } = useStateWords();
+const selected = ref<string | undefined>("pressure");
+const view = ref<"board" | "list">("board");
+const views = computed(
+  () =>
+    [
+      { id: "board", label: t("board.viewBoard"), icon: "track" },
+      { id: "list", label: t("board.viewList"), icon: "list" },
+    ] as const,
+);
+const active = computed(() => topics.value.find((topic) => topic.id === selected.value));
+const states = computed(() => topicStates(topics.value, edges));
+const complete = computed(
+  () => [...states.value.values()].filter((state) => state === "complete").length,
+);
 </script>
 <template>
   <section id="home" class="s-home-hero">
@@ -15,39 +32,72 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
         <slot />
         <p v-if="entry" class="s-home-hero__entry">{{ entry }}</p>
       </div>
-      <figure class="s-home-hero__board" data-theme="dark">
+      <figure class="s-home-hero__board">
         <figcaption class="s-home-hero__plate">
-          <span class="s-label">{{ $t("home.board.label") }}</span>
-          <strong class="s-heading">{{ $t("home.board.title") }}</strong>
+          <strong><UiIcon name="track" :size="20" />{{ $t("home.board.title") }}</strong>
+          <UiProgress
+            :value="complete"
+            :max="topics.length"
+            :label="$t('home.board.map')"
+            segmented
+            show-value
+          />
+          <UiSegmented v-model="view" :options="views" :label="$t('board.view')" size="sm" />
         </figcaption>
-        <UiTrackMap
-          class="s-grid s-home-hero__map"
-          :topics="topics"
-          :edges="edges"
-          :label="$t('home.board.map')"
-          compact
-          fit
-        />
-        <div class="s-home-hero__foot">
-          <span>{{ $t("home.board.pressure") }} <UiMasteryRing :level="level" named /></span>
-          <a class="s-link" href="#lesson"
-            >{{ $t("home.board.try") }} <UiIcon name="arrow-right" :size="14"
-          /></a>
+        <div class="s-home-hero__field s-grid">
+          <UiTrackMap
+            v-if="view === 'board'"
+            v-model:selected="selected"
+            :topics="topics"
+            :edges="edges"
+            :label="$t('home.board.map')"
+            :scroll-hint="$t('home.readyMade.pan')"
+            interactive
+            compact
+          />
+          <UiTrackList
+            v-else
+            v-model:selected="selected"
+            :topics="topics"
+            :edges="edges"
+            :label="$t('track.order')"
+          />
+          <aside class="s-home-hero__inspect" aria-live="polite">
+            <template v-if="active">
+              <div class="s-cluster">
+                <span class="s-label">{{ active.tag }}</span>
+                <UiBadge
+                  tone="slate"
+                  :icon="states.get(active.id) === 'complete' ? 'check' : 'lesson'"
+                  >{{ topicWord(states.get(active.id)!) }}</UiBadge
+                >
+              </div>
+              <strong class="s-subtitle">{{ active.title }}</strong>
+              <p>{{ active.summary }}</p>
+              <div class="s-home-hero__level">
+                <span class="s-label">{{ $t("progress.mastery") }}</span>
+                <UiMasteryRing :level="active.level" size="lg" named />
+              </div>
+            </template>
+            <template v-else>
+              <strong class="s-subtitle">{{ $t("home.board.label") }}</strong>
+              <p>{{ $t("home.board.map") }}</p>
+              <p>{{ $t("track.select") }}</p>
+            </template>
+            <a href="#lesson">{{ $t("home.board.try") }} <UiIcon name="arrow-right" /></a>
+          </aside>
         </div>
       </figure>
     </div>
   </section>
 </template>
 <style scoped>
-.s-home-hero {
-  background: var(--s-surface);
-}
 .s-home-hero__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   align-items: center;
   gap: var(--s-8);
-  padding-block: clamp(var(--s-8), 6cqi, var(--s-20));
+  padding-block: clamp(var(--s-8), 3.5cqi, var(--s-12));
 }
 .s-home-hero__copy {
   display: grid;
@@ -60,23 +110,23 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
 }
 .s-home-hero__kicker {
   color: var(--s-slate);
-  font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  font: 480 var(--s-text-xs) / 1.5 var(--s-font-mono);
 }
 .s-home-hero__title {
-  font-size: clamp(2.125rem, 4.4cqi, 3.25rem);
-  line-height: 1.04;
+  font-size: clamp(2.125rem, 3.75cqi, var(--s-text-5xl));
 }
-/* One sentence to a block, so the line never breaks between the agent's part and the learner's. */
 .s-home-hero__title span {
   display: block;
 }
 .s-home-hero__title span + span {
-  color: var(--s-slate);
+  font-weight: 480;
+  font-style: italic;
 }
 .s-home-hero__lead {
   max-width: 46ch;
   color: var(--s-muted);
-  font-size: var(--s-text-lg);
+  font-size: var(--s-read-size);
+  line-height: 1.65;
   text-wrap: pretty;
 }
 .s-home-hero__entry {
@@ -84,55 +134,92 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
   font-size: var(--s-text-sm);
 }
 .s-home-hero__board {
-  display: grid;
+  container: preview / inline-size;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-md);
-  background: var(--s-surface);
-  color: var(--s-ink);
-  box-shadow: var(--s-shadow-lift);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-lg);
+  background: var(--s-raised);
+  box-shadow: var(--s-shadow-float);
 }
 .s-home-hero__plate,
-.s-home-hero__foot {
-  padding: var(--s-4) var(--s-5);
+.s-home-hero__plate strong {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
 }
 .s-home-hero__plate {
-  display: grid;
-  gap: var(--s-1);
-  border-bottom: 1px solid var(--s-line);
-}
-.s-home-hero__plate .s-heading {
-  font-size: var(--s-text-2xl);
-}
-.s-home-hero__board .s-home-hero__map {
-  --s-compact-topic-text: var(--s-text-sm);
-  --s-map-max-scale: 1.35;
-  padding-block: var(--s-4);
-  background-color: var(--s-bg);
-}
-.s-home-hero__foot {
-  display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  padding: var(--s-3) var(--s-4);
+  border-bottom: 1px solid var(--s-line);
   justify-content: space-between;
-  gap: var(--s-2);
-  border-top: 1px solid var(--s-line);
-  font-size: var(--s-text-sm);
 }
-.s-home-hero__foot > span,
-.s-home-hero__foot a {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--s-2);
+.s-home-hero__plate strong {
+  font-size: var(--s-text-xl);
 }
-.s-home-hero__foot a {
+.s-home-hero__plate .s-progress {
+  flex: 0 1 8rem;
+  margin-right: auto;
+}
+.s-home-hero__field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-items: center;
+  background-color: var(--s-surface);
 }
-@container s-main (min-width: 58rem) {
+.s-home-hero__field .s-tracklist {
+  background: var(--s-raised);
+}
+.s-home-hero__inspect {
+  min-width: 0;
+  display: flex;
+  align-self: stretch;
+  flex-direction: column;
+  gap: var(--s-3);
+  padding: var(--s-5);
+  margin: var(--s-4);
+  border-radius: var(--s-radius-md);
+  box-shadow: var(--s-shadow-lift);
+  background: var(--s-raised);
+  overflow-wrap: anywhere;
+}
+.s-home-hero__inspect .s-cluster {
+  justify-content: space-between;
+}
+.s-home-hero__level {
+  margin-top: auto;
+  padding-top: var(--s-3);
+  border-top: 1px solid var(--s-line);
+  display: grid;
+  gap: var(--s-2);
+}
+.s-home-hero__inspect a {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--s-2);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
+  min-height: var(--s-control-md);
+  border-radius: var(--s-radius-pill);
+  font: 520 var(--s-text-sm) / 1.4 var(--s-font-mono);
+}
+.s-home-hero__inspect a:hover {
+  background: var(--s-slate);
+}
+@container preview (min-width: 42rem) {
+  .s-home-hero__field {
+    grid-template-columns: minmax(0, 1fr) clamp(15.5rem, 36%, 19rem);
+    min-height: 23rem;
+  }
+  .s-home-hero__inspect {
+    margin-left: 0;
+  }
+}
+@container s-main (min-width: 71rem) {
   .s-home-hero__inner {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: var(--s-12);
+    grid-template-columns: minmax(0, 37fr) minmax(0, 63fr);
+    gap: var(--s-6);
   }
 }
 </style>

@@ -91,7 +91,7 @@ function remember(code: string) {
 .s-root .s-lang__option {
   display: inline-flex;
   align-items: center;
-  min-height: calc(var(--s-control-sm) - var(--s-1));
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-2);
   border: 1px solid transparent;
   border-radius: var(--s-radius-xs);
@@ -114,14 +114,14 @@ function remember(code: string) {
   gap: var(--s-1);
   height: var(--s-control-sm);
   padding: 0 var(--s-2);
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-sm);
+  border-radius: var(--s-radius-pill);
+  text-transform: uppercase;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   color: var(--s-muted);
 }
 .s-root .s-lang__trigger:hover,
 .s-root .s-lang__trigger[data-state="open"] {
-  border-color: var(--s-ink);
+  background: var(--s-surface);
   color: var(--s-ink);
 }
 </style>

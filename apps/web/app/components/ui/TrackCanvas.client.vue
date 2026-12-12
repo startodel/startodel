@@ -8,7 +8,7 @@ import type { BoardModel } from "../../ui-types/board";
  * and traces that boardModel() laid out, so it matches the static UiTrackMap exactly.
  */
 const minZoom = 0.35;
-const readable = 0.6;
+const readable = 0.85;
 const pad = 16;
 const controls = { width: 168, height: 56 };
 const props = defineProps<{
@@ -120,22 +120,7 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
       <Handle type="source" :position="Position.Right" class="s-canvas__handle" />
     </template>
     <template #edge-trace="{ data }">
-      <path :d="data.d" class="s-trace" :class="{ 'is-live': data.live, 'is-lit': data.lit }" />
-      <path v-if="flow && data.live" :d="data.d" class="s-trace-current" />
-      <circle
-        :cx="data.start.x"
-        :cy="data.start.y"
-        r="3.5"
-        class="s-trace-pad"
-        :class="{ 'is-live': data.live }"
-      />
-      <circle
-        :cx="data.end.x"
-        :cy="data.end.y"
-        r="3.5"
-        class="s-trace-pad"
-        :class="{ 'is-live': data.live }"
-      />
+      <UiTrackTrace :trace="data" :flow="flow" />
     </template>
     <Panel position="bottom-left" class="s-canvas__controls">
       <UiZoomControls
@@ -166,7 +151,7 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
 .s-root .s-canvas {
   width: 100%;
   height: 100%;
-  background-color: var(--s-well);
+  background-color: var(--s-surface);
 }
 .s-root .s-canvas .vue-flow__pane {
   cursor: grab;

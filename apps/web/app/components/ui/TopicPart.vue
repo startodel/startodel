@@ -33,7 +33,6 @@ const label = computed(() =>
       'is-' + state,
       {
         'is-selected': selected,
-        'is-full': topic.level === 4 && state !== 'outline',
         's-part--compact': compact,
       },
     ]"
@@ -44,10 +43,12 @@ const label = computed(() =>
   >
     <span class="s-part__head" aria-hidden="true">
       <span class="s-part__tag">{{ topic.tag }}</span>
-      <UiIcon v-if="state === 'blocked'" name="lock" :size="11" />
-      <span v-if="state === 'ready' || state === 'complete'" class="s-part__state">{{
-        topicWord(state)
-      }}</span>
+      <UiIcon v-if="state === 'blocked'" name="lock" :size="15" />
+      <span v-if="state === 'ready' || state === 'complete'" class="s-part__state"
+        ><UiIcon :name="state === 'complete' ? 'check' : 'lesson'" :size="14" />{{
+          topicWord(state)
+        }}</span
+      >
       <UiMasteryRing
         v-if="state !== 'outline'"
         :level="topic.level"
@@ -62,98 +63,66 @@ const label = computed(() =>
 .s-part {
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: center;
+  gap: var(--s-2);
   width: 100%;
   height: 100%;
-  padding: 0.5rem 0.625rem 0.5625rem;
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-sm);
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-md);
   background: var(--s-raised);
   color: var(--s-ink);
   text-align: left;
-  box-shadow: var(--s-shadow-contact);
-  transition:
-    translate var(--s-dur-1) var(--s-ease),
-    box-shadow var(--s-dur-1) var(--s-ease),
-    border-color var(--s-dur-1) var(--s-ease);
-}
-button.s-part {
-  cursor: pointer;
+  box-shadow: var(--s-shadow-lift);
+  transition: border-color var(--s-dur-1) var(--s-ease);
 }
 button.s-part:hover {
-  translate: 0 -1px;
-  border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-lift);
-}
-.s-part.is-complete,
-.s-part.is-full {
-  border-color: var(--s-deep);
-}
-.s-part.is-full {
-  box-shadow:
-    inset 3px 0 0 var(--s-deep),
-    var(--s-shadow-contact);
-}
-.s-part.is-ready {
-  border: 2px solid var(--s-deep);
+  border-color: var(--s-slate);
 }
 .s-part.is-blocked {
   border-style: dashed;
   border-color: var(--s-line-strong);
-  background: var(--s-surface);
-  color: var(--s-muted);
-  box-shadow: none;
 }
 .s-part.is-selected {
-  position: relative;
-  outline: 2px solid var(--s-ink);
+  outline: 2px solid var(--s-copper);
+  outline-offset: -1px;
+  border-color: transparent;
+}
+.s-part.is-selected:focus-visible {
+  border: 2px solid var(--s-copper);
+  padding: calc(var(--s-3) - 1px) calc(var(--s-4) - 1px);
+  outline-color: var(--s-slate);
   outline-offset: 3px;
 }
-/* The ink outline stays visible when keyboard focus moves onto the selection. */
-.s-part.is-selected:focus-visible::after {
-  content: "";
-  position: absolute;
-  inset: calc(-1 * var(--s-3));
-  border: 2px solid var(--s-slate);
-  border-radius: var(--s-radius-md);
-  pointer-events: none;
-}
-.s-part__head {
+.s-part__head,
+.s-part__state {
   display: flex;
   align-items: center;
-  gap: 0.375rem;
+  gap: var(--s-2);
+  color: var(--s-slate);
 }
 .s-part__mastery {
   margin-left: auto;
 }
-.s-part__tag,
-.s-part__state {
-  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-}
 .s-part__tag {
+  font: 480 var(--s-text-xs) / 1.4 var(--s-font-mono);
   color: var(--s-muted);
 }
-.is-blocked .s-part__tag {
-  color: inherit;
-}
-.is-ready .s-part__state {
-  color: var(--s-slate);
+.s-part__state {
+  font-size: var(--s-text-sm);
+  gap: var(--s-1);
 }
 .s-part__title {
   display: -webkit-box;
   overflow: hidden;
-  font-size: var(--s-text-sm);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.005em;
+  overflow-wrap: anywhere;
+  font: 585 var(--s-text-lg) / 1.35 var(--s-font-read);
+  letter-spacing: -0.015em;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
-.s-part--compact {
-  padding: 0.375rem 0.5rem 0.4375rem;
-}
 .s-part--compact .s-part__title {
-  font-size: var(--s-compact-topic-text, var(--s-text-xs));
+  font-size: var(--s-compact-topic-text, 1rem);
 }
 </style>

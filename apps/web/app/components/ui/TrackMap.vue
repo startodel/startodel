@@ -99,37 +99,12 @@ watch(() => board.value.width, measure, { flush: "post" });
             :height="board.height"
             aria-hidden="true"
           >
-            <path
-              v-for="t in board.traces"
-              :key="t.id"
-              :d="t.d"
-              class="s-trace"
-              :class="{ 'is-live': t.live, 'is-lit': t.lit }"
+            <UiTrackTrace
+              v-for="trace in board.traces"
+              :key="trace.id"
+              :trace="trace"
+              :flow="flow"
             />
-            <template v-if="flow">
-              <path
-                v-for="t in board.traces.filter((t) => t.live)"
-                :key="'flow' + t.id"
-                :d="t.d"
-                class="s-trace-current"
-              />
-            </template>
-            <template v-for="t in board.traces" :key="'pad' + t.id">
-              <circle
-                :cx="t.start.x"
-                :cy="t.start.y"
-                r="3.5"
-                class="s-trace-pad"
-                :class="{ 'is-live': t.live }"
-              />
-              <circle
-                :cx="t.end.x"
-                :cy="t.end.y"
-                r="3.5"
-                class="s-trace-pad"
-                :class="{ 'is-live': t.live }"
-              />
-            </template>
           </svg>
           <div
             v-for="p in board.parts"

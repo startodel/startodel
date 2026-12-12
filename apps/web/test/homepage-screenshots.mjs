@@ -77,11 +77,11 @@ export async function checkHomepage({ browser, origin, directory }) {
           // The story: seven numbered chapters in one frame.
           const chapters = page.locator(".landing .s-chapter");
           assert.deepEqual(await chapters.evaluateAll((els) => els.map((el) => el.id)), [
+            "public",
             "problem",
             "solution",
             "track",
             "paths",
-            "public",
             "open",
             "start",
           ]);
@@ -127,6 +127,15 @@ export async function checkHomepage({ browser, origin, directory }) {
               els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
             );
           assert.deepEqual(clipped, [], "Every example Topic title fits its part");
+          const example = hero.locator(".s-part").first();
+          await example.click();
+          assert.equal(await example.getAttribute("aria-pressed"), "true");
+          assert.ok(
+            await hero.locator("aside").getByText(copy.home.board.buffersSummary).isVisible(),
+          );
+          await hero.locator(".s-part").nth(1).click();
+          assert.equal(await hero.locator(".s-route__port").count(), 3);
+          assert.equal(await page.locator("#public .s-home-ready__topics li").count(), 3);
           const diagram = page.locator("#lesson .s-diagram");
           await diagram.scrollIntoViewIfNeeded();
           await diagram.locator("img").waitFor();

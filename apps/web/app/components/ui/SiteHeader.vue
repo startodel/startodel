@@ -21,7 +21,7 @@ defineEmits<{ signIn: [] }>();
   <header class="s-site">
     <div class="s-site__inner">
       <NuxtLinkLocale :to="home" class="s-site__home" :aria-label="$t('nav.home')">
-        <UiLogo :size="22" />
+        <UiLogo :size="32" />
       </NuxtLinkLocale>
       <div class="s-site__actions">
         <UiLanguageSwitcher class="s-site__lang" />
@@ -70,5 +70,21 @@ defineEmits<{ signIn: [] }>();
   align-items: center;
   gap: var(--s-3);
   margin-left: auto;
+}
+@container s-site (width > 52rem) {
+  .s-site__inner {
+    min-height: 4.5rem;
+  }
+}
+@container s-site (max-width: 26rem) {
+  .s-site__inner {
+    padding-inline: var(--s-3);
+  }
+  .s-site__actions {
+    gap: var(--s-1);
+  }
+  .s-site__home :deep(.s-logo__word) {
+    font-size: var(--s-text-md);
+  }
 }
 </style>

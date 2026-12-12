@@ -66,14 +66,14 @@ test("study order ignores edges to Topics outside the list and ends on a cycle",
   expect(studyOrder(pair, cycle)).toHaveLength(2);
 });
 
-test("a trace hop is straight on one level and turns with two 45-degree corners otherwise", () => {
+test("a trace hop meets both ports horizontally for either direction of travel", () => {
   expect(traceHop({ x: 0, y: 10 }, { x: 100, y: 10 }, 50)).toBe("H100");
-  expect(traceHop({ x: 0, y: 0 }, { x: 100, y: 40 }, 50)).toBe("H42L50 8V32L58 40H100");
-  expect(traceHop({ x: 0, y: 40 }, { x: 100, y: 0 }, 50)).toBe("H42L50 32V8L58 0H100");
+  expect(traceHop({ x: 0, y: 0 }, { x: 100, y: 40 }, 50)).toBe("C50 0 50 40 100 40");
+  expect(traceHop({ x: 0, y: 40 }, { x: 100, y: 0 }, 50)).toBe("C50 40 50 0 100 0");
 });
 
-test("a short rise shrinks the corners instead of overshooting", () => {
-  expect(traceHop({ x: 0, y: 0 }, { x: 100, y: 6 }, 50)).toBe("H47L50 3V3L53 6H100");
+test("a short rise keeps both control points within the port heights", () => {
+  expect(traceHop({ x: 0, y: 0 }, { x: 100, y: 6 }, 50)).toBe("C50 0 50 6 100 6");
 });
 
 test("the layout ranks Topics left to right and keeps every part inside the board", () => {
@@ -106,18 +106,24 @@ test("every trace leaves the right edge of its source and enters the left edge o
   for (const t of board.traces) {
     const [from, to] = [at.get(t.from)!, at.get(t.to)!];
     expect(t.start.x).toBeCloseTo(from.x + size.nodeWidth, 0);
-    expect(t.start.y).toBeCloseTo(from.y + size.nodeHeight / 2, 0);
     expect(t.end.x).toBeCloseTo(to.x, 0);
-    expect(t.end.y).toBeCloseTo(to.y + size.nodeHeight / 2, 0);
-    expect(t.d).toMatch(/^M[\d.]+ [\d.]+(?:[HVL][\d. ]+)+$/);
-    expect(t.d.endsWith(`H${Math.round(t.end.x * 10) / 10}`)).toBe(true);
+    for (const [port, node] of [
+      [t.start, from],
+      [t.end, to],
+    ] as const) {
+      expect(port.y).toBeGreaterThan(node.y);
+      expect(port.y).toBeLessThan(node.y + size.nodeHeight);
+    }
+    expect(t.d).toMatch(/^M[\d.]+ [\d.]+(?:[HC][\d. ]+)+$/);
+    expect(t.d.endsWith("H" + t.end.x) || t.d.endsWith(" " + t.end.x + " " + t.end.y)).toBe(true);
   }
 });
 
-test("traces that leave one part share a trunk", () => {
+test("branching and converging traces use distinct ports in teaching order", () => {
   const board = layoutBoard(topics, edges, BOARD_SIZES.regular);
-  const trunk = (id: string) => board.traces.find((t) => t.id === id)!.d.match(/L([\d.]+) /)![1];
-  expect(trunk("a:b")).toBe(trunk("a:c"));
+  const trace = (id: string) => board.traces.find((t) => t.id === id)!;
+  expect(trace("a:b").start.y).toBeLessThan(trace("a:c").start.y);
+  expect(trace("b:d").end.y).toBeLessThan(trace("c:d").end.y);
 });
 
 test("the layout drops self-edges and edges to Topics that are not on the board", () => {

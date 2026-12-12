@@ -611,10 +611,11 @@ test("the Landing and its specimen render one screen whose copy comes from the c
 
 test("the Landing is one story of numbered chapters built from shared parts", () => {
   const landing = sourceOf("components/ui/Landing.vue");
-  // The problem, the answer, a Topic from its Graph to its Review, the ways in, a ready Track,
+  // The ready Track follows the hero before the problem, answer, demo, ways in,
   // the open source and the ask.
   const story = [
     "<UiLandingHero",
+    "<UiLandingReady",
     "<UiLandingProblem",
     "<UiLandingSolution",
     "<UiLandingGraph",
@@ -623,7 +624,6 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
     "<UiLandingMastery",
     "<UiLandingReviews",
     "<UiLandingPaths",
-    "<UiLandingReady",
     "<UiLandingOpen",
     'id="start"',
   ];

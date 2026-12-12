@@ -30,9 +30,9 @@ const { topics, edges } = useLandingSample(() => props.applied);
   border-top: 1px solid var(--s-line);
 }
 .s-exhibit .s-home-graph__map {
-  --s-compact-topic-text: var(--s-text-sm);
+  --s-compact-topic-text: 1rem;
   --s-map-max-scale: 1.25;
   padding-block: var(--s-5);
-  background-color: var(--s-bg);
+  background-color: var(--s-surface);
 }
 </style>
