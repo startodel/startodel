@@ -160,6 +160,18 @@ async function checkNarrowShowcase(page, visit) {
       }
     }
   }
+  await visit("/ru/design/screens/reviews?chrome=0");
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.locator(".s-review .s-prompt").isVisible());
+  for (const selector of [".s-review", ".s-prompt", ".s-table"]) {
+    const widths = await page
+      .locator(selector)
+      .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth));
+    assert.ok(
+      widths.length && widths.every((overflow) => overflow <= 1),
+      selector + " overflow " + widths,
+    );
+  }
   await page.setViewportSize(viewport);
 }
 
@@ -1056,6 +1068,20 @@ async function exercise() {
     "weak",
     "An expired timer queues a task. The current task must finish before the callback can run.",
   );
+  const grillViewport = page.viewportSize();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await visit("/ru/grills/" + grill.id);
+    const pad = page.locator(".s-strip [aria-current]");
+    await pad.waitFor();
+    const box = await pad.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+    for (const colorScheme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme });
+      await shot("pr9-grill-ru-" + width + "-" + colorScheme);
+    }
+  }
+  await page.setViewportSize(grillViewport);
   await visit("/grills/" + grill.id);
   await page
     .getByLabel("Your answer")

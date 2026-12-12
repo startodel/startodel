@@ -66,7 +66,7 @@ function move(event: KeyboardEvent) {
 }
 .s-strip__cell {
   position: relative;
-  flex: 1 0 var(--s-6);
+  flex: 1 0 var(--s-control-lg);
   display: grid;
   justify-items: center;
 }
@@ -89,8 +89,8 @@ function move(event: KeyboardEvent) {
   position: relative;
   display: grid;
   place-items: center;
-  width: var(--s-6);
-  min-height: var(--s-control-sm);
+  width: var(--s-control-lg);
+  min-height: var(--s-control-lg);
   border-radius: var(--s-radius-xs);
   color: var(--s-ink-3);
 }
@@ -98,6 +98,9 @@ function move(event: KeyboardEvent) {
   background: var(--s-bg);
   border-radius: 50%;
   box-shadow: 0 0 0 3px var(--s-bg);
+}
+.s-strip__pad:focus-visible {
+  outline-offset: -2px;
 }
 .s-strip__pad:hover {
   background: var(--s-sunken);
