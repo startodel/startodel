@@ -115,7 +115,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-index"
       label="Lesson index"
-      note="The parts list beside the column. It marks the Block in view and the Blocks that are done"
+      note="The outline marks the current and completed Blocks. On a phone, open the Lesson screen to try the Block menu."
     >
       <div class="aside">
         <UiLessonIndex :blocks="sampleLessonIndex" :current="indexAt" />

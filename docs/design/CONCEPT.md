@@ -69,7 +69,7 @@ The split also tells the learner who is speaking. Mono text is the system report
 
 ## Mastery and Verdict
 
-**Mastery** is drawn as four ascending bars with a numeral and the level name, for example `▂▄▆_ 3 explain`. Level 0 shows four outlined bars, so "no evidence" still has a shape. The bars use one copper ramp. Nothing depends on telling two hues apart.
+**Mastery** is drawn as four ascending bars with a numeral and the level name, for example `▂▄▆_ 3 explain`. Unreached steps are short baseline marks. Level 0 shows four marks. Track strips and the distributions in Author Analytics print the level in each segment. The bars use one copper ramp. Nothing depends on telling two hues apart.
 
 **Verdict** is drawn as a pad with a word: a full pad for strong, a half pad for partial and a hollow pad for weak. Two more states cover a Grill Question before judgment: a dashed ring for an answer awaiting its Verdict and a small dot for no answer.
 

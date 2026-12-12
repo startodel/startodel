@@ -26,7 +26,12 @@ const word = computed(() => {
 const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block)));
 </script>
 <template>
-  <section :id="anchor" class="s-block" :aria-label="`${designator}, ${word}`">
+  <section
+    :id="anchor"
+    :tabindex="anchor ? -1 : undefined"
+    class="s-block"
+    :aria-label="`${designator}, ${word}`"
+  >
     <div class="s-block__margin">
       <span aria-hidden="true" class="s-block__ref">{{ designator }}</span>
       <span aria-hidden="true" class="s-block__kind"
@@ -47,7 +52,7 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   display: grid;
   grid-template-columns: var(--s-block-margin) minmax(0, 1fr);
   column-gap: var(--s-6);
-  scroll-margin-top: 5rem;
+  scroll-margin-top: var(--s-block-offset, 5rem);
 }
 .s-block__margin {
   position: sticky;

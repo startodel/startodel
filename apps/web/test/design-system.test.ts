@@ -806,6 +806,7 @@ test("the Public Track is one story: a cover, numbered chapters and a colophon",
   expect(part("Start")).toContain('ground="copper"');
   // The Track Graph stays, and a Topic pressed on it leads to its place in the programme.
   expect(part("Route")).toMatch(/<UiTrackMap\b[^>]+\binteractive\b/);
+  expect(part("Route")).toMatch(/<UiTrackList\b[^>]+\boutline\b/);
   expect(part("Route")).toContain(":href=\"'#topic-' + preview.id\"");
   expect(part("Programme")).toContain(":id=\"'topic-' + topic.id\"");
   // The Lesson is a sample. Its Quiz stays read-only, so it shows no answers.

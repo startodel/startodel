@@ -20,7 +20,7 @@ const failed = ref(false);
 const root = useTemplateRef<HTMLElement>("root");
 const narrow = useNarrow(root, 560);
 const columns = computed<TableColumn<InviteCodeRow>[]>(() => [
-  { key: "code", label: t("invite.code"), width: "6rem" },
+  ...(narrow.value ? [] : [{ key: "code", label: t("invite.code"), width: "6rem" }]),
   { key: "status", label: t("invite.status") },
   ...(narrow.value
     ? []
@@ -114,6 +114,7 @@ async function revokeCode() {
         </template>
         <template #cell-status="{ row }">
           <span class="s-invite-codes__status">
+            <code v-if="narrow" class="s-invite-codes__tail">…{{ row.codeTail }}</code>
             <UiBadge :icon="statusIcon[row.status]" :tone="statusTone[row.status]">{{
               $t(`invite.${row.status}`)
             }}</UiBadge>
@@ -181,7 +182,9 @@ async function revokeCode() {
   padding-inline: var(--s-2);
 }
 .s-invite-codes__compact :deep(.s-button) {
+  min-height: var(--s-control-md);
   padding-inline: var(--s-2);
+  text-align: center;
   white-space: normal;
 }
 .s-invite-codes__status {

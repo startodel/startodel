@@ -556,7 +556,7 @@
     "route": {
       "kicker": "Route",
       "title": "Every Topic opens the next ones.",
-      "lead": "{topics} in dependency order. Select a Topic on the map to see what it covers."
+      "lead": "{topics} in dependency order. Select a Topic to see what it covers."
     },
     "sample": {
       "kicker": "Lesson",
@@ -629,6 +629,7 @@
     "nextHint": "Another hint",
     "solutionTitle": "Solution",
     "tryFirst": "Try it first. The solution stays hidden until you ask.",
+    "blockIndex": "Lesson Blocks · {count}",
     "contents": "In this Lesson",
     "minutes": "{n} min",
     "unread": "Not read",

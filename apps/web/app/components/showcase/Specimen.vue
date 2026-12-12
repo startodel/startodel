@@ -90,6 +90,17 @@ withDefaults(
     padding: var(--s-4);
   }
 }
+/* Let navigation specimens use the full phone width, including the docs gutters. */
+@container docs (max-width: 24rem) {
+  .specimen:has(.s-shell, .s-site) {
+    margin-inline: calc(-1 * var(--s-4));
+    border-inline: 0;
+    border-radius: 0;
+  }
+  .specimen .specimen__stage:has(.s-shell) {
+    padding-inline: 0;
+  }
+}
 .specimen__stage--grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));

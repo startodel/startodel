@@ -769,6 +769,26 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
       if (cascade) await checkCascade(page, prefix + "/t/" + slug, [width]);
       await shot(`topic-syllabus-${language}-${width}`, { fullPage: false });
 
+      const targets = page.locator(".s-footer__links a, .public__footer .report-link");
+      assert.equal(await targets.count(), 7);
+      assert.ok(
+        await targets.evaluateAll((links) =>
+          links.every((link) => link.getBoundingClientRect().height >= 44),
+        ),
+      );
+      const route = page.locator("#route");
+      assert.equal(await route.locator(".s-map").isVisible(), width === 1280);
+      if (width === 390) {
+        const links = route.getByRole("link");
+        assert.deepEqual(
+          await links.locator(".s-tracklist__title").allTextContents(),
+          sample.topics.map((topic) => topic.title),
+        );
+        assert.equal(await route.locator(".s-mastery").count(), 0);
+        await shot(`topic-route-${language}-390`, { locator: route });
+        await links.last().tap();
+        assert.equal(new URL(page.url()).hash, "#topic-" + sample.topics.at(-1).slug);
+      }
       await visit(prefix + "/topics/" + topic.id);
       const button = page.getByRole("button", { name: messages.mastery.requirements });
       const hint = page.getByText(messages.mastery.evidence2, { exact: true });

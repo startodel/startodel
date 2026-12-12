@@ -13,6 +13,9 @@ const reportHref = computed(() => {
 </template>
 <style scoped>
 .report-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--s-control-lg);
   width: fit-content;
   color: var(--s-ink-3);
   font-size: var(--s-text-sm);

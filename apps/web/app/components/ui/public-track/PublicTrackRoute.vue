@@ -19,7 +19,10 @@ const preview = computed(() => props.topics.find((topic) => topic.id === selecte
     :title="$t('public.route.title')"
     :lead="$t('public.route.lead', { topics: $t('count.topics', countArgs(topics.length)) })"
   >
-    <UiCard padding="none" as="figure">
+    <UiCard padding="none" class="s-public-route__list">
+      <UiTrackList :topics="topics" :edges="edges" :label="$t('track.order')" outline />
+    </UiCard>
+    <UiCard padding="none" as="figure" class="s-public-route__board">
       <UiTrackMap
         v-model:selected="selected"
         class="s-grid s-public-route__map"
@@ -52,6 +55,16 @@ const preview = computed(() => props.topics.find((topic) => topic.id === selecte
   </UiChapter>
 </template>
 <style scoped>
+@container s-main (width > 40rem) {
+  .s-card.s-public-route__list {
+    display: none;
+  }
+}
+@container s-main (max-width: 40rem) {
+  .s-card.s-public-route__board {
+    display: none;
+  }
+}
 .s-card .s-public-route__map {
   border-radius: var(--s-radius-md) var(--s-radius-md) 0 0;
   background-color: var(--s-bg);

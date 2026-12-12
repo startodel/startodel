@@ -6,21 +6,24 @@ const props = defineProps<{
   topics: BoardTopic[];
   edges: BoardEdge[];
   label: string;
-  readonly?: boolean;
+  /** A Public Track links straight to its programme, without locks or Mastery. */
+  outline?: boolean;
 }>();
 const selected = defineModel<string | undefined>("selected");
 const { topicWord } = useStateWords();
 const rows = computed(() => {
-  const states = topicStates(props.topics, props.edges);
-  const byId = new Map(props.topics.map((t) => [t.id, t]));
-  return studyOrder(props.topics, props.edges).map((topic) => ({
+  const states = props.outline ? undefined : topicStates(props.topics, props.edges);
+  const ordered = studyOrder(props.topics, props.edges);
+  const prerequisites = new Map(ordered.map((topic) => [topic.id, [] as string[]]));
+  for (const topic of ordered) {
+    for (const edge of props.edges) {
+      if (edge.from === topic.id) prerequisites.get(edge.to)?.push(topic.tag);
+    }
+  }
+  return ordered.map((topic) => ({
     topic,
-    state: states.get(topic.id)!,
-    after: props.edges
-      .filter((e) => e.to === topic.id)
-      .map((e) => byId.get(e.from)?.tag)
-      .filter(Boolean)
-      .join(", "),
+    state: states?.get(topic.id),
+    after: prerequisites.get(topic.id)!.join(", "),
   }));
 });
 </script>
@@ -28,12 +31,13 @@ const rows = computed(() => {
   <ol class="s-tracklist" :aria-label="label">
     <li v-for="row in rows" :key="row.topic.id">
       <component
-        :is="readonly ? 'div' : 'button'"
-        :type="readonly ? undefined : 'button'"
+        :is="outline ? 'a' : 'button'"
+        :href="outline ? '#topic-' + row.topic.id : undefined"
+        :type="outline ? undefined : 'button'"
         class="s-tracklist__row"
-        :class="['is-' + row.state, { 'is-selected': selected === row.topic.id }]"
-        :aria-pressed="readonly ? undefined : selected === row.topic.id"
-        @click="readonly || (selected = selected === row.topic.id ? undefined : row.topic.id)"
+        :class="[row.state && 'is-' + row.state, { 'is-selected': selected === row.topic.id }]"
+        :aria-pressed="outline ? undefined : selected === row.topic.id"
+        @click="outline || (selected = selected === row.topic.id ? undefined : row.topic.id)"
       >
         <span class="s-tracklist__rail" aria-hidden="true"><i /></span>
         <span class="s-tracklist__main">
@@ -45,7 +49,7 @@ const rows = computed(() => {
           </span>
           <span class="s-tracklist__title">{{ row.topic.title }}</span>
         </span>
-        <span class="s-tracklist__state">
+        <span v-if="row.state" class="s-tracklist__state">
           <UiMastery :level="row.topic.level" />
           <span class="s-tracklist__word"
             ><UiIcon v-if="row.state === 'blocked'" name="lock" :size="11" />{{
@@ -53,6 +57,7 @@ const rows = computed(() => {
             }}</span
           >
         </span>
+        <UiIcon v-else name="chevron-right" :size="14" />
       </component>
     </li>
   </ol>
@@ -70,12 +75,14 @@ const rows = computed(() => {
   padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
   border-bottom: 1px solid var(--s-line);
   text-align: left;
+  text-decoration: none;
+  overflow-wrap: anywhere;
   color: var(--s-ink);
 }
-button.s-tracklist__row:hover {
-  background: var(--s-surface);
+.s-tracklist__row:hover {
+  background: var(--s-sunken);
 }
-button.s-tracklist__row:focus-visible {
+.s-tracklist__row:focus-visible {
   outline-offset: -4px;
 }
 li:last-child > .s-tracklist__row {
@@ -130,6 +137,7 @@ li:last-child > .s-tracklist__row {
 }
 .s-tracklist__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.375rem;
 }
@@ -143,6 +151,7 @@ li:last-child > .s-tracklist__row {
   color: var(--s-ink-3);
 }
 .s-tracklist__after {
+  line-height: 1.4;
   text-transform: none;
   letter-spacing: 0.02em;
 }

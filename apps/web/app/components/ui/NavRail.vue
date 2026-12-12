@@ -65,14 +65,14 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
               class="s-rail__item s-rail__item--track"
               :class="{ 'is-current': t.id === currentTrack }"
               :aria-current="t.id === currentTrack ? 'page' : undefined"
-              :title="collapsed ? t.title : undefined"
+              :title="t.title"
             >
               <span
                 class="s-rail__pad"
                 :class="{ 'is-done': t.percent >= 100 }"
                 aria-hidden="true"
               />
-              <span class="s-rail__label">{{ t.title }}</span>
+              <span class="s-rail__label s-clamp-2">{{ t.title }}</span>
               <span class="s-rail__percent">{{ t.percent }}%</span>
             </NuxtLinkLocale>
           </li>
@@ -150,7 +150,6 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   display: flex;
   flex-direction: column;
   gap: var(--s-1);
-  min-height: 0;
 }
 .s-rail__list {
   display: grid;
@@ -222,6 +221,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 .s-rail__label {
   flex: 1;
   min-width: 0;
+}
+.s-rail__label:not(.s-clamp-2) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -244,6 +245,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   color: var(--s-ink-3);
 }
 .s-rail__item--track {
+  padding-block: var(--s-2);
+  line-height: 1.3;
   font-weight: 400;
 }
 .s-rail__pad {

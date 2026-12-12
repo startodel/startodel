@@ -1,7 +1,7 @@
 <script setup lang="ts">
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
-useHead({ title: () => t("agent.another") });
+useHead({ title: () => t("dashboard.connect") });
 const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent("settings");
 </script>
 <template>

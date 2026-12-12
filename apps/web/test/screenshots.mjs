@@ -113,6 +113,68 @@ function startServer(capture) {
     },
   });
 }
+async function checkNarrowShowcase(page, visit) {
+  const viewport = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 900 });
+  for (const path of ["/ru/design/components", "/ru/design", "/design/components", "/design"]) {
+    await visit(path);
+    await page.evaluate(() => document.fonts.ready);
+    const specimens = page.locator(".specimen");
+    assert.ok(await specimens.count(), path);
+    const clipped = await specimens.evaluateAll((frames) =>
+      frames.flatMap((frame) => {
+        const bounds = frame.getBoundingClientRect();
+        return [
+          ...frame.querySelectorAll(
+            ".specimen__label,.specimen__note,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
+          ),
+        ].flatMap((el) => {
+          const box = el.getBoundingClientRect();
+          return box.width &&
+            (el.scrollWidth > el.clientWidth + 1 ||
+              box.right > bounds.right + 1 ||
+              box.left < bounds.left - 1)
+            ? [frame.id + " " + el.className + " " + el.textContent.trim()]
+            : [];
+        });
+      }),
+    );
+    assert.deepEqual(clipped, [], path);
+    if (path === "/ru/design/components") {
+      const meters = page.locator("#specimen-mastery .s-mastery--sm");
+      const steps = await meters.evaluateAll((meters) =>
+        meters.map((meter) =>
+          [...meter.querySelectorAll("i")].map((bar) => bar.getBoundingClientRect().height),
+        ),
+      );
+      assert.deepEqual(
+        steps.map((bars) => bars.filter((h) => h > steps[0][0]).length),
+        [0, 1, 2, 3, 4],
+      );
+      for (const id of ["mastery", "shell-narrow", "lesson-end", "invite-codes"]) {
+        await page.locator("#specimen-" + id).screenshot({
+          path: directory + "/specimen-" + id + "-ru-320.png",
+          style: ".s-root .docs .docs__bar { position: static }",
+          animations: "disabled",
+        });
+      }
+    }
+  }
+  await visit("/ru/design/screens/reviews?chrome=0");
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(await page.locator(".s-review .s-prompt").isVisible());
+  for (const selector of [".s-review", ".s-prompt", ".s-table"]) {
+    const widths = await page
+      .locator(selector)
+      .evaluateAll((els) => els.map((el) => el.scrollWidth - el.clientWidth));
+    assert.ok(
+      widths.length && widths.every((overflow) => overflow <= 1),
+      selector + " overflow " + widths,
+    );
+  }
+  await page.setViewportSize(viewport);
+}
+
 async function exercise() {
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
@@ -141,6 +203,7 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (!flow) await checkNarrowShowcase(page, visit);
   const captureDashboard = () =>
     checkDashboard({ page, visit, signIn, request, origin, db, directory });
   if (flow === "--dashboard") {
@@ -1005,6 +1068,20 @@ async function exercise() {
     "weak",
     "An expired timer queues a task. The current task must finish before the callback can run.",
   );
+  const grillViewport = page.viewportSize();
+  for (const width of [390, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    await visit("/ru/grills/" + grill.id);
+    const pad = page.locator(".s-strip [aria-current]");
+    await pad.waitFor();
+    const box = await pad.boundingBox();
+    assert.ok(box.width >= 44 && box.height >= 44, JSON.stringify(box));
+    for (const colorScheme of ["dark", "light"]) {
+      await page.emulateMedia({ colorScheme });
+      await shot("pr9-grill-ru-" + width + "-" + colorScheme);
+    }
+  }
+  await page.setViewportSize(grillViewport);
   await visit("/grills/" + grill.id);
   await page
     .getByLabel("Your answer")
@@ -1827,6 +1904,17 @@ async function exercise() {
         "The first screen holds the action",
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width === 390) {
+        const list = page.locator("#route .s-tracklist");
+        assert.ok(await list.isVisible());
+        assert.ok(await list.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        const last = list.getByRole("link", { name: /Rendering opportunities/ });
+        assert.equal(await last.getAttribute("href"), "#topic-rendering");
+        assert.equal(
+          await last.locator(".s-tracklist__after").innerText(),
+          (prefix ? "после " : "after ") + tag + "02, " + tag + "03",
+        );
+      }
       const ownerHandle = head.locator(".s-public-cover__login");
       assert.ok(
         await ownerHandle.evaluate(

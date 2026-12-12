@@ -59,6 +59,22 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         if (view === "dashboard") {
           await page.getByRole("heading", { name: timing.title, exact: true }).waitFor();
           await page.getByRole("heading", { name: track.title, level: 2 }).waitFor();
+          if (width > 390) {
+            const rail = page.locator(".s-rail__item--track").filter({ hasText: track.title });
+            assert.equal(await rail.getAttribute("title"), track.title);
+            const label = rail.locator(".s-rail__label");
+            assert.equal(
+              await label.evaluate((el) =>
+                Math.round(el.clientHeight / parseFloat(getComputedStyle(el).lineHeight)),
+              ),
+              2,
+            );
+            const right = await page
+              .locator(".s-rail__percent")
+              .evaluateAll((items) => items.map((el) => el.getBoundingClientRect().right));
+            assert.equal(right.length, 2);
+            assert.equal(right[0], right[1]);
+          }
           const progress = "Пройдено тем: 1 из 2";
           const card = page
             .locator(".s-card")

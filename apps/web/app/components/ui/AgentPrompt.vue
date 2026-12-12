@@ -55,7 +55,8 @@ async function run() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: var(--s-3);
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
   padding: var(--s-2) var(--s-3) 0 var(--s-4);
 }
 .s-prompt__label,
@@ -94,7 +95,8 @@ async function run() {
 .s-prompt__foot {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
+  flex-wrap: wrap;
+  gap: var(--s-1) var(--s-3);
   padding: var(--s-2) var(--s-3);
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
@@ -103,7 +105,7 @@ async function run() {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-height: var(--s-control-sm);
+  min-height: var(--s-control-md);
   padding: 0 var(--s-3);
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);

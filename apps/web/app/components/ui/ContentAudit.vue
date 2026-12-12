@@ -100,9 +100,9 @@ const columns = computed<TableColumn<Row>[]>(() => [
   {
     key: "label",
     label: props.subjects ? t("audit.columns.item") : t("audit.columns.block"),
-    width: props.subjects ? "32%" : "8rem",
+    width: narrow.value ? "54%" : props.subjects ? "32%" : "8rem",
   },
-  { key: "status", label: t("audit.columns.status"), width: "10rem" },
+  { key: "status", label: t("audit.columns.status"), width: narrow.value ? undefined : "10rem" },
   ...(narrow.value
     ? []
     : [
@@ -210,11 +210,13 @@ const when = (iso: string) => date.value.format(new Date(iso));
 <style scoped>
 .s-content-audit__group {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  overflow-wrap: anywhere;
   gap: var(--s-3);
 }
 .s-content-audit__id {
-  font-family: var(--s-font-mono);
-  overflow-wrap: anywhere;
+  font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
+  font-stretch: 87.5%;
 }
 .s-content-audit__status {
   display: grid;

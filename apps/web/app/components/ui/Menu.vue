@@ -41,7 +41,7 @@ withDefaults(
   }>(),
   { align: "end", side: "bottom" },
 );
-defineEmits<{ select: [id: string] }>();
+defineEmits<{ select: [id: string]; closeAutoFocus: [event: Event] }>();
 /** Whether the menu is open. Bind it to open the menu from code, e.g. after an action fails. */
 const open = defineModel<boolean>("open", { default: false });
 const layer = useLayer();
@@ -52,6 +52,7 @@ const layer = useLayer();
     <DropdownMenuPortal :to="layer">
       <DropdownMenuContent
         class="s-popup s-menu"
+        @close-auto-focus="$emit('closeAutoFocus', $event)"
         :align="align"
         :side="side"
         :side-offset="6"
@@ -97,6 +98,8 @@ const layer = useLayer();
 <style>
 .s-root .s-menu {
   min-width: 11rem;
+  max-height: min(60dvh, var(--reka-dropdown-menu-content-available-height));
+  overflow-wrap: anywhere;
   max-width: min(18rem, calc(100vw - var(--s-4)));
 }
 /* An item is also a shared .s-option, so the menu names itself first to out-rank that rule. */

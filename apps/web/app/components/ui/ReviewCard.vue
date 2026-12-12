@@ -9,6 +9,7 @@ const props = defineProps<{
   title: string;
   /** The Review Box, 0 to 4. */
   box: number;
+  level: number;
   overdue?: boolean;
 }>();
 const interval = computed(() => formatInterval(props.box));
@@ -24,8 +25,9 @@ const interval = computed(() => formatInterval(props.box));
     </div>
     <div class="s-review__main">
       <h3 class="s-review__title">{{ title }}</h3>
-      <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
+      <UiMastery :level="level" size="sm" show="full" />
     </div>
+    <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
     <div v-if="$slots.actions" class="s-review__actions"><slot name="actions" /></div>
   </article>
 </template>
@@ -33,7 +35,8 @@ const interval = computed(() => formatInterval(props.box));
 .s-review {
   container: s-review / inline-size;
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-columns: auto minmax(0, 1fr);
+  overflow-wrap: anywhere;
   align-items: start;
   gap: var(--s-4) var(--s-5);
   padding: var(--s-4) var(--s-5);
@@ -82,6 +85,10 @@ const interval = computed(() => formatInterval(props.box));
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
+.s-review__extra,
+.s-review__actions {
+  grid-column: 1 / -1;
+}
 .s-review__extra:not(:has(*)) {
   display: none;
 }
@@ -90,15 +97,15 @@ const interval = computed(() => formatInterval(props.box));
   flex-wrap: wrap;
   align-items: start;
   gap: var(--s-2);
-  justify-content: flex-end;
 }
-@container s-review (max-width: 34rem) {
-  .s-review {
-    grid-template-columns: auto minmax(0, 1fr);
+@container s-review (width > 34rem) {
+  .s-review__extra {
+    grid-column: 2 / 3;
   }
   .s-review__actions {
-    grid-column: 1 / -1;
-    justify-content: flex-start;
+    grid-column: 3;
+    grid-row: 1;
+    justify-content: flex-end;
   }
 }
 </style>

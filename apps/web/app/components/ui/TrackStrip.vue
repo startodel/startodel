@@ -2,7 +2,7 @@
 import type { LinkTarget } from "../../ui-types/nav";
 import { NuxtLinkLocale } from "#components";
 /**
- * A Track in one row: its title and one cell per Topic, coloured by Mastery. The strip reads
+ * A Track in one row: its title and one numbered cell per Topic showing Mastery. The strip reads
  * like a signal meter, so a learner can compare Tracks at a glance.
  */
 const props = defineProps<{
@@ -36,8 +36,19 @@ const mastered = computed(() =>
         {{ mastered }}
       </p>
     </div>
-    <div v-if="levels.length" class="s-trackstrip__cells" role="img" :aria-label="mastered">
-      <i v-for="(level, i) in levels" :key="i" :class="'is-l' + Math.min(Math.max(level, 0), 4)" />
+    <div
+      v-if="levels.length"
+      class="s-trackstrip__cells"
+      role="img"
+      :aria-label="t('progress.mastery') + ' · ' + levels.join(', ')"
+    >
+      <i
+        v-for="(level, i) in levels"
+        :key="i"
+        :class="'is-l' + level"
+        :title="t('ui.mastery', { level, name: t(`mastery.level${level}`) })"
+        >{{ level }}</i
+      >
     </div>
     <p v-if="note || $slots.default" class="s-trackstrip__note"><slot>{{ note }}</slot></p>
   </component>
@@ -86,30 +97,38 @@ const mastered = computed(() =>
 }
 .s-trackstrip__cells {
   display: flex;
-  overflow: hidden;
+  flex-wrap: wrap;
   gap: 2px;
-  height: 0.875rem;
 }
 .s-trackstrip__cells i {
-  flex: 1;
-  min-width: 0;
+  display: grid;
+  place-items: center;
+  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
+  font-stretch: 75%;
+  height: var(--s-5);
+  flex: 1 0 var(--s-4);
   max-width: 2rem;
   border-radius: 1px;
   box-shadow: inset 0 0 0 1px var(--s-copper-fill);
 }
 .s-trackstrip__cells .is-l0 {
+  color: var(--s-ink-3);
   box-shadow: inset 0 0 0 1px var(--s-line-strong);
 }
 .s-trackstrip__cells .is-l1 {
+  color: var(--s-on-mastery-1);
   background: var(--s-mastery-1);
 }
 .s-trackstrip__cells .is-l2 {
+  color: var(--s-on-mastery-2);
   background: var(--s-mastery-2);
 }
 .s-trackstrip__cells .is-l3 {
+  color: var(--s-on-mastery-3);
   background: var(--s-mastery-3);
 }
 .s-trackstrip__cells .is-l4 {
+  color: var(--s-on-mastery-4);
   background: var(--s-mastery-4);
 }
 </style>

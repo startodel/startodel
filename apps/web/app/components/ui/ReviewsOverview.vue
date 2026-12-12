@@ -19,7 +19,7 @@ const props = withDefaults(
 defineEmits<{ retry: [] }>();
 const { boxes, week, today, timeZone } = useReviewSchedule(() => props.data ?? undefined);
 const formatInterval = useReviewInterval();
-const displayDate = useDisplayDate("medium", timeZone);
+const displayDate = useDisplayDate("short", timeZone);
 const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value) < today.value;
 </script>
 <template>
@@ -41,6 +41,7 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
             :key="item.topicId"
             :title="item.title"
             :box="item.box"
+            :level="item.level"
             :overdue="isOverdue(item.dueAt)"
           >
             <template v-if="item.level === 1 && item.hasQuiz" #extra>

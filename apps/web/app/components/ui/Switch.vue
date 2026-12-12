@@ -16,6 +16,7 @@ const model = defineModel<boolean>({ default: false });
 <style>
 .s-root .s-switch {
   display: inline-flex;
+  min-height: var(--s-control-md);
   align-items: center;
   gap: var(--s-3);
   cursor: pointer;

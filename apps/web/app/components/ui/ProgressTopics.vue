@@ -28,6 +28,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
 <template>
   <div class="s-stack" style="--s-gap: var(--s-4)">
     <UiTable
+      class="s-progress-topics"
       v-model:sort="sort"
       :columns="columns"
       :rows="topics"
@@ -66,6 +67,11 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
   </div>
 </template>
 <style scoped>
+@container s-main (min-width: 60rem) and (max-width: 68rem) {
+  .s-progress-topics :deep(:is(th, td)) {
+    padding-inline: var(--s-2);
+  }
+}
 .s-progress-topics__link {
   color: var(--s-ink);
   font-weight: 600;

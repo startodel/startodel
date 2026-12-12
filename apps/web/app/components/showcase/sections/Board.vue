@@ -205,7 +205,7 @@ function saveLanguage(tag: string) {
     <ShowcaseSpecimen
       id="specimen-track-strip"
       label="Track strip"
-      note="One cell per Topic"
+      note="One Mastery level per Topic in study order"
       layout="stack"
     >
       <UiTrackStrip

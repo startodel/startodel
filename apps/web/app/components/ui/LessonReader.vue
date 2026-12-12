@@ -93,6 +93,22 @@ const outline = computed(() =>
     done: props.done?.(b.id),
   })),
 );
+const jumps = computed(() =>
+  outline.value.map(({ id, title }, i) => ({
+    id,
+    label: indexTag("block", i + 1) + " · " + title,
+  })),
+);
+let destination: string | undefined;
+function focusBlock(event: Event) {
+  if (!destination) return;
+  const block = document.getElementById(destination);
+  destination = undefined;
+  if (!block) return;
+  event.preventDefault();
+  block.focus({ preventScroll: true });
+  block.scrollIntoView();
+}
 </script>
 <template>
   <article
@@ -144,6 +160,18 @@ const outline = computed(() =>
         }}</UiButton>
       </template>
     </UiNotice>
+    <div v-if="outline.length > 3" class="lesson__jump">
+      <UiMenu
+        :items="jumps"
+        align="start"
+        @select="destination = $event"
+        @close-auto-focus="focusBlock"
+      >
+        <UiButton variant="ghost" icon="list" icon-right="chevron-down" block>
+          {{ t("lesson.blockIndex", { count: $n(outline.length) }) }}
+        </UiButton>
+      </UiMenu>
+    </div>
     <UiLessonLayout
       v-if="terms?.length || (!lock && (blocks.length || $slots.end || publicUrl || feedback))"
     >
@@ -284,9 +312,29 @@ const outline = computed(() =>
   max-width: var(--s-read-measure);
   overflow-wrap: anywhere;
 }
+.lesson__jump {
+  display: none;
+}
 @container s-main (max-width: 46rem) {
   .lesson {
+    --_header: 3rem;
     gap: var(--s-6);
+  }
+  .lesson.s-page {
+    --_header: 3.5rem;
+  }
+  .lesson__jump {
+    display: block;
+    position: sticky;
+    top: calc(var(--s-sticky-top, 0px) + var(--_header));
+    z-index: var(--s-z-nav);
+    border-block: 1px solid var(--s-line);
+    background: var(--s-bg);
+  }
+  .lesson__jump + .lesson__layout {
+    --s-block-offset: calc(
+      var(--s-sticky-top, 0px) + var(--_header) + var(--s-control-md) + var(--s-4)
+    );
   }
 }
 .lesson__terms dl {
