@@ -405,3 +405,21 @@ html :where(.s-root) :focus-visible {
   --shiki-token-deleted: var(--s-code-keyword);
   --shiki-token-changed: var(--s-code-constant);
 }
+
+/* Position in study order, independent of progress, selection and layout. */
+:where(.s-root) [data-paper="0"] {
+  --_paper: var(--s-code-bg);
+  --_paper-ink: var(--s-blue);
+}
+:where(.s-root) [data-paper="1"] {
+  --_paper: var(--s-theory);
+  --_paper-ink: var(--s-leaf);
+}
+:where(.s-root) [data-paper="2"] {
+  --_paper: var(--s-exercise);
+  --_paper-ink: var(--s-rose);
+}
+:where(.s-root) [data-paper="3"] {
+  --_paper: var(--s-quiz);
+  --_paper-ink: var(--s-gold);
+}

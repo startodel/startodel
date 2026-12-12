@@ -33,7 +33,7 @@ const { t } = useI18n();
   align-items: center;
   gap: var(--s-2);
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-ochre);
+  color: var(--s-amber);
 }
 .s-callout .s-callout__body :deep(.s-prose.s-prose--sm) {
   font-size: var(--s-text-lg);

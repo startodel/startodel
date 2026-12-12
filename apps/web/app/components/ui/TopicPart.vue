@@ -70,7 +70,7 @@ const label = computed(() =>
   padding: var(--s-3) var(--s-4);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-raised);
+  background: var(--_paper, var(--s-raised));
   color: var(--s-ink);
   text-align: left;
   box-shadow: var(--s-shadow-lift);
@@ -106,7 +106,7 @@ button.s-part:hover {
 }
 .s-part__tag {
   font: 480 var(--s-text-xs) / 1.4 var(--s-font-mono);
-  color: var(--s-muted);
+  color: var(--_paper-ink, var(--s-muted));
 }
 .s-part__state {
   font-size: var(--s-text-sm);

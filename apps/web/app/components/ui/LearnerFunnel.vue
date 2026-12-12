@@ -148,7 +148,7 @@ a.s-funnel__title:hover {
 .s-funnel__row.is-biggest .s-funnel__gone {
   border-style: solid;
   border-color: var(--s-ochre);
-  background: var(--s-note);
+  background: var(--s-warning);
 }
 .s-funnel__count,
 .s-funnel__lost {

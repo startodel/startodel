@@ -48,7 +48,7 @@ const language = computed(() =>
       class="s-home-ready__topics"
       :aria-label="t('home.readyMade.map', { title: track.title })"
     >
-      <li v-for="(topic, i) in preview" :key="topic.slug">
+      <li v-for="(topic, i) in preview" :data-paper="i % 4" :key="topic.slug">
         <NuxtLinkLocale :to="path + '#topic-' + topic.slug" :lang="track.language">
           <span class="s-num">{{ String(i + 1).padStart(2, "0") }}</span>
           <strong>{{ topic.title }}</strong>
@@ -128,6 +128,11 @@ const language = computed(() =>
   gap: var(--s-1) var(--s-3);
   overflow-wrap: anywhere;
   min-height: var(--s-control-md);
+  height: 100%;
+  padding: var(--s-4);
+  border-radius: var(--s-radius-md);
+  background: var(--_paper);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-home-ready__topics strong {
   font-size: var(--s-text-xl);
@@ -144,7 +149,7 @@ const language = computed(() =>
   width: 2.5rem;
   height: 2.5rem;
   background: var(--s-raised);
-  border: 1px solid var(--s-line-strong);
+  color: var(--_paper-ink);
   border-radius: 50%;
   font-size: var(--s-text-sm);
 }
@@ -163,7 +168,7 @@ const language = computed(() =>
   overflow-wrap: anywhere;
 }
 .s-home-ready__map {
-  background-color: var(--s-raised);
+  background-color: var(--s-surface);
   border-radius: var(--s-radius-lg);
   box-shadow: var(--s-shadow-lift);
   overflow: hidden;

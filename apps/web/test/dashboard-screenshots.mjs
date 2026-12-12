@@ -84,7 +84,11 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
             .filter({ has: page.getByRole("heading", { name: track.title }) });
           assert.equal(await card.locator("p").textContent(), progress);
           assert.equal(await row.locator(".s-trackstrip__count").textContent(), progress);
-          assert.equal(await page.locator(".s-trackstrip").count(), 2);
+          const papers = await page
+            .locator(".s-trackstrip")
+            .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
+          assert.equal(papers.length, 2);
+          assert.notEqual(papers[0], papers[1]);
           assert.equal(await page.locator(".s-due__row").count(), 2);
         } else {
           // Include the English Active Track alongside its Continue card in the Russian specimen.

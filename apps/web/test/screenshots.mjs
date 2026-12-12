@@ -1528,6 +1528,9 @@ async function exercise() {
               ground: getComputedStyle(document.querySelector("#home")).backgroundColor,
               stage: getComputedStyle(document.querySelector(".s-home-hero__field"))
                 .backgroundColor,
+              cards: [...document.querySelectorAll("#home .s-part")].map(
+                (el) => getComputedStyle(el).backgroundColor,
+              ),
               board: document.querySelectorAll("#home .s-part").length,
               facts: [...document.querySelectorAll("#problem li, #solution li")].map((el) =>
                 el.textContent.trim(),
@@ -1545,6 +1548,7 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
+        assert.equal(new Set(product.cards).size, 4);
         assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
         assert.notEqual(product.ground, product.stage);
         assert.equal(product.facts.length, 8);

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { TrackRow } from "../../ui-types/dashboard";
-/** The Owner's Tracks as ruled rows, each with its Topic cells and how much of it is complete. */
+/** The Owner's Tracks in study cards, each with its Topic cells and how much of it is complete. */
 const props = defineProps<{ tracks: TrackRow[] }>();
 const { n } = useI18n();
 const { language, options, filtered } = useTrackLanguageFilter(() => props.tracks);
@@ -15,7 +15,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
     />
     <div class="s-track-rows">
       <UiTrackStrip
-        v-for="track in filtered"
+        v-for="(track, i) in filtered"
+        :data-paper="i % 4"
         :key="track.trackId"
         :title="track.title"
         :to="track.to"
@@ -37,7 +38,13 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   </section>
 </template>
 <style scoped>
-.s-track-rows > * + * {
-  border-top: 1px solid var(--s-line);
+.s-track-rows {
+  display: grid;
+  gap: var(--s-3);
+}
+.s-track-rows .s-trackstrip {
+  padding-inline: var(--s-4);
+  background: var(--_paper);
+  border-radius: var(--s-radius-md);
 }
 </style>

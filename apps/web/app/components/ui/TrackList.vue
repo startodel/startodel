@@ -29,7 +29,7 @@ const rows = computed(() => {
 </script>
 <template>
   <ol class="s-tracklist" :aria-label="label">
-    <li v-for="row in rows" :key="row.topic.id">
+    <li v-for="(row, i) in rows" :data-paper="i % 4" :key="row.topic.id">
       <component
         :is="outline ? 'a' : 'button'"
         :href="outline ? '#topic-' + row.topic.id : undefined"
@@ -92,8 +92,7 @@ li:last-child > .s-tracklist__row {
   background: var(--s-raised);
   box-shadow: inset 3px 0 0 var(--s-copper);
 }
-.s-tracklist__row.is-blocked,
-.is-blocked .s-tracklist__tag {
+.s-tracklist__row.is-blocked {
   color: var(--s-muted);
 }
 .s-tracklist__rail {
@@ -146,6 +145,12 @@ li:last-child > .s-tracklist__row {
 .s-tracklist__word {
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   color: var(--s-muted);
+}
+.s-tracklist__tag {
+  background: var(--_paper);
+  color: var(--_paper-ink);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--s-radius-xs);
 }
 .s-tracklist__after {
   line-height: 1.4;

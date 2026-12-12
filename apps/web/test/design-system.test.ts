@@ -35,6 +35,17 @@ test("dark surfaces and controls use warm charcoal with light type", () => {
 });
 
 const tones = ["copper", "stone", "deep", "sage", "ochre", "oxide"];
+const companions = [
+  ["theory", "leaf"],
+  ["code-bg", "blue"],
+  ["quiz", "gold"],
+  ["exercise", "rose"],
+  ["note", "amber"],
+  ["diagram", "stone"],
+  ["comparison", "blue"],
+  ["video", "plum"],
+  ["link", "leaf"],
+] as const;
 const grounds = [
   "bg",
   "sidebar",
@@ -45,11 +56,7 @@ const grounds = [
   "success",
   "error",
   "warning",
-  "theory",
-  "code-bg",
-  "quiz",
-  "exercise",
-  "note",
+  ...companions.map(([surface]) => surface),
 ];
 const pairs: [foreground: string, background: string, minimum: number][] = [
   ...["ink", "muted", ...tones].flatMap((ink) =>
@@ -59,6 +66,7 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
       ink === "ink" ? 7 : ink === "muted" ? 5.5 : 4.5,
     ]),
   ),
+  ...companions.map(([surface, ink]): [string, string, number] => [ink, surface, 4.5]),
   ["on-copper", "copper", 4.5],
   ["on-copper", "copper-hover", 4.5],
   ["on-solid", "solid", 4.5],
@@ -978,6 +986,14 @@ test("pages, mock screens and layouts leave their styles to shared components", 
     expect(sourceOf(layout), layout).toContain("<" + frame);
     expect(sourceOf(wrapper), wrapper).toContain("<" + frame);
   }
+});
+
+test("every Block kind has distinct paper in both themes", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const swatches = companions.map(([name]) => tokens.get(name)?.[theme]);
+    expect(new Set(swatches).size).toEqual(companions.length);
+  }
+  expect(tokens.get("diagram")?.light).toBe("#ffffff");
 });
 
 test("Quiz feedback and selection stay distinct and dark surfaces never invert", () => {

@@ -55,26 +55,42 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   gap: var(--s-3);
   padding: var(--s-5) var(--s-6) var(--s-6);
   border-radius: var(--s-radius-md);
+  --_label: var(--s-leaf);
   background: var(--s-theory);
   scroll-margin-top: var(--s-block-offset, 5rem);
 }
-.s-block:is([data-kind="code"], [data-kind="comparison"]) {
+.s-block[data-kind="code"] {
+  --_label: var(--s-blue);
   background: var(--s-code-bg);
 }
+.s-block[data-kind="comparison"] {
+  --_label: var(--s-blue);
+  background: var(--s-comparison);
+}
 .s-block[data-kind="quiz"] {
+  --_label: var(--s-gold);
   background: var(--s-quiz);
 }
 .s-block[data-kind="exercise"] {
+  --_label: var(--s-rose);
   background: var(--s-exercise);
 }
 .s-block[data-kind="callout"] {
+  --_label: var(--s-amber);
   background: var(--s-note);
 }
-.s-block:is([data-kind="video"], [data-kind="diagram"]) {
-  background: var(--s-surface);
+.s-block[data-kind="video"] {
+  --_label: var(--s-plum);
+  background: var(--s-video);
+}
+.s-block[data-kind="diagram"] {
+  --_label: var(--s-stone);
+  background: var(--s-diagram);
+  box-shadow: inset 0 0 0 1px var(--s-divider);
 }
 .s-block[data-kind="link"] {
-  background: var(--s-well);
+  --_label: var(--s-leaf);
+  background: var(--s-link);
 }
 .s-block__margin {
   display: flex;
@@ -87,21 +103,13 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-block__kind {
+  color: var(--_label);
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
   margin-inline-end: auto;
   font: 610 var(--s-text-lg) / 1.4 var(--s-font-read);
   overflow-wrap: anywhere;
-}
-.s-block__kind :deep(svg) {
-  color: var(--s-stone);
-}
-.s-block[data-kind="callout"] .s-block__kind :deep(svg) {
-  color: var(--s-ochre);
-}
-.s-block[data-kind="exercise"] .s-block__kind :deep(svg) {
-  color: var(--s-oxide);
 }
 .s-block__body {
   display: grid;
