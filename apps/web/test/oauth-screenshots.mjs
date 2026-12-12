@@ -326,6 +326,7 @@ export async function checkOAuth({
     // An Owner already in Settings can replace their last Connection before onboarding.
     await group.getByRole("link").click();
     await page.waitForURL(origin + "/ru/settings/connect", { timeout: 5000 });
+    await page.getByRole("heading", { name: ru.dashboard.connect, level: 1 }).waitFor();
     await page.getByRole("link", { name: ru.settings.back }).click();
     await page.waitForURL(origin + "/ru/settings");
     assert.equal((await owner.getProfile()).onboardedAt, null);

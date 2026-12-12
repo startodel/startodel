@@ -62,7 +62,7 @@ const tokenConfig = computed(() =>
 </script>
 <template>
   <div class="s-connect" :class="{ 's-connect--settings': settings }">
-    <UiPageHeader v-if="settings" :title="t('agent.another')">
+    <UiPageHeader v-if="settings" :title="t('dashboard.connect')">
       <template #actions>
         <UiButton icon="arrow-left" :to="next">{{ t("settings.back") }}</UiButton>
       </template>
