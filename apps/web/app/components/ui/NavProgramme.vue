@@ -257,6 +257,7 @@ watchEffect(
   font-weight: 550;
 }
 .s-rail__topic[aria-current] {
+  box-shadow: inset 3px 0 var(--s-copper);
   background: var(--_paper);
   color: var(--_paper-ink);
 }

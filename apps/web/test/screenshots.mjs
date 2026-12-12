@@ -981,7 +981,7 @@ async function exercise() {
   // The page already opens this Topic: it is the Track Graph's next Topic.
   // Clicking a selected part clears the selection.
   if ((await node.getAttribute("aria-pressed")) !== "true") await node.click();
-  await page.getByRole("link", { name: lesson.title }).waitFor();
+  await page.locator("main").getByRole("link", { name: lesson.title }).waitFor();
   assert.equal(await page.locator(".s-canvas .vue-flow__edge .s-trace").count(), 4);
   const card = page.locator(".s-topic");
   assert.equal(await card.getByText("tasks", { exact: true }).count(), 0);
@@ -1107,7 +1107,7 @@ async function exercise() {
     "/lessons/" + nextLesson.id + "?track=" + track.slug,
   );
   await page.locator(".s-tracklist__row").filter({ hasText: "Tasks and timers" }).click();
-  await page.getByRole("link", { name: lesson.title }).waitFor();
+  await page.locator("main").getByRole("link", { name: lesson.title }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.setViewportSize({ width: 1280, height: 900 });
   const finished = await owner.startGrill({ title: "Inside the runtime", trackId: track.id });

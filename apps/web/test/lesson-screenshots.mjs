@@ -495,6 +495,17 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await shot("lesson-programme-ru-390", { fullPage: false });
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: ruCopy.nav.account, exact: true }).click();
+  const account = page.locator(".s-account__panel");
+  await account.getByRole("button", { name: ruCopy.nav.logout }).waitFor();
+  const theme = account.locator('.s-segmented__option[data-state="on"]');
+  const before = await theme.getAttribute("title");
+  const next = before === ruCopy.ui.themeDark ? ruCopy.ui.themeLight : ruCopy.ui.themeDark;
+  await account.getByTitle(next, { exact: true }).click();
+  assert.equal(await theme.getAttribute("title"), next);
+  await account.getByTitle(before, { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await account.waitFor({ state: "hidden" });
   await page.setViewportSize(previous);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
   await page
