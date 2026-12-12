@@ -48,7 +48,7 @@ defineProps<{
   .lesson-heading.s-page-header :deep(.s-page-header__main) {
     display: contents;
   }
-  .lesson-heading :deep(.s-page-header__title) {
+  .lesson-heading :deep(.s-page-header__main > .s-page-header__title) {
     flex-basis: 100%;
   }
   .lesson-heading.s-page-header :deep(.s-page-header__actions) {
@@ -57,7 +57,7 @@ defineProps<{
   .lesson-heading :deep(.s-mastery__ring) {
     --_diameter: 2rem;
   }
-  .lesson-heading :deep(.s-mastery__name) {
+  .lesson-heading.s-page-header :deep(.s-mastery__name) {
     font-size: var(--s-text-sm);
   }
   .lesson-heading.s-page-header {
