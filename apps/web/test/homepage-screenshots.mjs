@@ -167,6 +167,34 @@ export async function checkHomepage({ browser, origin, directory }) {
           await route.locator("summary").click();
           assert.ok(await route.locator(".s-map").isVisible());
           assert.equal(await route.locator(".s-trace").count(), sample.edges.length);
+          assert.ok(
+            await page.locator(".s-map .s-route").evaluateAll((routes) =>
+              routes.every((route) => {
+                const cards = [...route.closest(".s-map__plane").querySelectorAll(".s-part")].map(
+                  (card) => card.getBoundingClientRect(),
+                );
+                const path = route.querySelector(".s-trace");
+                const anchor = (distance) =>
+                  path.getPointAtLength(distance).matrixTransform(path.getScreenCTM());
+                const touches = (point, side) =>
+                  cards.some(
+                    (card) =>
+                      Math.abs(card[side] - point.x) < 0.5 &&
+                      card.top < point.y &&
+                      point.y < card.bottom,
+                  );
+                const tip = anchor(path.getTotalLength());
+                const arrow = route.querySelector(".s-route__arrow").getBoundingClientRect();
+                return (
+                  touches(anchor(0), "right") &&
+                  touches(tip, "left") &&
+                  Math.abs(arrow.right - tip.x) < 0.5 &&
+                  Math.abs(arrow.top + arrow.height / 2 - tip.y) < 0.5
+                );
+              }),
+            ),
+            "Every scaled trace and arrowhead touches its Topic cards",
+          );
           await route.locator("summary").click();
           const diagram = page.locator("#lesson .s-diagram");
           await diagram.scrollIntoViewIfNeeded();

@@ -146,17 +146,27 @@ async function checkNarrowShowcase(page, visit) {
       assert.deepEqual(
         await glyphs.evaluateAll((icons) =>
           icons.flatMap((svg) => {
-            const { x, y, width, height } = svg.getBBox();
             const rect = svg.getBoundingClientRect();
-            // Full-bleed provider marks can touch the edge of the viewBox.
-            return rect.width === rect.height &&
-              rect.width >= 16 &&
-              width > 0 &&
-              height > 0 &&
-              x >= -0.01 &&
-              y >= -0.01 &&
-              x + width <= 16.01 &&
-              y + height <= 16.01
+            const shapes = [...svg.querySelectorAll("path, circle, rect")];
+            const fits = shapes.every((shape) => {
+              // getBBox excludes the stroke, including all the height of a horizontal line.
+              const { x, y, width, height } = shape.getBBox();
+              const style = getComputedStyle(shape);
+              const pad = style.stroke === "none" ? 0 : parseFloat(style.strokeWidth) / 2;
+              const matrix = svg.getScreenCTM().inverse().multiply(shape.getScreenCTM());
+              const start = new DOMPoint(x - pad, y - pad).matrixTransform(matrix);
+              const end = new DOMPoint(x + width + pad, y + height + pad).matrixTransform(matrix);
+              return (
+                width + height > 0 &&
+                end.x > start.x &&
+                end.y > start.y &&
+                start.x >= -0.01 &&
+                start.y >= -0.01 &&
+                end.x <= 16.01 &&
+                end.y <= 16.01
+              );
+            });
+            return rect.width === rect.height && rect.width >= 16 && shapes.length && fits
               ? []
               : [svg.parentElement.textContent];
           }),
@@ -721,6 +731,11 @@ async function exercise() {
     }
     const outline = page.locator(".s-index");
     assert.ok(await outline.isVisible());
+    if (!isPublic) {
+      const ring = await header.locator(".s-mastery").boundingBox();
+      const aside = await page.locator(".lesson__aside").boundingBox();
+      assert.equal(ring.x, aside.x);
+    }
     assert.equal(await outline.locator("svg:not(.s-index__done)").count(), 0);
     const refs = blocks.map((_, i) => (prefix ? "Б" : "B") + String(i + 1).padStart(2, "0"));
     assert.deepEqual(await outline.locator(".s-index__ref").allTextContents(), refs);

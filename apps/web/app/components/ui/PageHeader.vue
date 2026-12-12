@@ -135,7 +135,7 @@ withDefaults(
   .s-page-header__actions :deep(.s-button--md:not(.s-button--icon)) {
     font-size: var(--s-text-xs);
     gap: var(--s-1);
-    padding-inline: var(--s-2);
+    padding-inline: var(--s-1);
   }
 }
 </style>

@@ -104,6 +104,9 @@ defineProps<{
     grid-template-columns: minmax(0, 1fr) auto;
     gap: var(--s-2);
   }
+  .lesson-heading:not(:has(.s-page-header__actions)) :deep(.s-page-header__meta) {
+    grid-column: 1;
+  }
   .lesson-heading.s-page-header :deep(.s-page-header__actions) {
     grid-row: 3;
     grid-column: 1;
