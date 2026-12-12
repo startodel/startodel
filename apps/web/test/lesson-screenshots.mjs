@@ -279,7 +279,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     ["second"],
   );
   await button(second, en.common.retry).click();
-  const passed = second.getByRole("heading", { name: /Passed · 7 of 8/i });
+  const passed = second.getByRole("heading", { name: "Passed · 7 of 8", exact: true });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
@@ -364,10 +364,10 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(second, en.quiz.retry).click();
   await second.getByText(revised[0].prompt, { exact: true }).waitFor();
   await check(second);
-  await second.getByRole("heading", { name: /Passed · 1 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: "Passed · 1 of 1", exact: true }).waitFor();
   await button(second, en.quiz.retry).click();
   await check(second, 1);
-  await second.getByRole("heading", { name: /Not passed · 0 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: "Not passed · 0 of 1", exact: true }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {

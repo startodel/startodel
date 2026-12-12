@@ -655,7 +655,7 @@
     "upcoming": "Upcoming Reviews",
     "done": "All caught up for today",
     "none": "Nothing scheduled in the next seven days.",
-    "levelTwoHint": "Score at least 80% on each Quiz in the Topic for level 2. Your latest attempt counts.",
+    "levelTwoHint": "For level 2, score at least 80% on your latest attempt at each Lesson Quiz in the Topic.",
     "practice": "Practice Quiz",
     "ask": "Ask your agent to review this topic",
     "prompt": "Review {title} ({id}) with me and record the result with record_review_result.",
