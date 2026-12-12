@@ -113,4 +113,22 @@ withDefaults(
   flex-wrap: wrap;
   gap: var(--s-2);
 }
+/* Give the title a full line and place its actions beside the metadata. */
+@container s-main (max-width: 34rem) {
+  .s-page-header__main:has(.s-page-header__title-actions) {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .s-page-header__title-row {
+    display: contents;
+  }
+  .s-page-header__title-row .s-page-header__title {
+    flex-basis: 100%;
+  }
+  .s-page-header__title-actions {
+    order: 1;
+    margin-inline-start: auto;
+  }
+}
 </style>

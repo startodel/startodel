@@ -199,7 +199,7 @@ function saveLanguage(tag: string) {
       </div>
       <div class="state">
         <p class="s-label">On its own page, before the first Lesson</p>
-        <UiTopicDetails :details="topicDetailsNew" />
+        <UiTopicDetails page :details="topicDetailsNew" />
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

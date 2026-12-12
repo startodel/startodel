@@ -18,6 +18,8 @@ const props = defineProps<{
     dependents: { id: string; title: string; lang?: string }[];
   };
   translation?: TranslationNotice;
+  /** On the standalone page the Topic card carries the page heading. */
+  page?: boolean;
   track?: string;
   board?: BoardTopic[];
   selected?: BoardTopic;
@@ -52,6 +54,7 @@ function topicLink(id: string): LinkTarget {
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
         :title="details.topic.title"
+        :page="page"
         :summary="details.topic.summary"
         :level="details.mastery.level"
         :tag="selected?.tag"
@@ -63,15 +66,15 @@ function topicLink(id: string): LinkTarget {
           <UiTopicObjectives :objectives="details.topic.objectives" :lang="details.topic.lang" />
         </template>
       </UiTopicCard>
-      <template v-if="lessons.length">
+      <section v-if="lessons.length" class="s-stack" style="--s-gap: var(--s-3)">
         <UiSectionHeading :title="$t('topic.lessons')" :count="lessons.length" />
         <UiLessonList :lessons="lessons" />
-      </template>
+      </section>
       <UiEmptyState v-else :title="$t('topic.empty')" icon="lesson" compact />
     </section>
     <aside class="s-stack" style="--s-gap: var(--s-6)">
       <section class="s-stack" style="--s-gap: var(--s-3)">
-        <UiSectionHeading :title="$t('topic.path')" :level="3" />
+        <UiSectionHeading :title="$t('topic.path')" />
         <dl class="path">
           <div v-for="group in ['prerequisites', 'dependents'] as const" :key="group">
             <dt>
@@ -87,13 +90,14 @@ function topicLink(id: string): LinkTarget {
                 <span v-if="parts.has(topic.id)" class="s-label">{{
                   parts.get(topic.id)?.tag
                 }}</span>
-                <span :lang="topic.lang">{{ topic.title }}</span>
+                <span class="path__title" :lang="topic.lang">{{ topic.title }}</span>
                 <UiMastery
                   v-if="parts.has(topic.id)"
                   :level="parts.get(topic.id)!.level"
                   show="bars"
                   size="sm"
                 />
+                <UiIcon name="chevron-right" :size="14" class="path__go" />
               </NuxtLinkLocale>
               <span v-if="!details[group].length" class="s-muted">{{
                 group === "prerequisites" ? $t("topic.entry") : $t("topic.end")
@@ -125,10 +129,10 @@ function topicLink(id: string): LinkTarget {
   font-size: var(--s-text-sm);
 }
 .path__topic {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
   align-items: center;
   gap: var(--s-3);
+  min-height: var(--s-control-lg);
   padding: var(--s-2) var(--s-3);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
@@ -141,7 +145,11 @@ function topicLink(id: string): LinkTarget {
 .path__topic:hover {
   border-color: var(--s-ink);
 }
-.path__topic > :only-child {
-  grid-column: 1 / -1;
+.path__title {
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.path__go {
+  color: var(--s-ink-3);
 }
 </style>

@@ -167,10 +167,10 @@ summary.quiz-result__prompt {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.quiz-result__row:not([open]) .quiz-result__text {
+details.quiz-result__row:not([open]) .quiz-result__text {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 1;
+  -webkit-line-clamp: 2;
   overflow: hidden;
 }
 summary:hover .quiz-result__text {

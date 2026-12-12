@@ -26,9 +26,20 @@
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
-  max-width: calc(var(--s-block-margin) + var(--s-6) + var(--s-read-measure));
-  padding-top: var(--s-8);
+  max-width: var(--s-read-measure);
+  padding-top: var(--s-5);
   border-top: 1px solid var(--s-line);
+}
+@container s-main (width > 46rem) {
+  .lesson__end,
+  :slotted(.lesson__terms) {
+    margin-inline-start: calc(var(--s-block-margin) + var(--s-6));
+  }
+}
+@container s-main (max-width: 46rem) {
+  .lesson__blocks {
+    gap: var(--s-8);
+  }
 }
 .lesson__end :deep(.s-button) {
   white-space: normal;

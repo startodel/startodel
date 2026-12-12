@@ -55,6 +55,14 @@ const destinationId = useId();
   font-size: var(--s-text-sm);
   overflow-wrap: anywhere;
 }
+.lesson-end > p {
+  color: var(--s-ink);
+  font-size: var(--s-text-md);
+  font-weight: 600;
+}
+.lesson-end__status {
+  color: var(--s-verdigris);
+}
 .lesson-end__status,
 .lesson-end__back {
   display: inline-flex;
