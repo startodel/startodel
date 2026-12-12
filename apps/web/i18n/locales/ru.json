@@ -25,7 +25,10 @@
   "nav": {
     "language": "Язык",
     "dashboard": "Главная",
-    "homeShort": "Главная",
+    "homeShort": "Домой",
+    "reviewsShort": "Повтор",
+    "progressShort": "Итоги",
+    "settingsShort": "Опции",
     "grills": "Разборы",
     "reviews": "Повторение",
     "progress": "Прогресс",

@@ -5,6 +5,7 @@ const props = withDefaults(
     items: NavItem[];
     current?: string;
     tracks?: NavTrack[];
+    outline?: StudyOutline;
     currentTrack?: string;
     user?: NavUser;
     home?: LinkTarget;
@@ -19,7 +20,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   <aside class="s-rail" :class="{ 's-rail--collapsed': collapsed }">
     <div class="s-rail__brand">
       <NuxtLinkLocale :to="home" class="s-rail__home" :aria-label="$t('nav.home')">
-        <UiLogo :variant="collapsed ? 'mark' : 'full'" :size="22" />
+        <UiLogo :variant="collapsed ? 'mark' : 'full'" :size="28" />
       </NuxtLinkLocale>
       <button
         type="button"
@@ -39,6 +40,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
             class="s-rail__item"
             :class="{ 'is-current': item.id === current }"
             :aria-current="item.id === current ? 'page' : undefined"
+            :aria-label="collapsed ? item.label : undefined"
             :title="collapsed ? item.label : undefined"
           >
             <UiIcon :name="item.icon" class="s-rail__icon" />
@@ -64,7 +66,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
               :to="t.to"
               class="s-rail__item s-rail__item--track"
               :class="{ 'is-current': t.id === currentTrack }"
-              :aria-current="t.id === currentTrack ? 'page' : undefined"
+              :aria-current="t.id === currentTrack && !outline ? 'page' : undefined"
               :title="t.title"
             >
               <span
@@ -75,6 +77,27 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
               <span class="s-rail__label s-clamp-2">{{ t.title }}</span>
               <span class="s-rail__percent">{{ t.percent }}%</span>
             </NuxtLinkLocale>
+            <div v-if="!collapsed && outline && outline.slug === t.id" class="s-rail__outline">
+              <UiProgress :value="t.percent" :label="t.title" size="sm" />
+              <ol class="s-rail__list">
+                <li v-for="topic in outline.topics" :key="topic.id">
+                  <NuxtLinkLocale
+                    class="s-rail__topic"
+                    :aria-current="topic.id === outline.current ? 'location' : undefined"
+                    :to="
+                      typeof t.to === 'string' ? { path: t.to, query: { topic: topic.id } } : t.to
+                    "
+                    :title="topic.title"
+                  >
+                    <UiMasteryRing
+                      :level="topic.id === outline.current ? outline.mastery : topic.level"
+                      size="sm"
+                    />
+                    <span class="s-clamp-2">{{ topic.title }}</span>
+                  </NuxtLinkLocale>
+                </li>
+              </ol>
+            </div>
           </li>
         </ul>
       </template>
@@ -176,9 +199,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  min-height: 2.125rem;
+  min-height: var(--s-control-md);
   padding: 0 var(--s-2);
-  border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
   color: var(--s-muted);
   font-size: var(--s-text-sm);
@@ -192,20 +214,47 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   color: var(--s-ink);
 }
 .s-rail__item.is-current {
-  border-color: var(--s-line);
   background: var(--s-raised);
   color: var(--s-ink);
   font-weight: 600;
   box-shadow: var(--s-shadow-contact);
 }
-.s-rail__item.is-current::before {
+.s-rail__outline {
+  display: grid;
+  gap: var(--s-2);
+  margin: var(--s-2) var(--s-2) var(--s-4);
+}
+.s-rail__topic {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  min-height: 2.75rem;
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--s-radius-sm);
+  color: var(--s-muted);
+  font-size: var(--s-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.s-rail__topic:hover {
+  background: var(--s-well);
+}
+.s-rail__topic[aria-current] {
+  font-weight: 600;
+  color: var(--s-ink);
+  background: var(--s-raised);
+}
+.s-rail__topic[aria-current]::before,
+.s-rail__item[aria-current]::before {
   content: "";
   position: absolute;
-  left: -0.8125rem;
+  left: 0;
   top: 50%;
-  width: 0.5rem;
-  height: 2px;
-  background: var(--s-deep);
+  width: 3px;
+  height: 1.5rem;
+  border-radius: var(--s-radius-pill);
+  background: var(--s-copper);
   translate: 0 -50%;
 }
 .s-rail__item.is-current .s-rail__icon {

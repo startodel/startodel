@@ -5,6 +5,8 @@ import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
+  sampleBoardTopics,
+  sampleEdges,
   sampleLessonQuestions,
   useSampleLessonEnd,
   sampleTrack,
@@ -17,6 +19,7 @@ const end = useSampleLessonEnd();
 const localePath = useLocalePath();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
+const topics = sampleBoardTopics(useIndexTag());
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
@@ -147,6 +150,13 @@ const lock = computed(() =>
   </ShowcaseSite>
   <ShowcaseApp v-else current-track="node">
     <UiLessonReader
+      :study="{
+        slug: 'node',
+        current: lesson.topic.id,
+        mastery: quizPassed ? 2 : lesson.topic.level,
+        topics,
+        edges: sampleEdges,
+      }"
       :lesson-id="lesson.id"
       :title="translated ? 'Цикл событий' : lesson.title"
       :crumbs="crumbs"

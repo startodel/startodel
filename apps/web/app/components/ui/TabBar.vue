@@ -9,6 +9,13 @@ defineProps<{ items: NavItem[]; current?: string }>();
       :key="item.id"
       :to="item.to"
       class="s-tabbar__item"
+      :aria-label="
+        item.short
+          ? [item.label, item.count && item.count + ' ' + $t('nav.pending')]
+              .filter(Boolean)
+              .join(' ')
+          : undefined
+      "
       :class="{ 'is-current': item.id === current }"
       :aria-current="item.id === current ? 'page' : undefined"
     >
@@ -50,7 +57,7 @@ defineProps<{ items: NavItem[]; current?: string }>();
   left: 50%;
   width: 1.5rem;
   height: 2px;
-  background: var(--s-deep);
+  background: var(--s-copper);
   translate: -50% 0;
   scale: 0 1;
   transition: scale var(--s-dur-2) var(--s-ease);
@@ -82,9 +89,8 @@ defineProps<{ items: NavItem[]; current?: string }>();
 }
 .s-tabbar__label {
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  text-align: center;
 }
 @container s-shell (max-width: 22rem) {
   .s-tabbar__item {

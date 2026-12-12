@@ -10,6 +10,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
  */
 const props = defineProps<{
   lessonId: string;
+  study?: StudyOutline;
   feedback?: LessonFeedback;
   title: string;
   /** The study time a list already shows for this Lesson. Without it the Blocks are counted. */
@@ -109,6 +110,7 @@ function focusBlock(event: Event) {
   block.focus({ preventScroll: true });
   block.scrollIntoView();
 }
+useStudyOutline(() => props.study);
 </script>
 <template>
   <article

@@ -452,6 +452,8 @@ export async function checkSidebarProgress(page, owner, origin) {
   await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
   const railTrack = page.locator(".s-rail").getByRole("link", { name: new RegExp(track.title) });
   await railTrack.getByText("0%", { exact: true }).waitFor();
+  await page.locator('.s-rail__topic[aria-current="location"] .s-mastery[aria-label]').waitFor();
+  assert.equal(await page.locator(".s-rail__topic").count(), 9);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
   await page
     .locator(".lesson-end")

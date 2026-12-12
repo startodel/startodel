@@ -43,6 +43,7 @@ defineEmits<{ signIn: [] }>();
 </template>
 <style scoped>
 .s-site {
+  container: s-site / inline-size;
   position: sticky;
   top: var(--s-sticky-top, 0px);
   z-index: var(--s-z-nav);
@@ -85,6 +86,14 @@ defineEmits<{ signIn: [] }>();
   }
   .s-site__home :deep(.s-logo__word) {
     font-size: var(--s-text-md);
+  }
+}
+@container s-site (max-width: 22rem) {
+  .s-site__home :deep(.s-logo__word) {
+    display: none;
+  }
+  .s-site__inner {
+    padding-inline: var(--s-2);
   }
 }
 </style>

@@ -23,12 +23,19 @@ const items = computed<NavItem[]>(() => [
   {
     id: "reviews",
     label: t("nav.reviews"),
+    short: t("nav.reviewsShort"),
     icon: "review",
     to: "/reviews",
     count: dashboard.value?.dueReviewsCount,
   },
   { id: "grills", label: t("nav.grills"), icon: "grill", to: "/grills" },
-  { id: "progress", label: t("nav.progress"), icon: "progress", to: "/progress" },
+  {
+    id: "progress",
+    label: t("nav.progress"),
+    short: t("nav.progressShort"),
+    icon: "progress",
+    to: "/progress",
+  },
   {
     id: "flags",
     label: t("comments.nav"),
@@ -36,7 +43,13 @@ const items = computed<NavItem[]>(() => [
     to: "/flags",
     count: dashboard.value?.openFlagCount,
   },
-  { id: "settings", label: t("nav.settings"), icon: "settings", to: "/settings" },
+  {
+    id: "settings",
+    label: t("nav.settings"),
+    short: t("nav.settingsShort"),
+    icon: "settings",
+    to: "/settings",
+  },
 ]);
 const tracks = computed(() =>
   dashboard.value?.tracks.map(({ trackSlug, title, language, percent }) => ({
