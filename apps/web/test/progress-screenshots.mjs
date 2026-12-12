@@ -160,11 +160,12 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         );
         assert.ok(await page.locator(".s-tally__bar").isVisible());
         if (!specimen) {
+          const levels = [4, 2, 3, 1, 0, 1, 2, 0, 0, 3];
+          const cells = page.locator(".s-trackstrip__cells i");
+          assert.deepEqual(await cells.allInnerTexts(), levels.map(String));
           assert.deepEqual(
-            await page
-              .locator(".s-trackstrip__cells i")
-              .evaluateAll((cells) => cells.map((c) => c.className)),
-            [4, 2, 3, 1, 0, 1, 2, 0, 0, 3].map((level) => "is-l" + level),
+            await cells.evaluateAll((cells) => cells.map((c) => c.className)),
+            levels.map((level) => "is-l" + level),
           );
         }
         if (width === 390) {

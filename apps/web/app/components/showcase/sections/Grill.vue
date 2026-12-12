@@ -35,8 +35,8 @@ const answer = ref(
 const grillPrompt = sampleQuestions[10]!.prompt;
 // One ReviewItem that is overdue, and one that is due for the first time.
 function reviewCard(at: number, box: number) {
-  const { title } = sampleReviews[at]!;
-  return { title, box };
+  const { title, level } = sampleReviews[at]!;
+  return { title, level, box };
 }
 const reviewOverdue = reviewCard(0, sampleReviews[0]!.box);
 const reviewFirst = reviewCard(2, 0);

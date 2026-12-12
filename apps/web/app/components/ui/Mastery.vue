@@ -80,6 +80,9 @@ const name = computed(() => t(`mastery.level${level.value}`));
   background: var(--s-copper-fill);
   box-shadow: none;
 }
+.s-mastery__bars i:not(.is-on) {
+  height: 2px;
+}
 .s-mastery__level {
   font-variant-numeric: tabular-nums;
   font-weight: 600;

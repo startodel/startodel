@@ -53,8 +53,9 @@ const alternative = (topic: MasteryTopic) =>
             <i
               v-if="topic.counts[level]"
               :class="'is-l' + level"
-              :style="{ flexGrow: topic.counts[level] }"
-            />
+              :style="{ flexGrow: topic.counts[level], color: `var(--s-on-mastery-${level})` }"
+              >{{ level }}</i
+            >
           </template>
           <i v-if="!total(topic)" class="is-none" />
         </span>
@@ -182,7 +183,7 @@ a.s-mastery-stats__title:hover {
 .s-mastery-stats__bar {
   display: flex;
   gap: 1px;
-  height: 0.75rem;
+  height: var(--s-5);
   border-radius: 1px;
   box-shadow: 0 0 0 1px var(--s-line-strong);
   background: var(--s-line-strong);
@@ -190,7 +191,11 @@ a.s-mastery-stats__title:hover {
 }
 .s-mastery-stats__bar i {
   flex: 1 1 0;
-  min-width: 2px;
+  min-width: var(--s-3);
+  display: grid;
+  place-items: center;
+  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
+  font-stretch: 75%;
 }
 .s-mastery-stats__bar .is-none {
   background: var(--s-sunken);

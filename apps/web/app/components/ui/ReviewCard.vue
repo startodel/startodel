@@ -9,6 +9,7 @@ const props = defineProps<{
   title: string;
   /** The Review Box, 0 to 4. */
   box: number;
+  level: number;
   overdue?: boolean;
 }>();
 const interval = computed(() => formatInterval(props.box));
@@ -24,6 +25,7 @@ const interval = computed(() => formatInterval(props.box));
     </div>
     <div class="s-review__main">
       <h3 class="s-review__title">{{ title }}</h3>
+      <UiMastery :level="level" size="sm" show="full" />
       <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
     </div>
     <div v-if="$slots.actions" class="s-review__actions"><slot name="actions" /></div>

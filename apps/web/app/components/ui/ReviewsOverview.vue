@@ -41,6 +41,7 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
             :key="item.topicId"
             :title="item.title"
             :box="item.box"
+            :level="item.level"
             :overdue="isOverdue(item.dueAt)"
           >
             <template v-if="item.level === 1 && item.hasQuiz" #extra>
