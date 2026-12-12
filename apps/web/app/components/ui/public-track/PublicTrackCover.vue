@@ -109,10 +109,12 @@ const destination = computed(() =>
       :title="$t('public.startError')"
     />
     <template v-if="outcomes.length || destination.length" #aside>
-      <UiCard variant="raised" padding="md" as="section">
-        <h2 class="s-eyebrow s-public-cover__outcomes">
-          {{ outcomes.length ? $t("public.cover.outcomes") : $t("public.cover.leadsTo") }}
-        </h2>
+      <UiCard variant="raised" as="section">
+        <template #header>
+          <h2 class="s-eyebrow">
+            {{ outcomes.length ? $t("public.cover.outcomes") : $t("public.cover.leadsTo") }}
+          </h2>
+        </template>
         <UiChecklist
           :items="outcomes.length ? outcomes.map((title) => ({ title })) : destination"
           :label="outcomes.length ? $t('public.cover.outcomes') : $t('public.cover.leadsTo')"
@@ -153,11 +155,6 @@ const destination = computed(() =>
 .s-public-cover__audience {
   max-width: 54ch;
   overflow-wrap: anywhere;
-}
-.s-public-cover__outcomes {
-  padding-bottom: var(--s-4);
-  margin-bottom: var(--s-4);
-  border-bottom: 1px solid var(--s-line);
 }
 .s-public-cover__readouts {
   display: grid;

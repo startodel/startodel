@@ -16,9 +16,9 @@ const boxes = computed(() => (live.value ? [1, 2, 0, 1, 0] : [0, 2, 0, 1, 0]));
 const earned = [
   "",
   "Read every Lesson",
-  "Pass every Quiz",
-  "Explain it in a Grill",
-  "Explain it in a Grill",
+  "Pass every Quiz or, without Quizzes, earn Got it on every Exercise",
+  "Explain the Topic",
+  "Describe how it works internally",
 ];
 </script>
 <template>
@@ -87,8 +87,11 @@ const earned = [
             <UiButton variant="primary" size="lg">Start Track</UiButton>
           </div>
           <template #aside>
-            <UiCard variant="live" padding="lg" tag="After this Track you can">
-              <UiChecklist :items="outcomes" />
+            <UiCard variant="raised" as="section">
+              <template #header>
+                <h2 class="s-eyebrow">{{ $t("public.cover.outcomes") }}</h2>
+              </template>
+              <UiChecklist :items="outcomes" :label="$t('public.cover.outcomes')" />
             </UiCard>
           </template>
         </UiCover>
@@ -102,7 +105,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-checklist"
       label="Checklist"
-      note="Results as filled pads with a check. An item is one line, with an optional second line under it. Inline code in an item is rendered as code"
+      note="Ochre checks on paper mark each outcome. An item can include a description and inline code."
       layout="grid"
     >
       <UiChecklist :items="outcomes" label="After this Track you can" />

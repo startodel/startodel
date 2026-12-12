@@ -97,7 +97,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-header"
       label="Lesson header"
-      note="Reading time and author on a public Lesson. Reading time and Mastery in the workspace."
+      note="Share aligns with the reading column and Mastery with the Block index. On phones both follow the title."
       layout="stack"
       class="lesson-blocks"
     >
@@ -314,7 +314,7 @@ const prompt =
   container: s-main / inline-size;
 }
 .aside {
-  width: 15rem;
+  width: 13rem;
   max-width: 100%;
   align-self: start;
 }

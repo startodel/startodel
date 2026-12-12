@@ -1458,6 +1458,10 @@
     "timeouts": "Timeouts"
   },
   "showcase": {
+    "foundations": "Track Graphs and Lessons",
+    "foundationsLead": "The graph shows how Topics connect. A Lesson brings reading, practice and feedback into one column.",
+    "eyebrows": "Use uppercase for short section headings and metric captions. Keep running readouts in sentence case.",
+    "iconGrid": "Use a 16 × 16 grid and rounded 1.5-unit strokes. The star, play symbol and provider marks use fills.",
     "screens": "Screens",
     "screenTitle": "Screen · {title}",
     "signedOut": "Signed out",

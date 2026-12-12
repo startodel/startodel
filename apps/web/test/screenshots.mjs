@@ -549,7 +549,7 @@ async function exercise() {
     data: { jsonrpc: "2.0", id: 1, method: "ping", params: {} },
   });
   assert.ok(ping.ok());
-  await page.getByText("Agent connected · waiting for first track").waitFor();
+  await page.getByText(en.dashboard.waiting, { exact: true }).waitFor();
   if (cascade) await checkCascade(page, "/dashboard");
   await context.grantPermissions(["clipboard-write"], { origin });
   await page.getByRole("button", { name: "Copy prompt" }).click();
@@ -1602,7 +1602,7 @@ async function exercise() {
     });
     await page.getByRole("button", { name: ru.review.submit }).click();
     await page
-      .getByText("Проверьте, что для каждого вопроса выбран один из предложенных ответов.", {
+      .getByText(ru.review.invalid, {
         exact: true,
       })
       .waitFor();

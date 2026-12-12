@@ -33,9 +33,9 @@ const sections = [
 const mastery = [
   "No evidence yet. Four light arcs surround zero.",
   "Every Lesson in the Topic is read.",
-  "Every Quiz passes. The Topic counts as complete.",
-  "Explained in a Grill, assessed with evidence.",
-  "Knows why it works that way.",
+  "Pass every Quiz or, in a Topic without Quizzes, earn Got it on every Exercise.",
+  "Can explain the Topic with evidence.",
+  "Understands the underlying mechanisms.",
 ];
 const verdicts = [
   ["strong", "A full pad"],
@@ -84,11 +84,8 @@ onMounted(async () => {
   <ShowcaseDocs :sections="sections">
     <header class="intro">
       <p class="s-eyebrow">Startodel design system · Concept “Signal”</p>
-      <h1 class="s-display">Knowledge is a board. Bring it online.</h1>
-      <p class="intro__lead s-read">
-        A Track is drawn like a circuit: Topics are parts, prerequisites are traces. Solid traces
-        show which prerequisites you have met. Select a Topic to inspect its connections.
-      </p>
+      <h1 class="s-display">{{ $t("showcase.foundations") }}</h1>
+      <p class="intro__lead s-read">{{ $t("showcase.foundationsLead") }}</p>
     </header>
 
     <ShowcaseSection id="concept" title="Concept" :index="1">
@@ -234,6 +231,15 @@ onMounted(async () => {
           </p>
         </article>
       </div>
+      <ShowcaseSpecimen
+        id="specimen-eyebrow"
+        label=".s-eyebrow"
+        note="Martian Mono · 12px / 1.4 · 560 · 0.06em"
+        layout="stack"
+      >
+        <p class="s-eyebrow">{{ $t("public.cover.audience") }}</p>
+        <p class="s-label">{{ $t("showcase.eyebrows") }}</p>
+      </ShowcaseSpecimen>
       <ShowcaseSpecimen
         id="specimen-type-scale"
         :label="$t('showcase.typeScale')"
@@ -501,10 +507,7 @@ onMounted(async () => {
     </ShowcaseSection>
 
     <ShowcaseSection id="icons" title="Icons" :index="9">
-      <template #lead
-        >Drawn for this system on a 16px grid with a 1.5px stroke, like schematic symbols. No icon
-        font and no emoji.</template
-      >
+      <template #lead>{{ $t("showcase.iconGrid") }}</template>
       <ul class="icons">
         <li v-for="name in iconNames" :key="name">
           <UiIcon :name="name" :size="20" /><span class="s-mono">{{ name }}</span>

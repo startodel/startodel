@@ -15,11 +15,10 @@ const userName = sampleUser.name ?? sampleUser.login;
 </script>
 <template>
   <ShowcaseSection id="shell" title="App shell and layouts" :index="9" :screens="shellScreens">
-    <template #lead
-      >A rail on wide containers, a tab bar on narrow ones. The rail lists the product’s five
-      places, then the learner’s Tracks with their progress. It collapses to icons to give the Track
-      board more room. A page with one job drops the navigation and uses the focus layout.</template
-    >
+    <template #lead>
+      The rail lists six destinations and the learner’s Tracks. The tab bar keeps the same names in
+      one row at 390px and two rows below 384px. The focus layout omits navigation.
+    </template>
     <ShowcaseSpecimen
       id="specimen-shell-wide"
       label="Wide · rail open"

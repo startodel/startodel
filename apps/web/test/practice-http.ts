@@ -902,7 +902,7 @@ export function practiceHttpTests(
       '<script type="application/json"',
     )[0]!;
     expect(html).toContain("JSX and components");
-    expect(html).not.toContain("You’re up to date.");
+    expect(html).not.toContain(en.review.done);
   });
   test("Practice checks a single answer without writing and validates Re-asks on final submission", async () => {
     const { data, cookie } = await owner("practice-reask");
