@@ -1964,6 +1964,56 @@ export function learningMcpTests(
       );
     });
 
+    test("check_track checks for a write Exercise per Topic only on request", async () => {
+      const { call, client } = await connect();
+      const tool = (await client.listTools()).tools.find((item) => item.name === "check_track");
+      expect(tool?.inputSchema.properties?.checkWriteExercise).toMatchObject({ type: "boolean" });
+      expect(tool?.description).toContain("topic_without_write_exercise");
+      const track = await call("create_track", { title: "CSV export", slug: "csv-export" });
+      const task = { type: "exercise", prompt: "Format a CSV row.", solution: "Use quotes." };
+      const lessons = {
+        endpoint: [
+          { ...task, id: "first", kind: "predict" },
+          { ...task, id: "second", kind: "explain" },
+        ],
+        format: [{ ...task, id: "format", kind: "write" }],
+        rows: [{ ...task, id: "rows" }],
+        intro: [{ type: "theory", id: "intro", markdown: "Plan the export." }],
+      };
+      const slugs = Object.keys(lessons);
+      const ids = await call("upsert_topics", {
+        topics: slugs.map((slug) => ({ slug, title: slug })),
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs });
+      for (const [topic, blocks] of Object.entries(lessons))
+        await call("create_lesson", { topic, title: topic, blocks });
+
+      const baseline = await call("check_track", { track: track.slug });
+      expect(await call("check_track", { trackId: track.id, checkWriteExercise: false })).toEqual(
+        baseline,
+      );
+      const checked = await call("check_track", { track: track.slug, checkWriteExercise: true });
+      expect(await call("check_track", { trackId: track.id, checkWriteExercise: true })).toEqual(
+        checked,
+      );
+      expect(checked.ok).toBe(true);
+      const code = "topic_without_write_exercise";
+      expect(checked.issues.filter((issue: { code: string }) => issue.code === code)).toEqual([
+        expect.objectContaining({
+          code,
+          severity: "warning",
+          topicId: ids.endpoint,
+          slugs: ["endpoint"],
+        }),
+      ]);
+      expect(checked.issues.filter((issue: { code: string }) => issue.code !== code)).toEqual(
+        baseline.issues,
+      );
+      expect(baseline.issues).toContainEqual(
+        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.intro }),
+      );
+    });
+
     test("check_track reports content issues and publishing is blocked until errors are fixed", async () => {
       const { call, user } = await connect();
       const db = environment().db;

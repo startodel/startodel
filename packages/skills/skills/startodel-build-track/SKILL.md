@@ -158,6 +158,8 @@ Lesson writes and dry runs report a warning on `<blockId>.solution` when a `writ
 
 Exercise warnings from `check_track` include `lessonId`, `blockId` and `patchPath`. Every kind needs a prompt of at least 10 trimmed characters. For a `write` Exercise, `check_track` also warns when the starter gives away the solution. Set `checkStarterTodo: true` to flag a `write` starter without a TODO or NotImplemented marker.
 
+When learners should write code in each Topic, pass `checkWriteExercise: true` to `check_track`. A Topic with only `predict` or `explain` Exercises gets one `topic_without_write_exercise` warning with its `topicId` and `slugs`. An Exercise without a `kind` counts as `write`. A Topic with Lessons but no Exercises keeps the existing `topic_without_exercise` warning alone for missing practice. The check is off by default and its warning leaves `ok` unchanged.
+
 ## Translations
 
 The app never translates. State the Track’s Primary Language. Suggest the other Translation Language (`ru` or `en`, or both when the Primary Language is neither). Decide with the learner, then set `availableLanguages` with `update_track`.
