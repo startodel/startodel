@@ -145,8 +145,8 @@ const destination = computed(() =>
   white-space: nowrap;
 }
 .s-public-cover__login {
-  padding-block: var(--s-1);
   color: var(--s-ink);
+  line-height: var(--s-control-sm);
   text-decoration: none;
 }
 .s-public-cover__login:hover {
