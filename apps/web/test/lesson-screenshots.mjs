@@ -124,6 +124,10 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const optionFeedback = field.locator(".s-quiz__option-feedback");
     if (!unknown && choice.feedback) {
       assert.equal(await optionFeedback.innerText(), choice.feedback);
+      const picked = field.locator("input:checked");
+      const descriptions = (await picked.getAttribute("aria-describedby")).split(" ");
+      assert.ok(descriptions.includes(await optionFeedback.getAttribute("id")));
+      assert.equal(await field.locator("input:not(:checked)[aria-describedby]").count(), 0);
       assert.ok(await optionFeedback.locator("xpath=ancestor::label").locator("input").isChecked());
     } else assert.equal(await optionFeedback.count(), 0);
     await focused(feedback);

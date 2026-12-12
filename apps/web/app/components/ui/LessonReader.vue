@@ -11,6 +11,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
 const props = defineProps<{
   lessonId: string;
   study?: StudyOutline;
+  mastery?: number;
   feedback?: LessonFeedback;
   title: string;
   /** The study time a list already shows for this Lesson. Without it the Blocks are counted. */
@@ -135,6 +136,7 @@ useStudyOutline(() => props.study);
           :minutes="minutes ?? lessonMinutes(blocks)"
           :lang="lang"
           :share="share"
+          :mastery="mastery"
         >
           <template v-if="$slots.meta" #default><slot name="meta" /></template>
         </UiLessonHeader>
@@ -273,8 +275,8 @@ useStudyOutline(() => props.study);
       </section>
       <template v-if="readingBlocks.length" #aside><UiLessonIndex :blocks="outline" /></template>
       <template v-if="!lock && ($slots.end || feedback || publicUrl)" #end>
+        <UiLessonClarity v-if="feedback" :key="lessonId" :feedback="feedback" />
         <slot name="end" />
-        <UiLessonClarity v-if="feedback" :feedback="feedback" />
         <div v-if="feedback || publicUrl" class="s-cluster lesson__feedback">
           <UiBlockComments v-if="feedback" :feedback="feedback" />
           <UiReportLink v-if="publicUrl" :public-url="publicUrl" />
@@ -288,7 +290,7 @@ useStudyOutline(() => props.study);
 .lesson {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-10);
+  gap: var(--s-6);
 }
 .lesson__intro {
   display: grid;
@@ -317,7 +319,7 @@ useStudyOutline(() => props.study);
 .lesson__jump {
   display: none;
 }
-@container s-main (max-width: 46rem) {
+@container s-main (max-width: 56rem) {
   .lesson {
     --_header: 3rem;
     gap: var(--s-6);

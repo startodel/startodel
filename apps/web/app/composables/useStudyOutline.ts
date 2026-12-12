@@ -13,23 +13,28 @@ export interface StudyOutline {
 const key: InjectionKey<ShallowRef<StudyOutline | undefined>> = Symbol("studyOutline");
 
 export function provideStudyOutline() {
-  const outline = shallowRef<StudyOutline>();
-  provide(key, outline);
-  return outline;
+  provide(key, shallowRef<StudyOutline>());
+}
+
+export function useRailOutline() {
+  return inject(key, undefined);
 }
 
 export function useStudyOutline(source: () => StudyOutline | undefined) {
-  const outline = inject(key, undefined);
+  const outline = useRailOutline();
   if (!outline) return;
   onMounted(() => {
-    watchEffect((onCleanup) => {
-      const data = source();
-      if (!data) return;
-      const active = { ...data, topics: studyOrder(data.topics, data.edges) };
-      outline.value = active;
-      onCleanup(() => {
-        if (outline.value === active) outline.value = undefined;
-      });
-    });
+    watch(
+      source,
+      (data, _, onCleanup) => {
+        if (!data) return;
+        const active = { ...data, topics: studyOrder(data.topics, data.edges) };
+        outline.value = active;
+        onCleanup(() => {
+          if (outline.value === active) outline.value = undefined;
+        });
+      },
+      { immediate: true },
+    );
   });
 }

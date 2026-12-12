@@ -16,7 +16,7 @@ withDefaults(
   { home: "/dashboard" },
 );
 defineEmits<{ logout: [] }>();
-const outline = provideStudyOutline();
+provideStudyOutline();
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 </script>
 <template>
@@ -29,8 +29,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
         :items="items"
         :current="current"
         :tracks="tracks"
-        :current-track="outline?.slug ?? currentTrack"
-        :outline="outline"
+        :current-track="currentTrack"
         :user="user"
         :home="home"
         @logout="$emit('logout')"

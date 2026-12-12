@@ -71,6 +71,13 @@ function submit() {
 }
 const quizPassed = computed(() => lessonQuizPassed(result.value));
 
+const study = computed(() => ({
+  slug: "node",
+  current: lesson.topic.id,
+  mastery: quizPassed.value ? 2 : lesson.topic.level,
+  topics,
+  edges: sampleEdges,
+}));
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
   attempt.value = { answer, assessment: null, createdAt: new Date().toISOString() };
@@ -150,13 +157,8 @@ const lock = computed(() =>
   </ShowcaseSite>
   <ShowcaseApp v-else current-track="node">
     <UiLessonReader
-      :study="{
-        slug: 'node',
-        current: lesson.topic.id,
-        mastery: quizPassed ? 2 : lesson.topic.level,
-        topics,
-        edges: sampleEdges,
-      }"
+      :mastery="quizPassed ? 2 : lesson.topic.level"
+      :study="study"
       :lesson-id="lesson.id"
       :title="translated ? 'Цикл событий' : lesson.title"
       :crumbs="crumbs"
@@ -178,9 +180,6 @@ const lock = computed(() =>
       :share="{ url: publicUrl, title: lesson.title }"
       @open="dismissed = true"
     >
-      <template #meta>
-        <UiMasteryRing :level="quizPassed ? 2 : lesson.topic.level" size="lg" named />
-      </template>
       <template #quiz="{ block: b }">
         <UiLessonQuizResult
           v-if="result"

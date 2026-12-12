@@ -1227,7 +1227,8 @@
   "comments": {
     "flag": "Отметить",
     "clarityQuestion": "Всё ли было понятно?",
-    "somethingUnclear": "Есть непонятное",
+    "clear": "Понятно",
+    "somethingUnclear": "Не понятно",
     "unclearDetail": "Что именно осталось непонятным? (необязательно)",
     "tooHardDetail": "Что оказалось слишком сложным? (необязательно)",
     "flagLesson": "Отметить урок",

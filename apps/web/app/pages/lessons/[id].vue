@@ -352,6 +352,7 @@ const feedback = useLessonFeedback(
   <UiSkeletonList v-else-if="!data" />
   <UiLessonReader
     v-else-if="crumbs"
+    :mastery="data.mastery"
     :study="study"
     :feedback="feedback"
     :lesson-id="data.lesson.id"
@@ -367,7 +368,6 @@ const feedback = useLessonFeedback(
     :share="data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }"
     @open="openAnyway"
   >
-    <template #meta><UiMasteryRing :level="data.mastery" size="lg" named /></template>
     <template #quiz="{ block: b }">
       <UiLessonQuizResult
         v-if="results.has(b.id)"

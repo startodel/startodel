@@ -71,6 +71,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s-2);
+  min-height: var(--s-control-sm);
   margin-left: -1px;
   padding: 0.375rem var(--s-2) 0.375rem var(--s-3);
   border-left: 2px solid transparent;
@@ -92,9 +93,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   color: var(--s-muted);
 }
 .s-index__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .s-index__done {
   color: var(--s-sage);

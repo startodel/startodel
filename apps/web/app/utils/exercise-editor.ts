@@ -32,10 +32,19 @@ export async function editorLanguage(language: string): Promise<Extension> {
 
 const highlight = HighlightStyle.define([
   { tag: tags.comment, color: "var(--s-muted)", fontStyle: "italic" },
-  { tag: [tags.keyword, tags.tagName], color: "var(--s-code-keyword)" },
+  {
+    tag: [tags.keyword, tags.tagName, tags.standard(tags.variableName)],
+    color: "var(--s-code-keyword)",
+  },
   { tag: [tags.string, tags.regexp, tags.attributeValue], color: "var(--s-code-string)" },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: "var(--s-code-constant)" },
-  { tag: [tags.function(tags.variableName), tags.typeName], color: "var(--s-code-function)" },
+  {
+    tag: [tags.operator, tags.number, tags.bool, tags.null, tags.atom],
+    color: "var(--s-code-constant)",
+  },
+  {
+    tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.typeName],
+    color: "var(--s-code-function)",
+  },
   { tag: [tags.propertyName, tags.attributeName], color: "var(--s-slate)" },
   { tag: tags.punctuation, color: "var(--s-deep)" },
 ]);

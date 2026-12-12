@@ -99,7 +99,7 @@ const rows = computed(() =>
           :model-value="row.answer ? [row.answer] : []"
           :result="row.judged"
         >
-          <template #review-note>
+          <template #review-note="{ explanationId }">
             <div v-if="row.confidence || row.explanation" class="quiz-result__note">
               <span v-if="row.confidence">{{
                 row.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
@@ -107,6 +107,7 @@ const rows = computed(() =>
               <span v-if="row.confidence && row.explanation" aria-hidden="true"> · </span>
               <UiProse
                 v-if="row.explanation"
+                :id="explanationId"
                 :lang="row.question.explanationLang ?? row.question.lang"
                 :markdown="row.explanation"
               />
@@ -135,7 +136,6 @@ const rows = computed(() =>
 }
 .quiz-result__rows {
   min-width: 0;
-  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
 }

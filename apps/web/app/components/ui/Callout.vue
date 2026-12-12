@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** A Callout Block. The icon and the word name its kind. The edge colour repeats it. */
+/** A Callout Block. The icon and the word name its kind. */
 const props = withDefaults(
   defineProps<{ kind?: "gotcha" | "production" | "tip"; showKind?: boolean }>(),
   {
@@ -10,7 +10,7 @@ const props = withDefaults(
 const { t } = useI18n();
 </script>
 <template>
-  <aside class="s-callout" :class="'s-callout--' + props.kind">
+  <aside class="s-callout" :class="{ 's-callout--standalone': showKind }">
     <p v-if="showKind" class="s-callout__kind">
       <UiIcon :name="props.kind" :size="14" />{{ t(`callout.${props.kind}`) }}
     </p>
@@ -19,32 +19,23 @@ const { t } = useI18n();
 </template>
 <style scoped>
 .s-callout {
-  --_tone: var(--s-sage);
-  --_soft: var(--s-quiz);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
+}
+.s-callout--standalone {
   padding: var(--s-4) var(--s-5);
-  border-left: 3px solid var(--_tone);
-  border-radius: 0 var(--s-radius-sm) var(--s-radius-sm) 0;
-  background: var(--_soft);
-}
-.s-callout--gotcha {
-  --_tone: var(--s-ochre);
-  --_soft: var(--s-note);
-}
-.s-callout--production {
-  --_tone: var(--s-slate);
-  --_soft: var(--s-code-bg);
+  border-radius: var(--s-radius-md);
+  background: var(--s-note);
 }
 .s-callout__kind {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--_tone);
+  color: var(--s-ochre);
 }
-.s-callout__body :deep(.s-prose) {
+.s-callout .s-callout__body :deep(.s-prose.s-prose--sm) {
   font-size: var(--s-text-lg);
   line-height: 1.6;
 }

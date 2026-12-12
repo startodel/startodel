@@ -31,6 +31,17 @@ watch(
   },
   { flush: "post" },
 );
+function answerDescription(i: number) {
+  const feedback = props.result?.feedback?.[i];
+  return (
+    [
+      feedback?.optionFeedback && props.name + "-option-feedback-" + i,
+      feedback?.explanation && props.name + "-explanation-" + i,
+    ]
+      .filter(Boolean)
+      .join(" ") || undefined
+  );
+}
 const locked = computed(() => props.disabled || props.busy || !!props.result);
 function update(question: number, draft: QuizDraft) {
   const next = [...answers.value];
@@ -92,7 +103,6 @@ const options = computed(() =>
     :class="{
       'is-judged': result,
       's-quiz--embedded': $slots['review-note'],
-      's-quiz--named': promptId,
     }"
     @submit.prevent
   >
@@ -129,6 +139,7 @@ const options = computed(() =>
               :name="name + '-' + i"
               :value="option.choice ?? 'unknown'"
               :checked="option.picked"
+              :aria-describedby="option.picked ? answerDescription(i) : undefined"
               :disabled="locked"
               required
               @keydown.enter.prevent="
@@ -138,7 +149,10 @@ const options = computed(() =>
                 update(i, option.choice === null ? { unknown: true } : { choice: option.choice })
               "
             />
-            <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
+            <span class="s-quiz__letter" aria-hidden="true">
+              <UiIcon v-if="option.state === 'picked'" name="check" :size="14" />
+              <template v-else>{{ letter(j) }}</template>
+            </span>
             <span class="s-quiz__option-body">
               <UiInline
                 class="s-quiz__option-text"
@@ -164,22 +178,17 @@ const options = computed(() =>
             >
           </label>
         </div>
-        <slot v-if="$slots['review-note']" name="review-note" />
+        <slot
+          v-if="$slots['review-note']"
+          name="review-note"
+          :explanation-id="name + '-explanation-' + i"
+        />
         <div
           v-else-if="result?.perQuestion"
           ref="feedbackRegions"
           :tabindex="$slots.continue ? -1 : undefined"
           :role="$slots.continue ? 'region' : undefined"
-          :aria-describedby="
-            $slots.continue
-              ? [
-                  result.feedback?.[i]?.optionFeedback && name + '-option-feedback-' + i,
-                  result.feedback?.[i]?.explanation && name + '-explanation-' + i,
-                ]
-                  .filter(Boolean)
-                  .join(' ') || undefined
-              : undefined
-          "
+          :aria-describedby="$slots.continue ? answerDescription(i) : undefined"
           :aria-labelledby="$slots.continue ? name + '-outcome-' + i : undefined"
           class="s-quiz__feedback"
         >
@@ -256,23 +265,12 @@ const options = computed(() =>
   display: grid;
   gap: var(--s-6);
   padding: var(--s-5);
-  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
-  background: var(--s-raised);
+  background: var(--s-quiz);
 }
 .s-quiz--embedded {
-  border: 0;
+  padding: 0;
   background: transparent;
-}
-.s-quiz--named {
-  padding-top: 0;
-}
-.s-quiz--embedded .is-wrong:has(> input:checked) {
-  border-width: 2px;
-  padding: calc(0.625rem - 1px) calc(var(--s-3) - 1px);
-}
-.s-quiz--embedded .is-correct:has(> input:checked) {
-  box-shadow: inset 0 0 0 1px var(--s-sage);
 }
 .s-quiz__question {
   display: grid;
@@ -322,9 +320,9 @@ legend.s-quiz__prompt {
   align-items: flex-start;
   gap: var(--s-3);
   padding: 0.625rem var(--s-3);
-  border: 1px solid var(--s-line);
+  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
-  background: var(--s-surface);
+  background: var(--s-raised);
   cursor: pointer;
   transition:
     border-color var(--s-dur-1) var(--s-ease),
@@ -363,42 +361,40 @@ legend.s-quiz__prompt {
   min-width: 0;
   line-height: 1.45;
 }
-.s-quiz__option.is-picked,
-.is-judged .s-quiz__option.is-unknown {
-  border-color: var(--s-ink);
-  background: var(--s-raised);
-  box-shadow: inset 0 0 0 1px var(--s-ink);
-}
-.s-quiz__option.is-picked .s-quiz__letter,
-.s-quiz__option.is-unknown .s-quiz__letter {
+.s-quiz__option:has(> input:checked) {
   border-color: var(--s-deep);
   background: var(--s-deep);
   color: var(--s-on-deep);
 }
+.s-quiz__option:has(> input:checked) :is(.s-quiz__option-feedback, .s-quiz__mark) {
+  color: inherit;
+}
+.s-quiz__option.is-picked .s-quiz__letter {
+  background: var(--s-on-deep);
+  color: var(--s-deep);
+}
 .is-judged .s-quiz__option.is-idle {
   color: var(--s-muted);
 }
-.s-quiz__option.is-correct {
+.s-quiz__option.is-correct:not(:has(> input:checked)) {
   border-color: var(--s-sage);
   background: var(--s-quiz);
 }
 .s-quiz__option.is-correct .s-quiz__letter {
   border-color: var(--s-sage);
-  background: var(--s-sage);
-  color: var(--s-raised);
+  background: var(--s-quiz);
+  color: var(--s-sage);
 }
 .s-quiz__option.is-wrong {
-  border-color: var(--s-oxide);
   border-style: dashed;
-  background: var(--s-exercise);
 }
 .s-quiz__option.is-wrong .s-quiz__letter {
-  border-color: var(--s-oxide);
+  background: var(--s-exercise);
   color: var(--s-oxide);
 }
 .s-quiz__option.is-wrong .s-quiz__option-text {
   text-decoration: line-through;
-  text-decoration-color: var(--s-oxide);
+  text-decoration-color: currentColor;
 }
 .s-quiz__mark {
   flex: none;

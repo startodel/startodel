@@ -30,12 +30,13 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
     :id="anchor"
     :tabindex="anchor ? -1 : undefined"
     class="s-block"
+    :data-kind="block?.type"
     :aria-label="`${designator}, ${word}`"
   >
     <div class="s-block__margin">
       <span aria-hidden="true" class="s-block__ref">{{ designator }}</span>
       <span aria-hidden="true" class="s-block__kind"
-        ><UiIcon v-if="glyph" :name="glyph" :size="12" />{{ word }}</span
+        ><UiIcon v-if="glyph" :name="glyph" :size="18" />{{ word }}</span
       >
       <slot name="feedback" />
     </div>
@@ -50,56 +51,78 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
 <style scoped>
 .s-block {
   display: grid;
-  grid-template-columns: var(--s-block-margin) minmax(0, 1fr);
-  column-gap: var(--s-6);
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
+  padding: var(--s-5) var(--s-6) var(--s-6);
+  border-radius: var(--s-radius-md);
+  background: var(--s-theory);
   scroll-margin-top: var(--s-block-offset, 5rem);
 }
+.s-block:is([data-kind="code"], [data-kind="comparison"]) {
+  background: var(--s-code-bg);
+}
+.s-block[data-kind="quiz"] {
+  background: var(--s-quiz);
+}
+.s-block[data-kind="exercise"] {
+  background: var(--s-exercise);
+}
+.s-block[data-kind="callout"] {
+  background: var(--s-note);
+}
+.s-block:is([data-kind="video"], [data-kind="diagram"]) {
+  background: var(--s-surface);
+}
+.s-block[data-kind="link"] {
+  background: var(--s-well);
+}
 .s-block__margin {
-  position: sticky;
-  top: calc(var(--s-sticky-top, 0px) + 4.5rem);
-  align-self: start;
-  display: grid;
-  justify-items: end;
-  gap: 0.375rem;
-  padding-top: 0.5rem;
-  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-muted);
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  flex-wrap: wrap;
 }
 .s-block__ref {
-  color: var(--s-ink);
-  font-weight: 600;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-block__kind {
   display: inline-flex;
   align-items: center;
-  gap: 0.3125rem;
-  white-space: nowrap;
+  gap: var(--s-2);
+  margin-inline-end: auto;
+  font: 610 var(--s-text-lg) / 1.4 var(--s-font-read);
+  overflow-wrap: anywhere;
+}
+.s-block__kind :deep(svg) {
+  color: var(--s-slate);
+}
+.s-block[data-kind="callout"] .s-block__kind :deep(svg) {
+  color: var(--s-ochre);
+}
+.s-block[data-kind="exercise"] .s-block__kind :deep(svg) {
+  color: var(--s-oxide);
 }
 .s-block__body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  align-content: start;
   row-gap: var(--s-4);
   min-width: 0;
   overflow-wrap: anywhere;
-  max-width: var(--s-read-measure);
 }
-@container s-main (max-width: 46rem) {
+@container s-main (max-width: 36rem) {
   .s-block {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: var(--s-2);
+    padding: var(--s-3) var(--s-4) var(--s-5);
   }
   .s-block__margin {
-    position: static;
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: flex-start;
-    gap: var(--s-3);
-    padding-top: 0;
+    gap: var(--s-2);
   }
-  .s-block__kind {
-    margin-inline-end: auto;
-  }
+}
+.s-block__body :deep(.s-quiz) {
+  padding: 0;
+}
+.s-block__body :deep(.s-exercise) {
+  --_exercise-pad: 0;
+  gap: var(--s-4);
 }
 </style>

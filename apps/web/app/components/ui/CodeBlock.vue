@@ -81,7 +81,9 @@ onMounted(() =>
   --shiki-token-punctuation: var(--s-deep);
   --shiki-token-link: var(--s-code-constant);
   min-width: 0;
-  border: 1px solid var(--s-line);
+  --shiki-token-inserted: var(--s-code-string);
+  --shiki-token-deleted: var(--s-code-keyword);
+  --shiki-token-changed: var(--s-code-constant);
   border-radius: var(--s-radius-md);
   background: var(--s-code-bg);
   overflow: hidden;
@@ -93,27 +95,25 @@ onMounted(() =>
   min-height: 2rem;
   padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--s-line);
-  background: var(--s-surface);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   color: var(--s-muted);
 }
 .s-code__lang {
   color: var(--s-slate);
+  overflow-wrap: anywhere;
 }
 .s-code__title {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: 0;
-  text-transform: none;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  padding-block: var(--s-2);
 }
 .s-code__copy {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.5rem;
+  min-height: 2.75rem;
   margin-left: auto;
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-xs);
@@ -153,7 +153,7 @@ onMounted(() =>
   padding: var(--s-3) var(--s-4);
   overflow-x: auto;
   color: var(--s-ink);
-  font: 400 var(--s-text-sm) / 1.7 var(--s-font-mono);
+  font: 400 0.875rem / 1.8 var(--s-font-mono);
   font-variant-ligatures: none;
   tab-size: 2;
   counter-reset: line;
@@ -174,7 +174,7 @@ onMounted(() =>
   border-right: 1px solid var(--s-line);
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--s-muted);
+  color: var(--s-slate);
   user-select: none;
 }
 </style>

@@ -152,16 +152,15 @@ const total = computed(() => props.hints?.length ?? 0);
 <style scoped>
 .s-exercise {
   display: grid;
-  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
-  background: var(--s-raised);
+  background: var(--s-exercise);
   overflow: hidden;
 }
 .s-exercise__task {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
-  padding: var(--s-5);
+  padding: var(--_exercise-pad, var(--s-5));
 }
 .s-exercise__label,
 .s-exercise__hint-tag,
@@ -178,7 +177,7 @@ const total = computed(() => props.hints?.length ?? 0);
   display: grid;
   justify-items: start;
   gap: var(--s-3);
-  padding: 0 var(--s-5) var(--s-5);
+  padding: 0 var(--_exercise-pad, var(--s-5)) var(--s-4);
 }
 .s-exercise__list {
   display: grid;
@@ -205,9 +204,10 @@ const total = computed(() => props.hints?.length ?? 0);
   position: relative;
   display: grid;
   gap: var(--s-3);
-  padding: var(--s-5);
+  padding: var(--_exercise-pad, var(--s-5));
   border-top: 1px dashed var(--s-line-strong);
-  background: var(--s-surface);
+  background: transparent;
+  padding-top: var(--s-4);
 }
 .s-exercise__solution.is-open {
   border-top-style: solid;

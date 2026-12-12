@@ -9,6 +9,8 @@ import {
 const props = defineProps<{ feedback: LessonFeedback }>();
 const { t } = useI18n();
 const { busy, failure, submit } = useFlagAction();
+// Positive acknowledgement belongs to this reading. Only open concerns create Flags.
+const clear = ref(false);
 const kinds = ["unclear", "too-hard"] as const;
 const label = (kind: PersonalFlag["kind"]) =>
   kind === "unclear" ? t("comments.somethingUnclear") : t("comments.tooHard");
@@ -38,11 +40,24 @@ function withdraw(id: string) {
       <p>{{ t("comments.clarityQuestion") }}</p>
       <div v-if="!mine.length" class="s-cluster">
         <UiButton
+          size="sm"
+          :icon="clear ? 'check' : undefined"
+          :aria-pressed="clear"
+          :disabled="busy"
+          @click="clear = !clear"
+        >
+          {{ t("comments.clear") }}
+        </UiButton>
+        <UiButton
           v-for="kind in kinds"
+          :variant="kind === 'too-hard' ? 'ghost' : 'secondary'"
           :key="kind"
           size="sm"
           :disabled="busy"
-          @click="submit(() => feedback.save({ kind }))"
+          @click="
+            clear = false;
+            submit(() => feedback.save({ kind }));
+          "
           >{{ label(kind) }}</UiButton
         >
       </div>
@@ -91,5 +106,9 @@ function withdraw(id: string) {
   max-width: var(--s-read-measure);
   font-size: var(--s-text-sm);
   color: var(--s-muted);
+}
+.s-lesson-clarity :deep(.s-button[aria-pressed="true"]) {
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 </style>

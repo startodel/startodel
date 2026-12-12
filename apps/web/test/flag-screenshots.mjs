@@ -93,6 +93,11 @@ export async function checkLessonFlags({
   await dialog.getByRole("radio", { name: "Outdated", exact: true }).waitFor();
   assert.equal(await dialog.getByRole("radio").count(), 2);
   await page.keyboard.press("Escape");
+  const clear = end.getByRole("button", { name: "Clear", exact: true });
+  await clear.click();
+  assert.equal(await clear.getAttribute("aria-pressed"), "true");
+  await clear.click();
+  assert.equal(await clear.getAttribute("aria-pressed"), "false");
   const harder = end.getByRole("button", { name: "Too hard", exact: true });
   await harder.click();
   const chosen = end.getByRole("form", { name: "Too hard" });

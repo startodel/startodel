@@ -137,10 +137,6 @@ export const measures = [
     token: "bench-measure",
     use: "The Grill bench. UiGrillBench centres its header, pads, question and answer in this column.",
   },
-  {
-    token: "block-margin",
-    use: "The Block margin. The designator and kind of a Lesson Block sit here, left of the column.",
-  },
   { token: "rail", use: "The open rail of UiAppShell." },
   { token: "rail-collapsed", use: "The rail collapsed to icons." },
 ] as const;

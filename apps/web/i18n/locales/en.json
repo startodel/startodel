@@ -1227,7 +1227,8 @@
   "comments": {
     "flag": "Flag",
     "clarityQuestion": "Was everything clear?",
-    "somethingUnclear": "Something was unclear",
+    "clear": "Clear",
+    "somethingUnclear": "Not clear",
     "unclearDetail": "What exactly was unclear? (optional)",
     "tooHardDetail": "What felt too hard? (optional)",
     "flagLesson": "Flag Lesson",

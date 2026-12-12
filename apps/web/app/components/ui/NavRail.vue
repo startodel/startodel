@@ -5,7 +5,6 @@ const props = withDefaults(
     items: NavItem[];
     current?: string;
     tracks?: NavTrack[];
-    outline?: StudyOutline;
     currentTrack?: string;
     user?: NavUser;
     home?: LinkTarget;
@@ -13,6 +12,7 @@ const props = withDefaults(
   { home: "/dashboard" },
 );
 defineEmits<{ logout: [] }>();
+const outline = useRailOutline();
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 const { language, options, filtered } = useTrackLanguageFilter(() => props.tracks, false);
 </script>
@@ -65,8 +65,10 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
             <NuxtLinkLocale
               :to="t.to"
               class="s-rail__item s-rail__item--track"
-              :class="{ 'is-current': t.id === currentTrack }"
-              :aria-current="t.id === currentTrack && !outline ? 'page' : undefined"
+              :class="{ 'is-current': t.id === (outline?.slug ?? currentTrack) }"
+              :aria-current="
+                t.id === (outline?.slug ?? currentTrack) && !outline ? 'page' : undefined
+              "
               :title="t.title"
             >
               <span

@@ -48,6 +48,7 @@ const countArgs = useCountArgs();
 </template>
 <style scoped>
 .s-rack {
+  container: rack / inline-size;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--s-2);
@@ -65,7 +66,6 @@ const countArgs = useCountArgs();
 .s-rack__box.is-current {
   border-color: var(--s-ink);
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-contact);
 }
 .s-rack__slot {
   display: flex;
@@ -96,14 +96,16 @@ const countArgs = useCountArgs();
   white-space: nowrap;
   color: var(--s-muted);
 }
-@container s-main (max-width: 17rem) {
+@container s-main (max-width: 24rem) {
   .s-rack--compact {
     gap: var(--s-1);
   }
-  .s-rack--compact .s-rack__box {
+}
+@container rack (max-width: 20rem) {
+  .s-rack__box {
     padding-inline: 0;
   }
-  .s-rack--compact .s-rack__interval {
+  .s-rack__interval {
     text-align: center;
     white-space: normal;
   }

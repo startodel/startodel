@@ -231,8 +231,7 @@ export async function checkStory({ browser, origin, directory }) {
           () =>
             new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
         );
-        // At 320px the shared site header can extend beyond the story.
-        const container = page.locator(testWidth === 320 ? "main" : "html");
+        const container = page.locator("html");
         assert.equal(
           await container.evaluate((el) => el.scrollWidth),
           testWidth,

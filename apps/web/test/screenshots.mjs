@@ -712,13 +712,9 @@ async function exercise() {
           }),
           label + " fits on one line",
         );
-        if (width === 390) assert.ok(bounds.y + bounds.height <= box.y);
-        else {
-          assert.ok(Math.abs(bounds.x + bounds.width - reference.x - reference.width) <= 1);
-          assert.ok(
-            bounds.x >= (await block.boundingBox()).x - 1 && bounds.x + bounds.width < box.x,
-          );
-        }
+        assert.ok(bounds.y + bounds.height <= box.y, "kind above the Callout");
+        assert.ok(Math.abs(bounds.x - reference.x) <= 1, "Block headers align");
+        assert.ok(bounds.x >= box.x && bounds.x + bounds.width <= box.x + box.width);
         if (!isPublic)
           await shot(`lesson-callout-${prefix ? "ru" : "en"}-${width}-${variant}`, {
             locator: block,
@@ -1347,9 +1343,9 @@ async function exercise() {
     await visit("/design/components");
     const standalone = page.getByRole("figure").filter({ hasText: "Callout · kinds" });
     assert.deepEqual(await standalone.locator(".s-callout__kind:visible").allInnerTexts(), [
-      "TIP",
-      "GOTCHA",
-      "PRODUCTION",
+      "Tip",
+      "Gotcha",
+      "Production",
     ]);
     const shellWithActions = page
       .locator(".s-topbar")
