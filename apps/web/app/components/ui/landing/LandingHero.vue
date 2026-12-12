@@ -137,7 +137,7 @@ const complete = computed(
   container: preview / inline-size;
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--s-line);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   box-shadow: var(--s-shadow-float);

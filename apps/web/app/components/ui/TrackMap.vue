@@ -48,6 +48,17 @@ function measure() {
   before.value = el.scrollLeft > 1;
   after.value = end - el.scrollLeft > 1;
 }
+function revealSelection() {
+  const el = view.value;
+  const part = el?.querySelector('[aria-pressed="true"]');
+  if (el && part && el.scrollWidth > el.clientWidth) {
+    const viewport = el.getBoundingClientRect();
+    const card = part.getBoundingClientRect();
+    if (card.left < viewport.left || card.right > viewport.right)
+      el.scrollLeft += card.left - viewport.left + (card.width - viewport.width) / 2;
+  }
+  measure();
+}
 function nudge(direction: -1 | 1) {
   const el = view.value;
   if (!el) return;
@@ -55,15 +66,15 @@ function nudge(direction: -1 | 1) {
 }
 onMounted(() => {
   if (!props.scrollHint || !view.value) return;
-  const observer = new ResizeObserver(measure);
+  const observer = new ResizeObserver(revealSelection);
   observer.observe(view.value);
   // The plane scale uses a container query. That can change the sizer after the
   // view's box has already been observed, so watch the content as well.
   if (sizer.value) observer.observe(sizer.value);
   onBeforeUnmount(() => observer.disconnect());
-  measure();
+  revealSelection();
 });
-watch(() => board.value.width, measure, { flush: "post" });
+watch(selected, revealSelection, { flush: "post" });
 </script>
 <template>
   <div

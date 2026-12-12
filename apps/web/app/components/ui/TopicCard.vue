@@ -85,7 +85,7 @@ const { topicWord } = useStateWords();
     box-shadow var(--s-dur-1) var(--s-ease);
 }
 .s-topic--link:hover {
-  border-color: var(--s-ink);
+  border-color: transparent;
   box-shadow: var(--s-shadow-lift);
 }
 .s-topic.is-ready {

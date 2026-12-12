@@ -369,7 +369,7 @@ async function exercise() {
       assert.equal(await overlay.evaluate((el) => getComputedStyle(el).colorScheme), "dark");
       assert.equal(
         await overlay.evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgb(11, 16, 15)",
+        "rgb(19, 23, 27)",
       );
       const fit = await page.evaluate(() => ({
         scroll: document.documentElement.scrollHeight,
@@ -907,7 +907,8 @@ async function exercise() {
   const card = page.locator(".s-topic");
   assert.equal(await card.getByText("tasks", { exact: true }).count(), 0);
   const meter = card.getByRole("img", { name: "Mastery 0 of 4, don't know" });
-  assert.equal((await meter.innerText()).trim().toLowerCase(), "don't know");
+  assert.equal(await meter.locator(".s-mastery__level").innerText(), "0");
+  assert.equal(await meter.locator(".s-mastery__name").innerText(), "don't know");
   await shot("track-graph");
   const lessonApi = "/api/lessons/" + lesson.id;
   let enriched = false;

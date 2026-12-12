@@ -28,7 +28,7 @@ const host = computed(() => (href.value ? new URL(href.value).hostname.replace(/
   gap: var(--s-4);
   align-items: start;
   padding: var(--s-4);
-  border: 1px solid var(--s-line);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
   color: var(--s-ink);

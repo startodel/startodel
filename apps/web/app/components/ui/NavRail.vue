@@ -248,7 +248,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   background: var(--s-raised);
 }
 .s-rail__topic[aria-current]::before,
-.s-rail__item[aria-current]::before {
+.s-rail__item[aria-current]:not(.s-rail__item--track)::before {
   content: "";
   position: absolute;
   left: 0;

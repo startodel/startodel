@@ -129,6 +129,13 @@ export async function checkHomepage({ browser, origin, directory }) {
               els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
             );
           assert.deepEqual(clipped, [], "Every example Topic title fits its part");
+          const selected = await hero.locator('.s-part[aria-pressed="true"]').boundingBox();
+          const canvas = await hero.locator(".s-map__view").boundingBox();
+          assert.ok(
+            selected.x >= canvas.x - 1 &&
+              selected.x + selected.width <= canvas.x + canvas.width + 1,
+            "The Topic shown in the inspector is in view",
+          );
           const example = hero.locator(".s-part").first();
           await example.click();
           assert.equal(await example.getAttribute("aria-pressed"), "true");

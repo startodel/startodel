@@ -90,7 +90,7 @@ li:last-child > .s-tracklist__row {
 }
 .s-tracklist__row.is-selected {
   background: var(--s-raised);
-  box-shadow: inset 3px 0 0 var(--s-ink);
+  box-shadow: inset 3px 0 0 var(--s-copper);
 }
 .s-tracklist__row.is-blocked,
 .is-blocked .s-tracklist__tag {

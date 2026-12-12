@@ -46,7 +46,7 @@ const id = useId();
   text-decoration: none;
 }
 .s-grill-row__link:hover {
-  border-color: var(--s-ink);
+  border-color: transparent;
   box-shadow: var(--s-shadow-lift);
 }
 .s-grill-row__main {

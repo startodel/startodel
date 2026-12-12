@@ -29,7 +29,7 @@ const fitText = computed(() => props.fitLabel ?? t("ui.fitView"));
   display: flex;
   align-items: center;
   justify-self: start;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
   background: var(--s-raised);
   box-shadow: var(--s-shadow-contact);

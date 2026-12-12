@@ -5,7 +5,6 @@
 .s-root .s-popup {
   z-index: var(--s-z-overlay);
   padding: var(--s-1);
-  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   color: var(--s-ink);

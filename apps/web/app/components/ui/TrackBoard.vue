@@ -107,7 +107,7 @@ const views = computed(
   container: s-board / inline-size;
   display: grid;
   min-width: 0;
-  border: 1px solid var(--s-line);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   box-shadow: var(--s-shadow-float);

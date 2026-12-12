@@ -155,16 +155,6 @@ const panes = computed(() => {
 </template>
 <style scoped>
 .s-diff {
-  --shiki-foreground: var(--s-ink);
-  --shiki-token-comment: var(--s-muted);
-  --shiki-token-keyword: var(--s-code-keyword);
-  --shiki-token-string: var(--s-code-string);
-  --shiki-token-string-expression: var(--s-code-string);
-  --shiki-token-constant: var(--s-code-constant);
-  --shiki-token-function: var(--s-code-function);
-  --shiki-token-parameter: var(--s-slate);
-  --shiki-token-punctuation: var(--s-deep);
-  --shiki-token-link: var(--s-code-constant);
   container: s-diff / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);

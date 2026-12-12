@@ -90,7 +90,7 @@ const layer = useLayer();
   flex-direction: column;
   width: min(var(--_w), calc(100vw - var(--s-8)));
   max-height: calc(100dvh - var(--s-8));
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   color: var(--s-ink);

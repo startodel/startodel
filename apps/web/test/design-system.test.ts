@@ -152,6 +152,19 @@ function sourceOf(file: string) {
   return readFileSync(new URL(file, appDir), "utf8");
 }
 
+test("every declared design token has a consumer outside the showcase", () => {
+  const sources = readdirSync(appDir, { recursive: true, encoding: "utf8" })
+    .filter(
+      (file) =>
+        /\.(css|ts|vue)$/.test(file) && !/^(?:components\/showcase|pages\/design)\//.test(file),
+    )
+    .map(sourceOf)
+    .join("\n");
+  const declarations = new Set(Array.from(css.matchAll(/(--s-[a-z0-9-]+):/g), (m) => m[1]));
+  const uses = new Set(Array.from(sources.matchAll(/var\((--s-[a-z0-9-]+)[,)]/g), (m) => m[1]));
+  expect([...declarations].filter((name) => !uses.has(name))).toEqual([]);
+});
+
 test("headings use optically sized Literata with natural word spacing", () => {
   const base = sourceOf("assets/design/base.css");
   expect(base).toContain("font-optical-sizing: auto");

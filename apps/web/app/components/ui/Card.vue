@@ -48,7 +48,7 @@ withDefaults(
   --_pad: var(--s-8);
 }
 .s-card--raised {
-  background: var(--s-raised);
+  border-color: transparent;
   box-shadow: var(--s-shadow-lift);
 }
 .s-card--sunken {
@@ -62,7 +62,7 @@ withDefaults(
   box-shadow: none;
 }
 .s-card--live {
-  border-color: var(--s-line);
+  border-color: transparent;
   background: var(--s-raised);
   box-shadow: var(--s-shadow-lift);
 }
@@ -82,7 +82,7 @@ withDefaults(
     box-shadow var(--s-dur-2) var(--s-ease);
 }
 .s-card--link:hover {
-  border-color: var(--s-ink);
+  border-color: transparent;
   translate: 0 -2px;
   box-shadow: var(--s-shadow-lift);
 }

@@ -50,7 +50,7 @@ const heading = useId();
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr));
   gap: var(--s-8);
   padding: var(--s-6);
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   box-shadow: var(--s-shadow-lift);

@@ -68,7 +68,7 @@ const label = computed(() =>
   width: 100%;
   height: 100%;
   padding: var(--s-3) var(--s-4);
-  border: 1px solid var(--s-line);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   color: var(--s-ink);

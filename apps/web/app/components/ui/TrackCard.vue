@@ -60,7 +60,7 @@ const countArgs = useCountArgs();
     box-shadow var(--s-dur-1) var(--s-ease);
 }
 .s-trackcard:hover {
-  border-color: var(--s-ink);
+  border-color: transparent;
   box-shadow: var(--s-shadow-lift);
 }
 .s-trackcard__owner {

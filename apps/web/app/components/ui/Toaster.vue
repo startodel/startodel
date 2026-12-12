@@ -64,7 +64,7 @@ const layer = useLayer();
   gap: var(--s-3);
   width: min(22.5rem, 100%);
   padding: var(--s-3);
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   box-shadow: var(--s-shadow-float);

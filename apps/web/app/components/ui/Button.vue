@@ -123,7 +123,6 @@ const classes = computed(() => [
 .s-button--secondary {
   --_bg: var(--s-raised);
   --_line: var(--s-line-strong);
-  box-shadow: var(--s-shadow-contact);
 }
 .s-button--secondary:hover:not(:disabled, .is-loading) {
   --_line: var(--s-ink);
@@ -139,7 +138,6 @@ const classes = computed(() => [
   --_bg: var(--s-raised);
   --_ink: var(--s-oxide);
   --_line: var(--s-oxide);
-  box-shadow: var(--s-shadow-contact);
 }
 .s-button--danger:hover:not(:disabled, .is-loading) {
   --_bg: var(--s-exercise);

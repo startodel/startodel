@@ -45,13 +45,13 @@ defineProps<{
   border-bottom: 0;
 }
 @container s-main (max-width:34rem) {
-  .lesson-heading :deep(.s-page-header__main) {
+  .lesson-heading.s-page-header :deep(.s-page-header__main) {
     display: contents;
   }
   .lesson-heading :deep(.s-page-header__title) {
     flex-basis: 100%;
   }
-  .lesson-heading :deep(.s-page-header__actions) {
+  .lesson-heading.s-page-header :deep(.s-page-header__actions) {
     margin-inline-start: auto;
   }
   .lesson-heading :deep(.s-mastery__ring) {

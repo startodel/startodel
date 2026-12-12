@@ -103,7 +103,7 @@ defineProps<{
 .s-exhibit__stage {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
   box-shadow: var(--s-shadow-contact);
