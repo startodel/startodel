@@ -67,9 +67,14 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
       if (state === "feedback" && kind === "lesson" && locale === "en") {
-        for (const theme of ["light", "dark"]) {
+        const selected = field.locator(".s-quiz__option:has(> input:checked)");
+        for (const [theme, fill] of [
+          ["light", "rgb(41, 60, 74)"],
+          ["dark", "rgb(208, 230, 246)"],
+        ]) {
           await page.emulateMedia({ colorScheme: theme });
           await shot(`lesson-option-feedback-${theme}-${width}`, { locator: form });
+          assert.equal(await selected.evaluate((el) => getComputedStyle(el).backgroundColor), fill);
         }
         await page.emulateMedia({ colorScheme: null });
       }
@@ -370,6 +375,8 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
+  // An explicit choice from a previous Lesson overrides the emulated system theme.
+  await page.context().clearCookies({ name: "startodel-theme" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const track of contourTracks) {
     const locale = track.language;
