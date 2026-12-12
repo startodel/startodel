@@ -190,13 +190,13 @@ watch(() => board.value.width, measure, { flush: "post" });
   );
 }
 .s-map__view:focus-visible {
-  outline: 2px solid var(--s-focus);
+  outline: 2px solid var(--s-slate);
   outline-offset: -2px;
 }
 .s-map__hint {
   padding: var(--s-2);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-map--fit .s-map__view {
   --_floor: 0;

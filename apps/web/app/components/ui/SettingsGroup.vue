@@ -31,12 +31,11 @@ defineProps<{ title: string; text?: string }>();
 }
 .s-settings-group__title {
   font: 600 var(--s-text-xl) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.025em;
 }
 .s-settings-group__text {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-settings-group__body {
   display: grid;

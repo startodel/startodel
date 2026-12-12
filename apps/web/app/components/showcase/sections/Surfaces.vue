@@ -5,8 +5,8 @@ const indexTag = useIndexTag();
 <template>
   <ShowcaseSection id="surfaces" title="Surfaces" :index="4">
     <template #lead
-      >Cards are plates on the board. A live card carries a copper edge and marks the one thing to
-      do next.</template
+      >Cards are plates on the board. A live card carries a slate edge and marks the one thing to do
+      next.</template
     >
     <ShowcaseSpecimen id="specimen-card-variants" label="Card · variants" layout="grid">
       <UiCard
@@ -42,7 +42,7 @@ const indexTag = useIndexTag();
       <UiCard padding="md">
         <template #header
           ><span class="s-label">{{ indexTag("lesson", 2) }} · Lesson</span
-          ><span class="push" /><UiBadge tone="verdigris" icon="check">read</UiBadge></template
+          ><span class="push" /><UiBadge tone="sage" icon="check">read</UiBadge></template
         >
         <p class="card-title">How narrowing follows control flow</p>
         <p class="s-muted">7 blocks · 12 min</p>

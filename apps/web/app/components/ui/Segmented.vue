@@ -37,8 +37,8 @@ const model = defineModel<T>({ required: true });
   gap: 2px;
   padding: 2px;
   border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-sm);
-  background: var(--s-sunken);
+  border-radius: var(--s-radius-pill);
+  background: var(--s-well);
 }
 .s-root .s-segmented__option {
   display: inline-flex;
@@ -49,15 +49,14 @@ const model = defineModel<T>({ required: true });
   min-height: var(--s-control-sm);
   padding: 0 var(--s-3);
   border: 1px solid transparent;
-  border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
-  font-size: var(--s-text-sm);
-  font-weight: 600;
+  border-radius: var(--s-radius-pill);
+  color: var(--s-muted);
+  font: 480 var(--s-text-xs) / 1.4 var(--s-font-mono);
   transition: color var(--s-dur-1) var(--s-ease);
 }
 .s-root .s-segmented--sm .s-segmented__option {
-  min-width: calc(var(--s-control-sm) - var(--s-1));
-  min-height: calc(var(--s-control-sm) - var(--s-1));
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-2);
 }
 .s-root .s-segmented__option:has(> svg:only-child) {
@@ -67,12 +66,11 @@ const model = defineModel<T>({ required: true });
   color: var(--s-ink);
 }
 .s-root .s-segmented__option[data-state="on"] {
-  border-color: var(--s-line-strong);
   background: var(--s-raised);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-root .s-segmented__option[data-state="on"] svg {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 </style>

@@ -51,11 +51,8 @@ const word = computed(() => verdictWord(props.verdict));
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  color: var(--s-ink-3);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--s-muted);
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
   white-space: nowrap;
 }
 .s-verdict--sm {
@@ -65,13 +62,12 @@ const word = computed(() => verdictWord(props.verdict));
   --_size: 1.125rem;
   gap: var(--s-2);
   font-size: var(--s-text-md);
-  letter-spacing: 0.06em;
 }
 .s-verdict--strong {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-verdict--partial {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-verdict--weak {
   color: var(--s-oxide);

@@ -109,7 +109,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   height: 100%;
   padding: var(--s-4) var(--s-3);
   border-right: 1px solid var(--s-line);
-  background: var(--s-surface);
+  background: var(--s-sidebar);
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -139,10 +139,10 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   width: var(--s-control-sm);
   height: var(--s-control-sm);
   border-radius: var(--s-radius-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-rail__toggle:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-rail__nav {
@@ -160,11 +160,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 .s-rail__heading {
   margin: var(--s-5) 0 var(--s-1);
   padding: 0 var(--s-2);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-rail--collapsed .s-rail__heading {
   height: 1px;
@@ -183,7 +180,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   padding: 0 var(--s-2);
   border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   font-weight: 500;
   transition:
@@ -191,7 +188,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
     color var(--s-dur-1) var(--s-ease);
 }
 .s-rail__item:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-rail__item.is-current {
@@ -199,7 +196,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   background: var(--s-raised);
   color: var(--s-ink);
   font-weight: 600;
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-rail__item.is-current::before {
   content: "";
@@ -208,15 +205,15 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   top: 50%;
   width: 0.5rem;
   height: 2px;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   translate: 0 -50%;
 }
 .s-rail__item.is-current .s-rail__icon {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-rail__icon {
   width: 1.125rem;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-rail__label {
   flex: 1;
@@ -229,20 +226,19 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 }
 .s-rail__count,
 .s-rail__percent {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
 }
 .s-rail__count {
   min-width: 1.125rem;
   padding: 0.1875rem 0.3125rem;
   border-radius: var(--s-radius-xs);
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
   text-align: center;
 }
 .s-rail__percent {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-rail__item--track {
   padding-block: var(--s-2);
@@ -258,11 +254,11 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   box-shadow: inset 0 0 0 1.5px var(--s-line-strong);
 }
 .s-rail__pad.is-done {
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   box-shadow: none;
 }
 .s-rail__item--track.is-current .s-rail__pad {
-  box-shadow: inset 0 0 0 1.5px var(--s-copper-fill);
+  box-shadow: inset 0 0 0 1.5px var(--s-deep);
 }
 .s-rail__foot {
   display: grid;
@@ -292,9 +288,8 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  font: 400 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  font: 400 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-rail--collapsed :is(.s-rail__label, .s-rail__percent, .s-rail__who) {
   display: none;

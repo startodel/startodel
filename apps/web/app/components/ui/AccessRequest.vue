@@ -40,13 +40,13 @@ const view = computed<{ icon: IconName; word: string; title: string; tone?: stri
         icon: "clock" as const,
         word: t("access.pending"),
         title: t("access.pendingTitle"),
-        tone: "brass",
+        tone: "ochre",
       },
       granted: {
         icon: "check" as const,
         word: t("access.granted"),
         title: t("access.grantedTitle"),
-        tone: "verdigris",
+        tone: "sage",
       },
       declined: {
         icon: "x" as const,
@@ -132,17 +132,14 @@ const note = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 600 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-ink-2);
+  font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
-.s-access-request__state--brass {
-  color: var(--s-brass);
+.s-access-request__state--ochre {
+  color: var(--s-ochre);
 }
-.s-access-request__state--verdigris {
-  color: var(--s-verdigris);
+.s-access-request__state--sage {
+  color: var(--s-sage);
 }
 .s-access-request__title {
   font-size: var(--s-text-lg);
@@ -157,7 +154,7 @@ const note = computed(() => {
 .s-access-request__gives {
   font-size: var(--s-text-sm);
   line-height: 1.5;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-access-request__form {
   display: grid;

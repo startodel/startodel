@@ -166,16 +166,13 @@ const total = computed(() => props.hints?.length ?? 0);
 .s-exercise__label,
 .s-exercise__hint-tag,
 .s-exercise__count {
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-exercise__label {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-exercise__hints {
   display: grid;
@@ -193,15 +190,15 @@ const total = computed(() => props.hints?.length ?? 0);
   display: grid;
   gap: var(--s-1);
   padding: var(--s-3) var(--s-4);
-  border-left: 2px solid var(--s-brass);
-  background: var(--s-brass-soft);
+  border-left: 2px solid var(--s-ochre);
+  background: var(--s-note);
 }
 .s-exercise__hint-tag {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-exercise__count {
   margin-left: var(--s-1);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   letter-spacing: 0.04em;
 }
 .s-exercise__solution {
@@ -216,7 +213,7 @@ const total = computed(() => props.hints?.length ?? 0);
   border-top-style: solid;
 }
 .s-exercise__solution.is-open .s-exercise__label {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-exercise__sealed {
   display: grid;
@@ -244,7 +241,7 @@ const total = computed(() => props.hints?.length ?? 0);
 }
 .s-exercise__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-exercise__error {
   color: var(--s-oxide);

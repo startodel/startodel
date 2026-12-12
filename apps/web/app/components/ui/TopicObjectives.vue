@@ -26,6 +26,6 @@ const labelId = useId();
   margin-block-start: var(--s-1);
 }
 .s-topic-objectives li::marker {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 </style>

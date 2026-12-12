@@ -46,20 +46,20 @@ const verdicts = [
 ] as const;
 const principles = [
   [
-    "Signal over decoration",
-    "Copper appears only where something is live: a primary action, progress, a completed Topic. A screen with no copper has nothing waiting for you.",
+    "One point of emphasis",
+    "Copper marks the brand, the primary action and the current position. Slate carries links and selection.",
   ],
   [
-    "Three voices",
-    "Mono speaks for the system. Sans runs the controls. A serif carries everything you read or write.",
+    "Two voices",
+    "Literata carries titles and prose. Martian Mono sets code, controls and short readouts.",
   ],
   [
     "Shape before colour",
-    "Mastery is a bar count. A Verdict is a pad that is full, half or hollow. Colour repeats what the shape already says.",
+    "Count the filled segments of a Mastery ring. A Verdict has a full, half or hollow pad.",
   ],
   [
-    "Cut, not moulded",
-    "Hairlines, tight corners and hard edges. Nothing glows, blurs or floats without a reason.",
+    "Elevation",
+    "A contact shadow grounds a control. Lift separates a card from its surface. Float gives the graph its own stage.",
   ],
 ];
 const replay = ref(0);
@@ -86,9 +86,8 @@ onMounted(async () => {
       <p class="s-label intro__kicker">Startodel design system · Concept “Signal”</p>
       <h1 class="s-display">Knowledge is a board. Bring it online.</h1>
       <p class="intro__lead s-read">
-        A Track is drawn like a circuit: Topics are parts, prerequisites are traces. What you have
-        learned carries signal and turns copper. What you have not is still tin. The interface is
-        the instrument you read that board with.
+        A Track is drawn like a circuit: Topics are parts, prerequisites are traces. Solid traces
+        show which prerequisites you have met. Select a Topic to inspect its connections.
       </p>
     </header>
 
@@ -164,8 +163,8 @@ onMounted(async () => {
 
     <ShowcaseSection id="colour" title="Colour" :index="3">
       <template #lead
-        >Metals on a board. Each swatch shows the light value on the left and the dark value on the
-        right. Both come from one <code class="s-mono">light-dark()</code> declaration.</template
+        >Each swatch shows the light value on the left and the dark value on the right. Both come
+        from one <code class="s-mono">light-dark()</code> declaration.</template
       >
       <div v-for="group in colorGroups" :key="group.title" class="group">
         <div class="group__head">
@@ -185,8 +184,8 @@ onMounted(async () => {
 
     <ShowcaseSection id="scales" title="Mastery and Verdict" :index="4">
       <template #lead
-        >Both scales read without colour. Mastery is a count of bars with a numeral. A Verdict is a
-        pad with a word.</template
+        >Both scales read without colour. Mastery is a ring of four segments with a numeral. A
+        Verdict is a pad with a word.</template
       >
       <div class="scale">
         <div v-for="(label, level) in MASTERY_LABELS" :key="level" class="scale__step">
@@ -212,26 +211,16 @@ onMounted(async () => {
 
     <ShowcaseSection id="type" title="Typography" :index="5">
       <template #lead
-        >Three self-hosted variable families, each with Latin and Cyrillic. No request leaves the
-        site to fetch a font.</template
+        >Two self-hosted variable families, each with Latin and Cyrillic. No request leaves the site
+        to fetch a font.</template
       >
       <div class="voices">
         <article class="voice">
-          <p class="s-label">System · Martian Mono, condensed</p>
+          <p class="s-label">Martian Mono · 100%</p>
           <p class="voice__token s-mono">--s-font-mono</p>
-          <p class="voice__sample s-title">{{ indexTag("topic", 7) }} · Mastery 3 of 4</p>
-          <p class="voice__sample voice__sample--sm s-title">Очередь микрозадач 0–4</p>
-          <p class="voice__note">
-            Page titles, labels, designators, readouts and code. Width 75 for interface, 87.5 for
-            code.
-          </p>
-        </article>
-        <article class="voice">
-          <p class="s-label">Controls · Onest</p>
-          <p class="voice__token s-mono">--s-font-ui</p>
-          <p class="voice__sample voice__sample--ui">Continue grill session</p>
-          <p class="voice__sample voice__sample--ui voice__sample--sm">Подключите своего агента</p>
-          <p class="voice__note">Buttons, forms, navigation, tables and short interface text.</p>
+          <p class="voice__sample s-mono">{{ indexTag("topic", 7) }} · Mastery 3 of 4</p>
+          <p class="voice__sample voice__sample--sm s-mono">Очередь микрозадач 04</p>
+          <p class="voice__note">Short labels, controls, numbers, keyboard hints and code.</p>
         </article>
         <article class="voice">
           <p class="s-label">Reading · Literata</p>
@@ -332,7 +321,7 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-elevation"
         label="Elevation"
-        note="Light surfaces print a hard edge. Dark surfaces rely on their outline."
+        note="Contact, lift and float each combine two soft shadows."
       >
         <div
           v-for="shadow in shadows"
@@ -386,7 +375,7 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-control-heights"
         label="Control and field heights"
-        note="Buttons and fields share a height. Both grow on touch screens, where field text becomes 16px to prevent zoom on focus."
+        note="Buttons and fields share a height. Touch screens use at least 44px targets and 16px field text to prevent zoom on focus."
         layout="stack"
       >
         <UiTable
@@ -532,11 +521,11 @@ onMounted(async () => {
   max-width: 60rem;
 }
 .intro__kicker {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .intro__lead {
   max-width: 62ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .principles {
   display: grid;
@@ -549,14 +538,14 @@ onMounted(async () => {
   gap: var(--s-2);
   align-content: start;
   padding-top: var(--s-3);
-  border-top: 2px solid var(--s-copper-fill);
+  border-top: 2px solid var(--s-deep);
 }
 .principles h3 {
   font-size: var(--s-text-lg);
   font-weight: 600;
 }
 .principles p {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .marks {
   display: grid;
@@ -593,7 +582,7 @@ onMounted(async () => {
   gap: var(--s-2) var(--s-5);
   list-style: none;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .group {
   display: grid;
@@ -610,7 +599,7 @@ onMounted(async () => {
 }
 .group__head p {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .swatches {
   display: grid;
@@ -638,7 +627,7 @@ onMounted(async () => {
 }
 .scale__step p {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .scale__chip {
   display: grid;
@@ -648,7 +637,6 @@ onMounted(async () => {
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   font: 600 var(--s-text-xl) / 1 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .voices {
   display: grid;
@@ -671,11 +659,7 @@ onMounted(async () => {
 }
 .voice__sample--sm {
   font-size: var(--s-text-xl);
-  color: var(--s-ink-2);
-}
-.voice__sample--ui {
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  color: var(--s-muted);
 }
 .voice__sample--read {
   font-family: var(--s-font-read);
@@ -684,11 +668,11 @@ onMounted(async () => {
 }
 .voice__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .voice__token {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .ramp__sample {
   line-height: 1.15;
@@ -697,7 +681,6 @@ onMounted(async () => {
 }
 .ramp__sample--mono {
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.03em;
 }
 .ramp__sample--read {
@@ -717,14 +700,14 @@ onMounted(async () => {
 }
 .space i {
   height: 0.75rem;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .tile {
   display: grid;
   place-content: center;
   justify-items: center;
   gap: var(--s-1);
-  width: 7.5rem;
+  width: min(100%, 12rem);
   height: 4.5rem;
   border: 1px solid var(--s-line-strong);
   background: var(--s-surface);
@@ -758,7 +741,7 @@ onMounted(async () => {
 }
 .measure__rule {
   height: 0.75rem;
-  border-top: 2px solid var(--s-copper-fill);
+  border-top: 2px solid var(--s-deep);
   background: repeating-linear-gradient(
     to right,
     var(--s-line-strong) 0 1px,
@@ -773,7 +756,7 @@ onMounted(async () => {
 }
 .measure__use {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .layers {
   display: grid;
@@ -793,18 +776,18 @@ onMounted(async () => {
 .layers__step + .layers__step {
   margin-top: calc(var(--s-2) * -1);
   margin-left: var(--s-4);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .layers__step + .layers__step + .layers__step {
   margin-left: var(--s-8);
-  box-shadow: var(--s-shadow-3);
+  box-shadow: var(--s-shadow-float);
 }
 .layers__value {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .layers__use {
   flex: 1 1 14rem;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .token {
   white-space: nowrap;
@@ -830,7 +813,7 @@ onMounted(async () => {
   display: block;
   width: 100%;
   height: 100%;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   transform-origin: left;
   animation: motion-run var(--s-dur-2) var(--s-ease) both;
 }
@@ -867,7 +850,7 @@ onMounted(async () => {
   padding: var(--s-4) var(--s-2);
   background: var(--s-bg);
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .icons li .s-icon {
   color: var(--s-ink);

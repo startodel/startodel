@@ -74,7 +74,7 @@ const at = computed(() => props.steps.findIndex((s) => s.id === current.value));
   margin-inline-end: var(--s-1);
 }
 .s-stepper__step.is-done + .s-stepper__step::before {
-  border-top: 2px solid var(--s-copper-fill);
+  border-top: 2px solid var(--s-deep);
 }
 .s-stepper__button {
   display: grid;
@@ -82,7 +82,7 @@ const at = computed(() => props.steps.findIndex((s) => s.id === current.value));
   gap: var(--s-2);
   width: 100%;
   text-align: center;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-stepper__button:disabled {
   cursor: default;
@@ -96,18 +96,17 @@ const at = computed(() => props.steps.findIndex((s) => s.id === current.value));
   border: 1.5px solid var(--s-line-strong);
   border-radius: 50%;
   background: var(--s-bg);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .is-done .s-stepper__pad {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 .is-current .s-stepper__pad {
   border-color: var(--s-ink);
   color: var(--s-ink);
-  outline: 1px solid var(--s-copper-fill);
+  outline: 1px solid var(--s-deep);
   outline-offset: calc(var(--s-1) - 1px);
 }
 .s-stepper__text {
@@ -122,7 +121,7 @@ const at = computed(() => props.steps.findIndex((s) => s.id === current.value));
   font-weight: 600;
 }
 .is-done .s-stepper__label {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .is-current .s-stepper__label {
   color: var(--s-ink);

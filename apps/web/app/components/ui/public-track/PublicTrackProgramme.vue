@@ -55,6 +55,6 @@ const initialTopic = computed(
   scroll-margin-block-start: 4.5rem;
 }
 .s-public-programme__topic:is(.is-selected, :target) {
-  box-shadow: inset 3px 0 var(--s-copper-fill);
+  box-shadow: inset 3px 0 var(--s-deep);
 }
 </style>

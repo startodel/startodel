@@ -86,7 +86,7 @@ function remember(code: string) {
   padding: 2px;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-root .s-lang__option {
   display: inline-flex;
@@ -95,7 +95,7 @@ function remember(code: string) {
   padding: 0 var(--s-2);
   border: 1px solid transparent;
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   font-weight: 600;
 }
@@ -106,7 +106,7 @@ function remember(code: string) {
   border-color: var(--s-line-strong);
   background: var(--s-raised);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-root .s-lang__trigger {
   display: inline-flex;
@@ -117,10 +117,7 @@ function remember(code: string) {
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-lang__trigger:hover,
 .s-root .s-lang__trigger[data-state="open"] {

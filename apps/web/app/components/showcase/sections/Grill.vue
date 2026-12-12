@@ -273,7 +273,7 @@ const week = sampleWeek.map((d) => ({
     <ShowcaseSpecimen
       id="specimen-due-list"
       label="Due list"
-      note="The Reviews that are due, each with its interval and date. A late one says so in brass"
+      note="The Reviews that are due, each with its interval and date. A late one says so in ochre"
       layout="grid"
     >
       <UiDueList :items="dueItems" :today="specimenDay" time-zone="UTC" :to="{ hash: '#grill' }" />
@@ -292,7 +292,7 @@ const week = sampleWeek.map((d) => ({
   max-width: var(--s-bench-measure);
   margin-inline: auto;
   padding-bottom: var(--s-2);
-  border-bottom: 2px solid var(--s-copper-fill);
+  border-bottom: 2px solid var(--s-deep);
   background: repeating-linear-gradient(
       to right,
       var(--s-line-strong) 0 1px,
@@ -300,6 +300,6 @@ const week = sampleWeek.map((d) => ({
     )
     bottom / 100% var(--s-1) no-repeat;
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

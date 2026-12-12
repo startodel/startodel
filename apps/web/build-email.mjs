@@ -14,13 +14,13 @@ export const emailTemplate = {
     for (const url of [template, tokens]) this.addWatchFile(url.pathname);
     const css = await readFile(tokens, "utf8");
     const palette = Object.fromEntries(
-      ["bg", "raised", "line", "ink", "ink-2", "copper-fill", "on-copper"].map((name) => {
+      ["bg", "raised", "line", "ink", "muted", "slate", "copper", "on-copper"].map((name) => {
         const hex = css.match(new RegExp("--s-" + name + ": light-dark\\((#[a-f0-9]{6}),"))?.[1];
         if (!hex) throw new Error("Missing email colour " + name);
         return [name, hex];
       }),
     );
-    for (const name of ["ui", "mono"])
+    for (const name of ["read", "mono"])
       palette[name] = css.match(new RegExp("--s-font-" + name + ": ([^;]+);"))[1];
     const { descriptor } = parse(await readFile(template, "utf8"), { filename: template.pathname });
     return (

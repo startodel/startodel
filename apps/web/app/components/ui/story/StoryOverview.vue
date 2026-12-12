@@ -51,7 +51,7 @@
 .s-story-overview__history,
 .s-story-overview__flow :deep(.s-step__body > p:last-child),
 .s-story-overview__flow :deep(.s-card__footer) {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-story-overview__flow :deep(.s-step__body) {

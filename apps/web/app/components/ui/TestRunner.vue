@@ -160,22 +160,19 @@ watch(
   align-items: center;
   gap: var(--s-2);
   margin-right: auto;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .s-root .s-runner.is-passed .s-runner__status {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-root .s-runner.is-failed .s-runner__status,
 .s-root .s-runner.is-error .s-runner__status {
   color: var(--s-oxide);
 }
 .s-root .s-runner.is-running .s-runner__status {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-root .s-runner__actions {
   display: flex;
@@ -186,7 +183,7 @@ watch(
   padding: var(--s-3);
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-runner__error {
   display: grid;
@@ -218,19 +215,16 @@ watch(
   color: var(--s-ink);
 }
 .s-root .s-runner__test.is-pending .s-runner__name {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-runner__result {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
   white-space: nowrap;
 }
 .s-root .s-runner__test.is-strong .s-runner__word {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-root .s-runner__test.is-weak .s-runner__word {
   color: var(--s-oxide);
@@ -254,7 +248,6 @@ watch(
 .s-root .s-runner__message {
   overflow-wrap: anywhere;
   font: 400 var(--s-text-xs) / 1.5 var(--s-font-mono);
-  font-stretch: 87.5%;
   color: var(--s-ink);
 }
 .s-root .s-runner__detail dl {
@@ -263,11 +256,8 @@ watch(
   gap: var(--s-1);
 }
 .s-root .s-runner__detail dt {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
 }
 .s-root .s-runner__detail dd + dt {
   margin-top: var(--s-2);
@@ -276,11 +266,10 @@ watch(
   overflow-x: auto;
   padding: var(--s-2) var(--s-3);
   border-radius: var(--s-radius-xs);
-  box-shadow: inset 2px 0 0 var(--s-verdigris);
+  box-shadow: inset 2px 0 0 var(--s-sage);
   background: var(--s-code-bg);
-  color: var(--s-code-text);
+  color: var(--s-ink);
   font: 400 var(--s-text-xs) / 1.6 var(--s-font-mono);
-  font-stretch: 87.5%;
   tab-size: 2;
 }
 .s-root .s-runner__output.is-received,
@@ -292,7 +281,7 @@ watch(
   overflow-wrap: anywhere;
 }
 .s-root .s-runner__output:focus-visible {
-  outline: 2px solid var(--s-focus);
+  outline: 2px solid var(--s-slate);
   outline-offset: -2px;
 }
 </style>

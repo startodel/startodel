@@ -51,7 +51,7 @@ const destinationId = useId();
 <style scoped>
 .lesson-end {
   container: lesson-end / inline-size;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   overflow-wrap: anywhere;
 }
@@ -61,7 +61,7 @@ const destinationId = useId();
   font-weight: 600;
 }
 .lesson-end__status {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .lesson-end__status,
 .lesson-end__back {

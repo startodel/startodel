@@ -114,7 +114,7 @@ function issueParams(issue: PublishIssue) {
 }
 .s-visibility__facts svg {
   margin-top: var(--s-1);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-visibility__issues {
   margin: 0;

@@ -44,8 +44,8 @@ const displayDate = useDisplayDate();
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   box-shadow:
-    inset 3px 0 0 var(--s-outcome-edge, var(--s-brass)),
-    var(--s-shadow-2);
+    inset 3px 0 0 var(--s-outcome-edge, var(--s-ochre)),
+    var(--s-shadow-lift);
 }
 .outcome__main {
   display: grid;
@@ -57,11 +57,10 @@ const displayDate = useDisplayDate();
   align-items: center;
   gap: var(--s-3);
   font: 600 var(--s-text-2xl) / 1.15 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.03em;
 }
 .outcome--strong {
-  --s-outcome-edge: var(--s-verdigris);
+  --s-outcome-edge: var(--s-sage);
 }
 .outcome--weak {
   --s-outcome-edge: var(--s-oxide);

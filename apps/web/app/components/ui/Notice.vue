@@ -34,7 +34,7 @@ const glyph = computed<IconName>(
 </template>
 <style scoped>
 .s-notice {
-  --_ink: var(--s-ink-2);
+  --_ink: var(--s-muted);
   --_soft: var(--s-surface);
   --_line: var(--s-line-strong);
   container: s-notice / inline-size;
@@ -50,24 +50,24 @@ const glyph = computed<IconName>(
   font-size: var(--s-text-sm);
 }
 .s-notice--info {
-  --_ink: var(--s-steel);
-  --_soft: var(--s-steel-soft);
-  --_line: var(--s-steel-line);
+  --_ink: var(--s-slate);
+  --_soft: var(--s-code-bg);
+  --_line: var(--s-line);
 }
 .s-notice--success {
-  --_ink: var(--s-verdigris);
-  --_soft: var(--s-verdigris-soft);
-  --_line: var(--s-verdigris-line);
+  --_ink: var(--s-sage);
+  --_soft: var(--s-quiz);
+  --_line: var(--s-line);
 }
 .s-notice--warning {
-  --_ink: var(--s-brass);
-  --_soft: var(--s-brass-soft);
-  --_line: var(--s-brass-line);
+  --_ink: var(--s-ochre);
+  --_soft: var(--s-note);
+  --_line: var(--s-line);
 }
 .s-notice--danger {
   --_ink: var(--s-oxide);
-  --_soft: var(--s-oxide-soft);
-  --_line: var(--s-oxide-line);
+  --_soft: var(--s-exercise);
+  --_line: var(--s-line);
 }
 .s-notice__icon {
   margin-top: 0.15rem;

@@ -23,31 +23,46 @@ function contrast(a: string, b: string) {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const tones = ["copper", "verdigris", "brass", "oxide", "steel"];
-const grounds = ["bg", "surface", "raised", "sunken", ...tones.map((tone) => `${tone}-soft`)];
+const tones = ["copper", "slate", "deep", "sage", "ochre", "oxide"];
+const grounds = [
+  "bg",
+  "sidebar",
+  "surface",
+  "raised",
+  "well",
+  "theory",
+  "code-bg",
+  "quiz",
+  "exercise",
+  "note",
+];
 const pairs: [foreground: string, background: string, minimum: number][] = [
-  ...["ink", "ink-2", "ink-3", ...tones].flatMap((ink) =>
-    grounds.map((ground): [string, string, number] => [ink, ground, 4.5]),
+  ...["ink", "muted", ...tones].flatMap((ink) =>
+    grounds.map((ground): [string, string, number] => [
+      ink,
+      ground,
+      ink === "ink" ? 7 : ink === "muted" ? 5.5 : 4.5,
+    ]),
   ),
-  ["on-copper", "copper-fill", 4.5],
-  ["on-copper", "copper-fill-hover", 4.5],
-  ["on-inverse", "inverse", 4.5],
+  ["on-copper", "copper", 4.5],
+  ["on-copper", "copper-hover", 4.5],
+  ["on-deep", "deep", 4.5],
   ...[0, 1, 2, 3, 4].map((n): [string, string, number] => [`on-mastery-${n}`, `mastery-${n}`, 4.5]),
   ...[
-    "code-text",
-    "code-comment",
+    "ink",
+    "muted",
     "code-keyword",
     "code-string",
     "code-constant",
     "code-function",
-    "code-parameter",
-    "code-punctuation",
+    "slate",
+    "deep",
   ].map((token): [string, string, number] => [token, "code-bg", 4.5]),
   // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
-    ["copper-fill", ground, 3],
-    ["focus", ground, 3],
+    ["copper", ground, 3],
+    ["slate", ground, 3],
   ]),
 ];
 
@@ -137,15 +152,16 @@ function sourceOf(file: string) {
   return readFileSync(new URL(file, appDir), "utf8");
 }
 
-test.each(["s-display", "s-title"])(
-  "%s tightens word spacing relative to its font size",
-  (name) => {
-    const base = sourceOf("assets/design/base.css");
-    const rule = base.match(new RegExp(`:where\\(\\.s-root\\) \\.${name}\\s*\\{([^}]*)\\}`));
-    const spacing = rule?.[1]?.match(/\bword-spacing:\s*(-?[\d.]+)em\s*;/);
-    expect(Number(spacing?.[1])).toBeLessThan(0);
-  },
-);
+test("headings use optically sized Literata with natural word spacing", () => {
+  const base = sourceOf("assets/design/base.css");
+  expect(base).toContain("font-optical-sizing: auto");
+  const headings = base.match(
+    /\.s-display,\s*:where\(\.s-root\) \.s-title,\s*:where\(\.s-root\) \.s-subtitle\s*\{([^}]*)\}/,
+  )?.[1];
+  expect(headings).toContain("font-family: var(--s-font-read)");
+  expect(base).not.toContain("word-spacing:");
+  expect(base).not.toMatch(/font-stretch:\s*(75|87\.5)%/);
+});
 
 test("the top bar hides only an empty action slot with at most one crumb on wide shells", () => {
   const bar = sourceOf("components/ui/TopBar.vue");
@@ -655,7 +671,7 @@ test("the product case and its specimen share seven ordered chapters and the clo
     expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingGraph|["'`]home\./);
   }
   const closing = sourceOf("components/ui/story/StoryContact.vue");
-  expect(closing).toContain('ground="copper"');
+  expect(closing).toContain('ground="action"');
   expect(closing.match(/variant="primary"/g)).toHaveLength(1);
 });
 
@@ -803,7 +819,7 @@ test("the Public Track is one story: a cover, numbered chapters and a colophon",
     expect(part(name), name).toMatch(/<template>\s*<UiChapter\b/);
     expect(part(name), name).not.toMatch(/<h[12]\b/);
   }
-  expect(part("Start")).toContain('ground="copper"');
+  expect(part("Start")).toContain('ground="action"');
   // The Track Graph stays, and a Topic pressed on it leads to its place in the programme.
   expect(part("Route")).toMatch(/<UiTrackMap\b[^>]+\binteractive\b/);
   expect(part("Route")).toMatch(/<UiTrackList\b[^>]+\boutline\b/);

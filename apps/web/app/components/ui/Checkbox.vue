@@ -36,7 +36,7 @@ const model = defineModel<boolean>({ default: false });
   cursor: pointer;
 }
 .s-root .s-check.is-disabled {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-root .s-check__box {
@@ -57,17 +57,17 @@ const model = defineModel<boolean>({ default: false });
   border-color: var(--s-ink);
 }
 .s-root .s-check__box[data-state="checked"] {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 .s-root .s-check.is-invalid .s-check__box {
   border-color: var(--s-oxide);
 }
 .s-root .s-check__box[data-disabled] {
   border-color: var(--s-line);
-  background: var(--s-sunken);
-  color: var(--s-ink-3);
+  background: var(--s-well);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-root .s-check__mark {

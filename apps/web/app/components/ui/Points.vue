@@ -66,11 +66,8 @@ const parts = computed(() =>
   min-width: 0;
 }
 .s-points__label {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-points__total {
   display: flex;
@@ -80,7 +77,6 @@ const parts = computed(() =>
 }
 .s-points__value {
   font: 600 var(--s-text-4xl) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
   color: var(--s-ink);
@@ -90,9 +86,8 @@ const parts = computed(() =>
   align-items: center;
   gap: var(--s-1);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-points__parts {
   margin: var(--s-2) 0 0;
@@ -106,12 +101,11 @@ const parts = computed(() =>
   padding: var(--s-2) 0;
   border-bottom: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-points__part dd {
   margin: 0;
   font: 600 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }
@@ -123,13 +117,12 @@ const parts = computed(() =>
 }
 .s-points-inline__value {
   font: 600 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }
 .s-points-inline__word {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-points-inline__week {
   display: inline-flex;
@@ -137,8 +130,7 @@ const parts = computed(() =>
   gap: 0.125rem;
   margin-left: var(--s-1);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

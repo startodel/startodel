@@ -59,11 +59,8 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
   justify-self: stretch;
 }
 .s-home-hero__kicker {
-  color: var(--s-copper);
+  color: var(--s-slate);
   font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .s-home-hero__title {
   font-size: clamp(2.125rem, 4.4cqi, 3.25rem);
@@ -74,16 +71,16 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
   display: block;
 }
 .s-home-hero__title span + span {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-home-hero__lead {
   max-width: 46ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-lg);
   text-wrap: pretty;
 }
 .s-home-hero__entry {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-home-hero__board {
@@ -94,7 +91,7 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-home-hero__plate,
 .s-home-hero__foot {

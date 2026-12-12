@@ -98,7 +98,7 @@ async function selectAction(id: string) {
               :language="track.language"
               :save="saveLanguage"
             />
-            <UiBadge tone="copper" pad>{{
+            <UiBadge tone="slate" pad>{{
               $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
             }}</UiBadge>
             <UiTrackAccess :access="track.visibility" />
@@ -116,7 +116,7 @@ async function selectAction(id: string) {
               "
               >{{ nextAction.started ? $t("track.continue") : $t("track.startLearning") }}</UiButton
             >
-            <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
+            <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="sage">{{
               $t("dashboard.completed")
             }}</UiBadge>
             <UiShare

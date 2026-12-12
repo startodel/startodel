@@ -140,7 +140,7 @@ const userName = sampleUser.name ?? sampleUser.login;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-lg);
   overflow: hidden;
-  box-shadow: var(--s-shadow-3);
+  box-shadow: var(--s-shadow-float);
 }
 .frame--boxed {
   border: 1px solid var(--s-line-strong);

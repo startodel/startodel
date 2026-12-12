@@ -272,7 +272,7 @@ const options = computed(() =>
   padding: calc(0.625rem - 1px) calc(var(--s-3) - 1px);
 }
 .s-quiz--embedded .is-correct:has(> input:checked) {
-  box-shadow: inset 0 0 0 1px var(--s-verdigris);
+  box-shadow: inset 0 0 0 1px var(--s-sage);
 }
 .s-quiz__question {
   display: grid;
@@ -299,13 +299,12 @@ legend.s-quiz__prompt {
 .s-quiz__number {
   flex: none;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-quiz__option-feedback {
   display: block;
   margin-top: var(--s-2);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-quiz__options {
@@ -344,8 +343,8 @@ legend.s-quiz__prompt {
   cursor: inherit;
 }
 .s-quiz__option:has(.s-quiz__input:focus-visible) {
-  outline: 2px solid var(--s-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--s-slate);
+  outline-offset: 3px;
 }
 .s-quiz__letter {
   flex: none;
@@ -356,9 +355,8 @@ legend.s-quiz__prompt {
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-xs);
   background: var(--s-raised);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-quiz__option-body {
   flex: 1;
@@ -373,26 +371,26 @@ legend.s-quiz__prompt {
 }
 .s-quiz__option.is-picked .s-quiz__letter,
 .s-quiz__option.is-unknown .s-quiz__letter {
-  border-color: var(--s-inverse);
-  background: var(--s-inverse);
-  color: var(--s-on-inverse);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 .is-judged .s-quiz__option.is-idle {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-quiz__option.is-correct {
-  border-color: var(--s-verdigris);
-  background: var(--s-verdigris-soft);
+  border-color: var(--s-sage);
+  background: var(--s-quiz);
 }
 .s-quiz__option.is-correct .s-quiz__letter {
-  border-color: var(--s-verdigris);
-  background: var(--s-verdigris);
+  border-color: var(--s-sage);
+  background: var(--s-sage);
   color: var(--s-raised);
 }
 .s-quiz__option.is-wrong {
   border-color: var(--s-oxide);
   border-style: dashed;
-  background: var(--s-oxide-soft);
+  background: var(--s-exercise);
 }
 .s-quiz__option.is-wrong .s-quiz__letter {
   border-color: var(--s-oxide);
@@ -408,13 +406,10 @@ legend.s-quiz__prompt {
   align-items: center;
   gap: 0.25rem;
   padding-top: 0.25rem;
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .is-correct > .s-quiz__mark {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .is-wrong > .s-quiz__mark {
   color: var(--s-oxide);
@@ -442,7 +437,7 @@ legend.s-quiz__prompt {
   grid-template-columns: 1fr;
 }
 .is-unknown .s-quiz__feedback {
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 @media (pointer: coarse) {
   .s-quiz__option {
@@ -457,9 +452,8 @@ legend.s-quiz__prompt {
 }
 .s-quiz__score {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-quiz__score strong {
   font-size: var(--s-text-md);

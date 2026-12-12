@@ -46,9 +46,8 @@ defineProps<{
 .s-cover__kicker {
   max-width: 100%;
   min-width: 0;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font: 500 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .s-cover__title {
   font-size: clamp(1.875rem, 4.2cqi, 2.875rem);
@@ -57,7 +56,7 @@ defineProps<{
 }
 .s-cover__lead {
   max-width: 54ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-lg);
   text-wrap: pretty;
 }

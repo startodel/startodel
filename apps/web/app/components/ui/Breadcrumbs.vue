@@ -24,8 +24,7 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
 .s-crumbs {
   min-width: 0;
   font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-crumbs__list {
   display: flex;
@@ -51,11 +50,11 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   transition: color var(--s-dur-1) var(--s-ease);
 }
 .s-crumbs__link:hover {
-  color: var(--s-copper);
+  color: var(--s-slate);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

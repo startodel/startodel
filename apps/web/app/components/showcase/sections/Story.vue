@@ -31,7 +31,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-chapter"
       label="Chapter"
-      note="A numbered kicker on a trace, one heading and one lead line. Odd chapters sit on the board, even ones on the surface, and the copper ground asks for the action"
+      note="A numbered kicker on a trace, one heading and one lead line. Odd chapters sit on the board, even ones on the surface, and the action ground asks for the action"
       layout="block"
       flush
     >
@@ -57,7 +57,7 @@ const earned = [
             >
           </UiFacts>
         </UiChapter>
-        <UiChapter :index="3" ground="copper" kicker="Start" title="Build your first Track.">
+        <UiChapter :index="3" ground="action" kicker="Start" title="Build your first Track.">
           <div class="s-cluster">
             <UiButton variant="primary" size="lg">Primary action</UiButton>
             <UiButton size="lg">Second action</UiButton>
@@ -130,7 +130,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-facts"
       label="Facts"
-      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a copper trace from a filled pad, and no signal is a plain rule"
+      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a slate trace from a filled pad, and no signal is a plain rule"
       layout="stack"
     >
       <div class="story story--wide">

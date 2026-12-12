@@ -96,11 +96,9 @@ const designator = (ref: DropOffItem["ref"]) =>
   border-top: 1px solid var(--s-line);
 }
 .s-dropoff__tag {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   white-space: nowrap;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-dropoff__main {
   display: grid;
@@ -118,18 +116,18 @@ const designator = (ref: DropOffItem["ref"]) =>
 }
 a.s-dropoff__title:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
 .s-dropoff__title .s-dropoff__go {
   margin-left: var(--s-2);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-dropoff__reading {
   font-size: var(--s-text-sm);
   line-height: 1.5;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-dropoff__signals {
   display: flex;

@@ -31,7 +31,7 @@ const columns = computed<TableColumn<InviteCodeRow>[]>(() => [
   { key: "action", label: t("access.manage"), align: "right" },
 ]);
 const statusIcon = { unused: "key", redeemed: "check", revoked: "lock" } as const;
-const statusTone = { unused: "neutral", redeemed: "verdigris", revoked: "oxide" } as const;
+const statusTone = { unused: "neutral", redeemed: "sage", revoked: "oxide" } as const;
 function when(code: InviteCodeRow) {
   const at = code.revokedAt ?? code.redeemedAt;
   return at ? date(at) : "";
@@ -193,7 +193,7 @@ async function revokeCode() {
   gap: var(--s-1);
 }
 .s-invite-codes__meta {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-xs);
 }
 .s-invite-codes__tail {

@@ -77,7 +77,7 @@ const titleName = computed(() => formatConnectionLabel(connectionLabel(props.nam
 }
 .s-consent__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 </style>

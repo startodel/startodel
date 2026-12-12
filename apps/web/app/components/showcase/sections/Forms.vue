@@ -339,7 +339,7 @@ const chips = ref(["TypeScript", "Vue", "PostgreSQL"]);
         @remove="chips = chips.filter((c) => c !== chip)"
         >{{ chip }}</UiChip
       >
-      <UiChip tone="copper">senior</UiChip>
+      <UiChip tone="slate">senior</UiChip>
       <UiChip>read only</UiChip>
       <UiButton
         v-if="chips.length < 3"

@@ -345,11 +345,11 @@ function focusBlock(event: Event) {
   font-weight: 600;
 }
 .lesson__terms dd {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .lesson :deep(.s-prose a[data-term-id]) {
   color: inherit;
-  text-decoration: underline dotted var(--s-ink-3);
+  text-decoration: underline dotted var(--s-muted);
   text-underline-offset: 0.2em;
   cursor: pointer;
 }

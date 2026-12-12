@@ -134,10 +134,9 @@ useHead({ title: () => t("showcase.screenTitle", { title: title.value }) });
   overflow: hidden;
 }
 .screen__name span {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .screen .screen__state {
   flex: none;

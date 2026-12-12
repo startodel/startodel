@@ -11,8 +11,10 @@ useHead({
 });
 </script>
 <template>
-  <main>
-    <h1>{{ title }}</h1>
-    <a :href="localizedPath('/', locale)">{{ $t("common.home") }}</a>
-  </main>
+  <UiRoot
+    ><main class="s-page s-stack" style="padding-block: var(--s-16)">
+      <h1 class="s-title">{{ title }}</h1>
+      <a class="s-link" :href="localizedPath('/', locale)">{{ $t("common.home") }}</a>
+    </main></UiRoot
+  >
 </template>

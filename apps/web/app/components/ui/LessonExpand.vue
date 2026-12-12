@@ -20,14 +20,11 @@ defineProps<{ title: string; description?: string; fullscreen?: boolean }>();
   min-height: 1.5rem;
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-xs);
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-lesson-expand:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 </style>

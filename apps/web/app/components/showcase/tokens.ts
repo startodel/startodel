@@ -42,65 +42,51 @@ interface ColorGroup {
 
 export const colorGroups: ColorGroup[] = [
   {
-    title: "Board",
-    note: "The layers a screen is built from, back to front.",
+    title: "Surfaces",
+    note: "The reading ground and raised cards share white in the light theme.",
     tokens: [
       ["bg", "Page ground"],
-      ["surface", "Cards and bars"],
-      ["raised", "Controls and overlays"],
-      ["sunken", "Wells and read-only fields"],
+      ["raised", "Cards, controls and overlays"],
+      ["sidebar", "Navigation rail"],
+      ["surface", "Secondary surface"],
+      ["well", "Recessed groups"],
       ["line", "Hairlines"],
       ["line-strong", "Control outlines"],
       ["grid", "Dots of the board grid"],
-      ["shadow-edge", "The hard edge of shadow 1 and 2"],
       ["scrim", "Behind an open dialog"],
     ],
   },
   {
-    title: "Ink",
-    note: "Three steps of text. All pass WCAG AA on every board layer.",
+    title: "Ink and accents",
+    note: "Primary text reaches 7:1 and secondary text 5.5:1 on every reading surface.",
     tokens: [
       ["ink", "Primary text"],
-      ["ink-2", "Secondary text"],
-      ["ink-3", "Labels and metadata"],
-      ["inverse", "Selected chips, the current page, tooltips, the highlighted option"],
-      ["on-inverse", "Text on inverse"],
+      ["muted", "Secondary text and labels"],
+      ["slate", "Links and keyboard focus"],
+      ["deep", "Selection and progress"],
+      ["on-deep", "Selected text"],
+      ["copper", "Brand, primary action and current position"],
+      ["copper-hover", "Primary hover"],
+      ["on-copper", "Text on copper"],
+      ["sage", "Success"],
+      ["ochre", "Caution"],
+      ["oxide", "Error"],
     ],
   },
   {
-    title: "Copper",
-    note: "The single accent. Action, progress and anything that carries signal.",
+    title: "Lesson Blocks",
+    note: "A label and an icon identify the Block on every surface.",
     tokens: [
-      ["copper", "Text and icons"],
-      ["copper-fill", "Primary fills and live traces"],
-      ["copper-fill-hover", "Hover"],
-      ["on-copper", "Text on a copper fill"],
-      ["copper-soft", "Tinted ground"],
-      ["copper-line", "Tinted outline"],
-    ],
-  },
-  {
-    title: "Patina",
-    note: "Semantic colours. Each one always appears with a shape and a word.",
-    tokens: [
-      ["verdigris", "Strong, success"],
-      ["verdigris-soft", "Ground"],
-      ["verdigris-line", "Outline"],
-      ["brass", "Partial, caution"],
-      ["brass-soft", "Ground"],
-      ["brass-line", "Outline"],
-      ["oxide", "Weak, danger"],
-      ["oxide-soft", "Ground"],
-      ["oxide-line", "Outline"],
-      ["steel", "Production, information"],
-      ["steel-soft", "Ground"],
-      ["steel-line", "Outline"],
-      ["focus", "Focus ring"],
+      ["theory", "Theory"],
+      ["code-bg", "Code and Comparison"],
+      ["quiz", "Quiz"],
+      ["exercise", "Exercise"],
+      ["note", "Callout"],
     ],
   },
   {
     title: "Mastery",
-    note: "One hue that rises in strength from level 0 to 4. The bar count carries the level without colour.",
+    note: "One hue that rises in strength from level 0 to 4. The segment count carries the level without colour.",
     tokens: [
       ...levels.map((level): [string, string] => [`mastery-${level}`, `Level ${level} fill`]),
       ...levels.map((level): [string, string] => [`on-mastery-${level}`, `Text on level ${level}`]),
@@ -108,22 +94,17 @@ export const colorGroups: ColorGroup[] = [
   },
   {
     title: "Code",
-    note: "Syntax colours come from the same metals. Each passes WCAG AA on the code ground.",
+    note: "Each syntax colour passes WCAG AA on the code ground.",
     tokens: [
-      ["code-bg", "Code ground"],
-      ["code-text", "Plain code"],
-      ["code-comment", "Comments"],
-      ["code-keyword", "Keywords"],
+      ["code-keyword", "Keywords and objects"],
       ["code-string", "Strings"],
-      ["code-constant", "Constants and numbers"],
+      ["code-constant", "Operators and numbers"],
       ["code-function", "Function names"],
-      ["code-parameter", "Parameters"],
-      ["code-punctuation", "Punctuation"],
     ],
   },
 ];
 
-export const fontTokens = ["font-mono", "font-ui", "font-read"] as const;
+export const fontTokens = ["font-mono", "font-read"] as const;
 
 export const typeScale = [
   ["text-5xl", "Landing display", "s-display"],
@@ -135,13 +116,12 @@ export const typeScale = [
   ["text-lg", "Lead text", "ramp__sample"],
   ["text-md", "Interface text", "ramp__sample"],
   ["text-sm", "Controls and tables", "ramp__sample"],
-  ["text-xs", "Captions", "ramp__sample"],
-  ["text-2xs", "LABELS AND DESIGNATORS", "ramp__sample ramp__sample--mono"],
+  ["text-xs", "Labels and designators", "ramp__sample ramp__sample--mono"],
 ] as const;
 
 export const spaceScale = [1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 24] as const;
 
-export const radii = ["xs", "sm", "md", "lg"] as const;
+export const radii = ["xs", "sm", "md", "lg", "pill"] as const;
 
 /**
  * Widths the layout is built on. `voice` names the face a ch-based measure is resolved in: a ch
@@ -150,12 +130,8 @@ export const radii = ["xs", "sm", "md", "lg"] as const;
 export const measures = [
   {
     token: "read-measure",
-    use: "The Lesson column. UiLessonBlock caps its body here, in the interface face.",
-  },
-  {
-    token: "read-measure",
     voice: "read",
-    use: "Rendered Markdown. .s-prose resolves the same token in the reading face, so it comes out wider.",
+    use: "Rendered Markdown at the Lesson reading size.",
   },
   {
     token: "bench-measure",
@@ -194,4 +170,4 @@ export const layers = [
   ["z-toast", "Toasts, above everything else"],
 ] as const;
 
-export const shadows = ["shadow-1", "shadow-2", "shadow-3"] as const;
+export const shadows = ["shadow-contact", "shadow-lift", "shadow-float"] as const;

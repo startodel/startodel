@@ -53,7 +53,7 @@ const heading = useId();
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-grill-summary__main,
 .s-grill-summary__side {
@@ -86,11 +86,11 @@ const heading = useId();
 }
 .s-reinforce__title:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-underline-offset: 0.2em;
 }
 .s-reinforce__due {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

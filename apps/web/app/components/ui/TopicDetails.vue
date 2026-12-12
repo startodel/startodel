@@ -117,11 +117,8 @@ function topicLink(id: string): LinkTarget {
 }
 .path dt {
   margin-bottom: var(--s-2);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .path dd {
   display: grid;
@@ -150,6 +147,6 @@ function topicLink(id: string): LinkTarget {
   overflow-wrap: anywhere;
 }
 .path__go {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

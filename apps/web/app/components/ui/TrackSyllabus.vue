@@ -87,13 +87,8 @@ const counts = computed(() => {
 }
 .s-syllabus__counts,
 .s-syllabus__tag {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  color: var(--s-ink-3);
-}
-.s-syllabus__counts {
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-syllabus__topics,
 .s-syllabus__lessons {
@@ -136,11 +131,11 @@ const counts = computed(() => {
   text-decoration: none;
 }
 .s-syllabus__row.is-locked {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 a.s-syllabus__row:hover .s-syllabus__lesson {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -150,9 +145,9 @@ a.s-syllabus__row:hover .s-syllabus__lesson {
   gap: var(--s-2);
   min-width: 1rem;
   margin-left: var(--s-3);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-syllabus__state .s-syllabus__read {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 </style>

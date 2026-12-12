@@ -85,9 +85,8 @@ const parts = computed(() => {
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-5);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-document__layout {
   display: grid;
@@ -103,7 +102,7 @@ const parts = computed(() => {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
   padding: var(--s-1) 0;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-decoration: none;
 }
@@ -113,8 +112,7 @@ const parts = computed(() => {
 .s-document__toc span,
 .s-document__heading span {
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-document__toc span {
   font-size: var(--s-text-xs);

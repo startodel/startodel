@@ -116,9 +116,8 @@ const layer = useLayer();
 .s-root .s-menu__hint {
   margin-left: auto;
   padding-left: var(--s-4);
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-root .s-menu__leaves {
   display: inline-flex;

@@ -108,14 +108,13 @@ const readouts = computed(() => {
   gap: 0 var(--s-2);
   margin-top: var(--s-1);
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-learner-counts__delta {
   display: inline-flex;
   align-items: center;
   gap: 0.1875rem;
   font: 600 var(--s-text-xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }

@@ -4,7 +4,7 @@ import type { LinkTarget } from "../../ui-types/nav";
 import type { LeaderboardPeriod, LeaderboardRow } from "../../ui-types/ranking";
 /**
  * A ranking of learners with a Public Profile by points. The signed-in learner's row carries the
- * copper trace of the current place, and it is pinned below the list when their rank falls
+ * slate trace of the current place, and it is pinned below the list when their rank falls
  * outside it.
  */
 const props = withDefaults(
@@ -132,7 +132,7 @@ function movement(move: number | null) {
 }
 .s-leaderboard__scope {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-leaderboard__cols,
 .s-leaderboard__row {
@@ -144,11 +144,8 @@ function movement(move: number | null) {
 }
 .s-leaderboard__cols {
   margin-bottom: calc(var(--s-1) * -1);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-leaderboard__cols > :first-child {
   grid-column: 1 / 3;
@@ -183,7 +180,7 @@ function movement(move: number | null) {
   top: 50%;
   width: 0.5rem;
   height: 2px;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   translate: 0 -50%;
 }
 .s-leaderboard__row.is-pinned {
@@ -191,9 +188,8 @@ function movement(move: number | null) {
 }
 .s-leaderboard__rank {
   font: 500 var(--s-text-sm) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-leaderboard__row.is-top .s-leaderboard__rank {
   font-weight: 700;
@@ -213,38 +209,31 @@ function movement(move: number | null) {
   text-overflow: ellipsis;
   white-space: nowrap;
   font: 600 var(--s-text-xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
   color: var(--s-ink);
   text-decoration: none;
 }
 a.s-leaderboard__handle:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
 .s-leaderboard__you {
   flex: none;
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-copper);
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-slate);
 }
 .s-leaderboard__move {
   display: inline-flex;
   align-items: center;
   gap: 0.1875rem;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-leaderboard__move.is-word {
-  font-size: var(--s-text-2xs);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font-size: var(--s-text-xs);
 }
 .s-leaderboard__join {
   display: block;
@@ -253,7 +242,6 @@ a.s-leaderboard__handle:hover {
 .s-leaderboard__points {
   text-align: right;
   font: 600 var(--s-text-sm) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }

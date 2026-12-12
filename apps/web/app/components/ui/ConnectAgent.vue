@@ -69,7 +69,7 @@ const tokenConfig = computed(() =>
     </UiPageHeader>
     <section v-if="agents.length" class="s-connect__done">
       <p class="s-connect__state">
-        <UiBadge tone="verdigris" variant="solid" icon="check">{{ t("agent.connected") }}</UiBadge>
+        <UiBadge tone="sage" variant="solid" icon="check">{{ t("agent.connected") }}</UiBadge>
       </p>
       <ul class="s-connect__agents" :aria-label="t('settings.connections')">
         <li v-for="agent in agents" :key="agent.via + agent.id">
@@ -224,7 +224,7 @@ const tokenConfig = computed(() =>
   gap: var(--s-3);
 }
 .s-connect__text {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 .s-connect__wait {
@@ -234,6 +234,6 @@ const tokenConfig = computed(() =>
   padding-top: var(--s-5);
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

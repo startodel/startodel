@@ -59,7 +59,7 @@ const sections = [
   gap: var(--s-3);
 }
 .intro__kicker {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .intro__title {
   font-size: var(--s-text-4xl);
@@ -67,6 +67,6 @@ const sections = [
 .intro__lead {
   max-width: 64ch;
   font-size: var(--s-text-lg);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

@@ -132,7 +132,7 @@ const progress = computed(() =>
   overflow-wrap: anywhere;
 }
 .s-bench__progress {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   font-variant-numeric: tabular-nums;
 }

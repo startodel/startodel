@@ -241,11 +241,10 @@ function confirmRevoke() {
   min-height: 1.75rem;
   font-size: var(--s-text-xs);
   line-height: 1.75rem;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-grants__handle {
   font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   color: var(--s-ink);
 }
 .s-grants__message {
@@ -284,7 +283,7 @@ function confirmRevoke() {
 .s-grants__never {
   font-size: var(--s-text-xs);
   font-weight: 400;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 @container s-grants (max-width: 35rem) {
   .s-grants__request {

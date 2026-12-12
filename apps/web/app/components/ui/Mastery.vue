@@ -38,14 +38,13 @@ const name = computed(() => t(`mastery.level${level.value}`));
   align-items: baseline;
   gap: 0.375rem;
   max-width: 100%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   white-space: nowrap;
 }
 .s-mastery--sm {
   --_u: 2px;
-  font-size: var(--s-text-2xs);
+  font-size: var(--s-text-xs);
 }
 .s-mastery--lg {
   --_u: 5px;
@@ -77,7 +76,7 @@ const name = computed(() => t(`mastery.level${level.value}`));
   height: 100%;
 }
 .s-mastery__bars i.is-on {
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   box-shadow: none;
 }
 .s-mastery__bars i:not(.is-on) {
@@ -89,15 +88,13 @@ const name = computed(() => t(`mastery.level${level.value}`));
   color: var(--s-ink);
 }
 .s-mastery--l0 .s-mastery__level {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 /* A long name, such as a Russian one, wraps instead of pushing its container wider. */
 .s-mastery__name {
   min-width: 0;
   line-height: 1.25;
   white-space: normal;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

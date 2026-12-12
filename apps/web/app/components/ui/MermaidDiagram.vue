@@ -76,7 +76,7 @@ watch([visible, () => props.source, themeRevision], async ([seen, source], _, on
 .s-mermaid :deep(iframe) {
   color: var(--s-ink);
   background-color: var(--s-surface);
-  border-color: var(--s-copper);
+  border-color: var(--s-slate);
 }
 /* Natural size, centered. Only a diagram wider or taller than the block scales down. */
 .s-mermaid__image {

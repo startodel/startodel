@@ -58,11 +58,8 @@ withDefaults(
   gap: var(--s-3);
 }
 .s-page-header__kicker {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-copper);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-slate);
 }
 .s-page-header__title-row {
   display: flex;
@@ -87,7 +84,6 @@ withDefaults(
 }
 .s-page-header__title--system {
   font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.08 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.035em;
 }
 .s-page-header__title--content {
@@ -96,7 +92,7 @@ withDefaults(
 }
 .s-page-header__description {
   max-width: 62ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-lg);
   text-wrap: pretty;
 }
@@ -105,7 +101,7 @@ withDefaults(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-4);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-page-header__kicker :slotted(a) {

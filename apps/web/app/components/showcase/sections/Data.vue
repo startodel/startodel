@@ -98,7 +98,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           time="Today, 14:20"
           datetime="2026-11-25T14:20"
           icon="grill"
-          tone="copper"
+          tone="slate"
         >
           <span class="verdicts"
             ><UiVerdict verdict="strong" size="sm" /> 9 <UiVerdict verdict="partial" size="sm" /> 4
@@ -110,7 +110,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           title="Timers and scheduling reached level 2"
           time="Today, 11:02"
           icon="check"
-          tone="verdigris"
+          tone="sage"
         >
           <UiMastery :level="2" show="full" />
         </UiTimelineItem>
@@ -155,6 +155,5 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
   align-items: center;
   gap: var(--s-2);
   font: 500 var(--s-text-sm) / 1 var(--s-font-mono);
-  font-stretch: 75%;
 }
 </style>

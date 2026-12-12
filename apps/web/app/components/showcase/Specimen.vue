@@ -48,15 +48,12 @@ withDefaults(
   background: var(--s-surface);
 }
 .specimen__label {
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   color: var(--s-ink);
 }
 .specimen__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .specimen__stage {
   min-width: 0;

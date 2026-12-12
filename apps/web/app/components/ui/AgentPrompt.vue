@@ -48,7 +48,7 @@ async function run() {
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-code-bg);
-  color: var(--s-code-text);
+  color: var(--s-ink);
   overflow: hidden;
 }
 .s-prompt__head {
@@ -62,11 +62,8 @@ async function run() {
 .s-prompt__label,
 .s-prompt__tool,
 .s-prompt__status {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-prompt__label {
   display: inline-flex;
@@ -83,13 +80,12 @@ async function run() {
 .s-prompt__text {
   padding: var(--s-3) var(--s-4) var(--s-4);
   font: 400 var(--s-text-sm) / 1.6 var(--s-font-mono);
-  font-stretch: 87.5%;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 .s-prompt__text::before {
   content: "› ";
-  color: var(--s-copper);
+  color: var(--s-slate);
   font-weight: 600;
 }
 .s-prompt__foot {
@@ -113,14 +109,14 @@ async function run() {
   color: var(--s-ink);
   font-size: var(--s-text-sm);
   font-weight: 600;
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-prompt__copy:hover {
   border-color: var(--s-ink);
 }
 .is-copied .s-prompt__copy {
-  border-color: var(--s-verdigris);
-  color: var(--s-verdigris);
+  border-color: var(--s-sage);
+  color: var(--s-sage);
 }
 .s-prompt--compact .s-prompt__text {
   padding-bottom: var(--s-3);

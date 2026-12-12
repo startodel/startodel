@@ -94,14 +94,14 @@ const parts = computed(() => {
 </template>
 <style scoped>
 .s-quota {
-  --_fill: var(--s-ink-2);
+  --_fill: var(--s-muted);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
   min-width: 0;
 }
 .s-quota.is-almost {
-  --_fill: var(--s-brass);
+  --_fill: var(--s-ochre);
 }
 .s-quota.is-full {
   --_fill: var(--s-oxide);
@@ -116,11 +116,8 @@ const parts = computed(() => {
 .s-quota__title,
 .s-quota__state,
 .s-quota__kinds {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-quota__state {
   display: inline-flex;
@@ -129,17 +126,16 @@ const parts = computed(() => {
   font-weight: 600;
 }
 .s-quota.is-normal .s-quota__state {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-quota.is-almost .s-quota__state {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-quota.is-full .s-quota__state {
   color: var(--s-oxide);
 }
 .s-quota__usage {
   font: 600 var(--s-text-xl) / 1.1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
   color: var(--s-ink);
@@ -159,7 +155,7 @@ const parts = computed(() => {
 }
 .s-quota__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-quota__kinds {
   display: flex;

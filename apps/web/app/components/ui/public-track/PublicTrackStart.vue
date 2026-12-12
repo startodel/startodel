@@ -37,7 +37,7 @@ const levels = computed(() => {
 <template>
   <UiChapter
     id="start"
-    ground="copper"
+    ground="action"
     :index="index"
     :kicker="$t('public.start.kicker')"
     :title="copy.title"

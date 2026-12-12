@@ -89,11 +89,11 @@ const sections = [
   margin-bottom: var(--s-12);
 }
 .intro__kicker {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .intro__lead {
   max-width: 44rem;
   font-size: var(--s-text-lg);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

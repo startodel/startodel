@@ -32,7 +32,7 @@ const host = computed(() => (href.value ? new URL(href.value).hostname.replace(/
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
   transition: border-color var(--s-dur-1) var(--s-ease);
 }
 a.s-resource:hover {
@@ -45,7 +45,7 @@ a.s-resource:hover {
   height: 2.25rem;
   border: 1px solid var(--s-line-strong);
   border-radius: 50%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-resource__main {
   display: grid;
@@ -57,20 +57,19 @@ a.s-resource:hover {
 }
 a.s-resource:hover .s-resource__title {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-underline-offset: 0.2em;
 }
 .s-resource__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-resource__host {
-  font: 500 var(--s-text-2xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-resource__out {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

@@ -152,12 +152,9 @@ thead th {
   top: 0;
   border-bottom-color: var(--s-line-strong);
   background: var(--s-surface);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   white-space: nowrap;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 tbody th {
   font-weight: 600;
@@ -193,11 +190,11 @@ th[aria-sort="descending"] .s-table__sort {
 }
 th[aria-sort="ascending"] .s-icon,
 th[aria-sort="descending"] .s-icon {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-table__empty {
   padding: var(--s-8) var(--s-4);
   text-align: center;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

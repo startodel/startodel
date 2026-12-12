@@ -62,11 +62,8 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   justify-items: end;
   gap: 0.375rem;
   padding-top: 0.5rem;
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-block__ref {
   color: var(--s-ink);

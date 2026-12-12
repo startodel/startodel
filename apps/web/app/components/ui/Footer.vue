@@ -40,7 +40,7 @@ withDefaults(
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-footer__inner {
   display: flex;
@@ -65,7 +65,7 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   min-block-size: var(--s-control-lg);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-decoration: none;
 }
 .s-footer__links a:hover {

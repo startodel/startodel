@@ -96,28 +96,24 @@ const created = computed(() => (props.contents ? trackContents(props.contents).j
 }
 .s-root .s-import__glyph {
   flex: none;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-import__file {
   flex: 1 1 10rem;
   min-width: 0;
   overflow-wrap: anywhere;
   font: 500 var(--s-text-sm) / 1.4 var(--s-font-mono);
-  font-stretch: 87.5%;
   color: var(--s-ink);
 }
 .s-root .s-import__state {
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  color: var(--s-copper);
-  font: 600 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  color: var(--s-slate);
+  font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
 }
 .s-root .s-import__plate.is-valid .s-import__state {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-root .s-import__plate.is-invalid .s-import__state {
   color: var(--s-oxide);
@@ -138,7 +134,7 @@ const created = computed(() => (props.contents ? trackContents(props.contents).j
   color: var(--s-ink);
 }
 .s-root .s-import__created span {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-import__errors {
   border-top: 1px solid var(--s-line);
@@ -158,7 +154,6 @@ const created = computed(() => (props.contents ? trackContents(props.contents).j
 .s-root .s-import__errors .s-import__path {
   overflow-wrap: anywhere;
   font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
-  font-stretch: 87.5%;
   color: var(--s-oxide);
 }
 .s-root .s-import__foot {

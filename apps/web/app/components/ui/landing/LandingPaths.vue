@@ -64,7 +64,7 @@ defineProps<{ index: number }>();
   gap: var(--s-2);
 }
 .s-home-paths__title .s-icon {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-home-paths__agents {
   gap: var(--s-2);

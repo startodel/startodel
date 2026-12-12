@@ -39,7 +39,7 @@ defineProps<{ title: string; hint?: string; error?: string; id?: string }>();
 }
 .s-question__hint {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-question__error {
   display: flex;

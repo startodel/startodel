@@ -174,7 +174,7 @@ const destination = computed(() =>
   gap: var(--s-2);
 }
 .s-public-cover__terms {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-public-cover__terms {
@@ -185,7 +185,7 @@ const destination = computed(() =>
 .s-public-cover__facts {
   display: flex;
   gap: var(--s-2);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-weight: 600;
   white-space: nowrap;
 }

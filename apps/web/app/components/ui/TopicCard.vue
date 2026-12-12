@@ -86,10 +86,10 @@ const { topicWord } = useStateWords();
 }
 .s-topic--link:hover {
   border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-topic.is-ready {
-  border-color: var(--s-copper-fill);
+  border-color: var(--s-deep);
 }
 .s-topic.is-blocked {
   border-style: dashed;
@@ -99,17 +99,14 @@ const { topicWord } = useStateWords();
 .s-topic__meta,
 .s-topic__slug,
 .s-topic__fact {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-topic__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-1) var(--s-3);
-  text-transform: uppercase;
 }
 .s-topic__state {
   display: inline-flex;
@@ -117,7 +114,7 @@ const { topicWord } = useStateWords();
   gap: 0.25rem;
 }
 .is-ready .s-topic__state {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-topic__after {
   text-transform: none;
@@ -133,7 +130,7 @@ const { topicWord } = useStateWords();
   text-wrap: pretty;
 }
 .is-blocked .s-topic__title {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-topic__slug {
   letter-spacing: 0;

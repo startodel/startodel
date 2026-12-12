@@ -21,7 +21,7 @@ defineProps<{ title: string; kicker?: string; lead?: string }>();
   gap: var(--s-2);
 }
 .s-focus-header__lead {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 </style>

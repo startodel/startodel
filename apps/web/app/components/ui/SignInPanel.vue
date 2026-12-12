@@ -80,7 +80,7 @@ const title = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-signin__or::before,
@@ -93,13 +93,13 @@ const title = computed(() =>
   display: flex;
   align-items: center;
   gap: var(--s-3);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-signin__notes {
   display: grid;
   gap: var(--s-1);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 </style>

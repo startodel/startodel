@@ -159,8 +159,7 @@ summary.quiz-result__prompt {
 .quiz-result__number {
   flex: none;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .quiz-result__text {
   flex: 1;
@@ -181,13 +180,13 @@ summary:hover .quiz-result__text {
   margin-top: var(--s-1);
 }
 .quiz-result__right {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .quiz-result__wrong {
   color: var(--s-oxide);
 }
 .quiz-result__caret {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   margin-inline-start: calc(-1 * var(--s-2));
 }
 details[open] .quiz-result__caret {
@@ -197,7 +196,7 @@ details[open] > .quiz-result__prompt {
   padding-bottom: var(--s-3);
 }
 .quiz-result__note {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-wrap: pretty;
   overflow-wrap: anywhere;

@@ -13,7 +13,7 @@ defineProps(["palette", "locale", "copy", "code", "link"]);
         margin: 0,
         backgroundColor: palette.bg,
         color: palette.ink,
-        fontFamily: palette.ui,
+        fontFamily: palette.read,
       }"
     >
       <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
@@ -29,7 +29,7 @@ defineProps(["palette", "locale", "copy", "code", "link"]);
                   maxWidth: '520px',
                   backgroundColor: palette.raised,
                   border: '1px solid ' + palette.line,
-                  borderTop: '4px solid ' + palette['copper-fill'],
+                  borderTop: '4px solid ' + palette.slate,
                 }"
               >
                 <tbody>
@@ -65,11 +65,11 @@ defineProps(["palette", "locale", "copy", "code", "link"]);
                         :style="{
                           display: 'inline-block',
                           padding: '12px 18px',
-                          backgroundColor: palette['copper-fill'],
+                          backgroundColor: palette.copper,
                           color: palette['on-copper'],
                           fontWeight: 'bold',
                           textDecoration: 'none',
-                          borderRadius: '4px',
+                          borderRadius: '999px',
                         }"
                         >{{ copy.button }}</a
                       >
@@ -81,7 +81,7 @@ defineProps(["palette", "locale", "copy", "code", "link"]);
                         padding: '18px 28px',
                         fontSize: '14px',
                         lineHeight: '1.5',
-                        color: palette['ink-2'],
+                        color: palette.muted,
                         borderTop: '1px solid ' + palette.line,
                       }"
                     >

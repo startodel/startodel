@@ -74,8 +74,8 @@ const playing = ref(false);
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 50%;
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
   transition: scale var(--s-dur-2) var(--s-ease);
 }
 .s-video__poster:hover .s-video__play {
@@ -87,17 +87,14 @@ const playing = ref(false);
   text-wrap: balance;
 }
 .s-video__source {
-  font: 500 var(--s-text-2xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-video__poster--off {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-video__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

@@ -125,8 +125,7 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
 }
 .profile__login {
   font: 500 var(--s-text-md) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .profile__stats {
   display: flex;
@@ -140,7 +139,7 @@ function cardLink(track: { slug: string; language: string; visibleLanguages?: re
 }
 .profile__headline {
   font-weight: 600;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .profile__bio {
   max-width: 65ch;

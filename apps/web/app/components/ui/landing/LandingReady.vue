@@ -74,7 +74,7 @@ const language = computed(() =>
   font-size: clamp(var(--s-text-2xl), 3.4cqi, var(--s-text-3xl));
 }
 .s-home-ready__first {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-card .s-home-ready__map {

@@ -16,7 +16,9 @@ const value = computed(() => colorTokens[props.token]);
     </div>
     <p class="swatch__name">--s-{{ token }}</p>
     <p class="swatch__role">{{ role }}</p>
-    <p v-if="value" class="swatch__value">{{ value.light }} · {{ value.dark }}</p>
+    <p v-if="value" class="swatch__value">
+      {{ value.light.toUpperCase() }} · {{ value.dark.toUpperCase() }}
+    </p>
   </div>
 </template>
 <style scoped>
@@ -41,17 +43,15 @@ const value = computed(() => colorTokens[props.token]);
 }
 .swatch__name,
 .swatch__value {
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   overflow-wrap: anywhere;
 }
 .swatch__role {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .swatch__value {
   font-weight: 400;
-  color: var(--s-ink-3);
-  text-transform: uppercase;
+  color: var(--s-muted);
 }
 </style>

@@ -46,7 +46,7 @@ const interval = computed(() => formatInterval(props.box));
 }
 .s-review.is-overdue {
   border-color: var(--s-line-strong);
-  box-shadow: inset 3px 0 0 var(--s-brass);
+  box-shadow: inset 3px 0 0 var(--s-ochre);
 }
 .s-review__box {
   display: grid;
@@ -65,13 +65,11 @@ const interval = computed(() => formatInterval(props.box));
   background: var(--s-line);
 }
 .s-review__pips i.is-on {
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .s-review__box-name {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
   white-space: nowrap;
 }
 .s-review__main {

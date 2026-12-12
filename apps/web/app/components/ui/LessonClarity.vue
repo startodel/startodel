@@ -90,6 +90,6 @@ function withdraw(id: string) {
 .s-lesson-clarity {
   max-width: var(--s-read-measure);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

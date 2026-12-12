@@ -40,8 +40,8 @@ defineProps<{
   height: var(--_pad);
   margin-top: 0.125rem;
   border-radius: 50%;
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 .s-checklist__body {
   display: grid;
@@ -56,7 +56,7 @@ defineProps<{
   text-wrap: pretty;
 }
 .s-checklist__text {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-wrap: pretty;
 }

@@ -53,12 +53,12 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
   margin-bottom: var(--s-12);
 }
 .intro__kicker {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .intro__lead {
   max-width: 44rem;
   font-size: var(--s-text-lg);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .cards {
   display: grid;
@@ -81,7 +81,7 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
 }
 .card:hover {
   border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .card__route {
   text-transform: none;
@@ -89,7 +89,6 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
 }
 .card__title {
   font: 600 var(--s-text-xl) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.025em;
 }
 .card__link {
@@ -103,7 +102,7 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
 }
 .card__note {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .card__states {
   position: relative;
@@ -118,7 +117,7 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
   padding: 0.125rem var(--s-2);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-xs);
   font-weight: 500;
   text-decoration: none;

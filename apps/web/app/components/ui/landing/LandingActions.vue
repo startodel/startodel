@@ -30,7 +30,6 @@ defineEmits<{ signIn: [] }>();
   padding-inline-start: var(--s-3);
   border-inline-start: 1px solid currentColor;
   font: 600 var(--s-text-sm) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
 }
 </style>

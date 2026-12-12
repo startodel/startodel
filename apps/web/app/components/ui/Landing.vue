@@ -52,7 +52,7 @@ const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
     <UiLandingOpen :index="at('open')" />
     <UiChapter
       id="start"
-      ground="copper"
+      ground="action"
       :index="at('start')"
       :kicker="$t('home.cta.kicker')"
       :title="$t('home.cta.title')"

@@ -87,7 +87,7 @@ const field = useField({ id: () => props.id, invalid: () => props.invalid });
   padding: 0 var(--s-4);
 }
 .s-root .s-select[data-placeholder] .s-select__value {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-select__value {
   flex: 1;
@@ -98,7 +98,7 @@ const field = useField({ id: () => props.id, invalid: () => props.invalid });
 }
 .s-root .s-select__caret {
   flex: none;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-select__list {
   min-width: var(--reka-select-trigger-width);

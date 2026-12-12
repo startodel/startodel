@@ -33,7 +33,6 @@ defineProps<{ open: boolean; label: string; title?: string; text?: string }>();
   inset: auto 0 0;
   border-top: 1px solid var(--s-line-strong);
   background: var(--s-raised);
-  box-shadow: 0 -8px 20px -16px var(--s-shadow-edge);
   translate: 0 100%;
   visibility: hidden;
   transition:
@@ -70,7 +69,7 @@ defineProps<{ open: boolean; label: string; title?: string; text?: string }>();
   font-weight: 600;
 }
 .s-sticky-action__text {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-sticky-action__action {

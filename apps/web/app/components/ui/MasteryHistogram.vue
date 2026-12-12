@@ -37,7 +37,6 @@ const { masteryLabel } = useLearningLabels();
 }
 .s-histogram__count {
   font: 600 var(--s-text-xl) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.03em;
 }
 .s-histogram__well {
@@ -75,7 +74,7 @@ const { masteryLabel } = useLearningLabels();
 }
 .s-histogram__name {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   text-align: center;
   overflow-wrap: normal;
   hyphens: none;

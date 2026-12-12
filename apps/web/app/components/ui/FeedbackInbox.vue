@@ -167,11 +167,8 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
 }
 .s-inbox__counts,
 .s-inbox__path {
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-inbox__track,
 .s-inbox__group,
@@ -200,7 +197,7 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
   overflow-wrap: anywhere;
 }
 .s-inbox__excerpt {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   overflow-wrap: anywhere;
 }
 .s-inbox__block {
@@ -214,7 +211,7 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
 }
 .s-inbox__link:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -246,8 +243,6 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
 }
 .s-inbox__block {
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
   color: var(--s-ink);
 }
 .s-inbox__text {
@@ -263,12 +258,11 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
   align-items: baseline;
   gap: 0 var(--s-2);
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-inbox__handle {
   font: 600 var(--s-text-xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-inbox__actions {
   display: flex;

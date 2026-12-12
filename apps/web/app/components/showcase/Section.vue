@@ -46,19 +46,16 @@ defineProps<{
   border-bottom: 1px solid var(--s-line-strong);
 }
 .section__index {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  color: var(--s-copper);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-slate);
 }
 .section__title {
   font: 600 var(--s-text-2xl) / 1.1 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.03em;
 }
 .section__lead {
   max-width: 68ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 .section__body {
@@ -74,10 +71,7 @@ defineProps<{
   border-radius: var(--s-radius-md);
 }
 .section__screens-label {
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   color: var(--s-ink);
 }
 .section__screens ul {
@@ -91,6 +85,6 @@ defineProps<{
   align-items: baseline;
   gap: var(--s-1) var(--s-4);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

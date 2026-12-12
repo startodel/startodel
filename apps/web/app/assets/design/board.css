@@ -12,7 +12,7 @@
   transition: stroke var(--s-dur-2) var(--s-ease);
 }
 .s-root .s-trace.is-live {
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-deep);
   stroke-width: 2;
   stroke-dasharray: none;
 }
@@ -21,12 +21,12 @@
   stroke-width: 2;
 }
 .s-root .s-trace.is-live.is-lit {
-  stroke: var(--s-copper);
+  stroke: var(--s-slate);
   stroke-width: 3;
 }
 .s-root .s-trace-current {
   fill: none;
-  stroke: var(--s-on-copper);
+  stroke: var(--s-on-deep);
   stroke-width: 2;
   stroke-linecap: round;
   stroke-dasharray: 1 23;
@@ -44,11 +44,11 @@
   }
 }
 .s-root .s-trace-pad {
-  fill: var(--s-sunken);
+  fill: var(--s-well);
   stroke: var(--s-line-strong);
   stroke-width: 1.5;
 }
 .s-root .s-trace-pad.is-live {
-  fill: var(--s-copper-fill);
-  stroke: var(--s-sunken);
+  fill: var(--s-deep);
+  stroke: var(--s-well);
 }

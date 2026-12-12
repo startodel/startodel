@@ -86,7 +86,6 @@ block: hash, audit`;
 <style scoped>
 .s-story-ownership__fields.s-diff :deep(.s-diff__pre) {
   font: 400 var(--s-text-sm) / 1.65 var(--s-font-mono);
-  font-stretch: 87.5%;
 }
 .s-story-ownership__stats {
   display: grid;

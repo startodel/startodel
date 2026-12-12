@@ -78,7 +78,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
 }
 .s-progress-topics__link:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-underline-offset: 0.2em;
 }
 </style>

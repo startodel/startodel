@@ -58,11 +58,8 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   min-width: 0;
 }
 .s-index__label {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-index__list {
   display: grid;
@@ -77,7 +74,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   margin-left: -1px;
   padding: 0.375rem var(--s-2) 0.375rem var(--s-3);
   border-left: 2px solid transparent;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-decoration: none;
 }
@@ -86,15 +83,13 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   background: var(--s-surface);
 }
 .s-index__item.is-current {
-  border-left-color: var(--s-copper-fill);
+  border-left-color: var(--s-deep);
   color: var(--s-ink);
   font-weight: 600;
 }
 .s-index__ref {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-index__title {
   overflow: hidden;
@@ -102,6 +97,6 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   white-space: nowrap;
 }
 .s-index__done {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 </style>

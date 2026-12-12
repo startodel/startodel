@@ -180,7 +180,7 @@ async function submit(request: boolean) {
 .s-challenge__sent {
   display: grid;
   gap: var(--s-1);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   overflow-wrap: anywhere;
 }
 .s-challenge__email {
@@ -195,7 +195,7 @@ async function submit(request: boolean) {
 }
 .s-challenge__hint {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-challenge__actions {
   display: flex;

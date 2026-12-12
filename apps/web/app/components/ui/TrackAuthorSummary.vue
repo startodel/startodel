@@ -93,7 +93,7 @@ const cards = computed(() => {
         v-if="card.ready !== undefined"
         class="s-track-summary__badge"
         :icon="card.ready ? 'check' : 'clock'"
-        :tone="card.ready ? 'verdigris' : 'brass'"
+        :tone="card.ready ? 'sage' : 'ochre'"
       >
         {{ card.ready ? t("audit.inviteReady") : t("audit.inviteNotReady") }}
       </UiBadge>
@@ -118,7 +118,7 @@ const cards = computed(() => {
   justify-content: space-between;
   align-items: baseline;
   gap: var(--s-3);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-track-summary__row dd {

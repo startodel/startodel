@@ -124,13 +124,12 @@ watch(sort, () => (page.value = 1));
 }
 .s-learner-table__handle {
   font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   color: var(--s-ink);
 }
 .s-learner-table__when {
   font-size: var(--s-text-xs);
   font-weight: 400;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-learner-table__progress {
   display: grid;
@@ -140,12 +139,11 @@ watch(sort, () => (page.value = 1));
 }
 .s-learner-table__read {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
   min-width: 4.25rem;
   text-align: right;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-learner-table__foot {
   display: flex;
@@ -155,10 +153,7 @@ watch(sort, () => (page.value = 1));
   gap: var(--s-3);
 }
 .s-learner-table__count {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 </style>

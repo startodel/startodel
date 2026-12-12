@@ -59,18 +59,15 @@ const time = computed(() => {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .s-workbench__save.is-saved {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-workbench__save.is-unsaved {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-workbench__actions {
   display: flex;

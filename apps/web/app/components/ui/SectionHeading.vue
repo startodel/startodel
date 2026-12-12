@@ -29,14 +29,11 @@ withDefaults(
   align-items: baseline;
   gap: var(--s-2);
   font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
   color: var(--s-ink);
 }
 .s-section__count {
   font-variant-numeric: tabular-nums;
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-section--summary {
   flex-wrap: wrap;
@@ -46,15 +43,14 @@ withDefaults(
 }
 .s-section--summary .s-section__title {
   display: block;
-  font: 600 var(--s-text-md) / 1.3 var(--s-font-ui);
+  font: 600 var(--s-text-md) / 1.3 var(--s-font-read);
   letter-spacing: normal;
   text-transform: none;
   overflow-wrap: anywhere;
 }
 .s-section__summary {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .s-section__trace {
   position: relative;

@@ -47,14 +47,14 @@ const id = useId();
 }
 .s-grill-row__link:hover {
   border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-grill-row__main {
   display: grid;
   gap: var(--s-1);
 }
 .s-grill-row__date {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-grill-row__title {

@@ -72,7 +72,7 @@ const label = computed(() =>
   background: var(--s-raised);
   color: var(--s-ink);
   text-align: left;
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
   transition:
     translate var(--s-dur-1) var(--s-ease),
     box-shadow var(--s-dur-1) var(--s-ease),
@@ -84,38 +84,38 @@ button.s-part {
 button.s-part:hover {
   translate: 0 -1px;
   border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-part.is-complete,
 .s-part.is-full {
-  border-color: var(--s-copper-fill);
+  border-color: var(--s-deep);
 }
 .s-part.is-full {
   box-shadow:
-    inset 3px 0 0 var(--s-copper-fill),
-    var(--s-shadow-1);
+    inset 3px 0 0 var(--s-deep),
+    var(--s-shadow-contact);
 }
 .s-part.is-ready {
-  border: 2px solid var(--s-copper-fill);
+  border: 2px solid var(--s-deep);
 }
 .s-part.is-blocked {
   border-style: dashed;
   border-color: var(--s-line-strong);
   background: var(--s-surface);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   box-shadow: none;
 }
 .s-part.is-selected {
   position: relative;
   outline: 2px solid var(--s-ink);
-  outline-offset: 2px;
+  outline-offset: 3px;
 }
 /* The ink outline stays visible when keyboard focus moves onto the selection. */
 .s-part.is-selected:focus-visible::after {
   content: "";
   position: absolute;
   inset: calc(-1 * var(--s-3));
-  border: 2px solid var(--s-focus);
+  border: 2px solid var(--s-slate);
   border-radius: var(--s-radius-md);
   pointer-events: none;
 }
@@ -129,19 +129,16 @@ button.s-part:hover {
 }
 .s-part__tag,
 .s-part__state {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-part__tag {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .is-blocked .s-part__tag {
   color: inherit;
 }
 .is-ready .s-part__state {
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-part__title {
   display: -webkit-box;

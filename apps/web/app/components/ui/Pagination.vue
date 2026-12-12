@@ -61,8 +61,7 @@ const page = defineModel<number>("page", { default: 1 });
   border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-pagination__step {
   border-color: var(--s-line-strong);
@@ -74,17 +73,17 @@ const page = defineModel<number>("page", { default: 1 });
   color: var(--s-ink);
 }
 .s-root .s-pagination__page[data-selected] {
-  border-color: var(--s-inverse);
-  background: var(--s-inverse);
-  color: var(--s-on-inverse);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
+  color: var(--s-on-deep);
 }
 .s-root .s-pagination__step:disabled {
   border-color: var(--s-line);
   background: none;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-root .s-pagination__gap {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

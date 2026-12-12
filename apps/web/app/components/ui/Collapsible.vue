@@ -41,10 +41,10 @@ const open = defineModel<boolean>("open", { default: false });
   color: var(--s-ink);
 }
 .s-root .s-collapsible__trigger:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-root .s-collapsible__caret {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   transition: rotate var(--s-dur-2) var(--s-ease);
 }
 .s-root .s-collapsible__trigger[data-state="open"] .s-collapsible__caret {
@@ -53,7 +53,7 @@ const open = defineModel<boolean>("open", { default: false });
 .s-root .s-collapsible__meta {
   margin-left: auto;
   font-weight: 400;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-collapsible__content {
   overflow: hidden;

@@ -19,8 +19,8 @@ const { t } = useI18n();
 </template>
 <style scoped>
 .s-callout {
-  --_tone: var(--s-verdigris);
-  --_soft: var(--s-verdigris-soft);
+  --_tone: var(--s-sage);
+  --_soft: var(--s-quiz);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-2);
@@ -30,21 +30,18 @@ const { t } = useI18n();
   background: var(--_soft);
 }
 .s-callout--gotcha {
-  --_tone: var(--s-brass);
-  --_soft: var(--s-brass-soft);
+  --_tone: var(--s-ochre);
+  --_soft: var(--s-note);
 }
 .s-callout--production {
-  --_tone: var(--s-steel);
-  --_soft: var(--s-steel-soft);
+  --_tone: var(--s-slate);
+  --_soft: var(--s-code-bg);
 }
 .s-callout__kind {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
   color: var(--_tone);
 }
 .s-callout__body :deep(.s-prose) {

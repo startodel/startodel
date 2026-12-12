@@ -43,7 +43,7 @@ interface Point {
 }
 
 /**
- * One hop of a trace, drawn left to right the way a board routes copper: a horizontal run,
+ * One hop of a trace, drawn left to right the way a board routes slate: a horizontal run,
  * a 45-degree corner, a vertical run at `trunk`, another corner and a horizontal run.
  */
 export function traceHop(from: Point, to: Point, trunk: number, chamfer = 8) {

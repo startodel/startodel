@@ -127,7 +127,7 @@ const views = computed(
 .s-board__surface {
   position: relative;
   min-height: 0;
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-board__still {
   height: 100%;

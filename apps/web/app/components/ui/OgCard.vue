@@ -124,14 +124,10 @@ const traces = (
 }
 .s-og__kicker {
   font: 500 19px / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-copper);
+  color: var(--s-slate);
 }
 .s-og__title {
   font: 600 84px / 0.98 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.045em;
   text-wrap: balance;
 }
@@ -140,8 +136,7 @@ const traces = (
   align-items: flex-end;
   gap: 32px;
   font: 500 22px / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-og__scale {
   display: inline-flex;
@@ -161,7 +156,7 @@ const traces = (
   stroke-linejoin: round;
 }
 .s-og__trace--live {
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-deep);
   stroke-width: 3;
   stroke-dasharray: none;
 }
@@ -171,7 +166,7 @@ const traces = (
   stroke-width: 1.5;
 }
 .s-og__pad.is-live {
-  fill: var(--s-copper-fill);
+  fill: var(--s-deep);
   stroke: var(--s-bg);
 }
 .s-og__node {
@@ -180,30 +175,28 @@ const traces = (
   stroke-width: 1.5;
 }
 .s-og__node.is-live {
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-deep);
 }
 .s-og__node.is-full {
-  fill: var(--s-copper-fill);
+  fill: var(--s-deep);
 }
 .s-og__id {
   font: 500 13px var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  fill: var(--s-ink-3);
+  fill: var(--s-muted);
 }
 .s-og__bar {
   fill: none;
   stroke: var(--s-line-strong);
 }
 .s-og__bar.is-on {
-  fill: var(--s-copper-fill);
+  fill: var(--s-deep);
   stroke: none;
 }
 .s-og__line {
   fill: var(--s-line-strong);
 }
 .s-og :is(.s-og__id, .s-og__line, .s-og__bar.is-on).is-full {
-  fill: var(--s-on-copper);
+  fill: var(--s-on-deep);
 }
 .s-og__bar.is-full {
   stroke: none;

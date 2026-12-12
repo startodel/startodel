@@ -179,7 +179,7 @@ const id = useId();
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
   line-height: 1.5;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 </style>

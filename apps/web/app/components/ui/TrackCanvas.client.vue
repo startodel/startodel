@@ -166,7 +166,7 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
 .s-root .s-canvas {
   width: 100%;
   height: 100%;
-  background-color: var(--s-sunken);
+  background-color: var(--s-well);
 }
 .s-root .s-canvas .vue-flow__pane {
   cursor: grab;
@@ -193,7 +193,7 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   background-color: var(--s-raised);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
   overflow: hidden;
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node {
@@ -201,11 +201,11 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
   stroke: none;
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node.is-complete {
-  fill: var(--s-copper-fill);
+  fill: var(--s-deep);
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node.is-ready {
   fill: var(--s-raised);
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-deep);
   stroke-width: 8;
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node.is-blocked {
@@ -216,9 +216,9 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
   stroke-width: 12;
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-mask {
-  fill: var(--s-sunken);
+  fill: var(--s-well);
   fill-opacity: 0.75;
-  stroke: var(--s-ink-3);
+  stroke: var(--s-muted);
   stroke-width: 4;
 }
 </style>
