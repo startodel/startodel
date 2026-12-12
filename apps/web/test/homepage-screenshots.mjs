@@ -145,6 +145,11 @@ export async function checkHomepage({ browser, origin, directory }) {
           await hero.locator(".s-part").nth(1).click();
           assert.equal(await hero.locator(".s-route__port").count(), 3);
           assert.equal(await page.locator("#public .s-home-ready__topics li").count(), 3);
+          const route = page.locator("#public details");
+          await route.locator("summary").click();
+          assert.ok(await route.locator(".s-map").isVisible());
+          assert.equal(await route.locator(".s-trace").count(), sample.edges.length);
+          await route.locator("summary").click();
           const diagram = page.locator("#lesson .s-diagram");
           await diagram.scrollIntoViewIfNeeded();
           await diagram.locator("img").waitFor();

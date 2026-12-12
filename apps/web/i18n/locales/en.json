@@ -322,6 +322,7 @@
     "board": {
       "label": "Example Track Graph",
       "title": "Node.js streams",
+      "pan": "Scroll the graph sideways to explore other Topics.",
       "buffersSummary": "A buffer holds bytes. A single character can take several bytes to store.",
       "pressureSummary": "When write() returns false, wait for drain before writing the next chunk.",
       "encodingSummary": "A character can span two chunks. A decoder keeps the missing bytes in mind.",

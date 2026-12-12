@@ -8,6 +8,7 @@ const indexTag = useIndexTag();
 const countArgs = useCountArgs();
 const path = computed(() => publicTrackPath(props.track.slug));
 const topics = computed(() => publicBoardTopics(indexTag, props.track.topics, props.track.edges));
+const preview = computed(() => topics.value.slice(0, 3));
 const language = computed(() =>
   new Intl.DisplayNames(locale.value, { type: "language" }).of(props.track.language),
 );
@@ -48,14 +49,14 @@ const language = computed(() =>
       class="s-home-ready__topics"
       :aria-label="t('home.readyMade.map', { title: track.title })"
     >
-      <li v-for="(topic, i) in topics" :key="topic.slug">
+      <li v-for="(topic, i) in preview" :key="topic.slug">
         <NuxtLinkLocale :to="path + '#topic-' + topic.slug" :lang="track.language">
           <span class="s-num">{{ String(i + 1).padStart(2, "0") }}</span>
           <strong>{{ topic.title }}</strong>
           <UiIcon
             v-if="
               track.edges.some(
-                (edge) => edge.from === topic.slug && edge.to === topics[i + 1]?.slug,
+                (edge) => edge.from === topic.slug && edge.to === preview[i + 1]?.slug,
               )
             "
             name="arrow-right"
@@ -64,6 +65,17 @@ const language = computed(() =>
         </NuxtLinkLocale>
       </li>
     </ol>
+    <details v-if="topics.length" class="s-home-ready__route" :open="topics.length > 3">
+      <summary>{{ t("home.readyMade.map", { title: track.title }) }}</summary>
+      <UiTrackMap
+        class="s-grid s-home-ready__map"
+        :topics="topics"
+        :edges="track.edges"
+        :label="t('home.readyMade.map', { title: track.title })"
+        :scroll-hint="$t('home.readyMade.pan')"
+        outline
+      />
+    </details>
   </UiChapter>
 </template>
 <style scoped>
@@ -139,5 +151,22 @@ const language = computed(() =>
 }
 .s-home-ready__topics .s-muted {
   grid-column: 2 / -1;
+}
+.s-home-ready__route {
+  min-width: 0;
+}
+.s-home-ready__route summary {
+  min-height: 2.75rem;
+  padding-block: var(--s-3);
+  cursor: pointer;
+  color: var(--s-slate);
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.s-home-ready__map {
+  background-color: var(--s-raised);
+  border-radius: var(--s-radius-lg);
+  box-shadow: var(--s-shadow-lift);
+  overflow: hidden;
 }
 </style>

@@ -51,7 +51,7 @@ const complete = computed(
             :topics="topics"
             :edges="edges"
             :label="$t('home.board.map')"
-            :scroll-hint="$t('home.readyMade.pan')"
+            :scroll-hint="$t('home.board.pan')"
             interactive
             compact
           />
