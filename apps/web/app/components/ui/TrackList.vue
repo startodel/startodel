@@ -13,15 +13,17 @@ const selected = defineModel<string | undefined>("selected");
 const { topicWord } = useStateWords();
 const rows = computed(() => {
   const states = props.outline ? undefined : topicStates(props.topics, props.edges);
-  const byId = new Map(props.topics.map((t) => [t.id, t]));
-  return studyOrder(props.topics, props.edges).map((topic) => ({
+  const ordered = studyOrder(props.topics, props.edges);
+  const prerequisites = new Map(ordered.map((topic) => [topic.id, [] as string[]]));
+  for (const topic of ordered) {
+    for (const edge of props.edges) {
+      if (edge.from === topic.id) prerequisites.get(edge.to)?.push(topic.tag);
+    }
+  }
+  return ordered.map((topic) => ({
     topic,
     state: states?.get(topic.id),
-    after: props.edges
-      .filter((e) => e.to === topic.id)
-      .map((e) => byId.get(e.from)?.tag)
-      .filter(Boolean)
-      .join(", "),
+    after: prerequisites.get(topic.id)!.join(", "),
   }));
 });
 </script>
