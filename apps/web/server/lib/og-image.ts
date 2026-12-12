@@ -1,5 +1,5 @@
 import { fileURLToPath } from "node:url";
-import { renderAsync } from "@resvg/resvg-js";
+import { Resvg, renderAsync } from "@resvg/resvg-js";
 import { artwork, fontUrls } from "virtual:og-assets";
 import { escapeXml } from "./xml";
 
@@ -35,23 +35,27 @@ function lines(value: string, columns: number, limit: number) {
 }
 
 export async function ogImage(title: string, kicker: string, subtitle = "") {
-  const size = title.length > 36 ? 54 : 68;
-  const titleLines = lines(title, size === 54 ? 17 : 13, 4);
-  const top = 340 - ((titleLines.length - 1) * size) / 2;
-  // Keep the Signal specimen's wordmark, circuit board and footer. Its copy
-  // area uses the same 16px dot grid underneath the localized text.
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
-      width="1200" height="630" font-family="Martian Mono">
-    <defs><pattern id="grid" x="-1" y="-1" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect width="16" height="16" fill="#0b100f"/><rect width="2" height="2" fill="#26302d"/>
+  const size = title.length > 36 ? 48 : 60;
+  const titleLines = lines(title, size === 48 ? 20 : 15, 4);
+  const leading = Math.ceil(size * 1.2);
+  const top = 340 - ((titleLines.length - 1) * leading) / 2;
+  const copy = `
+      <text y="${top - size - 12}" font-size="18" fill="#afcde4">${lines(kicker, 40, 1)[0]}</text>
+      ${titleLines.map((line, i) => `<text y="${top + i * leading}" font-size="${size}" fill="#faf9f5">${line}</text>`).join("")}
+      <text y="${top + (titleLines.length - 1) * leading + 43}" font-size="20" fill="#c4c7ca">${lines(subtitle, 39, 1)[0]}</text>`;
+  // Proportional text can exceed the column even with the character limit.
+  // Measure only the bounded, escaped copy and scale both axes together.
+  const frame = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+      width="1200" height="630" font-family="Literata">`;
+  const bounds = new Resvg(frame + copy + "</svg>", { font }).innerBBox();
+  const scale = Math.min(1, 552 / (bounds?.width || 1));
+  const svg = `${frame}
+    <defs><pattern id="grid" x="7" y="7" width="16" height="16" patternUnits="userSpaceOnUse">
+      <rect width="16" height="16" fill="#13171b"/><circle cx="1" cy="1" r="1" fill="#39434c"/>
     </pattern></defs>
     <image width="1200" height="630" xlink:href="${artwork}"/>
-    <rect x="48" y="128" width="563" height="400" fill="url(#grid)"/>
-    <g transform="translate(72 0) scale(.78 1)">
-      <text y="${top - size - 12}" font-size="19" letter-spacing="1.5" fill="#f0935a">${lines(kicker.toUpperCase(), 40, 1)[0]}</text>
-      ${titleLines.map((line, i) => `<text y="${top + i * size}" font-size="${size}" fill="#e8ebe5" stroke="#e8ebe5" stroke-width="1">${line}</text>`).join("")}
-      <text y="${top + (titleLines.length - 1) * size + 43}" font-size="23" fill="#aab5ae">${lines(subtitle, 39, 1)[0]}</text>
-    </g>
+    <rect x="48" y="128" width="592" height="400" fill="url(#grid)"/>
+    <g transform="translate(72 320) scale(${scale}) translate(0 -320)">${copy}</g>
   </svg>`;
   const rendered = await renderAsync(svg, { font });
   return new Response(new Uint8Array(rendered.asPng()), {

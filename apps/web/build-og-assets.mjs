@@ -12,9 +12,9 @@ export const ogAssets = {
     if (id !== "\0virtual:og-assets") return;
     const fontPaths = [];
     for (const subset of ["latin", "cyrillic", "latin-ext", "cyrillic-ext"]) {
-      const name = "martian-mono-" + subset + "-standard-normal";
+      const name = "literata-" + subset + "-standard-normal";
       const source = import.meta.resolve(
-        "@fontsource-variable/martian-mono/files/" + name + ".woff2",
+        "@fontsource-variable/literata/files/" + name + ".woff2",
       );
       const fileName = "og-fonts/" + name + ".ttf";
       this.emitFile({
@@ -29,7 +29,7 @@ export const ogAssets = {
       type: "asset",
       fileName: "og-fonts/LICENSE",
       source: await readFile(
-        new URL(import.meta.resolve("@fontsource-variable/martian-mono/LICENSE")),
+        new URL(import.meta.resolve("@fontsource-variable/literata/LICENSE")),
       ),
     });
     const artwork = await readFile(new URL("./public/brand/og.png", import.meta.url));
