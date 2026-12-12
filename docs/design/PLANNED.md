@@ -53,7 +53,7 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 4. Give the page a mock screen under `/design/screens` that renders the same components, as [ADR 0017](../adr/0017-design-system.md) and [the migration record](MIGRATION.md) describe.
 5. Move the section from `/design/planned` to `/design/components` once the feature ships.
 
-Lesson and Block flags from #58 use `UiBlockComments` in the Lesson reader and `UiFeedbackInbox` at `/flags`. Both have live specimens under `/design/components#feedback` or `/design/screens/flags`.
+Lesson and Block Flags from #58 use `UiLessonClarity` for unclear or difficult Lessons, `UiBlockComments` in the reader and `UiFeedbackInbox` at `/flags`. All three have live specimens under `/design/components#feedback` or `/design/screens/flags`.
 
 Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page links to it from the navigation and the learner counts card. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The overview and learner detail share their product components with `/design/screens/analytics`.
 

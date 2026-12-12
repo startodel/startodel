@@ -10,6 +10,10 @@ All product pages in `apps/web/app/pages/` (excluding the `design/` showcase) mu
 - Keep requests, error handling, redirects, head tags and the Quiz and Exercise bindings of ADR 0014 in the page file.
 - Follow `docs/adr/0050-elevation-and-mastery.md`. Use optically sized Literata for display and reading, full-width Martian Mono for controls, code and short labels of at least 12px. Keep copper for the mark, primary action and current location. Slate carries links, selection and keyboard focus.
 - Use pill buttons, 12px inputs, 16px cards and 24px graph stages. Pick contact, lift or float for depth. Give Lesson Blocks a labelled tint and use `UiMasteryRing` for individual Mastery levels.
+- Use `.s-eyebrow` for short section and metric captions. It sets muted uppercase Martian Mono at 12px, weight 560, line height 1.4 and 0.06em tracking. Use `.s-label` for running readouts. Omit labels that repeat the heading.
+- Use `--s-surface` for both public covers and `--s-quiz` for Quiz paper and the ground behind ochre outcome checks. Keep six full navigation names, with two rows below 24rem and minimum 44px touch targets.
+- Keep the Lesson header and Block index on `.s-lesson-grid`. Share ends at the reading column and Mastery aligns with the 13rem index above 56rem. Wrap narrow breadcrumbs. Offer only persisted Lesson Flags.
+- Use `UiIcon` with the 16-unit grid and rounded 1.5-unit stroke. Use fills for the star, play symbol and provider marks. Draw every Track Graph through the shared board geometry and `UiTrackTrace`, with horizontal tangents and tips on the target card.
 - Do not declare raw hex, RGB or HSL colours or font families in pages.
 - Use `UiInput`, `UiSelect`, `UiTextarea`, `UiButton` and the other design components. Bare `<input>`, `<select>`, `<textarea>` and `<button>` controls are forbidden in product pages.
 - Put new reusable UI components in `apps/web/app/components/ui/` and give each a specimen in `/design/components` or a showcase screen. Follow the specificity tiers in `docs/adr/0017-design-system.md` so the development and production cascades agree.

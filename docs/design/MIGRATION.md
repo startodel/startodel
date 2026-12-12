@@ -257,7 +257,9 @@ The design entry point imports `reset.css` for element defaults. `UiRoot` retain
 
 [ADR 0050](../adr/0050-elevation-and-mastery.md) updates every layout through the shared tokens. The Landing uses the same board model, `UiTrackTrace` and Topic components as the workspace. Its selected Topic drives the inspector. A featured Public Track supplies the first three Topics for the syllabus strip and the complete prerequisite map. The map opens by default for longer programmes. Public outlines show the programme without private Mastery.
 
-The Lesson header, Track Graph and rail use `UiMasteryRing`. The private Lesson binds its existing graph and current Mastery to the enclosing shell. The rail keeps two-line Track titles and shows the Topics in study order. Leaving the Lesson clears the outline. The reading column keeps Block labels above their content at every width. Clarity feedback precedes Next. A positive acknowledgement lasts for this reading. Only the two existing concerns create Flags.
+The Lesson header, Track Graph and rail use `UiMasteryRing`. The private Lesson binds its existing graph and current Mastery to the enclosing shell. The rail keeps two-line Track titles and shows the Topics in study order. Leaving the Lesson clears the outline. The reading column keeps Block labels above their content at every width. `UiLessonHeader` and `UiLessonLayout` share the reading and index columns. Share ends at the Block edge and Mastery starts at the index. The mobile trail wraps by level. `UiLessonClarity` shows the two supported Lesson Flags before Next. The saved concern and comment survive reload until withdrawal.
+
+Both covers share the paper ground. The outcomes card uses the header of `UiCard` and the checks of `UiChecklist`. Both graphs share horizontal ports, and the legend uses the Topic icons. The app shell shows full tab labels at 320px and 390px. Dashboard and Review use inline card labels. Progress aligns metric labels, values and hints across each row. Empty values have a localized description. Settings groups place each heading beside its fields when space permits.
 
 ## Checklist for each page
 
