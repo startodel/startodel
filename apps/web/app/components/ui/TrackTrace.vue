@@ -7,25 +7,33 @@ defineProps<{ trace: BoardModel["traces"][number]; flow?: boolean }>();
   <g class="s-route" :class="{ 'is-live': trace.live, 'is-lit': trace.lit }" aria-hidden="true">
     <path :d="trace.d" class="s-trace" />
     <path v-if="flow && trace.live" :d="trace.d" class="s-route__flow" />
-    <circle :cx="trace.start.x + 3" :cy="trace.start.y" r="3.5" class="s-route__port" />
-    <path :transform="`translate(${trace.end.x} ${trace.end.y})`" d="M-11 -5L-5 0L-11 5" />
+    <circle :cx="trace.start.x + 4" :cy="trace.start.y" r="3" class="s-route__port" />
+    <path
+      :transform="`translate(${trace.end.x} ${trace.end.y})`"
+      d="M-9 -5L0 0L-9 5Z"
+      class="s-route__arrow"
+    />
   </g>
 </template>
 <style scoped>
 .s-route {
   fill: none;
-  stroke: var(--s-slate);
-  stroke-width: 1.8;
-  stroke-linecap: round;
+  color: var(--s-slate);
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: butt;
   stroke-linejoin: round;
-  transition: stroke var(--s-dur-2) var(--s-ease);
+  transition: color var(--s-dur-2) var(--s-ease);
 }
 .s-route:not(.is-live) .s-trace {
   stroke-dasharray: 4 5;
 }
 .s-route.is-lit {
-  stroke: var(--s-deep);
-  stroke-width: 2.4;
+  color: var(--s-deep);
+}
+.s-route__arrow {
+  stroke: none;
+  fill: currentColor;
 }
 .s-route__port {
   fill: var(--s-raised);

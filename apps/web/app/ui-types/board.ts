@@ -89,13 +89,23 @@ export function layoutBoard(
 
   const centre = new Map(topics.map((t) => [t.id, graph.node(t.id) as Point]));
   const ranks = [...new Set([...centre.values()].map((p) => round(p.x)))].sort((a, b) => a - b);
+  const rankOf = (x: number) => ranks.findIndex((rank) => Math.abs(rank - x) < 1);
+  // A direct graph needs no passages between cards. Centre each stack on the
+  // same axis so parallel rows line up even when a diagonal joins them.
+  const direct = used.every(
+    ({ from, to }) => rankOf(centre.get(to)!.x) === rankOf(centre.get(from)!.x) + 1,
+  );
+  const height = graph.graph().height ?? 0;
   // Reassign the occupied slots in each column, leaving long-edge passageways clear.
   for (const x of ranks) {
     const column = [...centre.values()].filter((point) => round(point.x) === x);
     const slots = column.map((point) => point.y).sort((a, b) => a - b);
-    column.forEach((point, i) => (point.y = slots[i]!));
+    column.forEach((point, i) => {
+      point.y = direct
+        ? height / 2 + (i - (column.length - 1) / 2) * (nodeHeight + nodeGap)
+        : slots[i]!;
+    });
   }
-  const rankOf = (x: number) => ranks.findIndex((rank) => Math.abs(rank - x) < 1);
 
   // Each trace is a list of waypoints: the source, one point per rank it passes, the target.
   const routes = used.map((e) => {
@@ -108,6 +118,19 @@ export function layoutBoard(
     });
     return { edge: e, points: [start, ...passes, end], firstRank: rankOf(a.x) };
   });
+
+  // Dagre measures the bounds of nodes only. A bypass can run above or
+  // below the outer row, so translate the entire drawing into the padded box.
+  let top = 0,
+    bottom = height;
+  for (const { points } of routes) {
+    for (const { y } of points) {
+      top = Math.min(top, y - padding);
+      bottom = Math.max(bottom, y + padding);
+    }
+  }
+  for (const point of centre.values()) point.y -= top;
+  for (const { points } of routes) for (const point of points) point.y -= top;
 
   // Fan out ports in the order of the adjacent waypoints. Keep the centre clear of corners.
   for (const side of ["from", "to"] as const) {
@@ -122,21 +145,34 @@ export function layoutBoard(
     for (const group of groups.values()) {
       group.sort((a, b) => a.points.at(adjacent)!.y - b.points.at(adjacent)!.y);
       const pitch = Math.min(24, (nodeHeight - 36) / Math.max(1, group.length - 1));
+      const portIndex = side === "from" ? 0 : -1;
+      const y = group[0]!.points.at(portIndex)!.y;
+      const level = group.findIndex(({ points }) => points.at(adjacent)!.y === y);
+      const middle = (group.length - 1) / 2;
+      const origin =
+        level >= 0 && Math.max(level, group.length - 1 - level) * pitch <= nodeHeight / 2 - 18
+          ? level
+          : middle;
       group.forEach(({ points }, i) => {
-        const port = points.at(side === "from" ? 0 : -1)!;
-        port.y = round(port.y + (i - (group.length - 1) / 2) * pitch);
+        const port = points.at(portIndex)!;
+        port.y = round(port.y + (i - origin) * pitch);
       });
     }
   }
 
   const traces = routes.map(({ edge, points, firstRank }) => {
-    let d = "M" + round(points[0]!.x) + " " + points[0]!.y;
+    const start = points[0]!;
+    const end = points.at(-1)!;
+    // Keep the entire pad and arrow on straight sections of the shaft.
+    const inset = Math.min(1, rankGap / 36);
+    const exit = round(start.x + 8 * inset);
+    let d = `M${round(start.x)} ${start.y}H${exit}`;
     points.slice(0, -1).forEach((p, hop) => {
       // Only curve in the gap between columns. Traverse a skipped rank horizontally
       // at the height Dagre reserved for the long edge.
-      const left = ranks[firstRank + hop]! + nodeWidth / 2;
+      const left = hop === 0 ? exit : ranks[firstRank + hop]! + nodeWidth / 2;
       const next = points[hop + 1]!;
-      const right = hop === points.length - 2 ? next.x : next.x - nodeWidth / 2;
+      const right = hop === points.length - 2 ? end.x - 10 * inset : next.x - nodeWidth / 2;
       d += traceHop({ x: left, y: p.y }, { x: right, y: next.y }, (left + right) / 2);
       if (hop < points.length - 2) d += "H" + round(next.x + nodeWidth / 2);
     });
@@ -144,16 +180,16 @@ export function layoutBoard(
       id: `${edge.from}:${edge.to}`,
       from: edge.from,
       to: edge.to,
-      d,
-      start: points[0]!,
-      end: points.at(-1)!,
+      d: d + "H" + round(end.x),
+      start,
+      end,
     };
   });
 
   const size = graph.graph();
   return {
     width: Math.ceil(size.width ?? 0),
-    height: Math.ceil(size.height ?? 0),
+    height: Math.ceil(bottom - top),
     nodes: topics.map((t) => {
       const p = centre.get(t.id)!;
       return { id: t.id, x: round(p.x - nodeWidth / 2), y: round(p.y - nodeHeight / 2) };

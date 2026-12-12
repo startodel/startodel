@@ -181,3 +181,65 @@ test("siblings stack in teaching order regardless of TopicEdge insertion order",
     expect(b.y).toBeLessThan(c.y);
   }
 });
+
+test.each(Object.values(BOARD_SIZES))(
+  "parallel paths stay level across a branch ($nodeWidth)",
+  (size) => {
+    const board = layoutBoard(
+      topics.slice(0, 4),
+      [
+        { from: "a", to: "c" },
+        { from: "a", to: "d" },
+        { from: "b", to: "d" },
+      ],
+      size,
+    );
+    const [upper, diagonal, lower] = board.traces;
+    for (const trace of [upper!, lower!]) {
+      expect(trace.start.y).toBe(trace.end.y);
+      expect(trace.d).not.toContain("C");
+    }
+    expect(diagonal!.start.y).toBeGreaterThan(upper!.start.y);
+    expect(diagonal!.end.y).toBeLessThan(lower!.end.y);
+  },
+);
+
+test.each(Object.values(BOARD_SIZES))(
+  "curves have straight port clearances even across skipped ranks ($nodeWidth)",
+  (size) => {
+    const board = layoutBoard(topics, [...edges, { from: "a", to: "e" }], size);
+    for (const trace of board.traces) {
+      const { start, end, d } = trace;
+      expect(d).not.toContain("-");
+      for (const [, value] of d.matchAll(/C[\d.]+ [\d.]+ [\d.]+ ([\d.]+)/g)) {
+        expect(Number(value)).toBeGreaterThanOrEqual(size.padding);
+        expect(Number(value)).toBeLessThanOrEqual(board.height - size.padding);
+      }
+      const source = board.nodes.find((n) => n.id === trace.from)!;
+      const target = board.nodes.find((n) => n.id === trace.to)!;
+      expect(start.x).toBe(source.x + size.nodeWidth);
+      expect(end.x).toBe(target.x);
+      expect(d.startsWith(`M${start.x} ${start.y}H${start.x + 8}`)).toBe(true);
+      expect(
+        d.endsWith(` ${end.x - 10} ${end.y}H${end.x}`) || d.endsWith(`H${end.x - 10}H${end.x}`),
+      ).toBe(true);
+      let x = start.x,
+        y = start.y;
+      for (const [, command, coords] of d.matchAll(/([HC])([\d. ]+)/g)) {
+        const values = coords!.split(" ").map(Number);
+        if (command === "C") {
+          const [cx, cy, dx, dy, tx, ty] = values;
+          expect(cy).toBe(y);
+          expect(dy).toBe(ty);
+          expect(cx).toBeGreaterThan(x);
+          expect(dx).toBeLessThan(tx!);
+          y = ty!;
+        }
+        const next = values.at(-2) ?? values[0]!;
+        expect(next).toBeGreaterThan(x);
+        x = next;
+      }
+      expect({ x, y }).toEqual(end);
+    }
+  },
+);
