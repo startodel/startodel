@@ -556,7 +556,7 @@
     "route": {
       "kicker": "Route",
       "title": "Every Topic opens the next ones.",
-      "lead": "{topics} in dependency order. Select a Topic on the map to see what it covers."
+      "lead": "{topics} in dependency order. Select a Topic to see what it covers."
     },
     "sample": {
       "kicker": "Lesson",

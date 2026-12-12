@@ -1827,6 +1827,17 @@ async function exercise() {
         "The first screen holds the action",
       );
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      if (width === 390) {
+        const list = page.locator("#route .s-tracklist");
+        assert.ok(await list.isVisible());
+        assert.ok(await list.evaluate((el) => el.scrollWidth <= el.clientWidth));
+        const last = list.getByRole("link", { name: /Rendering opportunities/ });
+        assert.equal(await last.getAttribute("href"), "#topic-rendering");
+        assert.equal(
+          await last.locator(".s-tracklist__after").innerText(),
+          (prefix ? "после " : "after ") + tag + "02, " + tag + "03",
+        );
+      }
       const ownerHandle = head.locator(".s-public-cover__login");
       assert.ok(
         await ownerHandle.evaluate(
