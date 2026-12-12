@@ -16,13 +16,14 @@ const userName = sampleUser.name ?? sampleUser.login;
 <template>
   <ShowcaseSection id="shell" title="App shell and layouts" :index="9" :screens="shellScreens">
     <template #lead>
-      The rail lists six destinations and the learner’s Tracks. The tab bar keeps the same names in
-      one row at 390px and two rows below 384px. The focus layout omits navigation.
+      The icon rail opens the Track list. Track and Lesson screens show a searchable programme. The
+      account menu includes the theme. The tab bar keeps six names in one row at 390px and two rows
+      below 384px. The focus layout omits navigation.
     </template>
     <ShowcaseSpecimen
       id="specimen-shell-wide"
       label="Wide · rail open"
-      note="On a Track page the rail marks the Track and the bar leads back to the dashboard"
+      note="The Track list shows progress. Open the Lesson screen to search the programme."
       layout="block"
       flush
     >

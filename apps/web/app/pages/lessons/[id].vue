@@ -80,6 +80,10 @@ const study = computed(() => {
   if (!data.value || !track.value || !graph.value) return;
   return {
     slug: track.value.slug,
+    title: track.value.title,
+    programme: data.value.programme,
+    lessonId: data.value.lesson.id,
+    lessonTo: lessonLink,
     current: data.value.topic.id,
     mastery: data.value.mastery,
     topics: graph.value.topics,

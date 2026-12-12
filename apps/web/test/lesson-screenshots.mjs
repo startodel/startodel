@@ -466,7 +466,7 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
   );
 }
 
-export async function checkSidebarProgress(page, owner, origin) {
+export async function checkSidebarProgress(page, owner, origin, shot) {
   const { track, last } = await sidebarProgressFixture(owner);
   await page.goto(origin + "/ru/lessons/" + last.id);
   await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
@@ -474,6 +474,28 @@ export async function checkSidebarProgress(page, owner, origin) {
   await railTrack.getByText("0%", { exact: true }).waitFor();
   await page.locator('.s-rail__topic[aria-current="location"] .s-mastery[aria-label]').waitFor();
   assert.equal(await page.locator(".s-rail__topic").count(), 9);
+  const selected = page.locator('.s-rail__lesson[aria-current="page"]');
+  assert.match(await selected.innerText(), /State/);
+  const search = page.getByRole("searchbox", { name: ruCopy.nav.searchProgramme });
+  await search.fill("hooks");
+  assert.equal(await page.locator(".s-rail__topic").count(), 1);
+  const link = page.locator(".s-rail__lesson");
+  assert.match(await link.innerText(), /Hooks/);
+  assert.ok((await link.getAttribute("href")).endsWith("?track=" + track.slug));
+  await search.fill("");
+  await page.getByRole("button", { name: ruCopy.nav.collapse }).click();
+  assert.ok(!(await search.isVisible()));
+  await page.getByRole("button", { name: ruCopy.nav.expand }).click();
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: ruCopy.nav.tracks, exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("searchbox").fill("STATE");
+  assert.ok(await panel.locator('.s-rail__lesson[aria-current="page"]').isVisible());
+  await shot("lesson-programme-ru-390", { fullPage: false });
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.setViewportSize(previous);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
   await page
     .locator(".lesson-end")

@@ -1,12 +1,13 @@
-import { studyOrder } from "@startodel/core";
-import type { BoardEdge, BoardTopic } from "../ui-types/board";
+import type { Programme, LinkTarget } from "../ui-types/nav";
 
-export interface StudyOutline {
+export interface StudyOutline extends Programme {
   slug: string;
-  current: string;
-  mastery: number;
-  topics: Pick<BoardTopic, "id" | "title" | "level">[];
-  edges: BoardEdge[];
+  title: string;
+  current?: string;
+  mastery?: number;
+  lessonId?: string;
+  lessonTo?: (id: string) => LinkTarget;
+  topicTo?: (id: string) => LinkTarget;
 }
 
 // Scope the outline to one shell, including when several examples share a page.
@@ -28,10 +29,9 @@ export function useStudyOutline(source: () => StudyOutline | undefined) {
       source,
       (data, _, onCleanup) => {
         if (!data) return;
-        const active = { ...data, topics: studyOrder(data.topics, data.edges) };
-        outline.value = active;
+        outline.value = data;
         onCleanup(() => {
-          if (outline.value === active) outline.value = undefined;
+          if (outline.value === data) outline.value = undefined;
         });
       },
       { immediate: true },

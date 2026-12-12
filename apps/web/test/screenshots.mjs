@@ -2224,7 +2224,7 @@ async function exercise() {
       await checkCascade(page, prefix + "/settings");
     }
   }
-  await checkSidebarProgress(page, owner, origin);
+  await checkSidebarProgress(page, owner, origin, shot);
   await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
   if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
     await signIn("publisher");

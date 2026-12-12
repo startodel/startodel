@@ -154,8 +154,8 @@ export const measures = [
     token: "bench-measure",
     use: "The Grill bench. UiGrillBench centres its header, pads, question and answer in this column.",
   },
-  { token: "rail", use: "The open rail of UiAppShell." },
-  { token: "rail-collapsed", use: "The rail collapsed to icons." },
+  { token: "rail", use: "Icon rail and open Track programme." },
+  { token: "rail-collapsed", use: "The persistent icon rail." },
 ] as const;
 
 export const controlSizes = ["sm", "md", "lg"] as const;

@@ -6,6 +6,7 @@ import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
   sampleBoardTopics,
+  sampleProgramme,
   sampleEdges,
   sampleLessonQuestions,
   useSampleLessonEnd,
@@ -73,6 +74,12 @@ const quizPassed = computed(() => lessonQuizPassed(result.value));
 
 const study = computed(() => ({
   slug: "node",
+  title: sampleTrack.title,
+  programme: sampleProgramme,
+  lessonId: sampleProgramme.find(
+    (item) => item.topicId === lesson.topic.id && item.title === lesson.title,
+  )?.id,
+  lessonTo: () => screenPath("lesson"),
   current: lesson.topic.id,
   mastery: quizPassed.value ? 2 : lesson.topic.level,
   topics,

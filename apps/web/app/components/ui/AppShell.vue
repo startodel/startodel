@@ -17,11 +17,12 @@ withDefaults(
 );
 defineEmits<{ logout: [] }>();
 provideStudyOutline();
+const panelOpen = ref(false);
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 </script>
 <template>
   <div class="s-shell">
-    <div class="s-shell__frame" :class="{ 'is-collapsed': collapsed }">
+    <div class="s-shell__frame" :class="{ 'is-collapsed': collapsed, 'is-empty': !tracks?.length }">
       <a class="s-shell__skip" href="#s-main">{{ $t("nav.skip") }}</a>
       <UiNavRail
         v-model:collapsed="collapsed"
@@ -37,7 +38,26 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
         <template #foot><slot name="rail-foot" /></template>
       </UiNavRail>
       <div class="s-shell__column">
-        <UiTopBar :crumbs="crumbs" :user="user" :home="home"><slot name="actions" /></UiTopBar>
+        <UiTopBar :crumbs="crumbs" :user="user" :home="home" @logout="$emit('logout')">
+          <template v-if="tracks?.length" #navigation>
+            <UiModal v-model:open="panelOpen" size="sm" :title="$t('nav.tracks')">
+              <template #trigger>
+                <button type="button" class="s-shell__programme" :aria-label="$t('nav.tracks')">
+                  <UiIcon name="rail" :size="18" />
+                  <span>{{ $t("nav.tracks") }}</span>
+                </button>
+              </template>
+              <UiNavProgramme
+                class="s-shell__panel"
+                :tracks="tracks"
+                :current-track="currentTrack"
+                :review="items.find((item) => item.id === 'reviews')"
+                @navigate="panelOpen = false"
+              />
+            </UiModal>
+          </template>
+          <slot name="actions" />
+        </UiTopBar>
         <main
           id="s-main"
           class="s-shell__main"
@@ -62,8 +82,32 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
   grid-template-columns: var(--s-rail) minmax(0, 1fr);
   min-height: var(--s-shell-height, 100dvh);
 }
-.s-shell__frame.is-collapsed {
+.s-shell__frame:is(.is-collapsed, .is-empty) {
   grid-template-columns: var(--s-rail-collapsed) minmax(0, 1fr);
+}
+.s-shell__programme {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--s-2);
+  padding-inline: var(--s-2);
+  justify-content: center;
+  border-radius: var(--s-radius-sm);
+  min-width: 2.75rem;
+  min-height: 2.75rem;
+  color: var(--s-stone);
+  font-size: var(--s-text-sm);
+}
+@container s-shell (width < 23rem) {
+  .s-shell__programme span {
+    display: none;
+  }
+}
+.s-shell__programme:hover {
+  background: var(--s-selected);
+}
+.s-shell__panel.s-programme {
+  height: min(40rem, calc(100dvh - 10rem));
+  padding: 0;
 }
 .s-shell__skip {
   position: absolute;
@@ -109,9 +153,14 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
 .s-shell .s-shell__tabs {
   display: none;
 }
+@container s-shell (52rem < width <= 82rem) {
+  .s-shell__main:not(.s-shell__main--flush) {
+    padding-inline: var(--s-5);
+  }
+}
 @container s-shell (max-width: 52rem) {
   .s-shell__frame,
-  .s-shell__frame.is-collapsed {
+  .s-shell__frame:is(.is-collapsed, .is-empty) {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: 1fr auto;
   }

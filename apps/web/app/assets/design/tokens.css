@@ -146,8 +146,8 @@
   --s-z-overlay: 40;
   --s-z-toast: 50;
 
-  --s-rail: 18rem;
-  --s-rail-collapsed: 3.75rem;
+  --s-rail: 21rem;
+  --s-rail-collapsed: 4rem;
 }
 
 [data-theme="light"] {

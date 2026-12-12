@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vite-plus/test";
-import { appNavigation } from "../app/ui-types/nav";
+import { appNavigation, programmeTopics } from "../app/ui-types/nav";
 
 const items = [
   { id: "dashboard", to: "/dashboard", label: "Dashboard" },
@@ -63,4 +63,21 @@ test("a legacy English dashboard URL still selects the dashboard", () => {
     currentTrack: undefined,
     crumbs: [{ label: "Dashboard" }],
   });
+});
+
+test("programme search keeps study order, Topic context and matching Lessons", () => {
+  const topics = [
+    { id: "two", title: "Timers", level: 0 },
+    { id: "one", title: "События", level: 1 },
+  ];
+  const lessons = [
+    { id: "l1", topicId: "one", title: "Вызов", read: true },
+    { id: "l2", topicId: "one", title: "Обработка", read: false },
+  ];
+  const outline = { topics, programme: lessons, edges: [{ from: "one", to: "two" }] };
+  expect(programmeTopics(outline, "").map((t) => t.id)).toEqual(["one", "two"]);
+  expect(programmeTopics(outline, "  СОБЫТИЯ ")).toMatchObject([{ id: "one", lessons }]);
+  expect(programmeTopics(outline, "выз")).toMatchObject([{ id: "one", lessons: [lessons[0]] }]);
+  expect(programmeTopics(outline, "timers")).toMatchObject([{ id: "two", lessons: [] }]);
+  expect(programmeTopics(outline, "unknown")).toEqual([]);
 });

@@ -1001,6 +1001,15 @@ export const sampleSyllabus = [
   })),
 }));
 
+export const sampleProgramme = sampleSyllabus.flatMap(({ slug, lessons }, i) =>
+  lessons.map((lesson, j) => ({
+    id: lesson.id,
+    topicId: slug,
+    title: lesson.title,
+    read: j < sampleTopics[i]!.read,
+  })),
+);
+
 export const samplePublicTracks = [
   {
     language: "en",

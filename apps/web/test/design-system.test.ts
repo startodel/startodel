@@ -315,6 +315,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     ),
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
+    UiNavProgramme: "UiAppShell",
+    UiNavAccount: "UiNavRail",
     UiTabBar: "UiAppShell",
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",

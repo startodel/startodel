@@ -23,6 +23,12 @@
     "saveError": "Не удалось сохранить язык чтения"
   },
   "nav": {
+    "programme": "Программа трека",
+    "searchProgramme": "Найти тему или урок",
+    "noMatches": "Таких тем и уроков нет",
+    "allTracks": "Все треки",
+    "account": "Аккаунт",
+    "topicLessons": "Уроки по теме «{topic}»",
     "language": "Язык",
     "dashboard": "Главная",
     "grills": "Разборы",
