@@ -13,9 +13,7 @@ export const ogAssets = {
     const fontPaths = [];
     for (const subset of ["latin", "cyrillic", "latin-ext", "cyrillic-ext"]) {
       const name = "literata-" + subset + "-standard-normal";
-      const source = import.meta.resolve(
-        "@fontsource-variable/literata/files/" + name + ".woff2",
-      );
+      const source = import.meta.resolve("@fontsource-variable/literata/files/" + name + ".woff2");
       const fileName = "og-fonts/" + name + ".ttf";
       this.emitFile({
         type: "asset",
@@ -28,9 +26,7 @@ export const ogAssets = {
     this.emitFile({
       type: "asset",
       fileName: "og-fonts/LICENSE",
-      source: await readFile(
-        new URL(import.meta.resolve("@fontsource-variable/literata/LICENSE")),
-      ),
+      source: await readFile(new URL(import.meta.resolve("@fontsource-variable/literata/LICENSE"))),
     });
     const artwork = await readFile(new URL("./public/brand/og.png", import.meta.url));
     return `export const fontUrls = ${JSON.stringify(fontPaths)}.map(path => new URL(path, import.meta.url).href);
