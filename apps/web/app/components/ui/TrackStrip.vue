@@ -105,11 +105,10 @@ const mastered = computed(() =>
   flex: 1 0 var(--s-4);
   max-width: 2rem;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1px var(--s-deep);
 }
 .s-trackstrip__cells .is-l0 {
-  color: var(--s-muted);
-  box-shadow: inset 0 0 0 1px var(--s-line-strong);
+  color: var(--s-on-mastery-0);
+  background: var(--s-mastery-0);
 }
 .s-trackstrip__cells .is-l1 {
   color: var(--s-on-mastery-1);

@@ -44,7 +44,7 @@ const { topicWord } = useStateWords();
     <div v-if="$slots.default" :lang="lang"><slot /></div>
     <div class="s-topic__foot">
       <div class="s-cluster" style="--s-gap: var(--s-1)">
-        <UiMastery :level="level" show="full" />
+        <UiMasteryRing :level="level" named />
         <UiPopover align="start" :title="$t('mastery.requirements')">
           <template #trigger>
             <UiButton

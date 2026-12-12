@@ -78,11 +78,11 @@ watch(sort, () => (page.value = 1));
           <span class="s-learner-table__read" aria-hidden="true">{{
             t("analytics.readOf", { read: n(row.read), total: n(row.lessons) })
           }}</span>
-          <UiMastery v-if="narrow && row.mastery !== null" :level="row.mastery" size="sm" />
+          <UiMasteryRing v-if="narrow && row.mastery !== null" :level="row.mastery" size="sm" />
         </span>
       </template>
       <template #cell-mastery="{ row }">
-        <UiMastery v-if="row.mastery !== null" :level="row.mastery" size="sm" show="full" />
+        <UiMasteryRing v-if="row.mastery !== null" :level="row.mastery" size="sm" named />
       </template>
       <template #cell-lastActiveAt="{ row }">
         <time v-if="row.lastActiveAt" :datetime="row.lastActiveAt">{{

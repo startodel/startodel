@@ -91,10 +91,9 @@ function topicLink(id: string): LinkTarget {
                   parts.get(topic.id)?.tag
                 }}</span>
                 <span class="path__title" :lang="topic.lang">{{ topic.title }}</span>
-                <UiMastery
+                <UiMasteryRing
                   v-if="parts.has(topic.id)"
                   :level="parts.get(topic.id)!.level"
-                  show="bars"
                   size="sm"
                 />
                 <UiIcon name="chevron-right" :size="14" class="path__go" />

@@ -50,7 +50,7 @@ const traces = (
       <p class="s-og__footer">
         <span>{{ footer }}</span>
         <span class="s-og__scale"
-          ><UiMastery v-for="n in 5" :key="n" :level="n - 1" show="bars" size="lg"
+          ><UiMasteryRing v-for="n in 5" :key="n" :level="n - 1" size="lg"
         /></span>
       </p>
     </div>
@@ -127,7 +127,7 @@ const traces = (
   color: var(--s-slate);
 }
 .s-og__title {
-  font: 600 84px / 0.98 var(--s-font-mono);
+  font: 600 78px / 1.13 var(--s-font-read);
   letter-spacing: -0.045em;
   text-wrap: balance;
 }

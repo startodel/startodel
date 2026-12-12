@@ -28,7 +28,7 @@ const initials = computed(() =>
   border-radius: var(--s-radius-sm);
   background: var(--s-well);
   color: var(--s-muted);
-  font: 600 calc(var(--_size) * 0.38) / 1 var(--s-font-mono);
+  font: 600 max(var(--s-text-xs), calc(var(--_size) * 0.38)) / 1 var(--s-font-mono);
   overflow: hidden;
 }
 .s-avatar img {

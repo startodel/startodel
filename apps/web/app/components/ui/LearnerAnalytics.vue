@@ -67,7 +67,7 @@ const assessment = (value: string | null) =>
       <template #cell-read="{ row }">{{
         t("analytics.readOf", { read: n(row.read), total: n(row.lessons) })
       }}</template>
-      <template #cell-mastery="{ row }"><UiMastery :level="row.mastery" show="full" /></template>
+      <template #cell-mastery="{ row }"><UiMasteryRing :level="row.mastery" named /></template>
     </UiTable>
 
     <UiSectionHeading :level="3" :title="t('analytics.answers')" :count="detail.answers.length" />

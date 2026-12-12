@@ -83,11 +83,11 @@ withDefaults(
   gap: var(--s-2);
 }
 .s-page-header__title--system {
-  font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.08 var(--s-font-mono);
-  letter-spacing: -0.035em;
+  font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.22 var(--s-font-read);
+  letter-spacing: -0.022em;
 }
 .s-page-header__title--content {
-  font: 500 clamp(1.75rem, 4.6cqi, var(--s-text-4xl)) / 1.12 var(--s-font-read);
+  font: 585 clamp(1.75rem, 4.6cqi, var(--s-text-3xl)) / 1.22 var(--s-font-read);
   letter-spacing: -0.022em;
 }
 .s-page-header__description {

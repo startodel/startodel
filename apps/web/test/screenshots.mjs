@@ -140,17 +140,27 @@ async function checkNarrowShowcase(page, visit) {
       }),
     );
     assert.deepEqual(clipped, [], path);
-    if (path === "/ru/design/components") {
+    if (path.endsWith("/components")) {
+      const copy = path.startsWith("/ru/") ? ru : en;
       const meters = page.locator("#specimen-mastery .s-mastery--sm");
-      const steps = await meters.evaluateAll((meters) =>
-        meters.map((meter) =>
-          [...meter.querySelectorAll("i")].map((bar) => bar.getBoundingClientRect().height),
-        ),
-      );
-      assert.deepEqual(
-        steps.map((bars) => bars.filter((h) => h > steps[0][0]).length),
-        [0, 1, 2, 3, 4],
-      );
+      assert.equal(await meters.count(), 5);
+      for (let level = 0; level <= 4; level++) {
+        const meter = meters.nth(level);
+        const label = copy.ui.mastery
+          .replace("{level}", String(level))
+          .replace("{name}", copy.mastery["level" + level]);
+        assert.equal(await meter.getAttribute("aria-label"), label);
+        assert.equal(await meter.locator(".s-mastery__level").innerText(), String(level));
+        const widths = await meter
+          .locator("svg path")
+          .evaluateAll((paths) =>
+            paths.map((path) => parseFloat(getComputedStyle(path).strokeWidth)),
+          );
+        assert.equal(widths.length, 4);
+        assert.equal(widths.filter((width) => width > 3).length, level);
+      }
+    }
+    if (path === "/ru/design/components") {
       for (const id of ["mastery", "shell-narrow", "lesson-end", "invite-codes"]) {
         await page.locator("#specimen-" + id).screenshot({
           path: directory + "/specimen-" + id + "-ru-320.png",
@@ -1183,7 +1193,7 @@ async function exercise() {
     meters.map((meter) => {
       const level = Number(meter.getAttribute("aria-label").match(/^Mastery ([0-4]) of 4,/)[1]);
       const numeral = meter.querySelector(".s-mastery__level")?.textContent;
-      if (numeral !== (level ? String(level) : undefined))
+      if (numeral !== String(level))
         throw new Error("Unexpected visible Mastery numeral at level " + level);
       return level;
     }),

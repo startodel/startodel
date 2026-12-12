@@ -50,7 +50,7 @@ const rows = computed(() => {
           <span class="s-tracklist__title">{{ row.topic.title }}</span>
         </span>
         <span v-if="row.state" class="s-tracklist__state">
-          <UiMastery :level="row.topic.level" />
+          <UiMasteryRing :level="row.topic.level" />
           <span class="s-tracklist__word"
             ><UiIcon v-if="row.state === 'blocked'" name="lock" :size="11" />{{
               topicWord(row.state)

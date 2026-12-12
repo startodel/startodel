@@ -56,7 +56,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           ><span class="s-label">{{ indexTag("topic", row.ordinal) }}</span></template
         >
         <template #cell-title="{ row }"><strong>{{ row.title }}</strong></template>
-        <template #cell-level="{ row }"><UiMastery :level="row.level" show="full" /></template>
+        <template #cell-level="{ row }"><UiMasteryRing :level="row.level" named /></template>
         <template #cell-read="{ row }"
           ><span class="s-num">{{ row.read }} / {{ row.lessons }}</span></template
         >
@@ -112,7 +112,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           icon="check"
           tone="sage"
         >
-          <UiMastery :level="2" show="full" />
+          <UiMasteryRing :level="2" named />
         </UiTimelineItem>
         <UiTimelineItem
           kind="Review result"

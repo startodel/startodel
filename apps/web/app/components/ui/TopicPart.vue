@@ -48,10 +48,9 @@ const label = computed(() =>
       <span v-if="state === 'ready' || state === 'complete'" class="s-part__state">{{
         topicWord(state)
       }}</span>
-      <UiMastery
+      <UiMasteryRing
         v-if="state !== 'outline'"
         :level="topic.level"
-        show="bars"
         :size="compact ? 'sm' : 'md'"
         class="s-part__mastery"
       />

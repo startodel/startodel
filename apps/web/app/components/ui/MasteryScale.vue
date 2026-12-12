@@ -15,7 +15,7 @@ const levels = [0, 1, 2, 3, 4];
       :class="{ 'is-current': level === current }"
       :aria-current="level === current ? 'true' : undefined"
     >
-      <span class="s-ladder__name"><UiMastery :level="level" size="lg" show="full" /></span>
+      <span class="s-ladder__name"><UiMasteryRing :level="level" size="lg" named /></span>
       <span v-if="level === current && mark" class="s-ladder__mark">
         <UiIcon name="pad-on" :size="12" />{{ mark }}
       </span>

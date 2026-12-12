@@ -55,7 +55,7 @@ const formatInterval = useReviewInterval();
         <UiBadge v-if="item" icon="box">{{
           $t("review.boxFull", { interval: formatInterval(item.box) })
         }}</UiBadge>
-        <UiMastery v-if="item" :level="item.level" show="full" />
+        <UiMasteryRing v-if="item" :level="item.level" named />
       </template>
     </UiPageHeader>
     <UiTranslationBanner v-if="translation" v-bind="translation" />

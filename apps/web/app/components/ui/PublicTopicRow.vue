@@ -39,7 +39,7 @@ const progressId = useId();
             })
           "
         >
-          <UiMastery :level="progress.level" size="sm" />
+          <UiMasteryRing :level="progress.level" size="sm" />
           <span class="s-sr">{{
             $t("topic.lessonsRead", {
               read: $n(progress.readCount),

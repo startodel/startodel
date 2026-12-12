@@ -46,7 +46,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
           row.title
         }}</NuxtLinkLocale></template
       >
-      <template #cell-level="{ row }"><UiMastery :level="row.level" show="full" /></template>
+      <template #cell-level="{ row }"><UiMasteryRing :level="row.level" named /></template>
       <template #cell-read="{ row }"
         ><span class="s-num">{{ $n(row.read) }} / {{ $n(row.lessons) }}</span></template
       >

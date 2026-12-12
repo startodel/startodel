@@ -114,7 +114,7 @@ const lessons = sampleTopicLessons.map((l, i) => ({
         ><UiButton variant="primary">Submit</UiButton></UiTooltip
       >
       <UiTooltip text="Mastery 2 of 4: you can apply it" side="bottom"
-        ><button type="button" class="plain"><UiMastery :level="2" /></button
+        ><button type="button" class="plain"><UiMasteryRing :level="2" /></button
       ></UiTooltip>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-popover" label="Popover" note="Detail that would crowd the page">

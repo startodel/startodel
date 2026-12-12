@@ -356,7 +356,7 @@ const feedback = useLessonFeedback(
     :share="data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }"
     @open="openAnyway"
   >
-    <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
+    <template #meta><UiMasteryRing :level="data.mastery" size="lg" named /></template>
     <template #quiz="{ block: b }">
       <UiLessonQuizResult
         v-if="results.has(b.id)"

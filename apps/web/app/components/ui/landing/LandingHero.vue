@@ -29,7 +29,7 @@ const { level, topics, edges } = useLandingSample(() => props.applied);
           fit
         />
         <div class="s-home-hero__foot">
-          <span>{{ $t("home.board.pressure") }} <UiMastery :level="level" show="full" /></span>
+          <span>{{ $t("home.board.pressure") }} <UiMasteryRing :level="level" named /></span>
           <a class="s-link" href="#lesson"
             >{{ $t("home.board.try") }} <UiIcon name="arrow-right" :size="14"
           /></a>

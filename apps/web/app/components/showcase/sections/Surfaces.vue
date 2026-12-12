@@ -47,7 +47,7 @@ const indexTag = useIndexTag();
         <p class="card-title">How narrowing follows control flow</p>
         <p class="s-muted">7 blocks · 12 min</p>
         <template #footer
-          ><UiMastery :level="2" show="full" /><span class="push" /><UiButton
+          ><UiMasteryRing :level="2" named /><span class="push" /><UiButton
             size="sm"
             icon-right="arrow-right"
             >Open</UiButton
@@ -110,7 +110,7 @@ const indexTag = useIndexTag();
         voice="content"
       >
         <template #meta
-          ><UiMastery :level="2" show="full" /><UiBadge icon="clock">12 min</UiBadge></template
+          ><UiMasteryRing :level="2" named /><UiBadge icon="clock">12 min</UiBadge></template
         >
         <template #actions><UiButton icon="track">Open track</UiButton></template>
       </UiPageHeader>

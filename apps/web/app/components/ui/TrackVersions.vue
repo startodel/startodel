@@ -185,7 +185,7 @@ watch(open, async (isOpen) => {
   gap: var(--s-1) var(--s-3);
 }
 .s-root .s-versions__name {
-  font: 600 var(--s-text-lg) / 1.2 var(--s-font-mono);
+  font: 600 var(--s-text-lg) / 1.2 var(--s-font-read);
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }

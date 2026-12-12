@@ -30,7 +30,7 @@ defineProps<{ title: string; text?: string }>();
   gap: var(--s-2);
 }
 .s-settings-group__title {
-  font: 600 var(--s-text-xl) / 1.2 var(--s-font-mono);
+  font: 600 var(--s-text-xl) / 1.2 var(--s-font-read);
   letter-spacing: -0.025em;
 }
 .s-settings-group__text {

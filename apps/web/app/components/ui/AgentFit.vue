@@ -185,7 +185,7 @@ function Pad({ state }: { state: AgentFitState }) {
   color: var(--s-muted);
 }
 .s-agent-fit__result {
-  font: 600 var(--s-text-xl) / 1.15 var(--s-font-mono);
+  font: 600 var(--s-text-xl) / 1.15 var(--s-font-read);
   letter-spacing: -0.03em;
 }
 .s-agent-fit__note {

@@ -2,11 +2,11 @@
   <ShowcaseSection id="status" title="Status" :index="3">
     <template #lead>Every state has a shape and a word. Colour only repeats them.</template>
     <ShowcaseSpecimen id="specimen-mastery" label="Mastery · sizes" note="Signal strength, 0 to 4">
-      <UiMastery v-for="n in 5" :key="n" :level="n - 1" size="sm" show="bars" />
+      <UiMasteryRing v-for="n in 5" :key="n" :level="n - 1" size="sm" />
       <span class="gap" />
-      <UiMastery v-for="n in 5" :key="n" :level="n - 1" />
+      <UiMasteryRing v-for="n in 5" :key="n" :level="n - 1" />
       <span class="gap" />
-      <UiMastery :level="3" size="lg" show="full" />
+      <UiMasteryRing :level="3" size="lg" named />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-verdict" label="Verdict">
       <UiVerdict verdict="strong" /><UiVerdict verdict="partial" /><UiVerdict verdict="weak" />

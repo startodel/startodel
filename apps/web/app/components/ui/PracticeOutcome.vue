@@ -56,7 +56,7 @@ const displayDate = useDisplayDate();
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
-  font: 600 var(--s-text-2xl) / 1.15 var(--s-font-mono);
+  font: 600 var(--s-text-2xl) / 1.15 var(--s-font-read);
   letter-spacing: -0.03em;
 }
 .outcome--strong {

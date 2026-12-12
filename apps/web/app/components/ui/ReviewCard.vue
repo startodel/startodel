@@ -25,7 +25,7 @@ const interval = computed(() => formatInterval(props.box));
     </div>
     <div class="s-review__main">
       <h3 class="s-review__title">{{ title }}</h3>
-      <UiMastery :level="level" size="sm" show="full" />
+      <UiMasteryRing :level="level" size="sm" named />
     </div>
     <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
     <div v-if="$slots.actions" class="s-review__actions"><slot name="actions" /></div>

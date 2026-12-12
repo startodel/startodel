@@ -169,7 +169,7 @@ const lock = computed(() =>
       @open="dismissed = true"
     >
       <template #meta>
-        <UiMastery :level="quizPassed ? 2 : lesson.topic.level" size="sm" />
+        <UiMasteryRing :level="quizPassed ? 2 : lesson.topic.level" size="lg" named />
       </template>
       <template #quiz="{ block: b }">
         <UiLessonQuizResult

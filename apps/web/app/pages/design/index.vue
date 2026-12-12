@@ -197,7 +197,7 @@ onMounted(async () => {
             }"
             >{{ level }}</span
           >
-          <UiMastery :level="level" size="lg" show="full" />
+          <UiMasteryRing :level="level" size="lg" named />
           <p>{{ mastery[level] }}</p>
         </div>
       </div>

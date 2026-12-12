@@ -206,7 +206,9 @@ export async function checkHomepage({ browser, origin, directory }) {
             .getByText(copy.home.mastery.raised)
             .waitFor();
           assert.equal(
-            await page.locator('#mastery li[aria-current="true"] .s-mastery--l2').count(),
+            await page
+              .locator('#mastery li[aria-current="true"] .s-mastery[data-level="2"]')
+              .count(),
             1,
           );
           await page

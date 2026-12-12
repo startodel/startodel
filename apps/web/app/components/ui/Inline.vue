@@ -11,7 +11,7 @@ const InlineContent = () => inlineTextNodes(props.text);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-xs);
   background: var(--s-well);
-  font: 500 0.84em / 1.3 var(--s-font-mono);
+  font: 500 max(var(--s-text-xs), 0.84em) / 1.3 var(--s-font-mono);
   overflow-wrap: anywhere;
 }
 </style>
