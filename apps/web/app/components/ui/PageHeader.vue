@@ -108,6 +108,11 @@ withDefaults(
   color: var(--s-ink-3);
   font-size: var(--s-text-sm);
 }
+.s-page-header__kicker :slotted(a) {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--s-control-md);
+}
 .s-page-header__actions {
   display: flex;
   flex-wrap: wrap;
@@ -129,6 +134,11 @@ withDefaults(
   .s-page-header__title-actions {
     order: 1;
     margin-inline-start: auto;
+  }
+}
+@container s-main (max-width: 20rem) {
+  .s-page-header__actions :deep(.s-button--md:not(.s-button--icon)) {
+    padding-inline: var(--s-2);
   }
 }
 </style>

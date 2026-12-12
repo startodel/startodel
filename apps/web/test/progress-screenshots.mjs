@@ -138,7 +138,7 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
     assert.deepEqual((await page.locator(".s-stat__value").allTextContents()).slice(2), ["—", "—"]);
     if (cascade) await checkCascade(page);
     const lesson = await seed(owner, locale);
-    for (const width of [390, 1440]) {
+    for (const width of [390, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       if (directory && !ru && width === 1440) {
         await visit("/lessons/" + lesson.id);
@@ -154,10 +154,10 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         if (specimen) assert.deepEqual(bounds, pageFrame, name + " must match the Progress page");
         else pageFrame = bounds;
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-        assert.equal(
-          await page.locator(".s-table").evaluate((el) => el.scrollWidth > el.clientWidth),
-          width === 390,
-        );
+        const overflow = await page
+          .locator(".s-table")
+          .evaluate((el) => el.scrollWidth - el.clientWidth);
+        assert.equal(overflow > 0, width === 390, name + " table overflow " + overflow);
         assert.ok(await page.locator(".s-tally__bar").isVisible());
         if (!specimen) {
           const levels = [4, 2, 3, 1, 0, 1, 2, 0, 0, 3];

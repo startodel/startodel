@@ -18,7 +18,7 @@ function updated(at: string) {
     <slot v-if="!data" />
     <template v-else>
       <UiProgressSummary :data="data" />
-      <div class="s-split" style="--s-aside: 24rem">
+      <div class="s-split">
         <div class="s-stack">
           <section class="s-stack" style="--s-gap: var(--s-2)">
             <UiTrackFilterHeading

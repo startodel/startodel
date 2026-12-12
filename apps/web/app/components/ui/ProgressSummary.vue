@@ -63,17 +63,21 @@ const totals = computed(() =>
 <style scoped>
 .s-progress-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
   gap: var(--s-4);
   align-items: start;
 }
 .s-progress-summary__threshold {
   display: inline-flex;
   align-items: center;
+  min-height: var(--s-control-md);
   gap: var(--s-1);
   color: inherit;
   font: inherit;
   text-align: start;
   cursor: help;
+}
+.s-progress-summary__threshold:hover {
+  color: var(--s-ink);
 }
 </style>

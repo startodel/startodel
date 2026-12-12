@@ -138,6 +138,15 @@ td {
   vertical-align: middle;
   font-weight: 400;
 }
+@container s-main (max-width: 34rem) {
+  th,
+  td {
+    padding-inline: var(--s-2);
+  }
+  thead th:not([aria-sort]) {
+    white-space: normal;
+  }
+}
 thead th {
   position: sticky;
   top: 0;
@@ -164,8 +173,12 @@ tbody tr:hover > * {
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
+thead th[aria-sort] {
+  padding-block: 0;
+}
 .s-table__sort {
   display: inline-flex;
+  min-height: var(--s-control-md);
   align-items: center;
   gap: 0.375rem;
   font: inherit;
