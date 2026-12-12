@@ -138,6 +138,13 @@ const rows = computed(() =>
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
 }
+.quiz-result__rows .quiz-result__row > .s-quiz {
+  margin: 0 var(--s-5);
+  padding-block: var(--s-4);
+}
+.quiz-result__row[open] > .s-quiz {
+  padding-top: 0;
+}
 .quiz-result__row + .quiz-result__row {
   border-top: 1px solid var(--s-line);
 }
@@ -203,6 +210,9 @@ details[open] > .quiz-result__prompt {
   display: inline;
 }
 @container s-main (max-width: 34rem) {
+  .quiz-result__rows .quiz-result__row > .s-quiz {
+    margin-inline: var(--s-3);
+  }
   .quiz-result__prompt {
     padding: var(--s-3);
     gap: var(--s-2);

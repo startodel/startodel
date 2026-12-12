@@ -44,7 +44,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 }
 .s-track-rows .s-trackstrip {
   padding-inline: var(--s-4);
-  background: var(--_paper);
+  background: color-mix(in srgb, var(--_paper) 80%, var(--s-raised));
   border-radius: var(--s-radius-md);
 }
 </style>

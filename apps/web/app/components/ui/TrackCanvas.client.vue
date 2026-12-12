@@ -187,7 +187,7 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
   stroke: none;
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node.is-complete {
-  fill: var(--s-deep);
+  fill: var(--s-bar);
 }
 .s-root .s-canvas__minimap .vue-flow__minimap-node.is-ready {
   fill: var(--s-raised);

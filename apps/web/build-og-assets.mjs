@@ -28,8 +28,21 @@ export const ogAssets = {
       fileName: "og-fonts/LICENSE",
       source: await readFile(new URL(import.meta.resolve("@fontsource-variable/literata/LICENSE"))),
     });
+    const tokens = new URL("./app/assets/design/tokens.css", import.meta.url);
+    this.addWatchFile(tokens.pathname);
+    const css = await readFile(tokens, "utf8");
+    const palette = Object.fromEntries(
+      ["bg", "grid", "ink", "muted", "stone"].map((name) => {
+        const value = css.match(
+          new RegExp("--s-" + name + ": light-dark\\(#[a-f0-9]{6}, (#[a-f0-9]{6})\\)"),
+        )?.[1];
+        if (!value) throw new Error("Missing preview colour " + name);
+        return [name, value];
+      }),
+    );
     const artwork = await readFile(new URL("./public/brand/og.png", import.meta.url));
     return `export const fontUrls = ${JSON.stringify(fontPaths)}.map(path => new URL(path, import.meta.url).href);
+      export const palette = ${JSON.stringify(palette)};
       export const artwork = "data:image/png;base64,${artwork.toString("base64")}";`;
   },
 };
