@@ -1448,6 +1448,7 @@ export function publicHttpTests(
         expectNoLanding(body);
         expect(body).toContain(`<a class="s-link" href="${english ? "/" : "/ru"}">${brand}</a>`);
         expect(body).toContain('<link rel="stylesheet" href="/error-assets/page.css">');
+        expect(body).toMatch(/<body class="s-root">\s*<div class="s-page s-stack"/);
         expectIconLinks(body);
       }
     }

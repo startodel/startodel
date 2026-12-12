@@ -28,9 +28,11 @@ export default defineNitroErrorHandler(async (error, event) => {
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 </head>
-<body class="s-root s-page s-stack" style="padding-block: var(--s-16)">
+<body class="s-root">
+<div class="s-page s-stack" style="padding-block: var(--s-16)">
 <main class="s-stack"><h1 class="s-title">${common.notFound}</h1><a class="s-link" href="${localizedPath("/", lang)}">${brand}</a></main>
 <footer><a class="s-link" href="${localizedPath("/terms", lang)}">${legal.terms}</a> · <a class="s-link" href="${localizedPath("/privacy", lang)}">${legal.privacy}</a> · <a class="s-link" href="${localizedPath("/rules", lang)}">${legal.rules}</a></footer>
+</div>
 </body></html>`;
   await sendWebResponse(
     event,
