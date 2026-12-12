@@ -31,7 +31,7 @@ export const ogAssets = {
     const tokens = new URL("./app/assets/design/tokens.css", import.meta.url);
     this.addWatchFile(tokens.pathname);
     const css = await readFile(tokens, "utf8");
-    const palette = Object.fromEntries(
+    const ogPalette = Object.fromEntries(
       ["bg", "grid", "ink", "muted", "stone"].map((name) => {
         const value = css.match(
           new RegExp("--s-" + name + ": light-dark\\(#[a-f0-9]{6}, (#[a-f0-9]{6})\\)"),
@@ -42,7 +42,7 @@ export const ogAssets = {
     );
     const artwork = await readFile(new URL("./public/brand/og.png", import.meta.url));
     return `export const fontUrls = ${JSON.stringify(fontPaths)}.map(path => new URL(path, import.meta.url).href);
-      export const palette = ${JSON.stringify(palette)};
+      export const ogPalette = ${JSON.stringify(ogPalette)};
       export const artwork = "data:image/png;base64,${artwork.toString("base64")}";`;
   },
 };

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { Resvg, renderAsync } from "@resvg/resvg-js";
-import { artwork, fontUrls, palette } from "virtual:og-assets";
+import { artwork, fontUrls, ogPalette } from "virtual:og-assets";
 import { escapeXml } from "./xml";
 
 const font = { loadSystemFonts: false, fontFiles: fontUrls.map((url) => fileURLToPath(url)) };
@@ -40,9 +40,9 @@ export async function ogImage(title: string, kicker: string, subtitle = "") {
   const leading = Math.ceil(size * 1.2);
   const top = 340 - ((titleLines.length - 1) * leading) / 2;
   const copy = `
-      <text y="${top - size - 12}" font-size="18" fill="${palette.stone}">${lines(kicker, 40, 1)[0]}</text>
-      ${titleLines.map((line, i) => `<text y="${top + i * leading}" font-size="${size}" fill="${palette.ink}">${line}</text>`).join("")}
-      <text y="${top + (titleLines.length - 1) * leading + 43}" font-size="20" fill="${palette.muted}">${lines(subtitle, 39, 1)[0]}</text>`;
+      <text y="${top - size - 12}" font-size="18" fill="${ogPalette.stone}">${lines(kicker, 40, 1)[0]}</text>
+      ${titleLines.map((line, i) => `<text y="${top + i * leading}" font-size="${size}" fill="${ogPalette.ink}">${line}</text>`).join("")}
+      <text y="${top + (titleLines.length - 1) * leading + 43}" font-size="20" fill="${ogPalette.muted}">${lines(subtitle, 39, 1)[0]}</text>`;
   // Proportional text can exceed the column even with the character limit.
   // Measure only the bounded, escaped copy and scale both axes together.
   const frame = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
@@ -51,7 +51,7 @@ export async function ogImage(title: string, kicker: string, subtitle = "") {
   const scale = Math.min(1, 552 / (bounds?.width || 1));
   const svg = `${frame}
     <defs><pattern id="grid" x="7" y="7" width="16" height="16" patternUnits="userSpaceOnUse">
-      <rect width="16" height="16" fill="${palette.bg}"/><circle cx="1" cy="1" r="1" fill="${palette.grid}"/>
+      <rect width="16" height="16" fill="${ogPalette.bg}"/><circle cx="1" cy="1" r="1" fill="${ogPalette.grid}"/>
     </pattern></defs>
     <image width="1200" height="630" xlink:href="${artwork}"/>
     <rect x="48" y="128" width="592" height="400" fill="url(#grid)"/>
