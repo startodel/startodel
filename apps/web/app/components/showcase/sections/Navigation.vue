@@ -74,9 +74,10 @@ const steps = [
     <ShowcaseSpecimen
       id="specimen-breadcrumbs"
       label="Breadcrumbs"
-      note="A path, in the system voice"
+      note="Lesson breadcrumbs wrap between levels and keep the whole name."
     >
       <UiBreadcrumbs
+        wrap
         :items="[
           { label: 'Tracks', to: { hash: '#navigation' } },
           {

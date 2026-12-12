@@ -127,21 +127,14 @@ const destination = computed(() =>
 <style scoped>
 .s-public-cover__owner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--s-1) var(--s-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .s-public-cover__owner > :nth-child(2) {
-  flex: none;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.s-public-cover__owner > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: calc(100% - 24px - var(--s-2));
 }
 .s-public-cover__login {
   color: var(--s-ink);

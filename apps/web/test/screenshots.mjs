@@ -126,7 +126,7 @@ async function checkNarrowShowcase(page, visit) {
         const bounds = frame.getBoundingClientRect();
         return [
           ...frame.querySelectorAll(
-            ".specimen__label,.specimen__note,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
+            ".specimen__label,.specimen__note,.s-crumbs__link,.s-crumbs__here,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
           ),
         ].flatMap((el) => {
           const box = el.getBoundingClientRect();
@@ -1227,7 +1227,7 @@ async function exercise() {
       }
       await form.getByRole("button", { name: copy.quiz.submitSure, exact: true }).click();
       await field.locator(".s-quiz__feedback").waitFor();
-      const next = form.getByRole("button", { name: /^(Next|Дальше)$/ });
+      const next = form.getByRole("button", { name: copy.review.nextQuestion, exact: true });
       if (turn + 1 < (miss ? 3 : 2)) await next.click();
     }
   }

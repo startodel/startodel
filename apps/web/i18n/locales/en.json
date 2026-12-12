@@ -662,7 +662,7 @@
     "return": "Return to reviews",
     "step": "Question {step} of {total}",
     "reask": "Re-ask",
-    "nextQuestion": "Next",
+    "nextQuestion": "Next question",
     "fixed": "{n} fixed on re-ask | {n} fixed on re-ask",
     "reaskRight": "Correct on re-ask",
     "reaskMissed": "Missed on re-ask",

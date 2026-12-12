@@ -45,6 +45,8 @@ Use numbered `UiChapter` sections and shared `UiExhibit` examples. The Landing a
 
 The open rail is 18rem wide and the collapsed rail 3.75rem. A hairline separates navigation from the white canvas. Track titles can wrap to two lines. A private Lesson supplies the rail with Topics in study order, progress and current Mastery. The mobile tab bar keeps six full names and targets of at least 44 × 44px. It uses one row at 390px and two rows of three below 24rem.
 
+On very narrow shells with a page action, the home mark keeps the link back to the Dashboard. Public Track author names and slugs can wrap separately.
+
 The Lesson header and Blocks share `.s-lesson-grid`. Above 56rem of main content width, Share aligns with the right edge of the reading column. A 24px gap separates the column from the 13rem rail. Mastery starts above the Block index. On phones the breadcrumbs wrap, the title takes a full row and the reading time, Mastery and Share follow. At 22rem or less, time and Mastery stack beside Share. At up to 56rem of main content width, a sticky menu lists the Blocks in a Lesson with four or more.
 
 Each Block starts with its position, icon and kind. Body text, code and practice share one left edge. The sequence follows the authored Blocks.
@@ -59,7 +61,7 @@ Each Block starts with its position, icon and kind. Body text, code and practice
 | Diagram and Video   | `surface` #FAF6EF  | A framed drawing or media stage                                                         |
 | Link                | `well` #F3EFE9     | A separate resource destination                                                         |
 
-Functions use #275465, keywords and objects #863348, strings #3D5533, operators and numbers #6B440A. The toolbar and line numbers remain legible on the code surface. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn. Next is the primary action.
+Functions use #275465, keywords and objects #863348, strings #3D5533, operators and numbers #6B440A. The toolbar and line numbers remain legible on the code surface. Next question advances the Quiz. Next in the Lesson footer leads to the destination shown beside it. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn.
 
 ## Grill flow
 

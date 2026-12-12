@@ -62,10 +62,6 @@ withDefaults(
   .s-topbar {
     padding: 0 var(--s-4);
   }
-  .s-topbar__crumbs :deep(.s-crumbs__item:has(+ .s-crumbs__item)) {
-    flex-shrink: 0;
-    max-width: 45%;
-  }
   .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
     display: none;
   }
@@ -79,6 +75,12 @@ withDefaults(
     width: var(--s-control-md);
     height: var(--s-control-md);
     margin-inline: calc((22px - var(--s-control-md)) / 2);
+  }
+}
+@container s-shell (width < 22rem) {
+  /* The home mark still links to the Dashboard beside a page action. */
+  .s-topbar__crumbs:has(+ .s-topbar__actions > .s-button) {
+    display: none;
   }
 }
 </style>
