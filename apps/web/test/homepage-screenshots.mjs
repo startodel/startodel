@@ -118,7 +118,7 @@ export async function checkHomepage({ browser, origin, directory }) {
             1,
           );
           assert.equal(
-            await page.getByRole("link", { name: firstLesson.title }).getAttribute("href"),
+            await page.getByRole("link", { name: firstLesson.title, exact: true }).getAttribute("href"),
             prefix + "/t/" + slug + "/lessons/" + lessonId,
           );
           const clipped = await page

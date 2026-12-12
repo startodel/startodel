@@ -270,6 +270,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTabBar: "UiAppShell",
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
+    UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiTermsCheckbox: "UiQuestionnaire",
