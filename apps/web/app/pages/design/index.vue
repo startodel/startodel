@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { MASTERY_LABELS } from "@startodel/core";
 import { iconNames } from "../../ui-types/icons";
+import { colorGroups } from "../../components/showcase/colour-groups";
 import {
-  colorGroups,
   controlSizes,
   durations,
   easings,
@@ -158,22 +158,19 @@ onMounted(async () => {
       </ul>
     </ShowcaseSection>
 
-    <ShowcaseSection id="colour" title="Colour" :index="3">
-      <template #lead
-        >Each swatch shows the light value on the left and the dark value on the right. Both come
-        from one <code class="s-mono">light-dark()</code> declaration.</template
-      >
-      <div v-for="group in colorGroups" :key="group.title" class="group">
+    <ShowcaseSection id="colour" :title="$t('showcase.colour')" :index="3">
+      <template #lead>{{ $t("showcase.colourLead") }}</template>
+      <div v-for="group in colorGroups" :key="group.id" class="group">
         <div class="group__head">
-          <h3 class="s-eyebrow">{{ group.title }}</h3>
-          <p>{{ group.note }}</p>
+          <h3 class="s-eyebrow">{{ $t(`showcase.colourGroups.${group.id}.title`) }}</h3>
+          <p>{{ $t(`showcase.colourGroups.${group.id}.note`) }}</p>
         </div>
         <div class="swatches">
           <ShowcaseSwatch
-            v-for="[token, role] in group.tokens"
+            v-for="token in group.tokens"
             :key="token"
             :token="token"
-            :role="role"
+            :role="$t(`showcase.palette.${token}`)"
           />
         </div>
       </div>
@@ -329,13 +326,15 @@ onMounted(async () => {
         label="Elevation"
         note="Contact, lift and float each combine two soft shadows."
       >
-        <div
-          v-for="shadow in shadows"
-          :key="shadow"
-          class="tile tile--raised"
-          :style="{ boxShadow: `var(--s-${shadow})` }"
-        >
-          <span class="s-mono">--s-{{ shadow }}</span>
+        <div v-for="theme in ['light', 'dark']" :key="theme" :data-theme="theme" class="elevations">
+          <div
+            v-for="shadow in shadows"
+            :key="shadow"
+            class="tile tile--raised"
+            :style="{ boxShadow: `var(--s-${shadow})` }"
+          >
+            <span class="s-mono">--s-{{ shadow }}</span>
+          </div>
         </div>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen
@@ -701,6 +700,17 @@ onMounted(async () => {
 .space i {
   height: 0.75rem;
   background: var(--s-deep);
+}
+.elevations {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--s-5);
+  width: 100%;
+  padding: var(--s-6);
+  border-radius: var(--s-radius-md);
+  color: var(--s-ink);
+  background: var(--s-surface);
 }
 .tile {
   display: grid;

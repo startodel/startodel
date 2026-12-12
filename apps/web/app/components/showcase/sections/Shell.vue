@@ -2,31 +2,27 @@
 import { specimenEmailActions } from "../signin";
 import { useSampleNav, sampleNavTracks, sampleTrack, sampleUser } from "../sample";
 const sampleNav = useSampleNav();
-const shellScreens = [
+const { t } = useI18n();
+const shellScreens = computed(() => [
+  {
+    screen: "lesson",
+    component: "UiLessonReader",
+    note: t("showcase.shellNote"),
+  },
   {
     screen: "dashboard",
     component: "UiDashboardOverview",
     note: "The Dashboard: the Next Step, the Tracks, the due Reviews and the latest Activity.",
   },
-];
+]);
 const collapsed = ref(true);
 const { title: trackTitle, sources: trackSources } = sampleTrack;
 const userName = sampleUser.name ?? sampleUser.login;
 </script>
 <template>
   <ShowcaseSection id="shell" title="App shell and layouts" :index="9" :screens="shellScreens">
-    <template #lead>
-      The icon rail opens the Track list. Track and Lesson screens show a searchable programme. The
-      account menu includes the theme. The tab bar keeps six names in one row at 390px and two rows
-      below 384px. The focus layout omits navigation.
-    </template>
-    <ShowcaseSpecimen
-      id="specimen-shell-wide"
-      label="Wide · rail open"
-      note="The Track list shows progress. Open the Lesson screen to search the programme."
-      layout="block"
-      flush
-    >
+    <template #lead>{{ $t("showcase.shellLead") }}</template>
+    <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
       <div class="frame">
         <UiAppShell
           :items="sampleNav"

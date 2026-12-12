@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
+import { colorGroups } from "../app/components/showcase/colour-groups";
 import { expect, test } from "vite-plus/test";
 import { designShowcaseEnabled, isDesignShowcasePath } from "../app/utils/design-showcase";
 
 const css = readFileSync(new URL("../app/assets/design/tokens.css", import.meta.url), "utf8");
 const tokens = new Map(
   [
-    ...css.matchAll(/--s-([a-z0-9-]+):\s*light-dark\(\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\s*\)/g),
+    ...css.matchAll(
+      /--s-([a-z0-9-]+):\s*light-dark\(\s*(#[0-9a-f]{6}|rgb\([^)]+\)),\s*(#[0-9a-f]{6}|rgb\([^)]+\))\s*\)/g,
+    ),
   ].map(([, name, light, dark]) => [name!, { light: light!, dark: dark! }]),
 );
 
@@ -132,6 +135,26 @@ test.each(["light", "dark"] as const)(
     expect(failures).toEqual([]);
   },
 );
+
+test("the showcase and colour reference cover every themed swatch", () => {
+  const names = [...tokens.keys()].sort();
+  expect(colorGroups.flatMap((group) => group.tokens).sort()).toEqual(names);
+  const reference = readFileSync(
+    new URL("../../../docs/design/CONCEPT.md", import.meta.url),
+    "utf8",
+  );
+  for (const [name, { light, dark }] of tokens) {
+    const row = reference.split("\n").find((line) => line.includes("`--s-" + name + "`"));
+    expect(row, name).toContain(light.toUpperCase());
+    expect(row, name).toContain(dark.toUpperCase());
+  }
+  for (const locale of ["ru", "en"]) {
+    const labels = JSON.parse(
+      readFileSync(new URL("../i18n/locales/" + locale + ".json", import.meta.url), "utf8"),
+    ).showcase.palette;
+    expect(Object.keys(labels).sort()).toEqual(names);
+  }
+});
 
 test("Mastery fills get steadily stronger so the scale reads without hue", () => {
   for (const theme of ["light", "dark"] as const) {

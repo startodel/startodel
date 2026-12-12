@@ -2,6 +2,7 @@ import { CompileErrorCodes, createParser } from "@intlify/message-compiler";
 import { globSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
+import { colorGroups } from "../apps/web/app/components/showcase/colour-groups.ts";
 
 function flatten(messages, prefix = "", result = new Map()) {
   for (const [name, value] of Object.entries(messages)) {
@@ -48,6 +49,8 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 const masteryLevels = ["0", "1", "2", "3", "4"];
 const visibility = ["private", "invite", "public"];
 const families = {
+  "showcase.colourGroups.": colorGroups.flatMap(({ id }) => [id + ".title", id + ".note"]),
+  "showcase.palette.": colorGroups.flatMap(({ tokens }) => tokens),
   "access.": [...visibility, "gated"],
   "visibility.hints.": visibility,
   "invite.": ["unused", "redeemed", "revoked"],

@@ -4,22 +4,76 @@ The Track Graph explains how Topics connect. The Lesson gives the learner a quie
 
 ## Colour and contrast
 
-Use the roles in `apps/web/app/assets/design/tokens.css`. Every colour has a dark counterpart. The following values describe the light theme. The swatches in `/design` show both values from the token file.
+Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/design` and `/ru/design` show the two values together. The light reading ground is white. In the dark theme the page, rail, stage, cards and wells share a warm charcoal base. Use the darker well for recesses and the lighter raised surface for controls and overlays.
 
-| Role                                            | Token suffix                    | Colour                                      |
-| ----------------------------------------------- | ------------------------------- | ------------------------------------------- |
-| Ground and raised cards                         | `bg`, `raised`                  | #FFFFFF                                     |
-| Navigation rail                                 | `sidebar`                       | #FAF8F4                                     |
-| Secondary and recessed surfaces                 | `surface`, `well`               | #FAF6EF, #F3EFE9                            |
-| Hairline and control border                     | `line`, `line-strong`           | #DED8CF, #786F65                            |
-| Track Graph dots                                | `grid`                          | #CFC6BA                                     |
-| Text and secondary text                         | `ink`, `muted`                  | #141413, #4E4A44                            |
-| Links, focus and selection                      | `slate`, `deep`                 | #44586A, #293C4A                            |
-| Brand mark, primary action and current position | `copper`, `copper-hover`        | #B34312, #96360E                            |
-| Success, caution and error                      | `sage`, `ochre`, `oxide`        | #506151, #76520A, #8C3741                   |
-| Mastery strokes from 0 to 4                     | `mastery-0` through `mastery-4` | #87847F, #7D7972, #656563, #49535A, #293C4A |
+| Token               | Light                | Dark              | Role                                       |
+| ------------------- | -------------------- | ----------------- | ------------------------------------------ |
+| `--s-bg`            | #FFFFFF              | #141413           | Page ground and public covers              |
+| `--s-raised`        | #FFFFFF              | #24221F           | Cards, controls and overlays               |
+| `--s-sidebar`       | #FAF8F4              | #1A1917           | Navigation rail                            |
+| `--s-surface`       | #FAF6EF              | #1D1C1A           | Graph stage and secondary chapters         |
+| `--s-well`          | #F3EFE9              | #11100F           | Recessed groups                            |
+| `--s-line`          | #DED8CF              | #34312D           | Hairlines                                  |
+| `--s-divider`       | #C6BAAC              | #4A453F           | Section rules                              |
+| `--s-line-strong`   | #786F65              | #908579           | Control outlines                           |
+| `--s-grid`          | #CFC6BA              | #46413B           | Dots of the board grid                     |
+| `--s-scrim`         | RGB(20 20 19 / 0.45) | RGB(0 0 0 / 0.65) | Behind an open dialog                      |
+| `--s-ink`           | #141413              | #F3EFEA           | Primary text                               |
+| `--s-muted`         | #4E4A44              | #B3ADA4           | Secondary text and labels                  |
+| `--s-stone`         | #685342              | #CBB59E           | Links and keyboard focus                   |
+| `--s-deep`          | #392F28              | #E1D3C4           | Strong strokes and highlighted edges       |
+| `--s-solid`         | #382F29              | #503E31           | Filled controls and Review counts          |
+| `--s-on-solid`      | #FFFFFF              | #FFEAD7           | Text on filled controls                    |
+| `--s-bar`           | #664E3B              | #B78760           | Progress and Review intervals              |
+| `--s-selected`      | #F7EBDF              | #362B22           | Selection and current navigation           |
+| `--s-success`       | #EAF4E9              | #1D3024           | Correct answer                             |
+| `--s-error`         | #FCE9E9              | #382022           | Wrong answer                               |
+| `--s-warning`       | #FFF0CC              | #332914           | Warning surface                            |
+| `--s-copper`        | #B34312              | #F5A46F           | Brand, primary action and current position |
+| `--s-copper-hover`  | #96360E              | #FFBB8E           | Primary hover                              |
+| `--s-on-copper`     | #FFFFFF              | #271305           | Text on copper                             |
+| `--s-sage`          | #405E47              | #A4D5AB           | Success                                    |
+| `--s-ochre`         | #76520A              | #EDC576           | Caution and outcome checks                 |
+| `--s-oxide`         | #8C303B              | #FFA398           | Error                                      |
+| `--s-theory`        | #E9F4ED              | #1D2A23           | Theory and green cards                     |
+| `--s-leaf`          | #315C4D              | #A4D0B9           | Theory and Link labels                     |
+| `--s-code-bg`       | #E8F1FB              | #1D262E           | Code and blue cards                        |
+| `--s-blue`          | #365878              | #A8C9E6           | Code and Comparison labels                 |
+| `--s-quiz`          | #FFF3CE              | #302919           | Quiz, yellow cards and outcome checks      |
+| `--s-gold`          | #70540F              | #E8CA85           | Quiz label                                 |
+| `--s-exercise`      | #FCE9E5              | #322325           | Exercise and rose cards                    |
+| `--s-rose`          | #80444C              | #E9B2B6           | Exercise label                             |
+| `--s-note`          | #FFEAD2              | #33251B           | Callout and hints                          |
+| `--s-amber`         | #80451D              | #F1B884           | Callout label                              |
+| `--s-diagram`       | #FFFFFF              | #1A1918           | Diagram with stone label                   |
+| `--s-comparison`    | #EFEFF9              | #252531           | Comparison                                 |
+| `--s-video`         | #F5EBF5              | #2D232E           | Video                                      |
+| `--s-plum`          | #70466E              | #DCB4DA           | Video label                                |
+| `--s-link`          | #E5F4F3              | #1A2B2B           | Link                                       |
+| `--s-mastery-0`     | #87837E              | #8B847B           | Level 0 fill                               |
+| `--s-mastery-1`     | #7D776F              | #A19586           | Level 1 fill                               |
+| `--s-mastery-2`     | #686059              | #B3A08D           | Level 2 fill                               |
+| `--s-mastery-3`     | #514337              | #C9AB8E           | Level 3 fill                               |
+| `--s-mastery-4`     | #35271D              | #E1BC97           | Level 4 fill                               |
+| `--s-on-mastery-0`  | #141413              | #080706           | Text on level 0                            |
+| `--s-on-mastery-1`  | #000000              | #141413           | Text on level 1                            |
+| `--s-on-mastery-2`  | #FFFFFF              | #141413           | Text on level 2                            |
+| `--s-on-mastery-3`  | #FFFFFF              | #141413           | Text on level 3                            |
+| `--s-on-mastery-4`  | #FFFFFF              | #141413           | Text on level 4                            |
+| `--s-code-keyword`  | #863348              | #FFACC0           | Keywords and objects                       |
+| `--s-code-string`   | #3D5533              | #BDDBA9           | Strings                                    |
+| `--s-code-constant` | #6B440A              | #F5CA87           | Operators and numbers                      |
+| `--s-code-function` | #275465              | #8FD6ED           | Function names                             |
 
-Use sage sparingly for successful outcomes. A word and a shape carry every state. The primary ink reaches 7:1, secondary ink 5.5:1 and other text 4.5:1 against its background. Use the paired foreground on filled actions, selections and Mastery cells. The keyboard focus outline is 2px slate with 3px clearance. Inset the outline when an overflow boundary would clip it.
+Keep copper for the primary action, brand and current position. Use a 2px stone focus ring with 3px clearance. Inset the ring at a clipping boundary. Primary ink reaches 7:1, secondary ink 5.5:1 and other text 4.5:1 against its background. Pair solid, copper and Mastery fills with their own foregrounds. Marks that carry state reach 3:1. Selection uses stone on selected paper. Pair success with sage, error with oxide and warning with ochre. Each state includes a shape and a word.
+
+The shadows use two layers each. The two colours per cell follow the layer order in the stylesheet.
+
+| Shadow               | Light                | Dark                 |
+| -------------------- | -------------------- | -------------------- |
+| `--s-shadow-contact` | #14141314, #14141314 | #00000040, #00000047 |
+| `--s-shadow-lift`    | #14141312, #14141326 | #00000042, #00000075 |
+| `--s-shadow-float`   | #14141312, #14141330 | #00000052, #00000099 |
 
 ## Type and geometry
 
@@ -33,35 +87,39 @@ Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 
 
 ## Track Graph and Mastery
 
-`boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. Direct connections share a centre line across columns. A TopicEdge starts at the right edge of a card and ends at the left edge of its dependent. The 2-unit stroke turns only in the gaps. A cubic curve meets each horizontal section with a horizontal tangent. The source ring touches the card and the 9 × 10 arrow ends at the target port. Order the ports by their neighbours and reserve a clear passage across skipped columns. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in slate. Its inspector shows the selected Topic. The narrow list follows study order.
+`boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. Direct connections share a centre line across columns. A TopicEdge starts at the right edge of a card and ends at the left edge of its dependent. The 2-unit stroke turns only in the gaps. A cubic curve meets each horizontal section with a horizontal tangent. The source ring touches the card and the 9 × 10 arrow ends at the target port. Order the ports by their neighbours and reserve a clear passage across skipped columns. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in deep stone. Its inspector shows the selected Topic. The narrow list follows study order.
 
-`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. The strokes move from warm stone to slate and reach at least 3:1 against their surfaces. Dense Track strips and analytics tables use the same ramp with paired text colours. A Verdict has a full, half or hollow mark and a word.
+`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. The strokes move from warm stone to bronze and reach at least 3:1 against their surfaces. Dense Track strips and analytics tables use the same ramp with paired text colours. A Verdict has a full, half or hollow mark and a word.
 
 ## Story pages
 
-Use numbered `UiChapter` sections and shared `UiExhibit` examples. The Landing and Public Track covers use the same warm `surface`. The Landing pairs a primary action with an interactive sample Track Graph. A featured Public Track shows its programme on `raised`. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Ochre checks sit on `quiz` paper. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter uses the code surface.
+Use numbered `UiChapter` sections and shared `UiExhibit` examples. Both the Landing and Public Track open on `bg`. Warm `surface` separates the Track Graph stage and secondary chapters from the white cover in light mode and charcoal cover in dark mode. The Landing pairs a primary action with an interactive sample Track Graph. A featured Public Track shows its programme on `raised`. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Ochre checks sit on `quiz` paper. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter returns to warm paper.
 
 ## Navigation and Lesson reading
 
-The open rail is 18rem wide and the collapsed rail 3.75rem. A hairline separates navigation from the white canvas. Track titles can wrap to two lines. A private Lesson supplies the rail with Topics in study order, progress and current Mastery. The mobile tab bar keeps six full names and targets of at least 44 × 44px. It uses one row at 390px and two rows of three below 24rem.
+The 4rem icon rail holds the main destinations, counts and account menu. The menu includes theme choice and sign out. The adjacent 17rem panel collapses independently. It lists Tracks with a language filter and progress. In a Track or a private Lesson it shows the current Track, progress, search and Review. Each Topic links to its inspector. The chevron opens its Lessons with read marks. A matching Topic keeps all its Lessons in the results. A matching Lesson keeps its Topic. All Tracks returns to the list.
 
-On very narrow shells with a page action, the home mark keeps the link back to the Dashboard. Public Track author names and slugs can wrap separately.
+The header shows breadcrumbs and actions where needed. A private Lesson keeps its own trail with the reading controls. At 52rem and below the header opens the same programme in a dialog. Six named tabs have targets of at least 44 × 44px. They fit in one row at 390px and two rows of three below 24rem. On very narrow shells the home mark keeps the link back to the Dashboard. Public Track author names and slugs can wrap separately.
 
 The Lesson header and Blocks share `.s-lesson-grid`. Above 56rem of main content width, Share aligns with the right edge of the reading column. A 24px gap separates the column from the 13rem rail. Mastery starts above the Block index. On phones the breadcrumbs wrap, the title takes a full row and the reading time, Mastery and Share follow. At 22rem or less, time and Mastery stack beside Share. At up to 56rem of main content width, a sticky menu lists the Blocks in a Lesson with four or more.
 
 Each Block starts with its position, icon and kind. Body text, code and practice share one left edge. The sequence follows the authored Blocks.
 
-| Block               | Surface            | Treatment                                                                               |
-| ------------------- | ------------------ | --------------------------------------------------------------------------------------- |
-| Theory              | `theory` #F8F7F4   | Reading measure and inline Terms                                                        |
-| Code and Comparison | `code-bg` #EFF3F7  | Toolbar, copy controls and horizontal scrolling                                         |
-| Quiz                | `quiz` #F5EDDF     | A checked option has a deep slate fill. Answer feedback belongs to the selected option. |
-| Exercise            | `exercise` #FFF3F0 | Task, editor where present, hints and explicit solution reveal                          |
-| Callout             | `note` #FFF7DE     | One label for the variant, including Gotcha                                             |
-| Diagram and Video   | `surface` #FAF6EF  | A framed drawing or media stage                                                         |
-| Link                | `well` #F3EFE9     | A separate resource destination                                                         |
+| Block                     | Surface      | Label and icon |
+| ------------------------- | ------------ | -------------- |
+| Theory                    | `theory`     | `leaf`         |
+| Diagram                   | `diagram`    | `stone`        |
+| Code                      | `code-bg`    | `blue`         |
+| Quiz                      | `quiz`       | `gold`         |
+| Exercise                  | `exercise`   | `rose`         |
+| Callout, including Nuance | `note`       | `amber`        |
+| Comparison                | `comparison` | `blue`         |
+| Video                     | `video`      | `plum`         |
+| Link                      | `link`       | `leaf`         |
 
-Functions use #275465, keywords and objects #863348, strings #3D5533, operators and numbers #6B440A. The toolbar and line numbers remain legible on the code surface. Next question advances the Quiz. Next in the Lesson footer leads to the destination shown beside it. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn.
+The Track Graph, its narrow list, the Landing, the Public Track programme and the sidebar use the same repeating sequence by Topic position in study order. Blue, green, rose and yellow use `code-bg`, `theory`, `exercise` and `quiz`. Dashboard Track cards repeat that sequence in display order, mixing 80% paper with 20% raised. The hue identifies a position or Block kind. Mastery, locks and answer feedback keep their own marks. Quiz choices start on the raised surface. A selected option keeps the answer text legible when its border, icon and background switch to correct or wrong after submission.
+
+The toolbar and line numbers remain legible on the code surface. Next question advances the Quiz. Next in the Lesson footer leads to the destination shown beside it. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn.
 
 ## Grill flow
 
