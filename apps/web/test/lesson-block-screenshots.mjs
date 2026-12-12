@@ -4,6 +4,40 @@ import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
+async function checkBlockIndex(page, shot, locale, reader) {
+  const name = locale === "ru" ? "Блоки урока" : "Lesson Blocks";
+  const trigger = page.getByRole("button", { name: new RegExp(name) });
+  assert.ok(await trigger.isVisible(), "A long Lesson has a mobile Block index");
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await trigger.focus();
+  const capture = (state) =>
+    shot(`lesson-index-${reader}-${locale}-390-${state}`, { fullPage: false });
+  await capture("closed");
+  await page.keyboard.press("Enter");
+  const menu = page.getByRole("menu");
+  await menu.waitFor();
+  // The open menu temporarily hides the rest of the page from the accessibility tree.
+  assert.equal(await page.locator(".lesson__jump button").getAttribute("aria-expanded"), "true");
+  const blocks = page.locator(".lesson .s-block");
+  assert.equal(await menu.getByRole("menuitem").count(), await blocks.count());
+  await capture("open");
+  await page.keyboard.press("Escape");
+  await page.locator(".lesson__jump button:focus").waitFor();
+  assert.equal(await trigger.getAttribute("aria-expanded"), "false");
+  await page.keyboard.press("Enter");
+  await menu.getByRole("menuitem").first().waitFor();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await menu.waitFor({ state: "hidden" });
+  await page.locator(".s-block:focus").waitFor();
+  assert.ok(await blocks.nth(1).evaluate((el) => el === document.activeElement));
+  const target = await blocks.nth(1).boundingBox();
+  const bar = await trigger.boundingBox();
+  assert.ok(bar.y >= 0 && target.y >= bar.y + bar.height && target.y < 900);
+  await page.evaluate(() => window.scrollTo(0, 0));
+}
+
 async function checkFades(code, at, left, right) {
   const fades = await code.evaluate(async (el, at) => {
     el.scrollLeft = at * (el.scrollWidth - el.clientWidth);
@@ -189,6 +223,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
         if (width === 390) {
+          await checkBlockIndex(page, shot, locale, reader);
           const footer = page.locator("footer.lesson__end");
           const buttons =
             reader === "public"
@@ -458,7 +493,11 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         }
         await shot(`lesson-blocks-${reader}-${locale}-${width}`);
       }
-      if (cascade) await checkCascade(page, path);
+      if (cascade) {
+        const expected = new URL(path, page.url());
+        assert.equal(new URL(page.url()).search, expected.search);
+        await checkCascade(page, expected.pathname);
+      }
     }
     if (reader === "owner") {
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);

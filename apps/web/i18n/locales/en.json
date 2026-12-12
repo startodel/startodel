@@ -629,6 +629,7 @@
     "nextHint": "Another hint",
     "solutionTitle": "Solution",
     "tryFirst": "Try it first. The solution stays hidden until you ask.",
+    "blockIndex": "Lesson Blocks · {count}",
     "contents": "In this Lesson",
     "minutes": "{n} min",
     "unread": "Not read",
