@@ -75,7 +75,6 @@ const label = computed(() =>
   box-shadow: var(--s-shadow-1);
   transition:
     translate var(--s-dur-1) var(--s-ease),
-    opacity var(--s-dur-2) var(--s-ease),
     box-shadow var(--s-dur-1) var(--s-ease),
     border-color var(--s-dur-1) var(--s-ease);
 }
@@ -87,18 +86,17 @@ button.s-part:hover {
   border-color: var(--s-ink);
   box-shadow: var(--s-shadow-2);
 }
-.s-part.is-complete {
-  border-color: var(--s-copper-line);
-}
+.s-part.is-complete,
 .s-part.is-full {
   border-color: var(--s-copper-fill);
+}
+.s-part.is-full {
   box-shadow:
     inset 3px 0 0 var(--s-copper-fill),
     var(--s-shadow-1);
 }
 .s-part.is-ready {
-  border: 1.5px solid var(--s-copper-fill);
-  box-shadow: var(--s-glow);
+  border: 2px solid var(--s-copper-fill);
 }
 .s-part.is-blocked {
   border-style: dashed;
@@ -106,11 +104,20 @@ button.s-part:hover {
   background: var(--s-surface);
   color: var(--s-ink-2);
   box-shadow: none;
-  opacity: 0.85;
 }
 .s-part.is-selected {
+  position: relative;
   outline: 2px solid var(--s-ink);
   outline-offset: 2px;
+}
+/* The ink outline stays visible when keyboard focus moves onto the selection. */
+.s-part.is-selected:focus-visible::after {
+  content: "";
+  position: absolute;
+  inset: calc(-1 * var(--s-3));
+  border: 2px solid var(--s-focus);
+  border-radius: var(--s-radius-md);
+  pointer-events: none;
 }
 .s-part__head {
   display: flex;

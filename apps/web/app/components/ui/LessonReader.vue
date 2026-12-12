@@ -284,6 +284,11 @@ const outline = computed(() =>
   max-width: var(--s-read-measure);
   overflow-wrap: anywhere;
 }
+@container s-main (max-width: 46rem) {
+  .lesson {
+    gap: var(--s-6);
+  }
+}
 .lesson__terms dl {
   display: grid;
   gap: var(--s-3);

@@ -16,6 +16,7 @@ defineEmits<{ retry: [] }>();
 <template>
   <div class="s-stack">
     <UiPageHeader
+      v-if="loadFailed || !details"
       :kicker="$t('progress.topic')"
       :title="details?.topic.title ?? $t('topic.lessons')"
       :lang="details?.topic.lang"
@@ -27,6 +28,7 @@ defineEmits<{ retry: [] }>();
     </UiNotice>
     <UiTopicDetails
       v-else-if="details"
+      page
       :details="details"
       :lesson-to="lessonTo"
       :topic-to="topicTo"

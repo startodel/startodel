@@ -99,11 +99,16 @@ const prompt =
       label="Lesson header"
       note="Reading time and author on a public Lesson. Reading time and Mastery in the workspace."
       layout="stack"
+      class="lesson-blocks"
     >
       <UiLessonHeader :title="sampleLesson.title" :minutes="sampleLesson.minutes">
         <NuxtLinkLocale :to="screenPath('public-profile')">@alice</NuxtLinkLocale>
       </UiLessonHeader>
-      <UiLessonHeader title="The timers phase" :minutes="1">
+      <UiLessonHeader
+        title="The timers phase"
+        :minutes="1"
+        :share="{ url: publicUrl, title: 'The timers phase' }"
+      >
         <UiMastery :level="sampleLesson.topic.level" size="sm" />
       </UiLessonHeader>
     </ShowcaseSpecimen>

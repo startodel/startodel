@@ -39,7 +39,6 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
 }
 .s-crumbs__item:last-child {
   flex: 0 1 auto;
-  overflow: hidden;
 }
 .s-crumbs__sep {
   flex: none;
@@ -48,6 +47,7 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
 }
 .s-crumbs__link {
   min-width: 0;
+  padding-block: var(--s-1);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -56,6 +56,8 @@ defineProps<{ items: { label: string; to?: LinkTarget }[] }>();
 }
 .s-crumbs__link:hover {
   color: var(--s-copper);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
 }
 .s-crumbs__here {
   overflow: hidden;

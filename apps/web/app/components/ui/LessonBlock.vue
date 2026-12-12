@@ -64,7 +64,8 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   color: var(--s-ink-3);
 }
 .s-block__ref {
-  color: var(--s-ink-2);
+  color: var(--s-ink);
+  font-weight: 600;
 }
 .s-block__kind {
   display: inline-flex;
@@ -90,9 +91,13 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
     position: static;
     display: flex;
     flex-wrap: wrap;
+    align-items: center;
     justify-content: flex-start;
     gap: var(--s-3);
     padding-top: 0;
+  }
+  .s-block__kind {
+    margin-inline-end: auto;
   }
 }
 </style>

@@ -332,13 +332,12 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-elevation"
         label="Elevation"
-        note="Light surfaces print a hard edge. Dark surfaces rely on their outline. The glow marks the part that is live: the Topic to study next."
+        note="Light surfaces print a hard edge. Dark surfaces rely on their outline."
       >
         <div
           v-for="shadow in shadows"
           :key="shadow"
           class="tile tile--raised"
-          :class="{ 'tile--live': shadow === 'glow' }"
           :style="{ boxShadow: `var(--s-${shadow})` }"
         >
           <span class="s-mono">--s-{{ shadow }}</span>
@@ -387,7 +386,7 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-control-heights"
         label="Control and field heights"
-        note="A field follows the control height with a mouse. On a touch screen it grows and its text becomes 16px, so iOS does not zoom in on focus."
+        note="Buttons and fields share a height. Both grow on touch screens, where field text becomes 16px to prevent zoom on focus."
         layout="stack"
       >
         <UiTable
@@ -419,7 +418,7 @@ onMounted(async () => {
           </template>
           <template #cell-touch="{ row }"
             ><span class="s-mono s-muted token">{{
-              sized(touchValue("field-" + row.size) ?? "")
+              sized(touchValue("control-" + row.size) ?? "")
             }}</span></template
           >
           <template #cell-input="{ row }"
@@ -737,9 +736,6 @@ onMounted(async () => {
   border-color: var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
-}
-.tile--live {
-  border-color: var(--s-copper-fill);
 }
 .measures {
   container-type: inline-size;

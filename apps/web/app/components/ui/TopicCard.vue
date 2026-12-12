@@ -4,6 +4,7 @@ import type { TopicState } from "../../ui-types/board";
 /** A Topic outside the board: in a list, a grid, or as the header of its detail panel. */
 defineProps<{
   title: string;
+  page?: boolean;
   tag?: string;
   /** The Topic Slug. */
   slug?: string;
@@ -33,12 +34,13 @@ const { topicWord } = useStateWords();
         $t("board.after", { topics: after.join(", ") })
       }}</span>
     </p>
-    <h3 class="s-topic__title" :lang="lang">
+    <UiPageHeader v-if="page" :kicker="$t('progress.topic')" :title="title" :lang="lang" />
+    <h3 v-else class="s-topic__title" :lang="lang">
       <NuxtLinkLocale v-if="to" class="s-topic__link" :to="to">{{ title }}</NuxtLinkLocale>
       <template v-else>{{ title }}</template>
     </h3>
     <p v-if="slug" class="s-topic__slug">{{ slug }}</p>
-    <p v-if="summary" :lang="lang">{{ summary }}</p>
+    <p v-if="summary" class="s-topic__summary" :lang="lang">{{ summary }}</p>
     <div v-if="$slots.default" :lang="lang"><slot /></div>
     <div class="s-topic__foot">
       <div class="s-cluster" style="--s-gap: var(--s-1)">
@@ -66,9 +68,10 @@ const { topicWord } = useStateWords();
 <style scoped>
 .s-topic {
   display: grid;
-  gap: var(--s-2);
+  gap: var(--s-3);
   min-width: 0;
-  padding: var(--s-4);
+  padding: var(--s-5);
+  overflow-wrap: anywhere;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
@@ -120,10 +123,14 @@ const { topicWord } = useStateWords();
   text-transform: none;
 }
 .s-topic__title {
-  font-size: var(--s-text-lg);
+  font-size: var(--s-text-xl);
   font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
+}
+.s-topic__summary {
+  font: 400 var(--s-text-lg) / 1.5 var(--s-font-read);
+  text-wrap: pretty;
 }
 .is-blocked .s-topic__title {
   color: var(--s-ink-2);
@@ -137,7 +144,7 @@ const { topicWord } = useStateWords();
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-4);
-  margin-top: var(--s-2);
+  margin-top: var(--s-1);
   padding-top: var(--s-3);
   border-top: 1px solid var(--s-line);
 }

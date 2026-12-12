@@ -19,12 +19,12 @@
 
   /* Tin: hairlines and control outlines. */
   --s-line: light-dark(#d9d4c7, #252e2b);
-  --s-line-strong: light-dark(#827d6e, #66726d);
+  --s-line-strong: light-dark(#827d6e, #707c77);
 
   /* Ink: text. */
   --s-ink: light-dark(#141b19, #e8ebe5);
   --s-ink-2: light-dark(#414b47, #b7c0ba);
-  --s-ink-3: light-dark(#5e6762, #8d9892);
+  --s-ink-3: light-dark(#58615c, #95a19b);
 
   /* Copper: the one accent. Action, progress and anything that carries signal. */
   --s-copper: light-dark(#a5460e, #f0935a);
@@ -84,9 +84,6 @@
   --s-shadow-2:
     0 1px 0 var(--s-shadow-edge), 0 8px 20px -12px light-dark(rgb(20 27 25 / 0.3), rgb(0 0 0 / 0.7));
   --s-shadow-3: 0 24px 52px -18px light-dark(rgb(20 27 25 / 0.4), rgb(0 0 0 / 0.85));
-  --s-glow:
-    0 0 0 3px light-dark(rgb(178 78 24 / 0.16), transparent),
-    0 0 18px -2px light-dark(transparent, rgb(232 131 74 / 0.45));
 
   /* Type. Three voices: mono for the system, sans for controls, serif for what you study. */
   --s-font-mono: "Martian Mono Variable", ui-monospace, "SFMono-Regular", "Menlo", monospace;
@@ -174,9 +171,9 @@
 @media (pointer: coarse) {
   :root,
   [data-theme] {
-    --s-field-sm: 2.25rem;
-    --s-field-md: 2.75rem;
-    --s-field-lg: 3rem;
+    --s-control-sm: 2.25rem;
+    --s-control-md: 2.75rem;
+    --s-control-lg: 3rem;
     --s-field-text: 1rem;
     --s-field-text-sm: 1rem;
   }

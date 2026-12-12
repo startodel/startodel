@@ -26,7 +26,6 @@ defineProps<{ items: NavItem[]; current?: string }>();
 .s-tabbar {
   display: grid;
   grid-auto-flow: column;
-  grid-auto-columns: 1fr;
   padding: 0 var(--s-1) env(safe-area-inset-bottom);
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
@@ -34,15 +33,15 @@ defineProps<{ items: NavItem[]; current?: string }>();
 .s-tabbar__item {
   position: relative;
   display: grid;
-  justify-items: center;
-  gap: 0.25rem;
   min-width: 0;
-  padding: 0.625rem var(--s-1) var(--s-2);
+  justify-items: center;
+  gap: var(--s-1);
+  padding: var(--s-3) 2px var(--s-2);
   color: var(--s-ink-3);
-  font: 500 0.625rem / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-2xs) / 1.25 var(--s-font-ui);
+}
+.s-tabbar__item:focus-visible {
+  outline-offset: -2px;
 }
 .s-tabbar__item::before {
   content: "";
@@ -58,6 +57,7 @@ defineProps<{ items: NavItem[]; current?: string }>();
 }
 .s-tabbar__item.is-current {
   color: var(--s-ink);
+  font-weight: 600;
 }
 .s-tabbar__item.is-current::before {
   scale: 1 1;
@@ -77,8 +77,8 @@ defineProps<{ items: NavItem[]; current?: string }>();
   border-radius: var(--s-radius-xs);
   background: var(--s-copper-fill);
   color: var(--s-on-copper);
-  font-size: 0.5625rem;
-  letter-spacing: 0;
+  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
+  font-stretch: 75%;
   text-align: center;
 }
 .s-tabbar__label {
@@ -86,5 +86,11 @@ defineProps<{ items: NavItem[]; current?: string }>();
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+@container s-shell (max-width: 22rem) {
+  .s-tabbar__item {
+    padding-inline: 1px;
+    letter-spacing: -0.025em;
+  }
 }
 </style>

@@ -25,6 +25,7 @@
   "nav": {
     "language": "Language",
     "dashboard": "Dashboard",
+    "homeShort": "Home",
     "grills": "Grills",
     "reviews": "Reviews",
     "progress": "Progress",

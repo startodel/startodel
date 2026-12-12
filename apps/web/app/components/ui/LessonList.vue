@@ -68,6 +68,9 @@ const countArgs = useCountArgs();
 a.s-lessons__row:hover {
   background: var(--s-surface);
 }
+a.s-lessons__row:focus-visible {
+  outline-offset: -2px;
+}
 .s-lessons__tag,
 .s-lessons__facts {
   font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);

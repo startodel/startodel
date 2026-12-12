@@ -75,6 +75,9 @@ const rows = computed(() => {
 button.s-tracklist__row:hover {
   background: var(--s-surface);
 }
+button.s-tracklist__row:focus-visible {
+  outline-offset: -4px;
+}
 li:last-child > .s-tracklist__row {
   border-bottom: 0;
 }

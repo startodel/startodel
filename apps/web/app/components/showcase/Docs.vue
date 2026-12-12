@@ -174,6 +174,24 @@ const pages = [
   }
 }
 @container docs (max-width: 34rem) {
+  .docs__bar {
+    flex-wrap: wrap;
+    gap: 0 var(--s-2);
+    padding: var(--s-2) var(--s-3) 0;
+  }
+  .docs__brand {
+    min-height: var(--s-control-sm);
+    margin-inline-end: auto;
+  }
+  .docs__pages {
+    order: 1;
+    flex-basis: 100%;
+    justify-content: space-between;
+    gap: var(--s-2);
+  }
+  .docs__page {
+    padding-block: var(--s-2);
+  }
   .docs__brand .docs__logo {
     display: none;
   }

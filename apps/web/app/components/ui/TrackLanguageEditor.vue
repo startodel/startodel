@@ -78,6 +78,7 @@ async function submit() {
 .s-language-edit {
   display: inline-flex;
   align-items: center;
+  min-height: var(--s-control-sm);
   gap: var(--s-1);
   color: var(--s-ink-2);
 }

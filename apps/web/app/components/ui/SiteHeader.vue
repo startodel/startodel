@@ -52,7 +52,7 @@ defineEmits<{ signIn: [] }>();
 .s-site__inner {
   display: flex;
   align-items: center;
-  gap: var(--s-6);
+  gap: var(--s-2);
   max-width: var(--s-page, 72rem);
   min-height: 3.5rem;
   margin: 0 auto;
@@ -60,6 +60,8 @@ defineEmits<{ signIn: [] }>();
 }
 .s-site__home {
   display: flex;
+  align-items: center;
+  min-height: var(--s-control-md);
   color: var(--s-ink);
   text-decoration: none;
 }

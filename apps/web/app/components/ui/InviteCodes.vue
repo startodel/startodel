@@ -169,7 +169,7 @@ async function revokeCode() {
   flex: 0 1 22rem;
   max-width: 22rem;
 }
-.s-invite-codes__count {
+.s-invite-codes__form > .s-invite-codes__count {
   flex: 0 1 8rem;
   max-width: 8rem;
 }

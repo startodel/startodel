@@ -82,6 +82,14 @@ withDefaults(
 .specimen__stage--stack > :deep(*) {
   min-width: 0;
 }
+@container docs (max-width: 34rem) {
+  .specimen {
+    scroll-margin-top: var(--s-24);
+  }
+  .specimen__stage:not(.specimen__stage--flush) {
+    padding: var(--s-4);
+  }
+}
 .specimen__stage--grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(min(100%, 17rem), 1fr));

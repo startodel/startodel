@@ -75,7 +75,7 @@ const options = computed(() =>
 <template>
   <section v-if="readOnly" class="s-quiz">
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item s-quiz__question">
-      <UiInline :lang="q.promptLang ?? q.lang" :text="q.prompt" />
+      <UiInline class="s-quiz__prompt" :lang="q.promptLang ?? q.lang" :text="q.prompt" />
       <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
       <ol class="s-quiz__options">
         <li v-for="(option, j) in q.options" :key="j" class="s-cluster">
@@ -287,12 +287,14 @@ const options = computed(() =>
   border-top: 1px dashed var(--s-line);
 }
 .s-quiz__prompt {
+  font: 500 var(--s-text-lg) / 1.45 var(--s-font-read);
+}
+legend.s-quiz__prompt {
   display: flex;
   align-items: baseline;
   gap: var(--s-3);
   width: 100%;
   margin-bottom: var(--s-3);
-  font: 500 var(--s-text-lg) / 1.45 var(--s-font-read);
 }
 .s-quiz__number {
   flex: none;
@@ -329,8 +331,11 @@ const options = computed(() =>
     border-color var(--s-dur-1) var(--s-ease),
     background var(--s-dur-1) var(--s-ease);
 }
-.s-quiz__option:hover {
+.s-quiz__option:hover:has(:enabled) {
   border-color: var(--s-ink);
+}
+.s-quiz__option:has(:disabled) {
+  cursor: default;
 }
 .s-quiz__input {
   position: absolute;
@@ -372,17 +377,10 @@ const options = computed(() =>
   background: var(--s-inverse);
   color: var(--s-on-inverse);
 }
-.is-judged .s-quiz__option {
-  cursor: default;
-}
-.is-judged .s-quiz__option:hover {
-  border-color: var(--s-line);
-}
 .is-judged .s-quiz__option.is-idle {
   color: var(--s-ink-3);
 }
-.s-quiz__option.is-correct,
-.is-judged .s-quiz__option.is-correct:hover {
+.s-quiz__option.is-correct {
   border-color: var(--s-verdigris);
   background: var(--s-verdigris-soft);
 }
@@ -391,8 +389,7 @@ const options = computed(() =>
   background: var(--s-verdigris);
   color: var(--s-raised);
 }
-.s-quiz__option.is-wrong,
-.is-judged .s-quiz__option.is-wrong:hover {
+.s-quiz__option.is-wrong {
   border-color: var(--s-oxide);
   border-style: dashed;
   background: var(--s-oxide-soft);

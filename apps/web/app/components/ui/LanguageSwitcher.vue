@@ -91,7 +91,7 @@ function remember(code: string) {
 .s-root .s-lang__option {
   display: inline-flex;
   align-items: center;
-  min-height: 1.5rem;
+  min-height: calc(var(--s-control-sm) - var(--s-1));
   padding: 0 var(--s-2);
   border: 1px solid transparent;
   border-radius: var(--s-radius-xs);
@@ -114,7 +114,7 @@ function remember(code: string) {
   gap: var(--s-1);
   height: var(--s-control-sm);
   padding: 0 var(--s-2);
-  border: 1px solid var(--s-line);
+  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   font-stretch: 75%;

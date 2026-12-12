@@ -43,7 +43,7 @@ const model = defineModel<string>({ required: true });
   gap: var(--s-5);
   min-width: 0;
 }
-.s-root .s-tabs__tab[data-disabled] {
+.s-root .s-tabs__list .s-tabs__tab[data-disabled] {
   color: var(--s-ink-3);
   opacity: 0.6;
   cursor: not-allowed;
