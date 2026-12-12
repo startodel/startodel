@@ -657,6 +657,7 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   const buttons = [...actions.matchAll(/<UiButton\b[^>]*>/g)].map(([tag]) => tag);
   expect(buttons).toHaveLength(3);
   expect(buttons[0]).toContain('variant="primary"');
+  expect(buttons[0]).toContain('icon="star"');
   expect(buttons[0]).toContain('href="https://github.com/startodel/startodel"');
   expect(buttons.slice(1).join()).not.toContain("primary");
 });

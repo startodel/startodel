@@ -9,7 +9,7 @@ defineEmits<{ signIn: [] }>();
 </script>
 <template>
   <div class="s-cluster s-home-actions">
-    <UiButton variant="primary" size="lg" href="https://github.com/startodel/startodel">
+    <UiButton variant="primary" icon="star" size="lg" href="https://github.com/startodel/startodel">
       {{ $t("home.github.star") }}
       <span v-if="stars != null" class="s-home-actions__count">{{ $n(stars) }}</span>
     </UiButton>

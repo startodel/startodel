@@ -24,6 +24,8 @@ withDefaults(defineProps<{ name: IconName; size?: number | string; label?: strin
 <style scoped>
 .s-icon {
   flex: none;
+  max-width: none;
+  aspect-ratio: 1;
   display: inline-block;
   vertical-align: -0.15em;
 }

@@ -66,6 +66,24 @@ export async function checkHomepage({ browser, origin, directory }) {
             await actions.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
             ["https://github.com/startodel/startodel", prefix + "/signin"],
           );
+          const star = actions.first().locator("svg.s-icon");
+          assert.equal(await star.getAttribute("aria-hidden"), "true");
+          assert.ok(
+            await star.evaluate((svg) => {
+              const box = svg.getBBox();
+              return (
+                svg.clientWidth === 16 &&
+                svg.clientHeight === 16 &&
+                box.width >= 13 &&
+                box.height >= 13 &&
+                box.x >= 0 &&
+                box.y >= 0 &&
+                box.x + box.width <= 16 &&
+                box.y + box.height <= 16
+              );
+            }),
+            "The star fills the button icon without clipping",
+          );
           for (const target of [
             hero.getByText(copy.home.hero.entry),
             hero.getByRole("link", { name: copy.home.github.star }),

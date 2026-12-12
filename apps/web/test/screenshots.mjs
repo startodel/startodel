@@ -140,6 +140,31 @@ async function checkNarrowShowcase(page, visit) {
       }),
     );
     assert.deepEqual(clipped, [], path);
+    if (path.endsWith("/design")) {
+      const glyphs = page.locator("#icons .icons li > svg");
+      assert.ok(await glyphs.count());
+      assert.deepEqual(
+        await glyphs.evaluateAll((icons) =>
+          icons.flatMap((svg) => {
+            const { x, y, width, height } = svg.getBBox();
+            const rect = svg.getBoundingClientRect();
+            // Full-bleed provider marks can touch the edge of the viewBox.
+            return rect.width === rect.height &&
+              rect.width >= 16 &&
+              width > 0 &&
+              height > 0 &&
+              x >= -0.01 &&
+              y >= -0.01 &&
+              x + width <= 16.01 &&
+              y + height <= 16.01
+              ? []
+              : [svg.parentElement.textContent];
+          }),
+        ),
+        [],
+        "Every icon stays inside its square",
+      );
+    }
     if (path.endsWith("/components")) {
       const copy = path.startsWith("/ru/") ? ru : en;
       const meters = page.locator("#specimen-mastery .s-mastery--sm");

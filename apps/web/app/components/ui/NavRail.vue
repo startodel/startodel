@@ -43,7 +43,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
             :aria-label="collapsed ? item.label : undefined"
             :title="collapsed ? item.label : undefined"
           >
-            <UiIcon :name="item.icon" class="s-rail__icon" />
+            <UiIcon :name="item.icon" :size="18" class="s-rail__icon" />
             <span class="s-rail__label">{{ item.label }}</span>
             <span v-if="item.count" class="s-rail__count"
               >{{ item.count }}<span class="s-sr">{{ " " + $t("nav.pending") }}</span></span
@@ -263,7 +263,6 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   color: var(--s-slate);
 }
 .s-rail__icon {
-  width: 1.125rem;
   color: var(--s-muted);
 }
 .s-rail__label {
