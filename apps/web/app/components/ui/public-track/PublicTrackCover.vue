@@ -145,6 +145,7 @@ const destination = computed(() =>
   white-space: nowrap;
 }
 .s-public-cover__login {
+  padding-block: var(--s-1);
   color: var(--s-ink);
   text-decoration: none;
 }
@@ -158,8 +159,9 @@ const destination = computed(() =>
 }
 .s-public-cover__readouts {
   display: grid;
-  grid-template-columns: repeat(2, max-content);
-  gap: var(--s-4) var(--s-8);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--s-4) var(--s-6);
+  width: 100%;
   margin: 0;
 }
 @container s-main (min-width: 34rem) {

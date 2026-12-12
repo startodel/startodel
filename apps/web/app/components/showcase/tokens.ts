@@ -194,4 +194,4 @@ export const layers = [
   ["z-toast", "Toasts, above everything else"],
 ] as const;
 
-export const shadows = ["shadow-1", "shadow-2", "shadow-3", "glow"] as const;
+export const shadows = ["shadow-1", "shadow-2", "shadow-3"] as const;

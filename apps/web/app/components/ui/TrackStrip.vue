@@ -58,12 +58,14 @@ const mastered = computed(() =>
 }
 .s-trackstrip__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   justify-content: space-between;
-  gap: var(--s-4);
+  gap: var(--s-1) var(--s-4);
 }
 .s-trackstrip__title {
   min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--s-text-md);
   font-weight: 600;
   line-height: 1.3;
@@ -93,6 +95,7 @@ const mastered = computed(() =>
   min-width: 0;
   max-width: 2rem;
   border-radius: 1px;
+  box-shadow: inset 0 0 0 1px var(--s-copper-fill);
 }
 .s-trackstrip__cells .is-l0 {
   box-shadow: inset 0 0 0 1px var(--s-line-strong);

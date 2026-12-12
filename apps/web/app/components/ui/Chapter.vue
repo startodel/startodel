@@ -60,13 +60,13 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
 .s-chapter__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: clamp(var(--s-8), 4cqi, var(--s-12));
-  padding-block: clamp(var(--s-12), 7cqi, var(--s-24));
+  gap: clamp(var(--s-6), 3.5cqi, var(--s-10));
+  padding-block: clamp(var(--s-10), 5cqi, var(--s-16));
 }
 .s-chapter__head {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: var(--s-4);
+  gap: var(--s-3);
 }
 .s-chapter__kicker {
   display: flex;
@@ -116,8 +116,9 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   clip-path: inset(-4px 100% -4px 0);
 }
 .s-chapter__title {
-  max-width: 24ch;
-  font-size: clamp(1.75rem, 4.6cqi, var(--s-text-4xl));
+  max-width: 32ch;
+  font-size: clamp(1.75rem, 4cqi, 2.25rem);
+  overflow-wrap: anywhere;
 }
 .s-chapter__lead {
   max-width: 60ch;

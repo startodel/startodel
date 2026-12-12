@@ -84,9 +84,6 @@
   --s-shadow-2:
     0 1px 0 var(--s-shadow-edge), 0 8px 20px -12px light-dark(rgb(20 27 25 / 0.3), rgb(0 0 0 / 0.7));
   --s-shadow-3: 0 24px 52px -18px light-dark(rgb(20 27 25 / 0.4), rgb(0 0 0 / 0.85));
-  --s-glow:
-    0 0 0 3px light-dark(rgb(178 78 24 / 0.16), transparent),
-    0 0 18px -2px light-dark(transparent, rgb(232 131 74 / 0.45));
 
   /* Type. Three voices: mono for the system, sans for controls, serif for what you study. */
   --s-font-mono: "Martian Mono Variable", ui-monospace, "SFMono-Regular", "Menlo", monospace;

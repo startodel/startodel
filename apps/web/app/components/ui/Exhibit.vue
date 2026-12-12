@@ -44,7 +44,7 @@ defineProps<{
   scroll-margin-top: 4.5rem;
 }
 .s-exhibit + .s-exhibit {
-  padding-top: clamp(var(--s-8), 4cqi, var(--s-12));
+  padding-top: clamp(var(--s-6), 3.5cqi, var(--s-10));
   border-top: 1px solid var(--s-line);
 }
 .s-exhibit__caption {
@@ -70,8 +70,7 @@ defineProps<{
   border-radius: 50%;
   transition:
     background-color var(--s-dur-2) var(--s-ease),
-    border-color var(--s-dur-2) var(--s-ease),
-    box-shadow var(--s-dur-3) var(--s-ease);
+    border-color var(--s-dur-2) var(--s-ease);
 }
 .s-exhibit.is-live .s-exhibit__tag {
   color: var(--s-copper);
@@ -79,7 +78,6 @@ defineProps<{
 .s-exhibit.is-live .s-exhibit__pad {
   border-color: var(--s-copper-fill);
   background: var(--s-copper-fill);
-  box-shadow: var(--s-glow);
 }
 .s-exhibit__title {
   font-size: var(--s-text-2xl);

@@ -104,7 +104,7 @@ function saveLanguage(tag: string) {
     <ShowcaseSpecimen
       id="specimen-topic-part"
       label="Topic part · states"
-      note="Each part shows its Topic status. An ink outline marks the selected Topic."
+      note="Tab to the selected Topic to see the focus ring outside its ink outline."
     >
       <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
       <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>

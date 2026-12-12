@@ -19,13 +19,15 @@ defineProps<{
 <template>
   <section class="s-next" :aria-label="$t('next.title')">
     <div class="s-next__main">
-      <p class="s-next__kicker">
-        <i aria-hidden="true" />{{ kicker ?? $t("next.title")
-        }}<span v-if="kind"> · {{ kind }}</span>
-      </p>
-      <h2 class="s-next__title s-card-title s-clamp-2" :title="title">{{ title }}</h2>
-      <p v-if="why" class="s-next__why">{{ why }}</p>
-      <div v-if="$slots.default" class="s-next__body"><slot /></div>
+      <div class="s-stack" style="--s-gap: var(--s-2)">
+        <p class="s-next__kicker">
+          <i aria-hidden="true" />{{ kicker ?? $t("next.title")
+          }}<span v-if="kind"> · {{ kind }}</span>
+        </p>
+        <h2 class="s-next__title s-card-title s-clamp-2" :title="title">{{ title }}</h2>
+        <p v-if="why" class="s-next__why">{{ why }}</p>
+        <slot />
+      </div>
       <div v-if="$slots.actions" class="s-next__actions"><slot name="actions" /></div>
     </div>
     <div v-if="prompt" class="s-next__prompt">
@@ -38,17 +40,19 @@ defineProps<{
   container: s-next / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-auto-columns: minmax(0, 24rem);
   border: 1px solid var(--s-copper-fill);
-  border-radius: var(--s-radius-lg);
+  border-inline-start-width: 3px;
+  border-radius: var(--s-radius-md);
   background: var(--s-raised);
-  box-shadow: var(--s-glow);
   overflow: hidden;
 }
 .s-next__main {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   align-content: start;
-  gap: var(--s-3);
-  padding: var(--s-5) var(--s-6) var(--s-6);
+  gap: var(--s-4);
+  padding: var(--s-5);
 }
 .s-next__kicker {
   display: flex;
@@ -89,7 +93,6 @@ defineProps<{
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-3);
-  margin-top: var(--s-2);
 }
 .s-next__prompt {
   padding: var(--s-4);
@@ -97,10 +100,13 @@ defineProps<{
   background: var(--s-surface);
 }
 @container s-next (min-width: 50rem) {
-  .s-next:has(.s-next__prompt) {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 24rem);
+  .s-next__main:only-child:has(.s-next__actions > :only-child) {
+    grid-template-columns: minmax(0, 1fr) fit-content(40%);
+    column-gap: var(--s-6);
   }
   .s-next__prompt {
+    grid-column: 2;
+    grid-row: 1;
     display: grid;
     align-content: center;
     border-top: 0;

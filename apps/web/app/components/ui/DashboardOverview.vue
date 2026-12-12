@@ -94,20 +94,19 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
     <UiSkeletonList v-else variant="cards" :rows="1" />
     <UiCard
       v-if="continueTrack && !continueTrack.primary"
-      variant="raised"
       as="section"
       :tag="$t('dashboard.continueTrack')"
     >
-      <div class="s-stack" style="--s-gap: var(--s-3)">
-        <h2 class="s-card-title s-clamp-2" :title="continueTrack.title">
-          {{ continueTrack.title }}
-        </h2>
-        <p>{{ topicProgress }}</p>
-        <div class="s-cluster">
-          <UiButton variant="secondary" icon-right="arrow-right" :to="continueTrack.to">{{
-            $t("next.openLesson")
-          }}</UiButton>
+      <div class="s-cluster s-continue" style="--s-gap: var(--s-3)">
+        <div class="s-stack" style="--s-gap: var(--s-1)">
+          <h2 class="s-card-title s-clamp-2" :title="continueTrack.title">
+            {{ continueTrack.title }}
+          </h2>
+          <p class="s-muted">{{ topicProgress }}</p>
         </div>
+        <UiButton icon-right="arrow-right" :to="continueTrack.to">{{
+          $t("next.openLesson")
+        }}</UiButton>
       </div>
     </UiCard>
     <div
@@ -177,3 +176,9 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
     </div>
   </div>
 </template>
+<style scoped>
+.s-continue > .s-stack {
+  flex: 1 1 20rem;
+  min-width: 0;
+}
+</style>
