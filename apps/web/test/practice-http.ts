@@ -774,7 +774,7 @@ export function practiceHttpTests(
     const html = (await (await request("/reviews", cookie)).text()).split(
       '<script type="application/json"',
     )[0]!;
-    const groups = html.split('class="s-section__title"');
+    const groups = html.split('class="s-eyebrow s-section__title"');
     expect(groups[1]).toContain("oldest");
     expect(groups[1]).toContain("later");
     expect(groups[1]).not.toContain(">soon<");

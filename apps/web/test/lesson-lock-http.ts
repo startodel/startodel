@@ -60,7 +60,7 @@ export function lessonLockHttpTests(
     expect(blocked).toContain(en.lesson.lockTitle);
     expect(blocked).toContain("The latest time to finish.");
     expect(blocked).toContain(en.lesson.lockOpen);
-    expect(blocked).toContain("Start with Clocks");
+    expect(blocked).toContain(en.lesson.lockContinue.replace("{title}", clocks.title));
     expect(blocked).toContain('href="/tracks/' + track.slug + "?topic=" + clocks.id + '"');
     expect(blocked).toContain('href="/lessons/' + clockLesson.id + "?track=" + track.slug + '"');
     expect(blocked).not.toContain("Timer delay is not a promise.");
@@ -94,7 +94,7 @@ export function lessonLockHttpTests(
     }))!;
     await data.addEdge(external.id, clocks.id);
     const externalLock = await visible("/lessons/" + clockLesson.id + "?track=" + track.slug);
-    expect(externalLock).toContain("Start with External prerequisite");
+    expect(externalLock).toContain(en.lesson.lockContinue.replace("{title}", external.title));
     expect(externalLock).toContain('href="/topics/' + external.id + '"');
     await data.markLessonRead(externalLesson.id);
     expect(await visible("/lessons/" + clockLesson.id + "?track=" + track.slug)).not.toContain(
