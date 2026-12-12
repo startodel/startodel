@@ -316,19 +316,25 @@ function focusBlock(event: Event) {
   display: none;
 }
 @container s-main (max-width: 46rem) {
+  .lesson {
+    --_header: 3rem;
+    gap: var(--s-6);
+  }
+  .lesson.s-page {
+    --_header: 3.5rem;
+  }
   .lesson__jump {
     display: block;
     position: sticky;
-    top: calc(var(--s-sticky-top, 0px) + 3.5rem);
+    top: calc(var(--s-sticky-top, 0px) + var(--_header));
     z-index: var(--s-z-nav);
     border-block: 1px solid var(--s-line);
     background: var(--s-bg);
   }
   .lesson__jump + .lesson__layout {
-    --s-block-offset: calc(var(--s-sticky-top, 0px) + 4.5rem + var(--s-control-md));
-  }
-  .lesson {
-    gap: var(--s-6);
+    --s-block-offset: calc(
+      var(--s-sticky-top, 0px) + var(--_header) + var(--s-control-md) + var(--s-4)
+    );
   }
 }
 .lesson__terms dl {

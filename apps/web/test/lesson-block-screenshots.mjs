@@ -25,7 +25,7 @@ async function checkBlockIndex(page, shot, locale, reader) {
   await page.locator(".lesson__jump button:focus").waitFor();
   assert.equal(await trigger.getAttribute("aria-expanded"), "false");
   await page.keyboard.press("Enter");
-  await menu.getByRole("menuitem").first().waitFor();
+  await menu.locator('[role="menuitem"]:focus').waitFor();
   await page.keyboard.press("Home");
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
@@ -34,7 +34,9 @@ async function checkBlockIndex(page, shot, locale, reader) {
   assert.ok(await blocks.nth(1).evaluate((el) => el === document.activeElement));
   const target = await blocks.nth(1).boundingBox();
   const bar = await trigger.boundingBox();
-  assert.ok(bar.y >= 0 && target.y >= bar.y + bar.height && target.y < 900);
+  const header = await page.locator(".s-site, .s-topbar").boundingBox();
+  assert.ok(Math.abs(bar.y - (header.y + header.height)) <= 1);
+  assert.ok(target.y >= bar.y + bar.height && target.y < 900);
   await page.evaluate(() => window.scrollTo(0, 0));
 }
 
