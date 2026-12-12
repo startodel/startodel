@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { emailTemplate } from "./build-email.mjs";
+import { errorAssets } from "./build-error-assets.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
 import { brandIconCacheControl } from "./shared/server-icons";
 
@@ -53,7 +54,9 @@ export default defineNuxtConfig({
     handler: fileURLToPath(new URL("./server/lib/oauth-metadata.ts", import.meta.url)),
   })),
   hooks: {
-    "nitro:config"(config) {
+    async "nitro:config"(config) {
+      config.publicAssets ??= [];
+      config.publicAssets.push(await errorAssets(config.buildDir));
       const defaults = config.errorHandler ?? [];
       config.errorHandler = [
         fileURLToPath(new URL("./server/public-not-found.ts", import.meta.url)),

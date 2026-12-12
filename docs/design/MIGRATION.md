@@ -251,11 +251,11 @@ A mock screen shows only what its page shows. Some elements have no field of the
 
 The default layout, the global styles from `app.vue` and the superseded components in the route list above have been removed. Nuxt keys pages by route path so moving between Public Tracks, Lessons or languages reloads the matching data and metadata.
 
-The design entry point imports `reset.css` for element defaults. `UiRoot` retains `.s-root` and the overlay layer. The standalone error view also renders inside `UiRoot`. Every product page under `app/pages/` selects a Signal layout and participates in the colour, font and control checks. The showcase has its own roots and specimens.
+The design entry point imports `reset.css` for element defaults. `UiRoot` retains `.s-root` and the overlay layer. The standalone error view also renders inside `UiRoot`. Public 404s keep their payload-free HTML. The build supplies the same base styles and reading face under `/error-assets/`. Every product page under `app/pages/` selects a Signal layout and participates in the colour, font and control checks. The showcase has its own roots and specimens.
 
 ## Elevation and Mastery
 
-[ADR 0050](../adr/0050-elevation-and-mastery.md) updates every layout through the shared tokens. The Landing uses the same board model, `UiTrackTrace` and Topic components as the workspace. Its selected Topic drives the inspector. A featured Public Track supplies the syllabus strip when available. Public outlines show the programme without private Mastery.
+[ADR 0050](../adr/0050-elevation-and-mastery.md) updates every layout through the shared tokens. The Landing uses the same board model, `UiTrackTrace` and Topic components as the workspace. Its selected Topic drives the inspector. A featured Public Track supplies the first three Topics for the syllabus strip and the complete prerequisite map. The map opens by default for longer programmes. Public outlines show the programme without private Mastery.
 
 The Lesson header, Track Graph and rail use `UiMasteryRing`. The private Lesson binds its existing graph and current Mastery to the enclosing shell. The rail keeps two-line Track titles and shows the Topics in study order. Leaving the Lesson clears the outline. The reading column keeps Block labels above their content at every width. Clarity feedback precedes Next. A positive acknowledgement lasts for this reading. Only the two existing concerns create Flags.
 

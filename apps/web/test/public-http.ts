@@ -847,6 +847,17 @@ export function publicHttpTests(
     30_000,
   );
 
+  test("static errors share the design styles and self-hosted reading face", async () => {
+    const response = await request("/error-assets/page.css");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/css");
+    const styles = await response.text();
+    expect(styles).toContain("--s-font-read:");
+    expect(styles).toContain(".s-title");
+    const file = styles.match(/url\(\.\/(files\/literata-cyrillic-opsz-normal\.woff2)\)/)?.[1];
+    expect(file).toBeDefined();
+    expect((await request("/error-assets/" + file)).status).toBe(200);
+  });
   test("the favicon is served in ICO and SVG formats", async () => {
     const ico = await request("/favicon.ico");
     expect(ico.status).toBe(200);
@@ -1431,11 +1442,12 @@ export function publicHttpTests(
           common: { notFound: title },
           brand,
         } = english ? en : ru;
-        expect(body).toContain(`<h1>${title}</h1>`);
+        expect(body).toContain(`<h1 class="s-title">${title}</h1>`);
         expect(body).toContain(`<title>${title} · ${brand}</title>`);
         expect(body).toContain('<meta name="robots" content="noindex"');
         expectNoLanding(body);
-        expect(body).toContain(`<a href="${english ? "/" : "/ru"}">${brand}</a>`);
+        expect(body).toContain(`<a class="s-link" href="${english ? "/" : "/ru"}">${brand}</a>`);
+        expect(body).toContain('<link rel="stylesheet" href="/error-assets/page.css">');
         expectIconLinks(body);
       }
     }
