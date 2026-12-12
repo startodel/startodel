@@ -59,9 +59,12 @@ withDefaults(
 .s-footer__links {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--s-2) var(--s-5);
+  gap: 0 var(--s-5);
 }
 .s-footer__links a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--s-control-lg);
   color: var(--s-ink-2);
   text-decoration: none;
 }

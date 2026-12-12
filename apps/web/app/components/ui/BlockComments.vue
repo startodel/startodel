@@ -96,7 +96,7 @@ function send(withdraw = false) {
   align-items: center;
   justify-content: center;
   gap: var(--s-1);
-  min-height: var(--s-control-sm);
+  min-height: var(--s-control-lg);
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-sm);
   color: var(--s-ink-2);

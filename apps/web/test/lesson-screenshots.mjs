@@ -769,6 +769,13 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
       if (cascade) await checkCascade(page, prefix + "/t/" + slug, [width]);
       await shot(`topic-syllabus-${language}-${width}`, { fullPage: false });
 
+      const targets = page.locator(".s-footer__links a, .public__footer .report-link");
+      assert.equal(await targets.count(), 7);
+      assert.ok(
+        await targets.evaluateAll((links) =>
+          links.every((link) => link.getBoundingClientRect().height >= 44),
+        ),
+      );
       const route = page.locator("#route");
       assert.equal(await route.locator(".s-map").isVisible(), width === 1280);
       if (width === 390) {

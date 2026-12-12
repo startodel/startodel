@@ -79,6 +79,14 @@ export async function checkLessonFlags({
   await visit(workspace);
   const end = page.locator(".lesson__end");
   const popover = end.getByRole("button", { name: "Flag Lesson", exact: true });
+  await popover.waitFor();
+  const flags = page.locator(".s-comments-trigger");
+  assert.equal(await flags.count(), 3);
+  assert.ok(
+    await flags.evaluateAll((buttons) =>
+      buttons.every((button) => button.getBoundingClientRect().height >= 44),
+    ),
+  );
   await popover.click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("radio", { name: "Error", exact: true }).waitFor();
@@ -123,6 +131,14 @@ export async function checkLessonFlags({
     .click();
   await row.getByRole("button", { name: "Reopen" }).waitFor();
   await shot("author-inbox");
+  await page.setViewportSize({ width: 320, height: 844 });
+  const targets = page.locator(".s-inbox__lesson a, .s-inbox__block a");
+  assert.equal(await targets.count(), 2);
+  assert.ok(
+    await targets.evaluateAll((links) =>
+      links.every((link) => link.getBoundingClientRect().height >= 44),
+    ),
+  );
   await page.locator('a[href*="#lesson-block-cost"]').click();
   await page.waitForURL(
     (url) => url.hash === "#lesson-block-cost" && url.pathname === "/lessons/" + lesson.id,

@@ -178,6 +178,9 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
 .s-inbox__target {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-1);
+}
+.s-inbox__track {
   gap: var(--s-3);
 }
 .s-inbox__lesson {
@@ -202,6 +205,12 @@ const destination = (f: InboxFlag, blockId: string | null = null) => ({
 }
 .s-inbox__block {
   overflow-wrap: anywhere;
+}
+.s-inbox__link,
+.s-inbox__block a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: var(--s-control-lg);
 }
 .s-inbox__link:hover {
   text-decoration: underline;
