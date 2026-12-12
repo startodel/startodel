@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * A short list of results, such as what a learner can do after a Track. Each item is a filled
+ * A short list of results, such as what a learner can do after a Track. Each item is a paper
  * pad with a check and one line of text, with an optional second line under it.
  */
 defineProps<{
@@ -13,7 +13,7 @@ defineProps<{
 <template>
   <ul class="s-checklist" role="list" :aria-label="label" :lang="lang">
     <li v-for="(item, i) in items" :key="i" class="s-checklist__item">
-      <span class="s-checklist__pad" aria-hidden="true"><UiIcon name="check" :size="12" /></span>
+      <span class="s-checklist__pad" aria-hidden="true"><UiIcon name="check" /></span>
       <span class="s-checklist__body">
         <span class="s-checklist__title"><UiInline :text="item.title" /></span>
         <span v-if="item.text" class="s-checklist__text">{{ item.text }}</span>
@@ -28,7 +28,7 @@ defineProps<{
   gap: var(--s-4);
 }
 .s-checklist__item {
-  --_pad: 1.25rem;
+  --_pad: 1.5rem;
   display: grid;
   grid-template-columns: var(--_pad) minmax(0, 1fr);
   gap: var(--s-3);
@@ -38,10 +38,9 @@ defineProps<{
   place-items: center;
   width: var(--_pad);
   height: var(--_pad);
-  margin-top: 0.125rem;
   border-radius: 50%;
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-quiz);
+  color: var(--s-ochre);
 }
 .s-checklist__body {
   display: grid;
@@ -51,7 +50,7 @@ defineProps<{
   overflow-wrap: anywhere;
 }
 .s-checklist__title {
-  font-weight: 600;
+  font-weight: 520;
   line-height: 1.4;
   text-wrap: pretty;
 }

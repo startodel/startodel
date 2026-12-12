@@ -52,7 +52,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
         </li>
       </ul>
       <template v-if="tracks?.length">
-        <p class="s-rail__heading">{{ $t("nav.tracks") }}</p>
+        <p class="s-eyebrow s-rail__heading">{{ $t("nav.tracks") }}</p>
         <UiSelect
           v-if="!collapsed && options.length > 2"
           v-model="language"
@@ -185,8 +185,6 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 .s-rail__heading {
   margin: var(--s-5) 0 var(--s-1);
   padding: 0 var(--s-2);
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  color: var(--s-muted);
 }
 .s-rail--collapsed .s-rail__heading {
   height: 1px;
@@ -194,7 +192,6 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   padding: 0;
   background: var(--s-line);
   overflow: hidden;
-  color: transparent;
 }
 .s-rail__item {
   position: relative;

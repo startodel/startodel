@@ -7,7 +7,7 @@ defineProps<{ title: string; kicker?: string; lead?: string }>();
 </script>
 <template>
   <header class="s-focus-header">
-    <p v-if="kicker" class="s-label">{{ kicker }}</p>
+    <p v-if="kicker" class="s-eyebrow">{{ kicker }}</p>
     <h1 class="s-title">{{ title }}</h1>
     <p v-if="lead || $slots.default" class="s-focus-header__lead">
       <slot>{{ lead }}</slot>

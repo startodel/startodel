@@ -12,12 +12,12 @@
   /* Surfaces and dividers. */
   --s-bg: light-dark(#ffffff, #13171b);
   --s-raised: light-dark(#ffffff, #252c33);
-  --s-sidebar: light-dark(#fafaf9, #191e23);
-  --s-surface: light-dark(#f7f6f3, #1d2329);
-  --s-well: light-dark(#f3f1ec, #0e1216);
-  --s-line: light-dark(#dadad6, #404952);
-  --s-line-strong: light-dark(#757773, #929ca4);
-  --s-grid: light-dark(#c9cac6, #39434c);
+  --s-sidebar: light-dark(#faf8f4, #201f1d);
+  --s-surface: light-dark(#faf6ef, #262320);
+  --s-well: light-dark(#f3efe9, #161514);
+  --s-line: light-dark(#ded8cf, #4c4843);
+  --s-line-strong: light-dark(#786f65, #a59c92);
+  --s-grid: light-dark(#cfc6ba, #48433e);
   --s-scrim: light-dark(rgb(20 20 19 / 0.45), rgb(0 0 0 / 0.65));
 
   /* Ink, links and selection. Slate also draws keyboard focus. */
@@ -36,17 +36,17 @@
   --s-sage: light-dark(#506151, #b2d1b5);
   --s-ochre: light-dark(#76520a, #f3cc82);
   --s-oxide: light-dark(#8c3741, #ffacb4);
-  --s-theory: light-dark(#f8f7f4, #222426);
+  --s-theory: light-dark(#f8f7f4, #242425);
   --s-code-bg: light-dark(#eff3f7, #1b2935);
-  --s-quiz: light-dark(#eff6f0, #202c29);
+  --s-quiz: light-dark(#f5eddf, #322b23);
   --s-exercise: light-dark(#fff3f0, #332629);
   --s-note: light-dark(#fff7de, #312b1d);
 
   /* Rings use the ramp as strokes. Analytics and Track strips also print digits on it. */
-  --s-mastery-0: light-dark(#858c90, #77848e);
-  --s-mastery-1: light-dark(#6e7c82, #8b9eaa);
-  --s-mastery-2: light-dark(#536d76, #a4bbc8);
-  --s-mastery-3: light-dark(#405866, #b9d1e1);
+  --s-mastery-0: light-dark(#87847f, #8b8883);
+  --s-mastery-1: light-dark(#7d7972, #9e9b96);
+  --s-mastery-2: light-dark(#656563, #b6b7b5);
+  --s-mastery-3: light-dark(#49535a, #c0ced8);
   --s-mastery-4: light-dark(#293c4a, #d0e6f6);
   --s-on-mastery-0: light-dark(#141413, #000000);
   --s-on-mastery-1: light-dark(#000000, #13171b);

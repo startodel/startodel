@@ -6,7 +6,7 @@ const labelId = useId();
 
 <template>
   <div class="s-topic-objectives s-stack">
-    <p :id="labelId" class="s-label" :lang="locale">{{ $t("topic.objectives") }}</p>
+    <p :id="labelId" class="s-eyebrow" :lang="locale">{{ $t("topic.objectives") }}</p>
     <ul :aria-labelledby="labelId" :lang="lang">
       <li v-for="(objective, i) in objectives" :key="i">{{ objective }}</li>
     </ul>

@@ -83,7 +83,7 @@ onMounted(async () => {
 <template>
   <ShowcaseDocs :sections="sections">
     <header class="intro">
-      <p class="s-label intro__kicker">Startodel design system · Concept “Signal”</p>
+      <p class="s-eyebrow">Startodel design system · Concept “Signal”</p>
       <h1 class="s-display">Knowledge is a board. Bring it online.</h1>
       <p class="intro__lead s-read">
         A Track is drawn like a circuit: Topics are parts, prerequisites are traces. Solid traces
@@ -168,7 +168,7 @@ onMounted(async () => {
       >
       <div v-for="group in colorGroups" :key="group.title" class="group">
         <div class="group__head">
-          <h3 class="s-label">{{ group.title }}</h3>
+          <h3 class="s-eyebrow">{{ group.title }}</h3>
           <p>{{ group.note }}</p>
         </div>
         <div class="swatches">
@@ -216,14 +216,14 @@ onMounted(async () => {
       >
       <div class="voices">
         <article class="voice">
-          <p class="s-label">Martian Mono · 100%</p>
+          <p class="s-eyebrow">Martian Mono · 100%</p>
           <p class="voice__token s-mono">--s-font-mono</p>
           <p class="voice__sample s-mono">{{ indexTag("topic", 7) }} · Mastery 3 of 4</p>
           <p class="voice__sample voice__sample--sm s-mono">Очередь микрозадач 04</p>
           <p class="voice__note">Short labels, controls, numbers, keyboard hints and code.</p>
         </article>
         <article class="voice">
-          <p class="s-label">Reading · Literata</p>
+          <p class="s-eyebrow">Reading · Literata</p>
           <p class="voice__token s-mono">--s-font-read</p>
           <p class="voice__sample voice__sample--read">When does a timer run?</p>
           <p class="voice__sample voice__sample--read voice__sample--sm">
@@ -519,9 +519,6 @@ onMounted(async () => {
   display: grid;
   gap: var(--s-5);
   max-width: 60rem;
-}
-.intro__kicker {
-  color: var(--s-slate);
 }
 .intro__lead {
   max-width: 62ch;

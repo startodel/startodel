@@ -32,7 +32,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   >
     <div class="s-page s-chapter__inner">
       <header v-if="!continuation" class="s-chapter__head">
-        <p class="s-chapter__kicker">
+        <p class="s-eyebrow s-chapter__kicker">
           <span class="s-chapter__index">{{ tag }}</span>
           <span>{{ kicker }}</span>
           <span class="s-chapter__trace" aria-hidden="true" />
@@ -73,8 +73,6 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   align-items: center;
   gap: var(--s-3);
   min-height: 1.75rem;
-  color: var(--s-ink);
-  font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
 }
 .s-chapter__index {
   color: var(--s-slate);

@@ -3,7 +3,7 @@ defineProps<{ label: string; value: string | number; unit?: string; live?: boole
 </script>
 <template>
   <div class="s-stat" :class="{ 's-stat--live': live }">
-    <dt class="s-stat__label">{{ label }}</dt>
+    <dt class="s-stat__label s-eyebrow">{{ label }}</dt>
     <dd class="s-stat__value">
       {{ value }}<span v-if="unit" class="s-stat__unit">{{ unit }}</span>
     </dd>
@@ -13,17 +13,14 @@ defineProps<{ label: string; value: string | number; unit?: string; live?: boole
 <style scoped>
 .s-stat {
   display: grid;
-  gap: var(--s-1);
+  gap: var(--s-2);
+  align-content: start;
   min-width: 0;
   padding-left: var(--s-3);
-  border-left: 1px solid var(--s-line-strong);
+  border-left: 1px solid var(--s-line);
 }
 .s-stat--live {
   border-left: 2px solid var(--s-deep);
-}
-.s-stat__label {
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  color: var(--s-muted);
 }
 .s-stat__value {
   margin: 0;

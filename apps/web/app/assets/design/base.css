@@ -88,12 +88,23 @@ html :where(.s-root) :focus-visible {
   font-size: var(--s-text-xl);
   line-height: 1.33;
 }
+:where(.s-root) .s-eyebrow,
 :where(.s-root) .s-label,
 :where(.s-root) .s-mono,
 :where(.s-root) .s-num {
   font-family: var(--s-font-mono);
   font-stretch: 100%;
   font-variant-ligatures: none;
+}
+/* Use the uppercase voice only to introduce a section or a short measure. */
+:where(.s-root) .s-eyebrow {
+  font-size: var(--s-text-xs);
+  font-weight: 560;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+  overflow-wrap: anywhere;
 }
 :where(.s-root) .s-label {
   font-size: var(--s-text-xs);

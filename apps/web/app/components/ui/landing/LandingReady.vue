@@ -16,7 +16,6 @@ const language = computed(() =>
 <template>
   <UiChapter
     id="public"
-    ground="surface"
     class="s-home-ready"
     :index="index"
     :kicker="$t('home.readyMade.kicker')"

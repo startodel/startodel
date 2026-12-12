@@ -16,7 +16,7 @@ withDefaults(
 <template>
   <header class="s-page-header">
     <div class="s-page-header__main">
-      <p v-if="kicker || $slots.kicker" class="s-page-header__kicker">
+      <p v-if="kicker || $slots.kicker" class="s-eyebrow s-page-header__kicker">
         <slot name="kicker">{{ kicker }}</slot>
       </p>
       <div v-if="$slots.titleActions" class="s-page-header__title-row">
@@ -56,10 +56,6 @@ withDefaults(
   min-width: 0;
   display: grid;
   gap: var(--s-3);
-}
-.s-page-header__kicker {
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  color: var(--s-slate);
 }
 .s-page-header__title-row {
   display: flex;

@@ -61,6 +61,11 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
   // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
+    ["mastery-0", ground, 3],
+    ["mastery-1", ground, 3],
+    ["mastery-2", ground, 3],
+    ["mastery-3", ground, 3],
+    ["mastery-4", ground, 3],
     ["copper", ground, 3],
     ["slate", ground, 3],
   ]),
@@ -950,5 +955,19 @@ test("pages, mock screens and layouts leave their styles to shared components", 
   ] as const) {
     expect(sourceOf(layout), layout).toContain("<" + frame);
     expect(sourceOf(wrapper), wrapper).toContain("<" + frame);
+  }
+});
+
+test("the two covers and the Quiz use distinct warm paper surfaces", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const paper = tokens.get("surface")![theme];
+    const quiz = tokens.get("quiz")![theme];
+    for (const hex of [paper, quiz]) {
+      const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+      expect(red).toBeGreaterThan(green!);
+      expect(green).toBeGreaterThan(blue!);
+    }
+    for (const block of ["surface", "theory", "note", "code-bg", "exercise", "well"])
+      expect(quiz).not.toBe(tokens.get(block)![theme]);
   }
 });

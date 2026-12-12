@@ -8,7 +8,7 @@ withDefaults(
 </script>
 <template>
   <header class="s-section" :class="{ 's-section--summary': summary }">
-    <component :is="'h' + level" class="s-section__title"
+    <component :is="'h' + level" class="s-eyebrow s-section__title"
       >{{ title
       }}<span v-if="count !== undefined" class="s-section__count">{{ count }}</span></component
     >
@@ -28,8 +28,6 @@ withDefaults(
   display: flex;
   align-items: baseline;
   gap: var(--s-2);
-  font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  color: var(--s-ink);
 }
 .s-section__count {
   font-variant-numeric: tabular-nums;
@@ -43,9 +41,9 @@ withDefaults(
 }
 .s-section--summary .s-section__title {
   display: block;
-  font: 600 var(--s-text-md) / 1.3 var(--s-font-read);
   letter-spacing: normal;
   text-transform: none;
+  color: var(--s-ink);
   overflow-wrap: anywhere;
 }
 .s-section__summary {

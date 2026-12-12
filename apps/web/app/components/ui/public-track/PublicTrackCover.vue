@@ -71,7 +71,7 @@ const destination = computed(() =>
       </p>
     </template>
     <div v-if="audience" class="s-stack s-public-cover__audience" style="--s-gap: var(--s-1)">
-      <span class="s-label">{{ $t("public.cover.audience") }}</span>
+      <span class="s-eyebrow">{{ $t("public.cover.audience") }}</span>
       <p :lang="contentLanguage">{{ audience }}</p>
     </div>
     <dl v-if="topics.length" class="s-public-cover__readouts">
@@ -87,7 +87,6 @@ const destination = computed(() =>
         :label="$t('public.cover.time')"
         :value="time.value"
         :unit="time.unit"
-        live
       />
     </dl>
     <div ref="actions" class="s-cluster s-public-cover__actions">
@@ -110,12 +109,10 @@ const destination = computed(() =>
       :title="$t('public.startError')"
     />
     <template v-if="outcomes.length || destination.length" #aside>
-      <UiCard
-        variant="live"
-        padding="lg"
-        as="section"
-        :tag="outcomes.length ? $t('public.cover.outcomes') : $t('public.cover.leadsTo')"
-      >
+      <UiCard variant="raised" padding="md" as="section">
+        <h2 class="s-eyebrow s-public-cover__outcomes">
+          {{ outcomes.length ? $t("public.cover.outcomes") : $t("public.cover.leadsTo") }}
+        </h2>
         <UiChecklist
           :items="outcomes.length ? outcomes.map((title) => ({ title })) : destination"
           :label="outcomes.length ? $t('public.cover.outcomes') : $t('public.cover.leadsTo')"
@@ -157,6 +154,11 @@ const destination = computed(() =>
   max-width: 54ch;
   overflow-wrap: anywhere;
 }
+.s-public-cover__outcomes {
+  padding-bottom: var(--s-4);
+  margin-bottom: var(--s-4);
+  border-bottom: 1px solid var(--s-line);
+}
 .s-public-cover__readouts {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -176,8 +178,6 @@ const destination = computed(() =>
 .s-public-cover__terms {
   color: var(--s-muted);
   font-size: var(--s-text-sm);
-}
-.s-public-cover__terms {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-4);

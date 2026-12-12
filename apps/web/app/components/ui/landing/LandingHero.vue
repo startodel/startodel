@@ -24,7 +24,7 @@ const complete = computed(
     <div class="s-page s-home-hero__inner">
       <div class="s-home-hero__copy">
         <UiNotice v-if="error" tone="danger" :title="$t('login.error')" />
-        <p class="s-home-hero__kicker">{{ $t("home.hero.kicker") }}</p>
+        <p class="s-eyebrow">{{ $t("home.hero.kicker") }}</p>
         <h1 class="s-display s-home-hero__title">
           <span>{{ $t("home.hero.agent") }}</span> <span>{{ $t("home.hero.learner") }}</span>
         </h1>
@@ -75,7 +75,7 @@ const complete = computed(
               <strong class="s-subtitle">{{ active.title }}</strong>
               <p>{{ active.summary }}</p>
               <div class="s-home-hero__level">
-                <span class="s-label">{{ $t("progress.mastery") }}</span>
+                <span class="s-eyebrow">{{ $t("progress.mastery") }}</span>
                 <UiMasteryRing :level="active.level" size="lg" named />
               </div>
             </template>
@@ -92,6 +92,9 @@ const complete = computed(
   </section>
 </template>
 <style scoped>
+.s-home-hero {
+  background: var(--s-surface);
+}
 .s-home-hero__inner {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -107,10 +110,6 @@ const complete = computed(
 }
 .s-home-hero__copy .s-notice {
   justify-self: stretch;
-}
-.s-home-hero__kicker {
-  color: var(--s-slate);
-  font: 480 var(--s-text-xs) / 1.5 var(--s-font-mono);
 }
 .s-home-hero__title {
   font-size: clamp(2.125rem, 3.75cqi, var(--s-text-5xl));

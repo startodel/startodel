@@ -34,7 +34,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
 </script>
 <template>
   <nav class="s-index" :aria-label="label ?? $t('lesson.contents')">
-    <p class="s-index__label">{{ label ?? $t("lesson.contents") }}</p>
+    <p class="s-eyebrow">{{ label ?? $t("lesson.contents") }}</p>
     <ol class="s-index__list">
       <li v-for="(b, i) in blocks" :key="b.id">
         <a
@@ -56,10 +56,6 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   display: grid;
   gap: var(--s-3);
   min-width: 0;
-}
-.s-index__label {
-  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  color: var(--s-muted);
 }
 .s-index__list {
   display: grid;
@@ -84,7 +80,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   background: var(--s-surface);
 }
 .s-index__item.is-current {
-  border-left-color: var(--s-deep);
+  border-left-color: var(--s-copper);
   color: var(--s-ink);
   font-weight: 600;
 }
