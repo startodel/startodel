@@ -26,7 +26,7 @@
   border-color: var(--s-ink);
 }
 .s-root .s-control:is(:focus-within, :focus-visible, [data-state="open"]) {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: 3px;
 }
 .s-root .s-control.is-invalid {
@@ -39,7 +39,7 @@
   background: transparent;
 }
 .s-root .s-control:is([readonly], :has([readonly])):is(:focus-within, :focus-visible) {
-  border-color: var(--s-slate);
+  border-color: var(--s-stone);
 }
 
 .s-root .s-control:is(:disabled, [data-disabled], :has(:disabled:not(button))) {
@@ -55,11 +55,11 @@
  * covers that fill and the box takes the same tint, so the control stays one piece.
  */
 .s-root .s-control:is(:autofill, :has(:is(input, textarea):autofill)) {
-  background: var(--s-code-bg);
+  background: var(--s-selected);
 }
 .s-root .s-control:autofill,
 .s-root .s-control :is(input, textarea):autofill {
-  box-shadow: 0 0 0 100vmax var(--s-code-bg) inset;
+  box-shadow: 0 0 0 100vmax var(--s-selected) inset;
   -webkit-text-fill-color: var(--s-ink);
   caret-color: var(--s-ink);
 }

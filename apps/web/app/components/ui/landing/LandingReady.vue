@@ -135,7 +135,7 @@ const language = computed(() =>
   letter-spacing: -0.02em;
 }
 .s-home-ready__topics a:hover strong {
-  color: var(--s-slate);
+  color: var(--s-stone);
   text-decoration: underline;
 }
 .s-home-ready__topics .s-num {
@@ -158,7 +158,7 @@ const language = computed(() =>
   min-height: 2.75rem;
   padding-block: var(--s-3);
   cursor: pointer;
-  color: var(--s-slate);
+  color: var(--s-stone);
   font-weight: 550;
   overflow-wrap: anywhere;
 }

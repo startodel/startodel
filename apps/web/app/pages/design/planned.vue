@@ -89,7 +89,7 @@ const sections = [
   margin-bottom: var(--s-12);
 }
 .intro__kicker {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .intro__lead {
   max-width: 44rem;

@@ -7,7 +7,7 @@ withDefaults(
     time?: string;
     datetime?: string;
     icon?: IconName;
-    tone?: "neutral" | "slate" | "sage" | "ochre" | "oxide";
+    tone?: "neutral" | "stone" | "sage" | "ochre" | "oxide";
   }>(),
   { tone: "neutral" },
 );
@@ -36,8 +36,8 @@ withDefaults(
   gap: var(--s-3);
   padding-bottom: var(--s-5);
 }
-.s-timeline-item--slate {
-  --_ink: var(--s-slate);
+.s-timeline-item--stone {
+  --_ink: var(--s-stone);
 }
 .s-timeline-item--sage {
   --_ink: var(--s-sage);

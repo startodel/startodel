@@ -63,7 +63,7 @@ const levels = [0, 1, 2, 3, 4];
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  color: var(--s-slate);
+  color: var(--s-stone);
   font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
   letter-spacing: 0.04em;
 }

@@ -109,7 +109,7 @@ const created = computed(() => (props.contents ? trackContents(props.contents).j
   display: flex;
   align-items: center;
   gap: 0.375rem;
-  color: var(--s-slate);
+  color: var(--s-stone);
   font: 600 var(--s-text-xs) / 1.3 var(--s-font-mono);
 }
 .s-root .s-import__plate.is-valid .s-import__state {

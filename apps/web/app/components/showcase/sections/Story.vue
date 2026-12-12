@@ -133,7 +133,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-facts"
       label="Facts"
-      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a slate trace from a filled pad, and no signal is a plain rule"
+      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a stone trace from a filled pad, and no signal is a plain rule"
       layout="stack"
     >
       <div class="story story--wide">

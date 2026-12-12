@@ -34,7 +34,7 @@ defineProps<{ label: string; value?: string | number; unit?: string; live?: bool
   color: var(--s-ink);
 }
 .s-stat--live .s-stat__value {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-stat .s-stat__value--empty {
   align-self: center;

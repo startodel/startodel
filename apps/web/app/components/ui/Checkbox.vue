@@ -58,8 +58,8 @@ const model = defineModel<boolean>({ default: false });
 }
 .s-root .s-check__box[data-state="checked"] {
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-root .s-check.is-invalid .s-check__box {
   border-color: var(--s-oxide);

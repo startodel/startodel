@@ -154,7 +154,7 @@ const word = computed(() => {
   color: var(--s-sage);
 }
 .s-root .s-attachment.is-uploading .s-attachment__state {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-root .s-attachment.is-failed .s-attachment__state {
   color: var(--s-oxide);

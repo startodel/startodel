@@ -66,7 +66,7 @@ defineProps<{ items: NavItem[]; current?: string }>();
   scale: 1 1;
 }
 .s-tabbar__item.is-current .s-tabbar__icon {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-tabbar__icon {
   position: relative;
@@ -78,8 +78,9 @@ defineProps<{ items: NavItem[]; current?: string }>();
   min-width: 0.9375rem;
   padding: 0.125rem 0.1875rem;
   border-radius: var(--s-radius-xs);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  box-shadow: inset 0 0 0 1px var(--s-bar);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
   text-align: center;
 }

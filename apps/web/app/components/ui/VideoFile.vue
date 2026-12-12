@@ -123,8 +123,8 @@ const meta = computed(() =>
 }
 .s-video-file__pad--play {
   border: 0;
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   transition: scale var(--s-dur-2) var(--s-ease);
 }
 .s-video-file__poster:hover .s-video-file__pad--play {
@@ -142,7 +142,7 @@ const meta = computed(() =>
   color: var(--s-muted);
 }
 .s-video-file.is-processing .s-video-file__state {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-video-file.is-expired .s-video-file__state {
   color: var(--s-ochre);

@@ -55,7 +55,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
 }
 .s-chapter--action {
   border-top-color: var(--s-line);
-  background: var(--s-code-bg);
+  background: var(--s-surface);
 }
 .s-chapter__inner {
   display: grid;
@@ -75,7 +75,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   min-height: 1.75rem;
 }
 .s-chapter__index {
-  color: var(--s-slate);
+  color: var(--s-stone);
   font-variant-numeric: tabular-nums;
 }
 /* The trace runs from the kicker to a pad, like the one under a section heading. */
@@ -85,7 +85,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   height: 1px;
   min-width: var(--s-6);
   margin-right: 3px;
-  background: var(--s-line-strong);
+  background: var(--s-divider);
   clip-path: inset(-4px -4px -4px 0);
   transition: clip-path calc(var(--s-dur-3) * 2) var(--s-ease);
 }
@@ -96,7 +96,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   top: -3px;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-divider);
   border-radius: 50%;
   background: var(--s-bg);
 }

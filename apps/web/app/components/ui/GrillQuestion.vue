@@ -43,7 +43,7 @@ const indexTag = useIndexTag();
   gap: var(--s-2);
   font: 600 var(--s-text-sm) / 1 var(--s-font-mono);
   letter-spacing: -0.02em;
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-question__total,
 .s-question__topic,

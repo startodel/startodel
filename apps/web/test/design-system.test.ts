@@ -23,13 +23,28 @@ function contrast(a: string, b: string) {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const tones = ["copper", "slate", "deep", "sage", "ochre", "oxide"];
+test("dark surfaces and controls use warm charcoal with light type", () => {
+  for (const name of ["bg", "sidebar", "surface", "raised", "well", "solid"]) {
+    const hex = tokens.get(name)!.dark;
+    const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    expect(red, name).toBeGreaterThanOrEqual(green!);
+    expect(green, name).toBeGreaterThanOrEqual(blue!);
+    expect(luminance(hex), name).toBeLessThan(0.08);
+  }
+  expect(luminance(tokens.get("on-solid")!.dark)).toBeGreaterThan(0.5);
+});
+
+const tones = ["copper", "stone", "deep", "sage", "ochre", "oxide"];
 const grounds = [
   "bg",
   "sidebar",
   "surface",
   "raised",
   "well",
+  "selected",
+  "success",
+  "error",
+  "warning",
   "theory",
   "code-bg",
   "quiz",
@@ -46,7 +61,13 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
   ),
   ["on-copper", "copper", 4.5],
   ["on-copper", "copper-hover", 4.5],
-  ["on-deep", "deep", 4.5],
+  ["on-solid", "solid", 4.5],
+  ["bar", "line", 3],
+  ...["success", "error", "raised", "well"].flatMap((surface) =>
+    ["code-function", "code-string", "code-keyword", "code-constant"].map(
+      (token): [string, string, number] => [token, surface, 4.5],
+    ),
+  ),
   ...[0, 1, 2, 3, 4].map((n): [string, string, number] => [`on-mastery-${n}`, `mastery-${n}`, 4.5]),
   ...[
     "ink",
@@ -55,19 +76,20 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
     "code-string",
     "code-constant",
     "code-function",
-    "slate",
+    "stone",
     "deep",
   ].map((token): [string, string, number] => [token, "code-bg", 4.5]),
   // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
+    ["bar", ground, 3],
     ["mastery-0", ground, 3],
     ["mastery-1", ground, 3],
     ["mastery-2", ground, 3],
     ["mastery-3", ground, 3],
     ["mastery-4", ground, 3],
     ["copper", ground, 3],
-    ["slate", ground, 3],
+    ["stone", ground, 3],
   ]),
 ];
 
@@ -958,18 +980,12 @@ test("pages, mock screens and layouts leave their styles to shared components", 
   }
 });
 
-test("the two covers and the Quiz use distinct warm paper surfaces", () => {
+test("Quiz feedback and selection stay distinct and dark surfaces never invert", () => {
   for (const theme of ["light", "dark"] as const) {
-    const paper = tokens.get("surface")![theme];
-    const quiz = tokens.get("quiz")![theme];
-    for (const hex of [paper, quiz]) {
-      const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
-      expect(red).toBeGreaterThan(green!);
-      expect(green).toBeGreaterThan(blue!);
-    }
-    for (const block of ["surface", "theory", "note", "code-bg", "exercise", "well"])
-      expect(quiz).not.toBe(tokens.get(block)![theme]);
+    const states = ["raised", "selected", "error", "success", "warning", "quiz"];
+    expect(new Set(states.map((token) => tokens.get(token)?.[theme])).size).toBe(states.length);
   }
+  for (const name of grounds) expect(luminance(tokens.get(name)!.dark), name).toBeLessThan(0.06);
 });
 
 test("Russian interface copy avoids long dashes and first-person plural pronouns", () => {

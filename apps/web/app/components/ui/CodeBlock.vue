@@ -86,7 +86,7 @@ onMounted(() =>
   color: var(--s-muted);
 }
 .s-code__lang {
-  color: var(--s-slate);
+  color: var(--s-stone);
   overflow-wrap: anywhere;
 }
 .s-code__title {
@@ -161,7 +161,7 @@ onMounted(() =>
   border-right: 1px solid var(--s-line);
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--s-slate);
+  color: var(--s-stone);
   user-select: none;
 }
 </style>

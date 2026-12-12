@@ -73,7 +73,7 @@ const countArgs = useCountArgs();
   width: 100%;
   height: 3rem;
   padding: 0 var(--s-2);
-  border-bottom: 1px solid var(--s-line-strong);
+  border-bottom: 1px solid var(--s-divider);
 }
 .s-rack--compact .s-rack__slot {
   height: 1.5rem;
@@ -81,7 +81,7 @@ const countArgs = useCountArgs();
 .s-rack__slot i {
   width: 100%;
   border-radius: 1px 1px 0 0;
-  background: var(--s-deep);
+  background: var(--s-bar);
 }
 .s-rack__count {
   margin-top: var(--s-1);

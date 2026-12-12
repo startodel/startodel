@@ -172,7 +172,7 @@ watch(
   color: var(--s-oxide);
 }
 .s-root .s-runner.is-running .s-runner__status {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-root .s-runner__actions {
   display: flex;
@@ -281,7 +281,7 @@ watch(
   overflow-wrap: anywhere;
 }
 .s-root .s-runner__output:focus-visible {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: -2px;
 }
 </style>

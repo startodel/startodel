@@ -39,7 +39,7 @@ const model = defineModel<boolean>({ default: false });
 }
 .s-root .s-switch__track[data-state="checked"] {
   border-color: var(--s-deep);
-  background: var(--s-deep);
+  background: var(--s-solid);
 }
 .s-root .s-switch__thumb {
   display: block;
@@ -52,7 +52,7 @@ const model = defineModel<boolean>({ default: false });
     background var(--s-dur-2) var(--s-ease);
 }
 .s-root .s-switch__thumb[data-state="checked"] {
-  background: var(--s-on-deep);
+  background: var(--s-on-solid);
   translate: 1rem 0;
 }
 .s-root .s-switch__track[data-disabled] {

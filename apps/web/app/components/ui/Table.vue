@@ -190,7 +190,7 @@ th[aria-sort="descending"] .s-table__sort {
 }
 th[aria-sort="ascending"] .s-icon,
 th[aria-sort="descending"] .s-icon {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-table__empty {
   padding: var(--s-8) var(--s-4);

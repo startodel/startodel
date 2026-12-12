@@ -138,7 +138,7 @@ const connection = computed(() =>
   color: var(--s-muted);
 }
 .s-agent-identity--connected .s-agent-identity__status {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-agent-identity__pad {
   flex: none;

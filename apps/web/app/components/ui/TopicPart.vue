@@ -68,7 +68,7 @@ const label = computed(() =>
   width: 100%;
   height: 100%;
   padding: var(--s-3) var(--s-4);
-  border: 1px solid transparent;
+  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   color: var(--s-ink);
@@ -77,7 +77,7 @@ const label = computed(() =>
   transition: border-color var(--s-dur-1) var(--s-ease);
 }
 button.s-part:hover {
-  border-color: var(--s-slate);
+  border-color: var(--s-stone);
 }
 .s-part.is-blocked {
   border-style: dashed;
@@ -91,7 +91,7 @@ button.s-part:hover {
 .s-part.is-selected:focus-visible {
   border: 2px solid var(--s-copper);
   padding: calc(var(--s-3) - 1px) calc(var(--s-4) - 1px);
-  outline-color: var(--s-slate);
+  outline-color: var(--s-stone);
   outline-offset: 3px;
 }
 .s-part__head,
@@ -99,7 +99,7 @@ button.s-part:hover {
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-part__mastery {
   margin-left: auto;

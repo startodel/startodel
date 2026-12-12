@@ -98,7 +98,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           time="Today, 14:20"
           datetime="2026-11-25T14:20"
           icon="grill"
-          tone="slate"
+          tone="stone"
         >
           <span class="verdicts"
             ><UiVerdict verdict="strong" size="sm" /> 9 <UiVerdict verdict="partial" size="sm" /> 4

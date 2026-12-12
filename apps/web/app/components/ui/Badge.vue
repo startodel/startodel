@@ -2,7 +2,7 @@
 import type { IconName } from "../../ui-types/icons";
 withDefaults(
   defineProps<{
-    tone?: "neutral" | "slate" | "sage" | "ochre" | "oxide";
+    tone?: "neutral" | "stone" | "sage" | "ochre" | "oxide";
     variant?: "soft" | "outline" | "solid";
     icon?: IconName;
     pad?: boolean;
@@ -36,24 +36,24 @@ withDefaults(
   font: 520 var(--s-text-sm) / 1.4 var(--s-font-read);
   white-space: nowrap;
 }
-.s-badge--slate {
-  --_ink: var(--s-slate);
-  --_soft: var(--s-code-bg);
+.s-badge--stone {
+  --_ink: var(--s-stone);
+  --_soft: var(--s-selected);
   --_line: var(--s-line);
 }
 .s-badge--sage {
   --_ink: var(--s-sage);
-  --_soft: var(--s-quiz);
+  --_soft: var(--s-success);
   --_line: var(--s-line);
 }
 .s-badge--ochre {
   --_ink: var(--s-ochre);
-  --_soft: var(--s-note);
+  --_soft: var(--s-warning);
   --_line: var(--s-line);
 }
 .s-badge--oxide {
   --_ink: var(--s-oxide);
-  --_soft: var(--s-exercise);
+  --_soft: var(--s-error);
   --_line: var(--s-line);
 }
 .s-badge--outline {
@@ -61,8 +61,8 @@ withDefaults(
   background: transparent;
 }
 .s-badge--solid {
-  background: var(--_ink);
-  color: var(--s-bg);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-badge__pad {
   width: 0.375rem;

@@ -47,7 +47,7 @@ const verdicts = [
 const principles = [
   [
     "One point of emphasis",
-    "Copper marks the brand, the primary action and the current position. Slate carries links and selection.",
+    "Copper marks the brand, the primary action and the current position. Stone carries links and focus.",
   ],
   [
     "Two voices",
@@ -783,7 +783,7 @@ onMounted(async () => {
   box-shadow: var(--s-shadow-float);
 }
 .layers__value {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .layers__use {
   flex: 1 1 14rem;

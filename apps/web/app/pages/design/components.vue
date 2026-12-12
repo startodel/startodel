@@ -59,7 +59,7 @@ const sections = [
   gap: var(--s-3);
 }
 .intro__kicker {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .intro__title {
   font-size: var(--s-text-4xl);

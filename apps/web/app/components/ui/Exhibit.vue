@@ -71,7 +71,7 @@ defineProps<{
     border-color var(--s-dur-2) var(--s-ease);
 }
 .s-exhibit.is-live .s-exhibit__tag {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-exhibit.is-live .s-exhibit__pad {
   border-color: var(--s-deep);

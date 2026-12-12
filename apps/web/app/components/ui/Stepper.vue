@@ -100,8 +100,8 @@ const at = computed(() => props.steps.findIndex((s) => s.id === current.value));
 }
 .is-done .s-stepper__pad {
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .is-current .s-stepper__pad {
   border-color: var(--s-ink);

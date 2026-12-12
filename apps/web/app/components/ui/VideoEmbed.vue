@@ -74,8 +74,8 @@ const playing = ref(false);
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 50%;
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   transition: scale var(--s-dur-2) var(--s-ease);
 }
 .s-video__poster:hover .s-video__play {

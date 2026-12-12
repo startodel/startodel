@@ -65,7 +65,7 @@ const interval = computed(() => formatInterval(props.box));
   background: var(--s-line);
 }
 .s-review__pips i.is-on {
-  background: var(--s-deep);
+  background: var(--s-bar);
 }
 .s-review__box-name {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);

@@ -111,12 +111,12 @@ function choose() {
 }
 .s-upload.is-over {
   border-style: solid;
-  border-color: var(--s-slate);
-  background-color: var(--s-code-bg);
+  border-color: var(--s-stone);
+  background-color: var(--s-selected);
 }
 .s-upload.is-over .s-upload__glyph,
 .s-upload.is-over .s-upload__title {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-upload.is-disabled {
   background-image: none;

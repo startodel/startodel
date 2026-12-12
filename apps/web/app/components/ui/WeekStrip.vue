@@ -56,7 +56,7 @@ const peak = computed(() => Math.max(1, ...props.days.map((d) => d.count)));
 }
 .s-week__day.is-today {
   background: var(--s-raised);
-  box-shadow: inset 0 2px 0 var(--s-deep);
+  box-shadow: inset 0 2px 0 var(--s-bar);
 }
 .s-week__cells {
   display: flex;
@@ -72,7 +72,7 @@ const peak = computed(() => Math.max(1, ...props.days.map((d) => d.count)));
   background: var(--s-line);
 }
 .s-week__cells i.is-on {
-  background: var(--s-deep);
+  background: var(--s-bar);
 }
 .s-week__count {
   font: 600 var(--s-text-md) / 1 var(--s-font-mono);
@@ -86,7 +86,7 @@ const peak = computed(() => Math.max(1, ...props.days.map((d) => d.count)));
   color: var(--s-muted);
 }
 .s-week__day.is-today .s-week__label {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-week__date {
   text-transform: none;

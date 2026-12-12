@@ -50,23 +50,23 @@ const glyph = computed<IconName>(
   font-size: var(--s-text-sm);
 }
 .s-notice--info {
-  --_ink: var(--s-slate);
-  --_soft: var(--s-code-bg);
+  --_ink: var(--s-stone);
+  --_soft: var(--s-selected);
   --_line: var(--s-line);
 }
 .s-notice--success {
   --_ink: var(--s-sage);
-  --_soft: var(--s-quiz);
+  --_soft: var(--s-success);
   --_line: var(--s-line);
 }
 .s-notice--warning {
   --_ink: var(--s-ochre);
-  --_soft: var(--s-note);
+  --_soft: var(--s-warning);
   --_line: var(--s-line);
 }
 .s-notice--danger {
   --_ink: var(--s-oxide);
-  --_soft: var(--s-exercise);
+  --_soft: var(--s-error);
   --_line: var(--s-line);
 }
 .s-notice__icon {

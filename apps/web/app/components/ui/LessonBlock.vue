@@ -95,7 +95,7 @@ const glyph = computed(() => props.icon ?? (props.block && blockIcon(props.block
   overflow-wrap: anywhere;
 }
 .s-block__kind :deep(svg) {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-block[data-kind="callout"] .s-block__kind :deep(svg) {
   color: var(--s-ochre);

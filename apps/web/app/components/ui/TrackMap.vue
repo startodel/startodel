@@ -176,7 +176,7 @@ watch(selected, revealSelection, { flush: "post" });
   );
 }
 .s-map__view:focus-visible {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: -2px;
 }
 .s-map__hint {

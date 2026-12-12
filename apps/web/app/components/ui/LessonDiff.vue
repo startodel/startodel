@@ -165,7 +165,7 @@ const panes = computed(() => {
   min-width: 0;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-code-bg);
+  background: var(--s-raised);
   overflow: hidden;
 }
 .s-diff__bar {
@@ -185,7 +185,7 @@ const panes = computed(() => {
 }
 .s-diff__lang {
   overflow-wrap: anywhere;
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-diff .s-diff__switch {
   margin-left: auto;
@@ -290,7 +290,7 @@ const panes = computed(() => {
   display: grid;
   grid-template-columns: 1.75rem minmax(0, 1fr);
   min-height: 1lh;
-  background: var(--s-code-bg);
+  background: var(--s-raised);
 }
 /* The gutter stays in view while a long line scrolls under it. */
 .s-diff__line::before {
@@ -302,7 +302,7 @@ const panes = computed(() => {
   user-select: none;
 }
 .s-diff__line.is-removed {
-  background: var(--s-exercise);
+  background: var(--s-error);
 }
 .s-diff__line.is-removed::before {
   content: "−";
@@ -310,7 +310,7 @@ const panes = computed(() => {
   color: var(--s-oxide);
 }
 .s-diff__line.is-added {
-  background: var(--s-quiz);
+  background: var(--s-success);
 }
 .s-diff__line.is-added::before {
   content: "+";

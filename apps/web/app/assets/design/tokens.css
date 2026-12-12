@@ -9,33 +9,42 @@
  */
 :root,
 [data-theme] {
-  /* Surfaces and dividers. */
-  --s-bg: light-dark(#ffffff, #13171b);
-  --s-raised: light-dark(#ffffff, #252c33);
-  --s-sidebar: light-dark(#faf8f4, #201f1d);
-  --s-surface: light-dark(#faf6ef, #262320);
-  --s-well: light-dark(#f3efe9, #161514);
-  --s-line: light-dark(#ded8cf, #4c4843);
-  --s-line-strong: light-dark(#786f65, #a59c92);
-  --s-grid: light-dark(#cfc6ba, #48433e);
+  /* Page, navigation, graph stage and cards. */
+  --s-bg: light-dark(#ffffff, #141413);
+  --s-sidebar: light-dark(#faf8f4, #1a1917);
+  --s-surface: light-dark(#faf6ef, #1d1c1a);
+  --s-raised: light-dark(#ffffff, #24221f);
+  --s-well: light-dark(#f3efe9, #11100f);
+  --s-line: light-dark(#ded8cf, #34312d);
+  --s-divider: light-dark(#c6baac, #4a453f);
+  --s-line-strong: light-dark(#786f65, #908579);
+  --s-grid: light-dark(#cfc6ba, #46413b);
   --s-scrim: light-dark(rgb(20 20 19 / 0.45), rgb(0 0 0 / 0.65));
 
-  /* Ink, links and selection. Slate also draws keyboard focus. */
-  --s-ink: light-dark(#141413, #faf9f5);
-  --s-muted: light-dark(#4e4a44, #c4c7ca);
-  --s-slate: light-dark(#44586a, #afcde4);
-  --s-deep: light-dark(#293c4a, #d0e6f6);
-  --s-on-deep: light-dark(#ffffff, #13171b);
+  /* Ink and strokes change polarity. Filled controls keep light lettering. */
+  --s-ink: light-dark(#141413, #f3efea);
+  --s-muted: light-dark(#4e4a44, #b3ada4);
+  --s-stone: light-dark(#685342, #cbb59e);
+  --s-deep: light-dark(#392f28, #e1d3c4);
+  --s-solid: light-dark(#382f29, #503e31);
+  --s-on-solid: light-dark(#ffffff, #ffead7);
+  --s-bar: light-dark(#664e3b, #b78760);
 
   /* Brand, primary action and current position. */
-  --s-copper: light-dark(#b34312, #ffab7b);
-  --s-copper-hover: light-dark(#96360e, #ffc09d);
+  --s-copper: light-dark(#b34312, #f5a46f);
+  --s-copper-hover: light-dark(#96360e, #ffbb8e);
   --s-on-copper: light-dark(#ffffff, #271305);
 
-  /* Feedback and Lesson Block surfaces. */
-  --s-sage: light-dark(#506151, #b2d1b5);
-  --s-ochre: light-dark(#76520a, #f3cc82);
-  --s-oxide: light-dark(#8c3741, #ffacb4);
+  /* Interactive and semantic states. */
+  --s-selected: light-dark(#f7ebdf, #362b22);
+  --s-sage: light-dark(#405e47, #a4d5ab);
+  --s-success: light-dark(#eaf4e9, #1d3024);
+  --s-ochre: light-dark(#76520a, #edc576);
+  --s-warning: light-dark(#fff0cc, #332914);
+  --s-oxide: light-dark(#8c303b, #ffa398);
+  --s-error: light-dark(#fce9e9, #382022);
+
+  /* Lesson Block surfaces. */
   --s-theory: light-dark(#f8f7f4, #242425);
   --s-code-bg: light-dark(#eff3f7, #1b2935);
   --s-quiz: light-dark(#f5eddf, #322b23);
@@ -43,16 +52,16 @@
   --s-note: light-dark(#fff7de, #312b1d);
 
   /* Rings use the ramp as strokes. Analytics and Track strips also print digits on it. */
-  --s-mastery-0: light-dark(#87847f, #8b8883);
-  --s-mastery-1: light-dark(#7d7972, #9e9b96);
-  --s-mastery-2: light-dark(#656563, #b6b7b5);
-  --s-mastery-3: light-dark(#49535a, #c0ced8);
-  --s-mastery-4: light-dark(#293c4a, #d0e6f6);
-  --s-on-mastery-0: light-dark(#141413, #000000);
-  --s-on-mastery-1: light-dark(#000000, #13171b);
-  --s-on-mastery-2: light-dark(#ffffff, #13171b);
-  --s-on-mastery-3: light-dark(#ffffff, #13171b);
-  --s-on-mastery-4: light-dark(#ffffff, #13171b);
+  --s-mastery-0: light-dark(#87837e, #8b847b);
+  --s-mastery-1: light-dark(#7d776f, #a19586);
+  --s-mastery-2: light-dark(#686059, #b3a08d);
+  --s-mastery-3: light-dark(#514337, #c9ab8e);
+  --s-mastery-4: light-dark(#35271d, #e1bc97);
+  --s-on-mastery-0: light-dark(#141413, #080706);
+  --s-on-mastery-1: light-dark(#000000, #141413);
+  --s-on-mastery-2: light-dark(#ffffff, #141413);
+  --s-on-mastery-3: light-dark(#ffffff, #141413);
+  --s-on-mastery-4: light-dark(#ffffff, #141413);
 
   --s-code-function: light-dark(#275465, #8fd6ed);
   --s-code-keyword: light-dark(#863348, #ffacc0);

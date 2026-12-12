@@ -54,7 +54,7 @@ defineProps<{ wrap?: boolean; items: { label: string; to?: LinkTarget }[] }>();
   transition: color var(--s-dur-1) var(--s-ease);
 }
 .s-crumbs__link:hover {
-  color: var(--s-slate);
+  color: var(--s-stone);
   text-decoration: underline;
   text-underline-offset: 0.2em;
 }

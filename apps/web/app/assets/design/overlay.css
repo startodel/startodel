@@ -36,8 +36,8 @@
   outline: none;
 }
 .s-root .s-option[data-highlighted] {
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-root .s-option[data-disabled] {
   color: var(--s-muted);
@@ -46,14 +46,14 @@
   color: var(--s-oxide);
 }
 .s-root .s-option--danger[data-highlighted] {
-  background: var(--s-oxide);
-  color: var(--s-raised);
+  background: var(--s-error);
+  color: var(--s-oxide);
 }
 .s-root .s-option__mark {
   position: absolute;
   right: var(--s-2);
   display: grid;
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-root .s-option[data-highlighted] .s-option__mark {
   color: inherit;
@@ -79,8 +79,8 @@
   max-width: 16rem;
   padding: var(--s-1) var(--s-2);
   border-radius: var(--s-radius-xs);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   font-size: var(--s-text-xs);
   font-weight: 500;
   line-height: 1.4;

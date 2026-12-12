@@ -97,7 +97,7 @@ watch(open, async (isOpen) => {
         >
           <p class="s-versions__head">
             <strong class="s-versions__name">{{ row.name }}</strong>
-            <UiBadge v-if="row.current" tone="slate" pad>{{ t("trackVersions.current") }}</UiBadge>
+            <UiBadge v-if="row.current" tone="stone" pad>{{ t("trackVersions.current") }}</UiBadge>
             <time class="s-versions__date" :datetime="row.publishedAt">{{
               displayDate(row.publishedAt)
             }}</time>
@@ -163,7 +163,7 @@ watch(open, async (isOpen) => {
   background: var(--s-bg);
 }
 .s-root .s-versions__item.is-current::before {
-  border-color: var(--s-slate);
+  border-color: var(--s-stone);
   background: var(--s-deep);
 }
 .s-root .s-versions__item::after {

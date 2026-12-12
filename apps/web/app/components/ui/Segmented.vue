@@ -71,6 +71,6 @@ const model = defineModel<T>({ required: true });
   box-shadow: var(--s-shadow-contact);
 }
 .s-root .s-segmented__option[data-state="on"] svg {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 </style>

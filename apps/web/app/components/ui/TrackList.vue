@@ -168,6 +168,6 @@ li:last-child > .s-tracklist__row {
   gap: 0.25rem;
 }
 .is-ready .s-tracklist__word {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 </style>

@@ -42,12 +42,12 @@ html[data-theme="dark"]:has(.s-root) {
   box-sizing: border-box;
 }
 .s-root ::selection {
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 /* Components can refine the focus ring for their own shape. */
 html :where(.s-root) :focus-visible {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: 3px;
 }
 .s-root :is(img, svg, video, iframe) {
@@ -155,7 +155,7 @@ html :where(.s-root) :focus-visible {
   color: var(--s-muted);
 }
 :where(.s-root) .s-link {
-  color: var(--s-slate);
+  color: var(--s-stone);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
@@ -224,12 +224,12 @@ html :where(.s-root) :focus-visible {
   margin-top: 0.35em;
 }
 .s-root .s-prose li::marker {
-  color: var(--s-slate);
+  color: var(--s-stone);
   font-family: var(--s-font-mono);
   font-size: 0.8em;
 }
 .s-root .s-prose a {
-  color: var(--s-slate);
+  color: var(--s-stone);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
@@ -398,7 +398,7 @@ html :where(.s-root) :focus-visible {
   --shiki-token-string-expression: var(--s-code-string);
   --shiki-token-constant: var(--s-code-constant);
   --shiki-token-function: var(--s-code-function);
-  --shiki-token-parameter: var(--s-slate);
+  --shiki-token-parameter: var(--s-stone);
   --shiki-token-punctuation: var(--s-deep);
   --shiki-token-link: var(--s-code-constant);
   --shiki-token-inserted: var(--s-code-string);

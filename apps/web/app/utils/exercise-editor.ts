@@ -45,7 +45,7 @@ const highlight = HighlightStyle.define([
     tag: [tags.function(tags.variableName), tags.function(tags.propertyName), tags.typeName],
     color: "var(--s-code-function)",
   },
-  { tag: [tags.propertyName, tags.attributeName], color: "var(--s-slate)" },
+  { tag: [tags.propertyName, tags.attributeName], color: "var(--s-stone)" },
   { tag: tags.punctuation, color: "var(--s-deep)" },
 ]);
 

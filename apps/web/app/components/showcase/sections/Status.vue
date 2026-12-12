@@ -22,18 +22,18 @@
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-badge-tones" label="Badge · tones">
       <UiBadge>draft</UiBadge>
-      <UiBadge tone="slate" pad>ready</UiBadge>
+      <UiBadge tone="stone" pad>ready</UiBadge>
       <UiBadge tone="sage" icon="check">passed</UiBadge>
       <UiBadge tone="ochre" icon="clock">due today</UiBadge>
       <UiBadge tone="oxide" icon="alert">revoked</UiBadge>
-      <UiBadge tone="slate" icon="globe">public</UiBadge>
+      <UiBadge tone="stone" icon="globe">public</UiBadge>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-badge-variants" label="Badge · variants">
       <UiBadge variant="outline">theory</UiBadge>
-      <UiBadge variant="outline" tone="slate">exercise</UiBadge>
+      <UiBadge variant="outline" tone="stone">exercise</UiBadge>
       <UiBadge variant="outline" tone="oxide" icon="lock">blocked</UiBadge>
       <UiBadge variant="solid">v0.4</UiBadge>
-      <UiBadge variant="solid" tone="slate">new</UiBadge>
+      <UiBadge variant="solid" tone="stone">new</UiBadge>
       <UiBadge variant="solid" tone="sage">complete</UiBadge>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-progress" label="Progress" layout="stack">

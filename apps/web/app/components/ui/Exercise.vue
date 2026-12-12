@@ -171,7 +171,7 @@ const total = computed(() => props.hints?.length ?? 0);
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-exercise__hints {
   display: grid;

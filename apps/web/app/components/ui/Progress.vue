@@ -6,11 +6,11 @@ const props = withDefaults(
     label: string;
     /** Draw one cell per unit instead of a continuous bar. */
     segmented?: boolean;
-    tone?: "slate" | "sage" | "neutral";
+    tone?: "stone" | "sage" | "neutral";
     size?: "sm" | "md";
     showValue?: boolean;
   }>(),
-  { max: 100, tone: "slate", size: "md" },
+  { max: 100, tone: "stone", size: "md" },
 );
 const ratio = computed(() =>
   props.max > 0 ? Math.min(Math.max(props.value / props.max, 0), 1) : 0,
@@ -41,7 +41,7 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
 </template>
 <style scoped>
 .s-progress {
-  --_fill: var(--s-deep);
+  --_fill: var(--s-bar);
   --_h: 0.375rem;
   display: flex;
   align-items: center;

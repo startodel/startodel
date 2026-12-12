@@ -101,8 +101,8 @@ defineExpose({ focus: () => control.value?.focus() });
   border-color: var(--s-oxide);
 }
 .s-code-input .s-code-input__cell.is-caret {
-  border-color: var(--s-slate);
-  box-shadow: 0 0 0 1px var(--s-slate);
+  border-color: var(--s-stone);
+  box-shadow: 0 0 0 1px var(--s-stone);
 }
 .s-code-input.is-invalid .s-code-input__cell.is-caret {
   border-color: var(--s-oxide);

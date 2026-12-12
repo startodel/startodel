@@ -29,7 +29,7 @@ defineProps(["palette", "locale", "copy", "code", "link"]);
                   maxWidth: '520px',
                   backgroundColor: palette.raised,
                   border: '1px solid ' + palette.line,
-                  borderTop: '4px solid ' + palette.slate,
+                  borderTop: '4px solid ' + palette.stone,
                 }"
               >
                 <tbody>

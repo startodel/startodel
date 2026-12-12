@@ -5,7 +5,7 @@ const indexTag = useIndexTag();
 <template>
   <ShowcaseSection id="surfaces" title="Surfaces" :index="4">
     <template #lead
-      >A card keeps its label inside the surface. The live variant adds a slate edge to the next
+      >A card keeps its label inside the surface. The live variant adds a stone edge to the next
       action.</template
     >
     <ShowcaseSpecimen id="specimen-card-variants" label="Card · variants" layout="grid">

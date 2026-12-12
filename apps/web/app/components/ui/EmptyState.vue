@@ -31,7 +31,7 @@ defineProps<{ title: string; icon?: IconName; compact?: boolean }>();
   border: 1px solid var(--s-line-strong);
   border-radius: 50%;
   background: var(--s-bg);
-  color: var(--s-slate);
+  color: var(--s-stone);
   box-shadow: 0 0 0 5px var(--s-bg);
 }
 .s-empty__title {

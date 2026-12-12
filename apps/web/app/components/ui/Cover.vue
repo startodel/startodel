@@ -27,7 +27,7 @@ defineProps<{
 </template>
 <style scoped>
 .s-cover {
-  background: var(--s-surface);
+  background: var(--s-bg);
 }
 .s-cover__inner {
   display: grid;

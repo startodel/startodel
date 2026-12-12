@@ -83,6 +83,6 @@ async function submit() {
   color: var(--s-muted);
 }
 .s-language-edit:hover {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 </style>

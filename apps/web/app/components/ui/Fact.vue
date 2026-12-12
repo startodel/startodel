@@ -64,7 +64,7 @@ withDefaults(defineProps<{ title: string; tag?: string; icon?: IconName; level?:
   gap: var(--s-2);
 }
 .s-fact__title .s-icon {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-fact__text {
   max-width: 36ch;

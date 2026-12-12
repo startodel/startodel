@@ -222,7 +222,7 @@ function Pad({ state }: { state: AgentFitState }) {
   height: 100%;
 }
 .s-agent-fit__bars i.is-on {
-  background: var(--s-deep);
+  background: var(--s-bar);
   box-shadow: none;
 }
 .s-agent-fit__signals {

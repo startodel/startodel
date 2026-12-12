@@ -53,7 +53,7 @@ const model = defineModel<string>({ required: true });
   color: var(--s-muted);
 }
 .s-root .s-tabs__tab[data-state="active"] .s-tabs__count {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-root .s-tabs__panel {
   min-width: 0;

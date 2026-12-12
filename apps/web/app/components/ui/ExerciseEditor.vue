@@ -77,7 +77,7 @@ function reset() {
   background: var(--s-code-bg);
 }
 .s-editor:has(.cm-focused) {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: 3px;
 }
 .s-editor__bar {
@@ -122,7 +122,7 @@ function reset() {
   padding: 0 var(--s-2);
 }
 .s-editor :deep(.cm-content ::selection) {
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 </style>

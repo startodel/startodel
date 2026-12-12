@@ -67,7 +67,7 @@ const complete = computed(
               <div class="s-cluster">
                 <span class="s-label">{{ active.tag }}</span>
                 <UiBadge
-                  tone="slate"
+                  tone="stone"
                   :icon="states.get(active.id) === 'complete' ? 'check' : 'lesson'"
                   >{{ topicWord(states.get(active.id)!) }}</UiBadge
                 >
@@ -93,7 +93,7 @@ const complete = computed(
 </template>
 <style scoped>
 .s-home-hero {
-  background: var(--s-surface);
+  background: var(--s-bg);
 }
 .s-home-hero__inner {
   display: grid;
@@ -178,7 +178,9 @@ const complete = computed(
   padding: var(--s-5);
   margin: var(--s-4);
   border-radius: var(--s-radius-md);
-  box-shadow: var(--s-shadow-lift);
+  box-shadow:
+    inset 0 0 0 1px var(--s-line),
+    var(--s-shadow-lift);
   background: var(--s-raised);
   overflow-wrap: anywhere;
 }
@@ -197,14 +199,16 @@ const complete = computed(
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  box-shadow: inset 0 0 0 1px var(--s-bar);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   min-height: var(--s-control-md);
   border-radius: var(--s-radius-pill);
   font: 520 var(--s-text-sm) / 1.4 var(--s-font-mono);
 }
 .s-home-hero__inspect a:hover {
-  background: var(--s-slate);
+  background: var(--s-copper-hover);
+  color: var(--s-on-copper);
 }
 @container preview (min-width: 42rem) {
   .s-home-hero__field {

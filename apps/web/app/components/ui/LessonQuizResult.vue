@@ -158,7 +158,7 @@ summary.quiz-result__prompt {
 .quiz-result__number {
   flex: none;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .quiz-result__text {
   flex: 1;

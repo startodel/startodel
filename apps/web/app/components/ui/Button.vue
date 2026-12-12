@@ -140,7 +140,7 @@ const classes = computed(() => [
   --_line: var(--s-oxide);
 }
 .s-button--danger:hover:not(:disabled, .is-loading) {
-  --_bg: var(--s-exercise);
+  --_bg: var(--s-error);
 }
 .s-button:active:not(:disabled, .is-loading) {
   translate: 0 1px;

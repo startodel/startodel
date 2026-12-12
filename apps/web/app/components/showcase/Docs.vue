@@ -143,7 +143,7 @@ const pages = [
   color: var(--s-muted);
 }
 .docs__toc a:hover {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .docs__index {
   font: 500 var(--s-text-xs) / 1.75 var(--s-font-mono);

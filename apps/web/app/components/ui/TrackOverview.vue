@@ -98,7 +98,7 @@ async function selectAction(id: string) {
               :language="track.language"
               :save="saveLanguage"
             />
-            <UiBadge tone="slate" pad>{{
+            <UiBadge tone="stone" pad>{{
               $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
             }}</UiBadge>
             <UiTrackAccess :access="track.visibility" />

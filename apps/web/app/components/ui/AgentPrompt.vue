@@ -47,7 +47,7 @@ async function run() {
   min-width: 0;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
-  background: var(--s-code-bg);
+  background: var(--s-surface);
   color: var(--s-ink);
   overflow: hidden;
 }
@@ -85,7 +85,7 @@ async function run() {
 }
 .s-prompt__text::before {
   content: "› ";
-  color: var(--s-slate);
+  color: var(--s-stone);
   font-weight: 600;
 }
 .s-prompt__foot {

@@ -47,7 +47,7 @@ defineProps<{
 }
 .section__index {
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .section__title {
   font: 600 var(--s-text-2xl) / 1.1 var(--s-font-mono);

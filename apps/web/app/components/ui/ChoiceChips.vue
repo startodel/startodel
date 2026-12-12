@@ -88,15 +88,15 @@ function toggle(value: T) {
 }
 .s-choice:has(:checked) {
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-choice:has(:checked) .s-choice__pad {
-  background: var(--s-deep);
+  background: currentColor;
   box-shadow: none;
 }
 .s-choice:has(:focus-visible) {
-  outline: 2px solid var(--s-slate);
+  outline: 2px solid var(--s-stone);
   outline-offset: 3px;
 }
 .s-choice__hint {

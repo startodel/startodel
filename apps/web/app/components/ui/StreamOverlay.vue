@@ -167,8 +167,8 @@ const columns = computed(() => [
 .s-overlay__mark--now {
   border-radius: var(--s-radius-xs);
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-overlay__mark--next {
   border-style: dashed;
@@ -179,7 +179,7 @@ const columns = computed(() => [
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 @container s-overlay (max-width: 52rem) {
   .s-overlay__columns {

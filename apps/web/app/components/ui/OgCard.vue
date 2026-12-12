@@ -57,7 +57,7 @@ const { topics, edges } = useLandingSample(true);
 }
 .s-og__kicker {
   font: 500 19px / 1 var(--s-font-mono);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-og__title {
   font: 600 68px / 1.13 var(--s-font-read);

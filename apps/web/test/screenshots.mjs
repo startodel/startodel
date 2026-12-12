@@ -404,7 +404,7 @@ async function exercise() {
       assert.equal(await overlay.evaluate((el) => getComputedStyle(el).colorScheme), "dark");
       assert.equal(
         await overlay.evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgb(19, 23, 27)",
+        "rgb(20, 20, 19)",
       );
       const fit = await page.evaluate(() => ({
         scroll: document.documentElement.scrollHeight,
@@ -1525,6 +1525,9 @@ async function exercise() {
           await page.evaluate(() => document.fonts.ready);
           return page.evaluate(() => {
             return {
+              ground: getComputedStyle(document.querySelector("#home")).backgroundColor,
+              stage: getComputedStyle(document.querySelector(".s-home-hero__field"))
+                .backgroundColor,
               board: document.querySelectorAll("#home .s-part").length,
               facts: [...document.querySelectorAll("#problem li, #solution li")].map((el) =>
                 el.textContent.trim(),
@@ -1542,6 +1545,8 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
+        assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
+        assert.notEqual(product.ground, product.stage);
         assert.equal(product.facts.length, 8);
         assert.equal(product.exhibits.length, 5);
         assert.equal(product.blocks, 3);
@@ -1936,6 +1941,13 @@ async function exercise() {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
     const head = page.locator(".s-cover");
+    assert.equal(
+      await head.evaluate((el) => getComputedStyle(el).backgroundColor),
+      await page
+        .locator(".s-root")
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    );
     const readouts = await head
       .locator(".s-public-cover__readouts > .s-stat")
       .evaluateAll((stats) =>

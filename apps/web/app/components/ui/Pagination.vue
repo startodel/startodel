@@ -74,8 +74,8 @@ const page = defineModel<number>("page", { default: 1 });
 }
 .s-root .s-pagination__page[data-selected] {
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-root .s-pagination__step:disabled {
   border-color: var(--s-line);

@@ -112,7 +112,7 @@ const parts = computed(() => {
 .s-document__toc span,
 .s-document__heading span {
   font-family: var(--s-font-mono);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-document__toc span {
   font-size: var(--s-text-xs);

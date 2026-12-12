@@ -213,7 +213,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   color: var(--s-ink);
 }
 .s-rail__item.is-current {
-  background: var(--s-raised);
+  background: var(--s-selected);
   color: var(--s-ink);
   font-weight: 600;
   box-shadow: var(--s-shadow-contact);
@@ -245,7 +245,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 .s-rail__topic[aria-current] {
   font-weight: 600;
   color: var(--s-ink);
-  background: var(--s-raised);
+  background: var(--s-selected);
 }
 .s-rail__topic[aria-current]::before,
 .s-rail__item[aria-current]:not(.s-rail__item--track)::before {
@@ -260,7 +260,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   translate: 0 -50%;
 }
 .s-rail__item.is-current .s-rail__icon {
-  color: var(--s-slate);
+  color: var(--s-copper);
 }
 .s-rail__icon {
   color: var(--s-muted);
@@ -283,8 +283,9 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   min-width: 1.125rem;
   padding: 0.1875rem 0.3125rem;
   border-radius: var(--s-radius-xs);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  box-shadow: inset 0 0 0 1px var(--s-bar);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   text-align: center;
 }
 .s-rail__percent {
@@ -358,6 +359,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
   padding: 0;
   border-radius: 50%;
   overflow: hidden;
+  background: var(--s-copper);
   color: transparent;
 }
 .s-rail--collapsed :is(.s-rail__user, .s-rail__foot) {

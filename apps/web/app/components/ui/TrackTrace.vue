@@ -18,7 +18,7 @@ defineProps<{ trace: BoardModel["traces"][number]; flow?: boolean }>();
 <style scoped>
 .s-route {
   fill: none;
-  color: var(--s-slate);
+  color: var(--s-stone);
   stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: butt;
@@ -39,7 +39,7 @@ defineProps<{ trace: BoardModel["traces"][number]; flow?: boolean }>();
   fill: var(--s-raised);
 }
 .s-route__flow {
-  stroke: var(--s-on-deep);
+  stroke: var(--s-surface);
   stroke-dasharray: 1 32;
   animation: s-flow 2s linear infinite;
 }

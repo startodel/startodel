@@ -31,7 +31,7 @@ withDefaults(
 }
 .s-section__count {
   font-variant-numeric: tabular-nums;
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-section--summary {
   flex-wrap: wrap;
@@ -56,7 +56,7 @@ withDefaults(
   height: 1px;
   min-width: var(--s-6);
   margin-right: 3px;
-  background: var(--s-line-strong);
+  background: var(--s-divider);
 }
 .s-section__trace::after {
   content: "";
@@ -65,7 +65,7 @@ withDefaults(
   top: -3px;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-divider);
   border-radius: 50%;
   background: var(--s-bg);
 }

@@ -114,7 +114,7 @@ const { topicWord } = useStateWords();
   gap: 0.25rem;
 }
 .is-ready .s-topic__state {
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-topic__after {
   text-transform: none;

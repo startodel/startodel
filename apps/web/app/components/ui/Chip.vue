@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ removable?: boolean; tone?: "neutral" | "slate" }>();
+defineProps<{ removable?: boolean; tone?: "neutral" | "stone" }>();
 defineEmits<{ remove: [] }>();
 </script>
 <template>
@@ -30,10 +30,10 @@ defineEmits<{ remove: [] }>();
   line-height: 1.2;
   white-space: nowrap;
 }
-.s-chip--slate {
+.s-chip--stone {
   border-color: var(--s-line);
-  background: var(--s-code-bg);
-  color: var(--s-slate);
+  background: var(--s-selected);
+  color: var(--s-stone);
 }
 .s-chip__remove {
   display: grid;

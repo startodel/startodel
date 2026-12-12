@@ -56,8 +56,8 @@ defineProps<{ title: string; done?: boolean }>();
 }
 .s-step.is-done .s-step__pad {
   border-color: var(--s-deep);
-  background: var(--s-deep);
-  color: var(--s-on-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-step__body {
   display: grid;

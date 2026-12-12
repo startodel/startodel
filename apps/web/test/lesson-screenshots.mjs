@@ -66,15 +66,28 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         if (kind === "lesson")
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
-      if (state === "feedback" && kind === "lesson" && locale === "en") {
-        const selected = field.locator(".s-quiz__option:has(> input:checked)");
-        for (const [theme, fill] of [
-          ["light", "rgb(41, 60, 74)"],
-          ["dark", "rgb(208, 230, 246)"],
+      if (["selected", "feedback", "result"].includes(state) && !practice && locale === "en") {
+        const scope = lessonResult ? page.locator(".quiz-result") : form;
+        const chosen = scope.locator(".s-quiz__option:has(> input:checked)");
+        for (const [theme, picked, wrong, right] of [
+          ["light", "rgb(247, 235, 223)", "rgb(252, 233, 233)", "rgb(234, 244, 233)"],
+          ["dark", "rgb(54, 43, 34)", "rgb(56, 32, 34)", "rgb(29, 48, 36)"],
         ]) {
           await page.emulateMedia({ colorScheme: theme });
-          await shot(`lesson-option-feedback-${theme}-${width}`, { locator: form });
-          assert.equal(await selected.evaluate((el) => getComputedStyle(el).backgroundColor), fill);
+          await shot(`lesson-option-${state}-${theme}-${width}`, { locator: scope });
+          assert.deepEqual(
+            await chosen.evaluateAll((els) =>
+              els.map((el) => getComputedStyle(el).backgroundColor),
+            ),
+            lessonResult ? [wrong, picked, right] : [state === "feedback" ? wrong : picked],
+          );
+          if (state === "feedback")
+            assert.equal(
+              await field
+                .locator("label.is-correct")
+                .evaluate((el) => getComputedStyle(el).backgroundColor),
+              right,
+            );
         }
         await page.emulateMedia({ colorScheme: null });
       }
@@ -212,7 +225,6 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const prompt = await rows.first().locator(".s-quiz__text").boundingBox();
     const stepNumber = await rows.first().locator(".s-quiz__number").boundingBox();
     assert.ok(Math.abs(stepNumber.y - prompt.y) < 12);
-    await rows.nth(2).locator("summary").press("Enter");
   }
   await capture("result");
   await retry.press("Enter");

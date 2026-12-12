@@ -4,7 +4,7 @@ import type { LinkTarget } from "../../ui-types/nav";
 import type { LeaderboardPeriod, LeaderboardRow } from "../../ui-types/ranking";
 /**
  * A ranking of learners with a Public Profile by points. The signed-in learner's row carries the
- * slate trace of the current place, and it is pinned below the list when their rank falls
+ * stone trace of the current place, and it is pinned below the list when their rank falls
  * outside it.
  */
 const props = withDefaults(
@@ -221,7 +221,7 @@ a.s-leaderboard__handle:hover {
 .s-leaderboard__you {
   flex: none;
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-slate);
+  color: var(--s-stone);
 }
 .s-leaderboard__move {
   display: inline-flex;
