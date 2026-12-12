@@ -492,7 +492,7 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   const panel = page.getByRole("dialog");
   await panel.getByRole("searchbox").fill("STATE");
   assert.ok(await panel.locator('.s-rail__lesson[aria-current="page"]').isVisible());
-  await shot("lesson-programme-ru-390", { fullPage: false });
+  await shot?.("lesson-programme-ru-390", { fullPage: false });
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
   await page.getByRole("button", { name: ruCopy.nav.account, exact: true }).click();
