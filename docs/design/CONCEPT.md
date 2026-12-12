@@ -1,115 +1,58 @@
-# Design concept: Signal
+# Startodel design concept
 
-Startodel looks like an instrument for reading a circuit board. This document explains the idea, then the rules that follow from it. The tokens, components and sample screens live in the design showcase at `/design`. [ADR 0017](../adr/0017-design-system.md) records the technical decisions.
+The Track Graph explains how Topics connect. The Lesson gives the learner a quiet column for reading and practice. Both show the same Mastery level, current position and next action. The visual decisions are recorded in [ADR 0050](../adr/0050-elevation-and-mastery.md). [ADR 0017](../adr/0017-design-system.md) covers component ownership, theming, CSS specificity and the showcase.
 
-## The idea
+## Colour and contrast
 
-**Knowledge is a board. You bring it online.**
+Use the roles in `apps/web/app/assets/design/tokens.css`. Every colour has a dark counterpart. The following values describe the light theme. The swatches in `/design` show both values from the token file.
 
-The domain already has the shape of a circuit. A Track Graph is a set of Topics joined by TopicEdges. The external agent draws that graph before the learner studies anything. Printed circuit boards call their copper paths _tracks_, and the product is named after a track. The concept takes that coincidence literally.
+| Role                                            | Token suffix                    | Colour                                      |
+| ----------------------------------------------- | ------------------------------- | ------------------------------------------- |
+| Ground and raised cards                         | `bg`, `raised`                  | #FFFFFF                                     |
+| Navigation rail                                 | `sidebar`                       | #FAFAF9                                     |
+| Secondary and recessed surfaces                 | `surface`, `well`               | #F7F6F3, #F3F1EC                            |
+| Hairline and control border                     | `line`, `line-strong`           | #DADAD6, #757773                            |
+| Text and secondary text                         | `ink`, `muted`                  | #141413, #4E4A44                            |
+| Links, focus and selection                      | `slate`, `deep`                 | #44586A, #293C4A                            |
+| Brand mark, primary action and current position | `copper`, `copper-hover`        | #B34312, #96360E                            |
+| Success, caution and error                      | `sage`, `ochre`, `oxide`        | #506151, #76520A, #8C3741                   |
+| Mastery strokes from 0 to 4                     | `mastery-0` through `mastery-4` | #858C90, #6E7C82, #536D76, #405866, #293C4A |
 
-| Domain                  | On the board                                           |
-| ----------------------- | ------------------------------------------------------ |
-| Track                   | A board                                                |
-| Topic                   | A part on the board, with a designator such as `T07`   |
-| TopicEdge               | A trace from the prerequisite to the Topic it unlocks  |
-| Mastery 0 to 4          | Signal strength: four bars, a numeral and a name       |
-| A Topic at Mastery 2    | A live part. Its outgoing traces turn copper           |
-| A Topic you cannot open | A part with no signal on one of its inputs             |
-| GrillSession            | A bench test: probe each point, wait, read the result  |
-| Verdict                 | A pad that is full, half or hollow                     |
-| ReviewItem              | A part that is due for a check before its signal fades |
+Use sage sparingly for successful outcomes. A word and a shape carry every state. The primary ink reaches 7:1, secondary ink 5.5:1 and other text 4.5:1 against its background. Use the paired foreground on filled actions, selections and Mastery cells. The keyboard focus outline is 2px slate with 3px clearance. Inset the outline when an overflow boundary would clip it.
 
-The external agent designs the board. The learner makes it work. The interface never pretends to be the agent: it has no chat bubbles, no sparkles and no generated illustrations. It is the bench where the work is read.
+## Type and geometry
 
-## Why this concept
+Literata with optical sizing sets display, titles, navigation and reading text. Lesson prose uses 18px at 1.65 line height, with a maximum measure of 66ch. Martian Mono at 100% width sets code, controls, numbers, keyboard hints and short labels, starting at 12px. Both variable families ship with Latin and Cyrillic. The wordmark is lowercase Martian Mono.
 
-The audience is experienced developers. They read dashboards, diffs and diagrams all day. They distrust decoration and notice craft. Three requirements follow.
+Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 16px for cards, 24px for graph stages and a pill for primary and secondary actions. Contact, lift and float each combine two soft shadow layers. Contact grounds a control, lift separates a card from its surroundings and float lifts a stage or overlay. Avoid stacking outlines and shadows. Coarse pointers get targets at least 44px tall and 16px field text.
 
-1. **The graph must be the hero.** The Track Graph is what makes Startodel different from a list of courses. A metaphor that makes the graph meaningful is worth more than one that decorates the pages around it.
-2. **Progress must be legible at a glance and without colour.** Mastery has five levels and a Verdict has three. About one man in twelve has a colour vision deficiency, so neither scale can depend on hue.
-3. **Reading must be comfortable for a long time.** A Lesson is long-form text with code. It needs a real reading typeface and a calm page.
+## Track Graph and Mastery
 
-A board answers all three. Traces explain prerequisites without a legend. Signal bars are a shape every developer already reads on a phone. A schematic is quiet by nature, so the long-form text can take the attention.
+`boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in slate. Its inspector shows the selected Topic. The narrow list follows study order.
 
-## Principles
-
-1. **Signal over decoration.** Copper appears only where something is live: the primary action, progress, a completed Topic, the current place. A screen with no copper has nothing waiting for the learner.
-2. **Three voices.** Mono speaks for the system. Sans runs the controls. A serif carries everything the learner studies or writes.
-3. **Shape before colour.** Every state has a shape and a word. Colour repeats them.
-4. **Cut, not moulded.** Hairlines, tight corners and hard edges. Nothing blurs, glows or floats without a reason.
-5. **One primary action per view.** It is the only filled copper control on the screen, and it matches the Next Step.
-
-## Colour: copper on ink
-
-The palette is a set of metals on a board.
-
-- **Board.** Light theme: warm drafting paper. Dark theme: the green-black of a solder mask. Neither is pure white or pure black.
-- **Ink.** Three steps of text. All three pass WCAG AA on every board layer.
-- **Copper.** The single accent. It marks action and signal.
-- **Patina.** Semantic colours named after what metals become: verdigris for strong and success, brass for partial and caution, oxide for weak and danger, steel for information and production notes.
-
-Dark is the bench at night and light is the drawing in daylight. Both themes come from one set of `light-dark()` declarations, so they cannot drift apart. `apps/web/test/design-tokens.test.ts` checks the contrast of every documented pair in both themes.
-
-The palette avoids purple, gradients and translucent panels on purpose. Those are the marks of a generic product page, and they would compete with the one colour that carries meaning here.
-
-## Typography: three voices
-
-All three families are open source, cover Latin and Cyrillic, and are served from the site.
-
-| Voice    | Typeface                | Used for                                                                    |
-| -------- | ----------------------- | --------------------------------------------------------------------------- |
-| System   | Martian Mono, condensed | Page titles, labels, designators, readouts and code                         |
-| Controls | Onest                   | Buttons, forms, navigation, tables and short interface text                 |
-| Reading  | Literata                | Lesson text, Track and Lesson titles, Grill Questions and the answers given |
-
-Martian Mono at 75% width gives headlines the look of silkscreen lettering on a board while staying compact. The same family at 87.5% width sets code, so the brand voice and the code voice are related. Literata was designed for long reading on screens and has optical sizes, so a Lesson title and a paragraph each get the right cut. Onest stays out of the way.
-
-The split also tells the learner who is speaking. Mono text is the system reporting a fact. Serif text is content written for the learner, or by them.
-
-## Mastery and Verdict
-
-**Mastery** is drawn as four ascending bars with a numeral and the level name, for example `▂▄▆_ 3 explain`. Unreached steps are short baseline marks. Level 0 shows four marks. Track strips and the distributions in Author Analytics print the level in each segment. The bars use one copper ramp. Nothing depends on telling two hues apart.
-
-**Verdict** is drawn as a pad with a word: a full pad for strong, a half pad for partial and a hollow pad for weak. Two more states cover a Grill Question before judgment: a dashed ring for an answer awaiting its Verdict and a small dot for no answer.
-
-## The Track board
-
-The board is the hero of the product and of the landing page.
-
-- A Topic is a part: a plate with its designator, title and Mastery bars.
-- A TopicEdge is a trace. It runs horizontally and vertically with 45-degree corners, as on a real board, and ends in a pad at each part.
-- A trace is live when its source Topic is complete or has reached Mastery 2. Live traces are solid copper. Other traces are dashed tin.
-- A Topic is ready when every incoming trace is live. Ready parts carry a copper outline. Blocked parts are dimmed and show a lock. Opening a Lesson of a blocked Topic names the unmet prerequisites, links each one, and offers to continue with the first. The learner can open the Lesson anyway, and that choice is remembered for the Topic. A Topic with no prerequisites, a Lesson that is not on a Track, and a public read-only Lesson stay as they are.
-- Selecting a Topic adds an ink outline to its part and lights its incoming and outgoing traces. Topic opacity is reserved for blocked parts. Complete and ready parts retain their full contrast wherever they are on the board.
-- The dot grid marks a drawing surface or an empty slot: the board, a diagram, an empty state, a drop zone. Everywhere else the ground is plain.
-
-On a narrow container the same data is shown as a list in topological order, because a wide graph on a phone is a poor way to choose what to study.
+`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. Dense Track strips and analytics tables use the same ramp. A Verdict has a full, half or hollow mark and a word.
 
 ## Story pages
 
-A page that explains the product, such as the landing page, is a run of numbered chapters. Each chapter opens with a designator and a kicker on a trace that ends in a pad, then one heading and one lead line. What follows is either a row of facts or an exhibit: the real component on a stage with a caption beside it. A row of facts carries its signal as a shape. A dashed trace from an open pad marks what is missing, and a copper trace from a filled pad marks what works. The chapter that asks for the action sits on the copper ground. See [ADR 0033](../adr/0033-story-pages.md).
+Use numbered `UiChapter` sections and shared `UiExhibit` examples. The white Landing hero presents one primary action and an interactive sample Track Graph. When a featured Public Track is available, a strip on the secondary surface shows its programme. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter uses the code surface.
 
-A story about one thing, such as a Public Track, opens with a cover: whose it is, one heading, one line, a few readouts, the action and one plate with the result. The action is the only primary button of the page. It returns in the last chapter and stays at the bottom edge in between. See [ADR 0034](../adr/0034-public-track-story.md).
+## Navigation and Lesson reading
 
-## Navigation
+The open rail is 18rem wide and the collapsed rail 3.75rem. A hairline separates navigation from the white canvas. Track titles can wrap to two lines. A private Lesson supplies the rail with Topics in study order, progress and current Mastery. The mobile tab bar keeps all six destinations. Wide Lessons show the Block index beside the column. At up to 56rem of main content width, a sticky menu lists the Blocks in a Lesson with four or more.
 
-- **Rail.** Wide containers get a left rail with the five places of the product, then the learner's Tracks with their progress. The rail collapses to icons to give the board more room.
-- **Tab bar.** Narrow containers get a bottom bar with the same five places, within reach of a thumb.
-- **Top bar.** A mono breadcrumb path shows where the learner is. Page actions sit on the right.
+Each Block starts with its position, icon and kind. Body text, code and practice share one left edge. The sequence follows the authored Blocks.
 
-The current place is marked by a short copper trace that enters the item from the edge of the rail.
+| Block               | Surface            | Treatment                                                                               |
+| ------------------- | ------------------ | --------------------------------------------------------------------------------------- |
+| Theory              | `theory` #F8F7F4   | Reading measure and inline Terms                                                        |
+| Code and Comparison | `code-bg` #EFF3F7  | Toolbar, copy controls and horizontal scrolling                                         |
+| Quiz                | `quiz` #EFF6F0     | A checked option has a deep slate fill. Answer feedback belongs to the selected option. |
+| Exercise            | `exercise` #FFF3F0 | Task, editor where present, hints and explicit solution reveal                          |
+| Callout             | `note` #FFF7DE     | One label for the variant, including Gotcha                                             |
+| Diagram and Video   | `surface` #F7F6F3  | A framed drawing or media stage                                                         |
+| Link                | `well` #F3F1EC     | A separate resource destination                                                         |
 
-## Lesson reading
-
-A Lesson is a single column at a measure of about 68 characters, set in Literata at 18px. Each Block carries a small mono designator in the margin, `B01` to `B07`, with its kind. The margin also makes a quiet index of the Lesson.
-
-- A Theory Block is plain prose.
-- A Code Block is set in the mono voice on a sunken plate, highlighted with the same metals as the interface.
-- A Callout Block has an icon, a word and a coloured edge: brass for a gotcha, steel for a production note and verdigris for a tip.
-- A Link Block and a Video Block are plates that state where they lead before the learner follows them. A video loads only when asked.
-- In an interactive Quiz, the learner answers one question at a time using keyboard-accessible radio options labelled A, B, C and so on. Checking an answer shows the correct option and any explanation before the learner continues.
-- An Exercise keeps its hints and solution closed until the learner asks for them.
+Functions use #275465, keywords and objects #863348, strings #3D5533, operators and numbers #6B440A. The toolbar and line numbers remain legible on the code surface. The footer keeps clarity feedback alongside the reading flow. Next is the primary action.
 
 ## Grill flow
 
@@ -119,25 +62,6 @@ A GrillSession is a bench test with three states, and the interface names each o
 2. **Awaiting verdicts.** Answers are sent. The pads turn to dashed rings. The page shows the prompt to give the external agent and says plainly that it is waiting.
 3. **Judged.** Each pad takes its Verdict shape. The summary counts strong, partial and weak answers and shows which Topics moved.
 
-## Motifs
+## Motion and brand
 
-- **Trace rule.** A hairline that ends in a pad. It is used for section headings.
-- **Pads.** A ring is pending. A filled dot is done.
-- **Designators.** `T04`, `L02`, `B05` and `Q07` in the mono voice. They make any item easy to cite to the external agent.
-- **Radii.** 2, 4, 6 and 10px. Nothing is pill-shaped except a pad.
-- **Shadows.** Hard-edged in the light theme. The dark theme relies on outlines.
-- **Motion.** 120, 200 and 320ms with one easing curve. Current flows along live traces. Everything stops when the system asks for reduced motion.
-
-## Brand
-
-The mark is a trace in the shape of an S. It leaves a filled pad, the start, and arrives at an open via, the next thing to learn. The wordmark is `startodel` in Martian Mono, condensed and lower-case. The favicon is the mark in copper on an ink tile. The Open Graph image places the wordmark beside a fragment of a board.
-
-Brand files are in `apps/web/public/brand/`. The Open Graph template is at `/design/og`.
-
-## What the design avoids
-
-- Purple, gradients and glass panels.
-- Emoji used as icons.
-- Rounded "friendly" shapes and illustrations of people.
-- Any chat-style presentation of the external agent.
-- Colour as the only carrier of a state.
+Transitions use 120, 200 or 320ms. Respect reduced motion, including the flow along a satisfied TopicEdge. The mark is an S-shaped trace between a solid pad and an open ring. Brand assets live in `apps/web/public/brand/`. The share card template is at `/design/og`.

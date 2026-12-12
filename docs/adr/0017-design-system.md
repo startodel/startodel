@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0020](0020-shared-screen-components.md) makes each page and its mock screen render the same components.
+Accepted. [ADR 0020](0020-shared-screen-components.md) makes each page and its mock screen render the same components. See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles.
 
 ## Context
 
@@ -20,7 +20,7 @@ Pages adopted the system in stages so each route could retain its data and navig
 
 **Layout responds to its container.** Components use container queries, not viewport media queries. The app shell, for example, switches from the rail to the tab bar by its own width. This lets the showcase present narrow and wide variants side by side.
 
-**Fonts are self-hosted.** Martian Mono, Onest and Literata come from the `@fontsource-variable` packages and are bundled by the build. All three are under the SIL Open Font License and cover Latin and Cyrillic. No font request leaves the site.
+**Fonts are self-hosted.** Martian Mono and Literata come from the `@fontsource-variable` packages and are bundled by the build. Both are under the SIL Open Font License and cover Latin and Cyrillic. No font request leaves the site. Literata uses optical sizing for display, titles and reading. Martian Mono stays at 100% width for code, controls and short readouts.
 
 **The system is scoped to `.s-root`.** Every class and token uses the `s-` prefix. `UiRoot` renders the `.s-root` element, imports the stylesheet, applies the theme and hosts the layer that overlays render in. `reset.css` supplies the element defaults. Every product route uses the `app`, `site` or `focus` layout. [The migration record](../design/MIGRATION.md) maps each route to its layout and showcase screen.
 
@@ -33,6 +33,8 @@ Pages adopted the system in stages so each route could retain its data and navig
 **Text-entry controls share one box.** `control.css` defines `.s-control`: the border, radius, background, height and every state, which are hover, focus, invalid, read-only, disabled and autofill. `UiInput`, `UiTextarea`, `UiSelect` and `UiCombobox` put that class on their outer element and declare only layout and type. A state is therefore styled once. `UiField` gives its control an id and the id of its hint or error through `useField()`, so the label, `aria-describedby` and `aria-invalid` are wired without props. Buttons and fields share the `--s-control-*` heights. These increase together on touch devices, where fields also use 16-pixel text to prevent iOS from zooming on focus.
 
 **The Track board has one model.** `boardModel()` in `ui-types/board.ts` lays Topics out with dagre and routes every TopicEdge. `UiTrackBoard` draws it with Vue Flow for pan, zoom and selection. `UiTrackMap` draws the same model as static markup on the server, for a Public Track, where `outline` leaves out Mastery and locks, and for small decorative boards. In a narrow container both the workspace and the Public Track use `UiTrackList` in study order with prerequisite designators. In the workspace a row selects a Topic. In the public outline it links to that Topic in the programme. `@vue-flow/minimap` is added for the overview, which appears only while part of the board is out of view.
+
+**Depth and Mastery have shared components and roles.** The contact, lift and float shadows distinguish controls, cards and stages or overlays. Inputs use a 12px radius, cards 16px, graph stages 24px and primary and secondary actions a pill. Copper marks the brand, the primary action and the current position. Slate carries links and the 2px focus ring with a 3px offset. `UiMasteryRing` pairs a digit with four segments and a localized name. `UiTrackTrace` renders the same routed curve, port and arrow in both graph views.
 
 **Syntax highlighting uses token colours.** Shiki runs with a CSS-variables theme, so highlighted code follows the active theme. Tokens are rendered as text nodes, as [ADR 0014](0014-review-practice-and-ui-answers.md) requires.
 
@@ -56,7 +58,7 @@ A token change reaches every component and both themes at once. A new colour nee
 
 The showcase is the place to review visual changes. A new component needs a specimen there, and its built-in text needs a message in both catalogs.
 
-Three font packages, `reka-ui` and `@vue-flow/minimap` are added to the web app. The build bundles the font files, so the image grows by the size of the subsets in use. Reka UI is imported per part, so a page ships only the behaviour it uses.
+Two font packages, `reka-ui` and `@vue-flow/minimap` are added to the web app. The build bundles the font files, so the image grows by the size of the subsets in use. Reka UI is imported per part, so a page ships only the behaviour it uses.
 
 A Reka UI upgrade can change the parts or the `data-state` attributes that the styles rely on. Review the showcase after each upgrade.
 

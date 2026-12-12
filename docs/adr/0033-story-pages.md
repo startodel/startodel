@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0017](0017-design-system.md) and [ADR 0020](0020-shared-screen-components.md).
+Accepted. Extends [ADR 0017](0017-design-system.md) and [ADR 0020](0020-shared-screen-components.md). See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles.
 
 ## Context
 

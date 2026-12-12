@@ -55,3 +55,4 @@
 - [ADR 0047. First-party traffic and signup attribution](adr/0047-first-party-traffic.md)
 - [ADR 0048. Platform Owner reports on learner study and Learning outcomes](adr/0048-platform-owner-learning-outcomes.md)
 - [ADR 0049. Subject Audits for Track text, summaries and Terms](adr/0049-subject-audits.md)
+- [ADR 0050. Use elevation for depth and segmented rings for Mastery](adr/0050-elevation-and-mastery.md)

@@ -127,7 +127,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-block"
       label="Lesson block · theory and callout"
-      note="The margin names the Block, so a callout inside it drops its own label"
+      note="The Block header names the Callout once"
       layout="stack"
       class="lesson-blocks"
     >

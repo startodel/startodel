@@ -31,7 +31,7 @@ const sections = [
   { id: "icons", title: "Icons" },
 ];
 const mastery = [
-  "No evidence yet. Bars are outlined, never missing.",
+  "No evidence yet. Four light arcs surround zero.",
   "Every Lesson in the Topic is read.",
   "Every Quiz passes. The Topic counts as complete.",
   "Explained in a Grill, assessed with evidence.",
@@ -108,8 +108,8 @@ onMounted(async () => {
     <ShowcaseSection id="brand" title="Brand" :index="2">
       <template #lead
         >The mark is a trace in the shape of an S. It leaves a filled pad, the start, and arrives at
-        an open via, the next thing to learn. The wordmark is set in Martian Mono,
-        condensed.</template
+        an open via, the next thing to learn. The wordmark is set in Martian Mono at full
+        width.</template
       >
       <div class="marks">
         <div class="marks__cell" data-theme="light"><UiLogo :size="44" /></div>
@@ -297,7 +297,7 @@ onMounted(async () => {
     </ShowcaseSection>
 
     <ShowcaseSection id="shape" title="Space and shape" :index="6">
-      <template #lead>A 4px pitch, tight corners and hard edges.</template>
+      <template #lead>A 4px step, rounded surfaces and three levels of elevation.</template>
       <ShowcaseSpecimen id="specimen-space" label="Space" note="--s-1 to --s-24" layout="block">
         <ul class="space">
           <li v-for="n in spaceScale" :key="n">
