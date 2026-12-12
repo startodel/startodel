@@ -138,6 +138,7 @@ export function trackChecks(db: Connection, userId: string) {
       ref: CatalogKey,
       proposedEdges?: readonly TrackGraphEdge[],
       checkStarterTodo?: boolean,
+      checkWriteExercise?: boolean,
     ) {
       const loaded = await load(ref);
       // Checks are an authoring tool: a learner never receives the author's report.
@@ -152,6 +153,7 @@ export function trackChecks(db: Connection, userId: string) {
         }),
         proposedEdges,
         checkStarterTodo,
+        checkWriteExercise,
         description: loaded.graph.track.description,
         track: loaded.graph.track,
         topicsContent: loaded.topics.map((topic) => ({

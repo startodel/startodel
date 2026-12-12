@@ -70,6 +70,7 @@ export type TrackCheckIssueCode =
   | "teaching_forward_reference"
   | "code_without_trace"
   | "topic_without_exercise"
+  | "topic_without_write_exercise"
   | "track_without_links"
   | "topic_without_diagram"
   | "lesson_too_short"
@@ -204,6 +205,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "teaching_forward_reference",
   "code_without_trace",
   "topic_without_exercise",
+  "topic_without_write_exercise",
   "track_without_links",
   "topic_without_diagram",
   "lesson_too_short",
@@ -976,15 +978,15 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         ),
       );
     }
+    const warn = (code: TrackCheckIssueCode, message: string) =>
+      issues.push(
+        draft(
+          { code, severity: "warning", slugs: [topic.slug], topicId: topic.topicId, message },
+          topicIndex + 1,
+        ),
+      );
     const objectives = topic.objectives;
     if (objectives) {
-      const warn = (code: TrackCheckIssueCode, message: string) =>
-        issues.push(
-          draft(
-            { code, severity: "warning", slugs: [topic.slug], topicId: topic.topicId, message },
-            topicIndex + 1,
-          ),
-        );
       if (!objectives.length && topic.lessons.length)
         warn("topic_objectives_missing", `Topic ${topic.slug} has no objectives.`);
       if (objectives.length && (objectives.length < 3 || objectives.length > 6))
@@ -1011,6 +1013,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       continue;
     }
     const blockTypes = new Set<string>();
+    let hasWriteExercise = false;
     const count = topic.lessons.length;
     if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
       const noun = count === 1 ? "Lesson" : "Lessons";
@@ -1109,6 +1112,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type === "exercise") {
+          hasWriteExercise ||= (record.kind ?? "write") === "write";
           for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
             issues.push(
               draft(
@@ -1277,17 +1281,14 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       }
     }
     if (!blockTypes.has("exercise"))
-      issues.push(
-        draft(
-          {
-            code: "topic_without_exercise",
-            severity: "warning",
-            slugs: [topic.slug],
-            topicId: topic.topicId,
-            message: `Add an Exercise to a Lesson in Topic ${topic.slug} so the learner can practice.`,
-          },
-          topicIndex + 1,
-        ),
+      warn(
+        "topic_without_exercise",
+        `Add an Exercise to a Lesson in Topic ${topic.slug} so the learner can practice.`,
+      );
+    else if (input.checkWriteExercise && !hasWriteExercise)
+      warn(
+        "topic_without_write_exercise",
+        `Add a write Exercise to Topic ${topic.slug} so the learner can practice writing code.`,
       );
     if (!blockTypes.has("diagram"))
       issues.push(
@@ -1387,6 +1388,7 @@ interface TrackCheckInput {
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
   checkStarterTodo?: boolean;
+  checkWriteExercise?: boolean;
   /** Omit to skip Translation warnings. */
   translations?: TrackCheckTranslations;
 }

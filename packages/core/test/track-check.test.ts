@@ -1419,6 +1419,37 @@ test("duplicate warnings keep the earliest eligible question and the inclusive b
   expect(duplicates[1]?.message).toContain("(item-0)");
 });
 
+test("checkWriteExercise warns once per Topic with only predictions or explanations", () => {
+  const exercise = { type: "exercise", id: "task", prompt: "Trace the export." };
+  const predict = lesson([{ ...exercise, kind: "predict" }], "before");
+  const explain = lesson([{ ...exercise, kind: "explain" }], "after");
+  const options = { checkWriteExercise: true };
+  for (const lessons of [[predict], [explain], [predict, explain]]) {
+    const baseline = report(lessons);
+    expect(report(lessons, { checkWriteExercise: false })).toEqual(baseline);
+    const checked = report(lessons, options);
+    expect(checked.ok).toBe(true);
+    const code = "topic_without_write_exercise";
+    expect(checked.issues.filter((issue) => issue.code === code)).toEqual([
+      {
+        code,
+        severity: "warning",
+        topicId: topic.topicId,
+        slugs: [topic.slug],
+        message: expect.stringContaining(topic.slug),
+      },
+    ]);
+    expect(checked.issues.filter((issue) => issue.code !== code)).toEqual(baseline.issues);
+  }
+  for (const write of [exercise, { ...exercise, kind: "write" }]) {
+    const lessons = [predict, lesson([write]), explain];
+    expect(report(lessons, options)).toEqual(report(lessons));
+  }
+  const noExercises = [lesson([theory()])];
+  expect(report(noExercises, options)).toEqual(report(noExercises));
+  expect(report([], options)).toEqual(report([]));
+});
+
 test("only write Exercises need an unfinished starter and a fenced programming solution", () => {
   const block = {
     type: "exercise",
