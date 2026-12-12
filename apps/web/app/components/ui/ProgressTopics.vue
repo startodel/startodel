@@ -54,7 +54,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
         ><time v-if="row.nextReview" :datetime="row.nextReview">{{
           displayDate(row.nextReview)
         }}</time
-        ><span v-else class="s-muted">—</span></template
+        ><span v-else class="s-muted">{{ t("common.noData") }}</span></template
       >
     </UiTable>
     <UiPagination

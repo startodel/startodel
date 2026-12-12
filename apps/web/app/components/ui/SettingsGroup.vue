@@ -17,7 +17,7 @@ defineProps<{ title: string; text?: string }>();
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   padding-top: var(--s-8);
-  border-top: 1px solid var(--s-line-strong);
+  border-top: 1px solid var(--s-line);
 }
 /* The page header already draws a rule above the first group. */
 .s-settings-group:first-of-type {
@@ -27,6 +27,7 @@ defineProps<{ title: string; text?: string }>();
 .s-settings-group__head {
   display: grid;
   align-content: start;
+  overflow-wrap: anywhere;
   gap: var(--s-2);
 }
 .s-settings-group__title {

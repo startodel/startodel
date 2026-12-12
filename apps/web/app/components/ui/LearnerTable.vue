@@ -88,7 +88,7 @@ watch(sort, () => (page.value = 1));
         <time v-if="row.lastActiveAt" :datetime="row.lastActiveAt">{{
           displayDate(row.lastActiveAt)
         }}</time
-        ><span v-else>—</span>
+        ><span v-else>{{ t("common.noData") }}</span>
       </template>
       <template #empty>{{ t("analytics.noLearners") }}</template>
     </UiTable>

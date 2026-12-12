@@ -71,12 +71,7 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), timeZone.value
         </section>
         <section class="s-stack" style="--s-gap: var(--s-3)">
           <UiSectionHeading :title="$t('review.upcoming')" :count="data.upcoming.length" />
-          <UiEmptyState
-            v-if="!data.upcoming.length"
-            :title="$t('review.none')"
-            compact
-            icon="check"
-          />
+          <p v-if="!data.upcoming.length" class="s-muted">{{ $t("review.none") }}</p>
           <UiTable
             v-else
             dense

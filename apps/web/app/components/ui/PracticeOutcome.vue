@@ -20,7 +20,7 @@ const displayDate = useDisplayDate();
 <template>
   <section class="outcome" :class="'outcome--' + verdict" aria-live="polite">
     <div class="outcome__main">
-      <p class="s-label">{{ $t("grill.verdictTitle") }}</p>
+      <p class="s-eyebrow">{{ $t("grill.verdictTitle") }}</p>
       <h2 class="outcome__title">
         <UiVerdict :verdict="verdict" size="lg" />{{
           $t("quiz.score", { correct: $n(correct), total: $n(total) })
@@ -37,7 +37,9 @@ const displayDate = useDisplayDate();
 </template>
 <style scoped>
 .outcome {
+  container: outcome / inline-size;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   padding: var(--s-5) var(--s-6);
   border: 1px solid var(--s-line-strong);
@@ -72,7 +74,11 @@ const displayDate = useDisplayDate();
   padding-top: var(--s-4);
   border-top: 1px solid var(--s-line);
 }
-@container s-main (max-width: 32rem) {
+.outcome__facts :deep(.s-stat__value) {
+  font-size: var(--s-text-xl);
+  line-height: 1.25;
+}
+@container outcome (max-width: 36rem) {
   .outcome__facts {
     grid-template-columns: 1fr;
   }

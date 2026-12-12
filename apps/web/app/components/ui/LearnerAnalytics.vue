@@ -12,7 +12,7 @@ const assessment = (value: string | null) =>
       ? t("exerciseWorkbench.partly")
       : value === "not-yet"
         ? t("exerciseWorkbench.notYet")
-        : "—";
+        : t("common.noData");
 </script>
 <template>
   <section class="s-stack">
@@ -35,7 +35,7 @@ const assessment = (value: string | null) =>
       <UiStat :label="t('analytics.startedAt')" :value="date(detail.learner.startedAt)" />
       <UiStat
         :label="t('analytics.lastActive')"
-        :value="detail.learner.lastActiveAt ? date(detail.learner.lastActiveAt) : '—'"
+        :value="detail.learner.lastActiveAt ? date(detail.learner.lastActiveAt) : undefined"
       />
       <UiStat
         :label="t('progress.lessons')"
@@ -92,20 +92,32 @@ const assessment = (value: string | null) =>
         row.unknown
           ? t("quiz.unknown")
           : (row.chosen ??
-            (row.choice === null ? "—" : t("analytics.optionNumber", { n: n(row.choice + 1) })))
+            (row.choice === null
+              ? t("common.noData")
+              : t("analytics.optionNumber", { n: n(row.choice + 1) })))
       }}</template>
       <template #cell-correct="{ row }"
-        >{{ row.correct === null ? "—" : row.correct ? t("quiz.right") : t("quiz.wrong") }}
+        >{{
+          row.correct === null
+            ? t("common.noData")
+            : row.correct
+              ? t("quiz.right")
+              : t("quiz.wrong")
+        }}
         <UiBadge v-if="row.outdated">{{ t("analytics.outdated") }}</UiBadge></template
       >
       <template #cell-reaskCorrect="{ row }">{{
-        row.reaskCorrect === null ? "—" : row.reaskCorrect ? t("quiz.right") : t("quiz.wrong")
+        row.reaskCorrect === null
+          ? t("common.noData")
+          : row.reaskCorrect
+            ? t("quiz.right")
+            : t("quiz.wrong")
       }}</template>
       <template #cell-confidence="{ row }"
         ><UiBadge v-if="row.confidence">{{
           row.confidence === "sure" ? t("quiz.sure") : t("quiz.unsure")
         }}</UiBadge
-        ><template v-else>—</template></template
+        ><template v-else>{{ t("common.noData") }}</template></template
       >
       <template #cell-context="{ row }">{{
         row.context === "practice" ? t("analytics.practice") : t("analytics.stepLesson")
@@ -125,7 +137,7 @@ const assessment = (value: string | null) =>
     <UiSectionHeading :level="3" :title="t('analytics.grills')" :count="detail.grills.length" />
     <p v-for="g in detail.grills" :key="g.id">
       {{ g.topic }} · {{ g.prompt }}
-      <UiBadge>{{ g.verdict ? verdictLabel(g.verdict) : "—" }}</UiBadge>
+      <UiBadge>{{ g.verdict ? verdictLabel(g.verdict) : t("common.noData") }}</UiBadge>
     </p>
     <UiSectionHeading :level="3" :title="t('analytics.reviews')" :count="detail.reviews.length" />
     <p v-for="r in detail.reviews" :key="r.id">

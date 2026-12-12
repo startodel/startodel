@@ -135,7 +135,10 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
       await page.getByText(ru ? "Пока нет треков." : "No Tracks yet.", { exact: true }).isVisible(),
     );
     assert.equal(await page.locator(".s-tally__bar").count(), 0);
-    assert.deepEqual((await page.locator(".s-stat__value").allTextContents()).slice(2), ["—", "—"]);
+    assert.deepEqual(
+      (await page.locator(".s-stat__value").allTextContents()).slice(2),
+      ru ? ["Нет данных", "Нет данных"] : ["No data", "No data"],
+    );
     if (cascade) await checkCascade(page);
     const lesson = await seed(owner, locale);
     for (const width of [390, 1280, 1440]) {

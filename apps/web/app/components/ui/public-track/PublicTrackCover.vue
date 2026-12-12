@@ -192,4 +192,11 @@ const destination = computed(() =>
 .s-cover .s-public-cover__wide {
   justify-self: stretch;
 }
+@container s-main (max-width: 34rem) {
+  .s-public-cover__actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  }
+}
 </style>

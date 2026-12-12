@@ -1,10 +1,13 @@
 <script setup lang="ts">
-defineProps<{ label: string; value: string | number; unit?: string; live?: boolean }>();
+defineProps<{ label: string; value?: string | number; unit?: string; live?: boolean }>();
 </script>
 <template>
   <div class="s-stat" :class="{ 's-stat--live': live }">
     <dt class="s-stat__label s-eyebrow">{{ label }}</dt>
-    <dd class="s-stat__value">
+    <dd v-if="value === undefined" class="s-stat__value s-stat__value--empty">
+      {{ $t("common.noData") }}
+    </dd>
+    <dd v-else class="s-stat__value">
       {{ value }}<span v-if="unit" class="s-stat__unit">{{ unit }}</span>
     </dd>
     <dd v-if="$slots.default" class="s-stat__hint"><slot /></dd>
@@ -24,6 +27,7 @@ defineProps<{ label: string; value: string | number; unit?: string; live?: boole
 }
 .s-stat__value {
   margin: 0;
+  overflow-wrap: anywhere;
   font: 600 var(--s-text-3xl) / 1 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.04em;
@@ -31,6 +35,12 @@ defineProps<{ label: string; value: string | number; unit?: string; live?: boole
 }
 .s-stat--live .s-stat__value {
   color: var(--s-slate);
+}
+.s-stat .s-stat__value--empty {
+  align-self: center;
+  font: 500 var(--s-text-md) / 1.4 var(--s-font-read);
+  color: var(--s-muted);
+  letter-spacing: normal;
 }
 .s-stat__unit {
   margin-left: 0.25rem;
@@ -41,6 +51,7 @@ defineProps<{ label: string; value: string | number; unit?: string; live?: boole
 }
 .s-stat__hint {
   margin: 0;
+  overflow-wrap: anywhere;
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }

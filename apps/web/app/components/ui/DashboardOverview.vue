@@ -56,14 +56,12 @@ const { week, boxes, today } = useReviewSchedule(() => props.reviews);
       :title="
         user ? $t('dashboard.greeting', { name: user.name || user.login }) : $t('nav.dashboard')
       "
-      :description="
-        tracks
-          ? $t('count.tracks', countArgs(tracks.length)) +
-            ' · ' +
-            $t('count.reviews', countArgs(dueCount ?? 0))
-          : undefined
-      "
-    />
+    >
+      <template v-if="tracks" #meta>
+        {{ $t("count.tracks", countArgs(tracks.length)) }} ·
+        {{ $t("count.reviews", countArgs(dueCount ?? 0)) }}
+      </template>
+    </UiPageHeader>
     <UiNotice v-if="loadFailed" tone="danger" :title="$t('dashboard.load')">
       <template #actions
         ><UiButton @click="$emit('retry')">{{ $t("common.retry") }}</UiButton></template

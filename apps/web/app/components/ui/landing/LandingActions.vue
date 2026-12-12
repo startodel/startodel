@@ -32,4 +32,11 @@ defineEmits<{ signIn: [] }>();
   font: 600 var(--s-text-sm) / 1.4 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
 }
+@container s-main (max-width: 34rem) {
+  .s-home-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 </style>

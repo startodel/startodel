@@ -16,7 +16,7 @@ const animate = useBoardMotion();
 </script>
 <template>
   <div class="s-settings">
-    <UiPageHeader :title="$t('nav.settings')" :description="$t('settings.intro')" />
+    <UiPageHeader :title="$t('nav.settings')" />
     <UiSettingsGroup
       id="connections"
       :title="$t('settings.connections')"

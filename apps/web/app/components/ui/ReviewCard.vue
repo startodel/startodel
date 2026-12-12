@@ -96,6 +96,12 @@ const interval = computed(() => formatInterval(props.box));
   align-items: start;
   gap: var(--s-2);
 }
+@container s-review (max-width: 24rem) {
+  .s-review__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 @container s-review (width > 34rem) {
   .s-review__extra {
     grid-column: 2 / 3;

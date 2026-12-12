@@ -971,3 +971,12 @@ test("the two covers and the Quiz use distinct warm paper surfaces", () => {
       expect(quiz).not.toBe(tokens.get(block)![theme]);
   }
 });
+
+test("Russian interface copy avoids long dashes and first-person plural pronouns", () => {
+  const catalog = readFileSync(new URL("../i18n/locales/ru.json", import.meta.url), "utf8");
+  expect(
+    catalog.match(
+      /[–—]|(?<!\p{L})(?:мы|нас|нам|нами|наш(?:а|и|е|его|ему|им|их|ей|ем|у|ими)?)(?!\p{L})/giu,
+    ) ?? [],
+  ).toEqual([]);
+});

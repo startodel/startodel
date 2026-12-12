@@ -5,7 +5,7 @@ withDefaults(
   defineProps<{
     variant?: "default" | "raised" | "sunken" | "outline" | "live";
     padding?: "none" | "sm" | "md" | "lg";
-    /** A short mono tag in the top edge, such as a designator or a kind. */
+    /** A short label above the body, such as a designator or a kind. */
     tag?: string;
     to?: LinkTarget;
     as?: string;
@@ -20,7 +20,7 @@ withDefaults(
     class="s-card"
     :class="['s-card--' + variant, 's-card--pad-' + padding, { 's-card--link': to }]"
   >
-    <span v-if="tag" class="s-card__tag">{{ tag }}</span>
+    <span v-if="tag" class="s-eyebrow s-card__tag">{{ tag }}</span>
     <header v-if="$slots.header" class="s-card__header"><slot name="header" /></header>
     <div class="s-card__body"><slot /></div>
     <footer v-if="$slots.footer" class="s-card__footer"><slot name="footer" /></footer>
@@ -90,19 +90,13 @@ withDefaults(
   border-radius: var(--s-radius-md);
 }
 .s-card__tag {
-  position: absolute;
-  top: calc(-0.5rem - 1px);
-  left: var(--s-4);
-  padding: 0 var(--s-2);
-  border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-xs);
-  background: var(--s-raised);
-  font: 500 var(--s-text-xs) / 1rem var(--s-font-mono);
-  color: var(--s-muted);
+  align-self: flex-start;
+  max-width: calc(100% - var(--s-8));
+  margin: var(--s-4) var(--_pad) 0;
+  overflow-wrap: anywhere;
 }
-.s-card--live .s-card__tag {
-  border-color: var(--s-line);
-  color: var(--s-slate);
+.s-card__tag + .s-card__body {
+  padding-top: var(--s-2);
 }
 .s-card__header,
 .s-card__footer {

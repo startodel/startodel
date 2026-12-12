@@ -7,7 +7,6 @@ defineProps<{ index: number }>();
     :index="index"
     :kicker="$t('home.paths.kicker')"
     :title="$t('home.paths.title')"
-    :lead="$t('home.paths.lead')"
   >
     <div class="s-home-paths">
       <UiCard variant="live" padding="lg" as="article">
