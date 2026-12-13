@@ -847,7 +847,9 @@ export function learningMcpTests(
         ...tools,
         ...trackCheckIssueCodes,
         "track_text",
+        "track_flow",
         "topic_summary",
+        "topic_flow",
         "lesson_summary",
         "lesson_flow",
         "lesson_term",
@@ -4152,7 +4154,9 @@ export function learningMcpTests(
       const lessonFields = topicFields + ".lessons.items.properties";
       for (const [fields, hash, audit] of [
         ["properties", "textHash", "textAudit"],
+        ["properties", "flowHash", "flowAudit"],
         [topicFields, "summaryHash", "summaryAudit"],
+        [topicFields, "flowHash", "flowAudit"],
         [lessonFields, "summaryHash", "summaryAudit"],
         [lessonFields, "flowHash", "flowAudit"],
         [lessonFields + ".terms.items.properties", "hash", "audit"],
@@ -4196,6 +4200,8 @@ export function learningMcpTests(
         { kind: "lesson_summary", lessonId, hash: lesson.summaryHash },
         { kind: "lesson_term", lessonId, termId: term.id, hash: lesson.terms[0].hash },
         { kind: "lesson_flow", lessonId, hash: lesson.flowHash },
+        { kind: "topic_flow", topicId, hash: topic.flowHash },
+        { kind: "track_flow", ...ref, hash: original.flowHash },
       ];
       const audits = targets.map((target, i) => ({
         ...target,
@@ -4211,12 +4217,12 @@ export function learningMcpTests(
         green: 0,
         red: 0,
         yellow: 0,
-        unchecked: 5,
+        unchecked: 7,
       });
       expect(
         (await record([audits[0]!, { ...audits[3]!, hash: "0".repeat(64) }], true)).error,
       ).toMatch(/hash/i);
-      expect(await record(audits)).toEqual({ recorded: 5 });
+      expect(await record(audits)).toEqual({ recorded: 7 });
       expect((await record(audits, true)).error).toMatch(/once/);
       const finding = (i: number) => ({
         checked: true,
@@ -4228,7 +4234,9 @@ export function learningMcpTests(
       });
       expect((await trackAudit()).subjects).toEqual({
         track: { ...ref, ...finding(0) },
+        trackFlow: { ...ref, ...finding(6) },
         topics: [{ topicId, title: topic.title, ...finding(1) }],
+        topicFlows: [{ topicId, title: topic.title, ...finding(5) }],
         lessons: [
           {
             lessonId,
@@ -4238,7 +4246,7 @@ export function learningMcpTests(
             terms: [{ termId: term.id, term: term.term, ...finding(3) }],
           },
         ],
-        counts: { green: 0, red: 2, yellow: 3, unchecked: 0 },
+        counts: { green: 0, red: 3, yellow: 4, unchecked: 0 },
       });
       const checked = await content();
       const checkedTopic = checked.topics[0];
@@ -4250,6 +4258,8 @@ export function learningMcpTests(
         [checkedLesson.summaryHash, checkedLesson.summaryAudit],
         [checkedTerm.hash, checkedTerm.audit],
         [checkedLesson.flowHash, checkedLesson.flowAudit],
+        [checkedTopic.flowHash, checkedTopic.flowAudit],
+        [checked.flowHash, checked.flowAudit],
       ]).toEqual(audits.map(({ hash, level }) => [hash, level]));
       const markdown = (await call("get_track_content", { ...ref, format: "markdown" })).topics[0]
         .lessons[0].markdown;
@@ -4281,7 +4291,7 @@ export function learningMcpTests(
       await call("update_track", { id: track.id, title: "Sampling methods" });
       await call("update_topic", { id: topicId, title: "Random sampling" });
       await call("update_lesson", { id: lessonId, summary: "Draw a random sample." });
-      expect((await trackAudit()).subjects.counts.unchecked).toBe(4);
+      expect((await trackAudit()).subjects.counts.unchecked).toBe(6);
       const changed = (await content()).topics[0].lessons[0].terms[0];
       expect(changed.audit).toBe("unchecked");
       expect(changed.hash).not.toBe(audits[3]!.hash);
@@ -4291,7 +4301,7 @@ export function learningMcpTests(
         currentHash: changed.hash,
       });
       expect(await call("list_audit_runs", ref)).toMatchObject([
-        { id: runId, subjectAuditCount: 5 },
+        { id: runId, subjectAuditCount: 7 },
       ]);
       const next = await call("start_audit_run", ref);
       await call("record_subject_audits", {
@@ -4306,7 +4316,7 @@ export function learningMcpTests(
       await call("delete_lesson", { lessonId });
       expect(await call("list_audit_runs", ref)).toMatchObject([
         { id: next.id, subjectAuditCount: 0 },
-        { id: runId, subjectAuditCount: 2 },
+        { id: runId, subjectAuditCount: 4 },
       ]);
       await call("delete_track", { id: track.id });
       expect(
@@ -4317,6 +4327,84 @@ export function learningMcpTests(
           )
         ).rows,
       ).toEqual([{ n: 0 }]);
+    });
+
+    test("Topic and Track flow follow Lesson order and stay scoped to the Audit Run’s Track", async () => {
+      const { call } = await connect();
+      const { id: trackId } = await call("create_track", { title: "Plans" });
+      const { id: other } = await call("create_track", { title: "Other" });
+      const { cost: topicId } = await call("upsert_topics", {
+        topics: [
+          { slug: "cost", title: "Cost" },
+          { slug: "scans", title: "Scans" },
+        ],
+      });
+      await call("attach_topics_to_track", { trackId, slugs: ["scans", "cost"] });
+      await call("attach_topics_to_track", { trackId: other, slugs: ["cost"] });
+      for (const title of ["Read", "Compare"])
+        await call("create_lesson", {
+          topic: "cost",
+          title,
+          blocks: [{ type: "theory", markdown: title }],
+        });
+      const content = () => call("get_track_content", { trackId });
+      const noEdges = await content();
+      await call("add_edges", { edges: [{ from: "cost", to: "scans" }] });
+      const original = await content();
+      expect(original.flowHash).not.toBe(noEdges.flowHash);
+      const cost = original.topics[0];
+      expect(cost.id).toBe(topicId);
+      const topic = { kind: "topic_flow", topicId, hash: cost.flowHash, level: "green" };
+      const track = { kind: "track_flow", trackId, hash: original.flowHash, level: "green" };
+      const { id: runId } = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", { runId, audits: [topic, track] });
+      await call("finish_audit_run", { runId });
+      expect((await call("get_track_audit", { trackId: other })).subjects.topicFlows).toMatchObject(
+        [{ topicId, checked: false, hash: null }],
+      );
+
+      await call("move_lesson", { lessonId: cost.lessons[1].id });
+      const changed = await content();
+      expect(changed.flowAudit).toBe("unchecked");
+      expect(changed.topics[0].flowAudit).toBe("unchecked");
+      const subjects = (await call("get_track_audit", { trackId })).subjects;
+      expect(subjects.trackFlow).toMatchObject({
+        checked: false,
+        hash: track.hash,
+        currentHash: changed.flowHash,
+      });
+      expect(subjects.topicFlows).toContainEqual(
+        expect.objectContaining({
+          topicId,
+          checked: false,
+          hash: topic.hash,
+          currentHash: changed.topics[0].flowHash,
+        }),
+      );
+      const next = await call("start_audit_run", { trackId });
+      const current = { ...track, hash: changed.flowHash };
+      const rejected = await call(
+        "record_subject_audits",
+        {
+          runId: next.id,
+          audits: [current, topic],
+        },
+        true,
+      );
+      expect(rejected.error).toMatch(/Subject Hash changed.*topic_flow/);
+      expect(await call("list_audit_runs", { trackId })).toMatchObject([
+        { id: next.id, subjectAuditCount: 0 },
+        { id: runId, subjectAuditCount: 2 },
+      ]);
+      await call("record_subject_audits", { runId: next.id, audits: [current] });
+      await call("record_subject_audits", {
+        runId: next.id,
+        audits: [{ ...topic, hash: changed.topics[0].flowHash }],
+      });
+      await call("attach_topics_to_track", { trackId, slugs: ["cost", "scans"] });
+      const reordered = await content();
+      expect(reordered.flowAudit).toBe("unchecked");
+      expect(reordered.topics[0].flowAudit).toBe("green");
     });
 
     test("Subject Audits reject all foreign and nonmember targets like missing content", async () => {
@@ -4340,7 +4428,9 @@ export function learningMcpTests(
         });
         for (const target of [
           { kind: "track_text", trackId },
+          { kind: "track_flow", trackId },
           { kind: "topic_summary", topicId },
+          { kind: "topic_flow", topicId },
           { kind: "lesson_summary", lessonId },
           { kind: "lesson_flow", lessonId },
           { kind: "lesson_term", lessonId, termId: "x" },
@@ -4917,11 +5007,13 @@ export function learningMcpTests(
         audience: null,
         textHash: unchecked.hash,
         textAudit: "unchecked",
+        ...uncheckedFlow,
         limits,
         topics: [
           {
             revision: 1,
             id: ids.gamma,
+            ...uncheckedFlow,
             objectives: [],
             slug: "gamma",
             title: "Gamma",
@@ -4946,6 +5038,7 @@ export function learningMcpTests(
           {
             revision: 1,
             id: ids.alpha,
+            ...uncheckedFlow,
             objectives: [],
             slug: "alpha",
             title: "Alpha",
@@ -4990,6 +5083,7 @@ export function learningMcpTests(
           {
             revision: 1,
             id: ids.beta,
+            ...uncheckedFlow,
             objectives: [],
             slug: "beta",
             title: "Beta",
@@ -5026,6 +5120,8 @@ export function learningMcpTests(
       });
       const document = compact.topics[0].lessons[0];
       expect(compact.nextCursor).toBe(ids.beta);
+      expect(compact).not.toHaveProperty("flowHash");
+      expect(compact.topics[0].flowHash).toBe(full.topics[1].flowHash);
       expect(document).toMatchObject({
         ...orderCounts,
         revision: first.revision,

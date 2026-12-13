@@ -238,7 +238,7 @@ export function createToolServer(
     "For topic_summary, check for one short plain-text sentence naming the problem or core mental model and 3–6 distinct, verifiable plain-text objectives that do not repeat it.";
   register(
     "record_subject_audits",
-    `Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. For lesson_flow pass lessonId and the Lesson’s flowHash. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Use clarity for a correct but unclear subject. ${topicAuditHelp} Subject Audits are advisory for invite visibility.`,
+    `Record one Subject Audit per subject per open Audit Run on your Track. Pass the kind, its target IDs and hash from get_track_content. Use the Track’s textHash, the Topic or Lesson’s summaryHash, or the Term’s hash. For lesson_flow, topic_flow or track_flow use the matching lessonId, topicId or trackId and its flowHash. When paging, use subjects.trackFlow.currentHash from get_track_audit and verify it stayed current throughout the inspection. A stale hash rejects the whole batch. Yellow and red require a category and correction in comment. Use clarity for a correct but unclear subject. ${topicAuditHelp} Subject Audits are advisory for invite visibility.`,
     z.strictObject({ runId: id, audits: z.array(SubjectAudit).min(1).describe(topicAuditHelp) }),
     ({ runId, audits }) => data.recordSubjectAudits(runId, audits),
   );
@@ -250,7 +250,7 @@ export function createToolServer(
   );
   register(
     "get_track_audit",
-    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track, subjects.topics and subjects.lessons (summary, flow and terms). Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
+    "Read your Track’s invite readiness, current Block Hashes, audit levels, comments and affected answer counts by Lesson. Each Lesson’s learnerFlags counts open unclear and too-hard Flags on this Track across the whole Lesson and its Blocks, including zero counts. Use list_flags to read them as clarity evidence. Subject results appear in subjects.track (text), subjects.topics (summaries), subjects.trackFlow, subjects.topicFlows and subjects.lessons (summary, flow and terms). Topic flow findings belong to this Track. Each has currentHash, the latest inspected hash, checked, level, category and comment. subjects.counts totals current green, yellow, red and unchecked subjects.",
     auditTrack,
     ({ trackId }) => data.getTrackAudit(trackId),
     { readOnlyHint: true },
@@ -267,7 +267,7 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext and levelHint describe the token Owner. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
+    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext and levelHint describe the token Owner. In mode "author", pass track for empty Topics, open Flags, unchecked or stale text, Term and Lesson flow audits and check_track. Use get_track_audit for Topic and Track flow. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
     z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
     ({ track, mode }) => guide(data, contractVersion, track, mode),
     { readOnlyHint: true },

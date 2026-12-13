@@ -73,7 +73,9 @@
 | Invite Code              | A personal, single-use code that grants an Enrollment in one Invite Track and binds to the first account that redeems it. The Owner issues codes in batches, sees who redeemed each and can revoke one, which keeps history.                |
 | Content Audit            | An agent-side inspection of a Track’s original content that records Block Audits and Subject Audits. The server never calls an LLM. It is not a Review, which is a Leitner Review.                                                          |
 | Block Audit              | The stored result of a Content Audit for one Block: a level (green, yellow or red), a category (facts, code, fluff, gaps or clarity) and a comment, tied to the Block Hash it audited. Visible to the Owner only. It is not a Verdict.      |
-| Subject Audit            | The Owner-only result of a Content Audit on Track text, a Topic’s summary and objectives, a Lesson summary, Lesson flow or one Term. Its level, category and comment apply to the inspected Subject Hash.                                   |
+| Subject Audit            | The Owner-only result of a Content Audit on Track text, a Topic’s summary and objectives, a Lesson summary, one Term or the flow of a Lesson, Topic or Track. Its level, category and comment apply to the inspected Subject Hash.          |
+| Track Flow Audit         | A Subject Audit of how Topic order and prerequisite TopicEdges lead the Track Audience to the stated outcomes.                                                                                                                              |
+| Topic Flow Audit         | A Subject Audit of how a Topic’s ordered Lessons cover its objectives and provide practice within a Track.                                                                                                                                  |
 | Lesson Flow Audit        | A Subject Audit of how a Lesson’s ordered Blocks build understanding for the Track audience.                                                                                                                                                |
 | clarity                  | The audit category for correct content whose explanation, pace or prerequisites are unclear for the Track audience.                                                                                                                         |
 | Subject Hash             | A fingerprint of a subject’s original content. The subject is checked while its latest Subject Audit has the current Subject Hash.                                                                                                          |
@@ -150,6 +152,8 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Content Audit            | аудит контента                                                                |
 | Block Audit              | оценка блока                                                                  |
 | Subject Audit            | оценка элемента трека                                                         |
+| Track Flow Audit         | оценка последовательности тем в треке                                         |
+| Topic Flow Audit         | оценка последовательности уроков в теме                                       |
 | Lesson Flow Audit        | оценка последовательности объяснения в уроке                                  |
 | clarity                  | ясность                                                                       |
 | Subject Hash             | хеш элемента трека                                                            |

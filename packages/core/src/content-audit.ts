@@ -1,7 +1,7 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
-import type { Topic, Track } from "./index.ts";
+import type { Lesson, Topic, TopicEdge, Track } from "./index.ts";
 import { LessonTerm, type Block } from "./content.ts";
 
 export function canonicalHash(content: object) {
@@ -36,10 +36,43 @@ export const subjectHash = {
     if (audience?.trim()) return canonicalHash({ title, description, audience });
     return title.trim() || description?.trim() ? canonicalHash({ title, description }) : null;
   },
+  trackFlow: (
+    track: Pick<Track, "title" | "description" | "audience">,
+    topics: readonly (Pick<Topic, "id" | "slug"> & { flowHash: string })[],
+    edges: readonly Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+  ) => {
+    // Keep membership order even when prerequisites force a different study order.
+    const slugs = new Map(topics.map((topic) => [topic.id, topic.slug]));
+    const compare = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+    return canonicalHash({
+      textHash: subjectHash.track(track),
+      topics: topics.map(({ slug, flowHash }) => ({ slug, flowHash })),
+      edges: edges
+        .map(
+          ({ fromTopicId, toTopicId }) => [slugs.get(fromTopicId)!, slugs.get(toTopicId)!] as const,
+        )
+        .sort(([a, b], [c, d]) => compare(a, c) || compare(b, d)),
+    });
+  },
   topic: ({ title, summary, objectives }: Pick<Topic, "title" | "summary" | "objectives">) => {
     if (objectives.length) return canonicalHash({ title, summary, objectives });
     return summary?.trim() ? canonicalHash({ title, summary }) : null;
   },
+  topicFlow: (
+    { title, summary, objectives }: Pick<Topic, "title" | "summary" | "objectives">,
+    lessons: readonly Pick<Lesson, "title" | "summary" | "blocks">[],
+  ) =>
+    canonicalHash({
+      title,
+      summary,
+      objectives,
+      lessons: lessons.map((lesson) => ({
+        // A draft without Blocks still has a title and a place in the sequence.
+        title: lesson.title,
+        summaryHash: subjectHash.lesson(lesson),
+        flowHash: subjectHash.flow(lesson),
+      })),
+    }),
   lesson: ({ summary }: { summary: string | null }) =>
     summary?.trim() ? canonicalHash({ summary }) : null,
   flow: ({ title, blocks }: { title: string; blocks: Block[] }) =>
@@ -67,7 +100,9 @@ export type BlockAudit = z.infer<typeof BlockAudit>;
 const targetId = z.guid().toLowerCase();
 export const SubjectAudit = z.discriminatedUnion("kind", [
   auditEntry({ kind: z.literal("track_text"), trackId: targetId }),
+  auditEntry({ kind: z.literal("track_flow"), trackId: targetId }),
   auditEntry({ kind: z.literal("topic_summary"), topicId: targetId }),
+  auditEntry({ kind: z.literal("topic_flow"), topicId: targetId }),
   auditEntry({ kind: z.literal("lesson_summary"), lessonId: targetId }),
   auditEntry({ kind: z.literal("lesson_flow"), lessonId: targetId }),
   auditEntry({ kind: z.literal("lesson_term"), lessonId: targetId, termId: LessonTerm.shape.id }),

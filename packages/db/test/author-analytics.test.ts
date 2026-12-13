@@ -296,7 +296,9 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     for (const [runId, kind, trackId, topicId, lessonId, termId] of [
       [foreignRun.id, "track_text", source.id, null, null, null],
       [run.id, "track_text", foreign.id, null, null, null],
+      [run.id, "track_flow", foreign.id, null, null, null],
       [run.id, "topic_summary", null, topic.id, null, null],
+      [run.id, "topic_flow", null, topic.id, null, null],
       [run.id, "lesson_term", null, null, lesson.id, "cost"],
     ] as const) {
       await expect(insert(runId, kind, trackId, topicId, lessonId, termId)).rejects.toMatchObject({

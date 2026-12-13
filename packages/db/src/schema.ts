@@ -914,7 +914,9 @@ export const subjectAudits = pgTable(
       num_nonnulls(${t.trackId}, ${t.topicId}, ${t.lessonId}) = 1
       and case ${t.kind}
         when 'track_text' then ${t.trackId} is not null and ${t.termId} is null
+        when 'track_flow' then ${t.trackId} is not null and ${t.termId} is null
         when 'topic_summary' then ${t.topicId} is not null and ${t.termId} is null
+        when 'topic_flow' then ${t.topicId} is not null and ${t.termId} is null
         when 'lesson_summary' then ${t.lessonId} is not null and ${t.termId} is null
         when 'lesson_flow' then ${t.lessonId} is not null and ${t.termId} is null
         when 'lesson_term' then ${t.lessonId} is not null and ${t.termId} is not null and ${t.termId} <> ''

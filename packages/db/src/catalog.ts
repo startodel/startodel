@@ -69,7 +69,7 @@ import {
 const edgeSource = alias(topics, "edge_source");
 const edgeDest = alias(topics, "edge_dest");
 
-function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) {
+export function edgesFor(db: Connection | Transaction, userId: string, ids?: string[]) {
   return db
     .select()
     .from(topicEdges)

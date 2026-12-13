@@ -4,9 +4,11 @@ import {
   type Lesson,
   type LessonTerm,
   type Topic,
+  type TopicEdge,
   type Track,
 } from "@startodel/core";
-import { and, desc, eq, inArray, or } from "drizzle-orm";
+import { and, desc, eq, inArray, ne, or } from "drizzle-orm";
+import { edgesFor } from "./catalog.ts";
 import type { Connection } from "./index.ts";
 import { ownedId } from "./owned.ts";
 import { auditRuns, lessons, subjectAudits, topics, tracks, trackTopics } from "./schema.ts";
@@ -16,10 +18,12 @@ export function memberLessons(
   ownerId: string,
   trackId: string,
   lessonIds?: string[],
+  topicIds?: string[],
 ) {
   return db
     .select({
       id: lessons.id,
+      topicId: lessons.topicId,
       title: lessons.title,
       blocks: lessons.blocks,
       summary: lessons.summary,
@@ -31,7 +35,10 @@ export function memberLessons(
       and(
         eq(trackTopics.userId, ownerId),
         eq(trackTopics.trackId, trackId),
-        lessonIds && inArray(lessons.id, lessonIds),
+        or(
+          lessonIds && inArray(lessons.id, lessonIds),
+          topicIds && inArray(lessons.topicId, topicIds),
+        ),
       ),
     );
 }
@@ -52,6 +59,8 @@ export function auditTopics(db: Connection, ownerId: string, trackId: string, id
   return db
     .select({
       id: topics.id,
+      slug: topics.slug,
+      position: trackTopics.position,
       title: topics.title,
       summary: topics.summary,
       objectives: topics.objectives,
@@ -65,6 +74,18 @@ export function auditTopics(db: Connection, ownerId: string, trackId: string, id
         ids && inArray(topics.id, ids),
       ),
     );
+}
+
+type FlowTopic = Pick<Topic, "id" | "slug" | "title" | "summary" | "objectives">;
+type FlowLesson = Pick<Lesson, "topicId" | "title" | "summary" | "blocks">;
+
+function topicFlowHashes(topicRows: FlowTopic[], lessonRows: FlowLesson[]) {
+  const byTopic = Map.groupBy(lessonRows, (lesson) => lesson.topicId);
+  return topicRows.map((topic) => ({
+    id: topic.id,
+    slug: topic.slug,
+    flowHash: subjectHash.topicFlow(topic, byTopic.get(topic.id) ?? []),
+  }));
 }
 
 export async function subjectVerdicts(
@@ -90,9 +111,11 @@ export async function subjectVerdicts(
       comment: a.comment,
     })
     .from(a)
+    .innerJoin(auditRuns, and(eq(auditRuns.ownerId, ownerId), eq(auditRuns.id, a.runId)))
     .where(
       and(
         eq(a.ownerId, ownerId),
+        or(ne(a.kind, "topic_flow"), eq(auditRuns.trackId, trackId)),
         or(eq(a.trackId, trackId), inArray(a.topicId, topicIds), inArray(a.lessonId, lessonIds)),
       ),
     )
@@ -117,6 +140,18 @@ export async function subjectVerdicts(
     };
   }
   return {
+    flows(topicRows: FlowTopic[], lessonRows: FlowLesson[]) {
+      const hashes = topicFlowHashes(topicRows, lessonRows);
+      return {
+        topics: new Map(
+          hashes.map(({ id, flowHash }) => [id, verdict("topic_flow", id, flowHash)]),
+        ),
+        track: (
+          track: Pick<Track, "title" | "description" | "audience">,
+          edges: Pick<TopicEdge, "fromTopicId" | "toTopicId">[],
+        ) => verdict("track_flow", trackId, subjectHash.trackFlow(track, hashes, edges)),
+      };
+    },
     track: (track: Pick<Track, "id" | "title" | "description" | "audience">) => {
       const hash = subjectHash.track(track);
       return hash ? verdict("track_text", track.id, hash) : null;
@@ -154,23 +189,49 @@ export function recordSubjectAudits(
     if (!run) return;
     if (run.finishedAt) throw new RangeError("Audit Run is finished");
     const audits = SubjectAudit.array().nonempty().parse(input);
-    // Keep both the inspected text and its Track membership stable until the batch commits.
-    const [track] = await auditTrackText(tx, ownerId, run.trackId).for("share");
-    const topicIds = audits.flatMap((a) => (a.kind === "topic_summary" ? [a.topicId] : []));
-    const topicRows = topicIds.length
-      ? await auditTopics(tx, ownerId, run.trackId, topicIds).orderBy(topics.id).for("share")
-      : [];
+    const trackFlow = audits.some((a) => a.kind === "track_flow");
+    const requestedFlows = new Set(
+      audits.flatMap((a) => (a.kind === "topic_flow" ? [a.topicId] : [])),
+    );
+    // Parent locks also exclude new memberships, Lessons and TopicEdges via their FKs.
+    const [track] = await auditTrackText(tx, ownerId, run.trackId).for(
+      trackFlow ? "update" : "share",
+    );
+    if (!track) return;
+    const topicIds = audits.flatMap((a) => ("topicId" in a ? [a.topicId] : []));
+    // Shared Topics can appear in opposite orders. Lock by ID before reading in Track order.
+    const locked = auditTopics(tx, ownerId, run.trackId, trackFlow ? undefined : topicIds)
+      .orderBy(topics.id)
+      .for(trackFlow || requestedFlows.size ? "update" : "share")
+      .as("locked_topics");
+    const topicRows =
+      trackFlow || topicIds.length
+        ? await tx.select().from(locked).orderBy(locked.position, locked.slug)
+        : [];
+    const flowTopics = trackFlow ? topicRows : topicRows.filter((t) => requestedFlows.has(t.id));
+    const flowIds = flowTopics.map((topic) => topic.id);
     const lessonIds = audits.flatMap((a) => ("lessonId" in a ? [a.lessonId] : []));
-    const lessonRows = lessonIds.length
-      ? await memberLessons(tx, ownerId, run.trackId, lessonIds).orderBy(lessons.id).for("share")
-      : [];
+    const lessonRows =
+      flowIds.length || lessonIds.length
+        ? await memberLessons(tx, ownerId, run.trackId, lessonIds, flowIds)
+            .orderBy(lessons.position, lessons.id)
+            .for("share")
+        : [];
+    const flows = topicFlowHashes(flowTopics, lessonRows);
+    const edges = trackFlow ? await edgesFor(tx, ownerId, flowIds).for("share") : [];
     const byTopic = new Map(topicRows.map((t) => [t.id, t]));
     const byLesson = new Map(lessonRows.map((l) => [l.id, l]));
     for (const [index, audit] of audits.entries()) {
       let hash;
       switch (audit.kind) {
         case "track_text":
-          if (track?.id === audit.trackId) hash = subjectHash.track(track);
+          if (track.id === audit.trackId) hash = subjectHash.track(track);
+          break;
+        case "track_flow":
+          if (track.id === audit.trackId) hash = subjectHash.trackFlow(track, flows, edges);
+          break;
+        case "topic_flow":
+          hash = flows.find((t) => t.id === audit.topicId)?.flowHash;
           break;
         case "topic_summary": {
           const topic = byTopic.get(audit.topicId);

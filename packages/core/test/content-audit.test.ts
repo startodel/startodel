@@ -113,3 +113,76 @@ test("a clarity finding targets a Block or a whole Lesson's ordered flow", () =>
     BlockAudit.safeParse({ ...finding, blockId: first.id, hash: blockHash(first) }).success,
   ).toBe(true);
 });
+
+test("Topic flow binds objectives and ordered Lesson content, independent of presentation", () => {
+  const topic = { title: "Plans", summary: "Read a plan", objectives: ["Compare costs"] };
+  const block = { type: "theory" as const, id: "cost", markdown: "Find the cost." };
+  const read = { title: "Read", summary: "Find cost", blocks: [block] };
+  const exercise = {
+    type: "exercise" as const,
+    id: "try",
+    prompt: "Compare two plans.",
+    solution: "Compare total costs.",
+  };
+  const apply = { title: "Apply", summary: null, blocks: [exercise] };
+  const lessons = [read, apply];
+  const hash = subjectHash.topicFlow(topic, lessons);
+  const translated = { ...topic, translation: "Планы" };
+  const renumbered = { ...read, position: 42, translation: "Прочитать" };
+  expect(subjectHash.topicFlow({ ...topic }, [renumbered, apply])).toBe(hash);
+  expect(subjectHash.topicFlow(translated, lessons)).toBe(hash);
+  for (const change of [
+    { title: "Query plans" },
+    { summary: "Compare plans" },
+    { objectives: ["Find a scan"] },
+  ])
+    expect(subjectHash.topicFlow({ ...topic, ...change }, lessons)).not.toBe(hash);
+  for (const changed of [
+    [apply, read],
+    [read],
+    [read, apply, apply],
+    [{ ...read, title: "First scan" }, apply],
+    [{ ...read, summary: null }, apply],
+    [{ ...read, blocks: [{ ...block, markdown: "Find a scan." }] }, apply],
+    [read, { ...apply, blocks: [{ ...exercise, prompt: "Estimate cost." }] }],
+  ])
+    expect(subjectHash.topicFlow(topic, changed)).not.toBe(hash);
+});
+
+test("Track flow binds membership order, directed prerequisites, outcomes and Topic flow", () => {
+  const track = { title: "Plans", description: "Choose a scan.", audience: "Analysts" };
+  const topic = { title: "Cost", summary: null, objectives: ["Estimate cost"] };
+  const cost = { id: "1", slug: "cost", flowHash: subjectHash.topicFlow(topic, []) };
+  const scans = {
+    id: "2",
+    slug: "scans",
+    flowHash: subjectHash.topicFlow({ ...topic, title: "Scans" }, []),
+  };
+  const joins = {
+    id: "3",
+    slug: "joins",
+    flowHash: subjectHash.topicFlow({ ...topic, title: "Joins" }, []),
+  };
+  const topics = [cost, scans, joins];
+  const edges = [
+    { fromTopicId: cost.id, toTopicId: scans.id },
+    { fromTopicId: scans.id, toTopicId: joins.id },
+  ];
+  const hash = subjectHash.trackFlow(track, topics, edges);
+  const translated = { ...track, translation: "Планы" };
+  expect(subjectHash.trackFlow(translated, topics, edges.toReversed())).toBe(hash);
+  expect(subjectHash.trackFlow(track, [scans, cost, joins], edges)).not.toBe(hash);
+  expect(subjectHash.trackFlow(track, topics, edges.slice(1))).not.toBe(hash);
+  expect(
+    subjectHash.trackFlow(track, topics, [
+      { fromTopicId: scans.id, toTopicId: cost.id },
+      edges[1]!,
+    ]),
+  ).not.toBe(hash);
+  for (const change of [{ description: "Choose a join." }, { audience: "Beginners" }])
+    expect(subjectHash.trackFlow({ ...track, ...change }, topics, edges)).not.toBe(hash);
+  const flowHash = subjectHash.topicFlow(topic, [
+    { title: "Read cost", summary: null, blocks: [] },
+  ]);
+  expect(subjectHash.trackFlow(track, [{ ...cost, flowHash }, scans, joins], edges)).not.toBe(hash);
+});
