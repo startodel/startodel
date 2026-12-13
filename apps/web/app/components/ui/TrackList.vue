@@ -29,7 +29,7 @@ const rows = computed(() => {
 </script>
 <template>
   <ol class="s-tracklist" :aria-label="label">
-    <li v-for="(row, i) in rows" :data-paper="i % 4" :key="row.topic.id">
+    <li v-for="row in rows" :key="row.topic.id">
       <component
         :is="outline ? 'a' : 'button'"
         :href="outline ? '#topic-' + row.topic.id : undefined"
@@ -74,13 +74,14 @@ const rows = computed(() => {
   width: 100%;
   padding: var(--s-3) var(--s-4) var(--s-3) var(--s-3);
   border-bottom: 1px solid var(--s-line);
+  background: var(--s-raised);
   text-align: left;
   text-decoration: none;
   overflow-wrap: anywhere;
   color: var(--s-ink);
 }
 .s-tracklist__row:hover {
-  background: var(--s-well);
+  box-shadow: inset 3px 0 var(--s-stone);
 }
 .s-tracklist__row:focus-visible {
   outline-offset: -4px;
@@ -89,7 +90,6 @@ li:last-child > .s-tracklist__row {
   border-bottom: 0;
 }
 .s-tracklist__row.is-selected {
-  background: var(--s-raised);
   box-shadow: inset 3px 0 0 var(--s-copper);
 }
 .s-tracklist__row.is-blocked {
@@ -147,8 +147,7 @@ li:last-child > .s-tracklist__row {
   color: var(--s-muted);
 }
 .s-tracklist__tag {
-  background: var(--_paper);
-  color: var(--_paper-ink);
+  background: var(--s-surface);
   padding: var(--s-1) var(--s-2);
   border-radius: var(--s-radius-xs);
 }

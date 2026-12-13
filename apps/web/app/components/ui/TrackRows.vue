@@ -15,8 +15,7 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
     />
     <div class="s-track-rows">
       <UiTrackStrip
-        v-for="(track, i) in filtered"
-        :data-paper="i % 4"
+        v-for="track in filtered"
         :key="track.trackId"
         :title="track.title"
         :to="track.to"
@@ -44,7 +43,9 @@ const { language, options, filtered } = useTrackLanguageFilter(() => props.track
 }
 .s-track-rows .s-trackstrip {
   padding-inline: var(--s-4);
-  background: color-mix(in srgb, var(--_paper) 80%, var(--s-raised));
+  background: var(--s-raised);
+  border: 1px solid var(--s-line);
+  box-shadow: var(--s-shadow-contact);
   border-radius: var(--s-radius-md);
 }
 </style>

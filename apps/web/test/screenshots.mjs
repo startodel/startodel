@@ -113,6 +113,17 @@ function startServer(capture) {
     },
   });
 }
+async function checkTopicSurfaces(cards) {
+  const { fills, scheme } = await cards.evaluateAll((els) => ({
+    fills: els.map((el) => getComputedStyle(el).backgroundColor),
+    scheme:
+      document.documentElement.dataset.theme ??
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+  }));
+  const raised = scheme === "dark" ? "rgb(36, 34, 31)" : "rgb(255, 255, 255)";
+  assert.deepEqual(fills, Array(4).fill(raised));
+}
+
 async function checkNarrowShowcase(page, visit) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 900 });
@@ -936,6 +947,7 @@ async function exercise() {
     const parts = board.locator(".s-part");
     const blocked = parts.filter({ hasText: "Rendering opportunities" });
     await blocked.waitFor();
+    await checkTopicSurfaces(parts);
     assert.equal(await blocked.locator(".s-part__head > svg").count(), 1);
     assert.equal(await blocked.locator(".s-part__state").count(), 0);
     const sibling = (tag) => parts.filter({ hasText: tag }).boundingBox();
@@ -955,6 +967,7 @@ async function exercise() {
     const toggle = board.locator(".s-segmented__option");
     await toggle.filter({ hasText: prefix ? "Список" : "List" }).click();
     await board.locator(".s-tracklist").waitFor();
+    await checkTopicSurfaces(board.locator(".s-tracklist__row"));
     assert.equal(await board.locator(".s-board__lead").textContent(), title);
     await toggle.filter({ hasText: prefix ? "Схема" : "Board" }).click();
     await shot("track-header-" + locale + "-1440", { fullPage: false });
@@ -1548,9 +1561,12 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
-        assert.equal(new Set(product.cards).size, 4);
+        assert.deepEqual(
+          product.cards,
+          Array(4).fill(theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)"),
+        );
         assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
-        assert.notEqual(product.ground, product.stage);
+        assert.equal(product.stage, theme === "light" ? "rgb(250, 246, 239)" : "rgb(29, 28, 26)");
         assert.equal(product.facts.length, 8);
         assert.equal(product.exhibits.length, 5);
         assert.equal(product.blocks, 3);
@@ -2032,6 +2048,19 @@ async function exercise() {
         ),
       );
     }
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await checkTopicSurfaces(graph.locator(".s-part"));
+      await checkTopicSurfaces(syllabus.locator(".s-public-programme__topic"));
+      const copper = theme === "light" ? "rgb(179, 67, 18)" : "rgb(245, 164, 111)";
+      assert.deepEqual(
+        await plate
+          .locator("svg")
+          .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke)),
+        outcomes.map(() => copper),
+      );
+    }
+    await page.emulateMedia({ colorScheme: null });
     const rendering = graph.getByRole("button", { name: /Rendering opportunities/ });
     await rendering.click();
     assert.equal(await rendering.getAttribute("aria-pressed"), "true");

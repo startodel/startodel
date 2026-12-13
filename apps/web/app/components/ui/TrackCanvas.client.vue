@@ -113,7 +113,6 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
       <Handle type="target" :position="Position.Left" class="s-canvas__handle" />
       <UiTopicPart
         :topic="data.topic"
-        :data-paper="data.index % 4"
         :state="data.state"
         :selected="data.selected"
         @select="emit('select', $event)"

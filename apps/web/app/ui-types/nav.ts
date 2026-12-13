@@ -64,12 +64,12 @@ export interface Programme {
 export function programmeTopics({ topics, edges, programme }: Programme, search: string) {
   const needle = search.trim().toLowerCase();
   const byTopic = Map.groupBy(programme, (lesson) => lesson.topicId);
-  return studyOrder(topics, edges).flatMap((topic, index) => {
+  return studyOrder(topics, edges).flatMap((topic) => {
     const all = byTopic.get(topic.id) ?? [];
     const matches = topic.title.toLowerCase().includes(needle);
     const lessons = matches
       ? all
       : all.filter((lesson) => lesson.title.toLowerCase().includes(needle));
-    return matches || lessons.length ? [{ ...topic, index, lessons }] : [];
+    return matches || lessons.length ? [{ ...topic, lessons }] : [];
   });
 }

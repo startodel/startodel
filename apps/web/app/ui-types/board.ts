@@ -1,5 +1,4 @@
 import {
-  studyOrder,
   satisfiesPrerequisite,
   isTopicBlocked,
   isTopicComplete,
@@ -219,22 +218,20 @@ export function boardModel(
   const size = BOARD_SIZES[options.compact ? "compact" : "regular"];
   const board = layoutBoard(topics, edges, size);
   const states = topicStates(topics, edges);
-  const byId = new Map(
-    studyOrder(topics, edges).map((topic, index) => [topic.id, { topic, index }]),
-  );
+  const byId = new Map(topics.map((topic) => [topic.id, topic]));
   return {
     size,
     width: board.width,
     height: board.height,
     parts: board.nodes.map((n) => ({
       ...n,
-      ...byId.get(n.id)!,
+      topic: byId.get(n.id)!,
       state: options.outline ? ("outline" as const) : states.get(n.id)!,
       selected: options.selected === n.id,
     })),
     traces: board.traces.map((t) => ({
       ...t,
-      live: !options.outline && satisfiesPrerequisite(byId.get(t.from)!.topic),
+      live: !options.outline && satisfiesPrerequisite(byId.get(t.from)!),
       lit: options.selected === t.from || options.selected === t.to,
     })),
   };
