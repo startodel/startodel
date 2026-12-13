@@ -1,5 +1,13 @@
-import { isTopicComplete, studyOrder, type QuizConfidence } from "@startodel/core";
+import {
+  isTopicComplete,
+  studyOrder,
+  type Block,
+  type ExerciseAssessment,
+  type ExerciseAssessmentMethod,
+  type QuizConfidence,
+} from "@startodel/core";
 import { sql, type SQL } from "drizzle-orm";
+import { exerciseVersion } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { tracks } from "./schema.ts";
@@ -417,11 +425,20 @@ async function learnerResults(db: Connection, base: SQL) {
     lesson: string;
     blockId: string;
     answer: string;
-    assessment: string | null;
+    assessment: ExerciseAssessment | null;
+    feedback: string | null;
+    assessmentMethod: ExerciseAssessmentMethod | null;
+    evidence: string | null;
+    assessedAt: string | null;
+    exerciseHash: string | null;
+    block: Block | null;
     at: string;
   }>(sql`
-    with ${base} select a.id,l.lesson_title as lesson,a.block_id as "blockId",a.answer,a.assessment,a.created_at as at
+    with ${base} select a.id,l.lesson_title as lesson,a.block_id as "blockId",a.answer,a.assessment,a.created_at as at,
+      a.feedback,a.assessment_method as "assessmentMethod",a.evidence,a.assessed_at as "assessedAt",
+      a.exercise_hash as "exerciseHash",b as block
     from member_lessons l join exercise_attempts a on a.lesson_id=l.lesson_id and a.user_id=l.user_id
+    left join lateral jsonb_array_elements(l.blocks) b on b->>'id'=a.block_id
     where (a.track_id=l.track_id or a.track_id is null)
     order by a.created_at,a.id`);
   const { rows: grills } = await db.execute<{
@@ -445,5 +462,18 @@ async function learnerResults(db: Connection, base: SQL) {
   }>(sql`
     with ${base} select r.id,m.title as topic,r.verdict,r.practice_correct as "practiceCorrect",r.practice_total as "practiceTotal",r.created_at as at from members m
     join review_results r on r.user_id=m.user_id and r.topic_id=m.anchor_id where r.created_at>=m.created_at order by at,r.id`);
-  return { answers, exercises, grills, reviews };
+  return {
+    answers,
+    exercises: exercises.map(({ block, exerciseHash, assessedAt, ...attempt }) => {
+      const versionStatus = exerciseVersion(exerciseHash, block);
+      return {
+        ...attempt,
+        assessedAt: assessedAt && new Date(assessedAt).toISOString(),
+        versionStatus,
+        outdated: versionStatus === "outdated",
+      };
+    }),
+    grills,
+    reviews,
+  };
 }

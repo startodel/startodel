@@ -514,10 +514,23 @@ export function learningMcpTests(
       await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track.slug);
       const ref = { lessonId: lesson.id, blockId: "first" };
       await learner.call("mark_lesson_read", { lessonId: lesson.id });
-      const attempt = await learner.call("submit_exercise_attempt", {
-        ...ref,
-        answer: "Sync code",
+      const { tools } = await learner.client.listTools();
+      const schema = (name: string) => tools.find((tool) => tool.name === name)!.inputSchema;
+      expect(schema("submit_exercise_attempt").properties?.submissionId).toMatchObject({
+        format: "uuid",
       });
+      expect(schema("assess_exercise_attempt").properties).toMatchObject({
+        assessmentMethod: { enum: ["self", "agent_review", "test_execution"] },
+        feedback: { maxLength: 5000 },
+        evidence: { maxLength: 5000 },
+      });
+      const submission = { ...ref, answer: "Sync code", submissionId: randomUUID() };
+      const attempt = await learner.call("submit_exercise_attempt", submission);
+      expect(attempt.versionStatus).toBe("current");
+      expect(await learner.call("submit_exercise_attempt", submission)).toEqual(attempt);
+      expect(
+        await learner.call("submit_exercise_attempt", { ...submission, blockId: "other" }, true),
+      ).toEqual({ error: "submissionId already used for a different Lesson or Block." });
       const assessment = { ...ref, attemptId: attempt.id, assessment: "got-it" };
       expect(await author.call("assess_exercise_attempt", assessment, true)).toEqual({
         error: "Not found",
@@ -530,6 +543,14 @@ export function learningMcpTests(
         ),
       ).toEqual({ error: "Not found" });
       expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([attempt]);
+      await data.updateLesson(lesson.id, {
+        blocks: [{ ...lesson.blocks[0]!, prompt: "What runs last?" }],
+      });
+      const details = {
+        feedback: "You identified the synchronous step.",
+        assessmentMethod: "agent_review",
+        evidence: "Named the step before the callback.",
+      };
       for (const [value, mastery] of [
         ["not-yet", 1],
         ["partly", 1],
@@ -540,14 +561,31 @@ export function learningMcpTests(
           blockId: ref.blockId,
           attemptId: attempt.id,
           assessment: value,
+          ...details,
         });
-        expect(result).toMatchObject({ attempt: { id: attempt.id, assessment: value }, mastery });
+        expect(result).toMatchObject({
+          attempt: {
+            id: attempt.id,
+            assessment: value,
+            ...details,
+            assessedAt: expect.any(String),
+            exerciseHash: attempt.exerciseHash,
+            versionStatus: "outdated",
+          },
+          mastery,
+        });
         expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([
           result.attempt,
         ]);
       }
       expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(2);
       expect((await author.call("get_progress")).recentExerciseAttempts).toEqual([]);
+      const own = await author.call("submit_exercise_attempt", {
+        ...submission,
+        answer: "My answer",
+      });
+      expect(own.id).not.toBe(attempt.id);
+      expect(own.answer).toBe("My answer");
     });
 
     test("an Owner changes one Block while the others, read time and Quiz id stay put", async () => {
@@ -3845,6 +3883,7 @@ export function learningMcpTests(
       const topic = { slug: "sql", title: "SQL" };
       const edge = { from: "sql", to: "index" };
       const question = { prompt: "Explain" };
+      const assessment = { lessonId: id, blockId: "x", attemptId: id, assessment: "partly" };
       const cases: [string, Record<string, unknown>][] = [
         [
           "create_lesson",
@@ -3868,6 +3907,13 @@ export function learningMcpTests(
         ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "" }],
         ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "  " }],
         ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "x".repeat(10001) }],
+        [
+          "submit_exercise_attempt",
+          { lessonId: id, blockId: "x", answer: "A", submissionId: "bad" },
+        ],
+        ["assess_exercise_attempt", { ...assessment, assessmentMethod: "verified" }],
+        ["assess_exercise_attempt", { ...assessment, feedback: "x".repeat(5001) }],
+        ["assess_exercise_attempt", { ...assessment, evidence: "x".repeat(5001) }],
         [
           "assess_exercise_attempt",
           { lessonId: id, blockId: "x", attemptId: id, assessment: "strong" },

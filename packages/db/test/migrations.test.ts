@@ -1,7 +1,7 @@
 import { quizQuestionHash, validateBlockTranslation } from "@startodel/core";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { expect, test } from "vite-plus/test";
-import { createDatabase } from "@startodel/db";
+import { createDatabase, forUser } from "@startodel/db";
 import { runMigrations } from "./setup.ts";
 
 const url = process.env.DATABASE_URL_TEST;
@@ -55,6 +55,58 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
     await db.$client.end();
   }
 });
+
+test.skipIf(!url)(
+  "0042 preserves assessed and pending Exercise Attempts with unknown versions",
+  async () => {
+    const db = createDatabase(url!);
+    const dir = new URL("../migrations/", import.meta.url);
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute("create schema exercise_upgrade");
+        await tx.execute("set local search_path to exercise_upgrade");
+        const apply = async (file: string) => {
+          const sql = await readFile(new URL(file, dir), "utf8");
+          await tx.execute(sql.replaceAll('"public".', '"exercise_upgrade".'));
+        };
+        for (const file of (await readdir(dir))
+          .filter((f) => f.endsWith(".sql") && f < "0042")
+          .sort())
+          await apply(file);
+        await tx.execute(`
+        insert into users(handle,login) values ('learner','learner');
+        insert into topics(user_id,title,slug,language) select id,'Order','order','en' from users;
+        insert into lessons(user_id,topic_id,title,position,language,blocks)
+          select user_id,id,'Order',0,'en','[{"type":"exercise","id":"ex","prompt":"First?","solution":"A"}]' from topics;
+        insert into exercise_attempts(user_id,lesson_owner_id,lesson_id,block_id,answer,assessment)
+          select user_id,user_id,id,'ex',answer,assessment from lessons
+          cross join (values ('B','partly'),('A',null)) attempts(answer,assessment)`);
+        await apply("0042_exercise_assessment_evidence.sql");
+        const { rows } = await tx.execute<{ userId: string; submissionId: string | null }>(
+          'select user_id as "userId", submission_id as "submissionId" from exercise_attempts',
+        );
+        expect(rows.map((r) => r.submissionId)).toEqual([null, null]);
+        const data = forUser(tx, rows[0]!.userId);
+        const legacy = {
+          versionStatus: "unknown",
+          exerciseHash: null,
+          feedback: null,
+          assessmentMethod: null,
+          evidence: null,
+          assessedAt: null,
+        };
+        const attempts = (await data.getProgress()).recentExerciseAttempts;
+        expect(attempts.toSorted((a, b) => a.answer.localeCompare(b.answer))).toMatchObject([
+          { ...legacy, answer: "A", assessment: null },
+          { ...legacy, answer: "B", assessment: "partly" },
+        ]);
+        await tx.execute("drop schema exercise_upgrade cascade");
+      });
+    } finally {
+      await db.$client.end();
+    }
+  },
+);
 
 test.skipIf(!url)("running startup migrations again preserves the migration journal", async () => {
   const db = createDatabase(url!);

@@ -7,6 +7,7 @@ import type {
   QuizReasks,
   FlagKind,
   ExerciseAssessment,
+  ExerciseAssessmentMethod,
   ProfileLink,
   LessonBlocks,
   LessonTerms,
@@ -504,8 +505,14 @@ export const exerciseAttempts = pgTable(
     lessonOwnerId: uuid("lesson_owner_id").notNull(),
     lessonId: uuid("lesson_id").notNull(),
     blockId: text("block_id").notNull(),
+    submissionId: uuid("submission_id"),
+    exerciseHash: text("exercise_hash"),
     answer: text("answer").notNull(),
     assessment: text("assessment").$type<ExerciseAssessment>(),
+    feedback: text("feedback"),
+    assessmentMethod: text("assessment_method").$type<ExerciseAssessmentMethod>(),
+    evidence: text("evidence"),
+    assessedAt: time("assessed_at"),
   },
   (t) => [
     check(
@@ -521,8 +528,15 @@ export const exerciseAttempts = pgTable(
       t.createdAt.desc(),
       t.id.desc(),
     ),
+    uniqueIndex("exercise_attempts_owner_submission")
+      .on(t.userId, t.submissionId)
+      .where(sql`${t.submissionId} is not null`),
     check("exercise_attempts_answer_length", sql`length(${t.answer}) between 1 and 10000`),
     check("exercise_attempts_assessment", sql`${t.assessment} in ('got-it','partly','not-yet')`),
+    check(
+      "exercise_attempts_assessment_method",
+      sql`${t.assessmentMethod} in ('self','agent_review','test_execution')`,
+    ),
   ],
 );
 
