@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   Block,
   BlockInput,
+  blockHash,
   LessonBlocks,
   lessonSizeMetrics,
   prepareLessonBlocks,
@@ -165,11 +166,19 @@ test("Exercise editor fields survive validation and the learner-facing projectio
     { starterCode: "" },
     { language: "css" },
     { starterCode: "x", language: "ts" },
+    { requiredForPracticeCompletion: true },
+    { requiredForPracticeCompletion: false },
   ]) {
     const block = Block.parse({ ...exercise, ...fields });
     expect(publicLessonBlock(block)).toMatchObject({ prompt: exercise.prompt, ...fields });
     expect(publicLessonBlock(block)).not.toHaveProperty("solution");
   }
+  expect(BlockInput.safeParse({ ...exercise, requiredForPracticeCompletion: "true" }).success).toBe(
+    false,
+  );
+  expect(blockHash(Block.parse({ ...exercise, requiredForPracticeCompletion: true }))).not.toBe(
+    blockHash(Block.parse(exercise)),
+  );
 });
 
 test("recognizes only the supported YouTube video URLs", () => {

@@ -123,7 +123,9 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       }
       break;
     case "exercise":
-      parts.push(`**Kind**: ${block.kind}`, block.prompt);
+      parts.push(`**Kind**: ${block.kind}`);
+      if (block.requiredForPracticeCompletion) parts.push("**Required for practice completion**");
+      parts.push(block.prompt);
       if (block.starterCode !== undefined)
         parts.push("**Starter code**", fenced(block.starterCode, block.language));
       if (block.hints?.length) parts.push("**Hints**", ...block.hints);

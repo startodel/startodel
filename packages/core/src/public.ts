@@ -80,6 +80,7 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         id,
         title,
         kind: block.kind,
+        requiredForPracticeCompletion: block.requiredForPracticeCompletion,
         prompt: block.prompt,
         hints: block.hints,
         starterCode: block.starterCode,

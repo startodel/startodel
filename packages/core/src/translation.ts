@@ -325,7 +325,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   link: ["url"],
   video: ["url"],
   quiz: [],
-  exercise: ["kind", "starterCode", "language"],
+  exercise: ["kind", "starterCode", "language", "requiredForPracticeCompletion"],
 };
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {

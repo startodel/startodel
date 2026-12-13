@@ -18,6 +18,7 @@ type Activity = {
   topicId: string | null;
 };
 type TopicProgress = {
+  sourceIds: string[];
   ordinal: number;
   nextReview: string | null;
   id: string;
@@ -53,11 +54,12 @@ export async function topicActivity(tx: Transaction, userId: string) {
       select a.id as topic_id,json_agg(json_build_object('id',t.id,'title',t.title,'ordinal',m.ordinal) order by t.created_at,t.id) as tracks
       from ranked m join tracks t on t.id=m.track_id join topics source on source.id=m.topic_id join topics a on a.user_id=${userId} and a.slug=source.slug group by a.id
     ), reading as (
-      select a.id as topic_id,count(*)::int as lessons,count(p.read_at)::int as read
+      select a.id as topic_id,array_agg(distinct l.topic_id) as sources,count(*)::int as lessons,count(p.read_at)::int as read
       from lessons l left join lesson_progress p on p.user_id=${userId} and p.lesson_id=l.id join topics source on source.id=l.topic_id join topics a on a.user_id=${userId} and a.slug=source.slug
       where l.user_id=${userId} or exists(select 1 from ranked m where m.topic_id=l.topic_id) group by a.id
     )
     select t.id,t.title,(row_number() over (order by t.created_at,t.id))::int as ordinal,
+      coalesce(reading.sources,'{}') as "sourceIds",
       r.due_at as "nextReview",coalesce(m.level,0) as level,coalesce(membership.tracks,'[]'::json) as tracks,
       coalesce(reading.lessons,0) as lessons,coalesce(reading.read,0) as read,latest.at as "lastActivity"
     from topics t left join topic_mastery m on m.user_id=${userId} and m.topic_id=t.id

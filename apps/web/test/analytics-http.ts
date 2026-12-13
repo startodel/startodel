@@ -115,6 +115,9 @@ export function analyticsHttpTests(
     expect(overview.structuredContent).not.toHaveProperty("lessons");
     expect(overview.structuredContent).toMatchObject({
       counts: { learners: 1 },
+      topics: [
+        { exerciseCompletion: 1, practice: { completed: 0, total: 1, status: "not-started" } },
+      ],
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
         {
@@ -171,6 +174,7 @@ export function analyticsHttpTests(
     expect(rendered).toContain(details.evidence);
     expect(rendered).toContain(en.analytics.testExecution);
     expect(rendered).toContain(en.analytics.outdated);
+    expect(rendered).toContain("Verified practice");
     expect(rendered).toContain(`datetime="${detail.exercises[0].assessedAt}"`);
     expect(detail.answers).toMatchObject([
       { unknown: true, correct: null, reaskCorrect: true },

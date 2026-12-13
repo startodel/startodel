@@ -606,6 +606,8 @@
     "prerequisites": "Что изучить сначала",
     "dependents": "Какие темы изучать дальше",
     "lessonsRead": "пройдено {read} из {total}",
+    "verifiedPractice": "Зачтено задач {completed} из {total}",
+    "practiceIncomplete": "Уровень достигнут, практика не завершена.",
     "path": "Связи темы",
     "entry": "Нет обязательных тем.",
     "end": "Зависимых тем пока нет."
@@ -1355,7 +1357,8 @@
     "levelCount": "{level}: {n}",
     "median": "Медиана",
     "quizAccuracy": "Верных в тестах",
-    "exercisesDone": "Решено задач",
+    "exercisesAttempted": "Задачи с попыткой",
+    "verifiedPractice": "Зачтено задач",
     "noneInTopic": "Нет данных",
     "cohort": "Ученики трека",
     "learner": "Ученик",

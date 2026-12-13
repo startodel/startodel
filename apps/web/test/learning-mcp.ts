@@ -495,6 +495,79 @@ export function learningMcpTests(
       });
     });
 
+    test("progress Tools distinguish Quiz Mastery from verified practice and expose their schemas", async () => {
+      const { client, call } = await connect();
+      const { tools } = await client.listTools();
+      const output = (name: string) => tools.find((tool) => tool.name === name)!.outputSchema;
+      const fields = {
+        practice: {
+          required: ["completed", "total", "status"],
+          properties: {
+            completed: { type: "integer" },
+            total: { type: "integer" },
+            status: { enum: ["none", "not-started", "partial", "verified"] },
+          },
+        },
+      };
+      const rows = { items: { properties: fields } };
+      expect(output("get_progress")).toMatchObject({
+        properties: { perTopic: rows, perTrack: rows },
+      });
+      expect(output("get_topic")).toMatchObject({ properties: fields });
+      expect(output("list_topics")).toMatchObject({ properties: { items: rows } });
+      expect(output("get_track_graph")).toMatchObject({ properties: { ...fields, topics: rows } });
+      expect(output("get_track_analytics")).toMatchObject({
+        properties: { topics: rows, learners: rows, learner: { properties: fields } },
+      });
+      const track = await call("create_track", { title: "Runtime" });
+      const { events, intro } = await call("upsert_topics", {
+        topics: [
+          { slug: "events", title: "Events" },
+          { slug: "intro", title: "Intro" },
+        ],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["intro", "events"] });
+      const task = { type: "exercise", prompt: "Schedule a callback", solution: "setTimeout(fn)" };
+      const required = { ...task, id: "run", requiredForPracticeCompletion: true };
+      const lesson = await call("create_lesson", {
+        topic: events,
+        title: "Callbacks",
+        blocks: [
+          {
+            type: "quiz",
+            id: "q",
+            questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          },
+          required,
+          { ...task, id: "extra" },
+        ],
+      });
+      expect((await call("get_lesson", { id: lesson.id })).blocks[1]).toEqual(required);
+      await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
+      const none = { completed: 0, total: 0, status: "none" };
+      const practice = { completed: 0, total: 1, status: "not-started" };
+      const topics = [
+        { id: intro, practice: none },
+        { id: events, level: 2, practice },
+      ];
+      expect(await call("get_track_graph", { trackId: track.id })).toMatchObject({
+        practice,
+        topics,
+      });
+      expect(await call("get_topic", { id: intro })).toMatchObject({ practice: none });
+      expect(await call("list_topics")).toMatchObject([
+        { id: events, practice },
+        { id: intro, practice: none },
+      ]);
+      expect(await call("get_progress")).toMatchObject({
+        perTrack: [{ trackId: track.id, practice }],
+        perTopic: [
+          { topicId: events, level: 2, practice },
+          { topicId: intro, practice: none },
+        ],
+      });
+    });
+
     test("only the learner can assess their Exercise Attempts and raise Mastery in an Enrollment", async () => {
       const { db } = environment();
       const author = await connect();
@@ -579,6 +652,16 @@ export function learningMcpTests(
         ]);
       }
       expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(2);
+      const verified = { completed: 1, total: 1, status: "verified" };
+      expect(await learner.call("get_topic", { id: topic.id })).toMatchObject({
+        practice: verified,
+      });
+      expect(await learner.call("get_progress")).toMatchObject({
+        perTrack: [{ practice: verified }],
+        perTopic: expect.arrayContaining([
+          expect.objectContaining({ topicId: topic.id, level: 2, practice: verified }),
+        ]),
+      });
       expect((await author.call("get_progress")).recentExerciseAttempts).toEqual([]);
       const own = await author.call("submit_exercise_attempt", {
         ...submission,
@@ -1820,7 +1903,7 @@ export function learningMcpTests(
       );
     });
 
-    test("create_lesson describes Exercise solution and starterCode formats", async () => {
+    test("create_lesson describes Exercise solutions, starter code and practice requirements", async () => {
       const { client } = await connect();
       const { tools } = await client.listTools();
       const create = tools.find((tool) => tool.name === "create_lesson");
@@ -1829,6 +1912,7 @@ export function learningMcpTests(
           oneOf: expect.arrayContaining([
             expect.objectContaining({
               properties: expect.objectContaining({
+                requiredForPracticeCompletion: expect.objectContaining({ type: "boolean" }),
                 solution: expect.objectContaining({
                   description: expect.stringMatching(/Markdown.*```js\nconsole\.log\(42\);\n```/s),
                 }),
@@ -3835,6 +3919,7 @@ export function learningMcpTests(
       expect(await a.call("get_grill_candidates")).toEqual([]);
       expect(await a.call("get_progress")).toEqual({
         masteryDistribution: [0, 0, 0, 0, 0],
+        perTopic: [],
         perTrack: [],
         dueReviewsCount: 0,
         recentQuizAttempts: [],

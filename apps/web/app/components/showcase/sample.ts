@@ -256,12 +256,12 @@ export const sampleTopicLessons = [
 ];
 
 // Track
-export const timerObjectives = [
+const timerObjectives = [
   "Trace a timer callback through the event loop.",
   "Measure the delay before a callback runs.",
   "Identify the work that delayed a timer.",
 ];
-export const timerSummary = "A timer sets the earliest time its callback can run.";
+const timerSummary = "A timer sets the earliest time its callback can run.";
 /** A sample Topic in the shape of the product's Topic details. */
 export function sampleTopicDetails(id: string | undefined): TopicDetails | undefined {
   const topic = sampleTopics.find((t) => t.id === id);
@@ -277,6 +277,10 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
       objectives: topic.id === "t04" ? timerObjectives : [],
     },
     mastery: { level: topic.level },
+    practice:
+      topic.id === "t04"
+        ? { completed: 1, total: 2, status: "partial" }
+        : { completed: 0, total: 0, status: "none" },
     lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
       id: lesson.id,
       title: lesson.title,

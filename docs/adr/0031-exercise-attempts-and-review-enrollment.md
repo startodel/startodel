@@ -20,6 +20,18 @@ Each assessment sets `assessedAt` and replaces the previous assessment, clearing
 
 Keep the Quiz rule of ADR 0013 wherever a Topic has Quizzes. For a Topic with Exercises and no Quizzes, the latest saved attempt for every current Exercise must be assessed as Got it to raise Mastery to 2. Partly, Not yet and unassessed attempts contribute no passing evidence. Earned levels are preserved. Levels 3 and 4 require external assessment.
 
+### Verified practice progress
+
+Passing every Quiz can earn Mastery 2 before the learner writes any code. Report verified practice separately. Within each Topic, count only current Exercises marked `requiredForPracticeCompletion: true` if any exist across its Lessons. Otherwise count all current Exercises, including those marked false. This lets authors select specific tasks while existing Topics work without edits.
+
+For each counted Lesson and Block ID, take the learner’s latest submission by creation time, breaking ties by greatest Attempt ID. Count it as completed only for `got-it`, including self-assessment. Verification means a recorded assessment. Startodel makes no independent check. A pending retry, `partly` or `not-yet` takes the place of an earlier pass. Reassessing an older submission never makes it the latest.
+
+An `outdated` or `unknown` version still counts while the same Exercise ID exists in that Lesson. This keeps edits to wording or the selection flag from invalidating an assessment. Give a replacement task a new ID to start fresh. Removed Exercises leave both counts.
+
+Sum completed and total across member Topics for a Track. Report `none` for zero total, `not-started` for zero completed with a positive total, `partial` for some and `verified` for all. These counts never change Mastery, Lesson access, reading completion or Review enrollment. In particular, the Exercise-only Mastery rule still uses every current Exercise.
+
+### Review enrollment
+
 Enroll a Topic at Mastery 2 or higher in Box 0 in the Mastery write transaction. The first review is due 24 hours after enrollment. A unique Owner and Topic pair preserves any existing schedule.
 
 ## Consequences

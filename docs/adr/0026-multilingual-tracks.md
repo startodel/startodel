@@ -46,7 +46,7 @@ Translatable fields per Block type:
 | `link`       | `title`, `note`                                                         | `url`                                                            |
 | `video`      | `title`, `note`                                                         | `url`                                                            |
 | `quiz`       | question `prompt`, option `text` and `feedback`, `explanation`, `title` | number of questions, number and order of options, `correctIndex` |
-| `exercise`   | `title`, `prompt`, `solution`, `hints`                                  | `starterCode`, `language`                                        |
+| `exercise`   | `title`, `prompt`, `solution`, `hints`                                  | `starterCode`, `language`, `requiredForPracticeCompletion`       |
 
 Code, identifiers and established technical terms stay as in the original, also inside translated Markdown. A translated Block is keyed by the original Block id and must have the same type. A Quiz translation must keep the number of questions and the number and order of options, so a Quiz Attempt means the same thing in every language. A write that breaks these rules is rejected.
 

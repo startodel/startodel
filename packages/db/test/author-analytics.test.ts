@@ -604,6 +604,40 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect(await author.getLearnerAnalytics(source.id, randomUUID())).toBeUndefined();
   });
 
+  test("Author Analytics separates attempted Exercises from verified practice on the latest attempt", async () => {
+    const topic = await author.upsertTopic({ slug: "cost", title: "Cost" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const task = { type: "exercise", prompt: "Explain the estimate", solution: "Estimated work" };
+    const required = { ...task, id: "why", requiredForPracticeCompletion: true };
+    const extra = { ...task, id: "extra" };
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Costs",
+      blocks: [required, extra],
+    }))!;
+    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+    const overview = async () => (await author.getTrackAnalytics(source.id))!.topics[0];
+    await learner.saveExerciseAttempt(lesson.id, extra.id, "Work");
+    const pending = { completed: 0, total: 1, status: "not-started" };
+    expect(await overview()).toMatchObject({ exerciseCompletion: 0.5, practice: pending });
+    const attempt = (await learner.saveExerciseAttempt(lesson.id, required.id, "Work"))!;
+    await learner.assessExerciseAttempt(lesson.id, required.id, attempt.id, "got-it");
+    await author.updateLesson(lesson.id, {
+      blocks: [{ ...required, prompt: "Estimate cost" }, extra],
+    });
+    const verified = { completed: 1, total: 1, status: "verified" };
+    expect(await overview()).toMatchObject({ exerciseCompletion: 1, practice: verified });
+    expect(await author.getLearnerAnalytics(source.id, enrollment.id)).toMatchObject({
+      learner: { practice: verified },
+      topics: [{ practice: verified }],
+    });
+    expect((await learner.getTrackGraph(source.id))?.practice).toEqual(verified);
+    expect((await learner.getProgressOverview()).perTopic).toMatchObject([{ practice: verified }]);
+    expect((await author.getTrackGraph(source.id))?.practice).toEqual(pending);
+    await learner.saveExerciseAttempt(lesson.id, required.id, "Retry");
+    expect(await overview()).toMatchObject({ exerciseCompletion: 1, practice: pending });
+  });
+
   test("Lesson breakdown follows study order and counts only the Track's Enrollment cohort", async () => {
     const plans = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     const joins = await author.upsertTopic({ slug: "joins", title: "Joins" });

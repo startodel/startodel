@@ -23,6 +23,8 @@ Start with `get_profile` and `list_topics` to read the author’s goals and find
 
 When the Track author wants to improve a published course, call `get_track_analytics` with its id or slug. Use first-attempt accuracy, don’t-know and confident-wrong rates, and the Topic funnel to locate difficult material. Pass a learner list entry’s id as `enrollmentId` to inspect that learner’s answers. Learners who left retain their history and have a leave date. Keep identifiable results within the author’s workspace.
 
+Compare each Topic’s `exerciseCompletion` (the fraction of all current Exercises attempted) with `practice` (verified progress across the counted Exercises). The totals pool all Enrollments. Each learner also has Track totals and per-Topic progress in learner detail. Only attempts on this Track or with no Track enter these measures.
+
 In learner detail, `exercises` includes each Exercise Attempt’s `feedback`, `assessmentMethod`, `evidence`, `assessedAt` and `versionStatus`. Check `outdated` before using an answer to judge the current Exercise. Older attempts can have an `unknown` version. The assessor reports the method. Startodel does not verify test execution.
 
 For the Track overview, pass `breakdown: "lesson"` without `enrollmentId` to add `lessons` in Topic study order, then Lesson position and ID. Each entry gives the Lesson’s `lessonId`, `title` and zero-based `position` within its Topic, plus the Topic’s `topicId` and `topicSlug`. Lessons with no activity still appear with zero activity counts. Ratios are `null` whenever their denominator is zero.

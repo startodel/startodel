@@ -5,6 +5,7 @@ import {
   LESSON_TARGET_MINUTES,
   LessonBlockPayloads,
   LessonTermInputs,
+  MasteryLevel,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -16,6 +17,7 @@ import {
   TopicSlug,
   TopicObjectives,
   TrackLanguage,
+  VerifiedPracticeProgress,
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
@@ -43,6 +45,7 @@ import {
   summary,
   title,
   topicRef,
+  topicProgressResult,
   type Register,
   type UserData,
 } from "./register";
@@ -104,7 +107,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_topics",
-    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount and Mastery levels (0 if unassessed). Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
+    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount, Mastery levels (0 if unassessed) and verified practice progress. Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
     z.strictObject({
       prefix: z
         .string()
@@ -126,10 +129,11 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       }));
     },
     { readOnlyHint: true },
+    z.object({ items: z.array(topicProgressResult) }),
   );
   register(
     "get_topic",
-    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Lesson summaries, prerequisites and dependents. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
+    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, verified practice progress, Lesson summaries, prerequisites and dependents. Use the member Topic ID from get_track_graph for an Enrollment. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
     TopicLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const details = await data.getTopicDetails(catalogKey(ref));
@@ -145,6 +149,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       };
     },
     { readOnlyHint: true },
+    z.looseObject({
+      practice: VerifiedPracticeProgress,
+      mastery: z.looseObject({ level: MasteryLevel }),
+    }),
   );
   register(
     "update_topic",
@@ -215,7 +223,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, verified practice progress for the Track and each Topic, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
     trackLookup.safeExtend({
       language: TrackLanguage.optional(),
     }),
@@ -252,6 +260,10 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       };
     },
     { readOnlyHint: true },
+    z.looseObject({
+      practice: VerifiedPracticeProgress,
+      topics: z.array(topicProgressResult),
+    }),
   );
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(

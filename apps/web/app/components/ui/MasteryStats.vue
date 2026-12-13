@@ -37,7 +37,8 @@ const alternative = (topic: MasteryTopic) =>
       <span>{{ t("analytics.byLevel") }}</span>
       <span>{{ t("analytics.median") }}</span>
       <span class="s-mastery-stats__num">{{ t("analytics.quizAccuracy") }}</span>
-      <span class="s-mastery-stats__num">{{ t("analytics.exercisesDone") }}</span>
+      <span class="s-mastery-stats__num">{{ t("analytics.exercisesAttempted") }}</span>
+      <span class="s-mastery-stats__num">{{ t("analytics.verifiedPractice") }}</span>
     </p>
     <ol class="s-mastery-stats__rows" :aria-label="t('analytics.masteryByTopic')">
       <li v-for="(topic, i) in topics" :key="topic.id" class="s-mastery-stats__row">
@@ -73,9 +74,16 @@ const alternative = (topic: MasteryTopic) =>
           <span v-else class="s-mastery-stats__none">{{ t("analytics.noneInTopic") }}</span>
         </span>
         <span class="s-mastery-stats__cell s-mastery-stats__cell--exercise">
-          <span class="s-mastery-stats__word">{{ t("analytics.exercisesDone") }}</span>
+          <span class="s-mastery-stats__word">{{ t("analytics.exercisesAttempted") }}</span>
           <span v-if="topic.exerciseCompletion !== null" class="s-mastery-stats__value">{{
             percent(topic.exerciseCompletion)
+          }}</span>
+          <span v-else class="s-mastery-stats__none">{{ t("analytics.noneInTopic") }}</span>
+        </span>
+        <span class="s-mastery-stats__cell s-mastery-stats__cell--practice">
+          <span class="s-mastery-stats__word">{{ t("analytics.verifiedPractice") }}</span>
+          <span v-if="topic.practice.total" class="s-mastery-stats__value">{{
+            percent(topic.practice.completed / topic.practice.total)
           }}</span>
           <span v-else class="s-mastery-stats__none">{{ t("analytics.noneInTopic") }}</span>
         </span>
@@ -85,7 +93,7 @@ const alternative = (topic: MasteryTopic) =>
 </template>
 <style scoped>
 .s-mastery-stats {
-  --_cols: 2.25rem minmax(9rem, 1.2fr) minmax(7rem, 1.4fr) 5rem 7.5rem 7.5rem;
+  --_cols: 2.25rem minmax(9rem, 1.2fr) minmax(7rem, 1.4fr) 5rem repeat(3, 7.5rem);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   container: s-mastery-stats / inline-size;
@@ -207,7 +215,7 @@ a.s-mastery-stats__title:hover {
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@container s-mastery-stats (max-width: 44rem) {
+@container s-mastery-stats (max-width: 52rem) {
   .s-mastery-stats__head {
     display: none;
   }
@@ -221,7 +229,8 @@ a.s-mastery-stats__title:hover {
       ". bar bar"
       ". median median"
       ". quiz quiz"
-      ". exercise exercise";
+      ". exercise exercise"
+      ". practice practice";
   }
   .s-mastery-stats__tag {
     grid-area: tag;
@@ -245,6 +254,9 @@ a.s-mastery-stats__title:hover {
   }
   .s-mastery-stats__cell--exercise {
     grid-area: exercise;
+  }
+  .s-mastery-stats__cell--practice {
+    grid-area: practice;
   }
   .s-mastery-stats__word {
     position: static;

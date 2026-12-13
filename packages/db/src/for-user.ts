@@ -12,7 +12,7 @@ import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
 import { grillsForUser } from "./grills.ts";
-import { exercisesForUser } from "./exercises.ts";
+import { exercisesForUser, practiceByTopic } from "./exercises.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
@@ -133,14 +133,16 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     async getTopicDetails(key: CatalogKey) {
       const topic = await catalog.getTopic(key);
       if (!topic) return undefined;
-      const [assessment, summaries, related] = await Promise.all([
+      const [assessment, summaries, related, practice] = await Promise.all([
         mastery.getMastery(topic.id),
         lessons.listLessonSummaries(topic.id),
         catalog.relatedTopics(topic.id),
+        practiceByTopic(db, userId, [topic.id]),
       ]);
       return {
         topic,
         mastery: assessment ?? { level: 0 as const, evidence: null },
+        practice: practice(topic.id),
         lessons: summaries,
         ...related,
       };

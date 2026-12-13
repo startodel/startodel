@@ -108,6 +108,10 @@ With any wrong choice, at least half the choices correct earns a partial Practic
 
 The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. The open Reviews page advances the due list and 7-day strip together at local midnight or when the learner returns on a later day. The upcoming table on the Reviews page lists the Topic, its standard interval and the next review date. [ADR 0039](adr/0039-review-due-calendar-day.md).
 
+## Verified practice progress
+
+Verified practice progress counts Exercises whose latest Exercise Attempt is assessed as Got it. Each Topic counts the current Exercises its author selected, or all current Exercises if the author selected none. A Track sums the counts for its member Topics. A retry can reduce verified practice progress while earned Mastery stays the same. [ADR 0031](adr/0031-exercise-attempts-and-review-enrollment.md)
+
 ## Topic and Track completion
 
 A Topic is complete when it has at least one Lesson and the Owner has marked every Lesson read. Each incoming TopicEdge requires its source Topic to be complete or to have Mastery 2 or higher. These rules also apply to prerequisites outside the Track. A Track is finished when it contains Topics and every member Topic is complete. Lesson Progress determines completion independently of Quiz Attempts and Exercise Attempts. [ADR 0035](adr/0035-unlock-on-completion.md)

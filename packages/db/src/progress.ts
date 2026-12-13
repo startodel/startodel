@@ -1,4 +1,4 @@
-import { readableTrack, enrolledTrack } from "./enrollment.ts";
+import { readableTrack, enrolledTrack, readableTopic, anchorIdForSlug } from "./enrollment.ts";
 import { hasOAuthConnection } from "./oauth.ts";
 import { catalogForUser, topicCompletedSql, trackStudyTopics } from "./catalog.ts";
 import { learningNextStep, openGrillCounts } from "./next-step.ts";
@@ -8,7 +8,7 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizz
 import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
 import { nextDueReview } from "./practice.ts";
 import { quizAttemptColumns, type Transaction } from "./owned.ts";
-import { recentExerciseAttempts } from "./exercises.ts";
+import { practiceByTopic, recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import {
   mcpTokens,
@@ -63,7 +63,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
   const dueBefore = (now: Date) => startOfNextLocalDay(now, timeZone);
   async function trackProgress(tx: Transaction) {
     const completed = topicCompletedSql(tx, userId, trackTopics.topicId);
-    return tx
+    const rows = await tx
       .select({
         trackId: tracks.id,
         trackSlug: tracks.slug,
@@ -72,6 +72,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         title: tracks.title,
         updatedAt: tracks.updatedAt,
         total: count(trackTopics.topicId),
+        topicIds: sql<string[]>`array_remove(array_agg(${trackTopics.topicId}), null)`,
         completed: sql<number>`count(*) filter (where ${completed})`.mapWith(Number),
       })
       .from(tracks)
@@ -82,6 +83,11 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       .where(readableTrack(userId))
       .groupBy(tracks.id)
       .orderBy(tracks.createdAt, tracks.id);
+    const practice = await practiceByTopic(tx, userId);
+    return {
+      practice,
+      perTrack: rows.map(({ topicIds, ...row }) => ({ ...row, practice: practice(...topicIds) })),
+    };
   }
   const countTracks = (tx: Transaction, trackId?: string) =>
     tx.$count(tracks, and(readableTrack(userId), trackId ? eq(tracks.id, trackId) : undefined));
@@ -175,7 +181,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       await enrollLevelOneReviews(db, userId, now);
       return db.transaction(
         async (tx) => {
-          const perTrack = await trackProgress(tx);
+          const { perTrack } = await trackProgress(tx);
           const { continueTrack, nextStep, secondaryReview, dueReviewsCount } =
             await learningNextStep(tx, userId, perTrack.length, dueBefore(now));
           const usedTokens = await tx
@@ -207,7 +213,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
     getProgressOverview() {
       return db.transaction(
         async (tx) => {
-          const perTrack = await trackProgress(tx);
+          const { perTrack, practice } = await trackProgress(tx);
           const { perTopic, activity } = await topicActivity(tx, userId);
           const masteryDistribution = [0, 0, 0, 0, 0];
           for (const topic of perTopic)
@@ -218,7 +224,10 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             .where(eq(topicEdges.userId, userId));
           return {
             perTrack,
-            perTopic,
+            perTopic: perTopic.map(({ sourceIds, ...row }) => ({
+              ...row,
+              practice: practice(...sourceIds),
+            })),
             edges,
             masteryDistribution,
             activity,
@@ -233,18 +242,29 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       return db.transaction(
         async (tx) => {
           const level = sql<MasteryLevel>`coalesce(${topicMastery.level},0)`;
-          const distribution = await tx
-            .select({ level, total: count() })
+          const readable = await tx
+            .select({
+              topicId: topics.id,
+              slug: topics.slug,
+              owned: eq(topics.userId, userId),
+              level,
+            })
             .from(topics)
             .leftJoin(
               topicMastery,
-              and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
+              and(
+                eq(topicMastery.userId, userId),
+                eq(topicMastery.topicId, anchorIdForSlug(userId, topics.slug)),
+              ),
             )
-            .where(eq(topics.userId, userId))
-            .groupBy(level);
+            .where(readableTopic(userId, topics.userId, topics.id))
+            .orderBy(topics.slug, topics.id);
           const masteryDistribution = [0, 0, 0, 0, 0];
-          for (const row of distribution) masteryDistribution[row.level] = row.total;
-          const perTrack = await trackProgress(tx);
+          const { perTrack, practice } = await trackProgress(tx);
+          const perTopic = readable.map(({ owned, ...row }) => {
+            if (owned) masteryDistribution[row.level] = masteryDistribution[row.level]! + 1;
+            return { ...row, practice: practice(row.topicId) };
+          });
           const dueReviewsCount = await tx.$count(
             reviewItems,
             and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, dueBefore(new Date()))),
@@ -275,6 +295,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
           return {
             masteryDistribution,
             perTrack,
+            perTopic,
             dueReviewsCount,
             recentQuizAttempts: recentQuizAttempts.map((a) => ({
               ...a,
