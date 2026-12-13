@@ -1,4 +1,6 @@
 import {
+  ExerciseAnswer,
+  ExerciseAssessment,
   QuizReasks,
   QuizAnswers,
   QuizSubmissionId,
@@ -16,6 +18,7 @@ import {
   resolveTopic,
   title,
   topicRef,
+  trackRef,
   type Register,
   type UserData,
 } from "./register";
@@ -30,11 +33,12 @@ function grillTitleWarnings(value: string) {
 }
 
 export function registerPractice(register: Register, data: UserData, origin: string) {
+  const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise attempts with answers and self-assessments, and open GrillSessions.",
+    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers and assessments, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
@@ -51,8 +55,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   register(
     "record_quiz_result",
     "Identify the Lesson by lessonId or id and submit answers in question order (1–10). Use an array of zero-based option indices or an array of objects. Each object has choice (index) or unknown: true. For each choice, record the learner’s own confidence if reported: “I'm sure” (sure) or “I think so” (unsure). An unknown response carries no confidence. For Practice, pass reasks (an empty list if there were none) in encounter order with questionIndex, variant (zero-based or null for original wording), and response. Use each missed question at most once. Only first answers determine the score and Mastery. Omit unreported signals. Submit authored option indices even when you shuffle options in chat. Returns the scored Quiz Attempt, questionResults, feedback with the selected optionFeedback when present, the question explanation and Topic Mastery.",
-    lessonLookup.safeExtend({
-      blockId: z.string().min(1).max(64),
+    practiceBlock.safeExtend({
       answers: QuizAnswers,
       reasks: QuizReasks.optional(),
       submissionId: QuizSubmissionId.optional().describe(
@@ -61,6 +64,20 @@ export function registerPractice(register: Register, data: UserData, origin: str
     }),
     ({ lessonId, id, blockId, answers, reasks, submissionId }) =>
       data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks, { submissionId }),
+  );
+  register(
+    "submit_exercise_attempt",
+    "Save the learner’s answer to an Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt.",
+    practiceBlock.safeExtend({ answer: ExerciseAnswer, track: trackRef.optional() }),
+    ({ lessonId, id, blockId, answer, track }) =>
+      data.saveExerciseAttempt(lessonId ?? id!, blockId, answer, track),
+  );
+  register(
+    "assess_exercise_attempt",
+    "After giving feedback, assess a saved Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Returns the updated attempt and resulting Topic Mastery.",
+    practiceBlock.safeExtend({ attemptId: id, assessment: ExerciseAssessment }),
+    ({ lessonId, id, blockId, attemptId, assessment }) =>
+      data.assessExerciseAttempt(lessonId ?? id!, blockId, attemptId, assessment),
   );
   register(
     "mark_lesson_read",

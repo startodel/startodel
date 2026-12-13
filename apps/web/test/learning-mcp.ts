@@ -494,6 +494,61 @@ export function learningMcpTests(
       });
     });
 
+    test("only the learner can assess their Exercise Attempts and raise Mastery in an Enrollment", async () => {
+      const { db } = environment();
+      const author = await connect();
+      const learner = await connect();
+      const data = forUser(db, author.user.id);
+      const track = await data.createTrack({ title: "Events", slug: fixtureIdentity("events") });
+      const topic = await data.upsertTopic({ slug: "events", title: "Events" });
+      await data.attachTopics(track.id, [topic.slug]);
+      const lesson = (await data.createLesson({
+        topicId: topic.id,
+        title: "Order",
+        blocks: [
+          { type: "exercise", id: "first", prompt: "What runs first?", solution: "Sync code" },
+        ],
+      }))!;
+      await data.setTrackVisibility(track.id, "public", true);
+      await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track.slug);
+      const ref = { lessonId: lesson.id, blockId: "first" };
+      await learner.call("mark_lesson_read", { lessonId: lesson.id });
+      const attempt = await learner.call("submit_exercise_attempt", {
+        ...ref,
+        answer: "Sync code",
+      });
+      const assessment = { ...ref, attemptId: attempt.id, assessment: "got-it" };
+      expect(await author.call("assess_exercise_attempt", assessment, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        await learner.call(
+          "assess_exercise_attempt",
+          { ...assessment, attemptId: randomUUID() },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([attempt]);
+      for (const [value, mastery] of [
+        ["not-yet", 1],
+        ["partly", 1],
+        ["got-it", 2],
+      ] as const) {
+        const result = await learner.call("assess_exercise_attempt", {
+          id: lesson.id,
+          blockId: ref.blockId,
+          attemptId: attempt.id,
+          assessment: value,
+        });
+        expect(result).toMatchObject({ attempt: { id: attempt.id, assessment: value }, mastery });
+        expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([
+          result.attempt,
+        ]);
+      }
+      expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(2);
+      expect((await author.call("get_progress")).recentExerciseAttempts).toEqual([]);
+    });
+
     test("an Owner changes one Block while the others, read time and Quiz id stay put", async () => {
       const { call } = await connect();
       const other = await connect();
@@ -1187,6 +1242,7 @@ export function learningMcpTests(
       expect((await step("agent-workflow")).nextSteps[0]).toMatchObject({
         topicId: ids["js/timers"],
         lessonId: nextLesson.id,
+        tools: expect.arrayContaining(["submit_exercise_attempt", "assess_exercise_attempt"]),
       });
       const reason = (await step("agent-workflow")).nextSteps[0].why;
       expect(reason).toContain("Timers (js/timers)");
@@ -3451,12 +3507,30 @@ export function learningMcpTests(
           ),
         );
       }
-      await forUser(db, b.user.id).saveExerciseAttempt(lesson.id, "prediction", "My prediction");
-      expect(await b.call("get_progress")).toMatchObject({
-        recentExerciseAttempts: [
-          { lessonId: lesson.id, blockId: "prediction", answer: "My prediction" },
-        ],
+      const exercise = { blockId: "prediction", answer: "My prediction" };
+      const attempt = await b.call("submit_exercise_attempt", {
+        lessonId: lesson.id,
+        track: track.slug,
+        ...exercise,
       });
+      expect(attempt).toMatchObject({
+        ...exercise,
+        id: expect.any(String),
+        lessonId: lesson.id,
+        trackId: track.id,
+        assessment: null,
+      });
+      expect(attempt).not.toHaveProperty("userId");
+      for (const invalid of [
+        { blockId: "missing" },
+        { blockId: "quiz" },
+        { track: randomUUID() },
+      ]) {
+        expect(
+          await b.call("submit_exercise_attempt", { id: lesson.id, ...exercise, ...invalid }, true),
+        ).toEqual({ error: "Not found" });
+      }
+      expect((await b.call("get_progress")).recentExerciseAttempts).toEqual([attempt]);
       const before = await snapshot();
       expect(await a.call("list_topics")).toEqual([]);
       expect(await a.call("list_due_reviews")).toEqual([]);
@@ -3575,6 +3649,7 @@ export function learningMcpTests(
           ],
           ["mark_lesson_read", { lessonId }],
           ["record_quiz_result", { lessonId, ...submission }],
+          ["submit_exercise_attempt", { lessonId, ...exercise }],
           ["set_mastery", { topic, level: 1 }],
           ["record_review_result", { topic, verdict: "partial" }],
           ["start_grill", { trackId, title: "X" }],
@@ -3665,6 +3740,13 @@ export function learningMcpTests(
         ["update_grill", { sessionId: id, title: "Title", ownerId: id }],
         ["judge_grill_answer", { questionId: id, verdict: "excellent" }],
         ["record_review_result", { topic: "sql", verdict: "wrong" }],
+        ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "" }],
+        ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "  " }],
+        ["submit_exercise_attempt", { lessonId: id, blockId: "x", answer: "x".repeat(10001) }],
+        [
+          "assess_exercise_attempt",
+          { lessonId: id, blockId: "x", attemptId: id, assessment: "strong" },
+        ],
         [
           "record_quiz_result",
           { lessonId: id, blockId: "q", answers: [{ choice: 0, reasoning: "A guess" }] },

@@ -981,6 +981,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(tools.map(({ name }) => name).sort()).toEqual([
         "add_edges",
         "add_grill_questions",
+        "assess_exercise_attempt",
         "attach_topics_to_track",
         "check_track",
         "create_lesson",
@@ -1033,6 +1034,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "set_track_visibility",
         "start_audit_run",
         "start_grill",
+        "submit_exercise_attempt",
         "submit_grill_answer",
         "update_grill",
         "update_lesson",
