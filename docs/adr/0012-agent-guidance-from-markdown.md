@@ -41,3 +41,9 @@ The Track skills disclose the beginner stream roles and running total Lessons, t
 Tool-only clients can discover every chapter and worked reference with `read_guide`. With a short name, section ID or resource URI, the Tool returns the same Markdown as `resources/read`. Short names must be unique across chapters and references. All Users read the same guide.
 
 `get_guide` returns a `contractVersion` so clients can detect a stale Tool list even when the number of Tools stays the same. Hash the generated guide and the registered Tool names, descriptions, JSON schemas and annotations. Cache the first 12 hexadecimal digits of SHA-256 per visible catalog, since Platform Owners have additional Tools. Clients compare the value across calls and list Tools again when it changes.
+
+## Amendment (accepted 2026-12-13)
+
+`get_guide` defaults to `mode: "learn"` and keeps the learner’s Next Step from [ADR 0040](0040-active-track-next-step.md). In `mode: "author"`, use the Track Audience and omit the Owner’s Profile and progress. Without a Track, suggest choosing an owned Track with `list_tracks`. An Enrollment grants read access only. Offer reading and in-app Flags without embedding chapters that recommend edits.
+
+For an owned Track, suggest the first empty Topic, an open Flag and a subject needing inspection, then `check_track`. Compare the latest Subject Audit with the current Subject Hash as in [ADR 0049](0049-subject-audits.md). Limit Lesson flow reads and defer the full report to `get_track_audit` so a guide request never runs the publishing checks.
