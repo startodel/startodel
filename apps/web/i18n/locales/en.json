@@ -1481,7 +1481,7 @@
       },
       "mastery": {
         "title": "Mastery",
-        "note": "The numeral and the number of heavy arcs give the level. Strokes run from stone to bronze."
+        "note": "Level 0 has a neutral outline. Sand, amber and copper mark levels 1 to 3. Level 4 is sage green."
       },
       "syntax": {
         "title": "Code",
@@ -1558,6 +1558,21 @@
       "question": "Is cost measured in milliseconds?",
       "version": "The estimates changed in PostgreSQL 17.",
       "screen": "Open and resolved Lesson and Block flags, grouped by Track."
+    },
+    "scales": {
+      "title": "Mastery and Verdict",
+      "lead": "Each cell shows the Mastery of one Topic in study order. The ring repeats the level as a digit and a count of thick arcs. A Verdict pairs a shape with a word.",
+      "track": "The event loop",
+      "start": "No evidence yet.",
+      "read": "All Lessons in the Topic are read.",
+      "apply": "Pass every Quiz or, in a Topic without Quizzes, earn Got it on every Exercise.",
+      "explain": "Explain how the Topic works.",
+      "internals": "Describe the underlying mechanisms.",
+      "full": "Full circle",
+      "half": "Half circle",
+      "hollow": "Open circle",
+      "pending": "Awaiting a Verdict",
+      "none": "No answer"
     }
   },
   "signin": {

@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import { MASTERY_LABELS } from "@startodel/core";
 import { iconNames } from "../../ui-types/icons";
 import { colorGroups } from "../../components/showcase/colour-groups";
 import {
@@ -17,13 +16,14 @@ import {
   typeScale,
 } from "../../components/showcase/tokens";
 const indexTag = useIndexTag();
+const { t } = useI18n();
 definePageMeta({ middleware: "design" });
 useHead({ title: "Design foundations" });
 const sections = [
   { id: "concept", title: "Concept" },
   { id: "brand", title: "Brand" },
   { id: "colour", title: "Colour" },
-  { id: "scales", title: "Mastery and Verdict" },
+  { id: "scales", title: t("showcase.scales.title") },
   { id: "type", title: "Typography" },
   { id: "shape", title: "Space and shape" },
   { id: "layout", title: "Measures and layers" },
@@ -31,18 +31,18 @@ const sections = [
   { id: "icons", title: "Icons" },
 ];
 const mastery = [
-  "No evidence yet. Four light arcs surround zero.",
-  "Every Lesson in the Topic is read.",
-  "Pass every Quiz or, in a Topic without Quizzes, earn Got it on every Exercise.",
-  "Can explain the Topic with evidence.",
-  "Understands the underlying mechanisms.",
+  t("showcase.scales.start"),
+  t("showcase.scales.read"),
+  t("showcase.scales.apply"),
+  t("showcase.scales.explain"),
+  t("showcase.scales.internals"),
 ];
 const verdicts = [
-  ["strong", "A full pad"],
-  ["partial", "A half pad"],
-  ["weak", "A hollow pad"],
-  ["pending", "Answered, not judged yet"],
-  ["none", "Not answered"],
+  ["strong", t("showcase.scales.full")],
+  ["partial", t("showcase.scales.half")],
+  ["weak", t("showcase.scales.hollow")],
+  ["pending", t("showcase.scales.pending")],
+  ["none", t("showcase.scales.none")],
 ] as const;
 const principles = [
   [
@@ -176,26 +176,19 @@ onMounted(async () => {
       </div>
     </ShowcaseSection>
 
-    <ShowcaseSection id="scales" title="Mastery and Verdict" :index="4">
-      <template #lead
-        >Both scales read without colour. Mastery is a ring of four segments with a numeral. A
-        Verdict is a pad with a word.</template
-      >
+    <ShowcaseSection id="scales" :title="$t('showcase.scales.title')" :index="4">
+      <template #lead>{{ $t("showcase.scales.lead") }}</template>
+      <UiCard padding="sm" style="container: s-main / inline-size">
+        <UiTrackStrip
+          :title="$t('showcase.scales.track')"
+          :levels="[0, 1, 2, 3, 4]"
+          :completed="4"
+        />
+        <UiMasteryScale>
+          <template #how="{ level }">{{ mastery[level] }}</template>
+        </UiMasteryScale>
+      </UiCard>
       <div class="scale">
-        <div v-for="(label, level) in MASTERY_LABELS" :key="level" class="scale__step">
-          <span
-            class="scale__chip"
-            :style="{
-              background: `var(--s-mastery-${level})`,
-              color: `var(--s-on-mastery-${level})`,
-            }"
-            >{{ level }}</span
-          >
-          <UiMasteryRing :level="level" size="lg" named />
-          <p>{{ mastery[level] }}</p>
-        </div>
-      </div>
-      <div class="scale scale--verdict">
         <div v-for="[verdict, note] in verdicts" :key="verdict" class="scale__step">
           <UiVerdict :verdict="verdict" size="lg" />
           <p>{{ note }}</p>
@@ -607,10 +600,7 @@ onMounted(async () => {
 }
 .scale {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
   gap: var(--s-4);
-}
-.scale--verdict {
   grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr));
 }
 .scale__step {
@@ -627,15 +617,6 @@ onMounted(async () => {
 .scale__step p {
   font-size: var(--s-text-sm);
   color: var(--s-muted);
-}
-.scale__chip {
-  display: grid;
-  place-items: center;
-  width: 100%;
-  height: 3rem;
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-sm);
-  font: 600 var(--s-text-xl) / 1 var(--s-font-mono);
 }
 .voices {
   display: grid;

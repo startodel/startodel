@@ -152,6 +152,37 @@ async function checkNarrowShowcase(page, visit) {
     );
     assert.deepEqual(clipped, [], path);
     if (path.endsWith("/design")) {
+      const scale = page.locator("#scales");
+      const digits = ["0", "1", "2", "3", "4"];
+      const cells = scale.locator(".s-trackstrip__cells i");
+      assert.deepEqual(await cells.allTextContents(), digits);
+      assert.deepEqual(await scale.locator(".s-mastery__level").allTextContents(), digits);
+      for (const theme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: theme });
+        const colors = await cells.evaluateAll((els) =>
+          els.map((el) => {
+            const style = getComputedStyle(el);
+            return { fill: style.backgroundColor, ink: style.color, border: style.borderTopWidth };
+          }),
+        );
+        assert.equal(colors[0].border, "1px");
+        assert.equal(colors[0].fill, theme === "light" ? "rgb(246, 244, 240)" : "rgb(30, 29, 27)");
+        assert.equal(new Set(colors.map(({ fill }) => fill)).size, 5);
+        const marks = await scale.locator(".s-mastery").evaluateAll((rings) =>
+          rings.map((ring) => ({
+            digit: getComputedStyle(ring.querySelector(".s-mastery__level")).color,
+            arcs: [...ring.querySelectorAll("path.is-filled")].map(
+              (path) => getComputedStyle(path).stroke,
+            ),
+          })),
+        );
+        for (const [level, mark] of marks.entries()) {
+          const ink = level < 3 ? colors[level].ink : colors[level].fill;
+          assert.equal(mark.digit, ink);
+          assert.deepEqual(mark.arcs, Array(level).fill(ink));
+        }
+      }
+      await page.emulateMedia({ colorScheme: null });
       const glyphs = page.locator("#icons .icons li > svg");
       assert.ok(await glyphs.count());
       assert.deepEqual(
@@ -869,12 +900,12 @@ async function exercise() {
   for (const path of ["/ru/dashboard", "/ru/progress", "/progress", "/dashboard"]) {
     await visit(path);
     const strip = page.locator(".s-trackstrip").filter({ hasText: track.title });
-    assert.deepEqual(
-      await strip
-        .locator(".s-trackstrip__cells i")
-        .evaluateAll((cells) => cells.map((cell) => cell.className)),
-      ["is-l3", "is-l0", "is-l0", "is-l0"],
-    );
+    assert.deepEqual(await strip.locator(".s-trackstrip__cells i").allTextContents(), [
+      "3",
+      "0",
+      "0",
+      "0",
+    ]);
     assert.equal(await strip.locator(".s-badge").count(), 0);
   }
   await shot("dashboard");

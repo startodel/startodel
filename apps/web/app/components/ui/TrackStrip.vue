@@ -45,7 +45,8 @@ const mastered = computed(() =>
       <i
         v-for="(level, i) in levels"
         :key="i"
-        :class="'is-l' + level"
+        class="s-mastery-cell"
+        :data-level="level"
         :title="t('ui.mastery', { level, name: t(`mastery.level${level}`) })"
         >{{ level }}</i
       >
@@ -95,7 +96,7 @@ const mastered = computed(() =>
 .s-trackstrip__cells {
   display: flex;
   flex-wrap: wrap;
-  gap: 2px;
+  gap: var(--s-1);
 }
 .s-trackstrip__cells i {
   display: grid;
@@ -104,26 +105,9 @@ const mastered = computed(() =>
   height: var(--s-5);
   flex: 1 0 var(--s-4);
   max-width: 2rem;
-  border-radius: 1px;
+  border-radius: var(--s-radius-xs);
 }
-.s-trackstrip__cells .is-l0 {
-  color: var(--s-on-mastery-0);
-  background: var(--s-mastery-0);
-}
-.s-trackstrip__cells .is-l1 {
-  color: var(--s-on-mastery-1);
-  background: var(--s-mastery-1);
-}
-.s-trackstrip__cells .is-l2 {
-  color: var(--s-on-mastery-2);
-  background: var(--s-mastery-2);
-}
-.s-trackstrip__cells .is-l3 {
-  color: var(--s-on-mastery-3);
-  background: var(--s-mastery-3);
-}
-.s-trackstrip__cells .is-l4 {
-  color: var(--s-on-mastery-4);
-  background: var(--s-mastery-4);
+.s-trackstrip__cells [data-level="0"] {
+  border: 1px solid var(--s-line);
 }
 </style>

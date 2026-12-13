@@ -42,16 +42,16 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-rose`          | #80444C              | #E9B2B6           | Exercise label                             |
 | `--s-amber`         | #80451D              | #F1B884           | Callout label                              |
 | `--s-plum`          | #70466E              | #DCB4DA           | Video label                                |
-| `--s-mastery-0`     | #87837E              | #8B847B           | Level 0 fill                               |
-| `--s-mastery-1`     | #7D776F              | #A19586           | Level 1 fill                               |
-| `--s-mastery-2`     | #686059              | #B3A08D           | Level 2 fill                               |
-| `--s-mastery-3`     | #514337              | #C9AB8E           | Level 3 fill                               |
-| `--s-mastery-4`     | #35271D              | #E1BC97           | Level 4 fill                               |
-| `--s-on-mastery-0`  | #141413              | #080706           | Text on level 0                            |
-| `--s-on-mastery-1`  | #000000              | #141413           | Text on level 1                            |
-| `--s-on-mastery-2`  | #FFFFFF              | #141413           | Text on level 2                            |
-| `--s-on-mastery-3`  | #FFFFFF              | #141413           | Text on level 3                            |
-| `--s-on-mastery-4`  | #FFFFFF              | #141413           | Text on level 4                            |
+| `--s-mastery-0`     | #F6F4F0              | #1E1D1B           | Level 0 fill                               |
+| `--s-mastery-1`     | #FCEBD3              | #392D21           | Level 1 fill                               |
+| `--s-mastery-2`     | #F9C995              | #59371F           | Level 2 fill                               |
+| `--s-mastery-3`     | #B44719              | #EF9960           | Level 3 fill                               |
+| `--s-mastery-4`     | #30664D              | #95D6AB           | Level 4 fill                               |
+| `--s-on-mastery-0`  | #696159              | #ACA69D           | Text on level 0                            |
+| `--s-on-mastery-1`  | #85521D              | #E6BE89           | Text on level 1                            |
+| `--s-on-mastery-2`  | #793A0F              | #FFB874           | Text on level 2                            |
+| `--s-on-mastery-3`  | #FFFFFF              | #2B180C           | Text on level 3                            |
+| `--s-on-mastery-4`  | #FFFFFF              | #10281C           | Text on level 4                            |
 | `--s-code-keyword`  | #863348              | #FFACC0           | Keywords and objects                       |
 | `--s-code-string`   | #3D5533              | #BDDBA9           | Strings                                    |
 | `--s-code-constant` | #6B440A              | #F5CA87           | Operators and numbers                      |
@@ -81,7 +81,11 @@ Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 
 
 `boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. Direct connections share a centre line across columns. A TopicEdge starts at the right edge of a card and ends at the left edge of its dependent. The 2-unit stroke turns only in the gaps. A cubic curve meets each horizontal section with a horizontal tangent. The source ring touches the card and the 9 × 10 arrow ends at the target port. Order the ports by their neighbours and reserve a clear passage across skipped columns. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in deep stone. Its inspector shows the selected Topic. The narrow list follows study order. Use `raised` for every Topic card, programme entry and Dashboard Track card regardless of order, Mastery or selection. The current Topic in the sidebar has a copper inset on `raised`.
 
-`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. The strokes move from warm stone to bronze and reach at least 3:1 against their surfaces. Dense Track strips and analytics tables use the same ramp with paired text colours. A Verdict has a full, half or hollow mark and a word.
+`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. Thin, unearned arcs use `line-strong` at 3:1 or better. The digit and earned arcs share an ink with at least 4.5:1 contrast on the surrounding surface. Histogram bars use that ink too.
+
+`UiTrackStrip` and the analytics distribution pair `mastery-N` with `on-mastery-N`. The neutral level 0 cell has a muted digit and a `line` border in the strip. Sand and amber distinguish levels 1 and 2. Level 3 uses copper and level 4 uses green. For levels 0 to 2 the ring takes the cell's numeral colour. For 3 and 4 it takes the stronger cell fill. Both `/design#scales` and `/ru/design#scales` show the compact strip above all five named rings. The Activity heatmap has its own neutral intensity scale from `line` to `deep`.
+
+A Verdict has a full, half or hollow mark and a word.
 
 ## Story pages
 

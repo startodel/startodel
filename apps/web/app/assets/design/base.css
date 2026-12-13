@@ -405,3 +405,42 @@ html :where(.s-root) :focus-visible {
   --shiki-token-deleted: var(--s-code-keyword);
   --shiki-token-changed: var(--s-code-constant);
 }
+
+/* A level uses the same cell in a Track strip and in the analytics distribution. */
+:where(.s-root) .s-mastery-cell:where([data-level="0"]) {
+  color: var(--s-on-mastery-0);
+  background: var(--s-mastery-0);
+}
+:where(.s-root) .s-mastery-cell:where([data-level="1"]) {
+  color: var(--s-on-mastery-1);
+  background: var(--s-mastery-1);
+}
+:where(.s-root) .s-mastery-cell:where([data-level="2"]) {
+  color: var(--s-on-mastery-2);
+  background: var(--s-mastery-2);
+}
+:where(.s-root) .s-mastery-cell:where([data-level="3"]) {
+  color: var(--s-on-mastery-3);
+  background: var(--s-mastery-3);
+}
+:where(.s-root) .s-mastery-cell:where([data-level="4"]) {
+  color: var(--s-on-mastery-4);
+  background: var(--s-mastery-4);
+}
+
+/* Ring digits, earned arcs and histogram bars need contrast against the card itself. */
+:where(.s-root) .s-mastery-mark:where([data-level="0"]) {
+  color: var(--s-on-mastery-0);
+}
+:where(.s-root) .s-mastery-mark:where([data-level="1"]) {
+  color: var(--s-on-mastery-1);
+}
+:where(.s-root) .s-mastery-mark:where([data-level="2"]) {
+  color: var(--s-on-mastery-2);
+}
+:where(.s-root) .s-mastery-mark:where([data-level="3"]) {
+  color: var(--s-mastery-3);
+}
+:where(.s-root) .s-mastery-mark:where([data-level="4"]) {
+  color: var(--s-mastery-4);
+}

@@ -85,11 +85,11 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
     ["bar", ground, 3],
-    ["mastery-0", ground, 3],
-    ["mastery-1", ground, 3],
-    ["mastery-2", ground, 3],
-    ["mastery-3", ground, 3],
-    ["mastery-4", ground, 3],
+    ["on-mastery-0", ground, 4.5],
+    ["on-mastery-1", ground, 4.5],
+    ["on-mastery-2", ground, 4.5],
+    ["mastery-3", ground, 4.5],
+    ["mastery-4", ground, 4.5],
     ["copper", ground, 3],
     ["stone", ground, 3],
   ]),
@@ -147,13 +147,19 @@ test("the showcase and colour reference cover every themed swatch", () => {
   }
 });
 
-test("Mastery fills get steadily stronger so the scale reads without hue", () => {
-  for (const theme of ["light", "dark"] as const) {
+test.each(["light", "dark"] as const)(
+  "Mastery starts close to the card and gains contrast through level 4 in %s",
+  (theme) => {
+    const card = tokens.get("raised")![theme];
+    const fills = [0, 1, 2, 3, 4].map((n) => tokens.get(`mastery-${n}`)![theme]);
+    expect(contrast(fills[0]!, card)).toBeLessThan(1.2);
     const ground = tokens.get("bg")![theme];
-    const steps = [0, 1, 2, 3, 4].map((n) => contrast(tokens.get(`mastery-${n}`)![theme], ground));
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-  }
-});
+    const steps = fills.map((fill) => contrast(fill, ground));
+    for (const [i, step] of steps.slice(1).entries()) expect(step).toBeGreaterThan(steps[i]!);
+    expect(contrast(fills[3]!, card)).toBeGreaterThan(4.5);
+    expect(contrast(fills[4]!, card)).toBeGreaterThan(4.5);
+  },
+);
 
 test("tokens are declared on every theme scope so a nested theme survives the production build", () => {
   expect(css).toMatch(/:root,\s*\[data-theme\]\s*\{\s*\/\*[^*]*\*\/\s*--s-bg:/);

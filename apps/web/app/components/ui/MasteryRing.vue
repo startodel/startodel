@@ -15,15 +15,15 @@ const label = computed(() => t("ui.mastery", { level: level.value, name: name.va
 </script>
 <template>
   <span
-    class="s-mastery"
-    :class="'s-mastery--' + size"
+    class="s-mastery s-mastery-mark"
     :data-level="level"
+    :class="'s-mastery--' + size"
     role="img"
     :aria-label="label"
     :title="named ? undefined : label"
   >
     <span class="s-mastery__ring" aria-hidden="true">
-      <svg viewBox="0 0 48 48" :style="{ '--_level': 'var(--s-mastery-' + level + ')' }">
+      <svg viewBox="0 0 48 48">
         <path
           v-for="step in 4"
           :key="step"
@@ -44,7 +44,6 @@ const label = computed(() => t("ui.mastery", { level: level.value, name: name.va
   align-items: center;
   gap: var(--s-2);
   max-width: 100%;
-  color: var(--s-ink);
   vertical-align: middle;
 }
 .s-mastery--sm {
@@ -70,15 +69,16 @@ const label = computed(() => t("ui.mastery", { level: level.value, name: name.va
   width: 100%;
   height: 100%;
   fill: none;
-  stroke: var(--s-mastery-0);
-  stroke-width: 2.5;
+  stroke: var(--s-line-strong);
+  stroke-width: 2;
   stroke-linecap: round;
 }
 .s-mastery__ring .is-filled {
-  stroke: var(--_level);
+  stroke: currentColor;
   stroke-width: 5.2;
 }
 .s-mastery__name {
+  color: var(--s-ink);
   font: 520 var(--s-text-sm) / 1.4 var(--s-font-read);
   white-space: normal;
   overflow-wrap: anywhere;
