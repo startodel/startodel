@@ -120,4 +120,10 @@ const model = defineModel<T | undefined>({ required: true });
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-root .s-radio:not(.s-radio--cards) .s-radio__option {
+    align-items: center;
+    min-height: var(--s-control-sm);
+  }
+}
 </style>

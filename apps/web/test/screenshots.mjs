@@ -130,6 +130,32 @@ async function checkNarrowShowcase(page, visit) {
   for (const path of ["/ru/design/components", "/ru/design", "/design/components", "/design"]) {
     await visit(path);
     await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await page
+        .locator(".s-table")
+        .evaluateAll((tables) => tables.every((table) => table.scrollWidth <= table.clientWidth)),
+      path + " clips table columns",
+    );
+    if (path.endsWith("/components")) {
+      const titles = page.locator("#specimen-topic-part .s-part__title");
+      assert.ok(
+        await titles.evaluateAll((els) => els.length && els.every((el) => el.clientHeight > 0)),
+        path,
+      );
+      const small = await page
+        .locator(
+          ".s-diff__copy, .s-lesson-expand, .s-copy__action, .s-chip__remove, .s-toast__close, .s-heat__cell, .s-table__sort, .s-document__toc a, .s-form-errors__list a",
+        )
+        .evaluateAll((controls) =>
+          controls
+            .filter((el) => {
+              const { width, height } = el.getBoundingClientRect();
+              return width && (width < 44 || height < 44);
+            })
+            .map((el) => el.className),
+        );
+      assert.deepEqual(small, [], path + " undersized controls");
+    }
     const specimens = page.locator(".specimen");
     assert.ok(await specimens.count(), path);
     const clipped = await specimens.evaluateAll((frames) =>

@@ -94,6 +94,13 @@ defineProps<{
   border-top: 1px solid var(--s-line);
   background: var(--s-surface);
 }
+@container s-next (max-width: 30rem) {
+  .s-next__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+  }
+}
 @container s-next (min-width: 50rem) {
   .s-next__main:only-child:has(.s-next__actions > :only-child) {
     grid-template-columns: minmax(0, 1fr) fit-content(40%);

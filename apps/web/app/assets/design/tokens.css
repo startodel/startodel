@@ -159,7 +159,7 @@
   }
 }
 
-@media (pointer: coarse) {
+@media (pointer: coarse), (max-width: 26rem) {
   :root,
   [data-theme] {
     --s-control-sm: 2.75rem;

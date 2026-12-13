@@ -75,7 +75,7 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0)
 }
 .s-tally__rows {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
   gap: var(--s-3) var(--s-5);
 }
 .s-tally__row {

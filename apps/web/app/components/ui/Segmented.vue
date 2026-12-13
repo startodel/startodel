@@ -55,8 +55,6 @@ const model = defineModel<T>({ required: true });
   transition: color var(--s-dur-1) var(--s-ease);
 }
 .s-root .s-segmented--sm .s-segmented__option {
-  min-width: var(--s-control-sm);
-  min-height: var(--s-control-sm);
   padding: 0 var(--s-2);
 }
 .s-root .s-segmented__option:has(> svg:only-child) {

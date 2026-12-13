@@ -123,7 +123,7 @@ const counts = computed(() => {
   display: grid;
   grid-template-columns: 2.25rem minmax(0, 1fr) auto;
   align-items: center;
-  min-height: 2.5rem;
+  min-height: var(--s-control-md);
   padding: var(--s-2) 0;
   font-size: var(--s-text-sm);
   line-height: 1.4;

@@ -50,11 +50,8 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   border-top: 1px solid var(--s-line);
   background: var(--s-bg);
 }
-.s-chapter--surface {
-  background: var(--s-surface);
-}
+.s-chapter--surface,
 .s-chapter--action {
-  border-top-color: var(--s-line);
   background: var(--s-surface);
 }
 .s-chapter__inner {
@@ -75,6 +72,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   min-height: 1.75rem;
 }
 .s-chapter__index {
+  flex: none;
   color: var(--s-stone);
   font-variant-numeric: tabular-nums;
 }

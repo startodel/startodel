@@ -91,6 +91,7 @@ const classes = computed(() => [
     box-shadow var(--s-dur-1) var(--s-ease);
 }
 .s-button__text {
+  text-wrap: balance;
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -123,6 +124,11 @@ const classes = computed(() => [
 .s-button--secondary {
   --_bg: var(--s-raised);
   --_line: var(--s-line-strong);
+}
+.s-button--secondary[aria-pressed="true"]:enabled {
+  --_bg: var(--s-selected);
+  --_line: var(--s-stone);
+  --_ink: var(--s-stone);
 }
 .s-button--secondary:hover:not(:disabled, .is-loading) {
   --_line: var(--s-ink);

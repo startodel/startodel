@@ -58,6 +58,7 @@ const countArgs = useCountArgs();
 }
 .s-lessons__row {
   display: grid;
+  min-height: var(--s-control-md);
   grid-template-columns: auto minmax(0, 1fr) auto 1rem auto;
   align-items: center;
   gap: var(--s-3);
@@ -77,6 +78,7 @@ a.s-lessons__row:focus-visible {
   color: var(--s-muted);
 }
 .s-lessons__title {
+  overflow-wrap: anywhere;
   font-weight: 600;
   line-height: 1.3;
 }

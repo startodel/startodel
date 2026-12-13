@@ -26,6 +26,8 @@ Separate global destinations from the active Track. The icon rail and account me
 
 The Block index and the sticky narrow menu navigate within the Lesson. Every Block keeps its position, icon and kind above one reading column. Above 56rem, align Share to the column and Mastery to the 13rem Block index. Below that layout, wrap the breadcrumbs and place controls after the title. The Lesson footer offers the two concerns recorded as Flags. Learners can amend or withdraw a saved Flag.
 
+Apply the touch control sizes to coarse pointers and viewports up to 26rem. In a narrow table, keep the sort controls visible and pair values with their column labels so a learner can read a complete row without horizontal scrolling.
+
 ## Consequences
 
 The font bundle has two families. Both themes, the showcase and product pages share the same token definitions. Public outlines can still omit private learning state. New Block kinds need a labelled treatment, a specimen and contrast coverage. See [the design concept](../design/CONCEPT.md) for the roles and [the migration record](../design/MIGRATION.md) for bindings.

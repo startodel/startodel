@@ -83,6 +83,7 @@ async function run() {
   border-color: var(--s-sage);
 }
 .s-copy__value {
+  align-self: center;
   flex: 1;
   min-width: 0;
   padding: 0.5625rem var(--s-3);
@@ -107,6 +108,7 @@ async function run() {
   justify-content: center;
   gap: 0.375rem;
   min-width: var(--s-control-md);
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-3);
   border-left: 1px solid var(--s-line-strong);
   background: var(--s-raised);
@@ -118,7 +120,7 @@ async function run() {
     color var(--s-dur-1) var(--s-ease);
 }
 .s-copy__action:last-child {
-  border-radius: 0 3px 3px 0;
+  border-radius: 0 var(--s-radius-sm) var(--s-radius-sm) 0;
 }
 .s-copy__action:hover {
   background: var(--s-surface);

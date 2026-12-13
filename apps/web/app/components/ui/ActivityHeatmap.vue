@@ -139,15 +139,21 @@ function navigate(event: KeyboardEvent, index: number) {
   color: var(--s-ink);
 }
 .s-heat__chart {
+  --_day: 0.84rem;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
   gap: var(--s-2);
   margin-block: var(--s-4) var(--s-3);
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-heat__chart {
+    --_day: var(--s-control-sm);
+  }
+}
 .s-heat__axis,
 .s-heat__grid {
   display: grid;
-  grid-template-rows: 1.4rem repeat(7, 0.84rem);
+  grid-template-rows: 1.4rem repeat(7, var(--_day));
   gap: 3px;
   align-items: center;
   padding-block: 3px;
@@ -159,10 +165,10 @@ function navigate(event: KeyboardEvent, index: number) {
   min-width: 0;
 }
 .s-heat__grid {
-  grid-template-columns: repeat(var(--weeks), minmax(0.84rem, 1fr));
+  grid-template-columns: repeat(var(--weeks), minmax(var(--_day), 1fr));
   padding-inline: 3px;
   width: 100%;
-  min-width: calc(var(--weeks) * (0.84rem + 3px) + 3px);
+  min-width: calc(var(--weeks) * (var(--_day) + 3px) + 3px);
 }
 .s-heat__month {
   white-space: nowrap;
@@ -174,7 +180,7 @@ function navigate(event: KeyboardEvent, index: number) {
 .s-heat__cell {
   display: block;
   width: 100%;
-  height: 0.84rem;
+  height: var(--_day);
   min-width: 0;
   padding: 0;
   border: 0;

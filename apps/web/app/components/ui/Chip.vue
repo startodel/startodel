@@ -31,7 +31,6 @@ defineEmits<{ remove: [] }>();
   white-space: nowrap;
 }
 .s-chip--stone {
-  border-color: var(--s-line);
   background: var(--s-selected);
   color: var(--s-stone);
 }
@@ -43,6 +42,12 @@ defineEmits<{ remove: [] }>();
   margin-right: -0.25rem;
   border-radius: var(--s-radius-xs);
   color: var(--s-muted);
+}
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-chip__remove {
+    width: var(--s-control-sm);
+    height: var(--s-control-sm);
+  }
 }
 .s-chip__remove:hover {
   background: var(--s-well);

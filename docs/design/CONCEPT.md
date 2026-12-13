@@ -75,7 +75,9 @@ Use `.s-eyebrow` to introduce a section, a card or a metric. Set the short label
 
 `UiIcon` reserves a square in the text line. Draw at 16 × 16 with a 1.5-unit rounded stroke. Use solid silhouettes for the star and play symbol. Provider marks retain their fills. Name an icon-only action on its button and hide decorative icons from the accessibility tree.
 
-Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 16px for cards, 24px for graph stages and a pill for primary and secondary actions. Contact, lift and float each combine two soft shadow layers. Contact grounds a control, lift separates a card from its surroundings and float lifts a stage or overlay. Avoid stacking outlines and shadows. Coarse pointers get targets at least 44px tall and 16px field text.
+Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 16px for cards, 24px for graph stages and a pill for primary and secondary actions. Contact, lift and float each combine two soft shadow layers. Contact grounds a control, lift separates a card from its surroundings and float lifts a stage or overlay. Avoid stacking outlines and shadows. Coarse pointers and viewports up to 26rem get targets of at least 44 × 44px and 16px field text. The Public Profile activity chart uses this target for each day and scrolls horizontally to the most recent week.
+
+In a container up to 35rem wide, `UiTable` presents rows with three or more columns as groups of labelled values. The first cell heads the group. Column headings supply the labels, and sortable headings remain above the groups.
 
 ## Track Graph and Mastery
 

@@ -61,7 +61,7 @@ const ariaSort = (key: string) =>
     :aria-label="caption"
     tabindex="0"
   >
-    <table>
+    <table :class="{ 'is-wide': columns.length >= 3 }">
       <caption class="s-sr">
         {{ caption }}
       </caption>
@@ -94,6 +94,7 @@ const ariaSort = (key: string) =>
             :is="i ? 'td' : 'th'"
             v-for="(c, i) in columns"
             :key="c.key"
+            :data-label="i ? c.label : undefined"
             :scope="i ? undefined : 'row'"
             :class="{ 'is-right': c.align === 'right' }"
           >
@@ -113,6 +114,7 @@ const ariaSort = (key: string) =>
 </template>
 <style scoped>
 .s-table {
+  container: s-table / inline-size;
   --_pad-y: 0.6875rem;
   overflow-x: auto;
   border: 1px solid var(--s-line);
@@ -138,13 +140,10 @@ td {
   vertical-align: middle;
   font-weight: 400;
 }
-@container s-main (max-width: 34rem) {
+@container s-table (max-width: 35rem) {
   th,
   td {
     padding-inline: var(--s-2);
-  }
-  thead th:not([aria-sort]) {
-    white-space: normal;
   }
 }
 thead th {
@@ -153,7 +152,7 @@ thead th {
   border-bottom-color: var(--s-line-strong);
   background: var(--s-surface);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  white-space: nowrap;
+  text-wrap: balance;
   color: var(--s-muted);
 }
 tbody th {
@@ -175,6 +174,7 @@ thead th[aria-sort] {
 }
 .s-table__sort {
   display: inline-flex;
+  min-width: var(--s-control-sm);
   min-height: var(--s-control-md);
   align-items: center;
   gap: 0.375rem;
@@ -196,5 +196,68 @@ th[aria-sort="descending"] .s-icon {
   padding: var(--s-8) var(--s-4);
   text-align: center;
   color: var(--s-muted);
+}
+/* Keep row headers and sorting in the same table as the full-width view. */
+@container s-table (max-width: 35rem) {
+  .is-wide,
+  .is-wide tbody,
+  .is-wide th {
+    display: block;
+  }
+  .is-wide thead:not(:has([aria-sort])) {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+  .is-wide thead,
+  .is-wide thead tr {
+    display: flex;
+    flex-wrap: wrap;
+  }
+  .is-wide thead tr {
+    column-gap: var(--s-4);
+    padding-inline: var(--s-4);
+    border-bottom: 1px solid var(--s-line-strong);
+    width: 100%;
+  }
+  .is-wide tbody tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+    padding: var(--s-4);
+  }
+  .is-wide tbody tr + tr {
+    border-top: 1px solid var(--s-line);
+  }
+  .is-wide tbody tr:hover {
+    background: var(--s-raised);
+  }
+  .is-wide :is(th, td) {
+    padding: 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .is-wide td[data-label] {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: var(--s-1) var(--s-3);
+  }
+  .is-wide td[data-label]::before {
+    content: attr(data-label) / "";
+    color: var(--s-muted);
+    font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  }
+}
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-table :deep(a) {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--s-control-sm);
+    min-width: var(--s-control-sm);
+  }
 }
 </style>

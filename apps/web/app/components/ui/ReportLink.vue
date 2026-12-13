@@ -16,6 +16,7 @@ const reportHref = computed(() => {
   display: inline-flex;
   align-items: center;
   min-block-size: var(--s-control-lg);
+  min-inline-size: var(--s-control-sm);
   width: fit-content;
   color: var(--s-muted);
   font-size: var(--s-text-sm);

@@ -64,15 +64,13 @@ onBeforeUnmount(() => {
     note="Run the tests a few times: the specimen walks through failed, passed and an error. Type in the editor to see the unsaved state"
     layout="stack"
   >
-    <div style="overflow-x: auto">
-      <UiSegmented
-        v-model="run"
-        style="min-width: max-content"
-        size="sm"
-        :options="runStates"
-        :label="practice.states.label"
-      />
-    </div>
+    <UiSegmented
+      v-model="run"
+      class="run-states"
+      size="sm"
+      :options="runStates"
+      :label="practice.states.label"
+    />
     <UiExerciseWorkbench :save="save" :saved-at="savedAt">
       <template #editor>
         <div @input="save = 'unsaved'">
@@ -181,3 +179,10 @@ onBeforeUnmount(() => {
     </div>
   </ShowcaseSpecimen>
 </template>
+<style scoped>
+.run-states.s-segmented {
+  justify-self: start;
+  flex-wrap: wrap;
+  border-radius: var(--s-radius-md);
+}
+</style>

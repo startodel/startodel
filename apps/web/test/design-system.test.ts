@@ -51,20 +51,19 @@ const grounds = [
   "code-bg",
 ];
 const pairs: [foreground: string, background: string, minimum: number][] = [
-  ...["ink", "muted", ...tones].flatMap((ink) =>
+  ...["ink", "muted", ...tones, "leaf", "blue", "gold", "rose", "amber", "plum"].flatMap((ink) =>
     grounds.map((ground): [string, string, number] => [
       ink,
       ground,
       ink === "ink" ? 7 : ink === "muted" ? 5.5 : 4.5,
     ]),
   ),
-  ...["leaf", "stone", "blue", "gold", "rose", "amber", "plum"].map(
-    (ink): [string, string, number] => [ink, "raised", 4.5],
-  ),
   ["on-copper", "copper", 4.5],
   ["on-copper", "copper-hover", 4.5],
   ["on-solid", "solid", 4.5],
   ["bar", "line", 3],
+  ["sage", "line", 3],
+  ["muted", "line", 3],
   ...["success", "error", "raised", "well"].flatMap((surface) =>
     ["code-function", "code-string", "code-keyword", "code-constant"].map(
       (token): [string, string, number] => [token, surface, 4.5],

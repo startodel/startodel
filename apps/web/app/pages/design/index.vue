@@ -373,7 +373,7 @@ onMounted(async () => {
       <ShowcaseSpecimen
         id="specimen-control-heights"
         label="Control and field heights"
-        note="Buttons and fields share a height. Touch screens use at least 44px targets and 16px field text to prevent zoom on focus."
+        note="Buttons and fields share a height. Touch screens and viewports up to 26rem use at least 44px targets and 16px field text to prevent zoom on focus."
         layout="stack"
       >
         <UiTable
@@ -398,19 +398,22 @@ onMounted(async () => {
             ><UiButton :size="row.size" variant="secondary">Start grill</UiButton></template
           >
           <template #cell-field="{ row }"
-            ><span class="s-mono token">--s-field-{{ row.size }}</span><br /><span
-              class="s-mono s-muted token"
-              >{{ sized(resolved("field-" + row.size)) }}</span
+            ><span class="s-mono token"
+              >--s-field-{{ row.size }}<br /><span class="s-muted">{{
+                sized(resolved("field-" + row.size))
+              }}</span></span
             >
           </template>
           <template #cell-touch="{ row }"
             ><span class="s-mono s-muted token">{{
-              sized(touchValue("control-" + row.size) ?? "")
+              sized(touchValue("control-" + row.size) ?? tokenValue("control-" + row.size))
             }}</span></template
           >
-          <template #cell-input="{ row }"
-            ><UiInput v-model="sample" :size="row.size" :aria-label="'Field, ' + row.size"
-          /></template>
+          <template #cell-input="{ row }">
+            <div style="width: 100%">
+              <UiInput v-model="sample" :size="row.size" :aria-label="'Field, ' + row.size" />
+            </div>
+          </template>
         </UiTable>
         <UiTable
           caption="Field text sizes"
@@ -431,10 +434,10 @@ onMounted(async () => {
           >
           <template #cell-touch="{ row }"
             ><span class="s-mono s-muted token">{{
-              sized(touchValue(row.name) ?? "")
+              sized(touchValue(row.name) ?? resolved(row.name))
             }}</span></template
           >
-          <template #cell-use="{ row }"><span class="token">{{ row.use }}</span></template>
+          <template #cell-use="{ row }">{{ row.use }}</template>
         </UiTable>
       </ShowcaseSpecimen>
       <ShowcaseSpecimen

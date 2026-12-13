@@ -17,7 +17,7 @@ defineProps<{ title: string; description?: string; fullscreen?: boolean }>();
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.5rem;
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-xs);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);

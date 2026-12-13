@@ -98,6 +98,10 @@ const readouts = computed(() => {
   gap: var(--s-5) var(--s-4);
   margin: 0;
 }
+.s-learner-counts :deep(.s-stat) {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
 .s-learner-counts__hint {
   display: block;
 }

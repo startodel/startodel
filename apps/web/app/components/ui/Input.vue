@@ -59,6 +59,7 @@ defineExpose({ focus: () => control.value?.focus() });
 /* A trailing action sits closer to the edge than text does. */
 .s-input:has(> .s-input__control ~ *) {
   padding-right: var(--s-1);
+  padding-block: var(--s-1);
 }
 .s-input__icon {
   flex: none;

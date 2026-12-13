@@ -167,6 +167,9 @@ const lessons = sampleTopicLessons.map((l, i) => ({
 </template>
 <style scoped>
 .plain {
-  display: inline-flex;
+  display: inline-grid;
+  place-items: center;
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-sm);
 }
 </style>
