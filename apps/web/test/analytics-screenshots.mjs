@@ -192,6 +192,12 @@ export async function checkAuthorAnalytics({
   async function capture(name) {
     await page.evaluate(() => document.fonts.ready);
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name);
+    assert.ok(
+      await page
+        .locator(".s-table")
+        .evaluateAll((tables) => tables.every((table) => table.scrollWidth <= table.clientWidth)),
+      name + " clips table columns",
+    );
     await page.screenshot({
       path: join(directory, name + ".png"),
       fullPage: true,

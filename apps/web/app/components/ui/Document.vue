@@ -101,6 +101,8 @@ const parts = computed(() => {
 .s-document__toc a {
   display: grid;
   grid-template-columns: 2rem minmax(0, 1fr);
+  align-items: center;
+  min-height: var(--s-control-sm);
   padding: var(--s-1) 0;
   color: var(--s-muted);
   font-size: var(--s-text-sm);

@@ -86,6 +86,21 @@ const study = computed(() => ({
   edges: sampleEdges,
 }));
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
+if (props.state === "answered") {
+  attempt.value = {
+    answer: `export function measureLag(intervalMs, report) {
+  let due = performance.now() + intervalMs;
+  return setInterval(() => {
+    report(performance.now() - due);
+    due = performance.now() + intervalMs;
+  }, intervalMs);
+}`,
+    assessment: "partly",
+    feedback: exercise.hints[1]!,
+    versionStatus: "outdated",
+    createdAt: "2026-12-03T11:00:00Z",
+  };
+}
 function saveAnswer(answer: string) {
   attempt.value = {
     answer,

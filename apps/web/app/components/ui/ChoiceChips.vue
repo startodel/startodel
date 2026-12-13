@@ -58,7 +58,7 @@ function toggle(value: T) {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-  min-height: 2rem;
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-3) 0 0.625rem;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
@@ -101,7 +101,6 @@ function toggle(value: T) {
 }
 .s-choice__hint {
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  opacity: 0.7;
 }
 .s-choices:disabled .s-choice {
   border-color: var(--s-line);

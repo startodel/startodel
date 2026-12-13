@@ -77,4 +77,10 @@ const model = defineModel<boolean>({ default: false });
   min-width: 0;
   line-height: 1.4;
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-root .s-check {
+    align-items: center;
+    min-height: var(--s-control-sm);
+  }
+}
 </style>

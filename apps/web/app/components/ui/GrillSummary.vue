@@ -93,4 +93,12 @@ const heading = useId();
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-reinforce__title {
+    display: inline-flex;
+    align-items: center;
+    min-height: var(--s-control-sm);
+    min-width: var(--s-control-sm);
+  }
+}
 </style>

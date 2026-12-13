@@ -253,8 +253,21 @@ const total = computed(() => props.hints?.length ?? 0);
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }
+.s-exercise__assessment .s-exercise__note {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-2);
+}
 .s-exercise__assessment {
+  container: s-assessment / inline-size;
   --s-gap: var(--s-2);
+}
+@container s-assessment (max-width: 24rem) {
+  .s-exercise__assessment .s-cluster {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s-2);
+  }
 }
 .s-exercise__feedback {
   white-space: pre-wrap;

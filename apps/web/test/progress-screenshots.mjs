@@ -153,50 +153,40 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         await visit(prefix + (specimen ? "/design/screens/progress?chrome=0" : "/progress"));
         await page.evaluate(() => document.fonts.ready);
         const name = "progress-" + (specimen ? "specimen-" : "") + locale + "-" + width;
-        const bounds = await frame(".s-progress");
+        const bounds = await frame(".s-stack.s-progress");
         if (specimen) assert.deepEqual(bounds, pageFrame, name + " must match the Progress page");
         else pageFrame = bounds;
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
         const overflow = await page
           .locator(".s-table")
           .evaluate((el) => el.scrollWidth - el.clientWidth);
-        assert.equal(overflow > 0, width === 390, name + " table overflow " + overflow);
+        assert.equal(overflow, 0, name + " table overflow " + overflow);
         assert.ok(await page.locator(".s-tally__bar").isVisible());
         if (!specimen) {
           const levels = [4, 2, 3, 1, 0, 1, 2, 0, 0, 3];
           const cells = page.locator(".s-trackstrip__cells i");
           assert.deepEqual(await cells.allInnerTexts(), levels.map(String));
           assert.deepEqual(
-            await cells.evaluateAll((cells) => cells.map((c) => c.className)),
-            levels.map((level) => "is-l" + level),
+            await cells.evaluateAll((cells) => cells.map((c) => c.dataset.level)),
+            levels.map(String),
           );
-        }
-        if (width === 390) {
-          const scroll = page.locator(".s-table");
-          await scroll.evaluate((el) => {
-            el.scrollLeft = el.scrollWidth;
-          });
-          assert.ok(await scroll.evaluate((el) => el.scrollLeft > 0 && window.scrollX === 0));
-          await scroll.evaluate((el) => {
-            el.scrollLeft = 0;
-          });
         }
         const background = () =>
           page.locator(".s-shell").evaluate((el) => getComputedStyle(el).backgroundColor);
         const light = await background();
         await page.emulateMedia({ colorScheme: "dark" });
-        assert.deepEqual(await frame(".s-progress"), bounds);
+        assert.deepEqual(await frame(".s-stack.s-progress"), bounds);
         assert.notEqual(await background(), light);
         await page.emulateMedia({ colorScheme: "light" });
         await capture(name);
         console.log(name + " · Progress frame at x=" + bounds.x + ", width=" + bounds.width);
+        if (!specimen) await checkSort(page, ru);
         if (width === 1440) {
           if (cascade) await checkCascade(page);
           const hint = page.locator(".s-progress-summary__threshold");
           await hint.focus();
           await page.getByRole("tooltip").waitFor();
           await hint.press("Escape");
-          if (!specimen) await checkSort(page, ru);
           await page.getByRole("tab", { name: ru ? /Активность/ : /Activity/ }).click();
           await page.locator(".s-timeline-item").first().waitFor();
           if (cascade) await checkCascade(page);

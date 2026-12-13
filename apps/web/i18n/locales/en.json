@@ -761,7 +761,7 @@
     "optionalQuestions": "Tell us about yourself (optional)",
     "goalHint": "Choose one or more.",
     "stackHint": "Technologies, tools or fields. Choose or add your own.",
-    "ownSkill": "For example: sales, React, English",
+    "ownSkill": "For example, React",
     "levelJunior": "Just starting",
     "levelMiddle": "Working on my own",
     "levelSenior": "Solving hard problems",
@@ -1667,7 +1667,9 @@
   "analyticsSample": {
     "topic": "Planner estimates",
     "prompt": "What does plan cost estimate?",
-    "wrong": "Elapsed milliseconds"
+    "wrong": "Elapsed milliseconds",
+    "feedback": "Compare the estimated work of two plans for the same query.",
+    "evidence": "The answer gives a time unit. Plan costs express relative work."
   },
   "invite": {
     "title": "Invite codes",

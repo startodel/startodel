@@ -237,6 +237,16 @@ export async function checkStory({ browser, origin, directory }) {
           testWidth,
           lang + " " + theme + " at " + testWidth,
         );
+        assert.ok(
+          await page
+            .locator(".s-chapter__index")
+            .evaluateAll((numbers) =>
+              numbers.every(
+                (el) => el.clientHeight <= Math.ceil(parseFloat(getComputedStyle(el).lineHeight)),
+              ),
+            ),
+          "Split chapter number at " + testWidth,
+        );
         const clipped = await page
           .locator(
             "main .s-stat, main .s-card__body, main .s-exhibit__body, .s-exhibit .s-table, .s-exhibit .s-diff__pre, .s-exhibit .s-rack__box",

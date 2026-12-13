@@ -141,12 +141,13 @@ watch(
 }
 .s-root .s-runner__head {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
   gap: var(--s-3);
   padding: var(--s-1) var(--s-1) var(--s-1) var(--s-3);
 }
 .s-root .s-runner__summary {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   display: flex;
   flex-wrap: wrap;

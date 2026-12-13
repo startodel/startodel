@@ -139,7 +139,7 @@ async function submit() {
 </script>
 <template>
   <form class="s-profile-form" @submit.prevent="submit">
-    <p>
+    <p class="s-cluster">
       <NuxtLinkLocale
         v-if="settings.publicProfileEnabled"
         class="s-link"

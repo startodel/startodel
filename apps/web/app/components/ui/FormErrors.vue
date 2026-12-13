@@ -16,7 +16,7 @@ const countArgs = useCountArgs();
     </p>
     <ul class="s-form-errors__list">
       <li v-for="e in errors" :key="e.field">
-        <a :href="'#' + e.field">{{ e.message }}</a>
+        <a class="s-link" :href="'#' + e.field">{{ e.message }}</a>
       </li>
     </ul>
   </div>

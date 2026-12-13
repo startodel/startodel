@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { topicStates } from "../../../ui-types/board";
+import { BOARD_SIZES, topicStates } from "../../../ui-types/board";
 import {
   sampleEdges,
   sampleTopicDetails,
@@ -54,6 +54,10 @@ const topicDetailsNew = {
   prerequisites: [{ id: "t09", title: "Memory leaks and heap snapshots" }],
   dependents: [],
 };
+const partSize = {
+  width: BOARD_SIZES.regular.nodeWidth + "px",
+  height: BOARD_SIZES.regular.nodeHeight + "px",
+};
 const partOf = (level: number) => sampleTopics.find((t) => t.level === level)!;
 const blockedTopic = sampleTopics.find((t) => states.get(t.id) === "blocked")!;
 const readyTopic = sampleTopics.find((t) => states.get(t.id) === "ready")!;
@@ -91,12 +95,12 @@ function saveLanguage(tag: string) {
       label="Topic part · states"
       note="Tab to the selected Topic to see the focus ring outside its copper outline."
     >
-      <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
-      <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
-      <div class="part"><UiTopicPart :topic="readyTopic" state="ready" readonly /></div>
-      <div class="part"><UiTopicPart :topic="blockedTopic" state="blocked" readonly /></div>
-      <div class="part"><UiTopicPart :topic="partOf(3)" state="complete" selected /></div>
-      <div class="part"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
+      <div :style="partSize"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
+      <div :style="partSize"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
+      <div :style="partSize"><UiTopicPart :topic="readyTopic" state="ready" readonly /></div>
+      <div :style="partSize"><UiTopicPart :topic="blockedTopic" state="blocked" readonly /></div>
+      <div :style="partSize"><UiTopicPart :topic="partOf(3)" state="complete" selected /></div>
+      <div :style="partSize"><UiTopicPart :topic="partOf(1)" state="outline" readonly /></div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-track-board"
@@ -308,10 +312,6 @@ function saveLanguage(tag: string) {
 <style scoped>
 .gap {
   width: var(--s-4);
-}
-.part {
-  width: 184px;
-  height: 66px;
 }
 .state {
   display: grid;

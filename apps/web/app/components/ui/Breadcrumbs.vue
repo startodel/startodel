@@ -46,7 +46,7 @@ defineProps<{ wrap?: boolean; items: { label: string; to?: LinkTarget }[] }>();
 }
 .s-crumbs__link {
   min-width: 0;
-  padding-block: var(--s-1);
+  padding-block: max(var(--s-1), (var(--s-control-sm) - 1lh) / 2);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

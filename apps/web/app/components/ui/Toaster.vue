@@ -108,8 +108,10 @@ const layer = useLayer();
 .s-root .s-toast__close {
   display: grid;
   place-items: center;
-  width: 1.5rem;
-  height: 1.5rem;
+  flex: none;
+  width: var(--s-control-sm);
+  height: var(--s-control-sm);
+  margin: calc((var(--s-6) - var(--s-control-sm)) / 2);
   border-radius: var(--s-radius-xs);
   color: var(--s-muted);
 }

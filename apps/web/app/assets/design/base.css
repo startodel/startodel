@@ -165,6 +165,18 @@ html :where(.s-root) :focus-visible {
 :where(.s-root) .s-link:hover {
   text-decoration-color: currentColor;
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  /* Standalone links have a full target. Keep links in running text inline. */
+  :where(.s-root) .s-link {
+    align-content: center;
+    min-width: var(--s-control-sm);
+    min-height: var(--s-control-sm);
+  }
+  :where(.s-root) :where(li, h3, .s-cluster, .s-stack) > .s-link {
+    display: inline-flex;
+    align-items: center;
+  }
+}
 .s-root .s-sr {
   position: absolute;
   width: 1px;
@@ -359,11 +371,19 @@ html :where(.s-root) :focus-visible {
   overflow-x: auto;
   scrollbar-width: none;
 }
+@media (max-width: 24rem) {
+  .s-root .s-tabs__list {
+    gap: var(--s-3);
+  }
+}
 .s-root .s-tabs__tab {
   position: relative;
   text-decoration: none;
   flex: none;
   display: inline-flex;
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-md);
+  justify-content: center;
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-3) 0;

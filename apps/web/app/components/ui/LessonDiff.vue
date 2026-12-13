@@ -172,8 +172,8 @@ const panes = computed(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-3);
-  min-height: 2.25rem;
+  gap: var(--s-1) var(--s-3);
+  min-height: var(--s-control-sm);
   padding: 0 var(--s-1) 0 var(--s-3);
   border-bottom: 1px solid var(--s-line);
   background: var(--s-surface);
@@ -214,7 +214,7 @@ const panes = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-1) var(--s-4);
-  min-height: 2rem;
+  min-height: calc(var(--s-control-sm) + 2 * var(--s-1));
   padding: var(--s-1) var(--s-2) var(--s-1) 0;
 }
 .s-diff__side {
@@ -255,7 +255,7 @@ const panes = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.5rem;
+  min-height: var(--s-control-sm);
   margin-left: auto;
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-xs);

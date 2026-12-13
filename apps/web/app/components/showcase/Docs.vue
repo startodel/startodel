@@ -177,6 +177,8 @@ const pages = [
   }
   .docs__brand {
     min-height: var(--s-control-sm);
+    min-width: var(--s-control-sm);
+    justify-content: center;
     margin-inline-end: auto;
   }
   .docs__pages {
@@ -186,7 +188,10 @@ const pages = [
     gap: var(--s-2);
   }
   .docs__page {
-    padding-block: var(--s-2);
+    display: flex;
+    padding-block: 0;
+    align-items: center;
+    min-height: var(--s-control-sm);
   }
   .docs__brand .docs__logo {
     display: none;

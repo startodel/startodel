@@ -18,7 +18,7 @@
           $t("story.overview.explore")
         }}</UiButton>
       </div>
-      <p class="s-story-overview__history">
+      <p class="s-cluster s-story-overview__history">
         <a class="s-link" href="https://github.com/startodel/startodel">{{
           $t("story.overview.history")
         }}</a>

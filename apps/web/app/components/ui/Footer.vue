@@ -65,6 +65,7 @@ withDefaults(
   display: inline-flex;
   align-items: center;
   min-block-size: var(--s-control-lg);
+  min-inline-size: var(--s-control-sm);
   color: var(--s-muted);
   text-decoration: none;
 }

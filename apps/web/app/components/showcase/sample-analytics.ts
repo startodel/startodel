@@ -95,7 +95,22 @@ export function useSampleAnalytics() {
         at: "2026-12-03",
       },
     ],
-    exercises: [],
+    exercises: [
+      {
+        id: "scan",
+        lesson: topic,
+        blockId: "cost",
+        answer: wrong,
+        assessment: "not-yet",
+        feedback: t("analyticsSample.feedback"),
+        assessmentMethod: "agent_review",
+        evidence: t("analyticsSample.evidence"),
+        at: "2026-12-03T11:00:00Z",
+        assessedAt: "2026-12-03T11:05:00Z",
+        versionStatus: "outdated",
+        outdated: true,
+      },
+    ],
     grills: [],
     reviews: [],
   };

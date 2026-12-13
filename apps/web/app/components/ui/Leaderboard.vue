@@ -90,7 +90,7 @@ function movement(move: number | null) {
             >
             <span v-if="row.mine" class="s-leaderboard__you">{{ t("points.you") }}</span>
           </span>
-          <span class="s-leaderboard__move" :class="{ 'is-word': row.movement.word }">
+          <span class="s-leaderboard__move">
             <UiIcon :name="row.movement.icon" :size="12" />
             <span v-if="!row.movement.word" class="s-sr">{{ row.movement.text }}</span>
             <span v-if="row.movement.word">{{ row.movement.text }}</span>
@@ -212,6 +212,12 @@ function movement(move: number | null) {
   color: var(--s-ink);
   text-decoration: none;
 }
+@media (pointer: coarse), (max-width: 26rem) {
+  a.s-leaderboard__handle {
+    min-width: var(--s-control-sm);
+    padding-block: calc((var(--s-control-sm) - 1lh) / 2);
+  }
+}
 a.s-leaderboard__handle:hover {
   text-decoration: underline;
   text-decoration-color: var(--s-deep);
@@ -232,9 +238,6 @@ a.s-leaderboard__handle:hover {
   white-space: nowrap;
   color: var(--s-muted);
 }
-.s-leaderboard__move.is-word {
-  font-size: var(--s-text-xs);
-}
 .s-leaderboard__join {
   display: block;
   margin-top: var(--s-3);
@@ -248,7 +251,7 @@ a.s-leaderboard__handle:hover {
 @container s-leaderboard (max-width: 24rem) {
   .s-leaderboard__cols,
   .s-leaderboard__row {
-    grid-template-columns: 1.5rem 1.5rem minmax(0, 1fr) 3.25rem 3.5rem;
+    grid-template-columns: 1.5rem 1.5rem minmax(0, 1fr) 4rem 3.5rem;
     gap: var(--s-2);
     padding: 0 var(--s-3);
   }

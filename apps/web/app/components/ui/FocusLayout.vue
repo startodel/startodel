@@ -58,6 +58,8 @@ defineEmits<{ logout: [] }>();
 }
 .s-focus__home {
   display: flex;
+  align-items: center;
+  min-height: var(--s-control-sm);
   color: var(--s-ink);
   text-decoration: none;
 }

@@ -34,7 +34,7 @@ const assessment = (value: string | null) =>
       <h2><bdi>@{{ detail.learner.handle }}</bdi></h2>
       <UiButton :to="backTo" icon="arrow-left">{{ t("analytics.cohort") }}</UiButton>
     </div>
-    <dl class="s-cluster">
+    <dl class="s-learner-stats">
       <UiStat
         v-if="detail.learner.leftAt"
         :label="t('analytics.left')"
@@ -198,6 +198,19 @@ const assessment = (value: string | null) =>
   </section>
 </template>
 <style scoped>
+.s-learner-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  gap: var(--s-4);
+}
+.s-learner-stats :deep(.s-stat) {
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+.s-learner-stats :deep(.s-stat__value) {
+  font-size: var(--s-text-xl);
+  line-height: 1.25;
+}
 .s-exercise-attempt {
   --s-gap: var(--s-3);
 }

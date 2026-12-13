@@ -36,6 +36,10 @@ defineProps<{
   gap: var(--s-2);
 }
 .lesson-meta :deep(a) {
+  display: inline-flex;
+  align-items: center;
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-sm);
   color: inherit;
   text-decoration: underline;
   text-underline-offset: 0.18em;

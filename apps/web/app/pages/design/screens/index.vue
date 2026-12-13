@@ -113,7 +113,11 @@ const sections = groups.map((g) => ({ id: g.toLowerCase().replace(" ", "-"), tit
   list-style: none;
 }
 .card__states a {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: var(--s-control-sm);
+  min-height: var(--s-control-sm);
   padding: 0.125rem var(--s-2);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-xs);
