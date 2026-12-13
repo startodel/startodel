@@ -1,12 +1,11 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import { lessonTeachingIssues } from "./lesson-quality.ts";
+import { exerciseFences, lessonTeachingIssues } from "./lesson-quality.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import { ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
 import * as languages from "linguist-languages";
-import MarkdownIt from "markdown-it";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
@@ -68,6 +67,7 @@ export type TrackCheckIssueCode =
   | "code_explanation_too_short"
   | "block_too_many_new_terms"
   | "teaching_forward_reference"
+  | "predict_exercise_without_code"
   | "code_without_trace"
   | "topic_without_exercise"
   | "topic_without_write_exercise"
@@ -203,6 +203,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "code_explanation_too_short",
   "block_too_many_new_terms",
   "teaching_forward_reference",
+  "predict_exercise_without_code",
   "code_without_trace",
   "topic_without_exercise",
   "topic_without_write_exercise",
@@ -865,7 +866,6 @@ function isProgrammingLanguage(language: string) {
   }
   return programmingLanguages.has(language);
 }
-let markdown: InstanceType<typeof MarkdownIt> | undefined;
 
 export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
   const issues: Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>[] = [];
@@ -878,13 +878,7 @@ export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?
     });
   if ((block.kind ?? "write") !== "write") return issues;
   const solution = typeof block.solution === "string" ? block.solution.trim() : "";
-  const fences = /`{3}|~{3}/.test(solution)
-    ? (markdown ??= new MarkdownIt())
-        .parse(solution, {})
-        .filter((token) => token.type === "fence")
-        .map((token) => token.content.trim())
-        .filter(Boolean)
-    : [];
+  const fences = exerciseFences(solution);
   const language = typeof block.language === "string" ? block.language.trim().toLowerCase() : "";
   if (language && !fences.length && isProgrammingLanguage(language))
     issues.push({

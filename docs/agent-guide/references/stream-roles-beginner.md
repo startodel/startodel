@@ -2,7 +2,7 @@
 
 For developers who know basic JavaScript and are new to Node.js streams. The previous Lesson read a file in chunks with `for await`. Split the four roles into two Lessons so each example has room for a trace and each new role has its own introduction. The second Lesson changes one chunk in isolation.
 
-Use an empty working directory. Save `log.csv` with exactly the ASCII row `ok,no` and one LF newline. Save each program under its Block title and run it with Node.js 26 in that directory. The writer creates or replaces `copy.csv`.
+Use Node.js 26 and an empty working directory. Save `log.csv` with exactly the ASCII row `ok,no` and one LF newline. Save each program under its Block title. The writer creates or replaces `copy.csv`.
 
 Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatereadstreampath-options), [file writers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatewritestreampath-options), [stream roles](https://nodejs.org/docs/latest-v26.x/api/stream.html#types-of-streams) and [processing a Transform chunk](https://nodejs.org/docs/latest-v26.x/api/stream.html#transform_transformchunk-encoding-callback).
 
@@ -41,6 +41,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "read.mjs",
       "language": "js",
+      "explanation": "After marking the cut, run `node read.mjs` to check your prediction.",
       "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
     },
     {
@@ -57,6 +58,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "write.mjs",
       "language": "js",
+      "explanation": "Run `node write.mjs` to create the copy.",
       "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();"
     },
     {
@@ -160,14 +162,19 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "markdown": "You can already copy the row by sending the pieces to the destination in order. Now the copy needs capital letters, and the comma still has to separate the two entries. Use just the first piece, `ok,`, to check what the middle step does to letters and punctuation."
     },
     {
-      "type": "theory",
+      "type": "exercise",
+      "kind": "predict",
       "title": "Predict the returned piece",
-      "markdown": "Write the three characters from the first piece in a row on paper. Under each one, write the character you expect to reach the copy after the letters are capitalized. When you run the program, how will you tell whether it also kept the separator?"
+      "prompt": "Write the three characters you expect to reach the copy. What happens to the comma?",
+      "language": "js",
+      "starterCode": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
+      "solution": "The program prints `OK,`. The letters change to capitals and the comma stays in place."
     },
     {
       "type": "code",
       "title": "upper.mjs",
       "language": "js",
+      "explanation": "After writing your prediction, run `node upper.mjs` and check each character.",
       "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}"
     },
     {

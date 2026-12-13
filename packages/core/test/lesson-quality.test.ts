@@ -166,6 +166,87 @@ test("forward references point to each teaching field once and skip runtime orde
   ]);
 });
 
+const predict = {
+  type: "exercise",
+  id: "guess",
+  kind: "predict",
+  prompt: "What will print first?",
+};
+const sample = { type: "code", id: "sample", language: "js", code: "console.log(1);" };
+
+test("a prediction before the first Code Block warns without blocking publication", () => {
+  const { ok, issues } = report(lesson([{ ...predict, starterCode: "  " }, sample]));
+  expect(ok).toBe(true);
+  expect(issues.filter((i) => i.code === "predict_exercise_without_code")).toMatchObject([
+    {
+      severity: "warning",
+      topicId: "streams",
+      lessonId: "roles",
+      blockId: "guess",
+      patchPath: "starterCode",
+    },
+  ]);
+});
+
+test("a starter, a prompt fence or any earlier Code Block makes code visible", () => {
+  const { issues } = report(
+    lesson([
+      { ...predict, id: "starter", starterCode: sample.code },
+      {
+        ...predict,
+        id: "explain",
+        kind: "explain",
+        prompt: "Explain this code.",
+        starterCode: sample.code,
+      },
+      { ...predict, id: "fence", prompt: "What prints?\n\n```js\nconsole.log(1);\n```" },
+      sample,
+      theory("trace", "The first line prints 1."),
+      { ...predict, prompt: "In the example, what prints?" },
+      { ...sample, id: "later" },
+    ]),
+  );
+  expect(issues.filter((i) => i.code === "predict_exercise_without_code")).toEqual([]);
+});
+
+test.each([
+  "In the example, which message appears first?",
+  "In the next example, what prints?",
+  "What does the example below print?",
+  "В примере какой вызов сработает первым?",
+  "В следующем примере что выведется первым?",
+  "Что напечатает программа ниже?",
+  "Что появится в примере ниже?",
+  "Что произойдёт в коде ниже?",
+  "До запуска запиши порядок строк.",
+])("a prediction referring to missing code warns without a later Code Block: %s", (prompt) => {
+  const { issues } = report(lesson([{ ...predict, prompt }]));
+  expect(issues.filter((i) => i.code === "predict_exercise_without_code")).toMatchObject([
+    { blockId: "guess", patchPath: "starterCode" },
+  ]);
+});
+
+test("only program-based explanations need code and conceptual predictions can stand alone", () => {
+  const explain = { type: "exercise", kind: "explain" };
+  const { issues } = report(
+    lesson([{ ...predict, prompt: "What happens if demand exceeds supply?" }]),
+    lesson(
+      [
+        { ...explain, id: "why", prompt: "Explain why the program prints twice." },
+        { ...explain, id: "concept", prompt: "Why does demand change?" },
+        { ...predict, id: "write", kind: "write", prompt: "Change the next example." },
+        sample,
+      ],
+      "program",
+    ),
+    lesson([{ ...explain, id: "missing", prompt: "Объясни порядок в примере ниже." }], "order"),
+  );
+  expect(issues.filter((i) => i.code === "predict_exercise_without_code")).toMatchObject([
+    { blockId: "why" },
+    { blockId: "missing" },
+  ]);
+});
+
 test("the first teaching Block introducing three distinctive spellings identifies the words to spread out", () => {
   const intro =
     "Перед соединением потоков назови роль каждого звена. `Readable` — источник, из него читают. `Writable` — приёмник, в него пишут. `Duplex` поддерживает обе стороны. `Transform` — особый Duplex.";

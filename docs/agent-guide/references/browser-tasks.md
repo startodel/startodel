@@ -8,20 +8,25 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "type": "theory",
     "id": "tasks",
     "title": "Two messages from one click",
-    "markdown": "You’re debugging a button that logs two messages on each click. One comes from a timer set for zero milliseconds. The other comes from the last line of the click handler. You can isolate the timing without wiring up a button. The snippet below contains just the body of the handler. Each message has a different label so you can trace it back to the line that printed it."
+    "markdown": "You’re debugging a button that logs two messages on each click. One comes from a timer set for zero milliseconds. The other comes from the last line of the click handler. You can isolate the timing without wiring up a button. Each message has a different label so you can trace it back to the line that printed it."
   },
   {
-    "type": "theory",
+    "type": "exercise",
+    "kind": "predict",
     "id": "one-task",
     "title": "Predict the order",
-    "markdown": "Before you run the handler, put the two messages in the order you expect. Does asking for zero milliseconds let the timer interrupt the handler? Find the line that schedules the timer and the line inside the function it schedules. Which line would have to run for the timer’s message to appear?"
+    "prompt": "Put the two messages in the order you expect. Can a zero-delay timer interrupt the handler?",
+    "language": "js",
+    "starterCode": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
+    "solution": "The handler prints `sync` before the timer can call `report` and print `timer`."
   },
   {
     "type": "code",
     "id": "order",
     "title": "timers.js",
     "language": "js",
-    "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');"
+    "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
+    "explanation": "After writing your prediction, run the snippet in the browser console."
   },
   {
     "type": "theory",
@@ -120,7 +125,9 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "id": "trace",
     "kind": "explain",
     "title": "Move the save",
-    "prompt": "A counter starts at 0. A timer adds 1 to it. The line just after `setTimeout` saves the counter. Where would you move the save so it always records 1? Trace both versions.",
+    "prompt": "Where would you move the save so it always records 1? Trace both versions.",
+    "language": "js",
+    "starterCode": "const snapshots = [];\nlet count = 0;\nsetTimeout(() => { count += 1; }, 0);\nsnapshots.push(count);",
     "solution": "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",
     "hints": ["Which line first has the value you want to save?"]
   },

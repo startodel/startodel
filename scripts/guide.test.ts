@@ -83,6 +83,7 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "theory_too_short",
   "block_too_many_new_terms",
   "teaching_forward_reference",
+  "predict_exercise_without_code",
   "code_without_trace",
   "code_explanation_too_short",
   "lesson_too_short",
@@ -391,11 +392,16 @@ test("the beginner receipt Lesson traces each addition before asking for the tot
   expect(blocks[6].variant).toBe("tip");
 });
 
-test("prediction precedes explanation and caveats are calibrated to the Track Audience", () => {
+test("the program is visible before a prediction and caveats match the Track Audience", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
-    /Before explaining.*unscored prediction.*`theory`.*predict.*out of Quizzes and Callouts/,
+    /Before explaining.*unscored prediction.*same Block.*starterCode.*immediately above/,
   );
+  expect(lesson).toMatch(/`theory`.*predict.*out of Quizzes and Callouts/);
+  expect(lesson).toMatch(/run instruction.*Code Block.*caption.*after the prediction/i);
+  for (const id of ["platform", "rules", "lessons-and-blocks"]) {
+    expect(workflow(id)).not.toMatch(/before (?:its|the) first code/i);
+  }
   expect(lesson).toMatch(
     /deeper internals.*`production` or `gotcha` Callouts.*Track Audience naming intermediate or senior learners/,
   );
