@@ -83,6 +83,7 @@ export async function subjectVerdicts(
       topicId: a.topicId,
       lessonId: a.lessonId,
       termId: a.termId,
+      inspectedAt: a.createdAt,
       hash: a.contentHash,
       level: a.level,
       category: a.category,
@@ -132,6 +133,7 @@ export async function subjectVerdicts(
       const hash = subjectHash.flow(lesson);
       return hash ? verdict("lesson_flow", lesson.id, hash) : null;
     },
+    flowInspectedAt: (lessonId: string) => latest.get(key("lesson_flow", lessonId))?.inspectedAt,
     term: (lessonId: string, term: LessonTerm) =>
       verdict("lesson_term", lessonId, subjectHash.term(term), term.id),
   };

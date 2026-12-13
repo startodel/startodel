@@ -267,9 +267,9 @@ export function createToolServer(
   registerPractice(register, data, origin);
   register(
     "get_guide",
-    "Call first and after a learning step. Compare contractVersion with the value from your previous call. If it changed, list Tools again. Pass track (UUID or slug) for counts and study, Review and GrillSession next steps within that Track. A study next step with unread material includes topicId and lessonId. authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. learnerContext and levelHint describe the token Owner. Use the Track audience field for other learners and ask the author if unclear. Omit track for the overall study guide.",
-    z.strictObject({ track: trackRef.optional() }),
-    ({ track }) => guide(data, contractVersion, track),
+    'Call first and after a learning step. If contractVersion changed, list Tools again. In mode "learn" (default), pass track (UUID or slug) for study, Review and GrillSession next steps within that Track or omit it for the overall guide. A study step with unread material includes topicId and lessonId. learnerContext and levelHint describe the token Owner. In mode "author", pass track for empty Topics, open Flags, unchecked or stale Subject Audits and check_track. Omit track to choose a Track you own. Enrollments get read-only guidance. For an owned Track, authoring includes totalTopics, emptyTopics and the first five empty Topics in Track order under nextTopics. Use the Track audience field for other learners and ask the author if unclear.',
+    z.strictObject({ track: trackRef.optional(), mode: z.enum(["learn", "author"]).optional() }),
+    ({ track, mode }) => guide(data, contractVersion, track, mode),
     { readOnlyHint: true },
   );
   register(

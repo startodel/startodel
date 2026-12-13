@@ -4,6 +4,7 @@ import {
   inviteAuditIssues,
   type SubjectAudit,
   type LessonBlocks,
+  type Track,
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
@@ -77,6 +78,76 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
       recordSubjectAudits(db, ownerId, runId, input),
+    async nextSubjectAudit(track: Pick<Track, "id" | "title" | "description" | "audience">) {
+      const topics = await auditTopics(db, ownerId, track.id).orderBy(
+        trackTopics.position,
+        trackTopics.topicId,
+      );
+      const topicIds = topics.map((t) => t.id);
+      const verdicts = await subjectVerdicts(db, ownerId, track.id, topicIds, []);
+      const text = verdicts.track(track);
+      if (text && !text.checked) return { kind: "track_text", stale: !!text.hash };
+      if (!topicIds.length) return;
+      for (const topic of topics) {
+        const summary = verdicts.topic(topic);
+        if (summary && !summary.checked)
+          return { kind: "topic_summary", topicId: topic.id, stale: !!summary.hash };
+      }
+
+      const rows = await db
+        .select({
+          id: lessons.id,
+          summary: lessons.summary,
+          terms: lessons.terms,
+          updatedAt: lessons.updatedAt,
+        })
+        .from(lessons)
+        .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
+        .orderBy(desc(lessons.updatedAt), lessons.id);
+      if (!rows.length) return;
+      const findings = await subjectVerdicts(
+        db,
+        ownerId,
+        track.id,
+        [],
+        rows.map((l) => l.id),
+      );
+      const flowIds = [];
+      for (const lesson of rows) {
+        const lessonId = lesson.id;
+        const summary = findings.lesson(lesson);
+        if (summary && !summary.checked)
+          return { kind: "lesson_summary", lessonId, stale: !!summary.hash };
+        for (const term of lesson.terms) {
+          const result = findings.term(lessonId, term);
+          if (!result.checked)
+            return { kind: "lesson_term", lessonId, termId: term.id, stale: !!result.hash };
+        }
+        // Recording checks the hash under lock. Only a subsequent edit can invalidate it.
+        const inspected = findings.flowInspectedAt(lessonId);
+        if (!inspected || lesson.updatedAt >= inspected) flowIds.push(lessonId);
+      }
+      if (!flowIds.length) return;
+      // Fetch one extra candidate so a bounded guide never implies a complete report.
+      const flowLimit = 5;
+      const flows = await db
+        .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
+        .from(lessons)
+        .where(
+          and(
+            eq(lessons.userId, ownerId),
+            inArray(lessons.id, flowIds),
+            sql`jsonb_array_length(${lessons.blocks}) > 0`,
+          ),
+        )
+        .limit(flowLimit + 1);
+      for (const lesson of flows.slice(0, flowLimit)) {
+        const flow = findings.flow(lesson);
+        if (flow && !flow.checked)
+          return { kind: "lesson_flow", lessonId: lesson.id, stale: !!flow.hash };
+      }
+      if (flows.length > flowLimit) return "more" as const;
+    },
     async getTrackAudit(trackId: string) {
       const [track] = await auditTrackText(db, ownerId, trackId);
       if (!track) return;

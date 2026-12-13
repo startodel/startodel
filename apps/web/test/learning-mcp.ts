@@ -20,6 +20,7 @@ import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
 import { afterEach, describe, expect, test } from "vite-plus/test";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
+import { createFlagSource, startFlagTrack } from "../../../packages/db/test/flag-fixtures";
 
 export function learningMcpTests(
   environment: () => { origin: string; publicOrigin: string; db: Database },
@@ -1382,6 +1383,7 @@ export function learningMcpTests(
 
       const scoped = await call("get_guide", { track: course.slug });
       expect(await call("get_guide", { track: course.id })).toEqual(scoped);
+      expect(await call("get_guide", { track: course.id, mode: "learn" })).toEqual(scoped);
       expect(scoped.state).toEqual({
         onboarded: true,
         tracks: 1,
@@ -1432,6 +1434,127 @@ export function learningMcpTests(
         state: { openGrills: 1 },
         nextSteps: [{ id: "grill-session", sessionId: session.id }],
       });
+    });
+
+    test("get_guide in author mode starts by choosing an owned Track", async () => {
+      const { call } = await connect();
+      const guide = await call("get_guide", { mode: "author" });
+      expect(guide.nextSteps).toMatchObject([
+        { tools: ["list_tracks"], why: expect.stringMatching(/own/) },
+      ]);
+    });
+
+    test("get_guide in author mode prioritizes unfinished content and open Flags over due Reviews", async () => {
+      const { db } = environment();
+      const { call, client, user } = await connect();
+      await finishOnboarding(user.id);
+      const { track, target } = await createFlagSource(db, user.id);
+      const audience = "Analysts who know SQL and are new to query plans.";
+      await call("update_track", { id: track.id, audience });
+      const { joins } = await call("upsert_topics", {
+        topics: [{ slug: "joins", title: "Joins" }],
+      });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["plans", "joins"] });
+      const learner = await connect();
+      const flag = (await forUser(db, learner.user.id).submitFlag(target, { kind: "unclear" }))!;
+      await call("record_review_result", { topic: "plans", verdict: "weak" });
+      await db.$client.query("update review_items set due_at=now() where user_id=$1", [user.id]);
+      expect((await call("get_guide", { track: track.id })).nextSteps[0].id).toBe("review-loop");
+
+      const input = { track: track.slug, mode: "author" };
+      const guide = await call("get_guide", input);
+      expect(guide.authoring).toMatchObject({
+        track: { id: track.id, audience },
+        emptyTopics: 1,
+        nextTopics: [{ id: joins }],
+      });
+      expect(guide).not.toHaveProperty("learnerContext");
+      expect(guide).not.toHaveProperty("state");
+      expect(guide.nextSteps).not.toContainEqual(expect.objectContaining({ id: "review-loop" }));
+      const names = (await client.listTools()).tools.map((tool) => tool.name);
+      for (const step of guide.nextSteps) {
+        for (const name of step.tools) expect(names).toContain(name);
+      }
+      expect(guide.nextSteps[0]).toMatchObject({
+        trackId: track.id,
+        topicId: joins,
+        tools: expect.arrayContaining(["create_lesson"]),
+      });
+      expect(guide.nextSteps).toContainEqual(
+        expect.objectContaining({
+          trackId: track.id,
+          kind: "track_text",
+          why: expect.stringMatching(/unchecked/i),
+          tools: expect.arrayContaining(["get_track_content", "record_subject_audits"]),
+        }),
+      );
+      expect(guide.nextSteps).toContainEqual(
+        expect.objectContaining({
+          flagId: flag.id,
+          lessonId: target.lessonId,
+          tools: expect.arrayContaining(["list_flags", "resolve_flag"]),
+        }),
+      );
+      expect(guide.nextSteps.at(-1)).toMatchObject({ trackId: track.id, tools: ["check_track"] });
+      await call("resolve_flag", { id: flag.id });
+      expect((await call("get_guide", input)).nextSteps).not.toContainEqual(
+        expect.objectContaining({ flagId: flag.id }),
+      );
+    });
+
+    test("get_guide in author mode recommends a stale Subject Audit until the content matches again", async () => {
+      const { call, user } = await connect();
+      const { track, target } = await createFlagSource(environment().db, user.id);
+      const trackId = track.id;
+      const { lessonId } = target;
+      const content = await call("get_track_content", { trackId });
+      const lesson = content.topics[0].lessons[0];
+      const { id: runId } = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", {
+        runId,
+        audits: [
+          { kind: "track_text", trackId, hash: content.textHash, level: "green" },
+          { kind: "lesson_flow", lessonId, hash: lesson.flowHash, level: "green" },
+        ],
+      });
+      await call("finish_audit_run", { runId });
+      const guide = () => call("get_guide", { track: trackId, mode: "author" });
+      await call("update_lesson", { lessonId, title: "Estimate cost" });
+      for (let i = 0; i < 5; i++) {
+        await call("create_lesson", { topic: "plans", title: `Draft ${i}`, blocks: [] });
+      }
+      expect((await guide()).nextSteps[0]).toMatchObject({
+        kind: "lesson_flow",
+        lessonId,
+        why: expect.stringMatching(/stale/i),
+        tools: expect.arrayContaining(["record_subject_audits"]),
+      });
+      await call("update_lesson", { lessonId, title: lesson.title });
+      expect((await guide()).nextSteps).toMatchObject([{ trackId, tools: ["check_track"] }]);
+    });
+
+    test("get_guide in author mode offers only reading and feedback for an Enrollment", async () => {
+      const { db } = environment();
+      const author = await connect();
+      const learner = await connect();
+      const source = await createFlagSource(db, author.user.id);
+      const input = { track: source.track.id, mode: "author" };
+      expect(await learner.call("get_guide", input, true)).toEqual({ error: "Not found" });
+      await startFlagTrack(forUser(db, learner.user.id), forUser(db, author.user.id), source);
+      const guide = await learner.call("get_guide", input);
+      expect(guide).not.toHaveProperty("authoring");
+      expect(guide.nextSteps).toMatchObject([
+        {
+          trackId: source.track.id,
+          why: expect.stringMatching(/read-only.*token.*Flag/i),
+          tools: ["get_track_graph", "get_lesson"],
+        },
+      ]);
+      const { tools } = await learner.client.listTools();
+      const response = JSON.stringify(guide);
+      for (const tool of tools) {
+        if (!tool.annotations?.readOnlyHint) expect(response).not.toContain(tool.name);
+      }
     });
 
     test("Grill writes keep supplied titles and warn about entity prefixes", async () => {

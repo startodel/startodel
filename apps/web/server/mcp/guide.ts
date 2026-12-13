@@ -74,9 +74,119 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
   }
 }
 
-export async function guide(data: UserData, contractVersion: string, track?: string) {
+async function authorGuide(
+  data: UserData,
+  contractVersion: string,
+  selected: Awaited<ReturnType<UserData["getTrack"]>>,
+) {
+  if (!selected) {
+    return {
+      contractVersion,
+      nextSteps: [
+        {
+          id: "build-track-technology",
+          title: "Choose a Track",
+          why: "Choose a Track you own (enrolled is false). Call get_guide again in author mode with its slug or UUID.",
+          tools: ["list_tracks"],
+        },
+      ],
+      guideSections: [section("build-track-technology"), section("rules")],
+    };
+  }
+  if (selected.enrolled) {
+    return {
+      contractVersion,
+      nextSteps: [
+        {
+          id: "agent-workflow",
+          title: "Study the Track",
+          trackId: selected.id,
+          why: "This Track is read-only for this token. Read its Lessons and send feedback with a Flag in the app.",
+          tools: ["get_track_graph", "get_lesson"],
+        },
+      ],
+      guideSections: [],
+    };
+  }
+  const { id: trackId, audience } = selected;
+  const [authoring, [flag], subject] = await Promise.all([
+    data.getTrackAuthoring(trackId),
+    data.listFlags("open", trackId).limit(1),
+    data.nextSubjectAudit(selected),
+  ]);
+  if (!authoring) return;
+  const { track, next, totalTopics, emptyTopics } = authoring;
+  const first = next[0];
+  const nextSteps = [];
+  if (first) {
+    nextSteps.push({
+      id: "lessons-and-blocks",
+      title: "Write missing Lessons",
+      trackId,
+      topicId: first.id,
+      why: `${first.slug} has no Lessons. Write for the Track Audience and ask the author if it is unclear.`,
+      tools: ["create_lesson"],
+    });
+  }
+  if (flag) {
+    nextSteps.push({
+      id: "rules",
+      title: "Address learner feedback",
+      trackId,
+      flagId: flag.id,
+      lessonId: flag.lessonId,
+      why: "Read the open Flag on this Lesson. Resolve it after addressing the feedback.",
+      tools: ["list_flags", "resolve_flag"],
+    });
+  }
+  if (subject === "more") {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Check Lesson Flow Audits",
+      trackId,
+      why: "Check the full report for remaining unchecked Lesson flows.",
+      tools: ["get_track_audit"],
+    });
+  } else if (subject) {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Run a Content Audit",
+      trackId,
+      ...subject,
+      why: `The ${subject.kind} Subject Audit is ${subject.stale ? "stale" : "unchecked"}. Inspect the original content and record the result with its current hash.`,
+      tools: [
+        "get_track_content",
+        "start_audit_run",
+        "record_subject_audits",
+        "finish_audit_run",
+        "get_track_audit",
+      ],
+    });
+  }
+  nextSteps.push({
+    id: "build-track-technology",
+    title: "Check the Track",
+    trackId,
+    why: "Check the Track after edits. Fix every error and fix or justify each warning.",
+    tools: ["check_track"],
+  });
+  return {
+    contractVersion,
+    authoring: { track: { ...track, audience }, totalTopics, emptyTopics, nextTopics: next },
+    nextSteps,
+    guideSections: Array.from(new Set([...nextSteps.map((step) => step.id), "rules"]), section),
+  };
+}
+
+export async function guide(
+  data: UserData,
+  contractVersion: string,
+  track?: string,
+  mode: "learn" | "author" = "learn",
+) {
   const selected = track ? await resolveTrack(track, data.getTrack) : undefined;
   if (track && !selected) return;
+  if (mode === "author") return authorGuide(data, contractVersion, selected);
   const [learning, authoring] = await Promise.all([
     data.getNextStepState(selected?.id),
     selected && data.getTrackAuthoring(selected.id),
