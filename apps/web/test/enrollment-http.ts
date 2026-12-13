@@ -156,7 +156,8 @@ export function enrollmentHttpTests(
     expect(
       (await call(0, "record_block_audits", { runId: run.id, audits: [outdated] })).error,
     ).toMatch(/Block Hash/);
-    const current = (await call(0, "get_track_content", ref)).topics[0].lessons[0].blocks[0];
+    const updated = await call(0, "get_track_content", ref);
+    const current = updated.topics[0].lessons[0].blocks[0];
     const audit = {
       lessonId: lesson.id,
       blockId: block.id,
@@ -179,9 +180,17 @@ export function enrollmentHttpTests(
           category: "facts",
           comment: "Correct the Track description.",
         },
+        {
+          kind: "track_flow",
+          ...ref,
+          hash: updated.flowHash,
+          level: "red",
+          category: "gaps",
+          comment: "Add the missing prerequisite Topic.",
+        },
       ],
     };
-    expect(await call(0, "record_subject_audits", subjectSubmission)).toEqual({ recorded: 1 });
+    expect(await call(0, "record_subject_audits", subjectSubmission)).toEqual({ recorded: 2 });
     expect(await call(0, "finish_audit_run", { runId: run.id })).toMatchObject({
       finishedAt: expect.any(String),
     });
@@ -194,7 +203,7 @@ export function enrollmentHttpTests(
     ]);
     expect(await call(0, "get_track_audit", ref)).toMatchObject({
       inviteReady: true,
-      subjects: { counts: { red: 1, unchecked: 4 } },
+      subjects: { trackFlow: { checked: true, level: "red" }, counts: { red: 2, unchecked: 5 } },
       lessons: [{ blocks: [{ comment: audit.comment }] }],
     });
     await author.setTrackVisibility(track.id, "public", true);
@@ -441,6 +450,10 @@ export function enrollmentHttpTests(
         page.on("request", record);
         await card(en.audit.title).click();
         await page.waitForURL(workspace + "/audit");
+        await page.getByText(en.audit.trackFlow, { exact: true }).waitFor();
+        await page
+          .getByText(en.audit.topicFlow.replace("{title}", topic.title), { exact: true })
+          .waitFor();
         await page
           .getByRole("row")
           .filter({ hasText: quiz.id })

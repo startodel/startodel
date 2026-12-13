@@ -1684,8 +1684,10 @@
     "revokedCount": "Revoked"
   },
   "audit": {
-    "trackAndTopics": "Track and Topic text",
+    "trackAndTopics": "Track and Topics",
     "trackText": "Track text",
+    "trackFlow": "Track flow",
+    "topicFlow": "Topic flow “{title}”",
     "topicSummary": "Topic text “{title}”",
     "lessonFlow": "Lesson flow",
     "lessonSummary": "Lesson summary",

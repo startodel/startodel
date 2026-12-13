@@ -239,7 +239,11 @@ export const sampleContentAudit = {
   inviteReady: false,
   subjects: {
     track: { trackId: "queue-track", checked: true, level: "green" as const },
+    trackFlow: { trackId: "queue-track", checked: false, level: null },
     topics: [{ topicId: "queue-topic", title: "Queues", checked: false, level: null }],
+    topicFlows: [
+      { topicId: "queue-topic", title: "Queues", checked: true, level: "green" as const },
+    ],
     lessons: [
       {
         lessonId: "queues",
@@ -262,7 +266,7 @@ export const sampleContentAudit = {
         ],
       },
     ],
-    counts: { green: 1, yellow: 1, red: 1, unchecked: 2 },
+    counts: { green: 2, yellow: 1, red: 1, unchecked: 3 },
   },
   lessons: [
     {

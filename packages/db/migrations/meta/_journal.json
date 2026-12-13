@@ -288,6 +288,13 @@
       "when": 1797001126221,
       "tag": "0040_lesson_flow_clarity",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1797160293226,
+      "tag": "0041_topic_track_flow",
+      "breakpoints": true
     }
   ]
 }

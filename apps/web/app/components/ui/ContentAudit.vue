@@ -9,6 +9,7 @@ type Finding = {
   comment?: string | null;
 };
 type Subject = Omit<Finding, "level"> & { checked: boolean; level: BlockAudit["level"] | null };
+type TopicSubject = Subject & { topicId: string; title: string };
 type Row = Finding & { key: string; label: string; block?: boolean };
 type Run = { id: string; createdAt: string; finishedAt: string | null };
 const props = defineProps<{
@@ -20,7 +21,9 @@ const props = defineProps<{
   }[];
   subjects?: {
     track: (Subject & { trackId: string }) | null;
-    topics: (Subject & { topicId: string; title: string })[];
+    trackFlow: Subject & { trackId: string };
+    topics: TopicSubject[];
+    topicFlows: TopicSubject[];
     lessons: {
       lessonId: string;
       summary: Subject | null;
@@ -79,21 +82,26 @@ const groups = computed(() => {
       }),
     };
   });
-  if (subjects && (subjects.track || subjects.topics.length))
+  if (subjects) {
+    const summaries = new Map(subjects.topics.map((topic) => [topic.topicId, topic]));
+    const rows: Row[] = [];
+    if (subjects.track) rows.push(subjectRow("text", t("audit.trackText"), subjects.track));
+    rows.push(subjectRow("flow", t("audit.trackFlow"), subjects.trackFlow));
+    for (const flow of subjects.topicFlows) {
+      const { topicId, title } = flow;
+      const summary = summaries.get(topicId);
+      if (summary)
+        rows.push(subjectRow("summary/" + topicId, t("audit.topicSummary", { title }), summary));
+      rows.push(subjectRow("flow/" + topicId, t("audit.topicFlow", { title }), flow));
+    }
     groups.unshift({
       id: "track-and-topics",
       title: t("audit.trackAndTopics"),
       summary: "",
       answers: [],
-      rows: [
-        ...(subjects.track
-          ? [subjectRow(subjects.track.trackId, t("audit.trackText"), subjects.track)]
-          : []),
-        ...subjects.topics.map((topic) =>
-          subjectRow(topic.topicId, t("audit.topicSummary", { title: topic.title }), topic),
-        ),
-      ],
+      rows,
     });
+  }
   return groups;
 });
 const columns = computed<TableColumn<Row>[]>(() => [

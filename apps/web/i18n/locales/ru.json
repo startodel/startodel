@@ -1684,8 +1684,10 @@
     "revokedCount": "Отозвано"
   },
   "audit": {
-    "trackAndTopics": "Текст трека и тем",
+    "trackAndTopics": "Трек и темы",
     "trackText": "Текст трека",
+    "trackFlow": "Последовательность тем в треке",
+    "topicFlow": "Последовательность уроков в теме «{title}»",
     "topicSummary": "Текст темы «{title}»",
     "lessonFlow": "Последовательность объяснения",
     "lessonSummary": "Аннотация урока",

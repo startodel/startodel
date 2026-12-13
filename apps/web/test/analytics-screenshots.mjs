@@ -242,7 +242,9 @@ export async function checkAuthorAnalytics({
             await termRow.getByText(correction, { exact: false }).waitFor();
             for (const label of [
               messages.audit.trackText,
+              messages.audit.trackFlow,
               messages.audit.topicSummary.replace("{title}", "Scan cost"),
+              messages.audit.topicFlow.replace("{title}", "Scan cost"),
               messages.audit.lessonSummary,
             ]) {
               await page

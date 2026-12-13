@@ -8,6 +8,8 @@ import {
 } from "@startodel/core";
 import { and, desc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
+import { edgesFor } from "./catalog.ts";
+import { trackTopicOrder } from "./track-order.ts";
 import { clarityFlagCounts } from "./flags.ts";
 import { trackChecks } from "./track-check.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
@@ -158,15 +160,14 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         lessons.position,
         lessons.id,
       );
-      const topicRows = await auditTopics(db, ownerId, trackId).orderBy(
-        trackTopics.position,
-        trackTopics.topicId,
-      );
+      const topicRows = await auditTopics(db, ownerId, trackId).orderBy(trackTopicOrder);
+      const topicIds = topicRows.map((t) => t.id);
+      const edges = await edgesFor(db, ownerId, topicIds);
       const verdicts = await subjectVerdicts(
         db,
         ownerId,
         trackId,
-        topicRows.map((t) => t.id),
+        topicIds,
         rows.map((l) => l.id),
       );
       const counts = { green: 0, yellow: 0, red: 0, unchecked: 0 };
@@ -175,8 +176,15 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         return finding;
       }
       const trackText = verdicts.track(track);
+      const flows = verdicts.flows(topicRows, rows);
       const subjects = {
         track: trackText && { trackId, ...count(trackText) },
+        trackFlow: { trackId, ...count(flows.track(track, edges)) },
+        topicFlows: topicRows.map(({ id, title }) => ({
+          topicId: id,
+          title,
+          ...count(flows.topics.get(id)!),
+        })),
         topics: topicRows.flatMap((topic) => {
           const finding = verdicts.topic(topic);
           return finding ? [{ topicId: topic.id, title: topic.title, ...count(finding) }] : [];
