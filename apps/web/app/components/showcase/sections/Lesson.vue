@@ -70,7 +70,13 @@ const quizResult: QuizResult = {
 };
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
-  attempt.value = { answer, assessment: null, createdAt: new Date().toISOString() };
+  attempt.value = {
+    answer,
+    assessment: null,
+    feedback: null,
+    versionStatus: "current",
+    createdAt: new Date().toISOString(),
+  };
 }
 const solution = ref<string>();
 const lessons = sampleTopicLessons.map((l, i) => ({

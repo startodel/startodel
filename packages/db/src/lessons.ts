@@ -69,6 +69,7 @@ import { lessonReading, presentLessons, saveLessonTranslation } from "./translat
 import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
+  lockSubmission,
   ownedId,
   quizAttemptColumns,
   visibleTo,
@@ -1326,9 +1327,7 @@ export function lessonsForUser(db: Connection, userId: string) {
     ) {
       return db.transaction(async (tx) => {
         if (submissionId) {
-          // Serialize this Owner's deliveries before consulting the current Lesson revision.
-          const key = (userId + "/" + submissionId).toLowerCase();
-          await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+          await lockSubmission(tx, userId, submissionId);
           const [saved] = await tx
             .select({ attempt: quizAttemptColumns, result: quizAttempts.submissionResult })
             .from(quizAttempts)

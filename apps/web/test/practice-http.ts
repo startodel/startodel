@@ -1131,7 +1131,12 @@ export function practiceHttpTests(
     const assess = (cookie: string) =>
       request(exercise + "/attempts/" + latest.id, cookie, "PATCH", { assessment: "got-it" });
     expect((await assess(a.cookie)).status).toBe(404);
-    expect((await assess(b.cookie)).status).toBe(200);
+    const self = await (await assess(b.cookie)).json();
+    expect(self.attempt).not.toHaveProperty("evidence");
+    expect((await b.data.getProgress()).recentExerciseAttempts[0]).toMatchObject({
+      id: latest.id,
+      assessmentMethod: "self",
+    });
     expect(
       (await (await request("/api/lessons/" + lesson.id, b.cookie)).json()).exerciseAttempts,
     ).toMatchObject([{ id: latest.id, answer: "My revised answer", assessment: "got-it" }]);

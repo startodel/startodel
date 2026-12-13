@@ -8,9 +8,9 @@ import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizz
 import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
 import { nextDueReview } from "./practice.ts";
 import { quizAttemptColumns, type Transaction } from "./owned.ts";
+import { recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import {
-  exerciseAttempts,
   mcpTokens,
   tracks,
   trackTopics,
@@ -271,12 +271,6 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
                 .orderBy(quizReasks.position)
             : [];
           const byAttempt = Map.groupBy(reasks, (r) => r.attemptId);
-          const recentExerciseAttempts = await tx
-            .select()
-            .from(exerciseAttempts)
-            .where(eq(exerciseAttempts.userId, userId))
-            .orderBy(desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id))
-            .limit(5);
           const openGrills = await openGrillCounts(tx, userId);
           return {
             masteryDistribution,
@@ -294,7 +288,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
                     : { choice: r.choice, ...(r.confidence && { confidence: r.confidence }) },
               })),
             })),
-            recentExerciseAttempts,
+            recentExerciseAttempts: await recentExerciseAttempts(tx, userId),
             openGrills,
           };
         },

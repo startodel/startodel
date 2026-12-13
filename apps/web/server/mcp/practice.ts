@@ -1,6 +1,9 @@
 import {
   ExerciseAnswer,
   ExerciseAssessment,
+  ExerciseAssessmentMethod,
+  ExerciseSubmissionId,
+  NonemptyText,
   QuizReasks,
   QuizAnswers,
   QuizSubmissionId,
@@ -34,11 +37,12 @@ function grillTitleWarnings(value: string) {
 
 export function registerPractice(register: Register, data: UserData, origin: string) {
   const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
+  const assessmentNote = NonemptyText.max(5000).optional();
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers and assessments, and open GrillSessions.",
+    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
@@ -67,17 +71,29 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "submit_exercise_attempt",
-    "Save the learner’s answer to an Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt.",
-    practiceBlock.safeExtend({ answer: ExerciseAnswer, track: trackRef.optional() }),
-    ({ lessonId, id, blockId, answer, track }) =>
-      data.saveExerciseAttempt(lessonId ?? id!, blockId, answer, track),
+    "Save the learner’s answer to an Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt. Retrying a submissionId returns the stored attempt for that Lesson and Block.",
+    practiceBlock.safeExtend({
+      answer: ExerciseAnswer,
+      track: trackRef.optional(),
+      submissionId: ExerciseSubmissionId.optional().describe(
+        "Generate one UUID per Exercise Attempt and reuse it on delivery retries.",
+      ),
+    }),
+    ({ lessonId, id, blockId, answer, track, submissionId }) =>
+      data.saveExerciseAttempt(lessonId ?? id!, blockId, answer, track, submissionId),
   );
   register(
     "assess_exercise_attempt",
-    "After giving feedback, assess a saved Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Returns the updated attempt and resulting Topic Mastery.",
-    practiceBlock.safeExtend({ attemptId: id, assessment: ExerciseAssessment }),
-    ({ lessonId, id, blockId, attemptId, assessment }) =>
-      data.assessExerciseAttempt(lessonId ?? id!, blockId, attemptId, assessment),
+    "After giving feedback, assess a saved Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod as reported by the assessor. Startodel does not verify test execution. Reassessment clears omitted fields. Returns the updated attempt and Topic Mastery, even if an edit made the attempt outdated.",
+    practiceBlock.safeExtend({
+      attemptId: id,
+      assessment: ExerciseAssessment,
+      feedback: assessmentNote,
+      assessmentMethod: ExerciseAssessmentMethod.optional(),
+      evidence: assessmentNote,
+    }),
+    ({ lessonId, id, blockId, attemptId, assessment, ...details }) =>
+      data.assessExerciseAttempt(lessonId ?? id!, blockId, attemptId, assessment, details),
   );
   register(
     "mark_lesson_read",

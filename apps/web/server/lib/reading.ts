@@ -14,6 +14,19 @@ import { languageCookie } from "../../shared/locale";
 
 export type UserData = ReturnType<typeof forUser>;
 
+// Assessment evidence and the reported method belong to the agent and Author Analytics.
+export function learnerExerciseAttempt({
+  id,
+  blockId,
+  answer,
+  assessment,
+  feedback,
+  versionStatus,
+  createdAt,
+}: Awaited<ReturnType<UserData["latestExerciseAttempts"]>>[number]) {
+  return { id, blockId, answer, assessment, feedback, versionStatus, createdAt };
+}
+
 export function ownerPublicTrackLink(
   track: { id: string; visibility: TrackVisibility; language: string },
   requested = track.language,

@@ -1,8 +1,14 @@
 <script setup lang="ts">
-import { MAX_EXERCISE_ANSWER_LENGTH, type ExerciseAssessment } from "@startodel/core";
+import {
+  MAX_EXERCISE_ANSWER_LENGTH,
+  type ExerciseAssessment,
+  type ExerciseVersionStatus,
+} from "@startodel/core";
 export interface SavedExerciseAnswer {
   answer: string;
   assessment: ExerciseAssessment | null;
+  feedback: string | null;
+  versionStatus: ExerciseVersionStatus;
   createdAt: string;
 }
 const props = defineProps<{
@@ -92,10 +98,14 @@ const total = computed(() => props.hints?.length ?? 0);
       </UiExerciseWorkbench>
       <div
         v-if="canSave && saved && attempt"
-        class="s-stack"
+        class="s-stack s-exercise__assessment"
         role="group"
         :aria-label="$t('exerciseWorkbench.assess')"
       >
+        <p v-if="attempt.versionStatus === 'outdated'" class="s-exercise__note">
+          <UiIcon name="clock" :size="12" /> {{ $t("exerciseWorkbench.outdated") }}
+        </p>
+        <p v-if="attempt.feedback" class="s-exercise__feedback">{{ attempt.feedback }}</p>
         <p>{{ $t("exerciseWorkbench.assess") }}</p>
         <div class="s-cluster">
           <UiButton
@@ -242,6 +252,13 @@ const total = computed(() => props.hints?.length ?? 0);
 .s-exercise__note {
   font-size: var(--s-text-sm);
   color: var(--s-muted);
+}
+.s-exercise__assessment {
+  --s-gap: var(--s-2);
+}
+.s-exercise__feedback {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 .s-exercise__error {
   color: var(--s-oxide);

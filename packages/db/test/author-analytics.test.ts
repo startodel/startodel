@@ -419,9 +419,11 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect((await learner.recordQuizAttempt(lesson.id, "q", [0], "ui"))?.lessonOwnerId).toBe(
       members[0]!.id,
     );
-    expect(
-      await learner.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id),
-    ).toMatchObject({
+    const submissionId = randomUUID();
+    const submit = () =>
+      learner.saveExerciseAttempt(lesson.id, "ex", "Scan rows", source.id, submissionId);
+    const saved = await submit();
+    expect(saved).toMatchObject({
       lessonOwnerId: members[0]!.id,
       trackOwnerId: members[0]!.id,
       userId: members[1]!.id,
@@ -451,6 +453,10 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const left = await learner.leaveTrack(source.id);
     expect(left?.leftAt).toBeInstanceOf(Date);
     expect(await learner.getLesson(lesson.id)).toBeUndefined();
+    expect(await submit()).toBeUndefined();
+    expect((await learner.getProgress()).recentExerciseAttempts).toMatchObject([
+      { id: saved!.id, versionStatus: "unknown" },
+    ]);
     expect(await learner.getTrackBySlug(source.slug)).toBeUndefined();
     expect(await author.getTrackAnalytics(source.id)).toMatchObject({
       counts: { learners: 1 },
@@ -458,6 +464,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     });
     await db.update(tracks).set({ visibility: "public" }).where(eq(tracks.id, source.id));
     expect(await start()).toMatchObject({ id: first!.id, leftAt: null });
+    expect(await submit()).toEqual(saved);
     expect((await learner.getLessonDetails(lesson.id))?.readAt).toBeInstanceOf(Date);
     expect((await learner.latestExerciseAttempts(lesson.id))[0]?.answer).toBe("Scan rows");
   });
@@ -855,7 +862,18 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       "Uneven distribution",
       source.id,
     ))!;
-    await learner.assessExerciseAttempt(lesson.id, task.id, answer.id, "partly");
+    const assessment = {
+      feedback: "Explain how the skew affects the estimate.",
+      assessmentMethod: "agent_review" as const,
+      evidence: "Identified skew without explaining the effect.",
+    };
+    const result = await learner.assessExerciseAttempt(
+      lesson.id,
+      task.id,
+      answer.id,
+      "partly",
+      assessment,
+    );
     await learner.saveExerciseAttempt(
       lesson.id,
       task.id,
@@ -878,7 +896,18 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     await learner.recordReviewResult(anchor.id, "partial", "Private review note");
     const detail = (await author.getLearnerAnalytics(source.id, enrollment.id))!;
     expect(detail.exercises).toMatchObject([
-      { answer: "Uneven distribution", assessment: "partly" },
+      {
+        answer: "Uneven distribution",
+        assessment: "partly",
+        ...assessment,
+        assessedAt: result!.attempt.assessedAt!.toISOString(),
+        versionStatus: "current",
+        outdated: false,
+      },
+    ]);
+    await author.updateLesson(lesson.id, { blocks: [] });
+    expect((await author.getLearnerAnalytics(source.id, enrollment.id))?.exercises).toMatchObject([
+      { ...assessment, versionStatus: "outdated", outdated: true },
     ]);
     expect(detail.grills).toMatchObject([
       { prompt: "How did the estimate differ?", verdict: "strong" },

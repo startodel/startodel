@@ -32,6 +32,10 @@ After Topic drop-offs, show questions with any first-attempt error, a don’t-kn
 
 Group Question Variants under the original question index and Question Hash. Count all Re-asks whose parent response matches the current Question Hash. Divide correct Re-asks by that count to measure recovery. Show the Re-ask outcome beside its first response in learner detail. [ADR 0043](0043-practice-reask-and-question-variants.md)
 
+### Exercise Attempt detail
+
+For each Exercise Attempt in learner detail, show the feedback, evidence, assessment time and method reported by the assessor. Label reported test execution as unverified. Use the [Exercise Attempt version](0031-exercise-attempts-and-review-enrollment.md) to set the same `outdated` indicator as for Quiz responses. An unknown Exercise version carries no warning. Keep the original answer visible after a Block edit or removal.
+
 ### Amendment — Lesson breakdown
 
 On the Track overview, `get_track_analytics` accepts `breakdown: "lesson"`. Include every current Lesson in Topic study order, then Lesson position and ID, even with no Enrollments. Use the same read-only snapshot and Enrollment cohort as the overview under [ADR 0044](0044-enrollment-replaces-fork.md). Count distinct readers with a recorded read time and open Lesson and Block Flags from that cohort on this Track. A learner can report several Flags. Pool the question counts above by Lesson, retaining outdated responses to removed questions.

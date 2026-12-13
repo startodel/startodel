@@ -4,6 +4,7 @@ import {
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  blockHash,
   satisfiesPrerequisite,
   isTopicComplete,
   lessonCharChange,
@@ -258,6 +259,89 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         href: "/reviews/" + anchor.id + "/practice?track=" + track.slug,
       },
     });
+  });
+
+  test("concurrent Exercise deliveries save one answer per Owner and submission ID", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const blocks = ["first", "second"].map((id) => ({
+      type: "exercise",
+      id,
+      prompt: "What runs first?",
+      solution: "Sync code",
+    }));
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Order", blocks }))!;
+    const other = (await alice.createLesson({ topicId: topic.id, title: "Next", blocks }))!;
+    const submissionId = randomUUID();
+    const save = (lessonId: string, blockId: string, answer = "Sync code") =>
+      alice.saveExerciseAttempt(lessonId, blockId, answer, undefined, submissionId);
+    const [first, retry] = await Promise.all([save(lesson.id, "first"), save(lesson.id, "first")]);
+    expect(first).toMatchObject({ answer: "Sync code" });
+    expect(retry).toEqual(first);
+    expect(await save(lesson.id.toUpperCase(), "first", "Changed")).toEqual(first);
+    await expect(save(lesson.id, "second")).rejects.toThrow(/submissionId.*different/i);
+    await expect(save(other.id, "first")).rejects.toThrow(/submissionId.*different/i);
+    const { rows } = await db.$client.query("select id from exercise_attempts where user_id=$1", [
+      owners[0],
+    ]);
+    expect(rows).toEqual([{ id: first!.id }]);
+  });
+
+  test("assessing an edited Exercise preserves the submitted version and earned Mastery", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const block = {
+      type: "exercise" as const,
+      id: "ex",
+      prompt: "What runs first?",
+      solution: "Sync code",
+    };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Order",
+      blocks: [block],
+    }))!;
+    const submissionId = randomUUID();
+    const submit = () =>
+      alice.saveExerciseAttempt(lesson.id, block.id, "Sync code", undefined, submissionId);
+    const attempt = (await submit())!;
+    const exerciseHash = blockHash(block);
+    expect(attempt).toMatchObject({ exerciseHash, versionStatus: "current", assessedAt: null });
+    await alice.updateLesson(lesson.id, { blocks: [{ ...block, prompt: "What runs last?" }] });
+    const details = {
+      feedback: "You identified the first step.",
+      assessmentMethod: "agent_review" as const,
+      evidence: "Named the synchronous step.",
+    };
+    const result = (await alice.assessExerciseAttempt(
+      lesson.id,
+      block.id,
+      attempt.id,
+      "got-it",
+      details,
+    ))!;
+    expect(result).toMatchObject({
+      mastery: 2,
+      attempt: {
+        ...details,
+        exerciseHash,
+        versionStatus: "outdated",
+        assessedAt: expect.any(Date),
+      },
+    });
+    expect(await submit()).toEqual(result.attempt);
+    expect((await alice.getProgress()).recentExerciseAttempts).toEqual([result.attempt]);
+    expect(await alice.latestExerciseAttempts(lesson.id)).toEqual([result.attempt]);
+    const revised = (await alice.assessExerciseAttempt(lesson.id, block.id, attempt.id, "partly"))!;
+    expect(revised).toMatchObject({
+      mastery: 2,
+      attempt: { assessment: "partly", feedback: null, assessmentMethod: null, evidence: null },
+    });
+    expect(revised.attempt.assessedAt!.getTime()).toBeGreaterThan(
+      result.attempt.assessedAt!.getTime(),
+    );
+    await alice.updateLesson(lesson.id, { blocks: [block] });
+    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
+      { versionStatus: "current" },
+    ]);
   });
 
   test("Exercise attempts keep the Owner's answers and only count the latest per Block toward Mastery", async () => {

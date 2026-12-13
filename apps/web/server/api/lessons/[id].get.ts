@@ -7,6 +7,7 @@ import {
 import { defineHandler } from "nuxt/server";
 import { userData } from "../../lib/database";
 import {
+  learnerExerciseAttempt,
   presentLessonPage,
   requestTrackRef,
   requestUiLocale,
@@ -54,7 +55,7 @@ export default defineHandler(async (event) => {
   const presented = quizzesById(page.lesson.blocks);
   return {
     ...page,
-    exerciseAttempts,
+    exerciseAttempts: exerciseAttempts.map(learnerExerciseAttempt),
     quizAttempts: quizAttempts.flatMap((attempt) => {
       const original = originals.get(attempt.blockId);
       const quiz = presented.get(attempt.blockId);

@@ -1,4 +1,4 @@
-import { quizAttempts, tracks } from "./schema.ts";
+import { exerciseAttempts, quizAttempts, tracks } from "./schema.ts";
 import { and, eq, getTableColumns, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { Database } from "./index.ts";
@@ -32,15 +32,24 @@ export function visibleTo<T extends { userId: string }>(viewer: string, row: T) 
   return shared;
 }
 
-// Keep delivery metadata out of the Quiz Attempt returned to callers.
+// Keep delivery metadata out of the attempts returned to callers.
+const { submissionId: _exerciseSubmissionId, ...exerciseAttemptColumns } =
+  getTableColumns(exerciseAttempts);
 const {
   submissionId: _submissionId,
   submissionResult: _submissionResult,
   ...quizAttemptColumns
 } = getTableColumns(quizAttempts);
-export { quizAttemptColumns };
+export { exerciseAttemptColumns, quizAttemptColumns };
 
 export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+
+// Serialize this Owner's deliveries before consulting the current Lesson revision.
+export async function lockSubmission(tx: Transaction, userId: string, submissionId: string) {
+  const key = (userId + "/" + submissionId).toLowerCase();
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${key}, 0))`);
+}
+
 export const ownedId = (
   table: { userId: AnyPgColumn; id: AnyPgColumn },
   userId: string,
