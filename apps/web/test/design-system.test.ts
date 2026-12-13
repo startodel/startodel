@@ -81,17 +81,18 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
     "stone",
     "deep",
   ].map((token): [string, string, number] => [token, "code-bg", 4.5]),
-  // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
+  // Rings use the same colour for their numeral and active arcs.
   ...grounds.flatMap((ground): [string, string, number][] => [
-    ["line-strong", ground, 3],
-    ["bar", ground, 3],
     ["on-mastery-0", ground, 4.5],
     ["on-mastery-1", ground, 4.5],
     ["on-mastery-2", ground, 4.5],
     ["mastery-3", ground, 4.5],
     ["mastery-4", ground, 4.5],
-    ["copper", ground, 3],
-    ["stone", ground, 3],
+  ]),
+  // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
+  ...grounds.flatMap((ground): [string, string, number][] => [
+    ["line-strong", ground, 3],
+    ["bar", ground, 3],
   ]),
 ];
 

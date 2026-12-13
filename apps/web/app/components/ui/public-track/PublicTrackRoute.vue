@@ -55,6 +55,9 @@ const preview = computed(() => props.topics.find((topic) => topic.id === selecte
   </UiChapter>
 </template>
 <style scoped>
+.s-card.s-public-route__list {
+  overflow: clip;
+}
 .s-card.s-public-route__board {
   border-radius: var(--s-radius-lg);
   box-shadow: var(--s-shadow-float);

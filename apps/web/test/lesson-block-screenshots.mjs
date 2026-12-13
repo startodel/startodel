@@ -11,7 +11,7 @@ export async function checkReadingSurfaces(page) {
     const theme = document.documentElement.dataset.theme;
     return {
       dark: theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches,
-      cards: fills(".s-block, .s-quiz:not(.s-quiz--embedded), .s-exercise"),
+      cards: fills(".s-block, .s-quiz:not(.s-quiz--embedded), .s-exercise, .s-video__frame"),
       code: fills(".s-code"),
     };
   });
