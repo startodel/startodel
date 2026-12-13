@@ -1626,7 +1626,106 @@ export function learningMcpTests(
         tools: expect.arrayContaining(["record_subject_audits"]),
       });
       await call("update_lesson", { lessonId, title: lesson.title });
+      const restored = await call("get_track_content", { trackId });
+      const topic = restored.topics[0];
+      const tools = [
+        "get_track_audit",
+        "get_track_content",
+        "start_audit_run",
+        "record_subject_audits",
+        "finish_audit_run",
+      ];
+      expect((await guide()).nextSteps).toMatchObject([
+        {
+          id: "content-audit",
+          kind: "topic_flow",
+          trackId,
+          topicId: topic.id,
+          remaining: 1,
+          tools,
+        },
+        { id: "content-audit", kind: "track_flow", trackId, tools },
+        { trackId, tools: ["check_track"] },
+      ]);
+      const next = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", {
+        runId: next.id,
+        audits: [
+          { kind: "topic_flow", topicId: topic.id, hash: topic.flowHash, level: "green" },
+          { kind: "track_flow", trackId, hash: restored.flowHash, level: "green" },
+        ],
+      });
+      await call("finish_audit_run", { runId: next.id });
       expect((await guide()).nextSteps).toMatchObject([{ trackId, tools: ["check_track"] }]);
+    });
+
+    test("get_guide in author mode points to yellow and red findings until green audits replace them", async () => {
+      const { call, user } = await connect();
+      await finishOnboarding(user.id);
+      const { track, target } = await createFlagSource(environment().db, user.id);
+      const trackId = track.id;
+      const { lessonId } = target;
+      const learn = await call("get_guide", { track: trackId });
+      const guide = () => call("get_guide", { track: trackId, mode: "author" });
+      const content = await call("get_track_content", { trackId });
+      const topic = content.topics[0];
+      const lesson = topic.lessons[0];
+      const block = lesson.blocks[0];
+      const topicFlow = { kind: "topic_flow", topicId: topic.id, hash: topic.flowHash };
+      const targetBlock = { lessonId, blockId: block.id, hash: block.hash };
+      const feedback = { category: "clarity", comment: "Explain the cost." };
+      const { id: runId } = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", {
+        runId,
+        audits: [
+          { kind: "track_text", trackId, hash: content.textHash, level: "green" },
+          { kind: "lesson_flow", lessonId, hash: lesson.flowHash, level: "green" },
+          { ...topicFlow, level: "yellow", ...feedback },
+          { kind: "track_flow", trackId, hash: content.flowHash, level: "green" },
+        ],
+      });
+      await call("record_block_audits", {
+        runId,
+        audits: [{ ...targetBlock, level: "red", ...feedback }],
+      });
+      await call("finish_audit_run", { runId });
+      const check = { trackId, tools: ["check_track"] };
+      const issue = { id: "content-audit", kind: "unresolved_findings", trackId };
+      const start = ["get_track_audit", "get_track_content", "start_audit_run"];
+      expect((await guide()).nextSteps).toMatchObject([
+        {
+          ...issue,
+          subjectIssues: 1,
+          blockIssues: 1,
+          tools: [...start, "record_subject_audits", "record_block_audits", "finish_audit_run"],
+        },
+        { ...check, why: expect.stringMatching(/audit.*first/i) },
+      ]);
+      expect(learn.nextSteps).toMatchObject([
+        { id: "agent-workflow", topicId: topic.id, lessonId },
+      ]);
+      expect(await call("get_guide", { track: trackId, mode: "learn" })).toEqual(learn);
+
+      const next = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", {
+        runId: next.id,
+        audits: [{ ...topicFlow, level: "green" }],
+      });
+      expect((await guide()).nextSteps).toMatchObject([
+        {
+          ...issue,
+          subjectIssues: 0,
+          blockIssues: 1,
+          tools: [...start, "record_block_audits", "finish_audit_run"],
+        },
+        check,
+      ]);
+      await call("record_block_audits", {
+        runId: next.id,
+        audits: [{ ...targetBlock, level: "green" }],
+      });
+      await call("finish_audit_run", { runId: next.id });
+      expect((await guide()).nextSteps).toMatchObject([check]);
     });
 
     test("get_guide in author mode offers only reading and feedback for an Enrollment", async () => {
