@@ -49,6 +49,24 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 const masteryLevels = ["0", "1", "2", "3", "4"];
 const visibility = ["private", "invite", "public"];
 const families = {
+  "home.": ["photo", "typescript", "english", "history"].flatMap((subject) =>
+    [
+      "first",
+      "second",
+      "topic",
+      "fourth",
+      "next",
+      "lesson",
+      "theory",
+      "left",
+      "right",
+      "prompt",
+      "a",
+      "b",
+      "c",
+      "explanation",
+    ].map((key) => subject + "." + key),
+  ),
   "showcase.colourGroups.": colorGroups.flatMap(({ id }) => [id + ".title", id + ".note"]),
   "showcase.palette.": colorGroups.flatMap(({ tokens }) => tokens),
   "access.": [...visibility, "gated"],

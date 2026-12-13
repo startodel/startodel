@@ -309,147 +309,128 @@
     }
   },
   "home": {
-    "title": "Learning Tracks for developers",
-    "description": "Follow a Track, solve Exercises and revisit Topics on a schedule. Start with a Public Track or ask your agent to build one.",
+    "title": "Learn any skill on one living map",
+    "description": "Explore a personal learning Track in Startodel. See what you’ve mastered, what to learn next and when to review it.",
     "hero": {
-      "kicker": "Learning Tracks for developers",
-      "agent": "What do you want to learn?",
-      "learner": "Start with a Track.",
-      "lead": "Tell your agent what you want to do. It builds a Track with Lessons and Quizzes. Startodel shows you what to study next and when to review.",
+      "kicker": "Personal learning Track",
+      "skill": "Learn any skill",
+      "map": "on one living map",
+      "lead": "Startodel connects your topics in a personal learning Track. As you finish lessons and take quizzes, the map shows what you’ve mastered and what to learn next.",
       "start": "Start free",
-      "entry": "Read Public Tracks without signing in or connecting an agent."
+      "lesson": "Try a lesson"
     },
     "github": {
       "star": "Star on GitHub"
     },
     "board": {
-      "label": "Example Track Graph",
-      "title": "Node.js streams",
-      "pan": "Scroll sideways to see every Topic.",
-      "buffersSummary": "A buffer holds bytes. A single character can take several bytes to store.",
-      "pressureSummary": "When write() returns false, wait for drain before writing the next chunk.",
-      "encodingSummary": "A character can span two chunks. A decoder keeps the missing bytes in mind.",
-      "pipelineSummary": "A pipeline connects a source, transforms and a destination.",
-      "buffers": "Buffers",
-      "pressure": "Backpressure",
-      "encoding": "Text encoding",
-      "pipeline": "Pipelines",
-      "try": "Try the Lesson",
-      "map": "The Lessons on buffers and backpressure are read. Pipelines is ready to study."
-    },
-    "problem": {
-      "kicker": "After the chat",
-      "title": "Can you solve it again on your own?",
-      "lead": "Yesterday your agent helped fix a bug. Today you face a similar one.",
-      "plan": "Where to start",
-      "planText": "What did you need to know to spot the bug?",
-      "chaos": "The example",
-      "chaosText": "Which conversation had the working code?",
-      "recall": "The reason",
-      "recallText": "Why did that change work?",
-      "progress": "The test",
-      "progressText": "Can you explain the fix without looking it up?"
+      "label": "Sample Track",
+      "map": "Topic map",
+      "subject": "Choose a subject"
     },
     "solution": {
-      "kicker": "In Startodel",
-      "title": "How the Topics fit together",
-      "lead": "Open a Topic, study an example and test yourself.",
-      "graph": "Track Graph",
-      "graphText": "Follow the connections to find prerequisites.",
-      "lessons": "Lessons",
-      "lessonsText": "Revisit explanations, code samples and diagrams in one place.",
       "reviews": "Reviews",
       "reviewsText": "Your answers set the interval, from 1 to 35 days.",
       "mastery": "Mastery",
       "masteryText": "Each Topic has a level from 0 to 4, based on reading, Quizzes and Grills."
     },
-    "track": {
-      "kicker": "Example",
-      "title": "From the first Lesson to Review",
-      "lead": "Try the sample Quiz and watch the Mastery ring change."
-    },
-    "graph": {
-      "title": "Track Graph",
-      "text": "Each arrow points from a prerequisite to the Topic it unlocks."
-    },
-    "lesson": {
-      "title": "Lesson",
-      "text": "Use the diagram below the code to trace what happens.",
-      "sample": "When should a stream pause?",
-      "theory": "The buffer",
-      "theoryText": "A writable stream keeps in a buffer what its destination has not taken yet. When the buffer is full, `write()` returns `false`. That is the signal to pause.",
-      "code": "Wait for the buffer",
-      "diagram": "Writing to a slow destination",
-      "caption": "If write() returns false, wait for drain before writing the next chunk."
-    },
-    "quiz": {
-      "prompt": "A write returns false. What should the producer do?",
-      "again": "Send the same chunk again.",
-      "wait": "Wait for drain before the next write.",
-      "close": "Close the stream.",
-      "feedback": "The stream accepted the chunk. Waiting for drain keeps buffered data from piling up."
-    },
-    "practice": {
-      "title": "Quiz and Exercise",
-      "text": "Choose an answer and check the explanation.",
-      "kinds": "Kinds of Exercise",
-      "write": "Write code",
-      "predict": "Predict output",
-      "explain": "Explain",
-      "next": "See Mastery"
-    },
-    "mastery": {
-      "title": "Mastery",
-      "text": "Reading earns level 1. Pass every Quiz in the Topic to reach level 2.",
-      "raised": "Quiz passed. Mastery rose to level 2.",
-      "read": "Read every Lesson",
-      "apply": "Pass every Quiz",
-      "grill": "Your agent confirms it in a Grill",
-      "beforeQuiz": "Backpressure is at Mastery 1. All its Lessons are read."
-    },
-    "reviews": {
-      "title": "Review",
-      "text": "A Topic with a Quiz is due for Review as soon as you finish reading. Strong answers extend the interval.",
-      "due": "Backpressure is due for Review now."
-    },
-    "paths": {
-      "kicker": "Getting started",
-      "title": "Build a Track or follow one?",
-      "agent": "With your agent",
-      "connect": "Connect your agent over MCP.",
-      "ask": "Describe your goal. Your agent creates Topics, Lessons and Quizzes.",
-      "grill": "Explain your solution in a Grill. Your agent can confirm levels 3 and 4.",
-      "solo": "Without an agent",
-      "open": "Pick a Public Track and read the first Lesson.",
-      "start": "Sign in and select “Start Track”.",
-      "study": "Take Quizzes and review Topics to reach level 2."
-    },
     "readyMade": {
-      "kicker": "Public Track",
-      "title": "Try the first Lesson",
-      "study": "Read without signing in. Sign in to take Quizzes and save progress.",
-      "language": "Track language: {language}",
-      "first": "First Lesson:",
-      "map": "Topic prerequisites for {title}",
       "pan": "Scroll sideways to see every Topic."
     },
-    "open": {
-      "kicker": "Open source",
-      "title": "How Startodel works",
-      "license": "MIT license",
-      "licenseText": "Read the code, change it, send a pull request.",
-      "host": "Self-hosted",
-      "hostText": "Run your own copy from one container image with PostgreSQL.",
-      "model": "Free",
-      "modelText": "Startodel is free. Your agent may charge separately.",
-      "privacy": "Who sees your answers",
-      "privacyText": "The Track author sees your progress and answers. Your questionnaire stays private."
+    "photo": {
+      "name": "Photography",
+      "first": "Light",
+      "second": "Aperture",
+      "topic": "Shutter speed",
+      "fourth": "ISO",
+      "next": "Exposure",
+      "lesson": "How do you freeze motion in a photo?",
+      "theory": "The longer the shutter stays open, the farther a moving object travels. A fast shutter can capture even the spokes of a spinning wheel in sharp detail.",
+      "left": "1/30 s",
+      "right": "1/1000 s",
+      "prompt": "Which shutter speed will give you the sharpest image of the spokes on a spinning wheel?",
+      "a": "1/30 s",
+      "b": "1/1000 s",
+      "c": "1/4 s",
+      "explanation": "In 1/1000 of a second the wheel barely turns. A longer exposure lets the spokes blur."
+    },
+    "typescript": {
+      "name": "TypeScript",
+      "first": "Data types",
+      "second": "Unions",
+      "topic": "Narrowing",
+      "fourth": "Literals",
+      "next": "Overloads",
+      "lesson": "When can you call a string method?",
+      "theory": "The variable value can hold a string or a number. When typeof value returns \"string\", it’s safe to call toUpperCase().",
+      "left": "String or number",
+      "right": "String only",
+      "prompt": "If value can be a string or a number, which check makes it safe to call value.toUpperCase()?",
+      "a": "typeof value === \"number\"",
+      "b": "value !== 0",
+      "c": "typeof value === \"string\"",
+      "explanation": "Checking typeof value === \"string\" rules out all numbers. Checking value !== 0 only rules out zero."
+    },
+    "english": {
+      "name": "English",
+      "first": "Verbs",
+      "second": "Present",
+      "topic": "Past tense",
+      "fourth": "Future",
+      "next": "Telling your story",
+      "lesson": "How do you talk about yesterday?",
+      "theory": "Use the simple past for an action that ended yesterday. For most regular verbs, add -ed to the base form.",
+      "left": "Today",
+      "right": "Yesterday",
+      "prompt": "Which sentence describes a game that ended yesterday?",
+      "a": "I played tennis yesterday.",
+      "b": "I play tennis yesterday.",
+      "c": "I will play tennis yesterday.",
+      "explanation": "Yesterday puts the game in the past. Play is a regular verb, so it becomes played.",
+      "present": "I play",
+      "past": "I played"
+    },
+    "history": {
+      "name": "History",
+      "first": "Ancient Greece",
+      "second": "Sparta",
+      "topic": "Athens",
+      "fourth": "Corinth",
+      "next": "Greek alliances",
+      "lesson": "Who could vote in ancient Athens?",
+      "theory": "In classical Athens, adult male citizens voted in person in the Assembly. Free residents from other cities could trade in Athens but had no vote without citizenship.",
+      "left": "Citizen with a vote",
+      "right": "Noncitizen without a vote",
+      "prompt": "Who could vote in the Assembly in classical Athens?",
+      "a": "Any free resident",
+      "b": "An adult male citizen",
+      "c": "Any workshop owner",
+      "explanation": "An adult man needed Athenian citizenship to vote. Living in the city or owning a workshop was not enough."
+    },
+    "lesson": {
+      "kicker": "Lesson",
+      "title": "Understand",
+      "text": "Start with one topic on the map. A short lesson explains the idea, then an example shows it in action."
+    },
+    "practice": {
+      "kicker": "Practice",
+      "title": "Check yourself",
+      "text": "Choose an answer for instant feedback. Get it right and this topic moves up a level on your map.",
+      "map": "View map",
+      "raised": "Mastery rose from 1 to 2"
+    },
+    "reviews": {
+      "kicker": "Spaced review",
+      "title": "Make it stick",
+      "text": "Startodel tells you when to revisit a topic. Recall it on the first try and you’ll get a longer break before the next review.",
+      "due": "Time to review",
+      "lesson": "Back to lesson",
+      "intervals": "Review intervals"
     },
     "cta": {
-      "kicker": "Next",
-      "title": "Start your first Track",
-      "lead": "Sign in with an email code or a linked account.",
-      "youtube": "Watch on YouTube"
+      "title": "What will you put on your map?",
+      "lead": "Sign in to start a Track, save your progress and pick up where you left off.",
+      "track": "Explore a Public Track",
+      "first": "Read the first lesson"
     }
   },
   "overlay": {

@@ -1,19 +1,17 @@
 <script setup lang="ts">
 /** The 1200 by 630 Open Graph card. /design/og renders it for capture. */
 withDefaults(defineProps<{ title?: string; kicker?: string; footer?: string }>(), {
-  title: "Learn it down to the internals.",
-  kicker: "Open source · Bring your own agent",
   footer: "startodel.com",
 });
-const { topics, edges } = useLandingSample(true);
+const { topics, edges } = useLandingSample();
 </script>
 <template>
   <div class="s-og s-root s-grid" data-theme="dark">
     <div class="s-og__copy">
       <UiLogo :size="44" />
       <div class="s-og__text">
-        <p class="s-og__kicker">{{ kicker }}</p>
-        <p class="s-og__title">{{ title }}</p>
+        <p class="s-og__kicker">{{ kicker ?? $t("home.hero.kicker") }}</p>
+        <p class="s-og__title">{{ title ?? $t("home.title") }}</p>
       </div>
       <p class="s-og__footer">
         <span>{{ footer }}</span>

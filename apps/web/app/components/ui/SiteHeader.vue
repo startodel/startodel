@@ -23,6 +23,7 @@ defineEmits<{ signIn: [] }>();
       <NuxtLinkLocale :to="home" class="s-site__home" :aria-label="$t('nav.home')">
         <UiLogo :size="32" />
       </NuxtLinkLocale>
+      <slot />
       <div class="s-site__actions">
         <UiLanguageSwitcher class="s-site__lang" />
         <UiButton v-if="user" :to="dashboard" size="sm" icon-right="arrow-right">{{
