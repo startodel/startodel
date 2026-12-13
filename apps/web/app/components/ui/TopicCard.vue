@@ -94,7 +94,6 @@ const { topicWord } = useStateWords();
 .s-topic.is-blocked {
   border-style: dashed;
   border-color: var(--s-line-strong);
-  background: var(--s-surface);
 }
 .s-topic__meta,
 .s-topic__slug,

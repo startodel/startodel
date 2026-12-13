@@ -9,7 +9,7 @@ const playing = ref(false);
 </script>
 <template>
   <figure class="s-video">
-    <div class="s-video__frame" data-theme="dark">
+    <div class="s-video__frame">
       <iframe
         v-if="playing && embed"
         :src="embed + '?autoplay=1'"
@@ -46,9 +46,10 @@ const playing = ref(false);
 }
 .s-video__frame {
   aspect-ratio: 16 / 9;
-  border: 1px solid var(--s-line-strong);
+  min-height: min-content;
+  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-bg);
+  background: var(--s-raised);
   color: var(--s-ink);
   overflow: hidden;
 }
@@ -64,8 +65,8 @@ const playing = ref(false);
   justify-items: center;
   gap: var(--s-3);
   width: 100%;
-  height: 100%;
-  padding: var(--s-6);
+  min-height: 100%;
+  padding: var(--s-4);
   text-align: center;
 }
 .s-video__play {

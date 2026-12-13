@@ -90,7 +90,7 @@ function navigate(event: KeyboardEvent, index: number) {
                 :style="{
                   gridColumn: day.column,
                   gridRow: day.row,
-                  '--intensity': 'var(--s-mastery-' + day.level + ')',
+                  '--intensity': day.level,
                 }"
                 @mouseenter="hovered = i"
                 @mouseleave="hovered = undefined"
@@ -111,12 +111,7 @@ function navigate(event: KeyboardEvent, index: number) {
         <span v-else>{{ $t("publicProfile.utc") }}</span>
         <span class="s-heat__legend"
           >{{ $t("publicProfile.less") }}
-          <i
-            v-for="i in 5"
-            :key="i"
-            :style="{ background: 'var(--s-mastery-' + (i - 1) + ')' }"
-            aria-hidden="true"
-          />
+          <i v-for="i in 5" :key="i" :style="{ '--intensity': i - 1 }" aria-hidden="true" />
           {{ $t("publicProfile.more") }}
         </span>
       </div>
@@ -172,6 +167,10 @@ function navigate(event: KeyboardEvent, index: number) {
 .s-heat__month {
   white-space: nowrap;
 }
+.s-heat__legend i,
+.s-heat__cell {
+  background: color-mix(in srgb, var(--s-deep) calc(var(--intensity) * 25%), var(--s-line));
+}
 .s-heat__cell {
   display: block;
   width: 100%;
@@ -180,7 +179,6 @@ function navigate(event: KeyboardEvent, index: number) {
   padding: 0;
   border: 0;
   border-radius: 2px;
-  background: var(--intensity);
   cursor: pointer;
 }
 .s-heat__cell:hover,

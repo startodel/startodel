@@ -26,9 +26,9 @@ const alternative = (topic: MasteryTopic) =>
   <div class="s-mastery-stats">
     <ul class="s-mastery-stats__legend" :aria-label="t('analytics.levels')">
       <li v-for="level in levels" :key="level">
-        <i :class="'is-l' + level" aria-hidden="true" /><span class="s-mastery-stats__level">{{
-          level
-        }}</span
+        <i class="s-mastery-cell" :data-level="level" aria-hidden="true" /><span
+          class="s-mastery-stats__level"
+          >{{ level }}</span
         >{{ masteryLabel(level) }}
       </li>
     </ul>
@@ -52,8 +52,9 @@ const alternative = (topic: MasteryTopic) =>
           <template v-for="level in levels" :key="level">
             <i
               v-if="topic.counts[level]"
-              :class="'is-l' + level"
-              :style="{ flexGrow: topic.counts[level], color: `var(--s-on-mastery-${level})` }"
+              class="s-mastery-cell"
+              :data-level="level"
+              :style="{ flexGrow: topic.counts[level] }"
               >{{ level }}</i
             >
           </template>
@@ -107,26 +108,11 @@ const alternative = (topic: MasteryTopic) =>
   width: 0.75rem;
   height: 0.75rem;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1px var(--s-line-strong);
+  box-shadow: inset 0 0 0 1px var(--s-line);
 }
 .s-mastery-stats__level {
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
   color: var(--s-ink);
-}
-.s-mastery-stats .is-l0 {
-  background: var(--s-mastery-0);
-}
-.s-mastery-stats .is-l1 {
-  background: var(--s-mastery-1);
-}
-.s-mastery-stats .is-l2 {
-  background: var(--s-mastery-2);
-}
-.s-mastery-stats .is-l3 {
-  background: var(--s-mastery-3);
-}
-.s-mastery-stats .is-l4 {
-  background: var(--s-mastery-4);
 }
 .s-mastery-stats__head,
 .s-mastery-stats__row {
@@ -178,9 +164,9 @@ a.s-mastery-stats__title:hover {
   display: flex;
   gap: 1px;
   height: var(--s-5);
-  border-radius: 1px;
-  box-shadow: 0 0 0 1px var(--s-line-strong);
-  background: var(--s-line-strong);
+  border-radius: var(--s-radius-xs);
+  box-shadow: 0 0 0 1px var(--s-line);
+  background: var(--s-line);
   overflow: hidden;
 }
 .s-mastery-stats__bar i {

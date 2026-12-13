@@ -131,7 +131,6 @@ watch(selected, revealSelection, { flush: "post" });
           >
             <UiTopicPart
               :topic="p.topic"
-              :data-paper="p.index % 4"
               :state="p.state"
               :selected="p.selected"
               :compact="compact"

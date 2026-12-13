@@ -4,6 +4,22 @@ import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
+export async function checkReadingSurfaces(page) {
+  const { dark, cards, code } = await page.locator(".lesson").evaluate((lesson) => {
+    const fills = (selector) =>
+      [...lesson.querySelectorAll(selector)].map((el) => getComputedStyle(el).backgroundColor);
+    const theme = document.documentElement.dataset.theme;
+    return {
+      dark: theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches,
+      cards: fills(".s-block, .s-quiz:not(.s-quiz--embedded), .s-exercise, .s-video__frame"),
+      code: fills(".s-code"),
+    };
+  });
+  assert.ok(cards.length && code.length);
+  assert.deepEqual([...new Set(cards)], [dark ? "rgb(36, 34, 31)" : "rgb(255, 255, 255)"]);
+  assert.deepEqual([...new Set(code)], [dark ? "rgb(24, 23, 22)" : "rgb(246, 245, 243)"]);
+}
+
 async function checkBlockIndex(page, shot, locale, reader) {
   const name = locale === "ru" ? "Блоки урока" : "Lesson Blocks";
   const trigger = page.getByRole("button", { name: new RegExp(name) });
@@ -224,6 +240,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         await page.emulateMedia({ colorScheme: locale === "ru" ? "dark" : "light" });
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
+        await checkReadingSurfaces(page);
         if (width === 390) {
           await checkBlockIndex(page, shot, locale, reader);
           const footer = page.locator("footer.lesson__end");

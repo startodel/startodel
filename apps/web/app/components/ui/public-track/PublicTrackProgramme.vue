@@ -29,8 +29,7 @@ const initialTopic = computed(
     <section :aria-label="$t('public.syllabus')">
       <ol v-if="topics.length" class="s-public-programme">
         <li
-          v-for="(topic, i) in topics"
-          :data-paper="i % 4"
+          v-for="topic in topics"
           :id="'topic-' + topic.id"
           :key="topic.id"
           class="s-public-programme__topic"
@@ -53,7 +52,8 @@ const initialTopic = computed(
   gap: var(--s-3);
 }
 .s-public-programme__topic {
-  background: var(--_paper);
+  background: var(--s-raised);
+  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   padding-inline: var(--s-2);
   scroll-margin-block-start: 4.5rem;

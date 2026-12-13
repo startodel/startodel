@@ -153,7 +153,7 @@ const total = computed(() => props.hints?.length ?? 0);
 .s-exercise {
   display: grid;
   border-radius: var(--s-radius-md);
-  background: var(--s-exercise);
+  background: var(--s-raised);
   overflow: hidden;
 }
 .s-exercise__task {
@@ -190,7 +190,7 @@ const total = computed(() => props.hints?.length ?? 0);
   gap: var(--s-1);
   padding: var(--s-3) var(--s-4);
   border-left: 2px solid var(--s-ochre);
-  background: var(--s-note);
+  background: var(--s-surface);
 }
 .s-exercise__hint-tag {
   color: var(--s-ochre);

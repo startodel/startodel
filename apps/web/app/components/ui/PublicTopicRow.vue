@@ -79,7 +79,7 @@ const progressId = useId();
   text-underline-offset: 0.18em;
 }
 .public-topic__tag {
-  color: var(--_paper-ink, var(--s-muted));
+  color: var(--s-muted);
   min-width: var(--tag-width);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;

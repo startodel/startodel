@@ -47,7 +47,7 @@ watchEffect(
         />
       </div>
       <ol ref="list" class="s-programme__list" :aria-label="$t('nav.programme')">
-        <li v-for="topic in topics" :key="topic.id" :data-paper="topic.index % 4">
+        <li v-for="topic in topics" :key="topic.id">
           <div class="s-programme__row">
             <NuxtLinkLocale
               class="s-rail__topic"
@@ -258,8 +258,8 @@ watchEffect(
 }
 .s-rail__topic[aria-current] {
   box-shadow: inset 3px 0 var(--s-copper);
-  background: var(--_paper);
-  color: var(--_paper-ink);
+  background: var(--s-raised);
+  color: var(--s-ink);
 }
 .s-programme__group > summary {
   display: grid;

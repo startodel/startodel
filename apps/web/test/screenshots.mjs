@@ -5,7 +5,7 @@ import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkStory } from "./story-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
-import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
+import { checkLessonBlocks, checkReadingSurfaces } from "./lesson-block-screenshots.mjs";
 import {
   checkLessonInteractions,
   checkQuizSignals,
@@ -113,6 +113,17 @@ function startServer(capture) {
     },
   });
 }
+async function checkTopicSurfaces(cards) {
+  const { fills, scheme } = await cards.evaluateAll((els) => ({
+    fills: els.map((el) => getComputedStyle(el).backgroundColor),
+    scheme:
+      document.documentElement.dataset.theme ??
+      (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"),
+  }));
+  const raised = scheme === "dark" ? "rgb(36, 34, 31)" : "rgb(255, 255, 255)";
+  assert.deepEqual(fills, Array(4).fill(raised));
+}
+
 async function checkNarrowShowcase(page, visit) {
   const viewport = page.viewportSize();
   await page.setViewportSize({ width: 320, height: 900 });
@@ -141,6 +152,37 @@ async function checkNarrowShowcase(page, visit) {
     );
     assert.deepEqual(clipped, [], path);
     if (path.endsWith("/design")) {
+      const scale = page.locator("#scales");
+      const digits = ["0", "1", "2", "3", "4"];
+      const cells = scale.locator(".s-trackstrip__cells i");
+      assert.deepEqual(await cells.allTextContents(), digits);
+      assert.deepEqual(await scale.locator(".s-mastery__level").allTextContents(), digits);
+      for (const theme of ["light", "dark"]) {
+        await page.emulateMedia({ colorScheme: theme });
+        const colors = await cells.evaluateAll((els) =>
+          els.map((el) => {
+            const style = getComputedStyle(el);
+            return { fill: style.backgroundColor, ink: style.color, border: style.borderTopWidth };
+          }),
+        );
+        assert.equal(colors[0].border, "1px");
+        assert.equal(colors[0].fill, theme === "light" ? "rgb(246, 244, 240)" : "rgb(30, 29, 27)");
+        assert.equal(new Set(colors.map(({ fill }) => fill)).size, 5);
+        const marks = await scale.locator(".s-mastery").evaluateAll((rings) =>
+          rings.map((ring) => ({
+            digit: getComputedStyle(ring.querySelector(".s-mastery__level")).color,
+            arcs: [...ring.querySelectorAll("path.is-filled")].map(
+              (path) => getComputedStyle(path).stroke,
+            ),
+          })),
+        );
+        for (const [level, mark] of marks.entries()) {
+          const ink = level < 3 ? colors[level].ink : colors[level].fill;
+          assert.equal(mark.digit, ink);
+          assert.deepEqual(mark.arcs, Array(level).fill(ink));
+        }
+      }
+      await page.emulateMedia({ colorScheme: null });
       const glyphs = page.locator("#icons .icons li > svg");
       assert.ok(await glyphs.count());
       assert.deepEqual(
@@ -740,6 +782,7 @@ async function exercise() {
     const refs = blocks.map((_, i) => (prefix ? "Б" : "B") + String(i + 1).padStart(2, "0"));
     assert.deepEqual(await outline.locator(".s-index__ref").allTextContents(), refs);
     assert.deepEqual(await page.locator(".s-block__ref").allTextContents(), refs);
+    await checkReadingSurfaces(page);
     assert.deepEqual(await outline.locator(".s-index__title").allTextContents(), [
       "Two messages from one click",
       "timers.js",
@@ -857,12 +900,12 @@ async function exercise() {
   for (const path of ["/ru/dashboard", "/ru/progress", "/progress", "/dashboard"]) {
     await visit(path);
     const strip = page.locator(".s-trackstrip").filter({ hasText: track.title });
-    assert.deepEqual(
-      await strip
-        .locator(".s-trackstrip__cells i")
-        .evaluateAll((cells) => cells.map((cell) => cell.className)),
-      ["is-l3", "is-l0", "is-l0", "is-l0"],
-    );
+    assert.deepEqual(await strip.locator(".s-trackstrip__cells i").allTextContents(), [
+      "3",
+      "0",
+      "0",
+      "0",
+    ]);
     assert.equal(await strip.locator(".s-badge").count(), 0);
   }
   await shot("dashboard");
@@ -936,6 +979,7 @@ async function exercise() {
     const parts = board.locator(".s-part");
     const blocked = parts.filter({ hasText: "Rendering opportunities" });
     await blocked.waitFor();
+    await checkTopicSurfaces(parts);
     assert.equal(await blocked.locator(".s-part__head > svg").count(), 1);
     assert.equal(await blocked.locator(".s-part__state").count(), 0);
     const sibling = (tag) => parts.filter({ hasText: tag }).boundingBox();
@@ -955,6 +999,7 @@ async function exercise() {
     const toggle = board.locator(".s-segmented__option");
     await toggle.filter({ hasText: prefix ? "Список" : "List" }).click();
     await board.locator(".s-tracklist").waitFor();
+    await checkTopicSurfaces(board.locator(".s-tracklist__row"));
     assert.equal(await board.locator(".s-board__lead").textContent(), title);
     await toggle.filter({ hasText: prefix ? "Схема" : "Board" }).click();
     await shot("track-header-" + locale + "-1440", { fullPage: false });
@@ -1548,9 +1593,12 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
-        assert.equal(new Set(product.cards).size, 4);
+        assert.deepEqual(
+          product.cards,
+          Array(4).fill(theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)"),
+        );
         assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
-        assert.notEqual(product.ground, product.stage);
+        assert.equal(product.stage, theme === "light" ? "rgb(250, 246, 239)" : "rgb(29, 28, 26)");
         assert.equal(product.facts.length, 8);
         assert.equal(product.exhibits.length, 5);
         assert.equal(product.blocks, 3);
@@ -2032,6 +2080,19 @@ async function exercise() {
         ),
       );
     }
+    for (const theme of ["light", "dark"]) {
+      await page.emulateMedia({ colorScheme: theme });
+      await checkTopicSurfaces(graph.locator(".s-part"));
+      await checkTopicSurfaces(syllabus.locator(".s-public-programme__topic"));
+      const copper = theme === "light" ? "rgb(179, 67, 18)" : "rgb(245, 164, 111)";
+      assert.deepEqual(
+        await plate
+          .locator("svg")
+          .evaluateAll((icons) => icons.map((icon) => getComputedStyle(icon).stroke)),
+        outcomes.map(() => copper),
+      );
+    }
+    await page.emulateMedia({ colorScheme: null });
     const rendering = graph.getByRole("button", { name: /Rendering opportunities/ });
     await rendering.click();
     assert.equal(await rendering.getAttribute("aria-pressed"), "true");

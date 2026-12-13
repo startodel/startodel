@@ -20,7 +20,7 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-scrim`         | RGB(20 20 19 / 0.45) | RGB(0 0 0 / 0.65) | Behind an open dialog                      |
 | `--s-ink`           | #141413              | #F3EFEA           | Primary text                               |
 | `--s-muted`         | #4E4A44              | #B3ADA4           | Secondary text and labels                  |
-| `--s-stone`         | #685342              | #CBB59E           | Links and keyboard focus                   |
+| `--s-stone`         | #685342              | #CBB59E           | Links, focus, Code and Diagram labels      |
 | `--s-deep`          | #392F28              | #E1D3C4           | Strong strokes and highlighted edges       |
 | `--s-solid`         | #382F29              | #503E31           | Filled controls and Review counts          |
 | `--s-on-solid`      | #FFFFFF              | #FFEAD7           | Text on filled controls                    |
@@ -29,37 +29,29 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-success`       | #EAF4E9              | #1D3024           | Correct answer                             |
 | `--s-error`         | #FCE9E9              | #382022           | Wrong answer                               |
 | `--s-warning`       | #FFF0CC              | #332914           | Warning surface                            |
-| `--s-copper`        | #B34312              | #F5A46F           | Brand, primary action and current position |
+| `--s-copper`        | #B34312              | #F5A46F           | Brand, primary action, position and checks |
 | `--s-copper-hover`  | #96360E              | #FFBB8E           | Primary hover                              |
 | `--s-on-copper`     | #FFFFFF              | #271305           | Text on copper                             |
 | `--s-sage`          | #405E47              | #A4D5AB           | Success                                    |
-| `--s-ochre`         | #76520A              | #EDC576           | Caution and outcome checks                 |
+| `--s-ochre`         | #76520A              | #EDC576           | Caution                                    |
 | `--s-oxide`         | #8C303B              | #FFA398           | Error                                      |
-| `--s-theory`        | #E9F4ED              | #1D2A23           | Theory and green cards                     |
 | `--s-leaf`          | #315C4D              | #A4D0B9           | Theory and Link labels                     |
-| `--s-code-bg`       | #E8F1FB              | #1D262E           | Code and blue cards                        |
-| `--s-blue`          | #365878              | #A8C9E6           | Code and Comparison labels                 |
-| `--s-quiz`          | #FFF3CE              | #302919           | Quiz, yellow cards and outcome checks      |
+| `--s-code-bg`       | #F6F5F3              | #181716           | Code and inline code                       |
+| `--s-blue`          | #365878              | #A8C9E6           | Comparison label                           |
 | `--s-gold`          | #70540F              | #E8CA85           | Quiz label                                 |
-| `--s-exercise`      | #FCE9E5              | #322325           | Exercise and rose cards                    |
 | `--s-rose`          | #80444C              | #E9B2B6           | Exercise label                             |
-| `--s-note`          | #FFEAD2              | #33251B           | Callout and hints                          |
 | `--s-amber`         | #80451D              | #F1B884           | Callout label                              |
-| `--s-diagram`       | #FFFFFF              | #1A1918           | Diagram with stone label                   |
-| `--s-comparison`    | #EFEFF9              | #252531           | Comparison                                 |
-| `--s-video`         | #F5EBF5              | #2D232E           | Video                                      |
 | `--s-plum`          | #70466E              | #DCB4DA           | Video label                                |
-| `--s-link`          | #E5F4F3              | #1A2B2B           | Link                                       |
-| `--s-mastery-0`     | #87837E              | #8B847B           | Level 0 fill                               |
-| `--s-mastery-1`     | #7D776F              | #A19586           | Level 1 fill                               |
-| `--s-mastery-2`     | #686059              | #B3A08D           | Level 2 fill                               |
-| `--s-mastery-3`     | #514337              | #C9AB8E           | Level 3 fill                               |
-| `--s-mastery-4`     | #35271D              | #E1BC97           | Level 4 fill                               |
-| `--s-on-mastery-0`  | #141413              | #080706           | Text on level 0                            |
-| `--s-on-mastery-1`  | #000000              | #141413           | Text on level 1                            |
-| `--s-on-mastery-2`  | #FFFFFF              | #141413           | Text on level 2                            |
-| `--s-on-mastery-3`  | #FFFFFF              | #141413           | Text on level 3                            |
-| `--s-on-mastery-4`  | #FFFFFF              | #141413           | Text on level 4                            |
+| `--s-mastery-0`     | #F6F4F0              | #1E1D1B           | Level 0 fill                               |
+| `--s-mastery-1`     | #FCEBD3              | #392D21           | Level 1 fill                               |
+| `--s-mastery-2`     | #F9C995              | #59371F           | Level 2 fill                               |
+| `--s-mastery-3`     | #B44719              | #EF9960           | Level 3 fill                               |
+| `--s-mastery-4`     | #30664D              | #95D6AB           | Level 4 fill                               |
+| `--s-on-mastery-0`  | #696159              | #ACA69D           | Text on level 0                            |
+| `--s-on-mastery-1`  | #85521D              | #E6BE89           | Text on level 1                            |
+| `--s-on-mastery-2`  | #793A0F              | #FFB874           | Text on level 2                            |
+| `--s-on-mastery-3`  | #FFFFFF              | #2B180C           | Text on level 3                            |
+| `--s-on-mastery-4`  | #FFFFFF              | #10281C           | Text on level 4                            |
 | `--s-code-keyword`  | #863348              | #FFACC0           | Keywords and objects                       |
 | `--s-code-string`   | #3D5533              | #BDDBA9           | Strings                                    |
 | `--s-code-constant` | #6B440A              | #F5CA87           | Operators and numbers                      |
@@ -87,13 +79,17 @@ Spacing follows a 4px step. Use 6px corners for small details, 12px for inputs, 
 
 ## Track Graph and Mastery
 
-`boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. Direct connections share a centre line across columns. A TopicEdge starts at the right edge of a card and ends at the left edge of its dependent. The 2-unit stroke turns only in the gaps. A cubic curve meets each horizontal section with a horizontal tangent. The source ring touches the card and the 9 × 10 arrow ends at the target port. Order the ports by their neighbours and reserve a clear passage across skipped columns. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in deep stone. Its inspector shows the selected Topic. The narrow list follows study order.
+`boardModel()` lays out Topics and routes TopicEdges. The workspace and server-rendered maps draw the same curves, ports and arrows through `UiTrackTrace` on a dotted canvas. Direct connections share a centre line across columns. A TopicEdge starts at the right edge of a card and ends at the left edge of its dependent. The 2-unit stroke turns only in the gaps. A cubic curve meets each horizontal section with a horizontal tangent. The source ring touches the card and the 9 × 10 arrow ends at the target port. Order the ports by their neighbours and reserve a clear passage across skipped columns. A solid path means the prerequisite is satisfied. A dashed one remains open. Selection outlines one Topic in copper and emphasizes its adjacent paths in deep stone. Its inspector shows the selected Topic. The narrow list follows study order. Use `raised` for every Topic card, programme entry and Dashboard Track card regardless of order, Mastery or selection. The current Topic in the sidebar has a copper inset on `raised`.
 
-`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. The strokes move from warm stone to bronze and reach at least 3:1 against their surfaces. Dense Track strips and analytics tables use the same ramp with paired text colours. A Verdict has a full, half or hollow mark and a word.
+`UiMasteryRing` keeps four arcs visible at every level. Count the heavier strokes or read the digit. The accessible name includes the localized level and its meaning. A Public Track outline carries no learner Mastery. Thin, unearned arcs use `line-strong` at 3:1 or better. The digit and earned arcs share an ink with at least 4.5:1 contrast on the surrounding surface. Histogram bars use that ink too.
+
+`UiTrackStrip` and the analytics distribution pair `mastery-N` with `on-mastery-N`. The neutral level 0 cell has a muted digit and a `line` border in the strip. Sand and amber distinguish levels 1 and 2. Level 3 uses copper and level 4 uses green. For levels 0 to 2 the ring takes the cell's numeral colour. For 3 and 4 it takes the stronger cell fill. Both `/design#scales` and `/ru/design#scales` show the compact strip above all five named rings. The Activity heatmap has its own neutral intensity scale from `line` to `deep`.
+
+A Verdict has a full, half or hollow mark and a word.
 
 ## Story pages
 
-Use numbered `UiChapter` sections and shared `UiExhibit` examples. Both the Landing and Public Track open on `bg`. Warm `surface` separates the Track Graph stage and secondary chapters from the white cover in light mode and charcoal cover in dark mode. The Landing pairs a primary action with an interactive sample Track Graph. A featured Public Track shows its programme on `raised`. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Ochre checks sit on `quiz` paper. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter returns to warm paper.
+Use numbered `UiChapter` sections and shared `UiExhibit` examples. Both the Landing and Public Track open on `bg`. Warm `surface` separates the Track Graph stage and secondary chapters from the white cover in light mode and charcoal cover in dark mode. The Landing pairs a primary action with an interactive sample Track Graph. A featured Public Track shows its programme on `raised`. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Copper checks sit directly on the card. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter returns to warm paper.
 
 ## Navigation and Lesson reading
 
@@ -105,19 +101,19 @@ The Lesson header and Blocks share `.s-lesson-grid`. Above 56rem of main content
 
 Each Block starts with its position, icon and kind. Body text, code and practice share one left edge. The sequence follows the authored Blocks.
 
-| Block                     | Surface      | Label and icon |
-| ------------------------- | ------------ | -------------- |
-| Theory                    | `theory`     | `leaf`         |
-| Diagram                   | `diagram`    | `stone`        |
-| Code                      | `code-bg`    | `blue`         |
-| Quiz                      | `quiz`       | `gold`         |
-| Exercise                  | `exercise`   | `rose`         |
-| Callout, including Nuance | `note`       | `amber`        |
-| Comparison                | `comparison` | `blue`         |
-| Video                     | `video`      | `plum`         |
-| Link                      | `link`       | `leaf`         |
+Every Lesson Block sits on `raised` with a `line` hairline. Colour only the icon and kind together. The position stays muted. Use `code-bg` inside the Code figure, for inline code chips, Markdown fences, Quiz snippets and the Exercise editor. Keep the surrounding explanation on the reading surface.
 
-The Track Graph, its narrow list, the Landing, the Public Track programme and the sidebar use the same repeating sequence by Topic position in study order. Blue, green, rose and yellow use `code-bg`, `theory`, `exercise` and `quiz`. Dashboard Track cards repeat that sequence in display order, mixing 80% paper with 20% raised. The hue identifies a position or Block kind. Mastery, locks and answer feedback keep their own marks. Quiz choices start on the raised surface. A selected option keeps the answer text legible when its border, icon and background switch to correct or wrong after submission.
+| Block                     | Label and icon |
+| ------------------------- | -------------- |
+| Theory and Link           | `leaf`         |
+| Diagram and Code          | `stone`        |
+| Quiz                      | `gold`         |
+| Exercise                  | `rose`         |
+| Callout, including Nuance | `amber`        |
+| Comparison                | `blue`         |
+| Video                     | `plum`         |
+
+Quiz choices start on `raised`. Hover strengthens the outline. A selected option uses `selected` with a heavier letter frame. Correct and wrong answers use `success` and `error` with a mark and a word. Wrong choices also have a dashed border and struck text. Disabled alternatives keep readable muted text.
 
 The toolbar and line numbers remain legible on the code surface. Next question advances the Quiz. Next in the Lesson footer leads to the destination shown beside it. The footer offers two Lesson Flags, Unclear and Too hard. A saved Flag can be edited or withdrawn.
 

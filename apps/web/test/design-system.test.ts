@@ -38,17 +38,6 @@ test("dark surfaces and controls use warm charcoal with light type", () => {
 });
 
 const tones = ["copper", "stone", "deep", "sage", "ochre", "oxide"];
-const companions = [
-  ["theory", "leaf"],
-  ["code-bg", "blue"],
-  ["quiz", "gold"],
-  ["exercise", "rose"],
-  ["note", "amber"],
-  ["diagram", "stone"],
-  ["comparison", "blue"],
-  ["video", "plum"],
-  ["link", "leaf"],
-] as const;
 const grounds = [
   "bg",
   "sidebar",
@@ -59,7 +48,7 @@ const grounds = [
   "success",
   "error",
   "warning",
-  ...companions.map(([surface]) => surface),
+  "code-bg",
 ];
 const pairs: [foreground: string, background: string, minimum: number][] = [
   ...["ink", "muted", ...tones].flatMap((ink) =>
@@ -69,7 +58,9 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
       ink === "ink" ? 7 : ink === "muted" ? 5.5 : 4.5,
     ]),
   ),
-  ...companions.map(([surface, ink]): [string, string, number] => [ink, surface, 4.5]),
+  ...["leaf", "stone", "blue", "gold", "rose", "amber", "plum"].map(
+    (ink): [string, string, number] => [ink, "raised", 4.5],
+  ),
   ["on-copper", "copper", 4.5],
   ["on-copper", "copper-hover", 4.5],
   ["on-solid", "solid", 4.5],
@@ -90,17 +81,18 @@ const pairs: [foreground: string, background: string, minimum: number][] = [
     "stone",
     "deep",
   ].map((token): [string, string, number] => [token, "code-bg", 4.5]),
+  // Rings use the same colour for their numeral and active arcs.
+  ...grounds.flatMap((ground): [string, string, number][] => [
+    ["on-mastery-0", ground, 4.5],
+    ["on-mastery-1", ground, 4.5],
+    ["on-mastery-2", ground, 4.5],
+    ["mastery-3", ground, 4.5],
+    ["mastery-4", ground, 4.5],
+  ]),
   // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
     ["bar", ground, 3],
-    ["mastery-0", ground, 3],
-    ["mastery-1", ground, 3],
-    ["mastery-2", ground, 3],
-    ["mastery-3", ground, 3],
-    ["mastery-4", ground, 3],
-    ["copper", ground, 3],
-    ["stone", ground, 3],
   ]),
 ];
 
@@ -156,13 +148,19 @@ test("the showcase and colour reference cover every themed swatch", () => {
   }
 });
 
-test("Mastery fills get steadily stronger so the scale reads without hue", () => {
-  for (const theme of ["light", "dark"] as const) {
+test.each(["light", "dark"] as const)(
+  "Mastery starts close to the card and gains contrast through level 4 in %s",
+  (theme) => {
+    const card = tokens.get("raised")![theme];
+    const fills = [0, 1, 2, 3, 4].map((n) => tokens.get(`mastery-${n}`)![theme]);
+    expect(contrast(fills[0]!, card)).toBeLessThan(1.2);
     const ground = tokens.get("bg")![theme];
-    const steps = [0, 1, 2, 3, 4].map((n) => contrast(tokens.get(`mastery-${n}`)![theme], ground));
-    expect(steps).toEqual([...steps].sort((a, b) => a - b));
-  }
-});
+    const steps = fills.map((fill) => contrast(fill, ground));
+    for (const [i, step] of steps.slice(1).entries()) expect(step).toBeGreaterThan(steps[i]!);
+    expect(contrast(fills[3]!, card)).toBeGreaterThan(4.5);
+    expect(contrast(fills[4]!, card)).toBeGreaterThan(4.5);
+  },
+);
 
 test("tokens are declared on every theme scope so a nested theme survives the production build", () => {
   expect(css).toMatch(/:root,\s*\[data-theme\]\s*\{\s*\/\*[^*]*\*\/\s*--s-bg:/);
@@ -1013,17 +1011,19 @@ test("pages, mock screens and layouts leave their styles to shared components", 
   }
 });
 
-test("every Block kind has distinct paper in both themes", () => {
+test("Code uses a neutral well with no blue tint in either theme", () => {
   for (const theme of ["light", "dark"] as const) {
-    const swatches = companions.map(([name]) => tokens.get(name)?.[theme]);
-    expect(new Set(swatches).size).toEqual(companions.length);
+    const hex = tokens.get("code-bg")![theme];
+    const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    expect(blue, theme).toBeLessThanOrEqual(Math.min(red!, green!));
+    expect(Math.max(red!, green!) - blue!, theme).toBeLessThanOrEqual(4);
+    expect(luminance(hex), theme).toBeLessThan(luminance(tokens.get("raised")![theme]));
   }
-  expect(tokens.get("diagram")?.light).toBe("#ffffff");
 });
 
 test("Quiz feedback and selection stay distinct and dark surfaces never invert", () => {
   for (const theme of ["light", "dark"] as const) {
-    const states = ["raised", "selected", "error", "success", "warning", "quiz"];
+    const states = ["raised", "selected", "error", "success", "warning"];
     expect(new Set(states.map((token) => tokens.get(token)?.[theme])).size).toBe(states.length);
   }
   for (const name of grounds) expect(luminance(tokens.get(name)!.dark), name).toBeLessThan(0.06);

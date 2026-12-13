@@ -10,7 +10,11 @@ const { masteryLabel } = useLearningLabels();
     <li v-for="(count, level) in counts.slice(0, 5)" :key="level" class="s-histogram__col">
       <span class="s-histogram__count">{{ count }}</span>
       <span class="s-histogram__well" aria-hidden="true">
-        <i :class="'is-l' + level" :style="{ '--_share': (count / peak) * 100 + '%' }" />
+        <i
+          class="s-mastery-mark"
+          :data-level="level"
+          :style="{ '--_share': (count / peak) * 100 + '%' }"
+        />
       </span>
       <span class="s-histogram__level"><UiMasteryRing :level="level" size="sm" /></span>
       <span class="s-histogram__name">{{ masteryLabel(level) }}</span>
@@ -54,23 +58,9 @@ const { masteryLabel } = useLearningLabels();
 .s-histogram__well i {
   width: 100%;
   height: var(--_share);
+  background: currentColor;
   min-height: 2px;
   border-radius: 1px 1px 0 0;
-}
-.s-histogram__well .is-l0 {
-  background: var(--s-mastery-0);
-}
-.s-histogram__well .is-l1 {
-  background: var(--s-mastery-1);
-}
-.s-histogram__well .is-l2 {
-  background: var(--s-mastery-2);
-}
-.s-histogram__well .is-l3 {
-  background: var(--s-mastery-3);
-}
-.s-histogram__well .is-l4 {
-  background: var(--s-mastery-4);
 }
 .s-histogram__name {
   font-size: var(--s-text-xs);

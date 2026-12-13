@@ -105,7 +105,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-checklist"
       label="Checklist"
-      note="Ochre checks on paper mark each outcome. An item can include a description and inline code."
+      note="Copper checks mark each outcome. An item can include a description and inline code."
       layout="grid"
     >
       <UiChecklist :items="outcomes" label="After this Track you can" />

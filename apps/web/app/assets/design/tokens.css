@@ -44,35 +44,28 @@
   --s-oxide: light-dark(#8c303b, #ffa398);
   --s-error: light-dark(#fce9e9, #382022);
 
-  /* Companion papers and their label inks. */
-  --s-theory: light-dark(#e9f4ed, #1d2a23);
+  /* Lesson Block labels and icons. */
   --s-leaf: light-dark(#315c4d, #a4d0b9);
-  --s-code-bg: light-dark(#e8f1fb, #1d262e);
   --s-blue: light-dark(#365878, #a8c9e6);
-  --s-quiz: light-dark(#fff3ce, #302919);
   --s-gold: light-dark(#70540f, #e8ca85);
-  --s-exercise: light-dark(#fce9e5, #322325);
   --s-rose: light-dark(#80444c, #e9b2b6);
-  --s-note: light-dark(#ffead2, #33251b);
   --s-amber: light-dark(#80451d, #f1b884);
-  --s-diagram: light-dark(#ffffff, #1a1918);
-  --s-comparison: light-dark(#efeff9, #252531);
-  --s-video: light-dark(#f5ebf5, #2d232e);
   --s-plum: light-dark(#70466e, #dcb4da);
-  --s-link: light-dark(#e5f4f3, #1a2b2b);
 
-  /* Rings use the ramp as strokes. Analytics and Track strips also print digits on it. */
-  --s-mastery-0: light-dark(#87837e, #8b847b);
-  --s-mastery-1: light-dark(#7d776f, #a19586);
-  --s-mastery-2: light-dark(#686059, #b3a08d);
-  --s-mastery-3: light-dark(#514337, #c9ab8e);
-  --s-mastery-4: light-dark(#35271d, #e1bc97);
-  --s-on-mastery-0: light-dark(#141413, #080706);
-  --s-on-mastery-1: light-dark(#000000, #141413);
-  --s-on-mastery-2: light-dark(#ffffff, #141413);
-  --s-on-mastery-3: light-dark(#ffffff, #141413);
-  --s-on-mastery-4: light-dark(#ffffff, #141413);
+  /* Mastery cells pair each surface with its numeral. Rings use the darker ink in light mode and the lighter ink in dark mode. */
+  --s-mastery-0: light-dark(#f6f4f0, #1e1d1b);
+  --s-mastery-1: light-dark(#fcebd3, #392d21);
+  --s-mastery-2: light-dark(#f9c995, #59371f);
+  --s-mastery-3: light-dark(#b44719, #ef9960);
+  --s-mastery-4: light-dark(#30664d, #95d6ab);
+  --s-on-mastery-0: light-dark(#696159, #aca69d);
+  --s-on-mastery-1: light-dark(#85521d, #e6be89);
+  --s-on-mastery-2: light-dark(#793a0f, #ffb874);
+  --s-on-mastery-3: light-dark(#ffffff, #2b180c);
+  --s-on-mastery-4: light-dark(#ffffff, #10281c);
 
+  /* Code and syntax highlighting. */
+  --s-code-bg: light-dark(#f6f5f3, #181716);
   --s-code-function: light-dark(#275465, #8fd6ed);
   --s-code-keyword: light-dark(#863348, #ffacc0);
   --s-code-string: light-dark(#3d5533, #bddba9);
