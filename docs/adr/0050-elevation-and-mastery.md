@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Updates the typography and visual roles of [ADR 0017](0017-design-system.md) and the story surfaces of [ADR 0033](0033-story-pages.md) and [ADR 0034](0034-public-track-story.md).
+Accepted. Updates the typography and visual roles of [ADR 0017](0017-design-system.md) and the story surfaces of [ADR 0033](0033-story-pages.md) and [ADR 0034](0034-public-track-story.md). [ADR 0051](0051-landing-learning-map.md) updates the Landing sequence and actions.
 
 ## Context
 

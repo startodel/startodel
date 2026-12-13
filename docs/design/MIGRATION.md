@@ -79,7 +79,7 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 ### `/`
 
 - Step 2 · `site` layout · `landing` screen
-- Shared components — `UiLanding`, built from `UiChapter`, `UiFacts`, `UiExhibit` and `UiMasteryScale`
+- Shared components — `UiLanding`, with `UiLandingStep`, `UiChapter`, `UiTopicPart`, `UiTrackTrace` and `UiMasteryRing`
 - Migration — page markup
 
 ### `/story` and `/ru/story`
@@ -216,7 +216,7 @@ Each subpage uses `UiTrackNavigation` with the Track title linked back to the bo
 ### Migration notes
 
 - **Step 1.** `UiLegalDocument` frames `UiDocument` and places the language switch beside it, because each language has its own text.
-- **Step 2.** `UiLanding` is one story in numbered chapters, built from `UiChapter`, `UiFacts` and `UiExhibit` ([ADR 0033](../adr/0033-story-pages.md)). Its sample Topic goes from the example Track Graph through a local Lesson and Quiz to its Mastery and its Review. A correct answer raises the sample Topic’s Mastery in every exhibit. The ready Track is read through the public catalog. The landing mock is the signed-out page. Anonymous visitors see it at `/` or `/ru`. Signed-in visitors go to their localized Dashboard. Legacy `/login` links redirect.
+- **Step 2.** `UiLanding` shows a sample Track Graph for Photography, TypeScript, English or History. Three numbered chapters follow one Topic through a Lesson, a Quiz and a Review ([ADR 0051](../adr/0051-landing-learning-map.md)). A correct answer raises the Topic’s Mastery in the map and the Review card. The landing mock is the signed-out page. Anonymous visitors see it at `/` or `/ru`. Signed-in visitors go to their localized Dashboard. Legacy `/login` links redirect.
 - **Step 3.** `UiSettings` owns the groups, their headings and the interface controls. `UiSettingsGroup`, `UiSettingsRow` and `UiProfileSummary` carry its parts. The page fills the Connections, Sign-in Methods and Public Profile slots from its requests. After token creation, Advanced in `UiConnectAgent` shows the plaintext once in a `UiCopyField`. Keep it out of logs and out of any stored state.
 - **Step 5.** `UiDashboardOverview` renders the header, the Next Step, the Track rows, the latest Activity and the review aside. `UiDueList`, `UiTrackRows`, `UiReviewSchedule` and `UiActivityTimeline` carry its parts. The page works out the Next Step and passes it as data.
 - **Step 6.** Progress and its specimen both fill the app shell’s content width. The page supplies Owner data and the specimen supplies localized sample data to the same screen. Track strips use prerequisite order. The Topic table sorts the entire catalog before pagination and keeps unscheduled reviews last in either direction. Set `PROGRESS_SCREENSHOT_DIR` when running the cascade audit to capture both screens in English and Russian at 390px and 1440px. After `pnpm build`, `node apps/web/test/screenshots.mjs --progress` repeats the browser checks against the production build.
@@ -255,7 +255,7 @@ The design entry point imports `reset.css` for element defaults. `UiRoot` retain
 
 ## Elevation and Mastery
 
-[ADR 0050](../adr/0050-elevation-and-mastery.md) updates every layout through the shared tokens. The Landing uses the same board model, `UiTrackTrace` and Topic components as the workspace. Its selected Topic drives the inspector. A featured Public Track supplies the first three Topics for the syllabus strip and the complete prerequisite map. The map opens by default for longer programmes. Public outlines show the programme without private Mastery.
+[ADR 0050](../adr/0050-elevation-and-mastery.md) updates every layout through the shared tokens. The Landing uses the same board model, `UiTrackTrace` and Topic components as the workspace. Selecting a Topic updates the Mastery readout. The closing chapter links to the featured Public Track and its first Lesson when available. Public outlines show the programme without private Mastery.
 
 The Lesson header, Track Graph and rail use `UiMasteryRing`. `UiAppShell` pairs `UiNavRail` with `UiNavProgramme`. `UiNavAccount` holds theme and account controls. The desktop rail keeps its icons when the panel collapses. On phones `UiTopBar` opens the same programme in a dialog. `UiTrackOverview` and `UiLessonReader` bind their outline while mounted. The programme searches translated Topics and Lessons, shows progress, opens the selected Topic and links to Review. The Track list remains available with its language filter. The Lesson and Track showcase screens use the same binding with sample data. The reading column keeps Block labels above their content at every width. `UiLessonHeader` and `UiLessonLayout` share the reading and index columns. Share ends at the Block edge and Mastery starts at the index. The mobile trail wraps by level. `UiLessonClarity` shows the two supported Lesson Flags before Next. The saved concern and comment survive reload until withdrawal.
 
