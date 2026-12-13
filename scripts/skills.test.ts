@@ -82,7 +82,7 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("only Track skills install the complete set of linked reference files", async () => {
+test("Track skills install all references and Content Audit shares the editorial standard", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
@@ -92,14 +92,18 @@ test("only Track skills install the complete set of linked reference files", asy
   for (const name of Object.keys(workflows)) {
     const skill = await readFile(join(output, name, "SKILL.md"), "utf8");
     const references = [...skill.matchAll(/\]\((references\/[^)]+)\)/g)].map((match) => match[1]);
-    if (!name.startsWith("startodel-build-track")) {
-      expect(references).toEqual([]);
+    const expected = name.startsWith("startodel-build-track")
+      ? files
+      : name === "startodel-content-audit"
+        ? ["references/editorial-standard.md"]
+        : [];
+    expect([...new Set(references)].sort()).toEqual(expected);
+    if (!expected.length) {
       expect(await readdir(join(output, name))).toEqual(["SKILL.md"]);
       continue;
     }
-    expect([...new Set(references)].sort()).toEqual(files);
     expect(skill).not.toContain("```json");
-    for (const reference of files)
+    for (const reference of expected)
       expect(await readFile(join(output, name, reference), "utf8")).toBe(
         await readFile(join(source, reference), "utf8"),
       );

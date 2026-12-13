@@ -12,6 +12,8 @@ For a new Track, start Lesson writing as soon as its full roadmap and Track Sour
 
 ## Lesson contract
 
+Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
+
 Use one running scenario and address the learner as “you”. Introduce at most one new idea and one new term per Block. Avoid forward references in teaching text. Teach what the example needs now or leave it out.
 
 1. **Problem.** Open with the learner’s problem in their own terms. Pick up where the previous Lesson ended, or start from the Track’s goal in its first Lesson.
@@ -23,7 +25,7 @@ Use one running scenario and address the learner as “you”. Introduce at most
 
 ## Lesson Terms
 
-Define each term as you use it in the prose. When you first introduce a term of art, also add it to the Lesson’s `terms` with a plain definition of one or two sentences. Include aliases for inflected forms and the original spelling. For example, give `колбэк` the aliases `["колбэка", "колбэку", "callback"]` and the definition “Функция, которую передают другому коду, чтобы он вызвал её в нужный момент.”
+Define each term as you use it in the prose. When you first introduce a term of art, also add it to the Lesson’s `terms` with a plain definition of one or two sentences. Include aliases for inflected forms and the original spelling. For example, give `callback` the alias `callbacks` and the definition “A function you pass to other code so it can call that function when needed.”
 
 Pass up to 20 entries to `create_lesson` or `update_lesson`. Each name and alias fits in 80 characters, each definition in 400. Term names are case-insensitively unique. Each Term accepts up to eight aliases. A new Term may omit its id. The write assigns a stable id with the same format as a Block id. `get_lesson` returns the ordered glossary. Omit `terms` on update to keep it. Send the full list to replace it, retaining existing ids through reordering and renaming. An empty list clears it.
 
@@ -125,7 +127,7 @@ Pass the Lesson’s `revision` from `get_track_content` as `expectedRevision` on
 
 The warning `quiz_option_position_reference` points to Quiz wording that relies on display order. Rewrite that field using the content of the option. For a Quiz question issue from `check_track`, pass its `lessonId` to `edit_lesson_blocks` and its `blockId` to the patch op. Use its `patchPath` as the key in `set`. For example, `questions[1].options[2].text` addresses the text of the third option of the second question. The structured `questionIndex` and optional `optionIndex` are zero-based. The human message numbers questions from one. An empty Quiz points to the whole `questions` array.
 
-Choose the Exercise `kind` to match what the learner does. Use `write` (the default) to implement code, `predict` to predict output and `explain` to reason about behavior. A `predict` or `explain` Exercise about a program must show it in `starterCode` (read-only inside the Exercise) or in a Code Block directly above. Never ask about unseen code. Avoid “in the example”, “in the next example”, “в примере” and “в следующем примере”.
+Choose the Exercise `kind` to match what the learner does. Use `write` (the default) to implement code, `predict` to predict output and `explain` to reason about behavior. A `predict` or `explain` Exercise about a program must show it in `starterCode` (read-only inside the Exercise) or in a Code Block directly above. Never ask about unseen code. Avoid “in the example”, “in the next example” and equivalent phrases in other languages.
 
 To measure coding practice separately from warm-ups, set `requiredForPracticeCompletion: true` on each Exercise that demonstrates the skill. For example, mark two implementation tasks and leave two predictions unmarked. Verified practice then counts the two implementation tasks across the Topic’s Lessons. If no Exercise is marked true, every current Exercise counts, even one marked false. Only the latest Attempt assessed as `got-it` earns credit. This field never changes Mastery or blocks reading.
 

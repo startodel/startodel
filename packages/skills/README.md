@@ -4,6 +4,8 @@ The six installable skills cover onboarding, technology Tracks, repository Track
 
 Each folder under [skills](skills/) contains a generated `SKILL.md` with workflow steps and shared rules. The Track skills also include worked Lessons at different levels, an annotated Topic and a roadmap template under `references/`. Edit the [agent guide](../../docs/agent-guide/README.md) and run `pnpm guide:build && pnpm skills:build` at the repository root to update the MCP resources and installable skills together.
 
+Both Track skills and the Content Audit skill include the same [editorial standard](../../docs/agent-guide/references/editorial-standard.md) in `references/editorial-standard.md`. MCP clients can also call `read_guide` with `name: "editorial-standard"`.
+
 ## Install
 
 1. Connect the client to your installation’s `/mcp` endpoint with Streamable HTTP and a Bearer credential created under **Advanced** at `/settings/connect`. [Connection instructions](../../README.md#connect-your-agent-in-3-steps)

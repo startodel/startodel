@@ -47,6 +47,24 @@ test("the Lesson workflow links to every worked reference as an MCP resource", (
   expect(lesson.body).not.toContain("```json");
 });
 
+test("Track planning, Lesson writing and Content Audit use the same editorial standard", () => {
+  const uri = "startodel://guide/references/editorial-standard";
+  for (const id of [
+    "index",
+    "build-track-technology",
+    "build-track-from-repo",
+    "lessons-and-blocks",
+    "content-audit",
+  ]) {
+    expect(workflow(id), id).toContain(`](${uri})`);
+  }
+  const standard = workflow("references/editorial-standard");
+  expect(standard).toContain("Track Audience");
+  expect(standard).toContain("Term aliases");
+  expect(standard).toContain("Question Variant");
+  expect(standard).toContain("`clarity`");
+});
+
 test("every worked reference payload passes its content write schema", () => {
   for (const { id, body } of guide.filter((document) => document.id.startsWith("references/"))) {
     const fences = [...body.matchAll(/^```json\n([\s\S]*?)\n```$/gm)];

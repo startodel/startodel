@@ -12,6 +12,8 @@ For a CLI or automation, create a personal MCP Token under **Advanced** at `/set
 
 Call `get_guide` on connection and after each learning step. Use the Next Step and the learner’s goal to choose a workflow.
 
+When writing or auditing Track text, follow the [editorial standard](references/editorial-standard.md). Call `read_guide` with `name: "editorial-standard"` for guidance on voice, terminology, technical accuracy and practice feedback.
+
 1. **Start together.** Read [how Startodel works](01-platform.md). If onboarding is unfinished, [complete the Onboarding Questionnaire](02-first-steps.md). A learner who started a Public Track can leave the answers empty and continue their Enrollment. Finish with a first Topic the learner recognizes as relevant.
 2. **Build a Track.** For a technology or comparison, [design and verify a Track](05-build-track-technology.md). For a codebase, [pin the repository revision](06-build-track-from-repo.md) first. Write Lessons for every Topic in Track order, then check the Track. If interrupted, report the remaining Topics and give the learner a prompt to continue.
 3. **Teach and assess.** [Choose the next Topic](04-agent-workflow.md), [write a Lesson](07-lessons-and-blocks.md) when needed, and [work through it with the learner](03-user-workflow.md). For an oral or written assessment, [continue a GrillSession](08-grill-session.md). For due Topics, [conduct a Review](09-review-loop.md). Finish with the learner’s recorded evidence.
