@@ -23,39 +23,40 @@ import {
 } from "./subject-audits.ts";
 import { subjectAudits, auditRuns, blockAudits, lessons, trackTopics, tracks } from "./schema.ts";
 
+type GuideSubject = {
+  kind: SubjectAudit["kind"];
+  topicId?: string;
+  lessonId?: string;
+  termId?: string;
+};
+
 type AuditLesson = { id: string; title: string; blocks: LessonBlocks };
 
 export function auditsForOwner(db: Connection, ownerId: string) {
   const ownRun = (id: string) => and(eq(auditRuns.id, id), eq(auditRuns.ownerId, ownerId));
 
+  function latestBlockAudits(lessonIds: string[]) {
+    return db
+      .selectDistinctOn([blockAudits.lessonId, blockAudits.blockId], {
+        lessonId: blockAudits.lessonId,
+        blockId: blockAudits.blockId,
+        hash: blockAudits.blockHash,
+        level: blockAudits.level,
+        category: blockAudits.category,
+        comment: blockAudits.comment,
+      })
+      .from(blockAudits)
+      .where(and(eq(blockAudits.ownerId, ownerId), inArray(blockAudits.lessonId, lessonIds)))
+      .orderBy(
+        blockAudits.lessonId,
+        blockAudits.blockId,
+        desc(blockAudits.createdAt),
+        desc(blockAudits.id),
+      );
+  }
+
   async function lessonBlockAudits(rows: AuditLesson[]) {
-    const latest = rows.length
-      ? await db
-          .selectDistinctOn([blockAudits.lessonId, blockAudits.blockId], {
-            lessonId: blockAudits.lessonId,
-            blockId: blockAudits.blockId,
-            hash: blockAudits.blockHash,
-            level: blockAudits.level,
-            category: blockAudits.category,
-            comment: blockAudits.comment,
-          })
-          .from(blockAudits)
-          .where(
-            and(
-              eq(blockAudits.ownerId, ownerId),
-              inArray(
-                blockAudits.lessonId,
-                rows.map((row) => row.id),
-              ),
-            ),
-          )
-          .orderBy(
-            blockAudits.lessonId,
-            blockAudits.blockId,
-            desc(blockAudits.createdAt),
-            desc(blockAudits.id),
-          )
-      : [];
+    const latest = rows.length ? await latestBlockAudits(rows.map((row) => row.id)) : [];
     const byBlock = new Map(latest.map((a) => [a.lessonId + "/" + a.blockId, a]));
     return rows.map(({ id, title, blocks }) => ({
       id,
@@ -80,25 +81,16 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       subjectVerdicts(db, ownerId, trackId, topicIds, lessonIds),
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
       recordSubjectAudits(db, ownerId, runId, input),
-    async nextSubjectAudit(track: Pick<Track, "id" | "title" | "description" | "audience">) {
+    async getGuideAudits(track: Pick<Track, "id" | "title" | "description" | "audience">) {
       const topics = await auditTopics(db, ownerId, track.id).orderBy(
         trackTopics.position,
         trackTopics.topicId,
       );
       const topicIds = topics.map((t) => t.id);
-      const verdicts = await subjectVerdicts(db, ownerId, track.id, topicIds, []);
-      const text = verdicts.track(track);
-      if (text && !text.checked) return { kind: "track_text", stale: !!text.hash };
-      if (!topicIds.length) return;
-      for (const topic of topics) {
-        const summary = verdicts.topic(topic);
-        if (summary && !summary.checked)
-          return { kind: "topic_summary", topicId: topic.id, stale: !!summary.hash };
-      }
-
       const rows = await db
         .select({
           id: lessons.id,
+          topicId: lessons.topicId,
           summary: lessons.summary,
           terms: lessons.terms,
           updatedAt: lessons.updatedAt,
@@ -106,49 +98,87 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         .from(lessons)
         .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
         .orderBy(desc(lessons.updatedAt), lessons.id);
-      if (!rows.length) return;
-      const findings = await subjectVerdicts(
-        db,
-        ownerId,
-        track.id,
-        [],
-        rows.map((l) => l.id),
-      );
+      const lessonIds = rows.map((lesson) => lesson.id);
+      const topicsWithLessons = new Set(rows.map((lesson) => lesson.topicId));
+      const latest = latestBlockAudits(lessonIds).as("latest");
+      const [verdicts, blockIssues] = await Promise.all([
+        subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds),
+        db.$count(latest, inArray(latest.level, ["yellow", "red"])),
+      ]);
+
+      let subject: (GuideSubject & { stale: boolean }) | "more" | undefined;
+      let subjectIssues = 0;
+      function inspect(target: GuideSubject, finding: ReturnType<typeof verdicts.track>) {
+        if (!finding) return;
+        if (!finding.checked) subject ??= { ...target, stale: !!finding.hash };
+        else if (finding.level !== "green") subjectIssues++;
+      }
+
+      // Enclosing flow hashes need every Block. Report missing rows and flag the latest
+      // findings for confirmation in get_track_audit.
+      const trackFlow = verdicts.latestFlow("track_flow", track.id);
+      if (trackFlow && trackFlow.level !== "green") subjectIssues++;
+      let missingTopicFlows = 0;
+      let firstMissingTopicId: string | undefined;
+      inspect({ kind: "track_text" }, verdicts.track(track));
+      for (const topic of topics) {
+        inspect({ kind: "topic_summary", topicId: topic.id }, verdicts.topic(topic));
+        const flow = verdicts.latestFlow("topic_flow", topic.id);
+        if (!flow) {
+          if (!topicsWithLessons.has(topic.id)) continue;
+          firstMissingTopicId ??= topic.id;
+          missingTopicFlows++;
+        } else if (flow.level !== "green") subjectIssues++;
+      }
+
       const flowIds = [];
+      const lessonIssues = new Set<string>();
       for (const lesson of rows) {
         const lessonId = lesson.id;
-        const summary = findings.lesson(lesson);
-        if (summary && !summary.checked)
-          return { kind: "lesson_summary", lessonId, stale: !!summary.hash };
+        inspect({ kind: "lesson_summary", lessonId }, verdicts.lesson(lesson));
         for (const term of lesson.terms) {
-          const result = findings.term(lessonId, term);
-          if (!result.checked)
-            return { kind: "lesson_term", lessonId, termId: term.id, stale: !!result.hash };
+          inspect(
+            { kind: "lesson_term", lessonId, termId: term.id },
+            verdicts.term(lessonId, term),
+          );
         }
         // Recording checks the hash under lock. Only a subsequent edit can invalidate it.
-        const inspected = findings.flowInspectedAt(lessonId);
-        if (!inspected || lesson.updatedAt >= inspected) flowIds.push(lessonId);
+        const flow = verdicts.latestFlow("lesson_flow", lessonId);
+        if (flow && flow.level !== "green") lessonIssues.add(lessonId);
+        if (!flow || lesson.updatedAt >= flow.inspectedAt) flowIds.push(lessonId);
       }
-      if (!flowIds.length) return;
-      // Fetch one extra candidate so a bounded guide never implies a complete report.
-      const flowLimit = 5;
-      const flows = await db
-        .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
-        .from(lessons)
-        .where(
-          and(
-            eq(lessons.userId, ownerId),
-            inArray(lessons.id, flowIds),
-            sql`jsonb_array_length(${lessons.blocks}) > 0`,
-          ),
-        )
-        .limit(flowLimit + 1);
-      for (const lesson of flows.slice(0, flowLimit)) {
-        const flow = findings.flow(lesson);
-        if (flow && !flow.checked)
-          return { kind: "lesson_flow", lessonId: lesson.id, stale: !!flow.hash };
+      if (!subject && flowIds.length) {
+        // Fetch one extra candidate so a bounded guide never implies a complete report.
+        const flowLimit = 5;
+        const flows = await db
+          .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
+          .from(lessons)
+          .where(
+            and(
+              eq(lessons.userId, ownerId),
+              inArray(lessons.id, flowIds),
+              sql`jsonb_array_length(${lessons.blocks}) > 0`,
+            ),
+          )
+          .limit(flowLimit + 1);
+        for (const lesson of flows.slice(0, flowLimit)) {
+          const flow = verdicts.flow(lesson);
+          if (flow && !flow.checked) {
+            lessonIssues.delete(lesson.id);
+            subject ??= { kind: "lesson_flow", lessonId: lesson.id, stale: !!flow.hash };
+          }
+        }
+        if (flows.length > flowLimit) subject ??= "more";
       }
-      if (flows.length > flowLimit) return "more" as const;
+      return {
+        subject,
+        missingTopicFlows,
+        firstMissingTopicId,
+        missingTrackFlow:
+          !trackFlow && topics.length > 0 && topicsWithLessons.size === topics.length,
+        subjectIssues: subjectIssues + lessonIssues.size,
+        blockIssues,
+      };
     },
     async getTrackAudit(trackId: string) {
       const [track] = await auditTrackText(db, ownerId, trackId);

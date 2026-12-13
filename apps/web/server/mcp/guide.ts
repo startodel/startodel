@@ -109,10 +109,10 @@ async function authorGuide(
     };
   }
   const { id: trackId, audience } = selected;
-  const [authoring, [flag], subject] = await Promise.all([
+  const [authoring, [flag], audits] = await Promise.all([
     data.getTrackAuthoring(trackId),
     data.listFlags("open", trackId).limit(1),
-    data.nextSubjectAudit(selected),
+    data.getGuideAudits(selected),
   ]);
   if (!authoring) return;
   const { track, next, totalTopics, emptyTopics } = authoring;
@@ -139,6 +139,7 @@ async function authorGuide(
       tools: ["list_flags", "resolve_flag"],
     });
   }
+  const { subject, missingTopicFlows, firstMissingTopicId, missingTrackFlow } = audits;
   if (subject === "more") {
     nextSteps.push({
       id: "content-audit",
@@ -163,11 +164,56 @@ async function authorGuide(
       ],
     });
   }
+  const startAudit = ["get_track_audit", "get_track_content", "start_audit_run"];
+  const flowTools = [...startAudit, "record_subject_audits", "finish_audit_run"];
+  if (missingTopicFlows) {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Audit Topic flow",
+      kind: "topic_flow",
+      trackId,
+      topicId: firstMissingTopicId,
+      remaining: missingTopicFlows,
+      why: "This Topic has no flow audit on this Track. Check subjects.topicFlows in get_track_audit and inspect how the Lessons cover the objectives.",
+      tools: flowTools,
+    });
+  }
+  if (missingTrackFlow) {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Audit Track flow",
+      kind: "track_flow",
+      trackId,
+      why: "This Track has no flow audit. Check subjects.trackFlow in get_track_audit and inspect Topic order and prerequisites.",
+      tools: flowTools,
+    });
+  }
+  const { subjectIssues, blockIssues } = audits;
+  if (subjectIssues || blockIssues) {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Resolve audit findings",
+      kind: "unresolved_findings",
+      trackId,
+      subjectIssues,
+      blockIssues,
+      why: "The latest audits include yellow or red findings. Use get_track_audit to confirm which still apply, then correct and re-audit the affected content.",
+      tools: [
+        ...startAudit,
+        ...(subjectIssues ? ["record_subject_audits"] : []),
+        ...(blockIssues ? ["record_block_audits"] : []),
+        "finish_audit_run",
+      ],
+    });
+  }
   nextSteps.push({
     id: "build-track-technology",
     title: "Check the Track",
     trackId,
-    why: "Check the Track after edits. Fix every error and fix or justify each warning.",
+    why:
+      missingTopicFlows || missingTrackFlow || subjectIssues || blockIssues
+        ? "Address the audit steps first. Then run check_track, fix every error and fix or justify each warning."
+        : "Check the Track after edits. Fix every error and fix or justify each warning.",
     tools: ["check_track"],
   });
   return {

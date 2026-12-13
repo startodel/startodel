@@ -161,6 +161,61 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     return lesson;
   }
 
+  test("guide audits scope Topic flow to the Track and share current Lesson findings", async () => {
+    const lesson = await auditedLesson(source.id);
+    const shared = await author.createTrack("Shared");
+    await author.attachTopics(shared.id, ["indexes"]);
+    const report = (await author.getTrackAudit(source.id))!;
+    const flow = report.subjects.topicFlows[0]!;
+    const block = report.lessons[0]!.blocks[0]!;
+    const run = (await author.startAuditRun(source.id))!;
+    const issue = { level: "yellow", category: "clarity", comment: "Explain the cost." } as const;
+    await author.recordSubjectAudits(run.id, [
+      {
+        kind: "track_text",
+        trackId: source.id,
+        hash: report.subjects.track!.currentHash,
+        ...issue,
+      },
+      { kind: "topic_flow", topicId: flow.topicId, hash: flow.currentHash, ...issue },
+      {
+        kind: "lesson_flow",
+        lessonId: lesson.id,
+        hash: report.subjects.lessons[0]!.flow!.currentHash,
+        ...issue,
+      },
+    ]);
+    await author.recordBlockAudits(run.id, [
+      { lessonId: lesson.id, blockId: block.blockId, hash: block.hash, ...issue },
+    ]);
+    await author.finishAuditRun(run.id);
+    expect(await author.getGuideAudits(source)).toMatchObject({
+      missingTopicFlows: 0,
+      missingTrackFlow: true,
+      subjectIssues: 3,
+      blockIssues: 1,
+    });
+    const revised = (await author.updateTrack(source.id, { audience: "For analysts." }))!;
+    expect(await author.getGuideAudits(revised)).toMatchObject({
+      subject: { kind: "track_text", stale: true },
+      subjectIssues: 2,
+      blockIssues: 1,
+    });
+    expect(await author.getGuideAudits(shared)).toMatchObject({
+      missingTopicFlows: 1,
+      firstMissingTopicId: flow.topicId,
+      missingTrackFlow: true,
+      subjectIssues: 1,
+      blockIssues: 1,
+    });
+    await author.detachTopicFromTrack(shared.id, flow.topicId);
+    expect(await author.getGuideAudits(shared)).toMatchObject({
+      missingTopicFlows: 0,
+      subjectIssues: 0,
+      blockIssues: 0,
+    });
+  });
+
   test("Lesson flow is advisory and a changed Block requires a new inspection", async () => {
     const lesson = await auditedLesson(source.id);
     const audit = () => author.getTrackAudit(source.id);

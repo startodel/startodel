@@ -168,7 +168,8 @@ export async function subjectVerdicts(
       const hash = subjectHash.flow(lesson);
       return hash ? verdict("lesson_flow", lesson.id, hash) : null;
     },
-    flowInspectedAt: (lessonId: string) => latest.get(key("lesson_flow", lessonId))?.inspectedAt,
+    latestFlow: (kind: "lesson_flow" | "topic_flow" | "track_flow", id: string) =>
+      latest.get(key(kind, id)),
     term: (lessonId: string, term: LessonTerm) =>
       verdict("lesson_term", lessonId, subjectHash.term(term), term.id),
   };
