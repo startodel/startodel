@@ -15,7 +15,7 @@ withDefaults(defineProps<{ variant?: "full" | "mark" | "tile"; size?: number }>(
       :aria-label="variant === 'full' ? undefined : 'Startodel'"
       :aria-hidden="variant === 'full' ? true : undefined"
     >
-      <rect v-if="variant === 'tile'" class="s-logo__tile" width="32" height="32" rx="7" />
+      <rect v-if="variant !== 'mark'" class="s-logo__tile" width="32" height="32" rx="10" />
       <path
         class="s-logo__trace"
         d="M22.5 9.5h-10l-3 3v.5l3 3h7l3 3v.5l-3 3h-5.4"
@@ -42,29 +42,28 @@ withDefaults(defineProps<{ variant?: "full" | "mark" | "tile"; size?: number }>(
   flex: none;
 }
 .s-logo__tile {
-  fill: #141b19;
+  fill: var(--s-copper);
 }
 .s-logo__trace {
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-copper);
 }
 .s-logo__pad {
-  fill: var(--s-copper-fill);
+  fill: var(--s-copper);
 }
 .s-logo__via {
   fill: none;
-  stroke: var(--s-copper-fill);
+  stroke: var(--s-copper);
 }
-.s-logo--tile :is(.s-logo__trace, .s-logo__via) {
-  stroke: #e8834a;
+.s-logo:not(.s-logo--mark) :is(.s-logo__trace, .s-logo__via) {
+  stroke: var(--s-on-copper);
 }
-.s-logo--tile .s-logo__pad {
-  fill: #e8834a;
+.s-logo:not(.s-logo--mark) .s-logo__pad {
+  fill: var(--s-on-copper);
 }
 .s-logo__word {
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
   font-weight: 650;
-  font-size: calc(var(--s-logo-size) * 0.78);
+  font-size: calc(var(--s-logo-size) * 0.65);
   letter-spacing: -0.045em;
 }
 </style>

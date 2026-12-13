@@ -2,7 +2,7 @@
 import type { TrackLanguage, TrackNextAction } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
-import type { LinkTarget } from "../../ui-types/nav";
+import type { ProgrammeLesson, LinkTarget } from "../../ui-types/nav";
 import type { ReadingChoice, TranslationNotice } from "../../ui-types/reading";
 import type { TopicDetails } from "../../ui-types/topic";
 import type { TrackSummary, TrackPageLinks } from "../../ui-types/track";
@@ -15,6 +15,7 @@ const props = defineProps<{
   links?: TrackPageLinks;
   loadFailed?: boolean;
   topics: BoardTopic[];
+  programme?: ProgrammeLesson[];
   edges: BoardEdge[];
   /** The selected Topic, once it has loaded. */
   details?: TopicDetails | null;
@@ -38,6 +39,20 @@ const selected = defineModel<string>("selected");
 const { t } = useI18n();
 const countArgs = useCountArgs();
 const animate = useBoardMotion();
+useStudyOutline(
+  () =>
+    props.track &&
+    props.programme && {
+      slug: props.track.slug,
+      title: props.track.title,
+      current: selected.value,
+      topics: props.topics,
+      edges: props.edges,
+      programme: props.programme,
+      lessonTo: props.lessonTo,
+      topicTo: props.topicTo,
+    },
+);
 const states = computed(() => topicStates(props.topics, props.edges));
 const completed = computed(
   () => [...states.value.values()].filter((state) => state === "complete").length,
@@ -98,7 +113,7 @@ async function selectAction(id: string) {
               :language="track.language"
               :save="saveLanguage"
             />
-            <UiBadge tone="copper" pad>{{
+            <UiBadge tone="stone" pad>{{
               $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
             }}</UiBadge>
             <UiTrackAccess :access="track.visibility" />
@@ -116,7 +131,7 @@ async function selectAction(id: string) {
               "
               >{{ nextAction.started ? $t("track.continue") : $t("track.startLearning") }}</UiButton
             >
-            <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="verdigris">{{
+            <UiBadge v-else-if="nextAction?.kind === 'finished'" icon="check" tone="sage">{{
               $t("dashboard.completed")
             }}</UiBadge>
             <UiShare

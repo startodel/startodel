@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import type { LinkTarget, NavUser } from "../../ui-types/nav";
+defineEmits<{ logout: [] }>();
 withDefaults(
   defineProps<{
     crumbs?: { label: string; to?: LinkTarget }[];
@@ -14,15 +15,16 @@ withDefaults(
     <NuxtLinkLocale :to="home" class="s-topbar__home" :aria-label="$t('nav.home')">
       <UiLogo variant="mark" :size="22" />
     </NuxtLinkLocale>
+    <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
     <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
     <div class="s-topbar__actions">
       <!-- Vue also renders this fallback for empty forwarded or conditional actions. -->
       <slot>
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />
       </slot>
-      <span v-if="user" class="s-topbar__user"
-        ><UiAvatar :name="user.name || user.login" :src="user.avatarUrl" :size="26"
-      /></span>
+      <div v-if="user" class="s-topbar__user">
+        <UiNavAccount :user="user" @logout="$emit('logout')" />
+      </div>
     </div>
   </header>
 </template>
@@ -41,6 +43,7 @@ withDefaults(
   backdrop-filter: blur(6px);
 }
 .s-topbar__home,
+.s-topbar__navigation,
 .s-topbar__user {
   display: none;
 }
@@ -60,9 +63,14 @@ withDefaults(
 }
 @container s-shell (max-width: 52rem) {
   .s-topbar {
-    padding: 0 var(--s-4);
+    padding: 0 var(--s-3) 0 var(--s-4);
+    gap: var(--s-2);
+  }
+  .s-topbar__crumbs :deep(.s-crumbs__item:last-child:not(:only-child):has(.s-crumbs__here)) {
+    display: none;
   }
   .s-topbar__home,
+  .s-topbar__navigation,
   .s-topbar__user {
     display: inline-flex;
   }
@@ -72,6 +80,12 @@ withDefaults(
     width: var(--s-control-md);
     height: var(--s-control-md);
     margin-inline: calc((22px - var(--s-control-md)) / 2);
+  }
+}
+@container s-shell (width < 32rem) {
+  /* The home mark still links to the Dashboard beside a page action. */
+  .s-topbar__crumbs:has(+ .s-topbar__actions > :is(.s-button, .s-segmented)) {
+    display: none;
   }
 }
 </style>

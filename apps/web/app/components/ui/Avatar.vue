@@ -26,10 +26,9 @@ const initials = computed(() =>
   height: var(--_size);
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
-  background: var(--s-sunken);
-  color: var(--s-ink-2);
-  font: 600 calc(var(--_size) * 0.38) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  background: var(--s-well);
+  color: var(--s-muted);
+  font: 600 max(var(--s-text-xs), calc(var(--_size) * 0.38)) / 1 var(--s-font-mono);
   overflow: hidden;
 }
 .s-avatar img {

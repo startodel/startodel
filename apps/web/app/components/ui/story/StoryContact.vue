@@ -2,7 +2,7 @@
   <UiChapter
     id="contact"
     :index="7"
-    ground="copper"
+    ground="action"
     :kicker="$t('story.contact.kicker')"
     :title="$t('story.contact.title')"
     :lead="$t('story.contact.lead')"

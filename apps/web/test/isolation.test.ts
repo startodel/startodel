@@ -566,8 +566,10 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const messages = prefix ? ru : en;
       expect(html).toMatch(new RegExp('<html[^>]* lang="' + (prefix ? "ru" : "en") + '"'));
       expect(html).toContain(`<title>${messages.common.notFound} · ${messages.brand}</title>`);
-      expect(html).toContain(`<h1>${messages.common.notFound}</h1>`);
-      expect(html).toContain('<a href="' + (prefix || "/") + '">');
+      expect(html).toContain(`<h1 class="s-title">${messages.common.notFound}</h1>`);
+      expect(html).toContain(
+        '<a class="s-link" href="' + (prefix || "/") + '">' + messages.common.home + "</a>",
+      );
       const dashboard = await request(prefix + "/dashboard", a);
       expect(dashboard.status).toBe(200);
       expect(dashboard.headers.get("cache-control")).toBe("private, no-store");

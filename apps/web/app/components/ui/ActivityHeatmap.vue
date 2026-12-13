@@ -136,12 +136,11 @@ function navigate(event: KeyboardEvent, index: number) {
   align-items: baseline;
   flex-wrap: wrap;
   gap: var(--s-2);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-heat__summary strong {
   font: 600 var(--s-text-xl)/1.3 var(--s-font-mono);
-  font-stretch: 75%;
   color: var(--s-ink);
 }
 .s-heat__chart {
@@ -157,9 +156,8 @@ function navigate(event: KeyboardEvent, index: number) {
   gap: 3px;
   align-items: center;
   padding-block: 3px;
-  font: 400 var(--s-text-2xs)/1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  font: 400 var(--s-text-xs)/1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-heat__scroll {
   overflow-x: auto;
@@ -198,7 +196,7 @@ function navigate(event: KeyboardEvent, index: number) {
   justify-content: space-between;
   gap: var(--s-2);
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-heat__legend {
   gap: 3px;

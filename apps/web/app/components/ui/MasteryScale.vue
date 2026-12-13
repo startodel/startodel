@@ -15,7 +15,7 @@ const levels = [0, 1, 2, 3, 4];
       :class="{ 'is-current': level === current }"
       :aria-current="level === current ? 'true' : undefined"
     >
-      <span class="s-ladder__name"><UiMastery :level="level" size="lg" show="full" /></span>
+      <span class="s-ladder__name"><UiMasteryRing :level="level" size="lg" named /></span>
       <span v-if="level === current && mark" class="s-ladder__mark">
         <UiIcon name="pad-on" :size="12" />{{ mark }}
       </span>
@@ -47,12 +47,12 @@ const levels = [0, 1, 2, 3, 4];
 }
 .s-ladder__level.is-current {
   background: var(--s-raised);
-  box-shadow: inset 3px 0 0 var(--s-copper-fill);
+  box-shadow: inset 3px 0 0 var(--s-deep);
 }
 .s-ladder__how {
   grid-column: 2 / -1;
   grid-row: 1;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-ladder__mark + .s-ladder__how {
@@ -63,9 +63,8 @@ const levels = [0, 1, 2, 3, 4];
   display: inline-flex;
   align-items: center;
   gap: var(--s-1);
-  color: var(--s-copper);
+  color: var(--s-stone);
   font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: 0.04em;
 }
 /* On a narrow stage the name takes the whole line, and the note and the mark share the next one. */

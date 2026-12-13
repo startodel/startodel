@@ -94,17 +94,17 @@ function saveLanguage(tag: string) {
 </script>
 <template>
   <ShowcaseSection id="board" title="Track board" :index="10" :screens="boardScreens">
-    <template #lead
-      >A Track is a board. A Topic is a part, a TopicEdge is a trace, and Mastery is the signal a
-      part carries. Read every Lesson in a Topic to complete it and unlock its dependents.</template
-    >
+    <template #lead>
+      Follow the arrows from prerequisites to the Topics they unlock. Each path leaves and enters a
+      card horizontally. The map and the workspace share the same ports and curves.
+    </template>
     <ShowcaseSpecimen id="specimen-track-navigation" label="UiTrackNavigation" layout="block">
       <UiTrackNavigation page="track" :links="sampleTrackPages" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-topic-part"
       label="Topic part · states"
-      note="Tab to the selected Topic to see the focus ring outside its ink outline."
+      note="Tab to the selected Topic to see the focus ring outside its copper outline."
     >
       <div class="part"><UiTopicPart :topic="partOf(4)" state="complete" readonly /></div>
       <div class="part"><UiTopicPart :topic="partOf(2)" state="complete" readonly /></div>
@@ -150,7 +150,7 @@ function saveLanguage(tag: string) {
         :edges="boardEdges"
         label="Topics in study order"
       />
-      <UiTrackLegend :topics="sampleTopics" :edges="sampleEdges" />
+      <UiTrackLegend :topics="sampleTopics" :edges="sampleEdges" keys />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-topic-card" label="Topic card" layout="grid">
       <UiTopicCard

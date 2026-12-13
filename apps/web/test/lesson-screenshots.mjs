@@ -7,7 +7,7 @@ import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
 async function checkQuizTurns({ page, questions, locale, kind, shot }) {
-  const { block, review, quiz } = locale === "ru" ? ruCopy : en;
+  const { review, quiz } = locale === "ru" ? ruCopy : en;
   const practice = kind === "practice";
   const form = page.locator("form.s-quiz");
   const field = form.locator("fieldset");
@@ -66,10 +66,28 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         if (kind === "lesson")
           await shot(`quiz-buttons-${state}-${locale}-${width}`, { fullPage: false });
       }
-      if (state === "feedback" && kind === "lesson" && locale === "en") {
-        for (const theme of ["light", "dark"]) {
+      if (["selected", "feedback", "result"].includes(state) && !practice && locale === "en") {
+        const scope = lessonResult ? page.locator(".quiz-result") : form;
+        const chosen = scope.locator(".s-quiz__option:has(> input:checked)");
+        for (const [theme, picked, wrong, right] of [
+          ["light", "rgb(247, 235, 223)", "rgb(252, 233, 233)", "rgb(234, 244, 233)"],
+          ["dark", "rgb(54, 43, 34)", "rgb(56, 32, 34)", "rgb(29, 48, 36)"],
+        ]) {
           await page.emulateMedia({ colorScheme: theme });
-          await shot(`lesson-option-feedback-${theme}-${width}`, { locator: form });
+          await shot(`lesson-option-${state}-${theme}-${width}`, { locator: scope });
+          assert.deepEqual(
+            await chosen.evaluateAll((els) =>
+              els.map((el) => getComputedStyle(el).backgroundColor),
+            ),
+            lessonResult ? [wrong, picked, right] : [state === "feedback" ? wrong : picked],
+          );
+          if (state === "feedback")
+            assert.equal(
+              await field
+                .locator("label.is-correct")
+                .evaluate((el) => getComputedStyle(el).backgroundColor),
+              right,
+            );
         }
         await page.emulateMedia({ colorScheme: null });
       }
@@ -124,6 +142,10 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const optionFeedback = field.locator(".s-quiz__option-feedback");
     if (!unknown && choice.feedback) {
       assert.equal(await optionFeedback.innerText(), choice.feedback);
+      const picked = field.locator("input:checked");
+      const descriptions = (await picked.getAttribute("aria-describedby")).split(" ");
+      assert.ok(descriptions.includes(await optionFeedback.getAttribute("id")));
+      assert.equal(await field.locator("input:not(:checked)[aria-describedby]").count(), 0);
       assert.ok(await optionFeedback.locator("xpath=ancestor::label").locator("input").isChecked());
     } else assert.equal(await optionFeedback.count(), 0);
     await focused(feedback);
@@ -159,7 +181,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const score = result.getByRole("heading");
     assert.equal(
       (await score.textContent()).trim(),
-      block.quiz + " · " + quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
+      quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
     );
     await focused(score);
     const rows = result.locator(".quiz-result__row");
@@ -203,7 +225,6 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
     const prompt = await rows.first().locator(".s-quiz__text").boundingBox();
     const stepNumber = await rows.first().locator(".s-quiz__number").boundingBox();
     assert.ok(Math.abs(stepNumber.y - prompt.y) < 12);
-    await rows.nth(2).locator("summary").press("Enter");
   }
   await capture("result");
   await retry.press("Enter");
@@ -270,7 +291,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     ["second"],
   );
   await button(second, en.common.retry).click();
-  const passed = second.getByRole("heading", { name: /Quiz · Passed · 7 of 8/i });
+  const passed = second.getByRole("heading", { name: "Passed · 7 of 8", exact: true });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
@@ -307,7 +328,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(first, en.quiz.retry).click();
   await first.locator(".s-quiz__text").getByText(questions[0].prompt, { exact: true }).waitFor();
   await visit(path);
-  assert.equal((await passed.textContent()).trim(), "Quiz · Passed · 7 of 8");
+  assert.equal((await passed.textContent()).trim(), "Passed · 7 of 8");
   assert.equal(await second.locator("details[open]").count(), 0);
   await rows.last().locator("summary").press("Enter");
   await rows.last().locator(".is-wrong input:checked").waitFor();
@@ -326,10 +347,7 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   });
   await owner.markLessonRead(lesson.id);
   await visit(path);
-  assert.equal(
-    (await second.locator(".quiz-result h3").textContent()).trim(),
-    "Quiz · Passed · 7 of 8",
-  );
+  assert.equal((await second.locator(".quiz-result h3").textContent()).trim(), "Passed · 7 of 8");
   assert.equal(
     await second.locator("details, input, .quiz-result__note, .s-quiz__mark").count(),
     0,
@@ -358,14 +376,16 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   await button(second, en.quiz.retry).click();
   await second.getByText(revised[0].prompt, { exact: true }).waitFor();
   await check(second);
-  await second.getByRole("heading", { name: /Quiz · Passed · 1 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: "Passed · 1 of 1", exact: true }).waitFor();
   await button(second, en.quiz.retry).click();
   await check(second, 1);
-  await second.getByRole("heading", { name: /Quiz · Not passed · 0 of 1/i }).waitFor();
+  await second.getByRole("heading", { name: "Not passed · 0 of 1", exact: true }).waitFor();
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
+  // An explicit choice from a previous Lesson overrides the emulated system theme.
+  await page.context().clearCookies({ name: "startodel-theme" });
   await page.setViewportSize({ width: 1440, height: 1000 });
   for (const track of contourTracks) {
     const locale = track.language;
@@ -446,12 +466,47 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
   );
 }
 
-export async function checkSidebarProgress(page, owner, origin) {
+export async function checkSidebarProgress(page, owner, origin, shot) {
   const { track, last } = await sidebarProgressFixture(owner);
   await page.goto(origin + "/ru/lessons/" + last.id);
   await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
   const railTrack = page.locator(".s-rail").getByRole("link", { name: new RegExp(track.title) });
   await railTrack.getByText("0%", { exact: true }).waitFor();
+  await page.locator('.s-rail__topic[aria-current="location"] .s-mastery[aria-label]').waitFor();
+  assert.equal(await page.locator(".s-rail__topic").count(), 9);
+  const selected = page.locator('.s-rail__lesson[aria-current="page"]');
+  assert.match(await selected.innerText(), /State/);
+  const search = page.getByRole("searchbox", { name: ruCopy.nav.searchProgramme });
+  await search.fill("hooks");
+  assert.equal(await page.locator(".s-rail__topic").count(), 1);
+  const link = page.locator(".s-rail__lesson");
+  assert.match(await link.innerText(), /Hooks/);
+  assert.ok((await link.getAttribute("href")).endsWith("?track=" + track.slug));
+  await search.fill("");
+  await page.getByRole("button", { name: ruCopy.nav.collapse }).click();
+  assert.ok(!(await search.isVisible()));
+  await page.getByRole("button", { name: ruCopy.nav.expand }).click();
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: ruCopy.nav.tracks, exact: true }).click();
+  const panel = page.getByRole("dialog");
+  await panel.getByRole("searchbox").fill("STATE");
+  assert.ok(await panel.locator('.s-rail__lesson[aria-current="page"]').isVisible());
+  await shot?.("lesson-programme-ru-390", { fullPage: false });
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: ruCopy.nav.account, exact: true }).click();
+  const account = page.locator(".s-account__panel");
+  await account.getByRole("button", { name: ruCopy.nav.logout }).waitFor();
+  const theme = account.locator('.s-segmented__option[data-state="on"]');
+  const before = await theme.getAttribute("title");
+  const next = before === ruCopy.ui.themeDark ? ruCopy.ui.themeLight : ruCopy.ui.themeDark;
+  await account.getByTitle(next, { exact: true }).click();
+  assert.equal(await theme.getAttribute("title"), next);
+  await account.getByTitle(before, { exact: true }).click();
+  await page.keyboard.press("Escape");
+  await account.waitFor({ state: "hidden" });
+  await page.setViewportSize(previous);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
   await page
     .locator(".lesson-end")

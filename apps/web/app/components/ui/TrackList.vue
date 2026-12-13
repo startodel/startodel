@@ -29,7 +29,7 @@ const rows = computed(() => {
 </script>
 <template>
   <ol class="s-tracklist" :aria-label="label">
-    <li v-for="row in rows" :key="row.topic.id">
+    <li v-for="(row, i) in rows" :data-paper="i % 4" :key="row.topic.id">
       <component
         :is="outline ? 'a' : 'button'"
         :href="outline ? '#topic-' + row.topic.id : undefined"
@@ -50,7 +50,7 @@ const rows = computed(() => {
           <span class="s-tracklist__title">{{ row.topic.title }}</span>
         </span>
         <span v-if="row.state" class="s-tracklist__state">
-          <UiMastery :level="row.topic.level" />
+          <UiMasteryRing :level="row.topic.level" />
           <span class="s-tracklist__word"
             ><UiIcon v-if="row.state === 'blocked'" name="lock" :size="11" />{{
               topicWord(row.state)
@@ -80,7 +80,7 @@ const rows = computed(() => {
   color: var(--s-ink);
 }
 .s-tracklist__row:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-tracklist__row:focus-visible {
   outline-offset: -4px;
@@ -90,11 +90,10 @@ li:last-child > .s-tracklist__row {
 }
 .s-tracklist__row.is-selected {
   background: var(--s-raised);
-  box-shadow: inset 3px 0 0 var(--s-ink);
+  box-shadow: inset 3px 0 0 var(--s-copper);
 }
-.s-tracklist__row.is-blocked,
-.is-blocked .s-tracklist__tag {
-  color: var(--s-ink-2);
+.s-tracklist__row.is-blocked {
+  color: var(--s-muted);
 }
 .s-tracklist__rail {
   position: relative;
@@ -110,7 +109,7 @@ li:last-child > .s-tracklist__row {
   translate: -0.75px 0;
 }
 .is-complete > .s-tracklist__rail::before {
-  border-left: 2px solid var(--s-copper-fill);
+  border-left: 2px solid var(--s-deep);
   translate: -1px 0;
 }
 .s-tracklist__rail i {
@@ -122,12 +121,12 @@ li:last-child > .s-tracklist__row {
   box-shadow: inset 0 0 0 1.5px var(--s-line-strong);
 }
 .is-complete > .s-tracklist__rail i {
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
   box-shadow: 0 0 0 2px var(--s-bg);
 }
 .is-ready > .s-tracklist__rail i {
   box-shadow:
-    inset 0 0 0 2px var(--s-copper-fill),
+    inset 0 0 0 2px var(--s-deep),
     0 0 0 2px var(--s-bg);
 }
 .s-tracklist__main {
@@ -144,11 +143,14 @@ li:last-child > .s-tracklist__row {
 .s-tracklist__tag,
 .s-tracklist__after,
 .s-tracklist__word {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
+}
+.s-tracklist__tag {
+  background: var(--_paper);
+  color: var(--_paper-ink);
+  padding: var(--s-1) var(--s-2);
+  border-radius: var(--s-radius-xs);
 }
 .s-tracklist__after {
   line-height: 1.4;
@@ -171,6 +173,6 @@ li:last-child > .s-tracklist__row {
   gap: 0.25rem;
 }
 .is-ready .s-tracklist__word {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 </style>

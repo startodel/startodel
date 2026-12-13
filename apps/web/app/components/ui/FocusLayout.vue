@@ -72,8 +72,7 @@ defineEmits<{ logout: [] }>();
   gap: var(--s-2);
   min-width: 0;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-focus__main {
   container: s-main / inline-size;
@@ -90,7 +89,7 @@ defineEmits<{ logout: [] }>();
   padding: var(--s-4) var(--s-5);
   border-top: 1px solid var(--s-line);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   text-align: center;
 }
 </style>

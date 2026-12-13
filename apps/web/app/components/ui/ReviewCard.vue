@@ -25,7 +25,7 @@ const interval = computed(() => formatInterval(props.box));
     </div>
     <div class="s-review__main">
       <h3 class="s-review__title">{{ title }}</h3>
-      <UiMastery :level="level" size="sm" show="full" />
+      <UiMasteryRing :level="level" size="sm" named />
     </div>
     <div v-if="$slots.extra" class="s-review__extra"><slot name="extra" /></div>
     <div v-if="$slots.actions" class="s-review__actions"><slot name="actions" /></div>
@@ -46,7 +46,7 @@ const interval = computed(() => formatInterval(props.box));
 }
 .s-review.is-overdue {
   border-color: var(--s-line-strong);
-  box-shadow: inset 3px 0 0 var(--s-brass);
+  box-shadow: inset 3px 0 0 var(--s-ochre);
 }
 .s-review__box {
   display: grid;
@@ -65,13 +65,11 @@ const interval = computed(() => formatInterval(props.box));
   background: var(--s-line);
 }
 .s-review__pips i.is-on {
-  background: var(--s-copper-fill);
+  background: var(--s-bar);
 }
 .s-review__box-name {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
   white-space: nowrap;
 }
 .s-review__main {
@@ -97,6 +95,12 @@ const interval = computed(() => formatInterval(props.box));
   flex-wrap: wrap;
   align-items: start;
   gap: var(--s-2);
+}
+@container s-review (max-width: 24rem) {
+  .s-review__actions {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 @container s-review (width > 34rem) {
   .s-review__extra {

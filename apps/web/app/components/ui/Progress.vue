@@ -6,11 +6,11 @@ const props = withDefaults(
     label: string;
     /** Draw one cell per unit instead of a continuous bar. */
     segmented?: boolean;
-    tone?: "copper" | "verdigris" | "neutral";
+    tone?: "stone" | "sage" | "neutral";
     size?: "sm" | "md";
     showValue?: boolean;
   }>(),
-  { max: 100, tone: "copper", size: "md" },
+  { max: 100, tone: "stone", size: "md" },
 );
 const ratio = computed(() =>
   props.max > 0 ? Math.min(Math.max(props.value / props.max, 0), 1) : 0,
@@ -41,7 +41,7 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
 </template>
 <style scoped>
 .s-progress {
-  --_fill: var(--s-copper-fill);
+  --_fill: var(--s-bar);
   --_h: 0.375rem;
   display: flex;
   align-items: center;
@@ -51,11 +51,11 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
 .s-progress--sm {
   --_h: 0.25rem;
 }
-.s-progress--verdigris {
-  --_fill: var(--s-verdigris);
+.s-progress--sage {
+  --_fill: var(--s-sage);
 }
 .s-progress--neutral {
-  --_fill: var(--s-ink-2);
+  --_fill: var(--s-muted);
 }
 .s-progress__track {
   flex: 1;
@@ -63,7 +63,7 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
   gap: 2px;
   height: var(--_h);
   min-width: 2rem;
-  border-radius: 1px;
+  border-radius: var(--s-radius-pill);
   background: var(--s-line);
   overflow: hidden;
 }
@@ -79,7 +79,7 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
 .s-progress__cell {
   flex: 1;
   min-width: 2px;
-  border-radius: 1px;
+  border-radius: var(--s-radius-pill);
   background: var(--s-line);
 }
 .s-progress__cell.is-on {
@@ -90,8 +90,7 @@ const cells = computed(() => (props.segmented ? Math.min(Math.max(props.max, 1),
   min-width: 2.5rem;
   text-align: right;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

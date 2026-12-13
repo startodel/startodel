@@ -17,7 +17,7 @@ const reportHref = computed(() => {
   align-items: center;
   min-block-size: var(--s-control-lg);
   width: fit-content;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-decoration: underline;
   text-underline-offset: 0.2em;

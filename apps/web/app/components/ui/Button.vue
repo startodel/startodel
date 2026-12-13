@@ -72,13 +72,14 @@ const classes = computed(() => [
   min-height: var(--_h);
   padding: 0 var(--s-4);
   border: 1px solid var(--_line, transparent);
-  border-radius: var(--s-radius-sm);
+  border-radius: var(--s-radius-pill);
   background: var(--_bg, transparent);
   color: var(--_ink, var(--s-ink));
-  font: 600 var(--s-text-sm) / 1 var(--s-font-ui);
-  letter-spacing: 0.005em;
+  font: 520 var(--s-text-sm) / 1.4 var(--s-font-mono);
+  letter-spacing: -0.015em;
   max-width: 100%;
-  white-space: nowrap;
+  white-space: normal;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   user-select: none;
@@ -89,13 +90,9 @@ const classes = computed(() => [
     translate var(--s-dur-1) var(--s-ease),
     box-shadow var(--s-dur-1) var(--s-ease);
 }
-/* A label longer than its container ends in an ellipsis. The padding keeps its descenders. */
 .s-button__text {
   min-width: 0;
-  margin-block: -0.25em;
-  padding-block: 0.25em;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere;
 }
 .s-button--sm {
   --_h: var(--s-control-sm);
@@ -105,8 +102,7 @@ const classes = computed(() => [
 }
 .s-button--lg {
   --_h: var(--s-control-lg);
-  padding: 0 var(--s-6);
-  font-size: var(--s-text-md);
+  padding: 0 var(--s-5);
 }
 .s-button--icon {
   width: var(--_h);
@@ -117,44 +113,42 @@ const classes = computed(() => [
   width: 100%;
 }
 .s-button--primary {
-  --_bg: var(--s-copper-fill);
+  --_bg: var(--s-copper);
   --_ink: var(--s-on-copper);
-  box-shadow: inset 0 -2px 0 rgb(0 0 0 / 0.2);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-button--primary:hover:not(:disabled, .is-loading) {
-  --_bg: var(--s-copper-fill-hover);
+  --_bg: var(--s-copper-hover);
 }
 .s-button--secondary {
   --_bg: var(--s-raised);
   --_line: var(--s-line-strong);
-  box-shadow: inset 0 -2px 0 var(--s-line);
 }
 .s-button--secondary:hover:not(:disabled, .is-loading) {
   --_line: var(--s-ink);
 }
 .s-button--ghost {
-  --_ink: var(--s-ink-2);
+  --_ink: var(--s-muted);
 }
 .s-button--ghost:hover:not(:disabled, .is-loading) {
-  --_bg: var(--s-sunken);
+  --_bg: var(--s-well);
   --_ink: var(--s-ink);
 }
 .s-button--danger {
   --_bg: var(--s-raised);
   --_ink: var(--s-oxide);
   --_line: var(--s-oxide);
-  box-shadow: inset 0 -2px 0 var(--s-oxide-soft);
 }
 .s-button--danger:hover:not(:disabled, .is-loading) {
-  --_bg: var(--s-oxide-soft);
+  --_bg: var(--s-error);
 }
 .s-button:active:not(:disabled, .is-loading) {
   translate: 0 1px;
   box-shadow: none;
 }
 .s-button:disabled {
-  --_bg: var(--s-sunken);
-  --_ink: var(--s-ink-3);
+  --_bg: var(--s-well);
+  --_ink: var(--s-muted);
   --_line: var(--s-line);
   box-shadow: none;
   cursor: not-allowed;

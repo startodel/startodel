@@ -9,7 +9,7 @@
 .s-root {
   background: var(--s-bg);
   color: var(--s-ink);
-  font-family: var(--s-font-ui);
+  font-family: var(--s-font-read);
   font-size: var(--s-text-md);
   font-weight: 400;
   line-height: 1.5;
@@ -42,14 +42,13 @@ html[data-theme="dark"]:has(.s-root) {
   box-sizing: border-box;
 }
 .s-root ::selection {
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 /* Components can refine the focus ring for their own shape. */
 html :where(.s-root) :focus-visible {
-  outline: 2px solid var(--s-focus);
-  outline-offset: 2px;
-  border-radius: var(--s-radius-xs);
+  outline: 2px solid var(--s-stone);
+  outline-offset: 3px;
 }
 .s-root :is(img, svg, video, iframe) {
   display: block;
@@ -65,51 +64,56 @@ html :where(.s-root) :focus-visible {
   margin: 0;
 }
 
-/* The system voice: condensed mono for titles, labels and readouts. */
+/* Headings and prose share the optical sizes of Literata. */
 :where(.s-root) .s-display,
 :where(.s-root) .s-title,
-:where(.s-root) .s-subtitle,
+:where(.s-root) .s-subtitle {
+  font-family: var(--s-font-read);
+  font-weight: 585;
+  line-height: 1.22;
+  letter-spacing: -0.022em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+:where(.s-root) .s-display {
+  font-size: clamp(2.125rem, 7.2cqi, var(--s-text-5xl));
+  font-weight: 600;
+  line-height: 1.13;
+  letter-spacing: -0.028em;
+}
+:where(.s-root) .s-title {
+  font-size: clamp(1.625rem, 4cqi, var(--s-text-3xl));
+}
+:where(.s-root) .s-subtitle {
+  font-size: var(--s-text-xl);
+  line-height: 1.33;
+}
+:where(.s-root) .s-eyebrow,
 :where(.s-root) .s-label,
 :where(.s-root) .s-mono,
 :where(.s-root) .s-num {
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
+  font-stretch: 100%;
   font-variant-ligatures: none;
 }
-:where(.s-root) .s-display {
-  font-size: clamp(2.5rem, 7.2cqi, var(--s-text-5xl));
-  font-weight: 600;
-  line-height: 0.98;
-  letter-spacing: -0.045em;
-  word-spacing: -0.22em;
-  text-wrap: balance;
-}
-:where(.s-root) .s-title {
-  font-size: clamp(1.625rem, 4cqi, var(--s-text-3xl));
-  font-weight: 600;
-  line-height: 1.08;
-  letter-spacing: -0.035em;
-  word-spacing: -0.18em;
-  text-wrap: balance;
-}
-:where(.s-root) .s-subtitle {
-  font-size: var(--s-text-xl);
-  font-weight: 600;
-  line-height: 1.2;
-  letter-spacing: -0.03em;
-  word-spacing: -0.14em;
-  text-wrap: balance;
+/* Use the uppercase voice only to introduce a section or a short measure. */
+:where(.s-root) .s-eyebrow {
+  font-size: var(--s-text-xs);
+  font-weight: 560;
+  line-height: 1.4;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--s-muted);
+  overflow-wrap: anywhere;
 }
 :where(.s-root) .s-label {
-  font-size: var(--s-text-2xs);
+  font-size: var(--s-text-xs);
   font-weight: 500;
   line-height: 1.3;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 :where(.s-root) .s-mono {
-  font-size: 0.92em;
+  font-size: max(var(--s-text-xs), 0.92em);
   letter-spacing: -0.01em;
 }
 :where(.s-root) .s-num {
@@ -136,7 +140,7 @@ html :where(.s-root) :focus-visible {
 
 /* Short headings for actions that feature a Topic, Lesson or Track name. */
 :where(.s-root) .s-card-title {
-  font: 600 clamp(1.125rem, 3cqi, var(--s-text-xl)) / 1.25 var(--s-font-ui);
+  font: 600 clamp(1.125rem, 3cqi, var(--s-text-xl)) / 1.25 var(--s-font-read);
   letter-spacing: -0.02em;
 }
 :where(.s-root) .s-clamp-2 {
@@ -148,14 +152,14 @@ html :where(.s-root) :focus-visible {
 }
 
 :where(.s-root) .s-muted {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 :where(.s-root) .s-link {
-  color: var(--s-copper);
+  color: var(--s-stone);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
-  text-decoration-color: var(--s-copper-line);
+  text-decoration-color: var(--s-line);
   transition: text-decoration-color var(--s-dur-1) var(--s-ease);
 }
 :where(.s-root) .s-link:hover {
@@ -181,7 +185,7 @@ html :where(.s-root) :focus-visible {
 .s-root .s-prose {
   font-family: var(--s-font-read);
   font-size: var(--s-read-size);
-  line-height: 1.68;
+  line-height: 1.65;
   color: var(--s-ink);
   max-width: var(--s-read-measure);
   overflow-wrap: anywhere;
@@ -220,17 +224,16 @@ html :where(.s-root) :focus-visible {
   margin-top: 0.35em;
 }
 .s-root .s-prose li::marker {
-  color: var(--s-copper);
+  color: var(--s-stone);
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
   font-size: 0.8em;
 }
 .s-root .s-prose a {
-  color: var(--s-copper);
+  color: var(--s-stone);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
-  text-decoration-color: var(--s-copper-line);
+  text-decoration-color: var(--s-line);
 }
 .s-root .s-prose a:hover {
   text-decoration-color: currentColor;
@@ -240,12 +243,9 @@ html :where(.s-root) :focus-visible {
 }
 .s-root .s-prose code {
   font-family: var(--s-font-mono);
-  font-stretch: 87.5%;
   font-size: 0.8em;
-  padding: 0.12em 0.36em;
-  border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-xs);
-  background: var(--s-surface);
+  color: var(--s-deep);
+  font-weight: 485;
   overflow-wrap: anywhere;
 }
 .s-root .s-prose pre {
@@ -266,15 +266,15 @@ html :where(.s-root) :focus-visible {
 }
 .s-root .s-prose blockquote {
   padding-left: 1em;
-  border-left: 2px solid var(--s-copper-line);
-  color: var(--s-ink-2);
+  border-left: 2px solid var(--s-line);
+  color: var(--s-muted);
   font-style: italic;
 }
 .s-root .s-prose table {
   display: block;
   overflow-x: auto;
   border-collapse: collapse;
-  font-family: var(--s-font-ui);
+  font-family: var(--s-font-read);
   font-size: var(--s-text-md);
 }
 .s-root .s-prose :is(th, td) {
@@ -341,6 +341,16 @@ html :where(.s-root) :focus-visible {
   }
 }
 
+/* The Lesson title and Blocks share a column, as do Mastery and the index. */
+:where(.s-root) .s-lesson-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+@container s-main (width > 56rem) {
+  :where(.s-root) .s-lesson-grid {
+    grid-template-columns: minmax(0, 1fr) 13rem;
+  }
+}
+
 /* Shared by panel tabs and Track navigation links. */
 .s-root .s-tabs__list {
   display: flex;
@@ -357,7 +367,7 @@ html :where(.s-root) :focus-visible {
   align-items: center;
   gap: var(--s-2);
   padding: var(--s-3) 0;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   font-weight: 600;
   transition: color var(--s-dur-1) var(--s-ease);
@@ -373,8 +383,43 @@ html :where(.s-root) :focus-visible {
   position: absolute;
   inset: auto 0 0;
   height: 2px;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .s-root .s-tabs__tab:focus-visible {
   outline-offset: -2px;
+}
+
+/* Both highlighted views render the same token stream. */
+:where(.s-root) :is(.s-code, .s-diff) {
+  --shiki-foreground: var(--s-ink);
+  --shiki-token-comment: var(--s-muted);
+  --shiki-token-keyword: var(--s-code-keyword);
+  --shiki-token-string: var(--s-code-string);
+  --shiki-token-string-expression: var(--s-code-string);
+  --shiki-token-constant: var(--s-code-constant);
+  --shiki-token-function: var(--s-code-function);
+  --shiki-token-parameter: var(--s-stone);
+  --shiki-token-punctuation: var(--s-deep);
+  --shiki-token-link: var(--s-code-constant);
+  --shiki-token-inserted: var(--s-code-string);
+  --shiki-token-deleted: var(--s-code-keyword);
+  --shiki-token-changed: var(--s-code-constant);
+}
+
+/* Position in study order, independent of progress, selection and layout. */
+:where(.s-root) [data-paper="0"] {
+  --_paper: var(--s-code-bg);
+  --_paper-ink: var(--s-blue);
+}
+:where(.s-root) [data-paper="1"] {
+  --_paper: var(--s-theory);
+  --_paper-ink: var(--s-leaf);
+}
+:where(.s-root) [data-paper="2"] {
+  --_paper: var(--s-exercise);
+  --_paper-ink: var(--s-rose);
+}
+:where(.s-root) [data-paper="3"] {
+  --_paper: var(--s-quiz);
+  --_paper-ink: var(--s-gold);
 }

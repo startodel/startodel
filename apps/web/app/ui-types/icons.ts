@@ -4,7 +4,10 @@ const path = (d: string) => `<path d="${d}"/>`;
 const solid = (d: string) => `<path d="${d}" fill="currentColor" stroke="none"/>`;
 
 export const icons = {
-  pin: path("M6 2h5l-1 4 2 3H4l2-3zM8 9v5"),
+  star: solid(
+    "M8 0.9 10.1 5.3 15 6 11.45 9.45 12.3 14.35 8 12.05 3.7 14.35 4.55 9.45 1 6 5.9 5.3Z",
+  ),
+  pin: path("M5.5 2h5l-.5 4 2 3H4l2-3zM8 9v5"),
   "zoom-in": path("M10.5 10.5 14 14M5 7h4M7 5v4") + `<circle cx="7" cy="7" r="4.5"/>`,
   "zoom-out": path("M10.5 10.5 14 14M5 7h4") + `<circle cx="7" cy="7" r="4.5"/>`,
   fit: path("M2.5 6V2.5H6M10 2.5h3.5V6M13.5 10v3.5H10M6 13.5H2.5V10"),
@@ -14,7 +17,7 @@ export const icons = {
   dashboard: path("M2.5 2.5H7v5H2.5zM9.5 2.5h4v3h-4zM9.5 8h4v5.5h-4zM2.5 10H7v3.5H2.5z"),
   track: path("M4.5 8H7l2-4h2M7 8l2 4.5h2") + dot(3, 8) + dot(12.5, 4) + dot(12.5, 12.5),
   grill: path("M9 1.5 3.5 9H8l-1 5.5L12.5 7H8z"),
-  review: path("M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3"),
+  review: path("M13.5 8.5a5.5 5.5 0 1 1-1-3.6L13 5.5M13 2v3.5H9.5"),
   progress: path("M3 13v-2M6.5 13V9M10 13V6M13.5 13V3"),
   settings: path("M2.5 5H8M12 5h1.5M2.5 11H4M8 11h5.5") + dot(10, 5) + dot(6, 11),
   copy: path("M5.5 5.5h7v8h-7zM10.5 3.5v-1h-7v8h1"),
@@ -36,7 +39,7 @@ export const icons = {
   moon: path("M13 9.5A5.5 5.5 0 0 1 6.5 3 5.5 5.5 0 1 0 13 9.5z"),
   auto: path("M2.5 3h11v7.5h-11zM5.5 13.5h5M8 10.5v3"),
   menu: path("M2.5 4.5h11M2.5 8h11M2.5 11.5h11"),
-  play: solid("M5.5 3.2v9.6L13 8z"),
+  play: solid("M4.5 2.5v11L13 8z"),
   lock: path("M4 7.5h8v6H4zM5.5 7.5V5a2.5 2.5 0 0 1 5 0v2.5"),
   key: dot(5, 11, 2.5) + path("M6.8 9.2l6.7-6.7M11 5l2 2"),
   link: path("M6.5 9.5l3-3M7 4.5l1-1a2.8 2.8 0 0 1 4 4l-1 1M9 11.5l-1 1a2.8 2.8 0 0 1-4-4l1-1"),
@@ -51,10 +54,10 @@ export const icons = {
   ),
   theory: path("M3 4h10M3 8h10M3 12h6"),
   code: path("M5.5 4.5 2 8l3.5 3.5M10.5 4.5 14 8l-3.5 3.5"),
-  gotcha: path("M8 2.5 14 13H2zM8 6.5v3M8 11.2v.1"),
+  gotcha: path("M8 1.5 14.5 14h-13zM8 6v3M8 11.5v.1"),
   production: path("M8 1.8l5.4 3.1v6.2L8 14.2l-5.4-3.1V4.9zM8 8v6.2M2.6 4.9 8 8l5.4-3.1"),
   tip: path("M5.5 9.5a4 4 0 1 1 5 0c-.5.5-.8 1-.8 2H6.3c0-1-.3-1.5-.8-2zM6.5 13.8h3"),
-  quiz: path("M2.5 4l1.2 1.2L6 3M8.5 4.5h5M2.5 10l1.2 1.2L6 9M8.5 10.5h5"),
+  quiz: path("M2 4.8l1.4 1.4L6 3.5M8.5 5H14M2 11.2l1.4 1.4L6 10M8.5 11.5H14"),
   exercise: path("M3 13l.6-3 6.9-7L13 5.5l-7 7zM9 4.5 11.5 7"),
   video: path("M2.5 3.5h11v9h-11z") + solid("M6.8 5.8v4.4L10.4 8z"),
   clock: dot(8, 8, 5.75) + path("M8 5v3l2 1.5"),

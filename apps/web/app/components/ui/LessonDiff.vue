@@ -155,16 +155,6 @@ const panes = computed(() => {
 </template>
 <style scoped>
 .s-diff {
-  --shiki-foreground: var(--s-code-text);
-  --shiki-token-comment: var(--s-code-comment);
-  --shiki-token-keyword: var(--s-code-keyword);
-  --shiki-token-string: var(--s-code-string);
-  --shiki-token-string-expression: var(--s-code-string);
-  --shiki-token-constant: var(--s-code-constant);
-  --shiki-token-function: var(--s-code-function);
-  --shiki-token-parameter: var(--s-code-parameter);
-  --shiki-token-punctuation: var(--s-code-punctuation);
-  --shiki-token-link: var(--s-code-constant);
   container: s-diff / inline-size;
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -175,7 +165,7 @@ const panes = computed(() => {
   min-width: 0;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-code-bg);
+  background: var(--s-raised);
   overflow: hidden;
 }
 .s-diff__bar {
@@ -190,15 +180,12 @@ const panes = computed(() => {
 }
 .s-diff__lang,
 .s-diff__head {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-diff__lang {
   overflow-wrap: anywhere;
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-diff .s-diff__switch {
   margin-left: auto;
@@ -242,7 +229,7 @@ const panes = computed(() => {
   align-items: center;
   gap: 0.3125rem;
   font-weight: 600;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-diff--bad-good .s-diff__side--before .s-diff__word,
 .s-diff__side--before .s-diff__sign {
@@ -250,10 +237,9 @@ const panes = computed(() => {
 }
 .s-diff--bad-good .s-diff__side--after .s-diff__word,
 .s-diff__side--after .s-diff__sign {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-diff__sign {
-  font-stretch: 87.5%;
   font-size: var(--s-text-sm);
   letter-spacing: 0;
 }
@@ -276,18 +262,17 @@ const panes = computed(() => {
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-diff__copy:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-diff__pre {
   padding: var(--s-2) 0 var(--s-3);
   overflow-x: auto;
-  color: var(--s-code-text);
+  color: var(--s-ink);
   font: 400 var(--s-text-sm) / 1.7 var(--s-font-mono);
-  font-stretch: 87.5%;
   font-variant-ligatures: none;
   tab-size: 2;
 }
@@ -305,7 +290,7 @@ const panes = computed(() => {
   display: grid;
   grid-template-columns: 1.75rem minmax(0, 1fr);
   min-height: 1lh;
-  background: var(--s-code-bg);
+  background: var(--s-raised);
 }
 /* The gutter stays in view while a long line scrolls under it. */
 .s-diff__line::before {
@@ -317,7 +302,7 @@ const panes = computed(() => {
   user-select: none;
 }
 .s-diff__line.is-removed {
-  background: var(--s-oxide-soft);
+  background: var(--s-error);
 }
 .s-diff__line.is-removed::before {
   content: "−";
@@ -325,12 +310,12 @@ const panes = computed(() => {
   color: var(--s-oxide);
 }
 .s-diff__line.is-added {
-  background: var(--s-verdigris-soft);
+  background: var(--s-success);
 }
 .s-diff__line.is-added::before {
   content: "+";
-  box-shadow: inset 2px 0 0 var(--s-verdigris);
-  color: var(--s-verdigris);
+  box-shadow: inset 2px 0 0 var(--s-sage);
+  color: var(--s-sage);
 }
 .s-diff__text {
   padding-right: var(--s-4);

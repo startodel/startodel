@@ -90,11 +90,11 @@ const layer = useLayer();
   flex-direction: column;
   width: min(var(--_w), calc(100vw - var(--s-8)));
   max-height: calc(100dvh - var(--s-8));
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-lg);
   background: var(--s-raised);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-3);
+  box-shadow: var(--s-shadow-float);
   overflow: hidden;
   translate: -50% -50%;
 }
@@ -152,10 +152,10 @@ const layer = useLayer();
   width: var(--s-control-sm);
   height: var(--s-control-sm);
   border-radius: var(--s-radius-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root button.s-modal__close:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-root .s-modal__body {
@@ -163,10 +163,10 @@ const layer = useLayer();
   gap: var(--s-4);
   padding: var(--s-5);
   overflow-y: auto;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-modal__description {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-modal__footer {
   display: flex;

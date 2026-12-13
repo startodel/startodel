@@ -52,11 +52,8 @@ provideField({
   color: var(--s-ink);
 }
 .s-field__optional {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-field__note {
   display: flex;
@@ -64,7 +61,7 @@ provideField({
   gap: 0.375rem;
   font-size: var(--s-text-sm);
   line-height: 1.4;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 /* The mark stays on the first line when the message wraps. */
 .s-field__mark {

@@ -17,7 +17,7 @@ defineProps<{ title: string; text?: string }>();
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-5);
   padding-top: var(--s-8);
-  border-top: 1px solid var(--s-line-strong);
+  border-top: 1px solid var(--s-line);
 }
 /* The page header already draws a rule above the first group. */
 .s-settings-group:first-of-type {
@@ -27,16 +27,16 @@ defineProps<{ title: string; text?: string }>();
 .s-settings-group__head {
   display: grid;
   align-content: start;
+  overflow-wrap: anywhere;
   gap: var(--s-2);
 }
 .s-settings-group__title {
-  font: 600 var(--s-text-xl) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 600 var(--s-text-xl) / 1.2 var(--s-font-read);
   letter-spacing: -0.025em;
 }
 .s-settings-group__text {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-settings-group__body {
   display: grid;

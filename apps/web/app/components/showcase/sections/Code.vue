@@ -7,8 +7,8 @@ const prompt =
 <template>
   <ShowcaseSection id="code" title="Code and copy" :index="8">
     <template #lead
-      >Code is highlighted with the same metals as the interface. Tokens are rendered as text, never
-      as markup.</template
+      >Functions, keywords, strings and numbers each have a high-contrast colour on the code
+      surface. Tokens render as text.</template
     >
     <ShowcaseSpecimen id="specimen-code-block" label="Code block" layout="block">
       <UiCodeBlock :code="sampleCode" language="ts" title="event-loop.ts" />

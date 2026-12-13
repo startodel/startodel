@@ -1,12 +1,15 @@
 import { readdirSync, readFileSync } from "node:fs";
 import ts from "typescript";
+import { colorGroups } from "../app/components/showcase/colour-groups";
 import { expect, test } from "vite-plus/test";
 import { designShowcaseEnabled, isDesignShowcasePath } from "../app/utils/design-showcase";
 
 const css = readFileSync(new URL("../app/assets/design/tokens.css", import.meta.url), "utf8");
 const tokens = new Map(
   [
-    ...css.matchAll(/--s-([a-z0-9-]+):\s*light-dark\(\s*(#[0-9a-f]{6}),\s*(#[0-9a-f]{6})\s*\)/g),
+    ...css.matchAll(
+      /--s-([a-z0-9-]+):\s*light-dark\(\s*(#[0-9a-f]{6}|rgb\([^)]+\)),\s*(#[0-9a-f]{6}|rgb\([^)]+\))\s*\)/g,
+    ),
   ].map(([, name, light, dark]) => [name!, { light: light!, dark: dark! }]),
 );
 
@@ -23,31 +26,81 @@ function contrast(a: string, b: string) {
   return (high! + 0.05) / (low! + 0.05);
 }
 
-const tones = ["copper", "verdigris", "brass", "oxide", "steel"];
-const grounds = ["bg", "surface", "raised", "sunken", ...tones.map((tone) => `${tone}-soft`)];
+test("dark surfaces and controls use warm charcoal with light type", () => {
+  for (const name of ["bg", "sidebar", "surface", "raised", "well", "solid"]) {
+    const hex = tokens.get(name)!.dark;
+    const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
+    expect(red, name).toBeGreaterThanOrEqual(green!);
+    expect(green, name).toBeGreaterThanOrEqual(blue!);
+    expect(luminance(hex), name).toBeLessThan(0.08);
+  }
+  expect(luminance(tokens.get("on-solid")!.dark)).toBeGreaterThan(0.5);
+});
+
+const tones = ["copper", "stone", "deep", "sage", "ochre", "oxide"];
+const companions = [
+  ["theory", "leaf"],
+  ["code-bg", "blue"],
+  ["quiz", "gold"],
+  ["exercise", "rose"],
+  ["note", "amber"],
+  ["diagram", "stone"],
+  ["comparison", "blue"],
+  ["video", "plum"],
+  ["link", "leaf"],
+] as const;
+const grounds = [
+  "bg",
+  "sidebar",
+  "surface",
+  "raised",
+  "well",
+  "selected",
+  "success",
+  "error",
+  "warning",
+  ...companions.map(([surface]) => surface),
+];
 const pairs: [foreground: string, background: string, minimum: number][] = [
-  ...["ink", "ink-2", "ink-3", ...tones].flatMap((ink) =>
-    grounds.map((ground): [string, string, number] => [ink, ground, 4.5]),
+  ...["ink", "muted", ...tones].flatMap((ink) =>
+    grounds.map((ground): [string, string, number] => [
+      ink,
+      ground,
+      ink === "ink" ? 7 : ink === "muted" ? 5.5 : 4.5,
+    ]),
   ),
-  ["on-copper", "copper-fill", 4.5],
-  ["on-copper", "copper-fill-hover", 4.5],
-  ["on-inverse", "inverse", 4.5],
+  ...companions.map(([surface, ink]): [string, string, number] => [ink, surface, 4.5]),
+  ["on-copper", "copper", 4.5],
+  ["on-copper", "copper-hover", 4.5],
+  ["on-solid", "solid", 4.5],
+  ["bar", "line", 3],
+  ...["success", "error", "raised", "well"].flatMap((surface) =>
+    ["code-function", "code-string", "code-keyword", "code-constant"].map(
+      (token): [string, string, number] => [token, surface, 4.5],
+    ),
+  ),
   ...[0, 1, 2, 3, 4].map((n): [string, string, number] => [`on-mastery-${n}`, `mastery-${n}`, 4.5]),
   ...[
-    "code-text",
-    "code-comment",
+    "ink",
+    "muted",
     "code-keyword",
     "code-string",
     "code-constant",
     "code-function",
-    "code-parameter",
-    "code-punctuation",
+    "stone",
+    "deep",
   ].map((token): [string, string, number] => [token, "code-bg", 4.5]),
   // Non-text parts need 3:1 against the ground they sit on (WCAG 1.4.11).
   ...grounds.flatMap((ground): [string, string, number][] => [
     ["line-strong", ground, 3],
-    ["copper-fill", ground, 3],
-    ["focus", ground, 3],
+    ["bar", ground, 3],
+    ["mastery-0", ground, 3],
+    ["mastery-1", ground, 3],
+    ["mastery-2", ground, 3],
+    ["mastery-3", ground, 3],
+    ["mastery-4", ground, 3],
+    ["copper", ground, 3],
+    ["stone", ground, 3],
   ]),
 ];
 
@@ -82,6 +135,26 @@ test.each(["light", "dark"] as const)(
     expect(failures).toEqual([]);
   },
 );
+
+test("the showcase and colour reference cover every themed swatch", () => {
+  const names = [...tokens.keys()].sort();
+  expect(colorGroups.flatMap((group) => group.tokens).sort()).toEqual(names);
+  const reference = readFileSync(
+    new URL("../../../docs/design/CONCEPT.md", import.meta.url),
+    "utf8",
+  );
+  for (const [name, { light, dark }] of tokens) {
+    const row = reference.split("\n").find((line) => line.includes("`--s-" + name + "`"));
+    expect(row, name).toContain(light.toUpperCase());
+    expect(row, name).toContain(dark.toUpperCase());
+  }
+  for (const locale of ["ru", "en"]) {
+    const labels = JSON.parse(
+      readFileSync(new URL("../i18n/locales/" + locale + ".json", import.meta.url), "utf8"),
+    ).showcase.palette;
+    expect(Object.keys(labels).sort()).toEqual(names);
+  }
+});
 
 test("Mastery fills get steadily stronger so the scale reads without hue", () => {
   for (const theme of ["light", "dark"] as const) {
@@ -137,15 +210,29 @@ function sourceOf(file: string) {
   return readFileSync(new URL(file, appDir), "utf8");
 }
 
-test.each(["s-display", "s-title"])(
-  "%s tightens word spacing relative to its font size",
-  (name) => {
-    const base = sourceOf("assets/design/base.css");
-    const rule = base.match(new RegExp(`:where\\(\\.s-root\\) \\.${name}\\s*\\{([^}]*)\\}`));
-    const spacing = rule?.[1]?.match(/\bword-spacing:\s*(-?[\d.]+)em\s*;/);
-    expect(Number(spacing?.[1])).toBeLessThan(0);
-  },
-);
+test("every declared design token has a consumer outside the showcase", () => {
+  const sources = readdirSync(appDir, { recursive: true, encoding: "utf8" })
+    .filter(
+      (file) =>
+        /\.(css|ts|vue)$/.test(file) && !/^(?:components\/showcase|pages\/design)\//.test(file),
+    )
+    .map(sourceOf)
+    .join("\n");
+  const declarations = new Set(Array.from(css.matchAll(/(--s-[a-z0-9-]+):/g), (m) => m[1]));
+  const uses = new Set(Array.from(sources.matchAll(/var\((--s-[a-z0-9-]+)[,)]/g), (m) => m[1]));
+  expect([...declarations].filter((name) => !uses.has(name))).toEqual([]);
+});
+
+test("headings use optically sized Literata with natural word spacing", () => {
+  const base = sourceOf("assets/design/base.css");
+  expect(base).toContain("font-optical-sizing: auto");
+  const headings = base.match(
+    /\.s-display,\s*:where\(\.s-root\) \.s-title,\s*:where\(\.s-root\) \.s-subtitle\s*\{([^}]*)\}/,
+  )?.[1];
+  expect(headings).toContain("font-family: var(--s-font-read)");
+  expect(base).not.toContain("word-spacing:");
+  expect(base).not.toMatch(/font-stretch:\s*(75|87\.5)%/);
+});
 
 test("the top bar hides only an empty action slot with at most one crumb on wide shells", () => {
   const bar = sourceOf("components/ui/TopBar.vue");
@@ -251,9 +338,12 @@ test("every UI component has its own specimen, a mock screen or a host that show
     ),
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
+    UiNavProgramme: "UiAppShell",
+    UiNavAccount: "UiNavRail",
     UiTabBar: "UiAppShell",
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
+    UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiTermsCheckbox: "UiQuestionnaire",
@@ -595,10 +685,11 @@ test("the Landing and its specimen render one screen whose copy comes from the c
 
 test("the Landing is one story of numbered chapters built from shared parts", () => {
   const landing = sourceOf("components/ui/Landing.vue");
-  // The problem, the answer, a Topic from its Graph to its Review, the ways in, a ready Track,
+  // The ready Track follows the hero before the problem, answer, demo, ways in,
   // the open source and the ask.
   const story = [
     "<UiLandingHero",
+    "<UiLandingReady",
     "<UiLandingProblem",
     "<UiLandingSolution",
     "<UiLandingGraph",
@@ -607,7 +698,6 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
     "<UiLandingMastery",
     "<UiLandingReviews",
     "<UiLandingPaths",
-    "<UiLandingReady",
     "<UiLandingOpen",
     'id="start"',
   ];
@@ -627,6 +717,7 @@ test("the Landing is one story of numbered chapters built from shared parts", ()
   const buttons = [...actions.matchAll(/<UiButton\b[^>]*>/g)].map(([tag]) => tag);
   expect(buttons).toHaveLength(3);
   expect(buttons[0]).toContain('variant="primary"');
+  expect(buttons[0]).toContain('icon="star"');
   expect(buttons[0]).toContain('href="https://github.com/startodel/startodel"');
   expect(buttons.slice(1).join()).not.toContain("primary");
 });
@@ -655,7 +746,7 @@ test("the product case and its specimen share seven ordered chapters and the clo
     expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingGraph|["'`]home\./);
   }
   const closing = sourceOf("components/ui/story/StoryContact.vue");
-  expect(closing).toContain('ground="copper"');
+  expect(closing).toContain('ground="action"');
   expect(closing.match(/variant="primary"/g)).toHaveLength(1);
 });
 
@@ -803,7 +894,7 @@ test("the Public Track is one story: a cover, numbered chapters and a colophon",
     expect(part(name), name).toMatch(/<template>\s*<UiChapter\b/);
     expect(part(name), name).not.toMatch(/<h[12]\b/);
   }
-  expect(part("Start")).toContain('ground="copper"');
+  expect(part("Start")).toContain('ground="action"');
   // The Track Graph stays, and a Topic pressed on it leads to its place in the programme.
   expect(part("Route")).toMatch(/<UiTrackMap\b[^>]+\binteractive\b/);
   expect(part("Route")).toMatch(/<UiTrackList\b[^>]+\boutline\b/);
@@ -920,4 +1011,29 @@ test("pages, mock screens and layouts leave their styles to shared components", 
     expect(sourceOf(layout), layout).toContain("<" + frame);
     expect(sourceOf(wrapper), wrapper).toContain("<" + frame);
   }
+});
+
+test("every Block kind has distinct paper in both themes", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const swatches = companions.map(([name]) => tokens.get(name)?.[theme]);
+    expect(new Set(swatches).size).toEqual(companions.length);
+  }
+  expect(tokens.get("diagram")?.light).toBe("#ffffff");
+});
+
+test("Quiz feedback and selection stay distinct and dark surfaces never invert", () => {
+  for (const theme of ["light", "dark"] as const) {
+    const states = ["raised", "selected", "error", "success", "warning", "quiz"];
+    expect(new Set(states.map((token) => tokens.get(token)?.[theme])).size).toBe(states.length);
+  }
+  for (const name of grounds) expect(luminance(tokens.get(name)!.dark), name).toBeLessThan(0.06);
+});
+
+test("Russian interface copy avoids long dashes and first-person plural pronouns", () => {
+  const catalog = readFileSync(new URL("../i18n/locales/ru.json", import.meta.url), "utf8");
+  expect(
+    catalog.match(
+      /[–—]|(?<!\p{L})(?:мы|нас|нам|нами|наш(?:а|и|е|его|ему|им|их|ей|ем|у|ими)?)(?!\p{L})/giu,
+    ) ?? [],
+  ).toEqual([]);
 });

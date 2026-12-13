@@ -5,6 +5,9 @@ import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
+  sampleBoardTopics,
+  sampleProgramme,
+  sampleEdges,
   sampleLessonQuestions,
   useSampleLessonEnd,
   sampleTrack,
@@ -17,6 +20,7 @@ const end = useSampleLessonEnd();
 const localePath = useLocalePath();
 const props = defineProps<{ state?: string }>();
 const lesson = sampleLesson;
+const topics = sampleBoardTopics(useIndexTag());
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
@@ -68,6 +72,19 @@ function submit() {
 }
 const quizPassed = computed(() => lessonQuizPassed(result.value));
 
+const study = computed(() => ({
+  slug: "node",
+  title: sampleTrack.title,
+  programme: sampleProgramme,
+  lessonId: sampleProgramme.find(
+    (item) => item.topicId === lesson.topic.id && item.title === lesson.title,
+  )?.id,
+  lessonTo: () => screenPath("lesson"),
+  current: lesson.topic.id,
+  mastery: quizPassed.value ? 2 : lesson.topic.level,
+  topics,
+  edges: sampleEdges,
+}));
 const attempt = ref<import("../../ui/Exercise.vue").SavedExerciseAnswer>();
 function saveAnswer(answer: string) {
   attempt.value = { answer, assessment: null, createdAt: new Date().toISOString() };
@@ -147,6 +164,8 @@ const lock = computed(() =>
   </ShowcaseSite>
   <ShowcaseApp v-else current-track="node">
     <UiLessonReader
+      :mastery="quizPassed ? 2 : lesson.topic.level"
+      :study="study"
       :lesson-id="lesson.id"
       :title="translated ? 'Цикл событий' : lesson.title"
       :crumbs="crumbs"
@@ -168,9 +187,6 @@ const lock = computed(() =>
       :share="{ url: publicUrl, title: lesson.title }"
       @open="dismissed = true"
     >
-      <template #meta>
-        <UiMastery :level="quizPassed ? 2 : lesson.topic.level" size="sm" />
-      </template>
       <template #quiz="{ block: b }">
         <UiLessonQuizResult
           v-if="result"

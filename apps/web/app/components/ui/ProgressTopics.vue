@@ -46,7 +46,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
           row.title
         }}</NuxtLinkLocale></template
       >
-      <template #cell-level="{ row }"><UiMastery :level="row.level" show="full" /></template>
+      <template #cell-level="{ row }"><UiMasteryRing :level="row.level" named /></template>
       <template #cell-read="{ row }"
         ><span class="s-num">{{ $n(row.read) }} / {{ $n(row.lessons) }}</span></template
       >
@@ -54,7 +54,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
         ><time v-if="row.nextReview" :datetime="row.nextReview">{{
           displayDate(row.nextReview)
         }}</time
-        ><span v-else class="s-muted">—</span></template
+        ><span v-else class="s-muted">{{ t("common.noData") }}</span></template
       >
     </UiTable>
     <UiPagination
@@ -78,7 +78,7 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
 }
 .s-progress-topics__link:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-underline-offset: 0.2em;
 }
 </style>

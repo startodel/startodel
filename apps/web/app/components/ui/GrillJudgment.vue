@@ -61,10 +61,10 @@ const lines = computed(() => ({
   overflow: hidden;
 }
 .s-judgment.is-strong {
-  --_tone: var(--s-verdigris);
+  --_tone: var(--s-sage);
 }
 .s-judgment.is-partial {
-  --_tone: var(--s-brass);
+  --_tone: var(--s-ochre);
 }
 .s-judgment.is-weak {
   --_tone: var(--s-oxide);
@@ -86,11 +86,8 @@ const lines = computed(() => ({
 }
 .s-judgment__label,
 .s-judgment__meta {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-judgment__label {
   display: flex;
@@ -108,7 +105,7 @@ const lines = computed(() => ({
   overflow-wrap: break-word;
 }
 .s-judgment__text--agent {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-judgment__head {
   display: flex;
@@ -118,7 +115,7 @@ const lines = computed(() => ({
 }
 .s-judgment__line {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-judgment__head .s-judgment__meta {
   margin-left: auto;

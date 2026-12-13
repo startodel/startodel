@@ -24,7 +24,7 @@ body {
   font: inherit;
   letter-spacing: inherit;
   max-width: none;
-  accent-color: var(--s-copper-fill);
+  accent-color: var(--s-deep);
 }
 :where(.s-root) button {
   display: inline-block;
@@ -49,7 +49,6 @@ button:disabled {
 /* Code speaks in the system voice wherever it appears, not in the browser's own monospace. */
 :where(.s-root) :is(code, kbd, samp) {
   font-family: var(--s-font-mono);
-  font-stretch: 87.5%;
   font-variant-ligatures: none;
 }
 :where(.s-root) code {

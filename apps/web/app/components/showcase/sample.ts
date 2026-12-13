@@ -30,15 +30,30 @@ export function useSampleNav() {
     {
       id: "dashboard",
       label: t("nav.dashboard"),
-      short: t("nav.homeShort"),
       icon: "dashboard",
       to: screenPath("dashboard"),
     },
-    { id: "reviews", label: t("nav.reviews"), icon: "review", to: screenPath("reviews"), count: 4 },
+    {
+      id: "reviews",
+      label: t("nav.reviews"),
+      icon: "review",
+      to: screenPath("reviews"),
+      count: 4,
+    },
     { id: "grills", label: t("nav.grills"), icon: "grill", to: grillSessionsPath },
-    { id: "progress", label: t("nav.progress"), icon: "progress", to: screenPath("progress") },
+    {
+      id: "progress",
+      label: t("nav.progress"),
+      icon: "progress",
+      to: screenPath("progress"),
+    },
     { id: "flags", label: t("comments.nav"), icon: "comment", to: screenPath("flags"), count: 1 },
-    { id: "settings", label: t("nav.settings"), icon: "settings", to: screenPath("settings") },
+    {
+      id: "settings",
+      label: t("nav.settings"),
+      icon: "settings",
+      to: screenPath("settings"),
+    },
   ]);
 }
 
@@ -985,6 +1000,15 @@ export const sampleSyllabus = [
     effort: { minutes: 6 + ((i * 3 + j * 2) % 7), questions: 2 + (j % 2), exercises: j ? 0 : 1 },
   })),
 }));
+
+export const sampleProgramme = sampleSyllabus.flatMap(({ slug, lessons }, i) =>
+  lessons.map((lesson, j) => ({
+    id: lesson.id,
+    topicId: slug,
+    title: lesson.title,
+    read: j < sampleTopics[i]!.read,
+  })),
+);
 
 export const samplePublicTracks = [
   {

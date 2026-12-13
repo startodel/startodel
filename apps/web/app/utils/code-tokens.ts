@@ -3,6 +3,16 @@ import { createJavaScriptRegexEngine } from "shiki/engine/javascript";
 
 // Token colours are CSS variables, so highlighted code follows the active theme without a rerun.
 const theme = createCssVariablesTheme({ name: "startodel", fontStyle: true });
+theme.tokenColors!.push(
+  {
+    scope: ["keyword.operator", "storage.type.function.arrow"],
+    settings: { foreground: "var(--shiki-token-constant)" },
+  },
+  {
+    scope: ["variable.other.object", "variable.language", "support.class", "support.variable"],
+    settings: { foreground: "var(--shiki-token-keyword)" },
+  },
+);
 const grammars = {
   javascript: () => import("shiki/langs/javascript.mjs"),
   typescript: () => import("shiki/langs/typescript.mjs"),

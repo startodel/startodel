@@ -76,6 +76,20 @@ const dismissed = ref(false);
 const opening = ref(false);
 const openError = ref(false);
 const graph = computed(() => data.value?.graphs.find((item) => item.trackId === track.value?.id));
+const study = computed(() => {
+  if (!data.value || !track.value || !graph.value) return;
+  return {
+    slug: track.value.slug,
+    title: track.value.title,
+    programme: data.value.programme,
+    lessonId: data.value.lesson.id,
+    lessonTo: lessonLink,
+    current: data.value.topic.id,
+    mastery: data.value.mastery,
+    topics: graph.value.topics,
+    edges: graph.value.edges,
+  };
+});
 const lock = computed(() => {
   const details = data.value;
   const member = track.value;
@@ -342,6 +356,8 @@ const feedback = useLessonFeedback(
   <UiSkeletonList v-else-if="!data" />
   <UiLessonReader
     v-else-if="crumbs"
+    :mastery="data.mastery"
+    :study="study"
     :feedback="feedback"
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
@@ -356,7 +372,6 @@ const feedback = useLessonFeedback(
     :share="data.publicLink && { url: origin + data.publicLink.to, title: data.publicLink.title }"
     @open="openAnyway"
   >
-    <template #meta><UiMastery :level="data.mastery" size="sm" /></template>
     <template #quiz="{ block: b }">
       <UiLessonQuizResult
         v-if="results.has(b.id)"

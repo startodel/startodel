@@ -60,16 +60,15 @@ const countArgs = useCountArgs();
     box-shadow var(--s-dur-1) var(--s-ease);
 }
 .s-trackcard:hover {
-  border-color: var(--s-ink);
-  box-shadow: var(--s-shadow-2);
+  border-color: transparent;
+  box-shadow: var(--s-shadow-lift);
 }
 .s-trackcard__owner {
   display: flex;
   align-items: center;
   gap: var(--s-2);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-trackcard__title {
   font-size: var(--s-text-lg);
@@ -92,7 +91,7 @@ const countArgs = useCountArgs();
   inset: 0;
 }
 .s-trackcard__text {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-trackcard__facts {
@@ -100,10 +99,9 @@ const countArgs = useCountArgs();
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-4);
   margin-top: var(--s-2);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-trackcard__facts span {
   display: inline-flex;

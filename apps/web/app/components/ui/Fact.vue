@@ -52,11 +52,11 @@ withDefaults(defineProps<{ title: string; tag?: string; icon?: IconName; level?:
   border-top: 1.5px dashed var(--s-line-strong);
 }
 .s-facts--live .s-fact__pad {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
 }
 .s-facts--live .s-fact__trace i:last-child {
-  border-top-color: var(--s-copper-fill);
+  border-top-color: var(--s-deep);
 }
 .s-fact__title {
   display: flex;
@@ -64,11 +64,11 @@ withDefaults(defineProps<{ title: string; tag?: string; icon?: IconName; level?:
   gap: var(--s-2);
 }
 .s-fact__title .s-icon {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-fact__text {
   max-width: 36ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 </style>

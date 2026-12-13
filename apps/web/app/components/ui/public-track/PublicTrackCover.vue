@@ -71,7 +71,7 @@ const destination = computed(() =>
       </p>
     </template>
     <div v-if="audience" class="s-stack s-public-cover__audience" style="--s-gap: var(--s-1)">
-      <span class="s-label">{{ $t("public.cover.audience") }}</span>
+      <span class="s-eyebrow">{{ $t("public.cover.audience") }}</span>
       <p :lang="contentLanguage">{{ audience }}</p>
     </div>
     <dl v-if="topics.length" class="s-public-cover__readouts">
@@ -87,7 +87,6 @@ const destination = computed(() =>
         :label="$t('public.cover.time')"
         :value="time.value"
         :unit="time.unit"
-        live
       />
     </dl>
     <div ref="actions" class="s-cluster s-public-cover__actions">
@@ -110,12 +109,12 @@ const destination = computed(() =>
       :title="$t('public.startError')"
     />
     <template v-if="outcomes.length || destination.length" #aside>
-      <UiCard
-        variant="live"
-        padding="lg"
-        as="section"
-        :tag="outcomes.length ? $t('public.cover.outcomes') : $t('public.cover.leadsTo')"
-      >
+      <UiCard variant="raised" as="section">
+        <template #header>
+          <h2 class="s-eyebrow">
+            {{ outcomes.length ? $t("public.cover.outcomes") : $t("public.cover.leadsTo") }}
+          </h2>
+        </template>
         <UiChecklist
           :items="outcomes.length ? outcomes.map((title) => ({ title })) : destination"
           :label="outcomes.length ? $t('public.cover.outcomes') : $t('public.cover.leadsTo')"
@@ -128,21 +127,14 @@ const destination = computed(() =>
 <style scoped>
 .s-public-cover__owner {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--s-2);
+  gap: var(--s-1) var(--s-2);
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 .s-public-cover__owner > :nth-child(2) {
-  flex: none;
-  max-width: 55%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.s-public-cover__owner > :last-child {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  max-width: calc(100% - 24px - var(--s-2));
 }
 .s-public-cover__login {
   color: var(--s-ink);
@@ -174,10 +166,8 @@ const destination = computed(() =>
   gap: var(--s-2);
 }
 .s-public-cover__terms {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
-}
-.s-public-cover__terms {
   display: flex;
   flex-wrap: wrap;
   gap: var(--s-1) var(--s-4);
@@ -185,11 +175,18 @@ const destination = computed(() =>
 .s-public-cover__facts {
   display: flex;
   gap: var(--s-2);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-weight: 600;
   white-space: nowrap;
 }
 .s-cover .s-public-cover__wide {
   justify-self: stretch;
+}
+@container s-main (max-width: 34rem) {
+  .s-public-cover__actions {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10.25rem), 1fr));
+  }
 }
 </style>

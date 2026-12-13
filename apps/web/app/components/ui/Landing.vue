@@ -3,8 +3,8 @@ import type { LinkTarget } from "../../ui-types/nav";
 import type { FeaturedTrack } from "../../composables/useFeaturedTrack";
 
 /**
- * The Landing tells one story in numbered chapters: the problem, the answer, how a Track works,
- * the two ways in, a ready Track, the open source and the ask. Every chapter is a UiChapter, so a
+ * The Landing tells one story in numbered chapters: a ready Track, the problem, the answer,
+ * how a Track works, the two ways in, the open source and the ask. Every chapter is a UiChapter, so a
  * new one joins the same rhythm. The chapter about the ready Track drops out when there is none.
  */
 const props = withDefaults(
@@ -20,7 +20,7 @@ defineEmits<{ signIn: [] }>();
 // The sample Topic is read and has one Quiz. Passing it lasts only for this visit.
 const applied = ref(false);
 const chapters = computed(() =>
-  (["problem", "solution", "track", "paths", "public", "open", "start"] as const).filter(
+  (["public", "problem", "solution", "track", "paths", "open", "start"] as const).filter(
     (id) => id !== "public" || props.track,
   ),
 );
@@ -32,6 +32,7 @@ const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
     <UiLandingHero :applied="applied" :error="error" :entry="$t('home.hero.entry')">
       <UiLandingActions :stars="stars" :sign-in-to="signInTo" @sign-in="$emit('signIn')" />
     </UiLandingHero>
+    <UiLandingReady v-if="track" :index="at('public')" :track="track" />
     <UiLandingProblem :index="at('problem')" />
     <UiLandingSolution :index="at('solution')" />
     <UiChapter
@@ -48,11 +49,10 @@ const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
       <UiLandingReviews :tag="part(5)" />
     </UiChapter>
     <UiLandingPaths :index="at('paths')" />
-    <UiLandingReady v-if="track" :index="at('public')" :track="track" />
     <UiLandingOpen :index="at('open')" />
     <UiChapter
       id="start"
-      ground="copper"
+      ground="action"
       :index="at('start')"
       :kicker="$t('home.cta.kicker')"
       :title="$t('home.cta.title')"

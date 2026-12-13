@@ -39,7 +39,7 @@ const progressId = useId();
             })
           "
         >
-          <UiMastery :level="progress.level" size="sm" />
+          <UiMasteryRing :level="progress.level" size="sm" />
           <span class="s-sr">{{
             $t("topic.lessonsRead", {
               read: $n(progress.readCount),
@@ -75,9 +75,11 @@ const progressId = useId();
   display: none;
 }
 .public-topic__toggle:hover {
-  background: var(--s-sunken);
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
 }
 .public-topic__tag {
+  color: var(--_paper-ink, var(--s-muted));
   min-width: var(--tag-width);
   white-space: nowrap;
   font-variant-numeric: tabular-nums;
@@ -95,7 +97,7 @@ const progressId = useId();
   grid-column: 2 / -1;
   overflow-wrap: anywhere;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .public-topic__meta {
   display: flex;
@@ -103,16 +105,15 @@ const progressId = useId();
   gap: var(--s-3);
 }
 .public-topic__time {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.02em;
   white-space: nowrap;
 }
 .public-topic__chevron {
   grid-column: -2;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .public-topic[open] .public-topic__chevron {
   rotate: 90deg;

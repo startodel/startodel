@@ -21,9 +21,9 @@ const count = computed(() => {
       <span>{{ $t("count.blocked", countArgs(count.blocked)) }}</span>
     </p>
     <ul v-if="keys" class="s-legend__keys" :aria-label="$t('board.legend')">
-      <li><i class="s-legend__key is-complete" />{{ $t("board.mastered") }}</li>
-      <li><i class="s-legend__key is-ready" />{{ $t("board.available") }}</li>
-      <li><i class="s-legend__key is-blocked" />{{ $t("board.locked") }}</li>
+      <li><UiIcon name="check" :size="14" />{{ $t("board.mastered") }}</li>
+      <li><UiIcon name="lesson" :size="14" />{{ $t("board.available") }}</li>
+      <li><UiIcon name="lock" :size="14" />{{ $t("board.locked") }}</li>
     </ul>
   </div>
 </template>
@@ -34,11 +34,8 @@ const count = computed(() => {
   align-items: center;
   justify-content: space-between;
   gap: var(--s-2) var(--s-6);
-  font: 500 var(--s-text-2xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-legend__readout {
   display: flex;
@@ -55,19 +52,5 @@ const count = computed(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--s-2);
-}
-.s-legend__key {
-  width: 0.875rem;
-  height: 0.625rem;
-  border-radius: 1px;
-}
-.s-legend__key.is-complete {
-  background: var(--s-copper-fill);
-}
-.s-legend__key.is-ready {
-  border: 1.5px solid var(--s-copper-fill);
-}
-.s-legend__key.is-blocked {
-  border: 1px dashed var(--s-line-strong);
 }
 </style>

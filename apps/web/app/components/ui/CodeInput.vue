@@ -89,7 +89,6 @@ defineExpose({ focus: () => control.value?.focus() });
   background: var(--s-raised);
   color: var(--s-ink);
   font: 600 var(--s-text-2xl) / 1 var(--s-font-mono);
-  font-stretch: 87.5%;
   font-variant-numeric: tabular-nums;
   transition:
     border-color var(--s-dur-1) var(--s-ease),
@@ -102,8 +101,8 @@ defineExpose({ focus: () => control.value?.focus() });
   border-color: var(--s-oxide);
 }
 .s-code-input .s-code-input__cell.is-caret {
-  border-color: var(--s-focus);
-  box-shadow: 0 0 0 1px var(--s-focus);
+  border-color: var(--s-stone);
+  box-shadow: 0 0 0 1px var(--s-stone);
 }
 .s-code-input.is-invalid .s-code-input__cell.is-caret {
   border-color: var(--s-oxide);
@@ -148,8 +147,8 @@ defineExpose({ focus: () => control.value?.focus() });
 }
 .s-code-input__control:disabled + .s-code-input__cells .s-code-input__cell {
   border-color: var(--s-line);
-  background: var(--s-sunken);
-  color: var(--s-ink-3);
+  background: var(--s-well);
+  color: var(--s-muted);
 }
 @media (prefers-reduced-motion: reduce) {
   .s-code-input__cell.is-caret:not(.is-filled)::after {

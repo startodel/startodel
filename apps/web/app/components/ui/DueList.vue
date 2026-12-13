@@ -61,10 +61,10 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), props.timeZone
 .s-due__when {
   grid-column: 2;
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-due__when.is-late {
-  color: var(--s-brass);
+  color: var(--s-ochre);
   font-weight: 600;
 }
 </style>

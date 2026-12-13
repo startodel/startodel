@@ -92,7 +92,7 @@ function choose() {
     background-color var(--s-dur-1) var(--s-ease);
 }
 .s-upload__glyph {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-upload__title {
   font-size: var(--s-text-md);
@@ -100,32 +100,29 @@ function choose() {
   color: var(--s-ink);
 }
 .s-upload__hint {
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-upload__reason {
   max-width: 28rem;
   font-size: var(--s-text-sm);
   text-wrap: balance;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-upload.is-over {
   border-style: solid;
-  border-color: var(--s-copper);
-  background-color: var(--s-copper-soft);
+  border-color: var(--s-stone);
+  background-color: var(--s-selected);
 }
 .s-upload.is-over .s-upload__glyph,
 .s-upload.is-over .s-upload__title {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-upload.is-disabled {
   background-image: none;
-  background-color: var(--s-sunken);
+  background-color: var(--s-well);
 }
 .s-upload.is-disabled .s-upload__title {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

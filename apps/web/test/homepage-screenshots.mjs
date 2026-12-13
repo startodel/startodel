@@ -66,6 +66,24 @@ export async function checkHomepage({ browser, origin, directory }) {
             await actions.evaluateAll((els) => els.map((el) => el.getAttribute("href"))),
             ["https://github.com/startodel/startodel", prefix + "/signin"],
           );
+          const star = actions.first().locator("svg.s-icon");
+          assert.equal(await star.getAttribute("aria-hidden"), "true");
+          assert.ok(
+            await star.evaluate((svg) => {
+              const box = svg.getBBox();
+              return (
+                svg.clientWidth === 16 &&
+                svg.clientHeight === 16 &&
+                box.width >= 13 &&
+                box.height >= 13 &&
+                box.x >= 0 &&
+                box.y >= 0 &&
+                box.x + box.width <= 16 &&
+                box.y + box.height <= 16
+              );
+            }),
+            "The star fills the button icon without clipping",
+          );
           for (const target of [
             hero.getByText(copy.home.hero.entry),
             hero.getByRole("link", { name: copy.home.github.star }),
@@ -77,11 +95,11 @@ export async function checkHomepage({ browser, origin, directory }) {
           // The story: seven numbered chapters in one frame.
           const chapters = page.locator(".landing .s-chapter");
           assert.deepEqual(await chapters.evaluateAll((els) => els.map((el) => el.id)), [
+            "public",
             "problem",
             "solution",
             "track",
             "paths",
-            "public",
             "open",
             "start",
           ]);
@@ -118,7 +136,9 @@ export async function checkHomepage({ browser, origin, directory }) {
             1,
           );
           assert.equal(
-            await page.getByRole("link", { name: firstLesson.title }).getAttribute("href"),
+            await page
+              .getByRole("link", { name: firstLesson.title, exact: true })
+              .getAttribute("href"),
             prefix + "/t/" + slug + "/lessons/" + lessonId,
           );
           const clipped = await page
@@ -127,6 +147,55 @@ export async function checkHomepage({ browser, origin, directory }) {
               els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent),
             );
           assert.deepEqual(clipped, [], "Every example Topic title fits its part");
+          const selected = await hero.locator('.s-part[aria-pressed="true"]').boundingBox();
+          const canvas = await hero.locator(".s-map__view").boundingBox();
+          assert.ok(
+            selected.x >= canvas.x - 1 &&
+              selected.x + selected.width <= canvas.x + canvas.width + 1,
+            "The Topic shown in the inspector is in view",
+          );
+          const example = hero.locator(".s-part").first();
+          await example.click();
+          assert.equal(await example.getAttribute("aria-pressed"), "true");
+          assert.ok(
+            await hero.locator("aside").getByText(copy.home.board.buffersSummary).isVisible(),
+          );
+          await hero.locator(".s-part").nth(1).click();
+          assert.equal(await hero.locator(".s-route__port").count(), 3);
+          assert.equal(await page.locator("#public .s-home-ready__topics li").count(), 3);
+          const route = page.locator("#public details");
+          await route.locator("summary").click();
+          assert.ok(await route.locator(".s-map").isVisible());
+          assert.equal(await route.locator(".s-trace").count(), sample.edges.length);
+          assert.ok(
+            await page.locator(".s-map .s-route").evaluateAll((routes) =>
+              routes.every((route) => {
+                const cards = [...route.closest(".s-map__plane").querySelectorAll(".s-part")].map(
+                  (card) => card.getBoundingClientRect(),
+                );
+                const path = route.querySelector(".s-trace");
+                const anchor = (distance) =>
+                  path.getPointAtLength(distance).matrixTransform(path.getScreenCTM());
+                const touches = (point, side) =>
+                  cards.some(
+                    (card) =>
+                      Math.abs(card[side] - point.x) < 0.5 &&
+                      card.top < point.y &&
+                      point.y < card.bottom,
+                  );
+                const tip = anchor(path.getTotalLength());
+                const arrow = route.querySelector(".s-route__arrow").getBoundingClientRect();
+                return (
+                  touches(anchor(0), "right") &&
+                  touches(tip, "left") &&
+                  Math.abs(arrow.right - tip.x) < 0.5 &&
+                  Math.abs(arrow.top + arrow.height / 2 - tip.y) < 0.5
+                );
+              }),
+            ),
+            "Every scaled trace and arrowhead touches its Topic cards",
+          );
+          await route.locator("summary").click();
           const diagram = page.locator("#lesson .s-diagram");
           await diagram.scrollIntoViewIfNeeded();
           await diagram.locator("img").waitFor();
@@ -206,7 +275,9 @@ export async function checkHomepage({ browser, origin, directory }) {
             .getByText(copy.home.mastery.raised)
             .waitFor();
           assert.equal(
-            await page.locator('#mastery li[aria-current="true"] .s-mastery--l2').count(),
+            await page
+              .locator('#mastery li[aria-current="true"] .s-mastery[data-level="2"]')
+              .count(),
             1,
           );
           await page

@@ -11,7 +11,7 @@ const { t } = useI18n();
 const { busy, failure, submit } = useFlagAction();
 const kinds = ["unclear", "too-hard"] as const;
 const label = (kind: PersonalFlag["kind"]) =>
-  kind === "unclear" ? t("comments.somethingUnclear") : t("comments.tooHard");
+  kind === "unclear" ? t("comments.unclear") : t("comments.tooHard");
 const mine = computed(() =>
   props.feedback.flags.filter((f) => f.blockId === null && isClarityKind(f.kind)),
 );
@@ -36,9 +36,10 @@ function withdraw(id: string) {
   <section class="s-lesson-clarity" :aria-label="t('comments.clarityQuestion')">
     <div class="s-cluster">
       <p>{{ t("comments.clarityQuestion") }}</p>
-      <div v-if="!mine.length" class="s-cluster">
+      <div v-if="!mine.length" class="s-cluster s-lesson-clarity__choices">
         <UiButton
           v-for="kind in kinds"
+          :icon="kind === 'too-hard' ? 'scale' : 'unclear'"
           :key="kind"
           size="sm"
           :disabled="busy"
@@ -65,7 +66,7 @@ function withdraw(id: string) {
           @update:model-value="drafts.set(flag.id, $event ?? '')"
         />
       </UiField>
-      <div class="s-cluster">
+      <div class="s-cluster s-lesson-clarity__choices">
         <UiButton
           type="submit"
           size="sm"
@@ -90,6 +91,12 @@ function withdraw(id: string) {
 .s-lesson-clarity {
   max-width: var(--s-read-measure);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
+}
+.s-lesson-clarity__choices {
+  gap: var(--s-2);
+}
+.s-lesson-clarity__choices :deep(.s-button) {
+  min-height: 2.75rem;
 }
 </style>

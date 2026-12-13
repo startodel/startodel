@@ -97,7 +97,7 @@ watch(open, async (isOpen) => {
         >
           <p class="s-versions__head">
             <strong class="s-versions__name">{{ row.name }}</strong>
-            <UiBadge v-if="row.current" tone="copper" pad>{{ t("trackVersions.current") }}</UiBadge>
+            <UiBadge v-if="row.current" tone="stone" pad>{{ t("trackVersions.current") }}</UiBadge>
             <time class="s-versions__date" :datetime="row.publishedAt">{{
               displayDate(row.publishedAt)
             }}</time>
@@ -163,8 +163,8 @@ watch(open, async (isOpen) => {
   background: var(--s-bg);
 }
 .s-root .s-versions__item.is-current::before {
-  border-color: var(--s-copper);
-  background: var(--s-copper-fill);
+  border-color: var(--s-stone);
+  background: var(--s-deep);
 }
 .s-root .s-versions__item::after {
   content: "";
@@ -185,19 +185,15 @@ watch(open, async (isOpen) => {
   gap: var(--s-1) var(--s-3);
 }
 .s-root .s-versions__name {
-  font: 600 var(--s-text-lg) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 600 var(--s-text-lg) / 1.2 var(--s-font-read);
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }
 .s-root .s-versions__date,
 .s-root .s-versions__changes {
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .s-root .s-versions__date {
   margin-left: auto;

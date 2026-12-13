@@ -44,17 +44,16 @@ const model = defineModel<string>({ required: true });
   min-width: 0;
 }
 .s-root .s-tabs__list .s-tabs__tab[data-disabled] {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   opacity: 0.6;
   cursor: not-allowed;
 }
 .s-root .s-tabs__count {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-root .s-tabs__tab[data-state="active"] .s-tabs__count {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-root .s-tabs__panel {
   min-width: 0;

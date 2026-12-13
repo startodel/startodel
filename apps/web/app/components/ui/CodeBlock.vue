@@ -70,18 +70,7 @@ onMounted(() =>
 </template>
 <style scoped>
 .s-code {
-  --shiki-foreground: var(--s-code-text);
-  --shiki-token-comment: var(--s-code-comment);
-  --shiki-token-keyword: var(--s-code-keyword);
-  --shiki-token-string: var(--s-code-string);
-  --shiki-token-string-expression: var(--s-code-string);
-  --shiki-token-constant: var(--s-code-constant);
-  --shiki-token-function: var(--s-code-function);
-  --shiki-token-parameter: var(--s-code-parameter);
-  --shiki-token-punctuation: var(--s-code-punctuation);
-  --shiki-token-link: var(--s-code-constant);
   min-width: 0;
-  border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
   background: var(--s-code-bg);
   overflow: hidden;
@@ -93,40 +82,35 @@ onMounted(() =>
   min-height: 2rem;
   padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--s-line);
-  background: var(--s-surface);
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-code__lang {
-  color: var(--s-copper);
+  color: var(--s-stone);
+  overflow-wrap: anywhere;
 }
 .s-code__title {
   flex: 1;
   min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  letter-spacing: 0;
-  text-transform: none;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+  padding-block: var(--s-2);
 }
 .s-code__copy {
   display: inline-flex;
   align-items: center;
   gap: 0.375rem;
-  min-height: 1.5rem;
+  min-height: 2.75rem;
   margin-left: auto;
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-xs);
   font: inherit;
   letter-spacing: inherit;
   text-transform: inherit;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-code__copy:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-code__viewport {
@@ -155,9 +139,8 @@ onMounted(() =>
 .s-code__pre {
   padding: var(--s-3) var(--s-4);
   overflow-x: auto;
-  color: var(--s-code-text);
-  font: 400 var(--s-text-sm) / 1.7 var(--s-font-mono);
-  font-stretch: 87.5%;
+  color: var(--s-ink);
+  font: 400 0.875rem / 1.8 var(--s-font-mono);
   font-variant-ligatures: none;
   tab-size: 2;
   counter-reset: line;
@@ -178,7 +161,7 @@ onMounted(() =>
   border-right: 1px solid var(--s-line);
   text-align: right;
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-3);
+  color: var(--s-stone);
   user-select: none;
 }
 </style>

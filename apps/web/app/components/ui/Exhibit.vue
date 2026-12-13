@@ -57,11 +57,9 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.1em;
 }
 .s-exhibit__pad {
   width: 9px;
@@ -73,11 +71,11 @@ defineProps<{
     border-color var(--s-dur-2) var(--s-ease);
 }
 .s-exhibit.is-live .s-exhibit__tag {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-exhibit.is-live .s-exhibit__pad {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
+  border-color: var(--s-deep);
+  background: var(--s-deep);
 }
 .s-exhibit__title {
   font-size: var(--s-text-2xl);
@@ -85,7 +83,7 @@ defineProps<{
 }
 .s-exhibit__text {
   max-width: 46ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 .s-exhibit__status {
@@ -97,7 +95,7 @@ defineProps<{
   font-weight: 600;
 }
 .s-exhibit.is-live .s-exhibit__status {
-  border-inline-start: 2px solid var(--s-copper-fill);
+  border-inline-start: 2px solid var(--s-deep);
 }
 .s-exhibit__note {
   margin-top: var(--s-2);
@@ -105,10 +103,10 @@ defineProps<{
 .s-exhibit__stage {
   min-width: 0;
   overflow: hidden;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-exhibit__label {
   padding: var(--s-3) var(--s-5);

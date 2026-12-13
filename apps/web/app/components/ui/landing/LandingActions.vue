@@ -9,7 +9,7 @@ defineEmits<{ signIn: [] }>();
 </script>
 <template>
   <div class="s-cluster s-home-actions">
-    <UiButton variant="primary" size="lg" href="https://github.com/startodel/startodel">
+    <UiButton variant="primary" icon="star" size="lg" href="https://github.com/startodel/startodel">
       {{ $t("home.github.star") }}
       <span v-if="stars != null" class="s-home-actions__count">{{ $n(stars) }}</span>
     </UiButton>
@@ -30,7 +30,13 @@ defineEmits<{ signIn: [] }>();
   padding-inline-start: var(--s-3);
   border-inline-start: 1px solid currentColor;
   font: 600 var(--s-text-sm) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
+}
+@container s-main (max-width: 34rem) {
+  .s-home-actions {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

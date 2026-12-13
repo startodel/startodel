@@ -8,7 +8,7 @@ withDefaults(
 </script>
 <template>
   <header class="s-section" :class="{ 's-section--summary': summary }">
-    <component :is="'h' + level" class="s-section__title"
+    <component :is="'h' + level" class="s-eyebrow s-section__title"
       >{{ title
       }}<span v-if="count !== undefined" class="s-section__count">{{ count }}</span></component
     >
@@ -28,15 +28,10 @@ withDefaults(
   display: flex;
   align-items: baseline;
   gap: var(--s-2);
-  font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-ink);
 }
 .s-section__count {
   font-variant-numeric: tabular-nums;
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-section--summary {
   flex-wrap: wrap;
@@ -46,15 +41,14 @@ withDefaults(
 }
 .s-section--summary .s-section__title {
   display: block;
-  font: 600 var(--s-text-md) / 1.3 var(--s-font-ui);
   letter-spacing: normal;
   text-transform: none;
+  color: var(--s-ink);
   overflow-wrap: anywhere;
 }
 .s-section__summary {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
 }
 .s-section__trace {
   position: relative;
@@ -62,7 +56,7 @@ withDefaults(
   height: 1px;
   min-width: var(--s-6);
   margin-right: 3px;
-  background: var(--s-line-strong);
+  background: var(--s-divider);
 }
 .s-section__trace::after {
   content: "";
@@ -71,7 +65,7 @@ withDefaults(
   top: -3px;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-divider);
   border-radius: 50%;
   background: var(--s-bg);
 }

@@ -80,9 +80,9 @@ async function submit() {
   align-items: center;
   min-height: var(--s-control-sm);
   gap: var(--s-1);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-language-edit:hover {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 </style>

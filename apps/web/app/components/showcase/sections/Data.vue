@@ -56,7 +56,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           ><span class="s-label">{{ indexTag("topic", row.ordinal) }}</span></template
         >
         <template #cell-title="{ row }"><strong>{{ row.title }}</strong></template>
-        <template #cell-level="{ row }"><UiMastery :level="row.level" show="full" /></template>
+        <template #cell-level="{ row }"><UiMasteryRing :level="row.level" named /></template>
         <template #cell-read="{ row }"
           ><span class="s-num">{{ row.read }} / {{ row.lessons }}</span></template
         >
@@ -98,7 +98,7 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           time="Today, 14:20"
           datetime="2026-11-25T14:20"
           icon="grill"
-          tone="copper"
+          tone="stone"
         >
           <span class="verdicts"
             ><UiVerdict verdict="strong" size="sm" /> 9 <UiVerdict verdict="partial" size="sm" /> 4
@@ -110,9 +110,9 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
           title="Timers and scheduling reached level 2"
           time="Today, 11:02"
           icon="check"
-          tone="verdigris"
+          tone="sage"
         >
-          <UiMastery :level="2" show="full" />
+          <UiMasteryRing :level="2" named />
         </UiTimelineItem>
         <UiTimelineItem
           kind="Review result"
@@ -155,6 +155,5 @@ const activityItems = sampleActivity(specimenDay).slice(0, 4);
   align-items: center;
   gap: var(--s-2);
   font: 500 var(--s-text-sm) / 1 var(--s-font-mono);
-  font-stretch: 75%;
 }
 </style>

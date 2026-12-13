@@ -76,7 +76,7 @@ const field = useField({ id: () => props.id, invalid: () => props.invalid });
 }
 .s-root .s-combobox__icon {
   flex: none;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-combobox__input {
   flex: 1;
@@ -98,7 +98,7 @@ const field = useField({ id: () => props.id, invalid: () => props.invalid });
   width: var(--s-control-sm);
   height: var(--s-control-sm);
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-combobox__list {
   width: var(--reka-combobox-trigger-width);
@@ -106,6 +106,6 @@ const field = useField({ id: () => props.id, invalid: () => props.invalid });
 }
 .s-root .s-combobox__empty {
   padding: var(--s-2);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

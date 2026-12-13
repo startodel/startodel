@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * A row of short facts, each under its own trace. `signal` says what the row carries. `off` is a
- * dashed trace from an open pad, for what is missing. `live` is a copper trace from a filled pad,
+ * dashed trace from an open pad, for what is missing. `live` is a stone trace from a filled pad,
  * for what works. Without a signal each fact sits under a plain rule.
  */
 withDefaults(

@@ -9,7 +9,7 @@ const palette = {
   background: "rgb(250, 248, 242)",
   text: "rgb(20, 27, 25)",
   border: "rgb(165, 70, 14)",
-  fontFamily: "Onest, sans-serif",
+  fontFamily: "Literata, serif",
 };
 
 test("diagram theme variables keep a solid border and no shadow", () => {

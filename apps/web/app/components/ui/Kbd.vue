@@ -12,8 +12,7 @@
   border-bottom-width: 2px;
   border-radius: var(--s-radius-sm);
   background: var(--s-raised);
-  color: var(--s-ink-2);
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 </style>

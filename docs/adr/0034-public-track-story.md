@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0033](0033-story-pages.md), [ADR 0020](0020-shared-screen-components.md) and [ADR 0015](0015-public-read-layer.md).
+Accepted. Extends [ADR 0033](0033-story-pages.md), [ADR 0020](0020-shared-screen-components.md) and [ADR 0015](0015-public-read-layer.md). See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles.
 
 ## Context
 

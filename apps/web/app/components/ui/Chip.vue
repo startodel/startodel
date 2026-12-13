@@ -1,5 +1,5 @@
 <script setup lang="ts">
-defineProps<{ removable?: boolean; tone?: "neutral" | "copper" }>();
+defineProps<{ removable?: boolean; tone?: "neutral" | "stone" }>();
 defineEmits<{ remove: [] }>();
 </script>
 <template>
@@ -25,15 +25,15 @@ defineEmits<{ remove: [] }>();
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-xs);
   background: var(--s-surface);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   line-height: 1.2;
   white-space: nowrap;
 }
-.s-chip--copper {
-  border-color: var(--s-copper-line);
-  background: var(--s-copper-soft);
-  color: var(--s-copper);
+.s-chip--stone {
+  border-color: var(--s-line);
+  background: var(--s-selected);
+  color: var(--s-stone);
 }
 .s-chip__remove {
   display: grid;
@@ -42,10 +42,10 @@ defineEmits<{ remove: [] }>();
   height: 1rem;
   margin-right: -0.25rem;
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-chip__remove:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 </style>

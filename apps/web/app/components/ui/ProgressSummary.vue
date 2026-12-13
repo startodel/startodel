@@ -37,7 +37,7 @@ const totals = computed(() =>
     />
     <UiStat
       :label="$t('progress.answers')"
-      :value="data.grill.answers ? $n(data.grill.answers) : '—'"
+      :value="data.grill.answers ? $n(data.grill.answers) : undefined"
     >
       <template v-if="data.grill.answers">{{
         $t("progress.answerBreakdown", {
@@ -52,7 +52,7 @@ const totals = computed(() =>
       :value="
         data.reviews.scheduled
           ? $n(Math.round((100 * data.reviews.onTime) / data.reviews.scheduled))
-          : '—'
+          : undefined
       "
       :unit="data.reviews.scheduled ? '%' : undefined"
     >
@@ -63,9 +63,17 @@ const totals = computed(() =>
 <style scoped>
 .s-progress-summary {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8.5rem), 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--s-4);
-  align-items: start;
+}
+.s-progress-summary :deep(.s-stat) {
+  grid-row: span 3;
+  grid-template-rows: subgrid;
+}
+@container s-main (min-width: 48rem) {
+  .s-progress-summary {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 .s-progress-summary__threshold {
   display: inline-flex;

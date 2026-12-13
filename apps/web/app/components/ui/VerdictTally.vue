@@ -61,10 +61,10 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0)
   border-radius: 1px;
 }
 .s-tally__bar .is-strong {
-  background: var(--s-verdigris);
+  background: var(--s-sage);
 }
 .s-tally__bar .is-partial {
-  background: repeating-linear-gradient(90deg, var(--s-brass) 0 4px, transparent 4px 6px);
+  background: repeating-linear-gradient(90deg, var(--s-ochre) 0 4px, transparent 4px 6px);
 }
 .s-tally__bar .is-weak {
   box-shadow: inset 0 0 0 1.5px var(--s-oxide);
@@ -87,8 +87,7 @@ const total = computed(() => rows.value.reduce((sum, row) => sum + row.count, 0)
   align-items: baseline;
   gap: var(--s-2);
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-tally__row strong {
   font-size: var(--s-text-2xl);

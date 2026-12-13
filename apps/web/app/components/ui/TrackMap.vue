@@ -48,6 +48,17 @@ function measure() {
   before.value = el.scrollLeft > 1;
   after.value = end - el.scrollLeft > 1;
 }
+function revealSelection() {
+  const el = view.value;
+  const part = el?.querySelector('[aria-pressed="true"]');
+  if (el && part && el.scrollWidth > el.clientWidth) {
+    const viewport = el.getBoundingClientRect();
+    const card = part.getBoundingClientRect();
+    if (card.left < viewport.left || card.right > viewport.right)
+      el.scrollLeft += card.left - viewport.left + (card.width - viewport.width) / 2;
+  }
+  measure();
+}
 function nudge(direction: -1 | 1) {
   const el = view.value;
   if (!el) return;
@@ -55,15 +66,15 @@ function nudge(direction: -1 | 1) {
 }
 onMounted(() => {
   if (!props.scrollHint || !view.value) return;
-  const observer = new ResizeObserver(measure);
+  const observer = new ResizeObserver(revealSelection);
   observer.observe(view.value);
   // The plane scale uses a container query. That can change the sizer after the
   // view's box has already been observed, so watch the content as well.
   if (sizer.value) observer.observe(sizer.value);
   onBeforeUnmount(() => observer.disconnect());
-  measure();
+  revealSelection();
 });
-watch(() => board.value.width, measure, { flush: "post" });
+watch(selected, revealSelection, { flush: "post" });
 </script>
 <template>
   <div
@@ -99,37 +110,12 @@ watch(() => board.value.width, measure, { flush: "post" });
             :height="board.height"
             aria-hidden="true"
           >
-            <path
-              v-for="t in board.traces"
-              :key="t.id"
-              :d="t.d"
-              class="s-trace"
-              :class="{ 'is-live': t.live, 'is-lit': t.lit }"
+            <UiTrackTrace
+              v-for="trace in board.traces"
+              :key="trace.id"
+              :trace="trace"
+              :flow="flow"
             />
-            <template v-if="flow">
-              <path
-                v-for="t in board.traces.filter((t) => t.live)"
-                :key="'flow' + t.id"
-                :d="t.d"
-                class="s-trace-current"
-              />
-            </template>
-            <template v-for="t in board.traces" :key="'pad' + t.id">
-              <circle
-                :cx="t.start.x"
-                :cy="t.start.y"
-                r="3.5"
-                class="s-trace-pad"
-                :class="{ 'is-live': t.live }"
-              />
-              <circle
-                :cx="t.end.x"
-                :cy="t.end.y"
-                r="3.5"
-                class="s-trace-pad"
-                :class="{ 'is-live': t.live }"
-              />
-            </template>
           </svg>
           <div
             v-for="p in board.parts"
@@ -145,6 +131,7 @@ watch(() => board.value.width, measure, { flush: "post" });
           >
             <UiTopicPart
               :topic="p.topic"
+              :data-paper="p.index % 4"
               :state="p.state"
               :selected="p.selected"
               :compact="compact"
@@ -190,13 +177,13 @@ watch(() => board.value.width, measure, { flush: "post" });
   );
 }
 .s-map__view:focus-visible {
-  outline: 2px solid var(--s-focus);
+  outline: 2px solid var(--s-stone);
   outline-offset: -2px;
 }
 .s-map__hint {
   padding: var(--s-2);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-map--fit .s-map__view {
   --_floor: 0;

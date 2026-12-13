@@ -44,7 +44,6 @@ const rows = computed(() =>
 <template>
   <section class="quiz-result s-stack">
     <h3 ref="heading" tabindex="-1" class="s-label">
-      {{ $t("block.quiz") }} ·
       {{ passed ? $t("quiz.passedScore", score) : $t("quiz.failedScore", score) }}
     </h3>
     <div class="quiz-result__rows">
@@ -99,7 +98,7 @@ const rows = computed(() =>
           :model-value="row.answer ? [row.answer] : []"
           :result="row.judged"
         >
-          <template #review-note>
+          <template #review-note="{ explanationId }">
             <div v-if="row.confidence || row.explanation" class="quiz-result__note">
               <span v-if="row.confidence">{{
                 row.confidence === "sure" ? $t("quiz.sure") : $t("quiz.unsure")
@@ -107,6 +106,7 @@ const rows = computed(() =>
               <span v-if="row.confidence && row.explanation" aria-hidden="true"> · </span>
               <UiProse
                 v-if="row.explanation"
+                :id="explanationId"
                 :lang="row.question.explanationLang ?? row.question.lang"
                 :markdown="row.explanation"
               />
@@ -135,9 +135,15 @@ const rows = computed(() =>
 }
 .quiz-result__rows {
   min-width: 0;
-  border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
+}
+.quiz-result__rows .quiz-result__row > .s-quiz {
+  margin: 0 var(--s-5);
+  padding-block: var(--s-4);
+}
+.quiz-result__row[open] > .s-quiz {
+  padding-top: 0;
 }
 .quiz-result__row + .quiz-result__row {
   border-top: 1px solid var(--s-line);
@@ -159,19 +165,12 @@ summary.quiz-result__prompt {
 .quiz-result__number {
   flex: none;
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .quiz-result__text {
   flex: 1;
   min-width: 0;
   overflow-wrap: anywhere;
-}
-details.quiz-result__row:not([open]) .quiz-result__text {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  overflow: hidden;
 }
 summary:hover .quiz-result__text {
   text-decoration: underline;
@@ -181,13 +180,13 @@ summary:hover .quiz-result__text {
   margin-top: var(--s-1);
 }
 .quiz-result__right {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .quiz-result__wrong {
   color: var(--s-oxide);
 }
 .quiz-result__caret {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   margin-inline-start: calc(-1 * var(--s-2));
 }
 details[open] .quiz-result__caret {
@@ -197,7 +196,7 @@ details[open] > .quiz-result__prompt {
   padding-bottom: var(--s-3);
 }
 .quiz-result__note {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-wrap: pretty;
   overflow-wrap: anywhere;
@@ -209,5 +208,18 @@ details[open] > .quiz-result__prompt {
 }
 .quiz-result__note :deep(.s-prose > p:first-child) {
   display: inline;
+}
+@container s-main (max-width: 34rem) {
+  .quiz-result__rows .quiz-result__row > .s-quiz {
+    margin-inline: var(--s-3);
+  }
+  .quiz-result__prompt {
+    padding: var(--s-3);
+    gap: var(--s-2);
+    font-size: var(--s-text-md);
+  }
+  .quiz-result__caret {
+    margin-inline-start: calc(-1 * var(--s-1));
+  }
 }
 </style>

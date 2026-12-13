@@ -83,24 +83,24 @@ const model = defineModel<T | undefined>({ required: true });
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .s-root .s-radio__option.is-disabled {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-root .s-radio--cards .s-radio__option.is-disabled {
   border-color: var(--s-line);
-  background: var(--s-sunken);
+  background: var(--s-well);
   box-shadow: none;
 }
 .s-root .s-radio__pad[data-disabled] {
   border-color: var(--s-line);
-  background: var(--s-sunken);
+  background: var(--s-well);
   cursor: not-allowed;
 }
 .s-root .s-radio__pad[data-disabled] .s-radio__dot {
-  background: var(--s-ink-3);
+  background: var(--s-muted);
 }
 .s-root .s-radio__text {
   display: grid;
@@ -118,6 +118,6 @@ const model = defineModel<T | undefined>({ required: true });
 }
 .s-root .s-radio__hint {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

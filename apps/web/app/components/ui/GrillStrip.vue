@@ -92,7 +92,7 @@ function move(event: KeyboardEvent) {
   width: var(--s-control-lg);
   min-height: var(--s-control-lg);
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-strip__pad :deep(.s-verdict) {
   background: var(--s-bg);
@@ -103,13 +103,13 @@ function move(event: KeyboardEvent) {
   outline-offset: -2px;
 }
 .s-strip__pad:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-strip__pad.is-current::after {
   content: "";
   position: absolute;
   inset: auto var(--s-1) 0;
   height: 2px;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 </style>

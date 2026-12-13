@@ -16,7 +16,7 @@ withDefaults(
 <template>
   <header class="s-page-header">
     <div class="s-page-header__main">
-      <p v-if="kicker || $slots.kicker" class="s-page-header__kicker">
+      <p v-if="kicker || $slots.kicker" class="s-eyebrow s-page-header__kicker">
         <slot name="kicker">{{ kicker }}</slot>
       </p>
       <div v-if="$slots.titleActions" class="s-page-header__title-row">
@@ -57,13 +57,6 @@ withDefaults(
   display: grid;
   gap: var(--s-3);
 }
-.s-page-header__kicker {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-copper);
-}
 .s-page-header__title-row {
   display: flex;
   flex-wrap: wrap;
@@ -86,17 +79,16 @@ withDefaults(
   gap: var(--s-2);
 }
 .s-page-header__title--system {
-  font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.08 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: -0.035em;
+  font: 600 clamp(1.625rem, 4cqi, var(--s-text-3xl)) / 1.22 var(--s-font-read);
+  letter-spacing: -0.022em;
 }
 .s-page-header__title--content {
-  font: 500 clamp(1.75rem, 4.6cqi, var(--s-text-4xl)) / 1.12 var(--s-font-read);
+  font: 585 clamp(1.75rem, 4.6cqi, var(--s-text-3xl)) / 1.22 var(--s-font-read);
   letter-spacing: -0.022em;
 }
 .s-page-header__description {
   max-width: 62ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-lg);
   text-wrap: pretty;
 }
@@ -105,7 +97,7 @@ withDefaults(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--s-2) var(--s-4);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 .s-page-header__kicker :slotted(a) {
@@ -136,9 +128,14 @@ withDefaults(
     margin-inline-start: auto;
   }
 }
-@container s-main (max-width: 20rem) {
+@container s-main (max-width: 22rem) {
+  .s-page-header__actions {
+    gap: var(--s-1);
+  }
   .s-page-header__actions :deep(.s-button--md:not(.s-button--icon)) {
-    padding-inline: var(--s-2);
+    font-size: var(--s-text-xs);
+    gap: var(--s-1);
+    padding-inline: var(--s-1);
   }
 }
 </style>

@@ -12,7 +12,7 @@ const { masteryLabel } = useLearningLabels();
       <span class="s-histogram__well" aria-hidden="true">
         <i :class="'is-l' + level" :style="{ '--_share': (count / peak) * 100 + '%' }" />
       </span>
-      <span class="s-histogram__level"><UiMastery :level="level" size="sm" /></span>
+      <span class="s-histogram__level"><UiMasteryRing :level="level" size="sm" /></span>
       <span class="s-histogram__name">{{ masteryLabel(level) }}</span>
       <span class="s-sr">{{
         $t("progress.share", { percent: total ? Math.round((count / total) * 100) : 0 })
@@ -37,7 +37,6 @@ const { masteryLabel } = useLearningLabels();
 }
 .s-histogram__count {
   font: 600 var(--s-text-xl) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.03em;
 }
 .s-histogram__well {
@@ -75,7 +74,7 @@ const { masteryLabel } = useLearningLabels();
 }
 .s-histogram__name {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   text-align: center;
   overflow-wrap: normal;
   hyphens: none;

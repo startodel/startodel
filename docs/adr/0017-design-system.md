@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0020](0020-shared-screen-components.md) makes each page and its mock screen render the same components.
+Accepted. [ADR 0020](0020-shared-screen-components.md) makes each page and its mock screen render the same components. See [ADR 0050](0050-elevation-and-mastery.md) for the current visual roles.
 
 ## Context
 
@@ -16,11 +16,15 @@ Pages adopted the system in stages so each route could retain its data and navig
 
 **Tokens are CSS custom properties.** `apps/web/app/assets/design/tokens.css` is the single source. Each colour is declared once with `light-dark()`. A `data-theme` attribute sets `color-scheme`, so a theme can be applied to the page or to any subtree. The tokens are declared on the root and on every `data-theme` element, because the production build lowers `light-dark()` to variables that resolve where a token is declared. The choice is stored in the `startodel-theme` cookie so the server renders the right theme. A test reads the file and checks WCAG contrast for the documented pairs in both themes. `light-dark()` takes colours only. A token with several parts, such as a shadow, is built from colour tokens or holds `light-dark()` inside each colour position. A test checks this, because the production build lowers the invalid form into something that works and the development server does not.
 
+**Surfaces and feedback have separate roles.** The light Landing and Public Track open on white, with a warm paper stage. The dark page, rail, cards and wells share a warm charcoal ramp. Use `solid` with `on-solid` for filled secondary controls and Review counts. Use `bar` for intervals. Selection, success, error and warning each have their own paper, foreground and identifying mark. [ADR 0050](0050-elevation-and-mastery.md) defines the Block and Topic colour assignments. The showcase renders both themes together. Its swatch inventory, both catalogs and [the colour table](../design/CONCEPT.md) are tested against the stylesheet.
+
 **No CSS or component framework.** Components use scoped styles and the tokens. The library is small, and a utility framework or a vendor kit would bring a second visual language and a larger dependency surface.
 
-**Layout responds to its container.** Components use container queries, not viewport media queries. The app shell, for example, switches from the rail to the tab bar by its own width. This lets the showcase present narrow and wide variants side by side.
+**Layout responds to its container.** Components use container queries, not viewport media queries. The app shell pairs an icon rail with a collapsible Track panel. At 52rem and below a tab bar and a header dialog take over. Both widths render `UiNavProgramme`. The Track and private Lesson supply a searchable outline within the enclosing `UiAppShell`. Full destination names wrap as a group into two rows below 24rem. The Lesson header and reading area share the same column definition and 56rem breakpoint. This lets the showcase present narrow and wide variants side by side.
 
-**Fonts are self-hosted.** Martian Mono, Onest and Literata come from the `@fontsource-variable` packages and are bundled by the build. All three are under the SIL Open Font License and cover Latin and Cyrillic. No font request leaves the site.
+**Fonts are self-hosted.** Martian Mono and Literata come from the `@fontsource-variable` packages and are bundled by the build. Both are under the SIL Open Font License and cover Latin and Cyrillic. No font request leaves the site. Literata uses optical sizing for display, titles and reading. Martian Mono stays at 100% width for code, controls and short readouts. Use the muted 12px uppercase `.s-eyebrow` only for short section and metric labels. Running readouts use `.s-label` in sentence case.
+
+**Icons share a drawing grid.** `UiIcon` reserves a square and draws static paths on a 16-unit grid. Rounded strokes are 1.5 units wide. The star, play symbol and provider marks use fills. The showcase renders the complete register. Browser checks include stroke clearance and nested view boxes.
 
 **The system is scoped to `.s-root`.** Every class and token uses the `s-` prefix. `UiRoot` renders the `.s-root` element, imports the stylesheet, applies the theme and hosts the layer that overlays render in. `reset.css` supplies the element defaults. Every product route uses the `app`, `site` or `focus` layout. [The migration record](../design/MIGRATION.md) maps each route to its layout and showcase screen.
 
@@ -34,13 +38,15 @@ Pages adopted the system in stages so each route could retain its data and navig
 
 **The Track board has one model.** `boardModel()` in `ui-types/board.ts` lays Topics out with dagre and routes every TopicEdge. `UiTrackBoard` draws it with Vue Flow for pan, zoom and selection. `UiTrackMap` draws the same model as static markup on the server, for a Public Track, where `outline` leaves out Mastery and locks, and for small decorative boards. In a narrow container both the workspace and the Public Track use `UiTrackList` in study order with prerequisite designators. In the workspace a row selects a Topic. In the public outline it links to that Topic in the programme. `@vue-flow/minimap` is added for the overview, which appears only while part of the board is out of view.
 
+**Depth and Mastery have shared components and roles.** The contact, lift and float shadows distinguish controls, cards and stages or overlays. Inputs use a 12px radius, cards 16px, graph stages 24px and primary and secondary actions a pill. Copper marks the brand, the primary action and the current position. Stone carries links and the 2px focus ring with a 3px offset. `UiMasteryRing` pairs a digit with four segments and a localized name. `UiTrackTrace` renders the same routed curve, port and arrow in both graph views. Each path meets the card horizontally and the arrow tip sits on the target edge. The legend reuses the state icons from the cards.
+
 **Syntax highlighting uses token colours.** Shiki runs with a CSS-variables theme, so highlighted code follows the active theme. Tokens are rendered as text nodes, as [ADR 0014](0014-review-practice-and-ui-answers.md) requires.
 
 **A showcase documents the system.** `/design` shows the tokens and every component state, and holds sample screens built from sample data. It is served in development, or when `NUXT_PUBLIC_DESIGN_SHOWCASE=true`. Otherwise it returns 404. The authentication middleware lets these paths through only when the showcase is enabled. The showcase reads no learning data and calls no API.
 
 **Links follow the locale.** A component that navigates takes a `LinkTarget` and renders it with `NuxtLinkLocale`, as [ADR 0016](0016-internationalisation.md) requires. `UiLanguageSwitcher` switches between the routes of the current page.
 
-**Component text comes from the message catalogs.** A label that a component supplies itself, such as “Copy” or a Mastery name, is a message under `ui.*` or an existing key, in Russian and English, as [ADR 0016](0016-internationalisation.md) requires. Text that a page passes in is the page’s to translate. The showcase follows the same locale routing: `/design` renders this text in English and `/ru/design` in Russian. The showcase’s own copy is sample content in English, so `pnpm i18n:check` skips `pages/design/` and `components/showcase/` and still checks every `Ui` component.
+**Component text comes from the message catalogs.** A label that a component supplies itself, such as “Copy” or a Mastery name, is a message under `ui.*` or an existing key, in Russian and English, as [ADR 0016](0016-internationalisation.md) requires. Text that a page passes in is the page’s to translate. The showcase follows the same locale routing: `/design` renders this text in English and `/ru/design` in Russian. The showcase can include English sample content. `pnpm i18n:check` checks its catalog references and all shared components.
 
 **Browser baseline.** The system relies on `light-dark()`, container queries, `:has()` and `:where()`. All have shipped in current Chrome, Firefox and Safari since mid-2024.
 
@@ -56,7 +62,7 @@ A token change reaches every component and both themes at once. A new colour nee
 
 The showcase is the place to review visual changes. A new component needs a specimen there, and its built-in text needs a message in both catalogs.
 
-Three font packages, `reka-ui` and `@vue-flow/minimap` are added to the web app. The build bundles the font files, so the image grows by the size of the subsets in use. Reka UI is imported per part, so a page ships only the behaviour it uses.
+Two font packages, `reka-ui` and `@vue-flow/minimap` are added to the web app. The build bundles the font files, so the image grows by the size of the subsets in use. Reka UI is imported per part, so a page ships only the behaviour it uses.
 
 A Reka UI upgrade can change the parts or the `data-state` attributes that the styles rely on. Review the showcase after each upgrade.
 

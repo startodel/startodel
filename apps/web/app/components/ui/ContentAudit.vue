@@ -118,9 +118,9 @@ const runColumns = computed<TableColumn<Run>[]>(() => [
 const levelIcon = { unchecked: "clock", yellow: "alert", red: "alert", green: "check" } as const;
 const levelTone = {
   unchecked: "neutral",
-  yellow: "brass",
+  yellow: "ochre",
   red: "oxide",
-  green: "verdigris",
+  green: "sage",
 } as const;
 const comment = (block: Finding) =>
   block.comment && block.level === "unchecked"
@@ -189,7 +189,7 @@ const when = (iso: string) => date.value.format(new Date(iso));
           <span class="s-content-audit__status">
             <UiBadge
               :icon="row.finishedAt ? 'check' : 'clock'"
-              :tone="row.finishedAt ? 'verdigris' : 'neutral'"
+              :tone="row.finishedAt ? 'sage' : 'neutral'"
               >{{ row.finishedAt ? $t("audit.finished") : $t("audit.inProgress") }}</UiBadge
             >
             <time
@@ -216,7 +216,6 @@ const when = (iso: string) => date.value.format(new Date(iso));
 }
 .s-content-audit__id {
   font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
-  font-stretch: 87.5%;
 }
 .s-content-audit__status {
   display: grid;
@@ -225,12 +224,12 @@ const when = (iso: string) => date.value.format(new Date(iso));
 }
 .s-content-audit__meta,
 .s-content-audit__answers {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   font-size: var(--s-text-xs);
 }
 .s-content-audit__meta b {
   display: block;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-weight: 600;
 }
 .s-content-audit__answers {

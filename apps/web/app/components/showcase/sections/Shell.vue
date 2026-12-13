@@ -2,31 +2,27 @@
 import { specimenEmailActions } from "../signin";
 import { useSampleNav, sampleNavTracks, sampleTrack, sampleUser } from "../sample";
 const sampleNav = useSampleNav();
-const shellScreens = [
+const { t } = useI18n();
+const shellScreens = computed(() => [
+  {
+    screen: "lesson",
+    component: "UiLessonReader",
+    note: t("showcase.shellNote"),
+  },
   {
     screen: "dashboard",
     component: "UiDashboardOverview",
     note: "The Dashboard: the Next Step, the Tracks, the due Reviews and the latest Activity.",
   },
-];
+]);
 const collapsed = ref(true);
 const { title: trackTitle, sources: trackSources } = sampleTrack;
 const userName = sampleUser.name ?? sampleUser.login;
 </script>
 <template>
   <ShowcaseSection id="shell" title="App shell and layouts" :index="9" :screens="shellScreens">
-    <template #lead
-      >A rail on wide containers, a tab bar on narrow ones. The rail lists the product’s five
-      places, then the learner’s Tracks with their progress. It collapses to icons to give the Track
-      board more room. A page with one job drops the navigation and uses the focus layout.</template
-    >
-    <ShowcaseSpecimen
-      id="specimen-shell-wide"
-      label="Wide · rail open"
-      note="On a Track page the rail marks the Track and the bar leads back to the dashboard"
-      layout="block"
-      flush
-    >
+    <template #lead>{{ $t("showcase.shellLead") }}</template>
+    <ShowcaseSpecimen id="specimen-shell-wide" label="Wide · rail open" layout="block" flush>
       <div class="frame">
         <UiAppShell
           :items="sampleNav"
@@ -140,7 +136,7 @@ const userName = sampleUser.name ?? sampleUser.login;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-lg);
   overflow: hidden;
-  box-shadow: var(--s-shadow-3);
+  box-shadow: var(--s-shadow-float);
 }
 .frame--boxed {
   border: 1px solid var(--s-line-strong);

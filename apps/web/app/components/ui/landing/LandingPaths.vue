@@ -7,7 +7,6 @@ defineProps<{ index: number }>();
     :index="index"
     :kicker="$t('home.paths.kicker')"
     :title="$t('home.paths.title')"
-    :lead="$t('home.paths.lead')"
   >
     <div class="s-home-paths">
       <UiCard variant="live" padding="lg" as="article">
@@ -64,7 +63,7 @@ defineProps<{ index: number }>();
   gap: var(--s-2);
 }
 .s-home-paths__title .s-icon {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-home-paths__agents {
   gap: var(--s-2);

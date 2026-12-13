@@ -30,7 +30,6 @@ const average = computed(() =>
     :index="index"
     :kicker="$t('public.sample.kicker')"
     :title="$t('public.sample.title')"
-    :lead="$t('public.sample.lead')"
   >
     <UiExhibit
       :title="$t('public.sample.first')"

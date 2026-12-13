@@ -31,7 +31,7 @@ defineProps<{ title: string; icon?: IconName; compact?: boolean }>();
   border: 1px solid var(--s-line-strong);
   border-radius: 50%;
   background: var(--s-bg);
-  color: var(--s-copper);
+  color: var(--s-stone);
   box-shadow: 0 0 0 5px var(--s-bg);
 }
 .s-empty__title {
@@ -44,7 +44,7 @@ defineProps<{ title: string; icon?: IconName; compact?: boolean }>();
   max-width: 44ch;
   padding: 0 var(--s-2);
   background: var(--s-bg);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 .s-empty__actions {

@@ -276,6 +276,6 @@ async function submit() {
 }
 .s-profile-form__option p {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 </style>

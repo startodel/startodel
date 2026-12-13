@@ -63,18 +63,12 @@ async function run() {
   gap: var(--s-3);
 }
 .s-copy__label {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-copy__status {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-verdigris);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-sage);
 }
 .s-copy__row {
   display: flex;
@@ -82,11 +76,11 @@ async function run() {
   min-width: 0;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
-  background: var(--s-sunken);
+  background: var(--s-well);
   transition: border-color var(--s-dur-1) var(--s-ease);
 }
 .s-copy.is-copied .s-copy__row {
-  border-color: var(--s-verdigris);
+  border-color: var(--s-sage);
 }
 .s-copy__value {
   flex: 1;
@@ -97,7 +91,6 @@ async function run() {
   scrollbar-width: none;
   color: var(--s-ink);
   font: 400 var(--s-text-sm) / 1.5 var(--s-font-mono);
-  font-stretch: 87.5%;
   font-variant-ligatures: none;
 }
 .s-copy__value:focus-visible {
@@ -117,7 +110,7 @@ async function run() {
   padding: 0 var(--s-3);
   border-left: 1px solid var(--s-line-strong);
   background: var(--s-raised);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-xs);
   font-weight: 600;
   transition:
@@ -136,7 +129,7 @@ async function run() {
   padding-top: 0.625rem;
 }
 .s-copy.is-copied .s-copy__action--copy {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 /* A narrow field keeps its room for the value: the action shows its glyph and is still named. */
 @container s-copy (max-width: 22rem) {
@@ -151,6 +144,6 @@ async function run() {
 }
 .s-copy__hint {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 
 import { emailTemplate } from "./build-email.mjs";
+import { writeErrorAssets } from "./build-error-assets.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
 import { brandIconCacheControl } from "./shared/server-icons";
 
@@ -53,7 +54,18 @@ export default defineNuxtConfig({
     handler: fileURLToPath(new URL("./server/lib/oauth-metadata.ts", import.meta.url)),
   })),
   hooks: {
-    "nitro:config"(config) {
+    async "nitro:build:public-assets"(nitro) {
+      await writeErrorAssets(nitro.options.output.publicDir);
+    },
+    async "nitro:config"(config) {
+      if (config.dev) {
+        config.publicAssets ??= [];
+        config.publicAssets.push({
+          dir: await writeErrorAssets(config.buildDir),
+          baseURL: "/error-assets",
+          maxAge: 0,
+        });
+      }
       const defaults = config.errorHandler ?? [];
       config.errorHandler = [
         fileURLToPath(new URL("./server/public-not-found.ts", import.meta.url)),
@@ -63,6 +75,7 @@ export default defineNuxtConfig({
   },
   // Files in public/ do not pass through server middleware. Cache headers for them belong in routeRules.
   routeRules: {
+    "/error-assets/**": { headers: { "cache-control": "public, max-age=3600" } },
     "/favicon.ico": { headers: { "cache-control": brandIconCacheControl } },
     "/site.webmanifest": { headers: { "cache-control": brandIconCacheControl } },
     "/brand/**": { headers: { "cache-control": brandIconCacheControl } },

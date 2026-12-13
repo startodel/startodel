@@ -45,7 +45,8 @@ defineEmits<{ signIn: [] }>();
 </template>
 <style scoped>
 .s-site-layout {
-  --s-page: 72rem;
+  container: s-site / inline-size;
+  --s-page: 84.5rem;
   --s-page-gutter: var(--s-5);
   display: flex;
   flex-direction: column;

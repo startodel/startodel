@@ -107,14 +107,16 @@ const views = computed(
   container: s-board / inline-size;
   display: grid;
   min-width: 0;
-  border: 1px solid var(--s-line-strong);
-  border-radius: var(--s-radius-md);
-  background: var(--s-surface);
+  border: 1px solid transparent;
+  border-radius: var(--s-radius-lg);
+  background: var(--s-raised);
+  box-shadow: var(--s-shadow-float);
   overflow: hidden;
 }
 .s-board__bar {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   justify-content: space-between;
   gap: var(--s-4);
   min-height: 2.75rem;
@@ -127,7 +129,7 @@ const views = computed(
 .s-board__surface {
   position: relative;
   min-height: 0;
-  background: var(--s-sunken);
+  background: var(--s-surface);
 }
 .s-board__still {
   height: 100%;

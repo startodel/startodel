@@ -16,9 +16,9 @@ const boxes = computed(() => (live.value ? [1, 2, 0, 1, 0] : [0, 2, 0, 1, 0]));
 const earned = [
   "",
   "Read every Lesson",
-  "Pass every Quiz",
-  "Explain it in a Grill",
-  "Explain it in a Grill",
+  "Pass every Quiz or, without Quizzes, earn Got it on every Exercise",
+  "Explain the Topic",
+  "Describe how it works internally",
 ];
 </script>
 <template>
@@ -31,7 +31,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-chapter"
       label="Chapter"
-      note="A numbered kicker on a trace, one heading and one lead line. Odd chapters sit on the board, even ones on the surface, and the copper ground asks for the action"
+      note="A numbered kicker on a trace, one heading and one lead line. Odd chapters sit on the board, even ones on the surface, and the action ground asks for the action"
       layout="block"
       flush
     >
@@ -57,7 +57,7 @@ const earned = [
             >
           </UiFacts>
         </UiChapter>
-        <UiChapter :index="3" ground="copper" kicker="Start" title="Build your first Track.">
+        <UiChapter :index="3" ground="action" kicker="Start" title="Build your first Track.">
           <div class="s-cluster">
             <UiButton variant="primary" size="lg">Primary action</UiButton>
             <UiButton size="lg">Second action</UiButton>
@@ -87,8 +87,11 @@ const earned = [
             <UiButton variant="primary" size="lg">Start Track</UiButton>
           </div>
           <template #aside>
-            <UiCard variant="live" padding="lg" tag="After this Track you can">
-              <UiChecklist :items="outcomes" />
+            <UiCard variant="raised" as="section">
+              <template #header>
+                <h2 class="s-eyebrow">{{ $t("public.cover.outcomes") }}</h2>
+              </template>
+              <UiChecklist :items="outcomes" :label="$t('public.cover.outcomes')" />
             </UiCard>
           </template>
         </UiCover>
@@ -102,7 +105,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-checklist"
       label="Checklist"
-      note="Results as filled pads with a check. An item is one line, with an optional second line under it. Inline code in an item is rendered as code"
+      note="Ochre checks on paper mark each outcome. An item can include a description and inline code."
       layout="grid"
     >
       <UiChecklist :items="outcomes" label="After this Track you can" />
@@ -130,7 +133,7 @@ const earned = [
     <ShowcaseSpecimen
       id="specimen-facts"
       label="Facts"
-      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a copper trace from a filled pad, and no signal is a plain rule"
+      note="Short facts under their own traces. Off is a dashed trace from an open pad, live is a stone trace from a filled pad, and no signal is a plain rule"
       layout="stack"
     >
       <div class="story story--wide">

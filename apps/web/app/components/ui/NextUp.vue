@@ -20,7 +20,7 @@ defineProps<{
   <section class="s-next" :aria-label="$t('next.title')">
     <div class="s-next__main">
       <div class="s-stack" style="--s-gap: var(--s-2)">
-        <p class="s-next__kicker">
+        <p class="s-eyebrow s-next__kicker">
           <i aria-hidden="true" />{{ kicker ?? $t("next.title")
           }}<span v-if="kind"> · {{ kind }}</span>
         </p>
@@ -41,8 +41,8 @@ defineProps<{
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   grid-auto-columns: minmax(0, 24rem);
-  border: 1px solid var(--s-copper-fill);
-  border-inline-start-width: 3px;
+  border: 1px solid var(--s-line);
+  box-shadow: var(--s-shadow-lift);
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
   overflow: hidden;
@@ -58,17 +58,12 @@ defineProps<{
   display: flex;
   align-items: center;
   gap: var(--s-2);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-copper);
 }
 .s-next__kicker i {
   width: 0.5rem;
   height: 0.5rem;
   border-radius: 50%;
-  background: var(--s-copper-fill);
+  background: var(--s-copper);
   animation: s-next-pulse 2.4s var(--s-ease) infinite;
 }
 @keyframes s-next-pulse {
@@ -86,7 +81,7 @@ defineProps<{
 }
 .s-next__why {
   max-width: 36rem;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-next__actions {
   display: flex;

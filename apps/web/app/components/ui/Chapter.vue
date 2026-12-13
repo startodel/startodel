@@ -2,7 +2,7 @@
 /**
  * One chapter of a story page: a numbered kicker on a trace, one heading, one lead line and the
  * parts that prove it. Chapters stack into a page with a single rhythm. Odd chapters sit on the
- * board and even ones on the surface, unless `ground` says otherwise. The copper ground is for
+ * board and even ones on the surface, unless `ground` says otherwise. The action ground is for
  * the chapter that asks for the action.
  */
 type ChapterHeader =
@@ -15,7 +15,7 @@ const props = defineProps<
     index: number;
     heading?: "h1" | "h2";
     lead?: string;
-    ground?: "bg" | "surface" | "copper";
+    ground?: "bg" | "surface" | "action";
   }
 >();
 const root = useTemplateRef<HTMLElement>("root");
@@ -32,7 +32,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   >
     <div class="s-page s-chapter__inner">
       <header v-if="!continuation" class="s-chapter__head">
-        <p class="s-chapter__kicker">
+        <p class="s-eyebrow s-chapter__kicker">
           <span class="s-chapter__index">{{ tag }}</span>
           <span>{{ kicker }}</span>
           <span class="s-chapter__trace" aria-hidden="true" />
@@ -53,9 +53,9 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
 .s-chapter--surface {
   background: var(--s-surface);
 }
-.s-chapter--copper {
-  border-top-color: var(--s-copper-line);
-  background: var(--s-copper-soft);
+.s-chapter--action {
+  border-top-color: var(--s-line);
+  background: var(--s-surface);
 }
 .s-chapter__inner {
   display: grid;
@@ -73,14 +73,9 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   align-items: center;
   gap: var(--s-3);
   min-height: 1.75rem;
-  color: var(--s-ink);
-  font: 600 var(--s-text-xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 .s-chapter__index {
-  color: var(--s-copper);
+  color: var(--s-stone);
   font-variant-numeric: tabular-nums;
 }
 /* The trace runs from the kicker to a pad, like the one under a section heading. */
@@ -90,7 +85,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   height: 1px;
   min-width: var(--s-6);
   margin-right: 3px;
-  background: var(--s-line-strong);
+  background: var(--s-divider);
   clip-path: inset(-4px -4px -4px 0);
   transition: clip-path calc(var(--s-dur-3) * 2) var(--s-ease);
 }
@@ -101,16 +96,16 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
   top: -3px;
   width: 7px;
   height: 7px;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid var(--s-divider);
   border-radius: 50%;
   background: var(--s-bg);
 }
-.s-chapter--copper .s-chapter__trace {
-  background: var(--s-copper-fill);
+.s-chapter--action .s-chapter__trace {
+  background: var(--s-deep);
 }
-.s-chapter--copper .s-chapter__trace::after {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
+.s-chapter--action .s-chapter__trace::after {
+  border-color: var(--s-deep);
+  background: var(--s-deep);
 }
 .s-chapter.is-waiting .s-chapter__trace {
   clip-path: inset(-4px 100% -4px 0);
@@ -122,7 +117,7 @@ const tone = computed(() => props.ground ?? (props.index % 2 ? "bg" : "surface")
 }
 .s-chapter__lead {
   max-width: 60ch;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-lg);
   text-wrap: pretty;
 }

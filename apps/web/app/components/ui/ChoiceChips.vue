@@ -63,7 +63,7 @@ function toggle(value: T) {
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
   background: var(--s-raised);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   font-weight: 500;
   cursor: pointer;
@@ -87,30 +87,29 @@ function toggle(value: T) {
     box-shadow var(--s-dur-1) var(--s-ease);
 }
 .s-choice:has(:checked) {
-  border-color: var(--s-inverse);
-  background: var(--s-inverse);
-  color: var(--s-on-inverse);
+  border-color: var(--s-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-choice:has(:checked) .s-choice__pad {
-  background: var(--s-copper-fill);
+  background: currentColor;
   box-shadow: none;
 }
 .s-choice:has(:focus-visible) {
-  outline: 2px solid var(--s-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--s-stone);
+  outline-offset: 3px;
 }
 .s-choice__hint {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   opacity: 0.7;
 }
 .s-choices:disabled .s-choice {
   border-color: var(--s-line);
-  background: var(--s-sunken);
-  color: var(--s-ink-3);
+  background: var(--s-well);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-choices:disabled .s-choice:has(:checked) .s-choice__pad {
-  background: var(--s-ink-3);
+  background: var(--s-muted);
 }
 </style>

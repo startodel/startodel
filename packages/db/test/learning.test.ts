@@ -834,6 +834,26 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
   });
 
+  test("a Track programme includes readable Lessons in order and only this learner's progress", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const foreign = await bob.upsertTopic({ slug: "events", title: "Other events" });
+    await bob.createLesson({ topicId: foreign.id, title: "Private", blocks: [] });
+    const last = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Second",
+      position: 2,
+      blocks: [],
+    }))!;
+    await alice.createLesson({ topicId: topic.id, title: "First", position: 1, blocks: [] });
+    await alice.markLessonRead(last.id);
+    const rows = await alice.listLessonSummaries([topic.id, foreign.id]);
+    expect(rows.map(({ topicId, title, readAt }) => [topicId, title, !!readAt])).toEqual([
+      [topic.id, "First", false],
+      [topic.id, "Second", true],
+    ]);
+    expect(await alice.listLessonSummaries([])).toEqual([]);
+  });
+
   test("reading all three Lessons unlocks the next Topic with a 2/3 latest Quiz Attempt", async () => {
     await bob.updateProfile({ onboardedAt: new Date() });
     const source = await alice.createTrack({ title: "Queues", slug: fixtureIdentity("queues") });
@@ -875,6 +895,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       await bob.recordQuizAttempt(lesson.id, "q", index === 1 ? [0, 0, 1] : [0, 0, 0], "ui");
       await bob.markLessonRead(lesson.id);
     }
+    const enrolled = await bob.listLessonSummaries([events.id, queues.id]);
+    expect(enrolled.filter((row) => row.readAt).map((row) => row.id)).toEqual(
+      quizzes.map((row) => row.id),
+    );
+    expect(
+      (await alice.listLessonSummaries([events.id, queues.id])).every((row) => !row.readAt),
+    ).toBe(true);
     const anchor = (await bob.getTopicBySlug(first.slug))!;
     const graph = await bob.getTrackGraph(track.trackId);
     expect(graph?.topics[0]).toMatchObject({ level: 1, readCount: 3 });

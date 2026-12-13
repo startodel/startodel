@@ -22,7 +22,7 @@ const model = defineModel<boolean>({ default: false });
   cursor: pointer;
 }
 .s-root .s-switch.is-disabled {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   cursor: not-allowed;
 }
 .s-root .s-switch__track {
@@ -32,14 +32,14 @@ const model = defineModel<boolean>({ default: false });
   padding: 2px;
   border: 1.5px solid var(--s-line-strong);
   border-radius: 0.625rem;
-  background: var(--s-sunken);
+  background: var(--s-well);
   transition:
     background var(--s-dur-2) var(--s-ease),
     border-color var(--s-dur-2) var(--s-ease);
 }
 .s-root .s-switch__track[data-state="checked"] {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
+  border-color: var(--s-deep);
+  background: var(--s-solid);
 }
 .s-root .s-switch__thumb {
   display: block;
@@ -52,22 +52,19 @@ const model = defineModel<boolean>({ default: false });
     background var(--s-dur-2) var(--s-ease);
 }
 .s-root .s-switch__thumb[data-state="checked"] {
-  background: var(--s-on-copper);
+  background: var(--s-on-solid);
   translate: 1rem 0;
 }
 .s-root .s-switch__track[data-disabled] {
   border-color: var(--s-line);
-  background: var(--s-sunken);
+  background: var(--s-well);
   cursor: not-allowed;
 }
 .s-root .s-switch__track[data-disabled] .s-switch__thumb {
-  background: var(--s-ink-3);
+  background: var(--s-muted);
 }
 .s-root .s-switch__state {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 </style>

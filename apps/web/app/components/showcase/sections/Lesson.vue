@@ -97,7 +97,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-header"
       label="Lesson header"
-      note="Reading time and author on a public Lesson. Reading time and Mastery in the workspace."
+      note="Share aligns with the reading column and Mastery with the Block index. On phones both follow the title."
       layout="stack"
       class="lesson-blocks"
     >
@@ -108,9 +108,8 @@ const prompt =
         title="The timers phase"
         :minutes="1"
         :share="{ url: publicUrl, title: 'The timers phase' }"
-      >
-        <UiMastery :level="sampleLesson.topic.level" size="sm" />
-      </UiLessonHeader>
+        :mastery="sampleLesson.topic.level"
+      />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-lesson-index"
@@ -127,7 +126,7 @@ const prompt =
     <ShowcaseSpecimen
       id="specimen-lesson-block"
       label="Lesson block · theory and callout"
-      note="The margin names the Block, so a callout inside it drops its own label"
+      note="The Block header names the Callout once"
       layout="stack"
       class="lesson-blocks"
     >
@@ -315,7 +314,7 @@ const prompt =
   container: s-main / inline-size;
 }
 .aside {
-  width: 15rem;
+  width: 13rem;
   max-width: 100%;
   align-self: start;
 }

@@ -42,27 +42,25 @@ const indexTag = useIndexTag();
   align-items: baseline;
   gap: var(--s-2);
   font: 600 var(--s-text-sm) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.02em;
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-question__total,
 .s-question__topic,
 .s-question__tag {
   font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: 0.04em;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-question__topic {
   display: inline-flex;
   align-items: baseline;
   gap: var(--s-2);
-  font-family: var(--s-font-ui);
+  font-family: var(--s-font-read);
   font-stretch: normal;
   letter-spacing: 0;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-question__prompt {
   max-width: 44rem;

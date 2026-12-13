@@ -2,6 +2,7 @@
 import { isTopicComplete, type TrackVisibility, type TrackLanguage } from "@startodel/core";
 import {
   sampleBoardTopics,
+  sampleProgramme,
   sampleEdges,
   sampleTopicDetails,
   sampleTrack,
@@ -33,7 +34,7 @@ const multilingual = computed(() => props.state === "languages");
 const track = computed(() => ({
   title: multilingual.value ? "Устройство Node.js" : sampleTrack.title,
   description: multilingual.value ? "Как устроен цикл событий." : sampleTrack.goal,
-  slug: "node-runtime-internals",
+  slug: "node",
   language: language.value,
   availableLanguages: multilingual.value ? ["en", "ru"] : ["en"],
   visibility: visibility.value,
@@ -88,6 +89,7 @@ const lessonTo = () => screenPath("lesson");
       :track="track"
       :links="sampleTrackPages"
       :topics="topics"
+      :programme="sampleProgramme"
       :edges="edges"
       :details="details"
       :next-action="

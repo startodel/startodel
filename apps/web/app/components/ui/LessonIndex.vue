@@ -34,7 +34,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
 </script>
 <template>
   <nav class="s-index" :aria-label="label ?? $t('lesson.contents')">
-    <p class="s-index__label">{{ label ?? $t("lesson.contents") }}</p>
+    <p class="s-eyebrow">{{ label ?? $t("lesson.contents") }}</p>
     <ol class="s-index__list">
       <li v-for="(b, i) in blocks" :key="b.id">
         <a
@@ -57,13 +57,6 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   gap: var(--s-3);
   min-width: 0;
 }
-.s-index__label {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
-}
 .s-index__list {
   display: grid;
   list-style: none;
@@ -74,10 +67,11 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: var(--s-2);
+  min-height: var(--s-control-sm);
   margin-left: -1px;
   padding: 0.375rem var(--s-2) 0.375rem var(--s-3);
   border-left: 2px solid transparent;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
   text-decoration: none;
 }
@@ -86,22 +80,18 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
   background: var(--s-surface);
 }
 .s-index__item.is-current {
-  border-left-color: var(--s-copper-fill);
+  border-left-color: var(--s-copper);
   color: var(--s-ink);
   font-weight: 600;
 }
 .s-index__ref {
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-index__title {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 .s-index__done {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 </style>

@@ -1215,10 +1215,13 @@ export function lessonsForUser(db: Connection, userId: string) {
         )
         .orderBy(lessons.position, lessons.id);
     },
-    listLessonSummaries(topicId: string) {
+    listLessonSummaries(topics: string | readonly string[]) {
+      const ids = typeof topics === "string" ? [topics] : [...topics];
+      if (!ids.length) return Promise.resolve([]);
       return db
         .select({
           id: lessons.id,
+          topicId: lessons.topicId,
           title: lessons.title,
           summary: lessons.summary,
           position: lessons.position,
@@ -1232,7 +1235,10 @@ export function lessonsForUser(db: Connection, userId: string) {
           and(eq(lessonProgress.userId, userId), eq(lessonProgress.lessonId, lessons.id)),
         )
         .where(
-          and(readableTopic(userId, lessons.userId, lessons.topicId), eq(lessons.topicId, topicId)),
+          and(
+            readableTopic(userId, lessons.userId, lessons.topicId),
+            inArray(lessons.topicId, ids),
+          ),
         )
         .orderBy(lessons.position, lessons.id);
     },

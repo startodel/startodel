@@ -14,7 +14,7 @@ function updated(at: string) {
 </script>
 <template>
   <div class="s-stack s-progress" style="--s-gap: var(--s-8)">
-    <UiPageHeader :title="$t('nav.progress')" :description="$t('progress.subtitle')" />
+    <UiPageHeader :title="$t('nav.progress')" />
     <slot v-if="!data" />
     <template v-else>
       <UiProgressSummary :data="data" />

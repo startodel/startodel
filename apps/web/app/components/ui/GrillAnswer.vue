@@ -59,11 +59,8 @@ const countArgs = useCountArgs();
   gap: var(--s-3);
 }
 .s-answer__label {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-answer__foot {
   display: flex;
@@ -77,14 +74,13 @@ const countArgs = useCountArgs();
   align-items: center;
   gap: var(--s-2) var(--s-4);
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-answer__note.is-error {
   color: var(--s-oxide);
 }
 .s-answer__count {
   font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
 }
 .s-answer__keys {
@@ -94,7 +90,7 @@ const countArgs = useCountArgs();
 }
 .s-answer__rule {
   font-size: var(--s-text-sm);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 @media (hover: none) {
   .s-answer__keys {

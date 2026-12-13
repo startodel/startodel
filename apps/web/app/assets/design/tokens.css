@@ -9,101 +9,100 @@
  */
 :root,
 [data-theme] {
-  /* Board: the layers a screen is built from, back to front. */
-  --s-bg: light-dark(#f3f0e8, #0b100f);
-  --s-surface: light-dark(#faf8f2, #121816);
-  --s-raised: light-dark(#ffffff, #19201e);
-  --s-sunken: light-dark(#e9e5da, #070a09);
-  --s-inverse: light-dark(#141b19, #e8ebe5);
-  --s-on-inverse: light-dark(#f3f0e8, #0b100f);
+  /* Page, navigation, graph stage and cards. */
+  --s-bg: light-dark(#ffffff, #141413);
+  --s-sidebar: light-dark(#faf8f4, #1a1917);
+  --s-surface: light-dark(#faf6ef, #1d1c1a);
+  --s-raised: light-dark(#ffffff, #24221f);
+  --s-well: light-dark(#f3efe9, #11100f);
+  --s-line: light-dark(#ded8cf, #34312d);
+  --s-divider: light-dark(#c6baac, #4a453f);
+  --s-line-strong: light-dark(#786f65, #908579);
+  --s-grid: light-dark(#cfc6ba, #46413b);
+  --s-scrim: light-dark(rgb(20 20 19 / 0.45), rgb(0 0 0 / 0.65));
 
-  /* Tin: hairlines and control outlines. */
-  --s-line: light-dark(#d9d4c7, #252e2b);
-  --s-line-strong: light-dark(#827d6e, #707c77);
+  /* Ink and strokes change polarity. Filled controls keep light lettering. */
+  --s-ink: light-dark(#141413, #f3efea);
+  --s-muted: light-dark(#4e4a44, #b3ada4);
+  --s-stone: light-dark(#685342, #cbb59e);
+  --s-deep: light-dark(#392f28, #e1d3c4);
+  --s-solid: light-dark(#382f29, #503e31);
+  --s-on-solid: light-dark(#ffffff, #ffead7);
+  --s-bar: light-dark(#664e3b, #b78760);
 
-  /* Ink: text. */
-  --s-ink: light-dark(#141b19, #e8ebe5);
-  --s-ink-2: light-dark(#414b47, #b7c0ba);
-  --s-ink-3: light-dark(#58615c, #95a19b);
+  /* Brand, primary action and current position. */
+  --s-copper: light-dark(#b34312, #f5a46f);
+  --s-copper-hover: light-dark(#96360e, #ffbb8e);
+  --s-on-copper: light-dark(#ffffff, #271305);
 
-  /* Copper: the one accent. Action, progress and anything that carries signal. */
-  --s-copper: light-dark(#a5460e, #f0935a);
-  --s-copper-fill: light-dark(#b24e18, #e8834a);
-  --s-copper-fill-hover: light-dark(#98400f, #f29a63);
-  --s-on-copper: light-dark(#ffffff, #1b0d05);
-  --s-copper-soft: light-dark(#f1dfcf, #33211a);
-  --s-copper-line: light-dark(#d9a37a, #7d4525);
+  /* Interactive and semantic states. */
+  --s-selected: light-dark(#f7ebdf, #362b22);
+  --s-sage: light-dark(#405e47, #a4d5ab);
+  --s-success: light-dark(#eaf4e9, #1d3024);
+  --s-ochre: light-dark(#76520a, #edc576);
+  --s-warning: light-dark(#fff0cc, #332914);
+  --s-oxide: light-dark(#8c303b, #ffa398);
+  --s-error: light-dark(#fce9e9, #382022);
 
-  /* Patina: semantic colours. Always paired with a shape and a word. */
-  --s-verdigris: light-dark(#1a6858, #63cdb4);
-  --s-verdigris-soft: light-dark(#d9ece5, #10302a);
-  --s-verdigris-line: light-dark(#8cc4b5, #2a6b5c);
-  --s-brass: light-dark(#725205, #e3c062);
-  --s-brass-soft: light-dark(#f2e6be, #332a0e);
-  --s-brass-line: light-dark(#cdb265, #6e5a1c);
-  --s-oxide: light-dark(#9c2730, #f37e84);
-  --s-oxide-soft: light-dark(#f5dcdb, #3b1719);
-  --s-oxide-line: light-dark(#de9a9c, #7c3035);
-  --s-steel: light-dark(#25568a, #86b8e4);
-  --s-steel-soft: light-dark(#dce7f1, #13283b);
-  --s-steel-line: light-dark(#94b4d3, #2b5075);
+  /* Companion papers and their label inks. */
+  --s-theory: light-dark(#e9f4ed, #1d2a23);
+  --s-leaf: light-dark(#315c4d, #a4d0b9);
+  --s-code-bg: light-dark(#e8f1fb, #1d262e);
+  --s-blue: light-dark(#365878, #a8c9e6);
+  --s-quiz: light-dark(#fff3ce, #302919);
+  --s-gold: light-dark(#70540f, #e8ca85);
+  --s-exercise: light-dark(#fce9e5, #322325);
+  --s-rose: light-dark(#80444c, #e9b2b6);
+  --s-note: light-dark(#ffead2, #33251b);
+  --s-amber: light-dark(#80451d, #f1b884);
+  --s-diagram: light-dark(#ffffff, #1a1918);
+  --s-comparison: light-dark(#efeff9, #252531);
+  --s-video: light-dark(#f5ebf5, #2d232e);
+  --s-plum: light-dark(#70466e, #dcb4da);
+  --s-link: light-dark(#e5f4f3, #1a2b2b);
 
-  /* Mastery 0-4: one hue, rising in strength. The bar count carries the level without colour. */
-  --s-mastery-0: light-dark(#e9e5da, #19201e);
-  --s-mastery-1: light-dark(#f0dcc8, #33241a);
-  --s-mastery-2: light-dark(#e6bc97, #5c3620);
-  --s-mastery-3: light-dark(#d48a52, #96502a);
-  --s-mastery-4: light-dark(#a5460e, #f0935a);
-  --s-on-mastery-0: light-dark(#414b47, #b7c0ba);
-  --s-on-mastery-1: light-dark(#141b19, #e8ebe5);
-  --s-on-mastery-2: light-dark(#141b19, #e8ebe5);
-  --s-on-mastery-3: light-dark(#141b19, #ffffff);
-  --s-on-mastery-4: light-dark(#ffffff, #1b0d05);
+  /* Rings use the ramp as strokes. Analytics and Track strips also print digits on it. */
+  --s-mastery-0: light-dark(#87837e, #8b847b);
+  --s-mastery-1: light-dark(#7d776f, #a19586);
+  --s-mastery-2: light-dark(#686059, #b3a08d);
+  --s-mastery-3: light-dark(#514337, #c9ab8e);
+  --s-mastery-4: light-dark(#35271d, #e1bc97);
+  --s-on-mastery-0: light-dark(#141413, #080706);
+  --s-on-mastery-1: light-dark(#000000, #141413);
+  --s-on-mastery-2: light-dark(#ffffff, #141413);
+  --s-on-mastery-3: light-dark(#ffffff, #141413);
+  --s-on-mastery-4: light-dark(#ffffff, #141413);
 
-  /* Code: syntax colours come from the same metals. */
-  --s-code-bg: light-dark(#faf8f2, #070a09);
-  --s-code-text: light-dark(#141b19, #e8ebe5);
-  --s-code-comment: light-dark(#5e6762, #8d9892);
-  --s-code-keyword: light-dark(#a5460e, #f0935a);
-  --s-code-string: light-dark(#1a6858, #63cdb4);
-  --s-code-constant: light-dark(#25568a, #86b8e4);
-  --s-code-function: light-dark(#725205, #e3c062);
-  --s-code-parameter: light-dark(#414b47, #b7c0ba);
-  --s-code-punctuation: light-dark(#5e6762, #8d9892);
+  --s-code-function: light-dark(#275465, #8fd6ed);
+  --s-code-keyword: light-dark(#863348, #ffacc0);
+  --s-code-string: light-dark(#3d5533, #bddba9);
+  --s-code-constant: light-dark(#6b440a, #f5ca87);
 
-  --s-focus: light-dark(#1d6bcb, #8cc0f0);
-  --s-grid: light-dark(#cdc7b8, #26302d);
-  --s-scrim: light-dark(rgb(20 27 25 / 0.45), rgb(0 0 0 / 0.65));
+  /* Keep each light-dark() in a colour position so both layers work before bundling. */
+  --s-shadow-contact:
+    0 1px 2px light-dark(#14141314, #00000040), 0 2px 4px -2px light-dark(#14141314, #00000047);
+  --s-shadow-lift:
+    0 2px 4px -1px light-dark(#14141312, #00000042),
+    0 8px 18px -8px light-dark(#14141326, #00000075);
+  --s-shadow-float:
+    0 3px 8px -3px light-dark(#14141312, #00000052),
+    0 15px 34px -15px light-dark(#14141330, #00000099);
 
-  /*
-   * Elevation. Light surfaces print a hard edge. Dark surfaces rely on their outline.
-   * light-dark() takes colours only, so each shadow keeps one geometry and switches its colours.
-   */
-  --s-shadow-edge: light-dark(#d9d4c7, #070a09);
-  --s-shadow-1: 0 1px 0 var(--s-shadow-edge);
-  --s-shadow-2:
-    0 1px 0 var(--s-shadow-edge), 0 8px 20px -12px light-dark(rgb(20 27 25 / 0.3), rgb(0 0 0 / 0.7));
-  --s-shadow-3: 0 24px 52px -18px light-dark(rgb(20 27 25 / 0.4), rgb(0 0 0 / 0.85));
+  --s-font-mono: "Martian Mono Variable", monospace;
+  --s-font-read: "Literata Variable", serif;
 
-  /* Type. Three voices: mono for the system, sans for controls, serif for what you study. */
-  --s-font-mono: "Martian Mono Variable", ui-monospace, "SFMono-Regular", "Menlo", monospace;
-  --s-font-ui: "Onest Variable", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --s-font-read: "Literata Variable", "Iowan Old Style", "Georgia", serif;
-
-  --s-text-2xs: 0.6875rem;
   --s-text-xs: 0.75rem;
   --s-text-sm: 0.8125rem;
   --s-text-md: 0.9375rem;
   --s-text-lg: 1.0625rem;
-  --s-text-xl: 1.25rem;
+  --s-text-xl: 1.3125rem;
   --s-text-2xl: 1.5rem;
-  --s-text-3xl: 2rem;
+  --s-text-3xl: 2.25rem;
   --s-text-4xl: 2.75rem;
-  --s-text-5xl: 4rem;
+  --s-text-5xl: 3.875rem;
   --s-read-size: 1.125rem;
-  --s-read-measure: 68ch;
+  --s-read-measure: 66ch;
   --s-bench-measure: 54rem;
-  --s-block-margin: 7rem;
 
   /* Space on a 4px pitch. */
   --s-1: 0.25rem;
@@ -119,16 +118,15 @@
   --s-20: 5rem;
   --s-24: 6rem;
 
-  /* Corners stay tight. Parts are cut, not moulded. */
-  --s-radius-xs: 2px;
-  --s-radius-sm: 4px;
-  --s-radius-md: 6px;
-  --s-radius-lg: 10px;
+  --s-radius-xs: 6px;
+  --s-radius-sm: 12px;
+  --s-radius-md: 16px;
+  --s-radius-lg: 24px;
+  --s-radius-pill: 999px;
 
-  /* Control heights. */
-  --s-control-sm: 1.75rem;
-  --s-control-md: 2.25rem;
-  --s-control-lg: 2.75rem;
+  --s-control-sm: 2.25rem;
+  --s-control-md: 2.625rem;
+  --s-control-lg: 3.25rem;
 
   /* Text-entry controls. A touch screen gets a taller box and 16px text, which stops iOS zooming in. */
   --s-field-sm: var(--s-control-sm);
@@ -148,8 +146,8 @@
   --s-z-overlay: 40;
   --s-z-toast: 50;
 
-  --s-rail: 15rem;
-  --s-rail-collapsed: 3.75rem;
+  --s-rail: 21rem;
+  --s-rail-collapsed: 4rem;
 }
 
 [data-theme="light"] {
@@ -171,9 +169,8 @@
 @media (pointer: coarse) {
   :root,
   [data-theme] {
-    --s-control-sm: 2.25rem;
+    --s-control-sm: 2.75rem;
     --s-control-md: 2.75rem;
-    --s-control-lg: 3rem;
     --s-field-text: 1rem;
     --s-field-text-sm: 1rem;
   }

@@ -38,7 +38,7 @@ defineProps<{ title: string; done?: boolean }>();
   border-left: 1.5px dashed var(--s-line-strong);
 }
 .s-step.is-done:not(:last-child)::before {
-  border-left: 1.5px solid var(--s-copper-fill);
+  border-left: 1.5px solid var(--s-deep);
 }
 .s-step__pad {
   display: grid;
@@ -48,17 +48,16 @@ defineProps<{ title: string; done?: boolean }>();
   border: 1.5px solid var(--s-line-strong);
   border-radius: 50%;
   background: var(--s-bg);
-  color: var(--s-ink-2);
-  font: 600 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-step__pad:empty::before {
   content: counter(s-step);
 }
 .s-step.is-done .s-step__pad {
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  border-color: var(--s-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-step__body {
   display: grid;

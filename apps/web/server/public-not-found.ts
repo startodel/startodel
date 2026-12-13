@@ -18,6 +18,9 @@ export default defineNitroErrorHandler(async (error, event) => {
     : `<!doctype html><html lang="${lang}">
 <head>
 <meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<link rel="stylesheet" href="/error-assets/page.css">
 <meta name="robots" content="noindex">
 <title>${common.notFound} · ${brand}</title>
 <link rel="icon" href="/favicon.ico" sizes="any">
@@ -25,9 +28,11 @@ export default defineNitroErrorHandler(async (error, event) => {
 <link rel="apple-touch-icon" href="/brand/apple-touch-icon.png">
 <link rel="manifest" href="/site.webmanifest">
 </head>
-<body>
-<main><h1>${common.notFound}</h1><a href="${localizedPath("/", lang)}">${brand}</a></main>
-<footer><a href="${localizedPath("/terms", lang)}">${legal.terms}</a> · <a href="${localizedPath("/privacy", lang)}">${legal.privacy}</a> · <a href="${localizedPath("/rules", lang)}">${legal.rules}</a></footer>
+<body class="s-root">
+<div class="s-page s-stack" style="padding-block: var(--s-16)">
+<main class="s-stack"><h1 class="s-title">${common.notFound}</h1><a class="s-link" href="${localizedPath("/", lang)}">${brand}</a></main>
+<footer><a class="s-link" href="${localizedPath("/terms", lang)}">${legal.terms}</a> · <a class="s-link" href="${localizedPath("/privacy", lang)}">${legal.privacy}</a> · <a class="s-link" href="${localizedPath("/rules", lang)}">${legal.rules}</a></footer>
+</div>
 </body></html>`;
   await sendWebResponse(
     event,

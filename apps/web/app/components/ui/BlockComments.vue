@@ -96,16 +96,16 @@ function send(withdraw = false) {
   align-items: center;
   justify-content: center;
   gap: var(--s-1);
-  min-height: var(--s-control-lg);
+  min-height: 2.75rem;
   padding: 0 var(--s-2);
   border-radius: var(--s-radius-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-xs);
   line-height: 1.3;
 }
 .s-comments-trigger:hover,
 .s-comments-trigger[data-state="open"] {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-comments__form {

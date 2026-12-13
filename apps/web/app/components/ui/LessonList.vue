@@ -73,10 +73,8 @@ a.s-lessons__row:focus-visible {
 }
 .s-lessons__tag,
 .s-lessons__facts {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-lessons__title {
   font-weight: 600;
@@ -90,11 +88,11 @@ a.s-lessons__row:focus-visible {
 }
 .s-lessons__state {
   display: grid;
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-lessons__go {
   grid-column: -2;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 @container (max-width: 30rem) {
   .s-lessons__facts {

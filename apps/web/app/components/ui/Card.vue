@@ -5,7 +5,7 @@ withDefaults(
   defineProps<{
     variant?: "default" | "raised" | "sunken" | "outline" | "live";
     padding?: "none" | "sm" | "md" | "lg";
-    /** A short mono tag in the top edge, such as a designator or a kind. */
+    /** A short label above the body, such as a designator or a kind. */
     tag?: string;
     to?: LinkTarget;
     as?: string;
@@ -20,7 +20,7 @@ withDefaults(
     class="s-card"
     :class="['s-card--' + variant, 's-card--pad-' + padding, { 's-card--link': to }]"
   >
-    <span v-if="tag" class="s-card__tag">{{ tag }}</span>
+    <span v-if="tag" class="s-eyebrow s-card__tag">{{ tag }}</span>
     <header v-if="$slots.header" class="s-card__header"><slot name="header" /></header>
     <div class="s-card__body"><slot /></div>
     <footer v-if="$slots.footer" class="s-card__footer"><slot name="footer" /></footer>
@@ -35,9 +35,8 @@ withDefaults(
   min-width: 0;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-md);
-  background: var(--s-surface);
+  background: var(--s-raised);
   color: var(--s-ink);
-  box-shadow: var(--s-shadow-1);
 }
 .s-card--pad-none {
   --_pad: 0px;
@@ -49,11 +48,11 @@ withDefaults(
   --_pad: var(--s-8);
 }
 .s-card--raised {
-  background: var(--s-raised);
-  box-shadow: var(--s-shadow-2);
+  border-color: transparent;
+  box-shadow: var(--s-shadow-lift);
 }
 .s-card--sunken {
-  background: var(--s-sunken);
+  background: var(--s-well);
   box-shadow: none;
 }
 .s-card--outline {
@@ -63,9 +62,9 @@ withDefaults(
   box-shadow: none;
 }
 .s-card--live {
-  border-color: var(--s-copper-line);
+  border-color: transparent;
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-card--live::before {
   content: "";
@@ -73,7 +72,7 @@ withDefaults(
   inset: -1px auto -1px -1px;
   width: 3px;
   border-radius: var(--s-radius-md) 0 0 var(--s-radius-md);
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .s-card--link {
   text-decoration: none;
@@ -83,30 +82,21 @@ withDefaults(
     box-shadow var(--s-dur-2) var(--s-ease);
 }
 .s-card--link:hover {
-  border-color: var(--s-ink);
+  border-color: transparent;
   translate: 0 -2px;
-  box-shadow: var(--s-shadow-2);
+  box-shadow: var(--s-shadow-lift);
 }
 .s-card--link:focus-visible {
   border-radius: var(--s-radius-md);
 }
 .s-card__tag {
-  position: absolute;
-  top: calc(-0.5rem - 1px);
-  left: var(--s-4);
-  padding: 0 var(--s-2);
-  border: 1px solid var(--s-line);
-  border-radius: var(--s-radius-xs);
-  background: var(--s-raised);
-  font: 500 var(--s-text-2xs) / 1rem var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  align-self: flex-start;
+  max-width: calc(100% - var(--s-8));
+  margin: var(--s-4) var(--_pad) 0;
+  overflow-wrap: anywhere;
 }
-.s-card--live .s-card__tag {
-  border-color: var(--s-copper-line);
-  color: var(--s-copper);
+.s-card__tag + .s-card__body {
+  padding-top: var(--s-2);
 }
 .s-card__header,
 .s-card__footer {

@@ -55,6 +55,10 @@ const preview = computed(() => props.topics.find((topic) => topic.id === selecte
   </UiChapter>
 </template>
 <style scoped>
+.s-card.s-public-route__board {
+  border-radius: var(--s-radius-lg);
+  box-shadow: var(--s-shadow-float);
+}
 @container s-main (width > 40rem) {
   .s-card.s-public-route__list {
     display: none;
@@ -66,8 +70,8 @@ const preview = computed(() => props.topics.find((topic) => topic.id === selecte
   }
 }
 .s-card .s-public-route__map {
-  border-radius: var(--s-radius-md) var(--s-radius-md) 0 0;
-  background-color: var(--s-bg);
+  border-radius: var(--s-radius-lg) var(--s-radius-lg) 0 0;
+  background-color: var(--s-surface);
 }
 .s-public-route__caption {
   flex: 1;

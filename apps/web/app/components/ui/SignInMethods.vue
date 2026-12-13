@@ -97,7 +97,7 @@ function verified() {
   border-bottom: 1px solid var(--s-line);
 }
 .s-methods__row p {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   overflow-wrap: anywhere;
 }
 </style>

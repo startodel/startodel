@@ -73,12 +73,12 @@ function reset() {
   overflow: hidden;
   border: 1px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
-  color: var(--s-code-text);
+  color: var(--s-ink);
   background: var(--s-code-bg);
 }
 .s-editor:has(.cm-focused) {
-  outline: 2px solid var(--s-focus);
-  outline-offset: 2px;
+  outline: 2px solid var(--s-stone);
+  outline-offset: 3px;
 }
 .s-editor__bar {
   display: flex;
@@ -92,7 +92,6 @@ function reset() {
 .s-editor__fallback,
 .s-editor :deep(.cm-scroller) {
   font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
-  font-stretch: 87.5%;
   tab-size: 2;
 }
 .s-editor__fallback,
@@ -109,7 +108,7 @@ function reset() {
 }
 .s-editor :deep(.cm-content) {
   padding: var(--s-3) 0;
-  caret-color: var(--s-code-text);
+  caret-color: var(--s-ink);
 }
 .s-editor :deep(.cm-line) {
   padding: 0 var(--s-3);
@@ -117,13 +116,13 @@ function reset() {
 .s-editor :deep(.cm-editor .cm-gutters) {
   border-right: 1px solid var(--s-line);
   background: var(--s-surface);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-editor :deep(.cm-lineNumbers .cm-gutterElement) {
   padding: 0 var(--s-2);
 }
 .s-editor :deep(.cm-content ::selection) {
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 </style>

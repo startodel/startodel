@@ -29,7 +29,7 @@ const countArgs = useCountArgs();
   border: 1px solid var(--s-oxide);
   border-left-width: 3px;
   border-radius: var(--s-radius-sm);
-  background: var(--s-oxide-soft);
+  background: var(--s-error);
   font-size: var(--s-text-sm);
 }
 .s-form-errors__title {

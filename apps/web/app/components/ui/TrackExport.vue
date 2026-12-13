@@ -81,7 +81,7 @@ const included = computed(() => trackContents(props.contents).join(" · "));
 .s-export__facts dt {
   flex: none;
   min-width: 8.5rem;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-export__facts dd {
   flex: 1 1 14rem;
@@ -91,7 +91,6 @@ const included = computed(() => trackContents(props.contents).join(" · "));
 .s-export__spec,
 .s-export__file {
   font-family: var(--s-font-mono);
-  font-stretch: 87.5%;
   font-variant-numeric: tabular-nums;
 }
 .s-export__foot {
@@ -107,10 +106,10 @@ const included = computed(() => trackContents(props.contents).join(" · "));
   gap: var(--s-1) var(--s-2);
   min-width: 0;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-export__status.is-done {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-export__file {
   overflow-wrap: anywhere;

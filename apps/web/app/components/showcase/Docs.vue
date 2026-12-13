@@ -76,11 +76,8 @@ const pages = [
 .docs__name {
   padding-left: var(--s-3);
   border-left: 1px solid var(--s-line-strong);
-  font: 500 var(--s-text-2xs) / 1.6 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.6 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .docs__brand .docs__mark {
   display: none;
@@ -99,7 +96,7 @@ const pages = [
   padding: 1rem 0;
   font-size: var(--s-text-sm);
   font-weight: 600;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .docs__page:hover,
 .docs__page[aria-current="page"] {
@@ -110,7 +107,7 @@ const pages = [
   position: absolute;
   inset: auto 0 -1px;
   height: 2px;
-  background: var(--s-copper-fill);
+  background: var(--s-deep);
 }
 .docs__lang {
   flex: none;
@@ -143,15 +140,14 @@ const pages = [
   gap: var(--s-3);
   padding: 0.3125rem 0;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .docs__toc a:hover {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .docs__index {
-  font: 500 var(--s-text-2xs) / 1.75 var(--s-font-mono);
-  font-stretch: 75%;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.75 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .docs__main {
   min-width: 0;

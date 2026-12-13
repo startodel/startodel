@@ -60,6 +60,21 @@ function untranslated<T extends TextRow>(rows: T[], language: string) {
   }));
 }
 
+/** One ordered list for the active Track. Keep Block content out of navigation. */
+async function programme(data: UserData, topics: { id: string }[], language: string) {
+  const rows = await data.listLessonSummaries(topics.map((topic) => topic.id));
+  const translated = TranslationLanguage.safeParse(language).success
+    ? await data.presentLessonSummaries(rows, language)
+    : untranslated(rows, language);
+  return withLang(translated, language).map(({ id, topicId, title, lang, readAt }) => ({
+    id,
+    topicId,
+    title,
+    lang,
+    read: !!readAt,
+  }));
+}
+
 type TrackGraph = NonNullable<Awaited<ReturnType<UserData["getTrackGraph"]>>>;
 
 export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: string) {
@@ -79,6 +94,7 @@ export async function presentGraph(data: UserData, graph: TrackGraph, uiLocale: 
     : untranslated(graph.suggestedNextTopics, readingLanguage);
   return {
     ...graph,
+    programme: await programme(data, graph.topics, readingLanguage),
     readingLanguage,
     publicLink: await ownerPublicTrackLink(graph.track, uiLocale),
     track: track!,
@@ -130,20 +146,12 @@ export async function presentLessonPage(
         readingLanguage,
       )
     : [];
-  async function lessonSummaries(topicId: string) {
-    const rows = await data.listLessonSummaries(topicId);
-    return withLang(
-      canTranslate
-        ? await data.presentLessonSummaries(rows, readingLanguage)
-        : untranslated(rows, readingLanguage),
-      readingLanguage,
-    );
-  }
-  const [summaries, { nextStep: step, secondaryReview }] = await Promise.all([
-    lessonSummaries(details.topic.id),
+  const currentGraph = details.graphs.find((graph) => graph.trackId === member?.id);
+  const [outline, { nextStep: step, secondaryReview }] = await Promise.all([
+    programme(data, currentGraph?.topics ?? [details.topic], readingLanguage),
     data.getLessonNextStep(details, member?.id),
   ]);
-  const summaryById = new Map(summaries.map((row) => [row.id, row]));
+  const summaryById = new Map(outline.map((row) => [row.id, row]));
   const titled = <T extends { id: string; title: string }>(row: T | undefined) => {
     if (!row) return row;
     const summary = summaryById.get(row.id);
@@ -172,12 +180,10 @@ export async function presentLessonPage(
     readingLanguage,
   );
   const trackById = new Map(trackRows.map((item) => [item.id, item]));
-  async function presentNextStep(): Promise<LessonNextStep> {
+  function presentNextStep(): LessonNextStep {
     switch (step.kind) {
       case "study": {
-        const rows =
-          step.topicId === details.topic.id ? summaries : await lessonSummaries(step.topicId);
-        const target = rows.find((row) => row.id === step.lessonId);
+        const target = summaryById.get(step.lessonId);
         return target
           ? { kind: "study", lessonId: target.id, title: target.title }
           : { kind: "plan" };
@@ -193,7 +199,8 @@ export async function presentLessonPage(
   }
   return {
     ...details,
-    nextStep: await presentNextStep(),
+    programme: outline,
+    nextStep: presentNextStep(),
     secondaryReview: secondaryReview && {
       title:
         (secondaryReview.topicId === details.topic.id

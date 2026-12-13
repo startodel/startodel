@@ -96,7 +96,7 @@ const columns = computed(() => [
 }
 .s-overlay__summary {
   max-width: 52rem;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: clamp(1.15rem, 1.25cqi, 1.5rem);
   line-height: 1.35;
   text-wrap: pretty;
@@ -106,7 +106,7 @@ const columns = computed(() => [
   gap: var(--s-3);
   max-width: 52em;
   padding-top: clamp(0.5rem, 1cqi, 1rem);
-  border-top: 2px solid var(--s-copper-fill);
+  border-top: 2px solid var(--s-deep);
 }
 .s-overlay__kicker,
 .s-overlay__heading {
@@ -116,12 +116,9 @@ const columns = computed(() => [
   margin: 0;
   color: var(--s-ink);
   font-family: var(--s-font-mono);
-  font-stretch: 75%;
   font-weight: 600;
   font-size: clamp(1.15rem, 1.35cqi, 1.5rem);
-  letter-spacing: 0.06em;
   line-height: 1;
-  text-transform: uppercase;
 }
 .s-overlay__goal-text {
   font-size: clamp(1.55rem, 2.15cqi, 2.35rem);
@@ -160,18 +157,18 @@ const columns = computed(() => [
   height: 2.5rem;
   border: 2px solid var(--s-line-strong);
   border-radius: var(--s-radius-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-overlay__mark--done {
   border-radius: 50%;
-  border-color: var(--s-verdigris);
-  color: var(--s-verdigris);
+  border-color: var(--s-sage);
+  color: var(--s-sage);
 }
 .s-overlay__mark--now {
   border-radius: var(--s-radius-xs);
-  border-color: var(--s-copper-fill);
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  border-color: var(--s-deep);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
 }
 .s-overlay__mark--next {
   border-style: dashed;
@@ -182,7 +179,7 @@ const columns = computed(() => [
   border: 0;
   border-radius: 0;
   background: transparent;
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 @container s-overlay (max-width: 52rem) {
   .s-overlay__columns {

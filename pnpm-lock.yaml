@@ -236,9 +236,6 @@ importers:
       '@fontsource-variable/martian-mono':
         specifier: 5.3.0
         version: 5.3.0
-      '@fontsource-variable/onest':
-        specifier: 5.3.1
-        version: 5.3.1
       '@lezer/highlight':
         specifier: 1.2.5
         version: 1.2.5
@@ -1107,9 +1104,6 @@ packages:
 
   '@fontsource-variable/martian-mono@5.3.0':
     resolution: {integrity: sha512-0wVODx9ILwNnaYC4XCuSaFRYtj1Prd89MRVaSuv2ng6zLiQkS4SepaWEPefs7vqCZS8sbEOA8jb/4F5KNMnGdg==}
-
-  '@fontsource-variable/onest@5.3.1':
-    resolution: {integrity: sha512-xaaw6G4HDB2/RczsWLD/2bnib4ykmQlTlBUN3GOEOiyErilZukQWVJG95h9zwAy0i8KY+QzDa+COPfqhI72Acw==}
 
   '@iconify/types@2.0.0':
     resolution: {integrity: sha512-+wluvCrRhXrhyOmRDJ3q8mux9JkKy5SJ/v8ol2tu4FVjyYvtEzkc/3pK15ET6RKg4b4w4BmTk1+gsCUhf21Ykg==}
@@ -6438,8 +6432,6 @@ snapshots:
   '@fontsource-variable/literata@5.3.0': {}
 
   '@fontsource-variable/martian-mono@5.3.0': {}
-
-  '@fontsource-variable/onest@5.3.1': {}
 
   '@iconify/types@2.0.0': {}
 

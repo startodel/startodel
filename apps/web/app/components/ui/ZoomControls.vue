@@ -29,28 +29,27 @@ const fitText = computed(() => props.fitLabel ?? t("ui.fitView"));
   display: flex;
   align-items: center;
   justify-self: start;
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-sm);
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-1);
+  box-shadow: var(--s-shadow-contact);
 }
 .s-zoom-controls button {
   display: grid;
   place-items: center;
   width: var(--s-control-sm);
   height: var(--s-control-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-zoom-controls button:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-zoom-controls__value {
   min-width: 2.75rem;
   text-align: center;
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

@@ -181,21 +181,17 @@ function Pad({ state }: { state: AgentFitState }) {
   min-width: 0;
 }
 .s-agent-fit__kicker {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-agent-fit__result {
-  font: 600 var(--s-text-xl) / 1.15 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 600 var(--s-text-xl) / 1.15 var(--s-font-read);
   letter-spacing: -0.03em;
 }
 .s-agent-fit__note {
   max-width: 34rem;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 /* Three bars, as on a phone: the count carries the result, the word repeats it. */
@@ -226,7 +222,7 @@ function Pad({ state }: { state: AgentFitState }) {
   height: 100%;
 }
 .s-agent-fit__bars i.is-on {
-  background: var(--s-copper-fill);
+  background: var(--s-bar);
   box-shadow: none;
 }
 .s-agent-fit__signals {
@@ -245,7 +241,7 @@ function Pad({ state }: { state: AgentFitState }) {
   width: 0.75rem;
   height: 0.75rem;
   margin-top: 0.25rem;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-agent-fit__line {
   display: flex;
@@ -260,17 +256,14 @@ function Pad({ state }: { state: AgentFitState }) {
   color: var(--s-ink);
 }
 .s-agent-fit__state {
-  font: 500 var(--s-text-2xs) / 1.6 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.6 var(--s-font-mono);
   white-space: nowrap;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-agent-fit__advice {
   grid-column: 2;
   font-size: var(--s-text-sm);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   text-wrap: pretty;
 }
 @container s-agent-fit (max-width: 30rem) {
@@ -315,9 +308,9 @@ function Pad({ state }: { state: AgentFitState }) {
   border-color: var(--s-ink);
 }
 .s-agent-fit-chip--unknown .s-agent-fit-chip__word {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-agent-fit-chip__caret {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 </style>

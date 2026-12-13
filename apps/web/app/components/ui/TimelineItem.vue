@@ -7,7 +7,7 @@ withDefaults(
     time?: string;
     datetime?: string;
     icon?: IconName;
-    tone?: "neutral" | "copper" | "verdigris" | "brass" | "oxide";
+    tone?: "neutral" | "stone" | "sage" | "ochre" | "oxide";
   }>(),
   { tone: "neutral" },
 );
@@ -29,21 +29,21 @@ withDefaults(
 </template>
 <style scoped>
 .s-timeline-item {
-  --_ink: var(--s-ink-3);
+  --_ink: var(--s-muted);
   position: relative;
   display: grid;
   grid-template-columns: 1.5rem 1fr;
   gap: var(--s-3);
   padding-bottom: var(--s-5);
 }
-.s-timeline-item--copper {
-  --_ink: var(--s-copper);
+.s-timeline-item--stone {
+  --_ink: var(--s-stone);
 }
-.s-timeline-item--verdigris {
-  --_ink: var(--s-verdigris);
+.s-timeline-item--sage {
+  --_ink: var(--s-sage);
 }
-.s-timeline-item--brass {
-  --_ink: var(--s-brass);
+.s-timeline-item--ochre {
+  --_ink: var(--s-ochre);
 }
 .s-timeline-item--oxide {
   --_ink: var(--s-oxide);
@@ -89,16 +89,13 @@ withDefaults(
   justify-content: space-between;
   gap: var(--s-3);
   min-height: 1.5rem;
-  font: 500 var(--s-text-2xs) / 1.5rem var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font: 500 var(--s-text-xs) / 1.5rem var(--s-font-mono);
 }
 .s-timeline-item__kind {
   color: var(--_ink);
 }
 .s-timeline-item__time {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
   white-space: nowrap;
 }
 .s-timeline-item__title {
@@ -106,7 +103,7 @@ withDefaults(
   overflow-wrap: anywhere;
 }
 .s-timeline-item__detail {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   font-size: var(--s-text-sm);
 }
 </style>

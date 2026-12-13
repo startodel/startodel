@@ -2,11 +2,11 @@
   <ShowcaseSection id="status" title="Status" :index="3">
     <template #lead>Every state has a shape and a word. Colour only repeats them.</template>
     <ShowcaseSpecimen id="specimen-mastery" label="Mastery · sizes" note="Signal strength, 0 to 4">
-      <UiMastery v-for="n in 5" :key="n" :level="n - 1" size="sm" show="bars" />
+      <UiMasteryRing v-for="n in 5" :key="n" :level="n - 1" size="sm" />
       <span class="gap" />
-      <UiMastery v-for="n in 5" :key="n" :level="n - 1" />
+      <UiMasteryRing v-for="n in 5" :key="n" :level="n - 1" />
       <span class="gap" />
-      <UiMastery :level="3" size="lg" show="full" />
+      <UiMasteryRing :level="3" size="lg" named />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-verdict" label="Verdict">
       <UiVerdict verdict="strong" /><UiVerdict verdict="partial" /><UiVerdict verdict="weak" />
@@ -22,24 +22,24 @@
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-badge-tones" label="Badge · tones">
       <UiBadge>draft</UiBadge>
-      <UiBadge tone="copper" pad>ready</UiBadge>
-      <UiBadge tone="verdigris" icon="check">passed</UiBadge>
-      <UiBadge tone="brass" icon="clock">due today</UiBadge>
+      <UiBadge tone="stone" pad>ready</UiBadge>
+      <UiBadge tone="sage" icon="check">passed</UiBadge>
+      <UiBadge tone="ochre" icon="clock">due today</UiBadge>
       <UiBadge tone="oxide" icon="alert">revoked</UiBadge>
-      <UiBadge tone="steel" icon="globe">public</UiBadge>
+      <UiBadge tone="stone" icon="globe">public</UiBadge>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-badge-variants" label="Badge · variants">
       <UiBadge variant="outline">theory</UiBadge>
-      <UiBadge variant="outline" tone="copper">exercise</UiBadge>
+      <UiBadge variant="outline" tone="stone">exercise</UiBadge>
       <UiBadge variant="outline" tone="oxide" icon="lock">blocked</UiBadge>
       <UiBadge variant="solid">v0.4</UiBadge>
-      <UiBadge variant="solid" tone="copper">new</UiBadge>
-      <UiBadge variant="solid" tone="verdigris">complete</UiBadge>
+      <UiBadge variant="solid" tone="stone">new</UiBadge>
+      <UiBadge variant="solid" tone="sage">complete</UiBadge>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-progress" label="Progress" layout="stack">
       <UiProgress :value="58" label="Track progress" show-value />
       <UiProgress :value="7" :max="15" label="Questions answered" segmented show-value />
-      <UiProgress :value="12" :max="12" label="Topics complete" tone="verdigris" show-value />
+      <UiProgress :value="12" :max="12" label="Topics complete" tone="sage" show-value />
       <UiProgress :value="35" label="Lesson read" size="sm" tone="neutral" />
       <UiProgress :value="0" label="Not started" show-value />
     </ShowcaseSpecimen>

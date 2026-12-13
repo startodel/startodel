@@ -774,7 +774,7 @@ export function practiceHttpTests(
     const html = (await (await request("/reviews", cookie)).text()).split(
       '<script type="application/json"',
     )[0]!;
-    const groups = html.split('class="s-section__title"');
+    const groups = html.split('class="s-eyebrow s-section__title"');
     expect(groups[1]).toContain("oldest");
     expect(groups[1]).toContain("later");
     expect(groups[1]).not.toContain(">soon<");
@@ -902,7 +902,7 @@ export function practiceHttpTests(
       '<script type="application/json"',
     )[0]!;
     expect(html).toContain("JSX and components");
-    expect(html).not.toContain("You’re up to date.");
+    expect(html).not.toContain(en.review.done);
   });
   test("Practice checks a single answer without writing and validates Re-asks on final submission", async () => {
     const { data, cookie } = await owner("practice-reask");

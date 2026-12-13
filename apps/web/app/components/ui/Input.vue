@@ -62,7 +62,7 @@ defineExpose({ focus: () => control.value?.focus() });
 }
 .s-input__icon {
   flex: none;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-input__control {
   flex: 1;
@@ -78,7 +78,6 @@ defineExpose({ focus: () => control.value?.focus() });
 }
 .s-input--mono .s-input__control {
   font-family: var(--s-font-mono);
-  font-stretch: 87.5%;
   font-size: var(--s-field-text-sm);
 }
 .s-input__control:focus-visible {

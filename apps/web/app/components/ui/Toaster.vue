@@ -58,23 +58,23 @@ const layer = useLayer();
   outline: none;
 }
 .s-root .s-toast {
-  --_ink: var(--s-ink-2);
+  --_ink: var(--s-muted);
   display: flex;
   align-items: flex-start;
   gap: var(--s-3);
   width: min(22.5rem, 100%);
   padding: var(--s-3);
-  border: 1px solid var(--s-line-strong);
+  border: 1px solid transparent;
   border-radius: var(--s-radius-md);
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-3);
+  box-shadow: var(--s-shadow-float);
   font-size: var(--s-text-sm);
 }
 .s-root .s-toast--success {
-  --_ink: var(--s-verdigris);
+  --_ink: var(--s-sage);
 }
 .s-root .s-toast--warning {
-  --_ink: var(--s-brass);
+  --_ink: var(--s-ochre);
 }
 .s-root .s-toast--danger {
   --_ink: var(--s-oxide);
@@ -100,7 +100,7 @@ const layer = useLayer();
 }
 /* The text may be something to copy by hand, so it keeps its lines and one press selects it all. */
 .s-root .s-toast__text {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   overflow-wrap: anywhere;
   white-space: pre-line;
   user-select: all;
@@ -111,10 +111,10 @@ const layer = useLayer();
   width: 1.5rem;
   height: 1.5rem;
   border-radius: var(--s-radius-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root button.s-toast__close:hover {
-  background: var(--s-sunken);
+  background: var(--s-well);
   color: var(--s-ink);
 }
 .s-root .s-toast[data-swipe="move"] {

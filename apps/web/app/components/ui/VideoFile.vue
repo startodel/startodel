@@ -119,12 +119,12 @@ const meta = computed(() =>
   height: 3.5rem;
   border: 1px dashed var(--s-line-strong);
   border-radius: 50%;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-video-file__pad--play {
   border: 0;
-  background: var(--s-copper-fill);
-  color: var(--s-on-copper);
+  background: var(--s-solid);
+  color: var(--s-on-solid);
   transition: scale var(--s-dur-2) var(--s-ease);
 }
 .s-video-file__poster:hover .s-video-file__pad--play {
@@ -137,18 +137,15 @@ const meta = computed(() =>
 }
 .s-video-file__state,
 .s-video-file__note {
-  font: 500 var(--s-text-2xs) / 1.4 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1.4 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-video-file.is-processing .s-video-file__state {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-video-file.is-expired .s-video-file__state {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-video-file__note {
   display: flex;
@@ -169,7 +166,7 @@ const meta = computed(() =>
   }
 }
 .s-video-file__note strong {
-  font: 600 var(--s-text-sm) / 1.4 var(--s-font-ui);
+  font: 600 var(--s-text-sm) / 1.4 var(--s-font-read);
   font-stretch: normal;
   letter-spacing: 0;
   text-transform: none;

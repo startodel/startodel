@@ -64,7 +64,7 @@ const mastered = computed(() =>
 }
 .s-trackstrip--link:hover .s-trackstrip__title {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-underline-offset: 0.2em;
 }
 .s-trackstrip__head {
@@ -83,11 +83,8 @@ const mastered = computed(() =>
 }
 .s-trackstrip__count,
 .s-trackstrip__note {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
   white-space: nowrap;
 }
 .s-trackstrip__note {
@@ -103,17 +100,15 @@ const mastered = computed(() =>
 .s-trackstrip__cells i {
   display: grid;
   place-items: center;
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
   height: var(--s-5);
   flex: 1 0 var(--s-4);
   max-width: 2rem;
   border-radius: 1px;
-  box-shadow: inset 0 0 0 1px var(--s-copper-fill);
 }
 .s-trackstrip__cells .is-l0 {
-  color: var(--s-ink-3);
-  box-shadow: inset 0 0 0 1px var(--s-line-strong);
+  color: var(--s-on-mastery-0);
+  background: var(--s-mastery-0);
 }
 .s-trackstrip__cells .is-l1 {
   color: var(--s-on-mastery-1);

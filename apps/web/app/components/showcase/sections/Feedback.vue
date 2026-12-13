@@ -114,7 +114,7 @@ const lessons = sampleTopicLessons.map((l, i) => ({
         ><UiButton variant="primary">Submit</UiButton></UiTooltip
       >
       <UiTooltip text="Mastery 2 of 4: you can apply it" side="bottom"
-        ><button type="button" class="plain"><UiMastery :level="2" /></button
+        ><button type="button" class="plain"><UiMasteryRing :level="2" /></button
       ></UiTooltip>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-popover" label="Popover" note="Detail that would crowd the page">
@@ -152,7 +152,11 @@ const lessons = sampleTopicLessons.map((l, i) => ({
       <UiSkeletonList variant="cards" :rows="2" label="Loading Public Tracks" />
       <UiSkeletonList variant="table" :rows="4" label="Loading reviews" />
     </ShowcaseSpecimen>
-    <ShowcaseSpecimen id="specimen-lesson-clarity" label="UiLessonClarity">
+    <ShowcaseSpecimen
+      id="specimen-lesson-clarity"
+      label="UiLessonClarity"
+      note="Flag an unclear or difficult Lesson. Edit or withdraw the Flag below."
+    >
       <UiLessonClarity :feedback="feedback" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-block-flags" label="UiBlockComments">

@@ -126,7 +126,7 @@ async function checkNarrowShowcase(page, visit) {
         const bounds = frame.getBoundingClientRect();
         return [
           ...frame.querySelectorAll(
-            ".specimen__label,.specimen__note,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
+            ".specimen__label,.specimen__note,.s-crumbs__link,.s-crumbs__here,.s-tabbar__label,.s-button__text,.s-label,.s-field__label,.s-segmented__option",
           ),
         ].flatMap((el) => {
           const box = el.getBoundingClientRect();
@@ -140,17 +140,62 @@ async function checkNarrowShowcase(page, visit) {
       }),
     );
     assert.deepEqual(clipped, [], path);
-    if (path === "/ru/design/components") {
-      const meters = page.locator("#specimen-mastery .s-mastery--sm");
-      const steps = await meters.evaluateAll((meters) =>
-        meters.map((meter) =>
-          [...meter.querySelectorAll("i")].map((bar) => bar.getBoundingClientRect().height),
-        ),
-      );
+    if (path.endsWith("/design")) {
+      const glyphs = page.locator("#icons .icons li > svg");
+      assert.ok(await glyphs.count());
       assert.deepEqual(
-        steps.map((bars) => bars.filter((h) => h > steps[0][0]).length),
-        [0, 1, 2, 3, 4],
+        await glyphs.evaluateAll((icons) =>
+          icons.flatMap((svg) => {
+            const rect = svg.getBoundingClientRect();
+            const shapes = [...svg.querySelectorAll("path, circle, rect")];
+            const fits = shapes.every((shape) => {
+              // getBBox excludes the stroke, including all the height of a horizontal line.
+              const { x, y, width, height } = shape.getBBox();
+              const style = getComputedStyle(shape);
+              const pad = style.stroke === "none" ? 0 : parseFloat(style.strokeWidth) / 2;
+              const matrix = svg.getScreenCTM().inverse().multiply(shape.getScreenCTM());
+              const start = new DOMPoint(x - pad, y - pad).matrixTransform(matrix);
+              const end = new DOMPoint(x + width + pad, y + height + pad).matrixTransform(matrix);
+              return (
+                width + height > 0 &&
+                end.x > start.x &&
+                end.y > start.y &&
+                start.x >= -0.01 &&
+                start.y >= -0.01 &&
+                end.x <= 16.01 &&
+                end.y <= 16.01
+              );
+            });
+            return rect.width === rect.height && rect.width >= 16 && shapes.length && fits
+              ? []
+              : [svg.parentElement.textContent];
+          }),
+        ),
+        [],
+        "Every icon stays inside its square",
       );
+    }
+    if (path.endsWith("/components")) {
+      const copy = path.startsWith("/ru/") ? ru : en;
+      const meters = page.locator("#specimen-mastery .s-mastery--sm");
+      assert.equal(await meters.count(), 5);
+      for (let level = 0; level <= 4; level++) {
+        const meter = meters.nth(level);
+        const label = copy.ui.mastery
+          .replace("{level}", String(level))
+          .replace("{name}", copy.mastery["level" + level]);
+        assert.equal(await meter.getAttribute("aria-label"), label);
+        assert.equal(await meter.locator(".s-mastery__level").innerText(), String(level));
+        const widths = await meter
+          .locator("svg path")
+          .evaluateAll((paths) =>
+            paths.map((path) => parseFloat(getComputedStyle(path).strokeWidth)),
+          );
+        assert.equal(widths.length, 4);
+        assert.equal(widths.filter((width) => width > 3).length, level);
+      }
+    }
+    if (path === "/ru/design/components") {
       for (const id of ["mastery", "shell-narrow", "lesson-end", "invite-codes"]) {
         await page.locator("#specimen-" + id).screenshot({
           path: directory + "/specimen-" + id + "-ru-320.png",
@@ -359,7 +404,7 @@ async function exercise() {
       assert.equal(await overlay.evaluate((el) => getComputedStyle(el).colorScheme), "dark");
       assert.equal(
         await overlay.evaluate((el) => getComputedStyle(el).backgroundColor),
-        "rgb(11, 16, 15)",
+        "rgb(20, 20, 19)",
       );
       const fit = await page.evaluate(() => ({
         scroll: document.documentElement.scrollHeight,
@@ -504,7 +549,7 @@ async function exercise() {
     data: { jsonrpc: "2.0", id: 1, method: "ping", params: {} },
   });
   assert.ok(ping.ok());
-  await page.getByText("Agent connected · waiting for first track").waitFor();
+  await page.getByText(en.dashboard.waiting, { exact: true }).waitFor();
   if (cascade) await checkCascade(page, "/dashboard");
   await context.grantPermissions(["clipboard-write"], { origin });
   await page.getByRole("button", { name: "Copy prompt" }).click();
@@ -619,9 +664,48 @@ async function exercise() {
       [trackPath, trackPath + (isPublic ? "#topic-tasks" : "?topic=" + by.tasks.id)],
     );
     const previousViewport = page.viewportSize();
-    for (const width of [390, 1280]) {
+    for (const width of [320, 390, 1280]) {
       await page.setViewportSize({ width, height: 900 });
+      await page.evaluate(() => document.fonts.ready);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      assert.ok(
+        await crumbs
+          .getByRole("link")
+          .evaluateAll((links) => links.every((el) => el.clientWidth >= el.scrollWidth)),
+      );
+      if (!isPublic && width < 400) {
+        const tabs = page.locator(".s-tabbar__item");
+        const copy = prefix ? ru : en;
+        assert.deepEqual(await tabs.locator(".s-tabbar__label").allTextContents(), [
+          copy.nav.dashboard,
+          copy.nav.reviews,
+          copy.nav.grills,
+          copy.nav.progress,
+          copy.comments.nav,
+          copy.nav.settings,
+        ]);
+        assert.ok(
+          await tabs.evaluateAll((items) =>
+            items.every((el) => {
+              const { width, height } = el.getBoundingClientRect();
+              const label = el.querySelector(".s-tabbar__label");
+              return (
+                width >= 44 &&
+                height >= 44 &&
+                label.scrollWidth <= label.clientWidth &&
+                label.clientHeight <= 18
+              );
+            }),
+          ),
+        );
+        if (width === 390)
+          assert.equal(
+            await tabs.evaluateAll(
+              (items) => new Set(items.map((el) => el.getBoundingClientRect().top)).size,
+            ),
+            1,
+          );
+      }
     }
     await page.setViewportSize(previousViewport);
     const header = page.locator(".lesson .s-page-header");
@@ -647,6 +731,11 @@ async function exercise() {
     }
     const outline = page.locator(".s-index");
     assert.ok(await outline.isVisible());
+    if (!isPublic) {
+      const ring = await header.locator(".s-mastery").boundingBox();
+      const aside = await page.locator(".lesson__aside").boundingBox();
+      assert.equal(ring.x, aside.x);
+    }
     assert.equal(await outline.locator("svg:not(.s-index__done)").count(), 0);
     const refs = blocks.map((_, i) => (prefix ? "Б" : "B") + String(i + 1).padStart(2, "0"));
     assert.deepEqual(await outline.locator(".s-index__ref").allTextContents(), refs);
@@ -702,13 +791,9 @@ async function exercise() {
           }),
           label + " fits on one line",
         );
-        if (width === 390) assert.ok(bounds.y + bounds.height <= box.y);
-        else {
-          assert.ok(Math.abs(bounds.x + bounds.width - reference.x - reference.width) <= 1);
-          assert.ok(
-            bounds.x >= (await block.boundingBox()).x - 1 && bounds.x + bounds.width < box.x,
-          );
-        }
+        assert.ok(bounds.y + bounds.height <= box.y, "kind above the Callout");
+        assert.ok(Math.abs(bounds.x - reference.x) <= 1, "Block headers align");
+        assert.ok(bounds.x >= box.x && bounds.x + bounds.width <= box.x + box.width);
         if (!isPublic)
           await shot(`lesson-callout-${prefix ? "ru" : "en"}-${width}-${variant}`, {
             locator: block,
@@ -896,12 +981,13 @@ async function exercise() {
   // The page already opens this Topic: it is the Track Graph's next Topic.
   // Clicking a selected part clears the selection.
   if ((await node.getAttribute("aria-pressed")) !== "true") await node.click();
-  await page.getByRole("link", { name: lesson.title }).waitFor();
+  await page.locator("main").getByRole("link", { name: lesson.title }).waitFor();
   assert.equal(await page.locator(".s-canvas .vue-flow__edge .s-trace").count(), 4);
   const card = page.locator(".s-topic");
   assert.equal(await card.getByText("tasks", { exact: true }).count(), 0);
   const meter = card.getByRole("img", { name: "Mastery 0 of 4, don't know" });
-  assert.equal((await meter.innerText()).trim().toLowerCase(), "don't know");
+  assert.equal(await meter.locator(".s-mastery__level").innerText(), "0");
+  assert.equal(await meter.locator(".s-mastery__name").innerText(), "don't know");
   await shot("track-graph");
   const lessonApi = "/api/lessons/" + lesson.id;
   let enriched = false;
@@ -982,7 +1068,7 @@ async function exercise() {
   await page.emulateMedia({ colorScheme: null });
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
   await timersQuiz.getByRole("button", { name: en.quiz.submitSure }).click();
-  await timersQuiz.getByRole("heading", { name: /Quiz · Passed · 1 of 1/i }).waitFor();
+  await timersQuiz.getByRole("heading", { name: "Passed · 1 of 1", exact: true }).waitFor();
   await timersQuiz.locator("summary").press("Enter");
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await timersQuiz.getByRole("button", { name: "Copy" }).click();
@@ -1021,7 +1107,7 @@ async function exercise() {
     "/lessons/" + nextLesson.id + "?track=" + track.slug,
   );
   await page.locator(".s-tracklist__row").filter({ hasText: "Tasks and timers" }).click();
-  await page.getByRole("link", { name: lesson.title }).waitFor();
+  await page.locator("main").getByRole("link", { name: lesson.title }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.setViewportSize({ width: 1280, height: 900 });
   const finished = await owner.startGrill({ title: "Inside the runtime", trackId: track.id });
@@ -1141,7 +1227,7 @@ async function exercise() {
       }
       await form.getByRole("button", { name: copy.quiz.submitSure, exact: true }).click();
       await field.locator(".s-quiz__feedback").waitFor();
-      const next = form.getByRole("button", { name: /^(Next|Дальше)$/ });
+      const next = form.getByRole("button", { name: copy.review.nextQuestion, exact: true });
       if (turn + 1 < (miss ? 3 : 2)) await next.click();
     }
   }
@@ -1183,7 +1269,7 @@ async function exercise() {
     meters.map((meter) => {
       const level = Number(meter.getAttribute("aria-label").match(/^Mastery ([0-4]) of 4,/)[1]);
       const numeral = meter.querySelector(".s-mastery__level")?.textContent;
-      if (numeral !== (level ? String(level) : undefined))
+      if (numeral !== String(level))
         throw new Error("Unexpected visible Mastery numeral at level " + level);
       return level;
     }),
@@ -1337,9 +1423,9 @@ async function exercise() {
     await visit("/design/components");
     const standalone = page.getByRole("figure").filter({ hasText: "Callout · kinds" });
     assert.deepEqual(await standalone.locator(".s-callout__kind:visible").allInnerTexts(), [
-      "TIP",
-      "GOTCHA",
-      "PRODUCTION",
+      "Tip",
+      "Gotcha",
+      "Production",
     ]);
     const shellWithActions = page
       .locator(".s-topbar")
@@ -1439,6 +1525,12 @@ async function exercise() {
           await page.evaluate(() => document.fonts.ready);
           return page.evaluate(() => {
             return {
+              ground: getComputedStyle(document.querySelector("#home")).backgroundColor,
+              stage: getComputedStyle(document.querySelector(".s-home-hero__field"))
+                .backgroundColor,
+              cards: [...document.querySelectorAll("#home .s-part")].map(
+                (el) => getComputedStyle(el).backgroundColor,
+              ),
               board: document.querySelectorAll("#home .s-part").length,
               facts: [...document.querySelectorAll("#problem li, #solution li")].map((el) =>
                 el.textContent.trim(),
@@ -1456,6 +1548,9 @@ async function exercise() {
         const product = await composition("/");
         assert.deepEqual(product, reference);
         assert.equal(product.board, 4);
+        assert.equal(new Set(product.cards).size, 4);
+        assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
+        assert.notEqual(product.ground, product.stage);
         assert.equal(product.facts.length, 8);
         assert.equal(product.exhibits.length, 5);
         assert.equal(product.blocks, 3);
@@ -1516,7 +1611,7 @@ async function exercise() {
     });
     await page.getByRole("button", { name: ru.review.submit }).click();
     await page
-      .getByText("Проверьте, что для каждого вопроса выбран один из предложенных ответов.", {
+      .getByText(ru.review.invalid, {
         exact: true,
       })
       .waitFor();
@@ -1816,6 +1911,14 @@ async function exercise() {
     await visit(path + "?track=" + track.slug);
     const header = page.locator(".lesson .s-page-header");
     await header.scrollIntoViewIfNeeded();
+    const blocks = await page.locator(".lesson__blocks").boundingBox();
+    const outline = await page.locator(".lesson__aside").boundingBox();
+    const share = await header.locator(".s-page-header__title-actions").boundingBox();
+    const mastery = await header.locator(".s-mastery").boundingBox();
+    assert.equal(share.x + share.width, blocks.x + blocks.width);
+    assert.equal(mastery.x, outline.x);
+    assert.equal((await header.locator("h1").boundingBox()).x, blocks.x);
+    assert.equal((await header.locator(".lesson-meta").boundingBox()).x, blocks.x);
     await shot("lesson-cabinet-share-header-" + (prefix ? "ru" : "en") + "-1440", {
       fullPage: false,
     });
@@ -1842,6 +1945,13 @@ async function exercise() {
       name: prefix ? "Программа трека" : "Course syllabus",
     });
     const head = page.locator(".s-cover");
+    assert.equal(
+      await head.evaluate((el) => getComputedStyle(el).backgroundColor),
+      await page
+        .locator(".s-root")
+        .first()
+        .evaluate((el) => getComputedStyle(el).backgroundColor),
+    );
     const readouts = await head
       .locator(".s-public-cover__readouts > .s-stat")
       .evaluateAll((stats) =>
@@ -2114,7 +2224,7 @@ async function exercise() {
       await checkCascade(page, prefix + "/settings");
     }
   }
-  await checkSidebarProgress(page, owner, origin);
+  await checkSidebarProgress(page, owner, origin, shot);
   await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
   if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
     await signIn("publisher");

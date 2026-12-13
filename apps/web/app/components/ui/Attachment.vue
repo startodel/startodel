@@ -121,7 +121,7 @@ const word = computed(() => {
 .s-root .s-attachment__glyph {
   align-self: start;
   margin-top: 0.1875rem;
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-root .s-attachment__body {
   display: grid;
@@ -141,12 +141,9 @@ const word = computed(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: 0 var(--s-3);
-  color: var(--s-ink-3);
-  font: 500 var(--s-text-2xs) / 1.5 var(--s-font-mono);
-  font-stretch: 75%;
+  color: var(--s-muted);
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
   font-variant-numeric: tabular-nums;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
 }
 .s-root .s-attachment__state {
   display: inline-flex;
@@ -154,20 +151,20 @@ const word = computed(() => {
   gap: 0.375rem;
 }
 .s-root .s-attachment.is-ready .s-attachment__state {
-  color: var(--s-verdigris);
+  color: var(--s-sage);
 }
 .s-root .s-attachment.is-uploading .s-attachment__state {
-  color: var(--s-copper);
+  color: var(--s-stone);
 }
 .s-root .s-attachment.is-failed .s-attachment__state {
   color: var(--s-oxide);
 }
 .s-root .s-attachment.is-over-quota .s-attachment__state {
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 .s-root .s-attachment__error {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-root .s-attachment__body .s-attachment__progress {
   margin-top: var(--s-1);

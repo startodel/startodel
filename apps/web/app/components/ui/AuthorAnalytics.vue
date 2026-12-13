@@ -88,24 +88,24 @@ const weak = computed<DropOffItem[]>(() => {
         <template #cell-score="{ row }">{{
           row.accuracy !== null
             ? percent(row.accuracy) + " (" + n(row.correct) + "/" + n(row.chosenAttempts) + ")"
-            : "—"
+            : t("common.noData")
         }}</template>
         <template #cell-dontKnowRate="{ row }">{{
-          row.dontKnowRate === null ? "—" : percent(row.dontKnowRate)
+          row.dontKnowRate === null ? t("common.noData") : percent(row.dontKnowRate)
         }}</template>
         <template #cell-confidentWrongRate="{ row }">{{
-          row.confidentWrongRate === null ? "—" : percent(row.confidentWrongRate)
+          row.confidentWrongRate === null ? t("common.noData") : percent(row.confidentWrongRate)
         }}</template>
         <template #cell-recovery="{ row }">{{
           row.recoveredRate === null
-            ? "—"
+            ? t("common.noData")
             : t("analytics.recoveryStat", {
                 fixed: $n(row.recovered),
                 total: $n(row.reasks),
                 rate: percent(row.recoveredRate),
               })
         }}</template>
-        <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? "—" }}</template>
+        <template #cell-wrongOption="{ row }">{{ row.wrongOption ?? t("common.noData") }}</template>
         <template #empty>{{ t("analytics.noResults") }}</template>
       </UiTable>
       <UiDropOffList :items="weak" />

@@ -5,13 +5,13 @@ const indexTag = useIndexTag();
 <template>
   <ShowcaseSection id="surfaces" title="Surfaces" :index="4">
     <template #lead
-      >Cards are plates on the board. A live card carries a copper edge and marks the one thing to
-      do next.</template
+      >A card keeps its label inside the surface. The live variant adds a stone edge to the next
+      action.</template
     >
     <ShowcaseSpecimen id="specimen-card-variants" label="Card · variants" layout="grid">
       <UiCard
         ><strong>Default</strong>
-        <p class="s-muted">A plate on the board.</p></UiCard
+        <p class="s-muted">A group of related controls.</p></UiCard
       >
       <UiCard variant="raised"
         ><strong>Raised</strong>
@@ -31,7 +31,7 @@ const indexTag = useIndexTag();
       >
       <UiCard :tag="indexTag('topic', 3)" :to="{ hash: '#surfaces' }"
         ><strong>Link card</strong>
-        <p class="s-muted">The whole plate is the target.</p></UiCard
+        <p class="s-muted">The whole card is a link.</p></UiCard
       >
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
@@ -42,12 +42,12 @@ const indexTag = useIndexTag();
       <UiCard padding="md">
         <template #header
           ><span class="s-label">{{ indexTag("lesson", 2) }} · Lesson</span
-          ><span class="push" /><UiBadge tone="verdigris" icon="check">read</UiBadge></template
+          ><span class="push" /><UiBadge tone="sage" icon="check">read</UiBadge></template
         >
         <p class="card-title">How narrowing follows control flow</p>
         <p class="s-muted">7 blocks · 12 min</p>
         <template #footer
-          ><UiMastery :level="2" show="full" /><span class="push" /><UiButton
+          ><UiMasteryRing :level="2" named /><span class="push" /><UiButton
             size="sm"
             icon-right="arrow-right"
             >Open</UiButton
@@ -110,7 +110,7 @@ const indexTag = useIndexTag();
         voice="content"
       >
         <template #meta
-          ><UiMastery :level="2" show="full" /><UiBadge icon="clock">12 min</UiBadge></template
+          ><UiMasteryRing :level="2" named /><UiBadge icon="clock">12 min</UiBadge></template
         >
         <template #actions><UiButton icon="track">Open track</UiButton></template>
       </UiPageHeader>

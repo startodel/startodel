@@ -29,7 +29,8 @@ const initialTopic = computed(
     <section :aria-label="$t('public.syllabus')">
       <ol v-if="topics.length" class="s-public-programme">
         <li
-          v-for="topic in topics"
+          v-for="(topic, i) in topics"
+          :data-paper="i % 4"
           :id="'topic-' + topic.id"
           :key="topic.id"
           class="s-public-programme__topic"
@@ -48,13 +49,16 @@ const initialTopic = computed(
 </template>
 <style scoped>
 .s-public-programme {
-  border-bottom: 1px solid var(--s-line);
+  display: grid;
+  gap: var(--s-3);
 }
 .s-public-programme__topic {
-  border-top: 1px solid var(--s-line);
+  background: var(--_paper);
+  border-radius: var(--s-radius-md);
+  padding-inline: var(--s-2);
   scroll-margin-block-start: 4.5rem;
 }
 .s-public-programme__topic:is(.is-selected, :target) {
-  box-shadow: inset 3px 0 var(--s-copper-fill);
+  box-shadow: inset 3px 0 var(--s-copper);
 }
 </style>

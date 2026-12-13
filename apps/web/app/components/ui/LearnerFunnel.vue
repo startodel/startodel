@@ -69,7 +69,7 @@ const rows = computed(() => {
           >
         </span>
         <span v-if="row.biggest" class="s-funnel__mark">
-          <UiBadge tone="brass" variant="outline" icon="sort-down">{{
+          <UiBadge tone="ochre" variant="outline" icon="sort-down">{{
             t("analytics.biggestDrop")
           }}</UiBadge>
         </span>
@@ -90,11 +90,8 @@ const rows = computed(() => {
   gap: var(--s-3);
   padding-bottom: var(--s-2);
   border-bottom: 1px solid var(--s-line-strong);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-funnel__head > :first-child {
   grid-column: 1 / 4;
@@ -114,10 +111,8 @@ const rows = computed(() => {
   border-bottom: 1px solid var(--s-line);
 }
 .s-funnel__tag {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-funnel__title {
   min-width: 0;
@@ -130,7 +125,7 @@ const rows = computed(() => {
 }
 a.s-funnel__title:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -138,12 +133,12 @@ a.s-funnel__title:hover {
   display: flex;
   height: 0.75rem;
   border-radius: 1px;
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-funnel__fill {
   min-width: 2px;
   border-radius: 1px 0 0 1px;
-  background: var(--s-ink-2);
+  background: var(--s-muted);
 }
 /* What the previous step still had: an empty outline, so the loss reads as a shape. */
 .s-funnel__gone {
@@ -152,24 +147,23 @@ a.s-funnel__title:hover {
 }
 .s-funnel__row.is-biggest .s-funnel__gone {
   border-style: solid;
-  border-color: var(--s-brass);
-  background: var(--s-brass-soft);
+  border-color: var(--s-ochre);
+  background: var(--s-warning);
 }
 .s-funnel__count,
 .s-funnel__lost {
   text-align: right;
   font: 600 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }
 .s-funnel__lost {
   font-weight: 500;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-funnel__row.is-biggest .s-funnel__lost {
   font-weight: 600;
-  color: var(--s-brass);
+  color: var(--s-ochre);
 }
 /* The words name the numbers where the column heads are gone. */
 .s-funnel__word {
@@ -225,11 +219,11 @@ a.s-funnel__title:hover {
     height: auto;
     overflow: visible;
     clip-path: none;
-    font-family: var(--s-font-ui);
+    font-family: var(--s-font-read);
     font-stretch: normal;
     font-weight: 400;
     font-size: var(--s-text-xs);
-    color: var(--s-ink-3);
+    color: var(--s-muted);
   }
 }
 </style>

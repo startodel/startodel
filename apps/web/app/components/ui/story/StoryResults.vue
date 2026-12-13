@@ -54,10 +54,10 @@
   font-size: clamp(var(--s-text-3xl), 6cqi, var(--s-text-5xl));
 }
 .s-story-results__stats :deep(.s-stat__label) {
-  font: 500 var(--s-text-md) / 1.4 var(--s-font-ui);
+  font: 500 var(--s-text-md) / 1.4 var(--s-font-read);
   letter-spacing: normal;
   text-transform: none;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-story-results__definitions {
   display: grid;
@@ -68,7 +68,7 @@
   font-weight: 600;
 }
 .s-story-results__definitions dd {
-  color: var(--s-ink-2);
+  color: var(--s-muted);
   margin: var(--s-1) 0 0;
 }
 @container s-main (max-width: 32rem) {

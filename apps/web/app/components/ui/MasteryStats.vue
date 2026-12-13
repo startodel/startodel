@@ -61,7 +61,7 @@ const alternative = (topic: MasteryTopic) =>
         </span>
         <span class="s-mastery-stats__cell s-mastery-stats__cell--median">
           <span class="s-mastery-stats__word">{{ t("analytics.median") }}</span>
-          <UiMastery v-if="total(topic)" :level="topic.median" size="sm" />
+          <UiMasteryRing v-if="total(topic)" :level="topic.median" size="sm" />
           <span v-else>{{ t("analytics.noneInTopic") }}</span>
         </span>
         <span class="s-mastery-stats__cell s-mastery-stats__cell--quiz">
@@ -96,7 +96,7 @@ const alternative = (topic: MasteryTopic) =>
   margin-bottom: var(--s-4);
   list-style: none;
   font-size: var(--s-text-xs);
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
 .s-mastery-stats__legend li {
   display: inline-flex;
@@ -111,7 +111,6 @@ const alternative = (topic: MasteryTopic) =>
 }
 .s-mastery-stats__level {
   font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   color: var(--s-ink);
 }
 .s-mastery-stats .is-l0 {
@@ -140,11 +139,8 @@ const alternative = (topic: MasteryTopic) =>
   align-items: end;
   padding-bottom: var(--s-2);
   border-bottom: 1px solid var(--s-line-strong);
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-mastery-stats__head > :first-child {
   grid-column: 1 / 3;
@@ -160,10 +156,8 @@ const alternative = (topic: MasteryTopic) =>
   border-bottom: 1px solid var(--s-line);
 }
 .s-mastery-stats__tag {
-  font: 500 var(--s-text-2xs) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
-  color: var(--s-ink-3);
+  font: 500 var(--s-text-xs) / 1.3 var(--s-font-mono);
+  color: var(--s-muted);
 }
 .s-mastery-stats__title {
   min-width: 0;
@@ -176,7 +170,7 @@ const alternative = (topic: MasteryTopic) =>
 }
 a.s-mastery-stats__title:hover {
   text-decoration: underline;
-  text-decoration-color: var(--s-copper-fill);
+  text-decoration-color: var(--s-deep);
   text-decoration-thickness: 1px;
   text-underline-offset: 0.2em;
 }
@@ -194,11 +188,10 @@ a.s-mastery-stats__title:hover {
   min-width: var(--s-3);
   display: grid;
   place-items: center;
-  font: 500 var(--s-text-2xs) / 1 var(--s-font-mono);
-  font-stretch: 75%;
+  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
 }
 .s-mastery-stats__bar .is-none {
-  background: var(--s-sunken);
+  background: var(--s-well);
 }
 .s-mastery-stats__cell {
   display: flex;
@@ -212,13 +205,12 @@ a.s-mastery-stats__title:hover {
 }
 .s-mastery-stats__value {
   font: 600 var(--s-text-sm) / 1.3 var(--s-font-mono);
-  font-stretch: 75%;
   font-variant-numeric: tabular-nums;
   color: var(--s-ink);
 }
 .s-mastery-stats__none {
   font-size: var(--s-text-xs);
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 /* The words name the readouts where the column heads are gone. */
 .s-mastery-stats__word {
@@ -275,7 +267,7 @@ a.s-mastery-stats__title:hover {
     overflow: visible;
     clip-path: none;
     font-size: var(--s-text-xs);
-    color: var(--s-ink-3);
+    color: var(--s-muted);
   }
 }
 </style>

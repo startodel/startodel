@@ -14,7 +14,7 @@ export interface DiagramPalette {
 /**
  * Theme variables for Mermaid 12.3.0's `base` theme. Flowchart, sequence and state diagrams use
  * `look: "neo"`, which strokes a node with a gradient and a grey drop-shadow unless told otherwise.
- * `useGradient: false` keeps the border on `nodeBorder`, the copper token. `dropShadow: "none"` is
+ * `useGradient: false` keeps the border on `nodeBorder`, the stone token. `dropShadow: "none"` is
  * a CSS filter those stylesheets accept; Mermaid keeps a string theme variable when it matches
  * `/^[\d "#%(),.;A-Za-z]+$/`.
  */

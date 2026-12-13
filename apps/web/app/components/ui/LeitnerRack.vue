@@ -48,6 +48,7 @@ const countArgs = useCountArgs();
 </template>
 <style scoped>
 .s-rack {
+  container: rack / inline-size;
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: var(--s-2);
@@ -65,7 +66,6 @@ const countArgs = useCountArgs();
 .s-rack__box.is-current {
   border-color: var(--s-ink);
   background: var(--s-raised);
-  box-shadow: var(--s-shadow-1);
 }
 .s-rack__slot {
   display: flex;
@@ -73,7 +73,7 @@ const countArgs = useCountArgs();
   width: 100%;
   height: 3rem;
   padding: 0 var(--s-2);
-  border-bottom: 1px solid var(--s-line-strong);
+  border-bottom: 1px solid var(--s-divider);
 }
 .s-rack--compact .s-rack__slot {
   height: 1.5rem;
@@ -81,32 +81,31 @@ const countArgs = useCountArgs();
 .s-rack__slot i {
   width: 100%;
   border-radius: 1px 1px 0 0;
-  background: var(--s-copper-fill);
+  background: var(--s-bar);
 }
 .s-rack__count {
   margin-top: var(--s-1);
   font: 600 var(--s-text-lg) / 1 var(--s-font-mono);
-  font-stretch: 75%;
   letter-spacing: -0.02em;
 }
 .s-rack__box.is-empty .s-rack__count {
-  color: var(--s-ink-3);
+  color: var(--s-muted);
 }
 .s-rack__interval {
-  font: 500 var(--s-text-2xs) / 1.2 var(--s-font-mono);
-  font-stretch: 75%;
-  letter-spacing: 0.06em;
+  font: 500 var(--s-text-xs) / 1.2 var(--s-font-mono);
   white-space: nowrap;
-  color: var(--s-ink-2);
+  color: var(--s-muted);
 }
-@container s-main (max-width: 17rem) {
+@container s-main (max-width: 24rem) {
   .s-rack--compact {
     gap: var(--s-1);
   }
-  .s-rack--compact .s-rack__box {
+}
+@container rack (max-width: 20rem) {
+  .s-rack__box {
     padding-inline: 0;
   }
-  .s-rack--compact .s-rack__interval {
+  .s-rack__interval {
     text-align: center;
     white-space: normal;
   }

@@ -197,6 +197,7 @@ async function save() {
     :links="ownerId ? links : undefined"
     :load-failed="!!error"
     :topics="topics"
+    :programme="data?.programme"
     :edges="edges"
     :details="details"
     :topic-failed="!!topicError"
