@@ -1874,12 +1874,17 @@ export function learningMcpTests(
     });
 
     test("Grill writes keep supplied titles and warn about entity prefixes", async () => {
-      const { call } = await connect();
+      const { client, call } = await connect();
       const title = "Разбор: JSX, компоненты и состояние в React 19";
       const { session, warnings } = await call("start_grill", { title });
       const url = environment().publicOrigin + "/grills/" + session.id;
       expect(session).toMatchObject({ title, url });
       expect(warnings).toEqual([expect.stringContaining("subject")]);
+      const { tools } = await client.listTools();
+      for (const name of ["start_grill", "update_grill"]) {
+        expect(tools.find((tool) => tool.name === name)?.description, name).toContain(warnings[0]);
+      }
+      expect((await call("read_guide", { name: "grill-session" })).body).toContain(warnings[0]);
       for (const prefixed of [
         "  оПрОс — HTTP",
         "GRILL:React",

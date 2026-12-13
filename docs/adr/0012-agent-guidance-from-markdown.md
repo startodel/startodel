@@ -36,6 +36,8 @@ Keep workflow sections at the top level. Put standalone worked examples in `docs
 
 The Track skills disclose the beginner stream roles and running total Lessons, the confident browser tasks Lesson, the level pair, the annotated reference Topic and the roadmap skeleton.
 
+Both Track skills and the Content Audit skill include the same [editorial standard](../agent-guide/references/editorial-standard.md) at `references/editorial-standard.md`. Authors and auditors use it to check voice, terminology, technical explanations and practice feedback. MCP clients can read the same text with `read_guide` using the short name `editorial-standard`.
+
 ## Amendment (accepted 2026-12-11)
 
 Tool-only clients can discover every chapter and worked reference with `read_guide`. With a short name, section ID or resource URI, the Tool returns the same Markdown as `resources/read`. Short names must be unique across chapters and references. All Users read the same guide.

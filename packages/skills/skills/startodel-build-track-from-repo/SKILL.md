@@ -68,7 +68,9 @@ Use one running scenario and address the learner as “you”. Introduce at most
 
 ## Lesson Terms
 
-Define each term as you use it in the prose. When you first introduce a term of art, also add it to the Lesson’s `terms` with a plain definition of one or two sentences. Include aliases for inflected forms and the original spelling. For example, give `callback` the alias `callbacks` and the definition “A function you pass to other code so it can call that function when needed.”
+Define each term as you use it in the prose. When you first introduce a term of art, also add it to the Lesson’s `terms` with a plain definition of one or two sentences. Include the original spelling and the inflected forms you use in the Lesson. The reader matches the spellings you supply. In languages with grammatical case, check which forms appear after prepositions and as objects of verbs.
+
+For example, in a Lesson on trees, define `child` as “A node directly below another node in a tree.” Use `aliases: ["children", "child’s", "children’s"]` for the irregular plural and the two possessive forms. If the first instruction is “Compare the children’s labels”, the learner can open the definition of `child` from `children’s`.
 
 Pass up to 20 entries to `create_lesson` or `update_lesson`. Each name and alias fits in 80 characters, each definition in 400. Term names are case-insensitively unique. Each Term accepts up to eight aliases. A new Term may omit its id. The write assigns a stable id with the same format as a Block id. `get_lesson` returns the ordered glossary. Omit `terms` on update to keep it. Send the full list to replace it, retaining existing ids through reordering and renaming. An empty list clears it.
 

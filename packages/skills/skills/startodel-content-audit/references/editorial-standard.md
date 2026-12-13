@@ -14,14 +14,14 @@ Write like a colleague helping one person reason through a real task. Keep the t
 
 ## Write the outline
 
-| Field                    | Editorial decision                                                                           | Example                                                                                                             |
-| ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| Track title and opening  | Name the subject and the result the learner can demonstrate.                                 | **Streaming CSV with Node.js** — Build an HTTP export and check that a slow client receives every row exactly once. |
-| Track Audience           | State what readers already know and what you will introduce.                                 | For developers familiar with JavaScript functions and promises who are new to streams.                              |
-| Topic Summary            | State the problem or mental model in one plain-text sentence.                                | A fast producer can queue data faster than a slow client can receive it.                                            |
-| Topic Objectives         | Give each action a checkable result. This is one item in the list.                           | Measure how many bytes are queued after each write.                                                                 |
-| Lesson title and summary | Pose one question or name a task. Use the summary to say how to answer it.                   | **When should the writer pause?** Compare the return value of each write with the number of queued bytes.           |
-| Block title              | Help a reader find the exact step again. Keep the answer to a prediction out of the heading. | Measure the queue after two writes                                                                                  |
+| Field                    | Editorial decision                                                                           | Example                                                                                                            |
+| ------------------------ | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Track title and opening  | Name the subject and the result the learner can demonstrate.                                 | **Streaming CSV with Node.js**. Build an HTTP export and check that a slow client receives every row exactly once. |
+| Track Audience           | State what readers already know and what you will introduce.                                 | For developers familiar with JavaScript functions and promises who are new to streams.                             |
+| Topic Summary            | State the problem or mental model in one plain-text sentence.                                | A fast producer can queue data faster than a slow client can receive it.                                           |
+| Topic Objectives         | Give each action a checkable result. This is one item in the list.                           | Measure how many bytes are queued after each write.                                                                |
+| Lesson title and summary | Pose one question or name a task. Use the summary to say how to answer it.                   | **When should the writer pause?** Compare the return value of each write with the number of queued bytes.          |
+| Block title              | Help a reader find the exact step again. Keep the answer to a prediction out of the heading. | Measure the queue after two writes                                                                                 |
 
 Read the titles in order. Then read each closing paragraph beside the next opening. Carry over a result, a file or a remaining question. For example, “The export now sends every row. What happens if the client disconnects halfway through?” Close the final Lesson with a way to verify the result promised at the start of the Track.
 
@@ -52,7 +52,12 @@ output.end();
 
 Save as `queue.mjs` and run `node queue.mjs`.
 
-Lines 1–3 create a writable stream with a ten-byte threshold. Lines 4–7 defer each completion callback, so both writes happen before the first chunk finishes. Line 8 queues six bytes and prints `true 6`. Line 9 adds six more and prints `false 12`. The stream accepted both chunks. Retrying the second would duplicate data. Line 10 signals that the producer has finished sending data.
+```text
+true 6
+false 12
+```
+
+Lines 1 to 3 create a writable stream with a ten-byte threshold. Lines 4 to 7 defer each completion callback, so both writes happen before the first chunk finishes. Line 8 queues six bytes, still below the threshold, so `write()` returns `true`. Line 9 adds six more. The queue now holds twelve bytes, so `write()` returns `false`. The stream accepted both chunks. Retrying the second would duplicate data. Line 10 signals that the producer has finished sending data.
 
 This trace shows why the queue can exceed the threshold. If you have more data, pause after `false` and resume on `drain`. Stop waiting if the stream fails or closes prematurely.
 

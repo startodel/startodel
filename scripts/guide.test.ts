@@ -10,6 +10,7 @@ import {
   type TrackCheckIssueCode,
 } from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
+import { execFileSync } from "node:child_process";
 import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkGuide, buildGuide } from "./guide.mjs";
@@ -58,11 +59,36 @@ test("Track planning, Lesson writing and Content Audit use the same editorial st
   ]) {
     expect(workflow(id), id).toContain(`](${uri})`);
   }
+});
+
+test("the published queue example prints the two lines shown in the editorial standard", () => {
   const standard = workflow("references/editorial-standard");
-  expect(standard).toContain("Track Audience");
-  expect(standard).toContain("Term aliases");
-  expect(standard).toContain("Question Variant");
-  expect(standard).toContain("`clarity`");
+  const program = /^```js\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
+  const output = /^```text\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
+  if (!program || !output) throw new Error("Missing queue program or expected output");
+  const actual = execFileSync(process.execPath, ["--permission", "--input-type=module"], {
+    input: program,
+    env: {},
+    encoding: "utf8",
+    timeout: 2000,
+  });
+  expect(actual.trimEnd()).toBe(output);
+  expect(output.split("\n")).toEqual(["true 6", "false 12"]);
+});
+
+test("the editorial Quiz explains each answer and gives feedback on every misconception", () => {
+  const standard = workflow("references/editorial-standard");
+  const example = /^```json\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
+  if (!example) throw new Error("Missing editorial Quiz");
+  const quiz = BlockInput.parse(JSON.parse(example));
+  if (quiz.type !== "quiz") throw new Error("Expected an editorial Quiz");
+  expect(quiz.questions).toHaveLength(2);
+  for (const { options, correctIndex, explanation } of quiz.questions) {
+    expect(explanation).toBeTruthy();
+    const wrong = options.filter((_, index) => index !== correctIndex);
+    for (const option of wrong) expect(option.feedback, option.text).toBeTruthy();
+    expect(new Set(wrong.map((option) => option.feedback)).size).toBe(wrong.length);
+  }
 });
 
 test("every worked reference payload passes its content write schema", () => {

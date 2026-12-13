@@ -28,7 +28,7 @@ import {
 } from "./register";
 
 const grillTitleGuidance =
-  "Use only the subject as the title. Omit prefixes such as “Разбор:”, “Grill:”, “Опрос:” and “Quiz:”.";
+  "Use only the subject as the title. Omit prefixes such as “Grill:”, “Quiz:” and their equivalents in other languages.";
 
 function grillTitleWarnings(value: string) {
   return /^\s*(?:grill|quiz|разбор|опрос|тест)(?=$|[\s:\p{Pd}])/iu.test(value)
