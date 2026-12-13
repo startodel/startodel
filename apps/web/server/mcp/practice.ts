@@ -9,6 +9,7 @@ import {
   QuizSubmissionId,
   DEFAULT_GRILL_SIZE,
   MasteryLevel,
+  VerifiedPracticeProgress,
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
@@ -42,10 +43,28 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Plan study using Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
+    "Compare Mastery level with verified practice in perTopic. Both perTopic and perTrack report practice with completed, total and status. An Exercise counts as completed when its latest Attempt is assessed as got-it, even if outdated. A Topic can reach Mastery 2 with practice incomplete. Also returns Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
+    z.looseObject({
+      perTopic: z.array(
+        z.strictObject({
+          topicId: id,
+          slug: z.string(),
+          level: MasteryLevel,
+          practice: VerifiedPracticeProgress,
+        }),
+      ),
+      perTrack: z.array(
+        z.looseObject({
+          trackId: id,
+          completed: z.int(),
+          total: z.int(),
+          practice: VerifiedPracticeProgress,
+        }),
+      ),
+    }),
   );
   register(
     "set_mastery",

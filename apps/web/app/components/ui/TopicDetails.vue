@@ -3,20 +3,9 @@ import { privateTrackPath } from "../../../shared/locale";
 import type { BoardTopic, TopicState } from "../../ui-types/board";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
+import type { TopicDetails } from "../../ui-types/topic";
 const props = defineProps<{
-  details: {
-    topic: {
-      title: string;
-      slug: string;
-      summary?: string | null;
-      objectives?: string[];
-      lang?: string;
-    };
-    mastery: { level: number };
-    lessons: { id: string; title: string; readAt: string | null; lang?: string }[];
-    prerequisites: { id: string; title: string; lang?: string }[];
-    dependents: { id: string; title: string; lang?: string }[];
-  };
+  details: TopicDetails;
   translation?: TranslationNotice;
   /** On the standalone page the Topic card carries the page heading. */
   page?: boolean;
@@ -57,6 +46,7 @@ function topicLink(id: string): LinkTarget {
         :page="page"
         :summary="details.topic.summary"
         :level="details.mastery.level"
+        :practice="details.practice"
         :tag="selected?.tag"
         :state="state"
         :lang="details.topic.lang"

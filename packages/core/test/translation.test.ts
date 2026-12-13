@@ -179,29 +179,39 @@ test("translated Quiz prose inherits the current original snippet in private and
   ).toThrow(/cannot change code/i);
 });
 
-test("Exercise Translations inherit the original kind even when it changes", () => {
+test("Exercise Translations inherit the current kind and practice requirement", () => {
   const block = {
     type: "exercise" as const,
     id: "output",
     prompt: "Predict the output.",
     solution: "42",
   };
-  const predict = { ...block, kind: "predict" as const };
+  const predict = { ...block, kind: "predict" as const, requiredForPracticeCompletion: false };
   const input = { prompt: "What prints first?" };
-  const overlay = validateBlockTranslation(predict, { ...input, kind: "predict" });
+  const overlay = validateBlockTranslation(predict, {
+    ...input,
+    kind: "predict",
+    requiredForPracticeCompletion: false,
+  });
   expect(overlay).toEqual({ type: "exercise", ...input });
   expect(validateBlockTranslation(block, { ...input, kind: "write" })).toEqual(overlay);
   expect(() => validateBlockTranslation(predict, { ...input, kind: "write" })).toThrow(
     /cannot change kind/,
   );
-  const updated = { ...block, kind: "explain" as const };
+  expect(() =>
+    validateBlockTranslation(predict, { ...input, requiredForPracticeCompletion: true }),
+  ).toThrow(/cannot change requiredForPracticeCompletion/);
+  const updated = { ...block, kind: "explain" as const, requiredForPracticeCompletion: true };
+  expect(validateBlockTranslation(updated, input)).toEqual(overlay);
   expect(applyLessonTranslation([updated], { output: overlay })[0]).toMatchObject({
     ...input,
     kind: "explain",
+    requiredForPracticeCompletion: true,
   });
   expect(overlayPublicBlocks([publicLessonBlock(updated)], { output: overlay })[0]).toMatchObject({
     ...input,
     kind: "explain",
+    requiredForPracticeCompletion: true,
   });
 });
 

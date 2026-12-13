@@ -7,13 +7,70 @@ import {
   type Block,
   type ExerciseAssessmentMethod,
   type ExerciseVersionStatus,
+  type VerifiedPracticeProgress,
 } from "@startodel/core";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { lockLessonTopic, raiseMastery } from "./lessons.ts";
 import { exerciseAttemptColumns, lockSubmission, ownedId, type Transaction } from "./owned.ts";
 import { readingForUser } from "./reading.ts";
 import { exerciseAttempts, lessons, tracks } from "./schema.ts";
+
+const newest = [desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id)];
+
+export function practiceProgress(
+  rows: ({ completed: number; total: number } | undefined)[],
+): VerifiedPracticeProgress {
+  let completed = 0;
+  let total = 0;
+  for (const counts of rows) {
+    if (!counts) continue;
+    completed += counts.completed;
+    total += counts.total;
+  }
+  const status = !total
+    ? "none"
+    : !completed
+      ? "not-started"
+      : completed === total
+        ? "verified"
+        : "partial";
+  return { completed, total, status };
+}
+
+// Each Lesson row binds a learner to readable content. Only Author Analytics scopes attempts by Track.
+export function exerciseCounts(lessonRows: SQL) {
+  return sql`select user_id,topic_id,
+      count(*)::int as exercises, count(attempt_id)::int as attempted,
+      count(*) filter (where required or not has_required)::int as total,
+      count(*) filter (where (required or not has_required) and assessment='got-it')::int as completed
+    from (
+      select l.user_id,l.topic_id,a.id as attempt_id,a.assessment,
+        b @> '{"requiredForPracticeCompletion":true}' as required,
+        bool_or(b @> '{"requiredForPracticeCompletion":true}') over (partition by l.user_id,l.topic_id) as has_required
+      from (${lessonRows}) l cross join lateral jsonb_array_elements(l.blocks) b
+      left join lateral (
+        select id,assessment from ${exerciseAttempts}
+        where user_id=l.user_id and lesson_id=l.lesson_id and block_id=b->>'id'
+          and (l.track_id is null or track_id is null or track_id=l.track_id)
+        order by ${sql.join(newest, sql`, `)} limit 1
+      ) a on true
+      where b->>'type'='exercise'
+    ) attempts group by user_id,topic_id`;
+}
+
+export async function practiceByTopic(db: Connection, userId: string, ids?: string[]) {
+  const scope = and(
+    readableTopic(userId, lessons.userId, lessons.topicId),
+    ids && inArray(lessons.topicId, ids),
+  );
+  const counts = exerciseCounts(sql`
+    select ${userId}::uuid as user_id, null::uuid as track_id, topic_id, id as lesson_id, blocks
+    from ${lessons} where ${scope}`);
+  const { rows } = await db.execute<{ topic_id: string; completed: number; total: number }>(counts);
+  const countsByTopic = new Map(rows.map((row) => [row.topic_id, row]));
+  return (...topicIds: string[]) => practiceProgress(topicIds.map((id) => countsByTopic.get(id)));
+}
 
 async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, blockId: string) {
   const topic = await lockLessonTopic(tx, userId, lessonId);
@@ -67,7 +124,7 @@ export async function recentExerciseAttempts(db: Connection, userId: string) {
     .from(exerciseAttempts)
     .leftJoin(lessons, attemptLesson(userId))
     .where(eq(exerciseAttempts.userId, userId))
-    .orderBy(desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id))
+    .orderBy(...newest)
     .limit(5);
   return rows.map(withVersion);
 }
@@ -86,11 +143,7 @@ export function exercisesForUser(db: Connection, userId: string) {
             blockId !== undefined ? eq(exerciseAttempts.blockId, blockId) : undefined,
           ),
         )
-        .orderBy(
-          exerciseAttempts.blockId,
-          desc(exerciseAttempts.createdAt),
-          desc(exerciseAttempts.id),
-        );
+        .orderBy(exerciseAttempts.blockId, ...newest);
       return rows.map(withVersion);
     },
     async saveExerciseAttempt(

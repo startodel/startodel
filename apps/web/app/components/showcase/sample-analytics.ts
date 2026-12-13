@@ -17,6 +17,10 @@ export function useSampleAnalytics() {
     topicsComplete: i === 0 ? 1 : 0,
     completed: i === 0,
     mastery: 2 - i,
+    practice:
+      i === 0
+        ? { completed: 1, total: 1, status: "verified" as const }
+        : { completed: 0, total: 1, status: "not-started" as const },
     lastActiveAt: "2026-12-04",
   }));
   const quizTotals = {
@@ -44,7 +48,8 @@ export function useSampleAnalytics() {
         counts: [1, 1, 1, 0, 0],
         median: 1,
         quizAccuracy: 0.5,
-        exerciseCompletion: null,
+        exerciseCompletion: 2 / 3,
+        practice: { completed: 1, total: 3, status: "partial" },
       },
     ],
     questions: [
@@ -63,7 +68,16 @@ export function useSampleAnalytics() {
   };
   const detail: LearnerAnalytics = {
     learner: learners[0]!,
-    topics: [{ title: topic, id: "plans", read: 2, lessons: 2, mastery: 2 }],
+    topics: [
+      {
+        title: topic,
+        id: "plans",
+        read: 2,
+        lessons: 2,
+        mastery: 2,
+        practice: learners[0]!.practice,
+      },
+    ],
     answers: [
       {
         id: "a",

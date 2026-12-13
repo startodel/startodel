@@ -100,6 +100,11 @@ test.skipIf(!url)(
           { ...legacy, answer: "A", assessment: null },
           { ...legacy, answer: "B", assessment: "partly" },
         ]);
+        const latest = attempts[0]!;
+        await data.assessExerciseAttempt(latest.lessonId, latest.blockId, latest.id, "got-it");
+        expect((await data.getProgress()).perTopic).toMatchObject([
+          { practice: { completed: 1, total: 1, status: "verified" } },
+        ]);
         await tx.execute("drop schema exercise_upgrade cascade");
       });
     } finally {

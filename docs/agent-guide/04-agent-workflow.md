@@ -23,3 +23,11 @@ Use `get_profile`, `get_progress`, `list_tracks` and `get_track_graph` to find a
 Use `get_progress.recentExerciseAttempts` to resume from the five latest answers, assessments, feedback, reported methods, evidence and assessment times. Check `versionStatus` against the original Exercise. A matching `exerciseHash` means `current`, a changed or removed Block means `outdated` and a missing historical hash or lost Lesson access means `unknown`. If the Exercise changes between submission and assessment, assess the answer against the original prompt. The attempt keeps its hash and the result reports `outdated`.
 
 In a Topic with Exercises and no Quizzes, Mastery rises to 2 when the latest Exercise Attempt for every current Exercise is `got-it`. Version status is informational. Edits and later assessments preserve earned Mastery.
+
+## Compare Mastery with verified practice
+
+Read `get_progress.perTopic` for each readable Topic’s `topicId`, `slug`, Mastery `level` and `practice`. Each entry in `perTrack` sums practice across member Topics. `get_track_graph` returns `practice` for the Track and each Topic. Use the member ID with `get_topic` to inspect an Enrollment. `list_topics` covers the Owner’s Topic Catalog.
+
+In `practice`, `total` counts the Topic’s Exercises marked `requiredForPracticeCompletion: true`, or all its current Exercises if none are marked. `completed` counts those whose latest Exercise Attempt is assessed as `got-it`, including self-assessments. An outdated or unknown version counts while that Exercise ID remains in the Lesson. A new unassessed answer or lower assessment removes the pass. The status is `none` for no Exercises, `not-started` for zero passes, `partial` for some and `verified` for all.
+
+A learner can reach Mastery 2 by passing the Quizzes alone. When the level is at least 2 and practice is `not-started` or `partial`, offer a counted Exercise. Check the prompt and the evidence before claiming the learner can solve the current task.

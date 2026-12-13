@@ -2,9 +2,7 @@
 import { topicStates } from "../../../ui-types/board";
 import {
   sampleEdges,
-  timerObjectives,
-  timerSummary,
-  sampleTopicLessons,
+  sampleTopicDetails,
   sampleBoardTopics,
   sampleTrack,
   sampleTrackPages,
@@ -42,29 +40,16 @@ const selectedTopic = ref<string | undefined>("t04");
 // The Topic the Track page shows in its details panel, with its neighbours on the board.
 const detailsTopic = sampleTopics.find((t) => t.id === "t04")!;
 const detailsState = states.get("t04");
-const topicDetails = {
-  topic: {
-    title: detailsTopic.title,
-    objectives: timerObjectives,
-    slug: detailsTopic.slug,
-    summary: timerSummary,
-  },
-  mastery: { level: detailsTopic.level },
-  lessons: sampleTopicLessons.map((l) => ({
-    id: l.id,
-    title: l.title,
-    readAt: l.read ? "2026-11-20T10:00:00Z" : null,
-  })),
-  prerequisites: [{ id: "t02", title: "Event loop phases" }],
-  dependents: [{ id: "t06", title: "Streams and backpressure" }],
-};
+const topicDetails = sampleTopicDetails(detailsTopic.id)!;
 const topicDetailsNew = {
   topic: {
+    id: "profiling",
     title: "Profiling in production",
     slug: "node/profiling-production",
     summary: "A CPU profile shows where a running service spends its time.",
   },
   mastery: { level: 0 },
+  practice: { completed: 0, total: 0, status: "none" as const },
   lessons: [],
   prerequisites: [{ id: "t09", title: "Memory leaks and heap snapshots" }],
   dependents: [],

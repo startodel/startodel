@@ -606,6 +606,8 @@
     "prerequisites": "Prerequisites",
     "dependents": "Dependents",
     "lessonsRead": "{read} of {total} read",
+    "verifiedPractice": "Verified practice {completed}/{total}",
+    "practiceIncomplete": "Mastery earned, practice incomplete.",
     "path": "Signal path",
     "entry": "No prerequisites.",
     "end": "No dependent Topics yet."
@@ -1355,7 +1357,8 @@
     "levelCount": "{level}: {n}",
     "median": "Median",
     "quizAccuracy": "Quiz accuracy",
-    "exercisesDone": "Exercises done",
+    "exercisesAttempted": "Exercises attempted",
+    "verifiedPractice": "Verified practice",
     "noneInTopic": "No data",
     "cohort": "Learners of the Track",
     "learner": "Learner",

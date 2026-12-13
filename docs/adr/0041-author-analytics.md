@@ -36,6 +36,10 @@ Group Question Variants under the original question index and Question Hash. Cou
 
 For each Exercise Attempt in learner detail, show the feedback, evidence, assessment time and method reported by the assessor. Label reported test execution as unverified. Use the [Exercise Attempt version](0031-exercise-attempts-and-review-enrollment.md) to set the same `outdated` indicator as for Quiz responses. An unknown Exercise version carries no warning. Keep the original answer visible after a Block edit or removal.
 
+### Verified practice progress
+
+Keep `exerciseCompletion` as the share of all current Exercises attempted, counting each learner and Exercise once. Label it “Exercises attempted”. Alongside it, report `practice` using [ADR 0031](0031-exercise-attempts-and-review-enrollment.md). Select the counted set per Topic, then pool verified and total counts across Enrollments for each Topic and across Topics for each learner. Learner detail also reports each Topic separately. The two denominators can differ when an author selects Exercises. As with the Lesson breakdown, only attempts on this Track or with no Track are visible here. A later pending attempt in that scope removes the pass. Version status remains informational.
+
 ### Amendment — Lesson breakdown
 
 On the Track overview, `get_track_analytics` accepts `breakdown: "lesson"`. Include every current Lesson in Topic study order, then Lesson position and ID, even with no Enrollments. Use the same read-only snapshot and Enrollment cohort as the overview under [ADR 0044](0044-enrollment-replaces-fork.md). Count distinct readers with a recorded read time and open Lesson and Block Flags from that cohort on this Track. A learner can report several Flags. Pool the question counts above by Lesson, retaining outdated responses to removed questions.

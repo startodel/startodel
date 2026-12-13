@@ -261,6 +261,112 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
+  test("passing Quizzes earns Mastery 2 independently of the latest verified practice", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Callbacks",
+      blocks: [
+        {
+          type: "quiz",
+          id: "q",
+          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+        },
+        ...["a", "b"].map((id) => ({
+          id,
+          type: "exercise",
+          language: "js",
+          prompt: "Schedule a callback",
+          solution: "setTimeout(fn)",
+        })),
+      ],
+    }))!;
+    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
+    const check = async (completed: number, status: string) => {
+      expect(await alice.getTopicDetails(topic.id)).toMatchObject({
+        mastery: { level: 2 },
+        practice: { completed, total: 2, status },
+      });
+    };
+    await check(0, "not-started");
+    const first = (await alice.saveExerciseAttempt(lesson.id, "a", "setTimeout(fn)"))!;
+    await alice.assessExerciseAttempt(lesson.id, "a", first.id, "got-it");
+    await check(1, "partial");
+    const second = (await alice.saveExerciseAttempt(lesson.id, "b", "setImmediate(fn)"))!;
+    await alice.assessExerciseAttempt(lesson.id, "b", second.id, "got-it");
+    await check(2, "verified");
+    const retry = (await alice.saveExerciseAttempt(lesson.id, "a", "fn()"))!;
+    await check(1, "partial");
+    await alice.assessExerciseAttempt(lesson.id, "a", retry.id, "partly");
+    await alice.assessExerciseAttempt(lesson.id, "a", first.id, "got-it");
+    await check(1, "partial");
+    await alice.assessExerciseAttempt(lesson.id, "b", second.id, "not-yet");
+    await check(0, "not-started");
+    expect(await bob.getTopicDetails(topic.id)).toBeUndefined();
+  });
+
+  test("Track practice sums each Topic's required Exercises or all when none are marked", async () => {
+    const track = await alice.createTrack("Queues");
+    const queues = await alice.upsertTopic({ slug: "queues", title: "Queues" });
+    const events = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const intro = await alice.upsertTopic({ slug: "intro", title: "Intro" });
+    await alice.attachTopics(track.id, [queues.slug, events.slug, intro.slug]);
+    const task = { type: "exercise", prompt: "Schedule work", solution: "setTimeout(fn)" };
+    const required = { ...task, id: "run", requiredForPracticeCompletion: true };
+    const first = (await alice.createLesson({
+      topicId: queues.id,
+      title: "Setup",
+      blocks: [required, { ...task, id: "extra" }],
+    }))!;
+    const second = (await alice.createLesson({
+      topicId: queues.id,
+      title: "Scheduling",
+      blocks: [required],
+    }))!;
+    const extra = (await alice.createLesson({
+      topicId: queues.id,
+      title: "Optional",
+      blocks: [{ ...task, id: "extra", requiredForPracticeCompletion: false }],
+    }))!;
+    await alice.createLesson({ topicId: events.id, title: "Events", blocks: [task] });
+    const pass = async (lessonId: string, blockId: string) => {
+      const attempt = (await alice.saveExerciseAttempt(lessonId, blockId, "setTimeout(fn)"))!;
+      await alice.assessExerciseAttempt(lessonId, blockId, attempt.id, "got-it");
+    };
+    await pass(extra.id, "extra");
+    expect((await alice.getTopicDetails(queues.id))?.practice).toEqual({
+      completed: 0,
+      total: 2,
+      status: "not-started",
+    });
+    await pass(first.id, "run");
+    await pass(second.id, "run");
+    expect(await alice.getMastery(queues.id)).toBeUndefined();
+    const practice = { completed: 2, total: 3, status: "partial" };
+    const none = { completed: 0, total: 0, status: "none" };
+    expect(await alice.getTrackGraph(track.id)).toMatchObject({
+      practice,
+      topics: [
+        { practice: { completed: 2, total: 2, status: "verified" } },
+        { practice: { completed: 0, total: 1, status: "not-started" } },
+        { practice: none },
+      ],
+    });
+    expect((await alice.getTopicDetails(intro.id))?.practice).toEqual(none);
+    expect(await alice.getProgress()).toMatchObject({
+      perTrack: [{ trackId: track.id, practice }],
+      perTopic: expect.arrayContaining([
+        expect.objectContaining({ topicId: intro.id, practice: none }),
+      ]),
+    });
+    await alice.updateLesson(second.id, { blocks: [] });
+    expect((await alice.getTrackGraph(track.id))?.practice).toEqual({
+      completed: 1,
+      total: 2,
+      status: "partial",
+    });
+  });
+
   test("concurrent Exercise deliveries save one answer per Owner and submission ID", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const blocks = ["first", "second"].map((id) => ({
