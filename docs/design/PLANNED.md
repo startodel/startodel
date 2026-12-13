@@ -55,11 +55,11 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 
 Lesson and Block Flags from #58 use `UiLessonClarity` for unclear or difficult Lessons, `UiBlockComments` in the reader and `UiFeedbackInbox` at `/flags`. All three have live specimens under `/design/components#feedback` or `/design/screens/flags`.
 
-Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page links to it from the navigation and the learner counts card. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The overview and learner detail share their product components with `/design/screens/analytics`.
+Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page links to it from the navigation and the learner counts card. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The distribution uses the same five Mastery cell pairs as the Dashboard. Compare the strip and rings at `/design#scales` or `/ru/design#scales`. The overview and learner detail share their product components with `/design/screens/analytics`.
 
 ## Known limits
 
-- Lesson Exercises use `UiExerciseWorkbench` for saved attempts. The test runner remains in the planned showcase for phase 2 of #52.
+- Lesson Exercises use `UiExerciseWorkbench` for saved attempts. The test runner remains in the planned showcase for phase 2 of #52. Both the editor and test output use the neutral `code-bg` well. Keep feedback colours on individual results.
 - `UiTestRunner` takes one `done` state and derives passed or failed from the tests.
 - `UiUpload` does not filter a dropped file by `accept`. The caller checks type and size.
 - `UiAccessGrants` and `UiLearnerTable` drop columns in a narrow container after mount, so a narrow first paint shows the wide table for a moment.
