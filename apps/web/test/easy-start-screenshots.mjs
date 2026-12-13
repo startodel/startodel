@@ -5,39 +5,39 @@ import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import { checkCascade } from "./cascade.mjs";
 
-async function sampleTrack(db, owner, userId, language, { board, lesson, quiz }) {
+async function sampleTrack(db, owner, userId, language, { photo }) {
   // Start with a synthetic Public Track in the screenshot database.
   const [track] = await db
     .insert(tracks)
     .values({
       userId,
-      title: board.title,
-      slug: `streams-${language}-${userId}`,
+      title: photo.name,
+      slug: `photo-${language}-${userId}`,
       language,
       availableLanguages: [language],
       visibility: "public",
     })
     .returning();
   const topic = await owner.upsertTopic({
-    slug: "backpressure-" + language,
-    title: board.pressure,
+    slug: "shutter-" + language,
+    title: photo.topic,
     language,
   });
   await owner.attachTopics(track.id, [topic.slug]);
   await owner.createLesson({
     topicId: topic.id,
-    title: lesson.sample,
+    title: photo.lesson,
     language,
     blocks: [
-      { type: "theory", markdown: lesson.caption },
+      { type: "theory", markdown: photo.theory },
       {
         type: "quiz",
         questions: [
           {
-            prompt: quiz.prompt,
-            options: [{ text: quiz.again }, { text: quiz.wait }, { text: quiz.close }],
+            prompt: photo.prompt,
+            options: [{ text: photo.a }, { text: photo.b }, { text: photo.c }],
             correctIndex: 1,
-            explanation: quiz.feedback,
+            explanation: photo.explanation,
           },
         ],
       },
@@ -137,7 +137,7 @@ export async function checkEasyStart({
         await page.getByRole("button", { name: messages.public.startTrack, exact: true }).click();
         await page.waitForURL((url) => url.pathname.startsWith(prefix + "/lessons/"));
         await page
-          .getByRole("heading", { name: messages.home.lesson.sample, exact: true })
+          .getByRole("heading", { name: messages.home.photo.lesson, exact: true })
           .waitFor();
         assert.equal(new URL(page.url()).searchParams.get("track"), slug);
         const account = await (await device.request.get(origin + "/api/me")).json();

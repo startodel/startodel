@@ -681,6 +681,86 @@ export function publicHttpTests(
     expect(await response.json()).toEqual({ count: 42 });
   });
 
+  test.runIf(!!chromePath())(
+    "the Landing switches the sample Track Graph by keyboard in both languages",
+    async () => {
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        for (const [path, photo, shutter, narrowing] of [
+          ["/ru", "Фотография", "Выдержка", "Сужение типов"],
+          ["/", "Photography", "Shutter speed", "Narrowing"],
+        ] as const) {
+          const page = await browser.newPage();
+          await page.goto(env().origin + path);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const hero = page.locator("#home");
+          const subjects = hero.getByRole("radiogroup");
+          expect(await subjects.getByRole("radio").count()).toBe(4);
+          const initial = subjects.getByRole("radio", { name: photo });
+          expect(await initial.isChecked()).toBe(true);
+          expect(await hero.getByRole("button", { name: new RegExp(shutter) }).isVisible()).toBe(
+            true,
+          );
+          await initial.press("ArrowRight");
+          await expect
+            .poll(() => subjects.getByRole("radio", { name: "TypeScript" }).isChecked())
+            .toBe(true);
+          expect(await hero.getByRole("button", { name: new RegExp(narrowing) }).isVisible()).toBe(
+            true,
+          );
+          expect(await hero.getByText(shutter).count()).toBe(0);
+          await page.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
+  test.runIf(!!chromePath())(
+    "the sample Quiz gives immediate feedback and raises only the related Topic until reset",
+    async () => {
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        for (const [path, copy] of [
+          ["/ru", ru],
+          ["/", en],
+        ] as const) {
+          const page = await browser.newPage();
+          await page.goto(env().origin + path);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          const map = page.locator("#graph");
+          const levels = () => map.locator(".s-mastery").allTextContents();
+          const quiz = page.locator("#practice");
+          const options = quiz.getByRole("button");
+          const retry = quiz.getByRole("button", { name: copy.quiz.retry });
+          expect(await levels()).toEqual(["4", "3", "1", "2", "0"]);
+          expect(await options.count()).toBe(3);
+          await options.first().click();
+          expect(await quiz.getByRole("status").innerText()).toContain(copy.quiz.wrong);
+          expect(await quiz.getByRole("status").innerText()).toContain(copy.home.photo.explanation);
+          expect(await levels()).toEqual(["4", "3", "1", "2", "0"]);
+          await retry.click();
+          await map.getByRole("button").first().click();
+          await quiz.getByRole("button", { name: /1\/1000/ }).click();
+          expect(await quiz.getByRole("status").innerText()).toContain(copy.quiz.right);
+          expect(await levels()).toEqual(["4", "3", "2", "2", "0"]);
+          expect(await map.getByRole("button", { pressed: true }).innerText()).toContain(
+            copy.home.photo.topic,
+          );
+          await retry.click();
+          expect(await levels()).toEqual(["4", "3", "1", "2", "0"]);
+          expect(await retry.count()).toBe(0);
+          await page.close();
+        }
+      } finally {
+        await browser.close();
+      }
+    },
+    30_000,
+  );
+
   test("the public homepage renders its walkthrough, page title, site card and app icons in both languages", async () => {
     for (const lang of ["ru", "en"]) {
       const res = await request(lang === "ru" ? "/ru" : "/");
@@ -693,15 +773,14 @@ export function publicHttpTests(
       expect(html).toContain(messages.home.description);
       const rendered = html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)?.[1] ?? "";
       const headings = [
-        messages.home.hero.agent,
-        messages.home.hero.learner,
-        messages.home.problem.title,
-        messages.home.solution.title,
-        messages.home.track.title,
-        messages.home.lesson.sample,
-        messages.home.quiz.prompt,
-        messages.home.paths.title,
-        messages.home.open.title,
+        messages.home.hero.skill,
+        messages.home.hero.map,
+        messages.home.photo.name,
+        messages.home.lesson.title,
+        messages.home.photo.lesson,
+        messages.home.practice.title,
+        messages.home.photo.prompt,
+        messages.home.reviews.title,
         messages.home.cta.title,
       ];
       let position = -1;
@@ -710,78 +789,55 @@ export function publicHttpTests(
         expect(next, heading).toBeGreaterThan(position);
         position = next;
       }
-      expect(rendered).toContain(messages.home.hero.entry);
-      expect(rendered).toContain(messages.home.paths.connect);
-      expect(rendered).toContain('href="https://www.youtube.com/@kosarev_space"');
-      expect(rendered.match(/href="https:\/\/github.com\/startodel\/startodel"/g)).toHaveLength(2);
-      // The body links off the site only to the repository and the channel.
+      expect(rendered).toContain(messages.home.hero.lead);
+      expect(rendered).not.toContain("Node.js");
+      expect(rendered).toContain(messages.home.github.star);
+      expect(rendered).toContain("42");
+      expect(html).toContain('href="https://www.youtube.com/@kosarev_space"');
       const offsite = [...rendered.matchAll(/href="(https?:[^"]*)"/g)].map(([, url]) => url);
-      expect(new Set(offsite)).toEqual(
-        new Set([
-          "https://github.com/startodel/startodel",
-          "https://www.youtube.com/@kosarev_space",
-        ]),
-      );
+      expect(offsite).toEqual(["https://github.com/startodel/startodel"]);
       // One page heading, and chapters numbered in order with none skipped.
       expect(rendered.match(/<h1\b/g)).toHaveLength(1);
       const chapters = [...rendered.matchAll(/class="s-chapter__index"[^>]*>(\d+)</g)];
-      expect(chapters.length).toBeGreaterThanOrEqual(6);
-      expect(chapters.map(([, index]) => index)).toEqual(
-        chapters.map((_, at) => String(at + 1).padStart(2, "0")),
-      );
+      expect(chapters.map(([, index]) => index)).toEqual(["01", "02", "03"]);
       expectSocialHead(html, "/", lang);
       expectIconLinks(html);
     }
   });
-  test("the homepage shows the featured public curriculum and its prerequisites to guests", async () => {
-    const { owner, track, topic, kept } = await curriculum();
+  test("the Landing links only to the configured author’s Public Track and first Lesson", async () => {
+    const { owner, track, lesson } = await curriculum();
     const { slug, handle } = env().featured;
-    await owner.updateTrack(track.id, { slug, language: "ru", title: "Node.js runtime" });
-
-    async function featured(path: string) {
+    await owner.updateTrack(track.id, { slug, title: "Featured curriculum" });
+    async function closing(path: string) {
       const res = await requestPage(path);
       expect(res.status).toBe(200);
       const html = await res.text();
-      return html.match(/<section\b[^>]*\bid="public"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
+      return html.match(/<section\b[^>]*\bid="start"[^>]*>[\s\S]*?<\/section>/)?.[0] ?? "";
     }
-
-    expect(await featured("/")).toBe("");
+    const link = "/t/" + slug;
+    expect(await closing("/")).not.toContain(link);
     await owner.setTrackVisibility(track.id, "public", true);
-    expect(await featured("/")).toBe("");
+    expect(await closing("/")).not.toContain(link);
     await owner.updatePublicProfile({ handle });
     for (const [prefix, copy] of [
       ["", en],
       ["/ru", ru],
     ] as const) {
-      const html = await featured(prefix || "/");
-      expect(html).toContain(copy.home.readyMade.title);
-      expect(html).toContain(copy.home.readyMade.study);
-      expect(html).toContain("Node.js runtime");
-      expect(html).toContain('href="' + prefix + "/t/" + slug + '"');
-      expect(html).not.toMatch(/href="https?:/);
-      expect(html).toContain(copy.next.openTrack);
-      expect(html).toContain(prefix ? "2 темы" : "2 Topics");
-      if (!prefix) expect(html).toContain("Russian");
-      expect(html).toContain(topic.title);
-      expect(html).toContain(kept.title);
-      expect(html).not.toContain("Hidden-topic-sentinel");
-      expect(html.match(/class="s-trace"/g)).toHaveLength(1);
-      expect(html).not.toMatch(/is-(ready|complete|blocked)|class="s-mastery/);
+      const html = await closing(prefix || "/");
+      expect(html).toContain(copy.home.cta.track);
+      expect(html).toContain(copy.home.cta.first);
+      expect(html).toContain('href="' + prefix + link + '"');
+      expect(html).toContain('href="' + prefix + link + "/lessons/" + lesson.id + '"');
+      expect(html).not.toContain("Featured curriculum");
     }
-    await owner.updateTopic(topic.id, { title: "Revised runtime topic" });
-    expect(await featured("/")).toContain("Revised runtime topic");
     await auditTrackGreen(owner, track.id);
     await owner.setTrackVisibility(track.id, "invite");
-    expect(await featured("/")).toBe("");
+    expect(await closing("/")).not.toContain(link);
   });
   test.runIf(!!chromePath())(
-    "a wide homepage Track graph can be read through its last Topic",
+    "a wide Public Track graph can be read through its last Topic",
     async () => {
-      // Publish a wide featured Track and open the homepage as a guest. The graph
-      // must come from the real public catalog (SSR and hydration), not from a
-      // Playwright route after a hop through /signin: that path is a full document
-      // load when hydration is still finishing, and the mock never applies.
-      const { owner, track } = await curriculum();
+      const { owner, track, page: path } = await curriculum();
       const topics = await Promise.all(
         Array.from({ length: 10 }, (_, i) =>
           owner.upsertTopic({ slug: "wide-" + i, title: "Topic " + i }),
@@ -801,18 +857,12 @@ export function publicHttpTests(
       await owner.addEdges(
         topics.slice(1).map((topic, i) => ({ from: topics[i]!.slug, to: topic.slug })),
       );
-      await owner.updateTrack(track.id, {
-        slug: env().featured.slug,
-        title: "Node.js",
-        language: "en",
-      });
       await owner.setTrackVisibility(track.id, "public", true);
-      await owner.updatePublicProfile({ handle: env().featured.handle });
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const page = await browser.newPage();
-        await page.goto(env().origin + "/");
-        const view = page.getByRole("region", { name: "Topic prerequisites for Node.js" });
+        await page.goto(env().origin + path);
+        const view = page.getByRole("region", { name: en.track.graph });
         const lastTopic = view.getByText("Topic 9");
         for (const width of [1280, 1440, 1920]) {
           await page.setViewportSize({ width, height: 900 });

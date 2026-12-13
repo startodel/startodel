@@ -62,7 +62,7 @@ export async function checkStory({ browser, origin, directory }) {
         ],
       );
       assert.equal(await page.locator(".s-home-hero").count(), 0);
-      assert.equal(await page.getByText(copy.home.hero.entry, { exact: true }).count(), 0);
+      assert.equal(await page.getByText(copy.home.hero.lead, { exact: true }).count(), 0);
       assert.equal(await page.locator("html").getAttribute("data-theme"), theme);
       assert.deepEqual(
         await page.locator(".s-chapter[id]").evaluateAll((els) => els.map((el) => el.id)),

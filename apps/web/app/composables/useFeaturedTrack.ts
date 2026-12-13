@@ -1,11 +1,8 @@
-import type { PublicLessonSummary, PublicTopic, PublicTrack } from "@startodel/core";
 import { publicTrackPath } from "../../shared/public-language";
 
-export interface FeaturedTrack extends Pick<PublicTrack, "title" | "slug" | "language" | "edges"> {
-  firstLesson?: Pick<PublicLessonSummary, "title" | "originalLanguage"> & { to: string };
-  author: string;
-  topics: Pick<PublicTopic, "slug" | "title" | "summary">[];
-  lessonCount: number;
+export interface FeaturedTrack {
+  to: string;
+  firstLesson?: string;
 }
 
 export function useFeaturedTrack() {
@@ -16,20 +13,8 @@ export function useFeaturedTrack() {
       if (!("topics" in track) || track.visibility !== "public" || track.author.login !== handle)
         return null;
       const lesson = track.topics[0]?.lessons[0];
-      return {
-        title: track.title,
-        slug: track.slug,
-        language: track.language,
-        author: track.author.login,
-        topics: track.topics.map(({ slug, title, summary }) => ({ slug, title, summary })),
-        lessonCount: track.topics.reduce((sum, topic) => sum + topic.lessons.length, 0),
-        edges: track.edges,
-        firstLesson: lesson && {
-          to: publicTrackPath(track.slug) + "/lessons/" + lesson.id,
-          title: lesson.title,
-          originalLanguage: lesson.originalLanguage,
-        },
-      };
+      const to = publicTrackPath(track.slug);
+      return { to, firstLesson: lesson && to + "/lessons/" + lesson.id };
     },
   });
 }

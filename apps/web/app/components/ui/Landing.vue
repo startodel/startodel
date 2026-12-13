@@ -2,12 +2,7 @@
 import type { LinkTarget } from "../../ui-types/nav";
 import type { FeaturedTrack } from "../../composables/useFeaturedTrack";
 
-/**
- * The Landing tells one story in numbered chapters: a ready Track, the problem, the answer,
- * how a Track works, the two ways in, the open source and the ask. Every chapter is a UiChapter, so a
- * new one joins the same rhythm. The chapter about the ready Track drops out when there is none.
- */
-const props = withDefaults(
+withDefaults(
   defineProps<{
     track?: FeaturedTrack | null;
     stars?: number | null;
@@ -17,48 +12,59 @@ const props = withDefaults(
   { signInTo: "/signin" },
 );
 defineEmits<{ signIn: [] }>();
-// The sample Topic is read and has one Quiz. Passing it lasts only for this visit.
-const applied = ref(false);
-const chapters = computed(() =>
-  (["public", "problem", "solution", "track", "paths", "open", "start"] as const).filter(
-    (id) => id !== "public" || props.track,
-  ),
-);
-const at = (id: (typeof chapters.value)[number]) => chapters.value.indexOf(id) + 1;
-const part = (n: number) => String(at("track")).padStart(2, "0") + "." + n;
+const { subjects, subject, selected, topics, edges, sample, answer, level } = useLandingSample();
+function respond(choice?: number) {
+  answer.value = choice;
+  selected.value = "topic";
+}
 </script>
 <template>
   <div class="landing">
-    <UiLandingHero :applied="applied" :error="error" :entry="$t('home.hero.entry')">
-      <UiLandingActions :stars="stars" :sign-in-to="signInTo" @sign-in="$emit('signIn')" />
+    <UiLandingHero
+      v-model:subject="subject"
+      v-model:selected="selected"
+      :subjects="subjects"
+      :topics="topics"
+      :edges="edges"
+      :error="error"
+    >
+      <UiLandingActions :sign-in-to="signInTo" @sign-in="$emit('signIn')" />
     </UiLandingHero>
-    <UiLandingReady v-if="track" :index="at('public')" :track="track" />
-    <UiLandingProblem :index="at('problem')" />
-    <UiLandingSolution :index="at('solution')" />
-    <UiChapter
-      id="track"
-      :index="at('track')"
-      :kicker="$t('home.track.kicker')"
-      :title="$t('home.track.title')"
-      :lead="$t('home.track.lead')"
+    <UiLandingStep
+      id="lesson"
+      :index="1"
+      :kicker="$t('home.lesson.kicker')"
+      :title="$t('home.lesson.title')"
+      :lead="$t('home.lesson.text')"
     >
-      <UiLandingGraph :tag="part(1)" :applied="applied" />
-      <UiLandingLesson :tag="part(2)" />
-      <UiLandingPractice :tag="part(3)" :applied="applied" @apply="applied = true" />
-      <UiLandingMastery :tag="part(4)" :applied="applied" />
-      <UiLandingReviews :tag="part(5)" />
-    </UiChapter>
-    <UiLandingPaths :index="at('paths')" />
-    <UiLandingOpen :index="at('open')" />
-    <UiChapter
-      id="start"
-      ground="action"
-      :index="at('start')"
-      :kicker="$t('home.cta.kicker')"
-      :title="$t('home.cta.title')"
-      :lead="$t('home.cta.lead')"
+      <UiLandingLesson :sample="sample" />
+    </UiLandingStep>
+    <UiLandingStep
+      id="practice"
+      :index="2"
+      :kicker="$t('home.practice.kicker')"
+      :title="$t('home.practice.title')"
+      :lead="$t('home.practice.text')"
     >
-      <UiLandingActions :stars="stars" :sign-in-to="signInTo" final @sign-in="$emit('signIn')" />
+      <UiLandingPractice :sample="sample" :answer="answer" :level="level" @respond="respond" />
+    </UiLandingStep>
+    <UiLandingStep
+      id="reviews"
+      :index="3"
+      :kicker="$t('home.reviews.kicker')"
+      :title="$t('home.reviews.title')"
+      :lead="$t('home.reviews.text')"
+    >
+      <UiLandingReviews :topic="sample.topic" :level="level" />
+    </UiLandingStep>
+    <UiChapter id="start" :index="4" ground="bg" continuation>
+      <UiLandingActions
+        final
+        :track="track"
+        :stars="stars"
+        :sign-in-to="signInTo"
+        @sign-in="$emit('signIn')"
+      />
     </UiChapter>
   </div>
 </template>

@@ -660,7 +660,10 @@ test("homepage copy uses short punctuation in both languages", () => {
       readFileSync(new URL(`../i18n/locales/${locale}.json`, import.meta.url), "utf8"),
     );
     expect(home, locale).toBeDefined();
-    expect(JSON.stringify(home), locale).not.toMatch(/[–—]/);
+    const copy = JSON.stringify(home);
+    expect(copy, locale).not.toMatch(/[–—]|\b(?:AI|LLMs?|models?)\b|neural net|Node\.js/i);
+    if (locale === "ru")
+      expect(copy).not.toMatch(/(?<!\p{L})(?:мы|наш[аеи]?|ии)(?!\p{L})|нейросет|модел|T\d{2}/iu);
   }
 });
 
@@ -673,8 +676,8 @@ test("the Landing and its specimen render one screen whose copy comes from the c
   const specimen = sourceOf("components/showcase/screens/Landing.vue");
   expect(specimen).not.toMatch(/useFeaturedTrack|useFetch/);
   const preview = sourceOf("components/ui/landing/LandingLesson.vue");
-  expect(preview).toContain("<UiLessonReader");
-  expect(preview).not.toMatch(/<svg|s-diagram__|s-block__body/);
+  expect(preview).toContain("<UiLessonBlock");
+  expect(preview).not.toMatch(/s-diagram__|s-block__body/);
   const page = sourceOf("pages/index.vue");
   expect(page).toContain('usePublicHead(t("home.title"), t("home.description"), "/")');
   expect(page).toContain('@sign-in="rememberLanguage"');
@@ -682,41 +685,32 @@ test("the Landing and its specimen render one screen whose copy comes from the c
 
 test("the Landing is one story of numbered chapters built from shared parts", () => {
   const landing = sourceOf("components/ui/Landing.vue");
-  // The ready Track follows the hero before the problem, answer, demo, ways in,
-  // the open source and the ask.
   const story = [
     "<UiLandingHero",
-    "<UiLandingReady",
-    "<UiLandingProblem",
-    "<UiLandingSolution",
-    "<UiLandingGraph",
     "<UiLandingLesson",
     "<UiLandingPractice",
-    "<UiLandingMastery",
     "<UiLandingReviews",
-    "<UiLandingPaths",
-    "<UiLandingOpen",
     'id="start"',
   ];
   const found = story.map((tag) => landing.indexOf(tag));
   expect(found).not.toContain(-1);
   expect(found).toEqual([...found].sort((a, b) => a - b));
   expect(landing).not.toMatch(/<section|<h[1-6]|<style/);
-  // Every part below the hero is a chapter or an exhibit, so a new one joins the same rhythm.
-  for (const file of vueFiles("components/ui/landing/")) {
-    if (/\/Landing(Hero|Actions)\.vue$/.test(file)) continue;
-    const part = sourceOf(file);
-    expect(part, file).toMatch(/<template>\s*<Ui(Chapter|Exhibit)\b/);
-    expect(part, file).not.toMatch(/<section|<h[12]\b/);
+  const step = sourceOf("components/ui/landing/LandingStep.vue");
+  expect(step).toMatch(/<template>\s*<UiChapter\b/);
+  const chapters = [...landing.matchAll(/<UiLandingStep\b[^>]*>([\s\S]*?)<\/UiLandingStep>/g)];
+  expect(chapters).toHaveLength(3);
+  for (const [index, chapter] of chapters.entries()) {
+    expect(chapter[1]).toContain(story[index + 1]);
   }
-  // The star on GitHub is the first action and the only primary one.
+  expect(landing).toMatch(/<UiChapter\b[^>]+id="start"/);
+  const hero = sourceOf("components/ui/landing/LandingHero.vue");
+  for (const part of ["boardModel(", "<UiTrackTrace", "<UiTopicPart", "<UiMasteryRing"])
+    expect(hero).toContain(part);
   const actions = sourceOf("components/ui/landing/LandingActions.vue");
-  const buttons = [...actions.matchAll(/<UiButton\b[^>]*>/g)].map(([tag]) => tag);
-  expect(buttons).toHaveLength(3);
-  expect(buttons[0]).toContain('variant="primary"');
-  expect(buttons[0]).toContain('icon="star"');
-  expect(buttons[0]).toContain('href="https://github.com/startodel/startodel"');
-  expect(buttons.slice(1).join()).not.toContain("primary");
+  expect(actions).toMatch(/<UiButton\b[^>]*variant="primary"[^>]*:to="signInTo"/);
+  expect(actions).toContain('href="#lesson"');
+  expect(actions).toContain('href="https://github.com/startodel/startodel"');
 });
 
 test("the product case and its specimen share seven ordered chapters and the closing action", () => {
@@ -740,7 +734,7 @@ test("the product case and its specimen share seven ordered chapters and the clo
   for (const file of vueFiles("components/ui/story/")) {
     expect(sourceOf(file), file).toMatch(/<template>\s*<Ui(Chapter|Exhibit)\b/);
     expect(sourceOf(file), file).not.toMatch(/<section|<h[12]\b/);
-    expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingGraph|["'`]home\./);
+    expect(sourceOf(file), file).not.toMatch(/useLandingSample|UiLandingStep|["'`]home\./);
   }
   const closing = sourceOf("components/ui/story/StoryContact.vue");
   expect(closing).toContain('ground="action"');
@@ -749,8 +743,8 @@ test("the product case and its specimen share seven ordered chapters and the clo
 
 test("the Landing shows the read Topic in Review Box 0 before its Lesson Quiz is answered", () => {
   const review = sourceOf("components/ui/landing/LandingReviews.vue");
-  expect(review).toContain(':current="0"');
-  expect(review).not.toContain("applied");
+  expect(review).toMatch(/<UiReviewCard\b[^>]*:box="0"/);
+  expect(review).toContain("REVIEW_INTERVAL_DAYS");
 });
 
 test("Reviews, the Practice Quiz and their specimen render the same queue, frame and outcome", () => {

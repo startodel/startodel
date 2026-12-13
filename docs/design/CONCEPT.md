@@ -91,7 +91,7 @@ A Verdict has a full, half or hollow mark and a word.
 
 ## Story pages
 
-Use numbered `UiChapter` sections and shared `UiExhibit` examples. Both the Landing and Public Track open on `bg`. Warm `surface` separates the Track Graph stage and secondary chapters from the white cover in light mode and charcoal cover in dark mode. The Landing pairs a primary action with an interactive sample Track Graph. A featured Public Track shows its programme on `raised`. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Copper checks sit directly on the card. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter returns to warm paper.
+Use numbered `UiChapter` sections and shared `UiExhibit` examples. Both the Landing and Public Track open on `bg`. Warm `surface` separates the Track Graph stage and secondary chapters from the white cover in light mode and charcoal cover in dark mode. The Landing pairs a primary action with an interactive sample Track Graph. A subject switcher updates the map, sample Lesson, Quiz and Review together. The closing chapter links to a featured Public Track when available. The Public Track cover pairs the audience label and key facts with a raised outcomes card. A hairline separates its heading from the list. Copper checks sit directly on the card. Keep the remaining chapters in narrative order. On a Public Track the cover, sticky action and closing chapter share one action. The closing chapter returns to warm paper.
 
 ## Navigation and Lesson reading
 

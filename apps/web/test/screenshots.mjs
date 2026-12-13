@@ -1603,31 +1603,28 @@ async function exercise() {
                 (el) => getComputedStyle(el).backgroundColor,
               ),
               board: document.querySelectorAll("#home .s-part").length,
-              facts: [...document.querySelectorAll("#problem li, #solution li")].map((el) =>
+              subjects: [...document.querySelectorAll('#home [role="radio"]')].map((el) =>
                 el.textContent.trim(),
               ),
-              exhibits: [...document.querySelectorAll("#track .s-exhibit")].map((el) => el.id),
-              blocks: document.querySelectorAll("#lesson .s-block").length,
-              levels: document.querySelectorAll("#mastery ol li").length,
-              sections: [...document.querySelectorAll(".landing section[id]")]
-                .map((el) => el.id)
-                .filter((id) => id !== "public"),
+              blocks: document.querySelectorAll(".landing .s-block").length,
+              levels: document.querySelectorAll("#home figcaption li").length,
+              sections: [...document.querySelectorAll(".landing section[id]")].map((el) => el.id),
             };
           });
         }
         const reference = await composition("/design/screens/landing?chrome=0");
         const product = await composition("/");
         assert.deepEqual(product, reference);
-        assert.equal(product.board, 4);
+        assert.equal(product.board, 5);
         assert.deepEqual(
           product.cards,
-          Array(4).fill(theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)"),
+          Array(5).fill(theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)"),
         );
         assert.equal(product.ground, theme === "light" ? "rgb(255, 255, 255)" : "rgb(20, 20, 19)");
         assert.equal(product.stage, theme === "light" ? "rgb(250, 246, 239)" : "rgb(29, 28, 26)");
-        assert.equal(product.facts.length, 8);
-        assert.equal(product.exhibits.length, 5);
-        assert.equal(product.blocks, 3);
+        assert.equal(product.subjects.length, 4);
+        assert.deepEqual(product.sections, ["home", "lesson", "practice", "reviews", "start"]);
+        assert.equal(product.blocks, 2);
         assert.equal(product.levels, 5);
         if (process.env.SCREENSHOT_DIR)
           await page.screenshot({

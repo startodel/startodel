@@ -56,3 +56,4 @@
 - [ADR 0048. Platform Owner reports on learner study and Learning outcomes](adr/0048-platform-owner-learning-outcomes.md)
 - [ADR 0049. Subject Audits for text, flow and Terms](adr/0049-subject-audits.md)
 - [ADR 0050. Use elevation for depth and segmented rings for Mastery](adr/0050-elevation-and-mastery.md)
+- [ADR 0051. Follow one Topic through the Landing](adr/0051-landing-learning-map.md)

@@ -50,7 +50,7 @@ const screens: ScreenInfo[] = [
     title: "Landing",
     group: "Public",
     route: "/",
-    note: "The public homepage as one story in numbered chapters: the problem, the answer, a sample Topic from its Track Graph to its Review, the two ways in, a ready Public Track and the ask.",
+    note: "Choose a subject and follow one Topic from its Track Graph through a Lesson, Quiz and Review.",
     states: [
       { id: "visitor", label: "Visitor" },
       { id: "error", label: "Sign-in failed" },
