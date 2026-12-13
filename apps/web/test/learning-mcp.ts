@@ -1540,6 +1540,41 @@ export function learningMcpTests(
       ]);
     });
 
+    test("get_guide in author mode defers missing flow audits until Topics have Lessons", async () => {
+      const { call } = await connect();
+      const { id: trackId } = await call("create_track", { title: "Query plans" });
+      const steps = async () =>
+        (await call("get_guide", { track: trackId, mode: "author" })).nextSteps;
+      const text = { kind: "track_text", trackId };
+      const check = { trackId, tools: ["check_track"] };
+      expect(await steps()).toMatchObject([text, check]);
+
+      const { scans, joins } = await call("upsert_topics", {
+        topics: [
+          { slug: "scans", title: "Scans" },
+          { slug: "joins", title: "Joins" },
+        ],
+      });
+      await call("attach_topics_to_track", { trackId, slugs: ["scans", "joins"] });
+      const write = { topicId: scans, tools: ["create_lesson"] };
+      expect(await steps()).toMatchObject([write, text, check]);
+
+      await call("create_lesson", { topic: "joins", title: "Join order", blocks: [] });
+      expect(await steps()).toMatchObject([
+        write,
+        text,
+        { kind: "topic_flow", topicId: joins, remaining: 1 },
+        check,
+      ]);
+      await call("create_lesson", { topic: "scans", title: "Index scan", blocks: [] });
+      expect(await steps()).toMatchObject([
+        text,
+        { kind: "topic_flow", topicId: scans, remaining: 2 },
+        { kind: "track_flow", trackId },
+        check,
+      ]);
+    });
+
     test("get_guide in author mode prioritizes unfinished content and open Flags over due Reviews", async () => {
       const { db } = environment();
       const { call, client, user } = await connect();

@@ -90,6 +90,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
       const rows = await db
         .select({
           id: lessons.id,
+          topicId: lessons.topicId,
           summary: lessons.summary,
           terms: lessons.terms,
           updatedAt: lessons.updatedAt,
@@ -98,6 +99,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
         .orderBy(desc(lessons.updatedAt), lessons.id);
       const lessonIds = rows.map((lesson) => lesson.id);
+      const topicsWithLessons = new Set(rows.map((lesson) => lesson.topicId));
       const latest = latestBlockAudits(lessonIds).as("latest");
       const [verdicts, blockIssues] = await Promise.all([
         subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds),
@@ -123,6 +125,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         inspect({ kind: "topic_summary", topicId: topic.id }, verdicts.topic(topic));
         const flow = verdicts.latestFlow("topic_flow", topic.id);
         if (!flow) {
+          if (!topicsWithLessons.has(topic.id)) continue;
           firstMissingTopicId ??= topic.id;
           missingTopicFlows++;
         } else if (flow.level !== "green") subjectIssues++;
@@ -171,7 +174,8 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         subject,
         missingTopicFlows,
         firstMissingTopicId,
-        missingTrackFlow: !trackFlow,
+        missingTrackFlow:
+          !trackFlow && topics.length > 0 && topicsWithLessons.size === topics.length,
         subjectIssues: subjectIssues + lessonIssues.size,
         blockIssues,
       };
