@@ -38,23 +38,7 @@ export const colorGroups = [
   },
   {
     id: "materials",
-    tokens: [
-      "theory",
-      "leaf",
-      "code-bg",
-      "blue",
-      "quiz",
-      "gold",
-      "exercise",
-      "rose",
-      "note",
-      "amber",
-      "diagram",
-      "comparison",
-      "video",
-      "plum",
-      "link",
-    ],
+    tokens: ["leaf", "blue", "gold", "rose", "amber", "plum"],
   },
   {
     id: "mastery",
@@ -71,5 +55,8 @@ export const colorGroups = [
       "on-mastery-4",
     ],
   },
-  { id: "syntax", tokens: ["code-keyword", "code-string", "code-constant", "code-function"] },
+  {
+    id: "syntax",
+    tokens: ["code-bg", "code-keyword", "code-string", "code-constant", "code-function"],
+  },
 ];

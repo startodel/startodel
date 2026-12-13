@@ -26,7 +26,8 @@ const { t } = useI18n();
 .s-callout--standalone {
   padding: var(--s-4) var(--s-5);
   border-radius: var(--s-radius-md);
-  background: var(--s-note);
+  border: 1px solid var(--s-line);
+  background: var(--s-raised);
 }
 .s-callout__kind {
   display: inline-flex;

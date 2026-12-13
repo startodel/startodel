@@ -44,22 +44,13 @@
   --s-oxide: light-dark(#8c303b, #ffa398);
   --s-error: light-dark(#fce9e9, #382022);
 
-  /* Companion papers and their label inks. */
-  --s-theory: light-dark(#e9f4ed, #1d2a23);
+  /* Lesson Block labels and icons. */
   --s-leaf: light-dark(#315c4d, #a4d0b9);
-  --s-code-bg: light-dark(#e8f1fb, #1d262e);
   --s-blue: light-dark(#365878, #a8c9e6);
-  --s-quiz: light-dark(#fff3ce, #302919);
   --s-gold: light-dark(#70540f, #e8ca85);
-  --s-exercise: light-dark(#fce9e5, #322325);
   --s-rose: light-dark(#80444c, #e9b2b6);
-  --s-note: light-dark(#ffead2, #33251b);
   --s-amber: light-dark(#80451d, #f1b884);
-  --s-diagram: light-dark(#ffffff, #1a1918);
-  --s-comparison: light-dark(#efeff9, #252531);
-  --s-video: light-dark(#f5ebf5, #2d232e);
   --s-plum: light-dark(#70466e, #dcb4da);
-  --s-link: light-dark(#e5f4f3, #1a2b2b);
 
   /* Rings use the ramp as strokes. Analytics and Track strips also print digits on it. */
   --s-mastery-0: light-dark(#87837e, #8b847b);
@@ -73,6 +64,8 @@
   --s-on-mastery-3: light-dark(#ffffff, #141413);
   --s-on-mastery-4: light-dark(#ffffff, #141413);
 
+  /* Code and syntax highlighting. */
+  --s-code-bg: light-dark(#f6f5f3, #181716);
   --s-code-function: light-dark(#275465, #8fd6ed);
   --s-code-keyword: light-dark(#863348, #ffacc0);
   --s-code-string: light-dark(#3d5533, #bddba9);

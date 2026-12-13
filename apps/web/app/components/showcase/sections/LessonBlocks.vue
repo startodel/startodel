@@ -19,7 +19,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       layout="stack"
       style="container: s-main / inline-size"
     >
-      <UiLessonBlock :index="1" :kind="$t('block.comparison')" icon="diff">
+      <UiLessonBlock :index="1" :block="{ type: 'comparison' }">
         <UiLessonComparison
           v-model:view="refactorView"
           language="typescript"
@@ -47,7 +47,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       layout="stack"
       style="container: s-main / inline-size"
     >
-      <UiLessonBlock :index="4" :kind="$t('block.comparison')" icon="diff">
+      <UiLessonBlock :index="4" :block="{ type: 'comparison' }">
         <UiLessonComparison v-model:view="queryView" language="sql" v-bind="diff.query" />
       </UiLessonBlock>
     </ShowcaseSpecimen>
@@ -91,7 +91,7 @@ const narrowUnified = ref<"split" | "unified">("unified");
       layout="stack"
       style="container: s-main / inline-size"
     >
-      <UiLessonBlock :index="2" :kind="$t('block.diagram')" icon="diagram">
+      <UiLessonBlock :index="2" :block="{ type: 'diagram' }">
         <UiMermaidDiagram
           :title="diagram.lifecycle.title"
           :caption="diagram.lifecycle.description"

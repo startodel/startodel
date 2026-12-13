@@ -266,7 +266,7 @@ const options = computed(() =>
   gap: var(--s-6);
   padding: var(--s-5);
   border-radius: var(--s-radius-md);
-  background: var(--s-quiz);
+  background: var(--s-raised);
 }
 .s-quiz--embedded {
   padding: 0;
@@ -386,7 +386,7 @@ legend.s-quiz__prompt {
   box-shadow: inset 0 0 0 1px currentColor;
   font-weight: 700;
 }
-.is-judged .s-quiz__option.is-idle {
+.s-quiz__option.is-idle:has(:disabled) {
   color: var(--s-muted);
 }
 .s-quiz__option.is-wrong .s-quiz__option-text {

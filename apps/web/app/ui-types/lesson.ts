@@ -2,7 +2,11 @@ import { privateTrackPath } from "../../shared/locale";
 import type { LessonNextStep } from "../../shared/next-step";
 import type { PublicBlock } from "@startodel/core";
 
-export function blockIcon(block: PublicBlock) {
+export type BlockKind =
+  | { type: Exclude<PublicBlock["type"], "callout"> }
+  | Pick<Extract<PublicBlock, { type: "callout" }>, "type" | "variant">;
+
+export function blockIcon(block: BlockKind) {
   if (block.type === "comparison") return "diff";
   return block.type === "callout" ? block.variant : block.type;
 }

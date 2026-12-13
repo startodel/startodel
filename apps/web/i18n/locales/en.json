@@ -1469,15 +1469,15 @@
     "colourGroups": {
       "surfaces": {
         "title": "Surfaces",
-        "note": "White covers frame a warm paper stage. In the dark theme charcoal deepens from the card to the page."
+        "note": "Topic cards and Dashboard Track cards share one surface, white in light mode and charcoal in dark mode. Copper outlines the selected Topic."
       },
       "accents": {
         "title": "Ink and accents",
         "note": "Copper leads to the primary action. Stone carries links and focus. Answer states pair a tinted fill with a border, icon and label."
       },
       "materials": {
-        "title": "Lesson Blocks and learning cards",
-        "note": "A Block keeps its own paper and label. Topics cycle through blue, green, rose and yellow in study order. Dashboard Tracks follow display order."
+        "title": "Lesson Block accents",
+        "note": "Each Block keeps a neutral surface. Its icon and label identify the kind. Copper checks mark Public Track outcomes."
       },
       "mastery": {
         "title": "Mastery",
@@ -1485,7 +1485,7 @@
       },
       "syntax": {
         "title": "Code",
-        "note": "Each syntax colour meets WCAG AA on the Code surface."
+        "note": "Code uses a neutral well. Every syntax colour meets WCAG AA in both themes."
       }
     },
     "palette": {
@@ -1501,7 +1501,7 @@
       "scrim": "Behind an open dialog",
       "ink": "Primary text",
       "muted": "Secondary text and labels",
-      "stone": "Links and keyboard focus",
+      "stone": "Links, focus, Code and Diagram labels",
       "deep": "Strong strokes and highlighted edges",
       "solid": "Filled controls and Review counts",
       "on-solid": "Text on filled controls",
@@ -1510,27 +1510,19 @@
       "success": "Correct answer",
       "error": "Wrong answer",
       "warning": "Warning surface",
-      "copper": "Brand, primary action and current position",
+      "copper": "Brand, action, position and outcome checks",
       "copper-hover": "Primary hover",
       "on-copper": "Text on copper",
       "sage": "Success",
-      "ochre": "Caution and outcome checks",
+      "ochre": "Caution",
       "oxide": "Error",
-      "theory": "Theory and green cards",
       "leaf": "Theory and Link labels",
-      "code-bg": "Code and blue cards",
-      "blue": "Code and Comparison labels",
-      "quiz": "Quiz, yellow cards and outcome checks",
+      "code-bg": "Code and inline code",
+      "blue": "Comparison label",
       "gold": "Quiz label",
-      "exercise": "Exercise and rose cards",
       "rose": "Exercise label",
-      "note": "Callout and hints",
       "amber": "Callout label",
-      "diagram": "Diagram with stone label",
-      "comparison": "Comparison",
-      "video": "Video",
       "plum": "Video label",
-      "link": "Link",
       "mastery-0": "Level 0 fill",
       "mastery-1": "Level 1 fill",
       "mastery-2": "Level 2 fill",

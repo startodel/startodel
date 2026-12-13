@@ -10,7 +10,7 @@ const InlineContent = () => inlineTextNodes(props.text);
   padding: 0.0625em 0.3em;
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-xs);
-  background: var(--s-well);
+  background: var(--s-code-bg);
   color: var(--s-ink);
   font: 500 max(var(--s-text-xs), 0.84em) / 1.3 var(--s-font-mono);
   overflow-wrap: anywhere;

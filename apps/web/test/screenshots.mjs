@@ -5,7 +5,7 @@ import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkStory } from "./story-screenshots.mjs";
 import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
-import { checkLessonBlocks } from "./lesson-block-screenshots.mjs";
+import { checkLessonBlocks, checkReadingSurfaces } from "./lesson-block-screenshots.mjs";
 import {
   checkLessonInteractions,
   checkQuizSignals,
@@ -751,6 +751,7 @@ async function exercise() {
     const refs = blocks.map((_, i) => (prefix ? "Б" : "B") + String(i + 1).padStart(2, "0"));
     assert.deepEqual(await outline.locator(".s-index__ref").allTextContents(), refs);
     assert.deepEqual(await page.locator(".s-block__ref").allTextContents(), refs);
+    await checkReadingSurfaces(page);
     assert.deepEqual(await outline.locator(".s-index__title").allTextContents(), [
       "Two messages from one click",
       "timers.js",
