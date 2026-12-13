@@ -324,17 +324,21 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       kind: z.enum(["write", "predict", "explain"]).optional().meta({
         default: "write",
         description:
-          "Use write to implement code, predict to predict output, or explain to reason about behavior. Defaults to write.",
+          "Use write (default) to implement code, predict to predict output before the trace, or explain to reason about behavior.",
       }),
       id: idSchema,
       title: shortTitle,
-      prompt: markdown.meta({ description: "Markdown instructions for the learner." }),
+      prompt: markdown.meta({
+        description:
+          "Markdown instructions for the learner. Never ask about an unseen or next example.",
+      }),
       solution: markdown.meta({
         description:
           "Markdown revealed after the learner tries the Exercise. Put code in a language-tagged fence.\n\n```js\nconsole.log(42);\n```",
       }),
       starterCode: z.string().max(50_000).optional().meta({
-        description: "Raw source without a Markdown fence.",
+        description:
+          "Raw source without a Markdown fence. Shown read-only for predict and explain. Show the program here or in a Code Block directly above the Exercise.",
       }),
       language: z.string().min(1).max(100).optional(),
       hints: z.array(markdown).max(20).optional().meta({

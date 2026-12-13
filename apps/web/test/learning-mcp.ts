@@ -915,7 +915,10 @@ export function learningMcpTests(
         const description = tools.find((tool) => tool.name === name)?.description;
         expect(description, name).toContain(uri);
         expect(description, name).toMatch(
-          /previous Lesson.*unscored prediction.*smallest example.*trace each Code Block.*in theory.*terms/i,
+          /previous Lesson.*smallest example.*unscored prediction.*trace each Code Block.*in theory.*terms/i,
+        );
+        expect(description, name).toMatch(
+          /starterCode.*Code Block directly above.*after the prediction/,
         );
         expect(description, name).toMatch(
           /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
@@ -1004,7 +1007,7 @@ export function learningMcpTests(
       const blocks = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(example)![1]);
       expect(blocks.map((b: { type: string }) => b.type)).toEqual([
         "theory",
-        "theory",
+        "exercise",
         "code",
         "theory",
         "callout",
@@ -1017,7 +1020,12 @@ export function learningMcpTests(
         "theory",
       ]);
       expect(blocks[0].markdown).not.toMatch(/predict|which.*first|\?/i);
-      expect(blocks[1].markdown).toMatch(/order you expect/);
+      expect(blocks[1]).toMatchObject({
+        kind: "predict",
+        prompt: expect.stringMatching(/order you expect/),
+        starterCode: blocks[2].code,
+      });
+      expect(blocks[2].explanation).toMatch(/after.*prediction.*run/i);
       expect(blocks.at(-2).variant).toBe("tip");
       expect(blocks[2].title).toMatch(/\.js$/);
       expect(blocks[3].markdown).toMatch(/`sync` first/);
@@ -1472,7 +1480,9 @@ export function learningMcpTests(
                   description: expect.stringMatching(/Markdown.*```js\nconsole\.log\(42\);\n```/s),
                 }),
                 starterCode: expect.objectContaining({
-                  description: expect.stringMatching(/raw source without a Markdown fence/i),
+                  description: expect.stringMatching(
+                    /raw source without a Markdown fence.*read-only.*predict.*explain/i,
+                  ),
                 }),
               }),
             }),
@@ -1787,6 +1797,7 @@ export function learningMcpTests(
         "code_explanation_too_short",
         "block_too_many_new_terms",
         "teaching_forward_reference",
+        "predict_exercise_without_code",
         "topic_without_exercise",
         "topic_without_diagram",
         "track_without_links",
