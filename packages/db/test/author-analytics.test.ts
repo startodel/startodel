@@ -2,6 +2,7 @@ import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray, sql } from "drizzle-orm";
+import type { ExerciseAssessment } from "@startodel/core";
 import { createDatabase, forUser } from "@startodel/db";
 import { profiles, tracks, users } from "@startodel/db/schema";
 
@@ -541,6 +542,188 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect(await author.getLearnerAnalytics(source.id, randomUUID())).toBeUndefined();
   });
 
+  test("Lesson breakdown follows study order and counts only the Track's Enrollment cohort", async () => {
+    const plans = await author.upsertTopic({ slug: "plans", title: "Query plans" });
+    const joins = await author.upsertTopic({ slug: "joins", title: "Joins" });
+    await author.attachTopics(source.id, [joins.slug, plans.slug]);
+    await author.addEdge(plans.id, joins.id);
+    const quiz = {
+      type: "quiz",
+      id: "cost",
+      questions: [
+        {
+          prompt: "What does cost estimate?",
+          options: [{ text: "Time" }, { text: "Work" }],
+          correctIndex: 1,
+        },
+      ],
+    };
+    const exercise = {
+      type: "exercise",
+      prompt: "Explain the estimate",
+      solution: "Estimated work",
+    };
+    const blocks = [quiz, { ...exercise, id: "a" }, { ...exercise, id: "b" }];
+    const createLesson = async (topicId: string, title: string, position: number) =>
+      (await author.createLesson({ topicId, title, position, blocks }))!.id;
+    const last = await createLesson(joins.id, "Hash joins", 0);
+    const second = await createLesson(plans.id, "Scans", 1);
+    const first = await createLesson(plans.id, "Costs", 0);
+    const breakdown = () => author.getTrackAnalytics(source.id, "lesson");
+    expect((await breakdown())?.lessons).toMatchObject([
+      { lessonId: first, eligibleLearners: 0 },
+      { lessonId: second, eligibleLearners: 0 },
+      { lessonId: last, eligibleLearners: 0 },
+    ]);
+
+    const readers = await db
+      .insert(users)
+      .values(["third", "outside"].map((login) => ({ login, handle: randomUUID() })))
+      .returning();
+    members.push(...readers);
+    const third = forUser(db, readers[0]!.id);
+    const outside = forUser(db, readers[1]!.id);
+    const login = members[0]!.handle;
+    for (const reader of [learner, other, third]) await reader.enrollTrack(login, source.slug);
+    const shared = await author.createTrack({
+      title: "More plans",
+      slug: "shared-" + randomUUID(),
+    });
+    await author.attachTopics(shared.id, [plans.slug]);
+    await db.update(tracks).set({ visibility: "public" }).where(eq(tracks.id, shared.id));
+    await outside.enrollTrack(login, shared.slug);
+    await learner.enrollTrack(login, shared.slug);
+    const target = { scope: "public", track: source.slug, lessonId: first } as const;
+    for (const reader of [author, outside]) {
+      expect(await reader.markLessonRead(first)).toBeDefined();
+      expect(await reader.recordQuizAttempt(first, quiz.id, [1], "ui")).toBeDefined();
+      expect(await reader.saveExerciseAttempt(first, "a", "My answer")).toBeDefined();
+      expect(await reader.submitFlag(target, { kind: "error" })).toBeDefined();
+    }
+    await learner.markLessonRead(first);
+    await learner.markLessonRead(first);
+    await third.markLessonRead(first);
+    await learner.recordQuizAttempt(first, quiz.id, [{ choice: 0, confidence: "sure" }], "mcp", [
+      { questionIndex: 0, variant: null, response: { choice: 1 } },
+    ]);
+    await learner.recordQuizAttempt(first, quiz.id, [1], "ui");
+    await other.recordQuizAttempt(first, quiz.id, [{ unknown: true }], "mcp", [
+      { questionIndex: 0, variant: null, response: { choice: 0 } },
+    ]);
+    await third.recordQuizAttempt(first, quiz.id, [1], "ui");
+    await third.recordQuizAttempt(second, quiz.id, [1], "ui");
+
+    async function submit(
+      reader: typeof learner,
+      lessonId: string,
+      blockId: string,
+      assessment?: ExerciseAssessment,
+      trackId = source.id,
+    ) {
+      const attempt = await reader.saveExerciseAttempt(lessonId, blockId, "Work", trackId);
+      if (assessment)
+        await reader.assessExerciseAttempt(lessonId, blockId, attempt!.id, assessment);
+    }
+    await submit(learner, first, "a", "not-yet");
+    await submit(learner, first, "a", "got-it");
+    await submit(learner, first, "a", "not-yet", shared.id);
+    await submit(other, first, "a", "partly");
+    await submit(other, first, "b", "got-it");
+    await submit(third, first, "a", "partly");
+    await submit(third, first, "b", "not-yet");
+    await submit(learner, second, "a", "got-it");
+    await submit(learner, second, "b", "got-it");
+    await submit(learner, second, "b");
+
+    await learner.submitFlag(target, { kind: "unclear" });
+    await learner.submitFlag(target, { kind: "unclear", blockId: quiz.id });
+    await learner.submitFlag({ ...target, track: shared.slug }, { kind: "error" });
+    await learner.submitFlag({ ...target, lessonId: second }, { kind: "error" });
+    await other.submitFlag(target, { kind: "too-hard" });
+    await third.submitFlag(target, { kind: "outdated" });
+    const resolved = await third.submitFlag(target, { kind: "error" });
+    await author.setFlagStatus(resolved!.id, "resolved");
+    await third.leaveTrack(source.id);
+
+    const result = (await breakdown())!;
+    expect(result.quizTotals).toMatchObject({ firstAttempts: 4, correct: 2, accuracy: 2 / 3 });
+    expect(result.lessons).toMatchObject([
+      {
+        lessonId: first,
+        topicId: plans.id,
+        topicSlug: "plans",
+        title: "Costs",
+        position: 0,
+        eligibleLearners: 3,
+        readLearners: 2,
+        quiz: {
+          firstResponses: 3,
+          correct: 1,
+          accuracy: 0.5,
+          dontKnow: 1,
+          confidentWrong: 1,
+          reAskRecovery: 0.5,
+          outdatedResponses: 0,
+        },
+        exercises: {
+          submittedLearners: 3,
+          assessedLearners: 3,
+          passedLearners: 1,
+          partlyLearners: 1,
+          notYetLearners: 1,
+        },
+        flags: { unclear: 2, tooHard: 1, error: 0, outdated: 1, openTotal: 4 },
+      },
+      {
+        lessonId: second,
+        topicId: plans.id,
+        position: 1,
+        eligibleLearners: 3,
+        readLearners: 0,
+        quiz: { firstResponses: 1, correct: 1, accuracy: 1, reAskRecovery: null },
+        flags: { error: 1, openTotal: 1 },
+        exercises: {
+          submittedLearners: 1,
+          assessedLearners: 0,
+          passedLearners: 0,
+          partlyLearners: 0,
+          notYetLearners: 0,
+        },
+      },
+      {
+        lessonId: last,
+        topicId: joins.id,
+        topicSlug: "joins",
+        eligibleLearners: 3,
+        readLearners: 0,
+        quiz: {
+          firstResponses: 0,
+          correct: 0,
+          accuracy: null,
+          dontKnow: 0,
+          confidentWrong: 0,
+          reAskRecovery: null,
+          outdatedResponses: 0,
+        },
+        exercises: {
+          submittedLearners: 0,
+          assessedLearners: 0,
+          passedLearners: 0,
+          partlyLearners: 0,
+          notYetLearners: 0,
+        },
+        flags: { unclear: 0, tooHard: 0, error: 0, outdated: 0, openTotal: 0 },
+      },
+    ]);
+    await author.deleteLessonBlock(first, "a");
+    expect((await breakdown())?.lessons?.[0]?.exercises).toMatchObject({
+      submittedLearners: 2,
+      passedLearners: 1,
+      partlyLearners: 0,
+      notYetLearners: 1,
+    });
+  });
+
   test("first answers, practice and progress follow the source Lesson", async () => {
     const topic = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     await author.attachTopics(source.id, [topic.slug]);
@@ -754,6 +937,11 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     ]);
     await author.updateLesson(sourceLesson.id, { blocks: [] });
     expect(await author.getTrackAnalytics(source.id)).toMatchObject({ questions: [], outdated: 2 });
+    expect(await author.getTrackAnalytics(source.id, "lesson")).toMatchObject({
+      questions: [],
+      outdated: 2,
+      lessons: [{ quiz: { firstResponses: 0, accuracy: null, outdatedResponses: 2 } }],
+    });
   });
   test("wrong-option frequency uses first answers per learner, including Practice as the first answer", async () => {
     const [third] = await db

@@ -109,12 +109,17 @@ export function createToolServer(
   );
   register(
     "get_track_analytics",
-    "Read Author Analytics for your original Track by id or slug. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass an enrollmentId from its learner list for that learner’s answers and reported Confidence.",
-    TrackLookup.safeExtend({ enrollmentId: id.optional() }),
-    async ({ enrollmentId, ...ref }) =>
+    'Read Author Analytics for your original Track by id or slug. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass breakdown: "lesson" to add lessons in study order with read counts, Quiz results, latest Exercise assessments and open Flags. For one learner’s answers and reported Confidence, pass enrollmentId from the learner list without breakdown.',
+    TrackLookup.safeExtend({
+      enrollmentId: id.optional(),
+      breakdown: z.literal("lesson").optional(),
+    }).refine(({ enrollmentId, breakdown }) => !(enrollmentId && breakdown), {
+      message: "Use breakdown only on the Track overview, without enrollmentId.",
+    }),
+    async ({ enrollmentId, breakdown, ...ref }) =>
       enrollmentId
         ? data.getLearnerAnalytics(catalogKey(ref), enrollmentId)
-        : data.getTrackAnalytics(catalogKey(ref)),
+        : data.getTrackAnalytics(catalogKey(ref), breakdown),
     { readOnlyHint: true },
   );
   const audienceHelp =
