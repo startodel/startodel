@@ -32,6 +32,12 @@ After Topic drop-offs, show questions with any first-attempt error, a don’t-kn
 
 Group Question Variants under the original question index and Question Hash. Count all Re-asks whose parent response matches the current Question Hash. Divide correct Re-asks by that count to measure recovery. Show the Re-ask outcome beside its first response in learner detail. [ADR 0043](0043-practice-reask-and-question-variants.md)
 
+### Amendment — Lesson breakdown
+
+On the Track overview, `get_track_analytics` accepts `breakdown: "lesson"`. Include every current Lesson in Topic study order, then Lesson position and ID, even with no Enrollments. Use the same read-only snapshot and Enrollment cohort as the overview under [ADR 0044](0044-enrollment-replaces-fork.md). Count distinct readers with a recorded read time and open Lesson and Block Flags from that cohort on this Track. A learner can report several Flags. Pool the question counts above by Lesson, retaining outdated responses to removed questions.
+
+For each learner and current Exercise Block, take the latest Attempt on this Track or with no Track, ordered by creation time then ID. Count a learner once per Lesson with any submission. When every submitted Block’s latest Attempt has an assessment, count the learner as assessed and use the weakest result, from `not-yet` through `partly` to `got-it`. A pending retry therefore removes a previous pass from this report. This measures submitted work. [Mastery](0031-exercise-attempts-and-review-enrollment.md) still requires every current Exercise in a Topic without Quizzes.
+
 ## Consequences
 
 The migration backfills question results from the current Quiz Block of the Lesson where each historical attempt occurred. It cannot reconstruct earlier text. In those historical rows, a missing chosen option, question or Block leaves the answer’s version unknown and the response counts as outdated. Historical attempts default to Lesson context because the two submission paths previously wrote indistinguishable records. New Practice submissions record Practice explicitly and preserve their score with the Review result. The latest historical Practice score can be recovered when the ReviewItem still identifies the matching result.

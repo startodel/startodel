@@ -205,25 +205,116 @@ async function questionStats(db: Connection, base: SQL) {
       q.q->'options'->s.wrong->>'text' as "wrongOption",coalesce(s.outdated,0) as outdated
     from source_questions q full join stats s using(lesson_id,block_id,idx)
     order by lesson_id,block_id,idx`);
-  return {
-    questions: rows.filter((r) => r.prompt != null).map((q) => ({ ...q, ...rates(q) })),
-    outdated: rows.reduce((n, r) => n + r.outdated, 0),
-  };
+  return rows;
+}
+
+async function lessonBreakdown(
+  db: Connection,
+  base: SQL,
+  topics: { id: string }[],
+  eligibleLearners: number,
+  stats: QuestionStat[],
+) {
+  const { rows } = await db.execute<{
+    lessonId: string;
+    topicId: string;
+    topicSlug: string;
+    title: string;
+    position: number;
+    readLearners: number;
+    exercises: {
+      submittedLearners: number;
+      assessedLearners: number;
+      passedLearners: number;
+      partlyLearners: number;
+      notYetLearners: number;
+    };
+    flags: { unclear: number; tooHard: number; error: number; outdated: number; openTotal: number };
+  }>(sql`with ${base},
+    source_lessons as (
+      select l.id as lesson_id,l.topic_id,st.slug,l.title,l.position,l.blocks
+      from source_topics st join lessons l on l.topic_id=st.id
+    ), reads as (
+      select p.lesson_id,count(*)::int as readers
+      from source_lessons l join lesson_progress p using(lesson_id) join cohort c on c.user_id=p.user_id
+      where p.read_at is not null group by p.lesson_id
+    ), latest as (
+      select distinct on (a.user_id,a.lesson_id,a.block_id) a.user_id,a.lesson_id,a.assessment
+      from source_lessons l join exercise_attempts a using(lesson_id)
+      join cohort c on c.user_id=a.user_id and (a.track_id is null or a.track_id=c.track_id)
+      where l.blocks @> jsonb_build_array(jsonb_build_object('type','exercise','id',a.block_id))
+      order by a.user_id,a.lesson_id,a.block_id,a.created_at desc,a.id desc
+    ), assessments as (
+      select lesson_id,user_id,
+        case when bool_or(assessment is null) then null
+          when bool_or(assessment='not-yet') then 'not-yet'
+          when bool_or(assessment='partly') then 'partly'
+          else 'got-it' end as verdict
+      from latest group by lesson_id,user_id
+    ), exercise_counts as (
+      select lesson_id,json_build_object(
+        'submittedLearners',count(a.user_id),
+        'assessedLearners',count(a.verdict),
+        'passedLearners',count(*) filter(where a.verdict='got-it'),
+        'partlyLearners',count(*) filter(where a.verdict='partly'),
+        'notYetLearners',count(*) filter(where a.verdict='not-yet')
+      ) as exercises
+      from source_lessons l left join assessments a using(lesson_id) group by lesson_id
+    ), open_flags as (
+      select f.lesson_id,f.kind from lesson_flags f join cohort c on c.user_id=f.user_id and c.track_id=f.track_id
+      where f.resolved_at is null
+    ), flag_counts as (
+      select lesson_id,json_build_object(
+        'unclear',count(*) filter(where f.kind='unclear'),
+        'tooHard',count(*) filter(where f.kind='too-hard'),
+        'error',count(*) filter(where f.kind='error'),
+        'outdated',count(*) filter(where f.kind='outdated'),
+        'openTotal',count(f.kind)
+      ) as flags
+      from source_lessons l left join open_flags f using(lesson_id) group by lesson_id
+    )
+    select lesson_id as "lessonId",l.topic_id as "topicId",l.slug as "topicSlug",l.title,l.position,
+      coalesce(r.readers,0) as "readLearners",e.exercises,f.flags
+    from source_lessons l left join reads r using(lesson_id)
+    join exercise_counts e using(lesson_id) join flag_counts f using(lesson_id)
+    order by l.position,lesson_id`);
+  const byTopic = Map.groupBy(rows, (row) => row.topicId);
+  // Keep removed questions here so their outdated responses still count toward the Lesson.
+  const byLesson = Map.groupBy(stats, (q) => q.lessonId);
+  return topics
+    .flatMap((topic) => byTopic.get(topic.id) ?? [])
+    .map((lesson) => {
+      const questions = byLesson.get(lesson.lessonId) ?? [];
+      const totals = quizTotals(questions);
+      return {
+        ...lesson,
+        eligibleLearners,
+        quiz: {
+          firstResponses: totals.firstAttempts,
+          correct: totals.correct,
+          accuracy: totals.accuracy,
+          dontKnow: totals.unknown,
+          confidentWrong: totals.confidentWrong,
+          reAskRecovery: totals.recoveredRate,
+          outdatedResponses: questions.reduce((n, q) => n + q.outdated, 0),
+        },
+      };
+    });
 }
 
 const snapshot = { isolationLevel: "repeatable read", accessMode: "read only" } as const;
 export function analyticsForAuthor(db: Connection, author: string) {
   return {
-    getTrackAnalytics(key: CatalogKey) {
+    getTrackAnalytics(key: CatalogKey, breakdown?: "lesson") {
       return db.transaction(async (tx) => {
         const track = await sourceTrack(tx, author, key);
         if (!track) return;
         const base = scope(author, track.id);
         const progress = await topicProgress(tx, base);
         const rows = await learners(tx, base, progress);
-        const { questions, outdated } = rows.length
-          ? await questionStats(tx, base)
-          : { questions: [], outdated: 0 };
+        const stats = rows.length ? await questionStats(tx, base) : [];
+        const questions = stats.filter((r) => r.prompt != null).map((q) => ({ ...q, ...rates(q) }));
+        const outdated = stats.reduce((n, r) => n + r.outdated, 0);
         const { rows: topics } = await tx.execute<{ id: string; title: string }>(
           sql`with ${base} select id,title from source_topics order by position,slug`,
         );
@@ -237,7 +328,7 @@ export function analyticsForAuthor(db: Connection, author: string) {
         const since = (days: number) => new Date(Date.now() - days * 86400000).toISOString();
         const active = (after: string) =>
           rows.filter((r) => r.lastActiveAt && r.lastActiveAt >= after).length;
-        return {
+        const overview = {
           counts: {
             learners: rows.length,
             started: rows.filter((r) => r.lastActiveAt).length,
@@ -265,6 +356,12 @@ export function analyticsForAuthor(db: Connection, author: string) {
                 ? all.reduce((n, t) => n + t.attempted, 0) / exercises
                 : null,
             };
+          }),
+        };
+        return {
+          ...overview,
+          ...(breakdown === "lesson" && {
+            lessons: await lessonBreakdown(tx, base, overview.topics, rows.length, stats),
           }),
         };
       }, snapshot);

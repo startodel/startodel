@@ -69,7 +69,9 @@ export function analyticsHttpTests(
       ).result;
     const ownerToken = await token(a),
       readerToken = await token(b);
-    expect((await call(ownerToken, { slug: track.slug })).structuredContent).toMatchObject({
+    const overview = await call(ownerToken, { slug: track.slug });
+    expect(overview.structuredContent).not.toHaveProperty("lessons");
+    expect(overview.structuredContent).toMatchObject({
       counts: { learners: 1 },
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
@@ -84,6 +86,29 @@ export function analyticsHttpTests(
         { dontKnowRate: 0, confidentWrongRate: 1 },
       ],
     });
+    const breakdown = await call(ownerToken, { id: track.id, breakdown: "lesson" });
+    const { lessons, ...unchanged } = breakdown.structuredContent;
+    expect(lessons).toMatchObject([
+      {
+        lessonId: lesson!.id,
+        eligibleLearners: 1,
+        readLearners: 0,
+        quiz: {
+          firstResponses: 2,
+          correct: 0,
+          accuracy: 0,
+          dontKnow: 1,
+          confidentWrong: 1,
+          reAskRecovery: 1,
+          outdatedResponses: 0,
+        },
+      },
+    ]);
+    expect(JSON.stringify(unchanged)).toBe(overview.content[0].text);
+    expect(
+      (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id, breakdown: "lesson" }))
+        .isError,
+    ).toBe(true);
     const detail = (await call(ownerToken, { id: track.id, enrollmentId: enrollment.id }))
       .structuredContent;
     expect(detail.answers).toMatchObject([
@@ -92,9 +117,9 @@ export function analyticsHttpTests(
     ]);
     for (const answer of detail.answers) expect(answer).not.toHaveProperty("reasoning");
     expect(detail.learner.handle).toBe(reader.handle);
-    expect((await call(readerToken, { id: track.id })).structuredContent).toEqual({
-      error: "Not found",
-    });
+    for (const args of [{ id: track.id }, { id: track.id, breakdown: "lesson" }]) {
+      expect((await call(readerToken, args)).structuredContent).toEqual({ error: "Not found" });
+    }
     expect(
       (await call(readerToken, { id: enrollment.id, enrollmentId: enrollment.id }))
         .structuredContent,
