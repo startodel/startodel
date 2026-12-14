@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Revises the completion and prerequisite rules in [ADR 0013](0013-mastery-auto-raise.md).
+Accepted. Revises the completion and prerequisite rules in [ADR 0013](0013-mastery-auto-raise.md). [ADR 0055](0055-optional-exercise-practice.md) removes Exercise Attempts as evidence for Mastery and Review scheduling while preserving completion and prerequisites.
 
 ## Context
 

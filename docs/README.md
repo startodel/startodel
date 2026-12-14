@@ -58,3 +58,6 @@
 - [ADR 0050. Use elevation for depth and segmented rings for Mastery](adr/0050-elevation-and-mastery.md)
 - [ADR 0051. Follow one Topic through the Landing](adr/0051-landing-learning-map.md)
 - [ADR 0052. Reset exclusive Track progress with learner approval](adr/0052-track-progress-reset.md)
+- [ADR 0053. Code runner service](adr/0053-code-runner-service.md)
+- [ADR 0054. Runnable and annotated Code Blocks](adr/0054-runnable-and-annotated-code-blocks.md)
+- [ADR 0055. Optional Exercise practice and Exercise v2](adr/0055-optional-exercise-practice.md)

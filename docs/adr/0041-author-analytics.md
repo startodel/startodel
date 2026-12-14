@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0044](0044-enrollment-replaces-fork.md) supersedes the direct-Fork scope and Lesson edit history. Each Enrollment contributes one learner, including those who left. Author Analytics shows their leave date and retains their results. Learner detail uses the Enrollment ID. The Question Hash rules still apply.
+Accepted. [ADR 0044](0044-enrollment-replaces-fork.md) supersedes the direct-Fork scope and Lesson edit history. Each Enrollment contributes one learner, including those who left. Author Analytics shows their leave date and retains their results. Learner detail uses the Enrollment ID. The Question Hash rules still apply. [ADR 0055](0055-optional-exercise-practice.md) distinguishes server-verified results, retires verified practice totals and supersedes the Exercise-only Mastery rule cited in the Lesson breakdown.
 
 ## Context
 
