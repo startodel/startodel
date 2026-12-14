@@ -50,6 +50,8 @@ The Node.js suite must cover `worker_threads` loading a second file, `fs`, `http
 
 [Runnable Code Blocks](0054-runnable-and-annotated-code-blocks.md) and Exercises share one execution contract. Scale first by adding Runner workers behind a queue on this host, then move the Runner to a second host. Kata or Firecracker can replace gVisor behind the same API.
 
+The [host setup issue #339](https://github.com/startodel/startodel/issues/339) tracks committing the runbook `docs/ops/runner-host.md`, the idempotent setup script `ops/runner/setup-host.sh` and a smoke-test command such as `bash ops/runner/smoke-test.sh` so operators can restore the entire Startodel stack, including the Runners, on a fresh VPS using the repository alone.
+
 Use author validation findings in `check_track` only for the same original Block Hash and runtime version. Keep execution outside the [publishing transaction](0025-track-content-checks.md).
 
 When a feature changes what authors write, update Track authoring in `docs/agent-guide` and the `check_track` warnings in the same PR. Regenerate the guide and skills copies with `pnpm guide:build && pnpm skills:build`. This is required for every PR changing Block or Exercise fields, MCP Tools or learner-visible behavior.

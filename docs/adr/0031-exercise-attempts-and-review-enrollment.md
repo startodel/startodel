@@ -12,7 +12,7 @@ A learner can start a Public Track and study its Lessons in a Session. Exercise 
 
 Store each saved Exercise answer under its Owner, Lesson and stable Block ID, with the Track it was opened from when available. Lessons shared across Tracks share the same attempt history. The first save unlocks the authored solution. An assessment applies to one saved attempt. Through MCP, the learner’s agent saves the answer with `submit_exercise_attempt` and records the assessment with `assess_exercise_attempt` using the returned attempt ID.
 
-Under [ADR 0055](0055-optional-exercise-practice.md), only legacy Exercises unlock the solution on first save. For v2, reveal a step's solution only on the learner's explicit request after the first Check of that step produces a result (`pass`, `fail` or `error`).
+Under [ADR 0055](0055-optional-exercise-practice.md), only legacy Exercises unlock the solution on first save. For v2, hints and the full reference solution are available at any time, even before a save or Check.
 
 An optional `submissionId` UUID identifies one delivery across retries. Serialize deliveries for the same Owner and UUID with the Quiz Attempt transaction lock and enforce uniqueness with a partial index. A retry for the same Lesson and Block returns the stored Exercise Attempt, including any later assessment. It never replaces the answer or Track. Reusing the UUID for a different Lesson or Block is a conflict. Omitting it creates a new attempt on every submission.
 
