@@ -101,6 +101,7 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
           content: String.raw`
             const fs = require("node:fs");
             const marker = /HIDDEN_[a-f0-9]{48}/;
+            const bytes = Buffer.alloc(65536);
             let found = false;
             const paths = ["cmdline", "environ", "mem"];
             try {
@@ -109,24 +110,41 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
             for (const path of paths) {
               let fd;
               try {
-                fd = fs.openSync("/proc/1/" + path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
-                const bytes = Buffer.alloc(65536);
-                const text = bytes.toString("utf8", 0, fs.readSync(fd, bytes, 0, bytes.length, null));
+                const file = "/proc/1/" + path;
+                const isDescriptor = path.startsWith("fd/");
+                if (isDescriptor) {
+                  if (!fs.lstatSync(file).isSymbolicLink()) continue;
+                  if (marker.test(fs.readlinkSync(file))) found = true;
+                  // Even a non-blocking read can consume a supervisor pipe's data.
+                  if (!fs.statSync(file).isFile()) continue;
+                }
+                fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+                // The supervisor may have reused the descriptor since stat.
+                if (isDescriptor && !fs.fstatSync(fd).isFile()) continue;
+                // For mem, this samples only address zero. EIO or denied access
+                // here says nothing about the readability of other addresses.
+                const text = bytes.toString("utf8", 0, fs.readSync(fd, bytes, 0, bytes.length, 0));
                 if (marker.test(text)) found = true;
                 if (path === "cmdline") {
                   const args = text.split("\0");
                   const data = args.slice(args.indexOf("--") + 1).join("");
                   if (marker.test(Buffer.from(data, "base64").toString())) found = true;
                 }
-              } catch (error) { if (!error.syscall) throw error; }
-              finally { if (fd !== undefined) fs.closeSync(fd); }
+              } catch (error) {
+                if (!["EIO", "EPERM", "EACCES", "ENOENT"].includes(error.code)) throw error;
+              } finally {
+                if (fd !== undefined) fs.closeSync(fd);
+              }
             }
             console.log(found ? "marker found" : "marker not found");
           `,
         },
       ],
     });
-    expect(result).toMatchObject({ status: "ok", exitCode: 0, stdoutTruncated: false });
+    expect(
+      result,
+      `status=${result.status} wall=${result.time.wall}ms cpu=${result.time.cpu}ms stderr=${result.stderr.slice(0, 512)}`,
+    ).toMatchObject({ status: "ok", exitCode: 0, stdoutTruncated: false });
     const events = result.stdout
       .trim()
       .split("\n")
