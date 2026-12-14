@@ -1,4 +1,4 @@
-import type { Block, LessonTerm } from "@startodel/core";
+import { type Block, type CodeNote, type LessonTerm, hasCodeNotes } from "@startodel/core";
 
 export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
@@ -6,7 +6,15 @@ type FieldGroup = (typeof fieldGroups)[number];
 function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
   switch (block.type) {
     case "code":
-      return exclude.includes("code") ? { ...block, code: undefined, files: undefined } : block;
+      return exclude.includes("code")
+        ? {
+            ...block,
+            code: undefined,
+            files: hasCodeNotes(block)
+              ? block.files?.map(({ path, notes }) => ({ path, notes, code: undefined }))
+              : undefined,
+          }
+        : block;
     case "comparison":
       return exclude.includes("code") && block.language !== "text"
         ? { ...block, before: undefined, after: undefined }
@@ -55,6 +63,13 @@ function fenced(source: string | undefined, language = "") {
   return `${marker}${info}\n${source}\n${marker}`;
 }
 
+function noteMarkdown(notes: CodeNote[] = []) {
+  return notes.map((note) => {
+    const anchor = "line" in note ? `Line ${note.line}` : `Lines ${note.from} to ${note.to}`;
+    return `**${anchor}** ${note.text}`;
+  });
+}
+
 function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
   const name = block.type[0]!.toUpperCase() + block.type.slice(1);
   const title = block.title?.replace(/\s+/g, " ").trim();
@@ -66,14 +81,19 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
     case "theory":
       parts.push(block.markdown);
       break;
-    case "code":
+    case "code": {
+      const annotated = hasCodeNotes(block);
+      if (annotated) parts.push(block.explanation);
       for (const file of block.files ?? [])
         parts.push(
           file.path + (file.path === block.entry ? " (entry)" : ""),
           fenced(file.code, block.language),
+          ...noteMarkdown(file.notes),
         );
-      parts.push(fenced(block.code, block.language), block.explanation);
+      parts.push(fenced(block.code, block.language), ...noteMarkdown(block.notes));
+      if (!annotated) parts.push(block.explanation);
       break;
+    }
     case "diagram":
       parts.push(fenced(block.source, "mermaid"), block.caption);
       break;

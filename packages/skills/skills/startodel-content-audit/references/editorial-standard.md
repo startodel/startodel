@@ -33,7 +33,7 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 | A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                      | Distinguish a timing threshold from a guarantee.                |
 | Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                       | Give the reader an observation and a decision.                  |
 
-Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. For a runnable program, show the code with the prediction question. Include its inputs in a Code Block group and omit local setup and run commands.
+Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. For a runnable program, show the code with the prediction question. Include its inputs in a Code Block group and omit local setup and run commands. Give the example a one-sentence lead. Anchor the walkthrough to the source with Code Notes. Use Theory to explain the mental model.
 
 For example, ask the learner to predict the two lines of output from this Node.js 26 program.
 

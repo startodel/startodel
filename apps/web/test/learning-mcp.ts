@@ -238,12 +238,23 @@ export function learningMcpTests(
         "edit_lesson_blocks",
       ]) {
         const tool = tools.find((t) => t.name === name)!;
-        for (const key of ["runnable", "runtime", "files", "entry"]) {
+        for (const key of [
+          "runnable",
+          "runtime",
+          "files",
+          "entry",
+          "notes",
+          "line",
+          "from",
+          "to",
+        ]) {
           expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
           expect(tool.description).toContain(key);
         }
       }
-      await call("upsert_topics", { topics: [{ slug: "workers", title: "Workers" }] });
+      const { workers } = await call("upsert_topics", {
+        topics: [{ slug: "workers", title: "Workers" }],
+      });
       const group = {
         type: "code",
         id: "demo",
@@ -251,7 +262,7 @@ export function learningMcpTests(
         entry: "main.js",
         files: [
           { path: "main.js", code: "1" },
-          { path: "worker.js", code: "2" },
+          { path: "worker.js", code: "2", notes: [{ line: 1, text: "Read" }] },
         ],
       };
       const { id } = await call("create_lesson", {
@@ -261,14 +272,47 @@ export function learningMcpTests(
       });
       const set = { "files[1].code": "42", runnable: true, runtime: "node-26" };
       const ops = [{ op: "patch", blockId: "demo", set }];
-      expect(await other.call("edit_lesson_blocks", { id, ops }, true)).toEqual({
-        error: "Not found",
-      });
+      for (const [tool, args] of [
+        ["create_lesson", { topic: workers, title: "Other", blocks: [group] }],
+        ["update_lesson", { id, blocks: [group] }],
+        ["insert_lesson_block", { id, block: group }],
+        ["update_lesson_block", { id, blockId: group.id, block: group }],
+        ["edit_lesson_blocks", { id, ops }],
+      ] as const)
+        expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      const invalid = {
+        ...group,
+        files: [group.files[0], { ...group.files[1], notes: [{ line: 2, text: "Missing" }] }],
+      };
+      for (const [name, args] of [
+        ["create_lesson", { topic: "workers", title: "Invalid", blocks: [invalid] }],
+        ["update_lesson", { id, blocks: [invalid] }],
+        ["insert_lesson_block", { id, block: invalid }],
+        ["update_lesson_block", { id, blockId: group.id, block: invalid }],
+        ["edit_lesson_blocks", { id, ops: [{ op: "update", blockId: group.id, block: invalid }] }],
+        [
+          "edit_lesson_blocks",
+          { id, ops: [{ op: "patch", blockId: group.id, set: { "files[1].notes[0].line": 2 } }] },
+        ],
+      ] as const) {
+        const response = await client.callTool({ name, arguments: args });
+        expect(response, name).toMatchObject({
+          isError: true,
+          content: [{ text: expect.stringMatching(/worker\.js.*notes\[0\].line/) }],
+        });
+      }
+      expect((await call("get_lesson", { id })).blocks).toEqual([group]);
       expect(await call("edit_lesson_blocks", { id, ops })).toMatchObject({
         codeChars: 3,
-        charCount: 0,
+        charCount: 4,
+        textChars: 4,
       });
-      const translated = { type: "code", title: "Потоки" };
+      const notes = [{ line: 1, text: "Translated" }];
+      const translated = {
+        type: "code",
+        title: "Two threads",
+        files: [{ path: "main.js" }, { path: "worker.js", notes }],
+      };
       await call("update_lesson_block", { id, language: "ru", blockId: "demo", block: translated });
       expect((await call("get_lesson", { id, language: "ru" })).blocks).toEqual([
         {
@@ -276,7 +320,7 @@ export function learningMcpTests(
           ...translated,
           runnable: true,
           runtime: "node-26",
-          files: [group.files[0], { path: "worker.js", code: "42" }],
+          files: [group.files[0], { path: "worker.js", code: "42", notes }],
         },
       ]);
       expect(
@@ -1159,10 +1203,10 @@ export function learningMcpTests(
         expect(description, name).toContain(uri);
         expect(description, name).toContain("read_guide with name editorial-standard");
         expect(description, name).toMatch(
-          /previous Lesson.*smallest example.*unscored prediction.*trace each Code Block.*in theory.*terms/i,
+          /previous Lesson.*smallest example.*unscored prediction.*Code Notes.*Theory.*mental model.*terms/i,
         );
         expect(description, name).toMatch(
-          /starterCode.*Code Block directly above.*after the prediction/,
+          /starterCode.*Code Block directly above.*after the prediction/i,
         );
         expect(description, name).toMatch(
           /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
@@ -1226,6 +1270,7 @@ export function learningMcpTests(
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
+        "references/worker-threads",
       ];
       expect(resources.map((r) => r.uri).sort()).toEqual(
         guideIds.map((id) => "startodel://guide/" + id).sort(),
@@ -1274,7 +1319,11 @@ export function learningMcpTests(
       expect(blocks[2].explanation).not.toMatch(/run locally|save to a file/i);
       expect(blocks.at(-2).variant).toBe("tip");
       expect(blocks[2].title).toMatch(/\.js$/);
-      expect(blocks[3].markdown).toMatch(/`sync` first/);
+      expect(blocks[2].notes[2]).toMatchObject({
+        line: 5,
+        text: expect.stringContaining("`sync` first"),
+      });
+      expect(blocks[3].markdown).toContain("**task**");
       expect(blocks[4]).toMatchObject({ id: "latency", variant: "production" });
       expect(blocks[4].markdown).toMatch(/Performance panel/);
       expect(blocks[4].markdown).not.toMatch(/which message|pick an order|predict/i);
@@ -2381,6 +2430,7 @@ export function learningMcpTests(
       expect(description).not.toMatch(/theory_too_short|code_explanation_too_short/);
       for (const code of [
         "code_without_trace",
+        "code_retold_in_following_theory",
         "code_not_runnable_when_runtime_available",
         "run_instruction_in_prose",
         "block_too_many_new_terms",
@@ -2563,7 +2613,7 @@ export function learningMcpTests(
       );
     });
 
-    test("check_track accepts a concise walkthrough but requires it immediately after code", async () => {
+    test("check_track points to missing notes and a retelling in the next Theory", async () => {
       const { call } = await connect();
       const track = await call("create_track", { title: "Loops", slug: "loops" });
       await call("upsert_topics", { topics: [{ slug: "totals", title: "Running totals" }] });
@@ -2587,22 +2637,41 @@ export function learningMcpTests(
           {
             id: "trace",
             type: "theory",
-            markdown:
-              "Start at zero. The loop adds the two prices in order, first 3 then 5. After the loop the log prints 8.",
+            markdown: "Line 2 starts at zero. Line 4 adds the next price.",
           },
-          { id: "tax", type: "code", language: "js", code: "console.log(total * 1.2);" },
+          {
+            id: "tax",
+            type: "code",
+            language: "js",
+            runnable: true,
+            runtime: "node-26",
+            code: "console.log(8 * 1.2);",
+          },
         ],
       });
       const result = await call("check_track", { track: track.slug });
       expect(result.ok).toBe(true);
       expect(result.issues.filter((issue: { blockId?: string }) => issue.blockId)).toMatchObject([
-        { code: "code_without_trace", lessonId: saved.id, blockId: "tax", severity: "warning" },
-        ...["sum", "tax"].map((blockId) => ({
+        {
+          code: "code_without_trace",
+          lessonId: saved.id,
+          blockId: "tax",
+          severity: "warning",
+          patchPath: "notes",
+        },
+        {
+          code: "code_retold_in_following_theory",
+          lessonId: saved.id,
+          blockId: "trace",
+          severity: "warning",
+          patchPath: "markdown",
+        },
+        {
           code: "code_not_runnable_when_runtime_available",
           lessonId: saved.id,
-          blockId,
+          blockId: "sum",
           severity: "warning",
-        })),
+        },
       ]);
     });
 

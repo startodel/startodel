@@ -28,12 +28,22 @@ For beginners who can read an array, add numbers and follow an arrow function. T
       "runtime": "node-26",
       "title": "receipt.mjs",
       "language": "js",
-      "code": "const itemPrices = [3, 5];\nconst amountDue = itemPrices.reduce((soFar, price) => soFar + price, 0);\nconsole.log(amountDue);"
-    },
-    {
-      "type": "theory",
-      "title": "Trace the two additions",
-      "markdown": "Line 1 lists the prices in the order they appear on the receipt. Read line 2 from the starting amount at the far right: the zero means you have counted no coins yet. On the first visit, `soFar` is 0 and `price` is 3. Their sum, 3, becomes the amount you carry to the next visit. This time you add the price 5 to that saved 3. There are no more items, so `reduce` gives the last sum, 8, back to the caller. Line 3 prints `8`. You can check the steps on paper by crossing off one price each time you add it."
+      "code": "const itemPrices = [3, 5];\nconst amountDue = itemPrices.reduce((soFar, price) => soFar + price, 0);\nconsole.log(amountDue);",
+      "explanation": "Follow the amount the cashier carries between items.",
+      "notes": [
+        {
+          "line": 1,
+          "text": "The prices follow the order on the receipt."
+        },
+        {
+          "line": 2,
+          "text": "Start with the zero at the far right. On the first visit, `soFar` is 0 and `price` is 3. Their sum becomes the next `soFar`. Adding the next price, 5, gives 8. With no more items, `reduce` returns that final sum."
+        },
+        {
+          "line": 3,
+          "text": "The receipt prints `8`. Check the additions on paper by crossing off each price as you add it."
+        }
+      ]
     },
     {
       "type": "theory",
