@@ -39,7 +39,7 @@ Translatable fields per Block type:
 | Block        | Translated                                                              | Taken from the original                                          |
 | ------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `theory`     | `title`, `markdown`                                                     | id, type, position                                               |
-| `code`       | `title`, `explanation`                                                  | `language`, `code`                                               |
+| `code`       | `title`, `explanation`, Code Note text                                  | source, language, paths, file order, entry, runtime, anchors     |
 | `comparison` | `title`, `explanation`; `before` and `after` when `language` is `text`  | `labels`, `language`; code `before` and `after`                  |
 | `diagram`    | `title`, `caption`, `source` with the same nodes and edges              | diagram type; the agent keeps the shape                          |
 | `callout`    | `title`, `markdown`                                                     | `variant`                                                        |
@@ -47,6 +47,8 @@ Translatable fields per Block type:
 | `video`      | `title`, `note`                                                         | `url`                                                            |
 | `quiz`       | question `prompt`, option `text` and `feedback`, `explanation`, `title` | number of questions, number and order of options, `correctIndex` |
 | `exercise`   | `title`, `prompt`, `solution`, `hints`                                  | `starterCode`, `language`, `requiredForPracticeCompletion`       |
+
+A Code Block Translation can repeat the original program or omit its source. Match Code Notes by file path, position and anchor. For an annotated Block, record the original Block Hash. A mismatch restores the original lead and Code Notes together, even if a different edit has refreshed the Lesson Translation.
 
 Code, identifiers and established technical terms stay as in the original, also inside translated Markdown. A translated Block is keyed by the original Block id and must have the same type. A Quiz translation must keep the number of questions and the number and order of options, so a Quiz Attempt means the same thing in every language. A write that breaks these rules is rejected.
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Runnable Code Blocks and Code Block groups have landed. Pending work includes `expectedOutput` in [#341](https://github.com/startodel/startodel/issues/341), line notes in [#342](https://github.com/startodel/startodel/issues/342) and prediction in [#343](https://github.com/startodel/startodel/issues/343).
+Accepted. Runnable Code Blocks, Code Block groups and [line notes in #342](https://github.com/startodel/startodel/issues/342) have landed. Pending work includes `expectedOutput` in [#341](https://github.com/startodel/startodel/issues/341) and prediction in [#343](https://github.com/startodel/startodel/issues/343).
 
 ## Context
 

@@ -1,3 +1,5 @@
+import { visitBlockFields } from "./lesson-limits.ts";
+
 /** What a Lesson asks of a learner: the estimated study time and the practice in it. */
 export interface LessonEffort {
   /** Estimated minutes of study, at least one. */
@@ -46,7 +48,9 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
         break;
       case "comparison":
       case "code":
-        count(block.explanation);
+        visitBlockFields(block, (path, text) => {
+          if (path === "explanation" || path.includes("notes[")) count(text);
+        });
         practice += 1;
         break;
       case "quiz":

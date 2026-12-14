@@ -2,6 +2,9 @@ import { expect, test } from "vite-plus/test";
 import {
   Block,
   BlockInput,
+  BlockUpdatePayload,
+  overlayPublicBlocks,
+  untranslatedBlockIds,
   BlockPatchSet,
   applyBlockPatch,
   applyLessonTranslation,
@@ -142,4 +145,140 @@ test("translations and public readers keep the original files, entry and runtime
     { runtime: "other" },
   ])
     expect(() => validateBlockTranslation(block, change)).toThrow(/Translation cannot change/);
+});
+
+test("Code Notes address displayed lines of their own file, with an inclusive end", () => {
+  const note = { line: 1, text: "**Print** the result." };
+  const range = { from: 2, to: 3, text: "Read the blank line and the last value." };
+  const annotated = { ...single, code: "a\r\n\r\nb\r\n", notes: [range, note] };
+  expect(BlockInput.parse(annotated)).toEqual(annotated);
+  expect(Block.parse({ ...single, notes: [{ ...range, from: 1, to: 1 }] })).toBeDefined();
+  for (const [invalid, field] of [
+    [{ ...note, line: 0 }, "line"],
+    [{ ...note, line: 1.5 }, "line"],
+    [{ ...range, from: 0 }, "from"],
+    [{ ...range, to: 1 }, "to"],
+    [{ ...range, to: 4 }, "to"],
+    [{ ...note, line: 4 }, "line"],
+  ] as const) {
+    const result = BlockInput.safeParse({ ...annotated, notes: [note, invalid] });
+    expect(result.error?.issues[0]?.path).toEqual(["notes", 1, field]);
+  }
+  const badFile = { ...files[1], code: "x\n", notes: [note, { ...note, line: 2 }] };
+  const result = Block.safeParse({ ...group, files: [files[0], badFile] });
+  expect(result.error?.issues[0]).toMatchObject({
+    path: ["files", 1, "notes", 1, "line"],
+    message: expect.stringMatching(/main\.js.*notes\[1\].*1/),
+  });
+  for (const invalid of [
+    { ...note, text: "  " },
+    { ...note, text: "x".repeat(501) },
+    { ...range, line: 1 },
+    { ...note, extra: true },
+    { from: 1, text: "x" },
+    { line: "1", text: "x" },
+  ]) {
+    expect(BlockInput.safeParse({ ...single, notes: [invalid] }).success).toBe(false);
+    const invalidFile = { ...badFile, notes: [note, invalid] };
+    const error = BlockInput.safeParse({ ...group, files: [files[0], invalidFile] }).error;
+    expect(error?.issues[0]?.message).toMatch(/main\.js.*notes\[1\]/);
+  }
+  expect(BlockInput.safeParse({ ...group, notes: [] }).error?.issues[0]?.path).toEqual(["notes"]);
+  const ten = Array(10).fill({ ...note, text: "x".repeat(500) });
+  const first = { ...files[0], notes: ten };
+  const second = { ...files[1], notes: ten };
+  expect(BlockInput.safeParse({ ...group, files: [first, second] }).success).toBe(true);
+  expect(
+    BlockInput.safeParse({ ...group, files: [first, { ...second, notes: [...ten, note] }] }).error
+      ?.issues[0]?.path,
+  ).toEqual(["files", 1, "notes"]);
+  expect(
+    BlockInput.safeParse({ ...single, notes: [...ten, ...ten, note] }).error?.issues[0]?.path,
+  ).toEqual(["notes"]);
+});
+
+test("Code Notes contribute prose once, and changing their text or anchor invalidates the Block Hash", () => {
+  const notes = [{ line: 1, text: "Read" }];
+  const block = Block.parse({
+    ...group,
+    title: "Sum",
+    explanation: "Two files",
+    files: [
+      { ...files[0], notes },
+      { ...files[1], notes: [{ from: 1, to: 1, text: "Write" }] },
+    ],
+  });
+  expect(lessonSizeMetrics([block])).toEqual({
+    blocks: 1,
+    codeBlocks: 1,
+    textChars: 21,
+    codeChars: 51,
+  });
+  expect(lessonTextLength([{ ...single, notes, explanation: "Start" }])).toBe(9);
+  for (const set of [
+    { "files[0].notes[0].text": "Other" },
+    { "files[0].notes": [{ from: 1, to: 1, text: "Read" }] },
+  ])
+    expect(blockHash(Block.parse(applyBlockPatch(block, BlockPatchSet.parse(set))))).not.toBe(
+      blockHash(block),
+    );
+});
+
+test("both readers inherit source and anchors and fall back to original annotations on a hash mismatch", () => {
+  const notes = [
+    { line: 1, text: "Read" },
+    { from: 1, to: 2, text: "Write" },
+  ];
+  const translated = [
+    { line: 1, text: "Load" },
+    { from: 1, to: 2, text: "Save" },
+  ];
+  const program = {
+    ...group,
+    explanation: "Start",
+    files: [files[0], { ...files[1], code: "a\nb", notes }],
+  };
+  const block = Block.parse(program);
+  const input = {
+    type: "code",
+    explanation: "Begin",
+    files: [{ path: "lib/value.js" }, { path: "main.js", notes: translated }],
+  };
+  const overlay = validateBlockTranslation(block, BlockUpdatePayload.parse(input));
+  const overlays = { sample: overlay };
+  const expected = {
+    ...program,
+    explanation: "Begin",
+    files: [files[0], { ...program.files[1], notes: translated }],
+  };
+  expect(validateBlockTranslation(block, expected)).toEqual(overlay);
+  expect(JSON.stringify(overlay)).not.toContain("a\\nb");
+  if (block.type !== "code") throw new Error("Expected a Code Block");
+  for (const read of [applyLessonTranslation, overlayPublicBlocks]) {
+    expect(read([block], overlays)).toEqual([expected]);
+    for (const original of [
+      { ...program, files: program.files.toReversed() },
+      { ...program, files: [files[0], { ...program.files[1], code: "a\nc" }] },
+      { ...program, explanation: "Now" },
+    ]) {
+      const updated = Block.parse(original);
+      if (updated.type !== "code") throw new Error("Expected a Code Block");
+      expect(read([updated], overlays, true)).toEqual([original]);
+    }
+  }
+  for (const invalid of [
+    { ...input, files: input.files.toReversed() },
+    { ...input, files: [input.files[0], { path: "main.js", notes: translated.toReversed() }] },
+    { ...input, files: [input.files[0], { path: "main.js", notes: [] }] },
+    { ...input, notes },
+  ])
+    expect(() => validateBlockTranslation(block, invalid)).toThrow(/Translation cannot change/);
+
+  const one = Block.parse({ ...single, code: "a\nb", notes });
+  const onlyNotes = { sample: validateBlockTranslation(one, { notes: translated }) };
+  expect(untranslatedBlockIds([one], onlyNotes, "up_to_date")).toEqual([]);
+  expect(applyLessonTranslation([one], onlyNotes)).toEqual([{ ...one, notes: translated }]);
+  expect(() =>
+    validateBlockTranslation(one, { notes: [{ line: 2, text: "Read" }, notes[1]] }),
+  ).toThrow(/notes\[0\]/);
 });

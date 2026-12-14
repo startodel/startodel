@@ -86,6 +86,12 @@ export function visitBlockFields(
   function field(path: string, value: unknown, group: "text" | "code" = "text") {
     if (typeof value === "string") visit(path, value, group);
   }
+  function source(file: Record<string, unknown> | undefined, prefix = "") {
+    field(prefix + "code", file?.code, "code");
+    if (Array.isArray(file?.notes))
+      for (const [j, note] of file.notes.entries())
+        field(`${prefix}notes[${j}].text`, asRecord(note)?.text);
+  }
   field("title", row.title);
   switch (row.type) {
     case "theory":
@@ -93,11 +99,10 @@ export function visitBlockFields(
       field("markdown", row.markdown);
       break;
     case "code":
-      field("code", row.code, "code");
-      if (Array.isArray(row.files))
-        for (const [i, file] of row.files.entries())
-          field(`files[${i}].code`, asRecord(file)?.code, "code");
       field("explanation", row.explanation);
+      source(row);
+      if (Array.isArray(row.files))
+        for (const [i, file] of row.files.entries()) source(asRecord(file), `files[${i}].`);
       break;
     case "comparison": {
       const group = row.language === "text" ? "text" : "code";

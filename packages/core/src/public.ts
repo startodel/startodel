@@ -7,7 +7,7 @@ import type {
   TrackSources,
 } from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
-import { compatibleQuizQuestion } from "./translation.ts";
+import { applyCodeTranslation, compatibleQuizQuestion } from "./translation.ts";
 import type {
   LessonTranslationBlocks,
   TranslatedBlock,
@@ -96,7 +96,8 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         id,
         title,
         code: block.code,
-        files: block.files?.map(({ path, code }) => ({ path, code })),
+        notes: block.notes,
+        files: block.files?.map(({ path, code, notes }) => ({ path, code, notes })),
         entry: block.entry,
         runnable: block.runnable,
         runtime: block.runtime,
@@ -152,14 +153,11 @@ function overlayPublicBlock(
   current: boolean,
   languages?: ReadingLanguages,
 ): PublicBlock {
+  if (block.type === "code") return applyCodeTranslation(block, translated);
   const titled = withTitle(block, translated.title);
   switch (titled.type) {
     case "theory":
       return translated.markdown == null ? titled : { ...titled, markdown: translated.markdown };
-    case "code":
-      return translated.explanation == null
-        ? titled
-        : { ...titled, explanation: translated.explanation };
     case "comparison":
       return {
         ...(translated.explanation == null

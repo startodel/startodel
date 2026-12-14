@@ -70,6 +70,7 @@ export type TrackCheckIssueCode =
   | "teaching_forward_reference"
   | "predict_exercise_without_code"
   | "code_without_trace"
+  | "code_retold_in_following_theory"
   | "code_not_runnable_when_runtime_available"
   | "run_instruction_in_prose"
   | "topic_without_exercise"
@@ -208,6 +209,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "code_retold_in_following_theory",
   "code_not_runnable_when_runtime_available",
   "run_instruction_in_prose",
   "topic_without_exercise",

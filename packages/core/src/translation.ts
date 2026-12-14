@@ -1,10 +1,13 @@
-import { canonicalHash } from "./content-audit.ts";
+import { blockHash } from "./content-audit.ts";
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   Block,
+  CodeTranslationFields,
+  hasCodeNotes,
+  type CodeNote,
   LessonBlocks,
   LessonTerms,
   TermText,
@@ -84,6 +87,9 @@ export interface TranslatedQuizQuestion {
 /** Translated fields of one Block, keyed later by the original Block id. */
 export interface TranslatedBlock {
   type: LessonBlock["type"];
+  sourceHash?: string;
+  notes?: CodeNote[];
+  files?: { path: string; notes: CodeNote[] }[];
   title?: string;
   markdown?: string;
   explanation?: string;
@@ -319,7 +325,7 @@ export function resolveAvailableLanguages(
 
 const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: [],
-  code: ["language", "code", "files", "entry", "runnable", "runtime"],
+  code: ["language", "code", "entry", "runnable", "runtime"],
   comparison: ["labels", "language"],
   diagram: [],
   callout: ["variant"],
@@ -331,7 +337,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: ["title", "markdown"],
-  code: ["title", "explanation"],
+  code: ["title", "explanation", "notes", "files"],
   comparison: ["title", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
   callout: ["title", "markdown"],
@@ -358,12 +364,79 @@ function asRecord(input: unknown, label: string): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-function same(left: unknown, right: unknown) {
-  // jsonb can reorder the keys in a file, but the order of the files matters.
-  return (
-    Object.is(left, right) ||
-    (Array.isArray(left) && Array.isArray(right) && canonicalHash(left) === canonicalHash(right))
-  );
+type CodeBlock = Extract<LessonBlock, { type: "code" }>;
+
+function sameAnchor(a: CodeNote, b: CodeNote) {
+  return "line" in a
+    ? "line" in b && a.line === b.line
+    : "from" in b && a.from === b.from && a.to === b.to;
+}
+
+function codeTranslation(
+  original: CodeBlock,
+  input: Record<string, unknown>,
+  translated: TranslatedBlock,
+) {
+  const parsed = CodeTranslationFields.safeParse({ notes: input.notes, files: input.files });
+  if (!parsed.success)
+    throw new RangeError(
+      `Translation cannot change files or notes on Block ${original.id}: ${parsed.error.message}`,
+    );
+  const { notes, files } = parsed.data;
+  function checkNotes(source: CodeNote[] | undefined, target: CodeNote[], path: string) {
+    if (source?.length !== target.length)
+      throw new RangeError(`Translation cannot change ${path}notes count on Block ${original.id}`);
+    for (const [i, note] of target.entries())
+      if (!sameAnchor(source[i]!, note))
+        throw new RangeError(
+          `Translation cannot change ${path}notes[${i}] anchor on Block ${original.id}`,
+        );
+  }
+  if (notes) {
+    checkNotes(original.notes, notes, "");
+    translated.notes = notes;
+  }
+  if (files) {
+    if (files.length !== original.files?.length)
+      throw new RangeError(`Translation cannot change files on Block ${original.id}`);
+    for (const [i, file] of files.entries()) {
+      const source = original.files[i]!;
+      if (file.path !== source.path || (file.code !== undefined && file.code !== source.code))
+        throw new RangeError(`Translation cannot change files[${i}] on Block ${original.id}`);
+      if (file.notes) {
+        checkNotes(source.notes, file.notes, source.path + " ");
+        (translated.files ??= []).push({ path: source.path, notes: file.notes });
+      }
+    }
+  }
+  if (hasCodeNotes(original)) translated.sourceHash = blockHash(original);
+}
+
+export function applyCodeTranslation(original: CodeBlock, translated: TranslatedBlock): CodeBlock {
+  const titled =
+    translated.title === undefined ? original : { ...original, title: translated.title };
+  if (translated.sourceHash && translated.sourceHash !== blockHash(original)) return titled;
+  const result =
+    translated.explanation === undefined
+      ? titled
+      : { ...titled, explanation: translated.explanation };
+  if (!translated.sourceHash) return result;
+  function overlay<T extends { notes?: CodeNote[] }>(file: T, notes?: CodeNote[]) {
+    if (
+      !notes ||
+      notes.length !== file.notes?.length ||
+      !file.notes.every((n, i) => sameAnchor(n, notes[i]!))
+    )
+      return file;
+    return { ...file, notes: file.notes.map((note, i) => ({ ...note, text: notes[i]!.text })) };
+  }
+  if (!result.files) return overlay(result, translated.notes);
+  return {
+    ...result,
+    files: result.files.map((file) =>
+      overlay(file, translated.files?.find((f) => f.path === file.path)?.notes),
+    ),
+  };
 }
 
 function requireText(value: unknown, label: string) {
@@ -415,7 +488,7 @@ function quizQuestions(
         question.code,
         `questions[${index}] on Block ${original.id}`,
       );
-    if ("correctIndex" in record && !same(record.correctIndex, question.correctIndex)) {
+    if ("correctIndex" in record && record.correctIndex !== question.correctIndex) {
       throw new RangeError(`Translation cannot change correctIndex in question ${index + 1}`);
     }
     const inputOptions = "options" in record ? record.options : question.options;
@@ -512,11 +585,12 @@ function translatedFields(original: LessonBlock, input: Record<string, unknown>)
       key === "kind" && original.type === "exercise"
         ? (original.kind ?? "write")
         : original[key as keyof LessonBlock];
-    if (key in input && !same(input[key], expected)) {
+    if (key in input && input[key] !== expected) {
       throw new RangeError(`Translation cannot change ${key} on Block ${original.id}`);
     }
   }
   const translated: TranslatedBlock = { type: original.type };
+  if (original.type === "code") codeTranslation(original, input, translated);
   for (const key of text) {
     if (!(key in input) || input[key] === undefined) continue;
     if (key === "questions") {
@@ -648,11 +722,7 @@ function applyBlockTranslation(
         ...(translated.markdown !== undefined ? { markdown: translated.markdown } : {}),
       };
     case "code":
-      return {
-        ...original,
-        ...(translated.title !== undefined ? { title: translated.title } : {}),
-        ...(translated.explanation !== undefined ? { explanation: translated.explanation } : {}),
-      };
+      return applyCodeTranslation(original, translated);
     case "comparison":
       return {
         ...original,
@@ -765,6 +835,8 @@ export interface LessonTextTranslation {
 }
 
 const translatedTextKeys = [
+  "notes",
+  "files",
   "title",
   "markdown",
   "explanation",
