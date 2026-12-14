@@ -1,5 +1,5 @@
 import { expect, test } from "vite-plus/test";
-import { checkTrack, type TrackCheckLesson } from "@startodel/core";
+import { checkTrack, lessonWordCount, type TrackCheckLesson } from "@startodel/core";
 
 const theory = (id: string, markdown: string) => ({ id, type: "theory", markdown });
 const lesson = (blocks: unknown[], id = "roles"): TrackCheckLesson => ({ id, title: id, blocks });
@@ -7,7 +7,7 @@ const topic = (slug: string, ...lessons: TrackCheckLesson[]) => ({ slug, topicId
 const report = (...lessons: TrackCheckLesson[]) =>
   checkTrack({ topics: ["streams"], edges: [], topicsContent: [topic("streams", ...lessons)] });
 
-test("all nine teaching, practice and resource findings keep the Track publishable", () => {
+test("teaching, practice and resource findings keep the Track publishable", () => {
   const { ok, issues } = report(
     lesson([
       theory("intro", "Выбери `Readable`, `Writable` или `Duplex`."),
@@ -26,12 +26,6 @@ test("all nine teaching, practice and resource findings keep the Track publishab
   expect(
     issues.filter((issue) => !["topic_lesson_count", "lesson_without_quiz"].includes(issue.code)),
   ).toEqual([
-    expect.objectContaining({ code: "theory_too_short", blockId: "intro", patchPath: "markdown" }),
-    expect.objectContaining({
-      code: "code_explanation_too_short",
-      blockId: "duplex",
-      patchPath: "explanation",
-    }),
     expect.objectContaining({
       code: "block_too_many_new_terms",
       blockId: "intro",
@@ -51,55 +45,35 @@ test("all nine teaching, practice and resource findings keep the Track publishab
   expect(issues.every((i) => i.severity === "warning")).toBe(true);
 });
 
-test("the Theory prose floor skips the last Theory Block and bullet lists", () => {
-  const { issues } = report(
-    lesson([
-      theory("intro", "Перед соединением потоков назови роль каждого звена."),
-      theory("list", "- Readable выдаёт данные.\n- Writable принимает их."),
-      theory("steps", "1. Open a stream.\n2. Close it."),
-      theory("short", "word ".repeat(39)),
-      theory("enough", "word ".repeat(40)),
-      theory("recap", "Практический совет."),
-    ]),
-  );
-  expect(
-    issues.filter((i) => i.code === "theory_too_short").map((i) => [i.blockId, i.patchPath]),
-  ).toEqual([
-    ["intro", "markdown"],
-    ["steps", "markdown"],
-    ["short", "markdown"],
-  ]);
-});
-
-test("walkthrough length counts only adjacent Theory, from six nonempty lines up to 110 words", () => {
-  const sample = (id: string, lines: number, words = 0) => ({
+test("a concise Theory Block and an immediate walkthrough need no padding", () => {
+  const intro =
+    "A running total starts at zero. Each price changes that total once. To check your loop, write down the balance after each item and compare the final balance with the sum you worked out by hand before running it.";
+  expect(lessonWordCount(intro)).toBe(39);
+  const prices = {
     type: "code",
-    id,
+    id: "prices",
     language: "js",
-    code: Array(lines).fill("read();").join("\n \n"),
-    explanation: "word ".repeat(words),
-  });
-  const { issues } = report(
-    lesson([
-      sample("small", 5),
-      theory("brief", "Read once."),
-      sample("thin", 6, 8),
-      theory("trace", "word ".repeat(27)),
-      sample("covered", 6, 8),
-      theory("covered-trace", "word ".repeat(28)),
-      sample("below-cap", 50, 9),
-      theory("short-trace", "word ".repeat(100)),
-      sample("at-cap", 50, 10),
-      theory("long-trace", "word ".repeat(100)),
-      sample("untraced", 12),
-    ]),
+    code: `const prices = [3, 5];
+let total = 0;
+for (const price of prices) {
+  total += price;
+}
+console.log(total);`,
+  };
+  const trace = theory(
+    "trace",
+    "Store prices 3 and 5. Start the total at zero. The loop adds each price in turn, giving 3 then 8. After the loop, the log prints 8.",
   );
-  expect(issues.filter((i) => i.code === "code_explanation_too_short")).toMatchObject([
-    { lessonId: "roles", blockId: "thin", patchPath: "explanation" },
-    { lessonId: "roles", blockId: "below-cap", patchPath: "explanation" },
-  ]);
-  expect(issues.filter((i) => i.code === "code_without_trace")).toMatchObject([
-    { blockId: "untraced" },
+  const { ok, issues } = report(lesson([theory("intro", intro), prices, trace]));
+  expect(ok).toBe(true);
+  expect(issues.filter((issue) => issue.blockId)).toEqual([]);
+  expect(issues).toContainEqual(expect.objectContaining({ code: "lesson_too_short" }));
+
+  const interrupted = report(
+    lesson([prices, { type: "callout", id: "tip", markdown: "Check the total." }, trace]),
+  );
+  expect(interrupted.issues.filter((issue) => issue.code === "code_without_trace")).toMatchObject([
+    { lessonId: "roles", blockId: "prices" },
   ]);
 });
 
@@ -393,21 +367,44 @@ test("practice and resources can be in separate Lessons, and a walkthrough must 
 
 test("Lesson time includes practice and counts authored Quiz option text exactly as the reader does", () => {
   const practice = { type: "exercise", id: "read", prompt: "Observe both ends." };
-  const check = (words: number) => ({
+  const check = {
     type: "quiz",
     id: "check",
     questions: [
       {
-        prompt: "What happens?",
-        options: [{ text: "word ".repeat(words) }, { text: "ok" }],
+        prompt: "The first write returns false. What should the producer do next?",
+        options: [
+          { text: "Pause until the writer emits drain." },
+          { text: "Send the same chunk again." },
+        ],
+        correctIndex: 0,
+      },
+      {
+        prompt: "What happened to the chunk that triggered the pause?",
+        options: [{ text: "The writer discarded it." }, { text: "The writer accepted it." }],
+        correctIndex: 1,
+      },
+      {
+        prompt: "How can the client detect a duplicated row?",
+        options: [
+          { text: "Compare row IDs with the source." },
+          { text: "Count the number of pauses." },
+        ],
         correctIndex: 0,
       },
     ],
-  });
+  };
+  // Reading the options takes the Lesson over one minute of prose, plus three Quiz questions.
+  const explanation = theory(
+    "export",
+    `A client downloads a large table over a slow connection. The database can produce rows faster than the connection can carry them. If you keep reading, those rows accumulate in memory while they wait for the client.
+Write one row at a time and check the result of each write. A false result tells you that the queue has reached its threshold. The writer already has that row. Stop reading from the database and wait for the drain event before sending the next row.
+To check your export, record the row IDs in the order you send them. Compare the downloaded IDs with the source. Every ID should appear exactly once, in the same order. Repeat the download with a slower client. The pauses may move, but the rows should stay the same. A repeated ID at the boundary of a pause tells you exactly where to look for a retry.`,
+  );
   const { issues } = report(
     lesson([practice]),
-    lesson([practice, check(1)], "on-target"),
-    lesson([check(599)], "five-minutes"),
+    lesson([practice, check], "on-target"),
+    lesson([explanation, check], "five-minutes"),
   );
   expect(issues.filter((i) => i.code === "lesson_too_short")).toMatchObject([
     { lessonId: "roles", message: expect.stringContaining("4 min") },

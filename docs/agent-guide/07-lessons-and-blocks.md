@@ -19,7 +19,7 @@ Use one running scenario and address the learner as “you”. Introduce at most
 1. **Problem.** Open with the learner’s problem in their own terms. Pick up where the previous Lesson ended, or start from the Track’s goal in its first Lesson.
 2. **Predict.** Before explaining, ask for an unscored prediction on the program shown in the same Block (via starterCode) or immediately above. Use a `theory` Block or an Exercise with `kind: "predict"`. Keep it out of Quizzes and Callouts.
 3. **Smallest example.** Use the simplest variant for the prediction. Put the run instruction in the Code Block caption after the prediction. Each Code Block may use at most three things the learner has yet to learn. Trace each one.
-4. **Trace.** Immediately after each Code Block, use a `theory` Block to walk through it line by line. Connect each operation to its effect. For example, “Line 3 calls `write`, so the chunk is queued.” The Code Block’s optional `explanation` is at most a one-sentence caption.
+4. **Trace.** Immediately after each Code Block, use a `theory` Block to walk through it line by line. Explain every unfamiliar operation and connect it to its effect. For example, “Line 3 calls `write`, so the chunk is queued.” The Code Block’s optional `explanation` is at most a one-sentence caption.
 5. **Name the idea.** Give the behavior just observed a name, define it in plain words and add it to `terms`.
 6. **Practice.** Ask 2 to 4 Quiz questions about what this Lesson taught, using its scenario or a close one already shown. Follow with an optional hinted Exercise, then one practical `tip` Callout with a command, debugging trick or habit to use today. Close in `theory` with three statements the learner can check and a sentence about the next Lesson.
 
@@ -37,7 +37,7 @@ The first matching name or alias in teaching prose opens the definition. The Les
 
 Read the Track’s `audience`. For an older Track with this field empty, check the description for an Audience line. The Profile and `learnerContext.levelHint` describe the person talking to you. When writing for other learners, use their stated experience with the subject. Ask the author if the audience is unclear.
 
-At every level, show observable behavior first, then the one mechanism that explains it. Even in a beginner Track on internals, trace what the learner can see. Setting up the observation and explaining each step usually takes 100–150 words per beginner explanation Block. Confident learners can follow a shorter trace. Reserve deeper internals and additional `production` or `gotcha` Callouts for a Track Audience naming intermediate or senior learners. Beginners get `tip` Callouts.
+At every level, show observable behavior first, then the one mechanism that explains it. Even in a beginner Track on internals, trace what the learner can see. For beginners, show the starting state, what changes at each step and how to check the result. Stop when the learner can explain the observation. Reserve deeper internals and additional `production` or `gotcha` Callouts for a Track Audience naming intermediate or senior learners. Beginners get `tip` Callouts.
 
 ## Plan the Topic
 
