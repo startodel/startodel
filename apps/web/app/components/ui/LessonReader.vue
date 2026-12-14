@@ -200,9 +200,7 @@ useStudyOutline(() => props.study);
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" :term-prose="termProse(b.id)" />
         <template v-else-if="b.type === 'code'">
           <UiCodeBlock
-            :key="
-              JSON.stringify([lessonId, b.id, b.language, b.files, b.entry, b.code, b.runnable])
-            "
+            :key="lessonId"
             :block-id="b.id"
             :title="b.title"
             :code="b.code"

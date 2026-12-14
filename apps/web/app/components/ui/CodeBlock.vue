@@ -28,7 +28,8 @@ const tabs = computed(() =>
     label: path === props.entry ? t("run.entry", { path }) : path,
   })),
 );
-const active = ref(String(props.files?.findIndex((file) => file.path === props.entry) ?? 0));
+const entryTab = () => String(props.files?.findIndex((file) => file.path === props.entry) ?? 0);
+const active = ref(entryTab());
 const initial = () => props.files?.map((file) => file.code) ?? [props.code ?? ""];
 const copies = ref(initial());
 const version = ref(0);
@@ -45,8 +46,25 @@ function resetAll() {
   copies.value = initial();
   version.value++;
 }
+watch(
+  () => [
+    props.language,
+    props.runnable,
+    props.entry,
+    props.code,
+    ...(props.files?.flatMap(({ path, code }) => [path, code]) ?? []),
+  ],
+  (next, previous) => {
+    if (next.length === previous.length && next.every((value, i) => value === previous[i])) return;
+    active.value = entryTab();
+    resetAll();
+    result.value = undefined;
+    failure.value = undefined;
+  },
+);
 async function run() {
   if (typeof props.runner !== "function" || pending.value || tooLong.value) return;
+  const submitted = version.value;
   pending.value = true;
   result.value = undefined;
   failure.value = undefined;
@@ -55,6 +73,7 @@ async function run() {
     : { code: copies.value[0]! };
   try {
     const response = await props.runner(props.blockId!, sources);
+    if (submitted !== version.value) return;
     if (typeof response === "string") failure.value = response;
     else result.value = response;
   } finally {
@@ -90,6 +109,7 @@ async function run() {
     </UiTabs>
     <UiExerciseEditor
       v-else-if="editable"
+      :key="version"
       :starter="code!"
       :language="editorLanguage"
       :label="$t('run.editor')"

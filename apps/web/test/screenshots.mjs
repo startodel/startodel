@@ -548,6 +548,16 @@ async function exercise() {
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
         }
       }
+    const editor = page.locator("#lesson-block-workers .cm-content:visible");
+    const refresh = () => page.evaluate(() => window.useNuxtApp().callHook("app:data:refresh"));
+    await editor.click();
+    await page.keyboard.insertText("localEdit");
+    await refresh();
+    assert.match(await editor.innerText(), /localEdit/);
+    lesson.blocks[0].files[0].code = "updated()";
+    await owner.updateLesson(lesson.id, { blocks: lesson.blocks });
+    await refresh();
+    assert.equal(await editor.innerText(), "updated()");
     assert.deepEqual(errors, []);
     return;
   }
