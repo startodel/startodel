@@ -57,3 +57,4 @@
 - [ADR 0049. Subject Audits for text, flow and Terms](adr/0049-subject-audits.md)
 - [ADR 0050. Use elevation for depth and segmented rings for Mastery](adr/0050-elevation-and-mastery.md)
 - [ADR 0051. Follow one Topic through the Landing](adr/0051-landing-learning-map.md)
+- [ADR 0052. Reset exclusive Track progress with learner approval](adr/0052-track-progress-reset.md)

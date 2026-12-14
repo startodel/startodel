@@ -8,7 +8,7 @@ export default defineHandler((event) => {
   const { pathname } = getRequestURL(event);
   const path = basePath(pathname);
   const headers = event.res.headers;
-  if (/^\/consent\/?$/i.test(path)) {
+  if (/^\/(?:consent|reset-track)\/?$/i.test(path)) {
     headers.set("cache-control", "private, no-store");
     headers.set("content-security-policy", "frame-ancestors 'none'");
     headers.set("x-frame-options", "DENY");

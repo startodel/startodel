@@ -1,3 +1,4 @@
+import { requestTrackReset } from "../lib/track-reset";
 import { publicLinkFromTargets } from "../lib/public-link";
 import { ownerPublicTrackLink } from "../lib/reading";
 import { McpServer } from "@modelcontextprotocol/server";
@@ -106,6 +107,13 @@ export function createToolServer(
       const viewed = await data.presentTrack(track, ref.language);
       return trackLinks(viewed, ref.language);
     },
+    { readOnlyHint: true },
+  );
+  register(
+    "request_track_reset",
+    "Preview a fresh start for the signed-in learner's own progress on one owned or actively enrolled Track. Pass trackId from list_tracks. Returns learner, track, counts and conflicts. Shared Topics or slugs (including left Tracks), independent or earlier progress and ambiguous Exercise or Grill history block reset. Only ready includes a ten-minute confirmationUrl. Show the learner the affected counts and link. Only the learner may open it and approve in Startodel. Never follow or submit it for them. Empty or blocked previews have no link. No learning state changes.",
+    z.strictObject({ trackId: id }),
+    ({ trackId }) => requestTrackReset(data, trackId, origin),
     { readOnlyHint: true },
   );
   register(

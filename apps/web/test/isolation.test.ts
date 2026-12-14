@@ -1,3 +1,4 @@
+import { trackResetHttpTests } from "./track-reset-http";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { createHash, randomBytes } from "node:crypto";
@@ -60,6 +61,12 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     request,
     signIn,
   );
+  async function setServerTime(time: string | null) {
+    const updated = once(app, "message");
+    app.send({ clock: time });
+    await updated;
+  }
+  trackResetHttpTests(() => ({ db, origin, publicOrigin }), request, signIn, setServerTime, rpc);
   analyticsHttpTests(() => db, request, signIn, rpc);
   enrollmentHttpTests(
     () => db,
@@ -70,16 +77,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
   );
   flagHttpTests(() => db, request, signIn, rpc);
   publicHttpTests(() => ({ db, origin, featured }), request, signIn);
-  practiceHttpTests(
-    () => ({ db, origin }),
-    request,
-    signIn,
-    async (time) => {
-      const updated = once(app, "message");
-      app.send({ clock: time });
-      await updated;
-    },
-  );
+  practiceHttpTests(() => ({ db, origin }), request, signIn, setServerTime);
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
   readingHttpTests(() => ({ db, origin }), request, signIn);
   topicSelectionHttpTests(() => ({ db, origin }), request, signIn);
@@ -1027,6 +1025,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "record_review_result",
         "record_subject_audits",
         "remove_edge",
+        "request_track_reset",
         "resolve_flag",
         "revoke_invite_code",
         "search_track_content",
