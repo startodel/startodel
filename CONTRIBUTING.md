@@ -59,6 +59,8 @@ pnpm shots --signin
 
 Run `pnpm shots` from the root or `apps/web`. Use `pnpm shots --google-signin --deterministic` for the Google sign-in, Settings and Privacy Policy screens in `.screenshots/google-signin/`. Pass one of `--story`, `--home-refresh`, `--google-signin`, `--signin`, `--onboarding`, `--oauth`, `--progress`, `--dashboard`, `--lesson-blocks` or `--overlay` for a single flow. The `--dashboard` flow captures the Russian dashboard and its Review showcase at 1440, 1024 and 390 pixels in both themes. The `--home-refresh` flow checks the Landing at 1440px and 390px in both languages and themes. It switches subjects, answers each Quiz, checks the Track Graph and saves screenshots under `.screenshots/home-redesign/`. Omit the selector for the full product walkthrough. The overlay flow captures `/overlay` at 1920×1080. The harness starts its own server on a free loopback port. Add `--cascade` to audit the development build alongside `pnpm dev` using a separate Nuxt build directory.
 
+Use `pnpm shots --code-run --deterministic` to capture a runnable Code Block group in the showcase and Lesson reader at 1440px and 390px in both themes. The Lesson sends both files to the loopback fixture in `apps/web/test/fake-runner.ts`. It returns sample output without executing the code. For local development, the showcase at `/design/components#specimen-code-group` also works without a configured Runner.
+
 Use `pnpm shots --topic-header` to capture the Public Track syllabus and the opened Topic with its Mastery popover closed and open, in Russian and English at 1280px and 390px.
 
 The `--story` flow captures the product case in Russian at 390px and 1440px in both themes, and in English at 1440px in light mode, under `.screenshots/story/`.
