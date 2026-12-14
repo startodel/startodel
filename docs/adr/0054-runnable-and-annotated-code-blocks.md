@@ -14,13 +14,19 @@ Add a boolean `runnable` to the Code Block. Omission means false. Runnable Block
 
 The **Run** button sends the learner's editable copy through the app server. An inline output panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. Guests can read the code and explanation.
 
+### Several files in one Block
+
+Accept exactly one source form, `code` for a single file or `files` for a multi-file Code Block group. A group has an ordered array of 2 to 8 files `{ path, code, notes? }` and an `entry` path matching exactly one file. Limit source to 12,000 characters per file and 50,000 across the group. Require unique relative paths below the working directory. Reject absolute paths, drive prefixes, backslashes, empty segments, `.` and `..` segments and file paths used as directories.
+
+Show one tab per file. Edit the selected file and retain edits across tabs. Reset restores that file, and Reset all restores the group. One Run sends every file in one request. The app maps `code` to `content` and sets `role: "entry"` on the entry file. The Runner writes all files into the sandbox working directory and starts the entry there. For example, `main.js` can call [`new Worker('./worker.js')`](https://nodejs.org/api/worker_threads.html#new-workerfilename-options) to load the second file. Prediction and output belong to the group.
+
 ### Trace the example
 
 Keep the six beats of [ADR 0008](0008-lesson-blocks.md). Present the problem, ask for a prediction on visible code, run the smallest example, trace it, name the idea and offer practice. Keep the practical tip and checkable recap. Moving the trace into the Code Block supersedes the requirement for an immediate Theory Block after every example. Theory names the idea and explains the mental model without retelling each line.
 
-Reuse the optional one-sentence `explanation` as the lead. An annotated Block adds `notes`, an ordered array of 1 to 20 entries, each either `{ line, text }` or `{ from, to, text }`. Use nonempty Markdown of at most 500 characters per note. Validate one-based inclusive anchors against the displayed lines of authored code, excluding a final newline. Require `from <= to`. Keep notes attached to the original when the learner edits a copy.
+Reuse the optional one-sentence `explanation` as the lead. Put an ordered `notes` array beside `code` on the Block or inside each file. Each note is `{ line, text }` or `{ from, to, text }` with up to 500 characters of nonempty Markdown. Allow up to 20 notes per Block across all files. Validate one-based inclusive anchors against the displayed lines of that file's authored code, excluding a final newline. Require `from <= to`. Keep notes attached to the original when the learner edits a copy.
 
-In [ADR 0025](0025-track-content-checks.md), replace the adjacency test for `code_without_trace` with a warning on runnable examples missing notes. Point to `notes`. A Content Audit still checks whether the trace connects every unfamiliar operation to its effect. Keep `theory_too_short` and `code_explanation_too_short` retired as in [#333](https://github.com/startodel/startodel/pull/333).
+A Content Audit still checks whether the trace connects every unfamiliar operation to its effect. Keep `theory_too_short` and `code_explanation_too_short` retired as in [#333](https://github.com/startodel/startodel/pull/333).
 
 ### Predict the output
 
@@ -30,12 +36,26 @@ This prediction is unscored. It writes no Quiz Attempt or Exercise Attempt and c
 
 ### Author validation
 
-When `expectedOutput` is present, the server runs the authored code on the Runner and compares complete stdout to the string exactly, including newlines. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses.
+When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses.
+
+Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
+
+- `code_without_trace` replaces the adjacent Theory test with a check for missing notes on a runnable example. Point to `notes` or the file's `files[i].notes`.
+- `code_not_runnable_when_runtime_available` flags a supported example left plain.
+- `code_retold_in_following_theory` flags a line-by-line retelling in a Theory Block immediately after a Code Block. Look for repeated markers such as “Line N” or “Строка N”.
+- `run_instruction_in_prose` flags directions such as “save to a file”, “run locally”, “copy this”, “сохрани”, “запусти у себя” or “скопируй”.
+- `prediction_in_prose` flags an output prediction question in prose without an interactive `prediction` on the example.
+
+## Example
+
+**Before.** In the [Node.js Track Lesson](https://startodel.com/ru/lessons/01a22d45-042d-7118-b2d7-67bb5946db35?track=nodejs-backend-event-loop-streams), Theory Block B02 asks whether the result can print before the synchronous `console.log('ready')`. It asks the learner to write down the order and compare it after running. Code Block B03 shows `calc-worker.mjs`, followed by instructions to save the computation separately. B05 shows `worker-main.mjs`, followed by instructions to run it from that folder. Theory Block B06 walks through each line and leaves the learner to investigate how handlers for `error` and `exit` can invoke the callback twice.
+
+**After.** One runnable Code Block has tabs for `calc-worker.mjs` and `worker-main.mjs` (entry). The learner answers “What prints first: ready or sum?” Run shows the actual output beside the prediction, with `ready` before `sum`. Notes on the relevant lines of each file replace B06's walkthrough. The Exercise card asks the learner to invoke the callback exactly once even if the worker emits both `error` and `exit`. It shows medium difficulty, 7 minutes, **Solve** and **Later**.
 
 ## Consequences
 
-Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. Include authored fields in the Block Hash, excluding the Block ID. Translations supply only the title, lead, prediction prompt and note text in source order. Inherit anchors, code, language, `runnable`, `runtime` and `expectedOutput` from the original, as for Exercise `starterCode`. Match notes by position and anchor. If the recorded original Block Hash differs, use the original annotations to avoid pointing to the wrong line. [ADR 0026](0026-multilingual-tracks.md)
+Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. A group has one Block ID and one Block Hash. Hash all authored fields, including file order, paths, source, notes and entry, excluding the Block ID. [Translations](0026-multilingual-tracks.md) supply only the title, lead, prediction prompt and note text. Inherit file structure, entry, anchors, code, language, `runnable`, `runtime` and `expectedOutput` from the original. Match notes by file path, position and anchor. If the recorded original Block Hash differs, use the original annotations.
 
-Count the lead, prompt and notes as prose in `textChars` and `charCount`. Keep source in `codeChars`. Extend `UiCodeBlock`, its showcase specimen and the MCP Tool descriptions. Add advisory warnings `code_not_runnable_when_runtime_available`, `code_retold_in_following_theory` and `run_instruction_in_prose` alongside `expected_output_mismatch`.
+Count a group as one Code Block. Count its title, lead, prompt and all files' notes once in `textChars` and `charCount`. Sum source across files in `codeChars`. Paths and entry add no prose. Extend `UiCodeBlock`, its showcase specimen and the MCP Tool descriptions.
 
 When a feature changes what authors write, update Track authoring in `docs/agent-guide` and the `check_track` warnings in the same PR. Regenerate the guide and skills copies with `pnpm guide:build && pnpm skills:build`. This is required for every PR changing Block or Exercise fields, MCP Tools or learner-visible behavior.

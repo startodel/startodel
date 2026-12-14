@@ -16,11 +16,13 @@ Under [ADR 0055](0055-optional-exercise-practice.md), only legacy Exercises unlo
 
 An optional `submissionId` UUID identifies one delivery across retries. Serialize deliveries for the same Owner and UUID with the Quiz Attempt transaction lock and enforce uniqueness with a partial index. A retry for the same Lesson and Block returns the stored Exercise Attempt, including any later assessment. It never replaces the answer or Track. Reusing the UUID for a different Lesson or Block is a conflict. Omitting it creates a new attempt on every submission.
 
+[ADR 0055](0055-optional-exercise-practice.md) also requires the same `stepId` on retries within a stepped Exercise. A different step is a conflict.
+
 At submission, store the Block Hash of the Exercise in the Original Language as `exerciseHash`. Compare it on each read with the current Block under the same ID. The `versionStatus` is `current` for a match, `outdated` after a change or removal and `unknown` for a legacy attempt without a hash. When the Owner loses access to the Lesson, progress keeps the answer with an unknown version and submission retries require renewed access. An edit between submission and assessment leaves the original hash intact. The assessor can still assess that answer and receives `outdated` in the response. Version status is informational and does not change Mastery.
 
 Each assessment sets `assessedAt` and replaces the previous assessment, clearing omitted `feedback`, `assessmentMethod` and `evidence` to null. The Lesson shows feedback and flags outdated answers. The learner’s agent and [Author Analytics](0041-author-analytics.md) also receive the evidence and reported method. The Session self-assessment records `self`. An agent can report `self`, `agent_review` or `test_execution`. Startodel does not verify test execution. Historical assessment times and methods remain unknown.
 
-[ADR 0053](0053-code-runner-service.md) supersedes agent-reported `test_execution`. Only the server can set it from a Runner result. [ADR 0055](0055-optional-exercise-practice.md) protects that result from reassessment by the learner or agent.
+[ADR 0053](0053-code-runner-service.md) supersedes agent-reported `test_execution`. Only the server can set it from a Runner result. [ADR 0055](0055-optional-exercise-practice.md) reserves assessment of executable v2 steps for the server. Saving a review note leaves the assessment and feedback intact.
 
 Keep the Quiz rule of ADR 0013 wherever a Topic has Quizzes. For a Topic with Exercises and no Quizzes, the latest saved attempt for every current Exercise must be assessed as Got it to raise Mastery to 2. Partly, Not yet and unassessed attempts contribute no passing evidence. Earned levels are preserved. Levels 3 and 4 require external assessment.
 

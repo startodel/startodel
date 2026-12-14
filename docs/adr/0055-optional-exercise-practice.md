@@ -14,56 +14,81 @@ Exercises are optional practice. Under [ADR 0035](0035-unlock-on-completion.md) 
 
 **Only Quiz evidence can raise Mastery to 2 automatically.** Require at least one Quiz and a passing latest Quiz Attempt on every current Quiz under [ADR 0013](0013-mastery-auto-raise.md). This supersedes the Exercise-only exception in [ADR 0031](0031-exercise-attempts-and-review-enrollment.md). Replace verified practice counts, statuses and selection by `requiredForPracticeCompletion` with a separate Practice Queue and Practice Level.
 
-### In the Lesson
-
-A card announces what to do, which Terms or Topic Objectives it reinforces and how many minutes to allow. **Solve** opens a side panel over the Lesson, or a full-height sheet on mobile. Closing it restores the same Block and scroll position. **Later** adds the step to the Practice Queue. Learners can skip both actions, keep reading and solve accessible steps at any time.
-
-### Practice Queue and Practice Level
-
-The **Practice Queue** schedules Exercise steps independently of ReviewItems. Keep one entry per Owner, Lesson and Block ID across Tracks. Start in box 0 on Later or the first assessment.
-
-- Later makes a new step due now. Repeating Later preserves its schedule.
-- A pass (`got-it`) advances one box up to 4. A failure (`partly` or `not-yet`) returns to box 0. Schedule from assessment using the resulting box's interval (1, 3, 7, 16 or 35 days) under [ADR 0009](0009-mastery-and-leitner-reviews.md). A first pass makes the step due in three days and a failure in one. Pending answers and delivery retries never move it.
-- List due steps oldest first through the learner's current calendar day under [ADR 0039](0039-review-due-calendar-day.md). Keep passed steps scheduled. Exclude removed, inaccessible or changed steps from the queue and level. A new Block Hash starts fresh.
-
-The **Practice Level** is the lowest box among the learner's queued steps for a Topic, including upcoming steps. A step in box 1 and another in box 3 give Practice Level 1. Show a text label separate from the [Mastery ring](0050-elevation-and-mastery.md). Omit the level for an empty queue. The dashboard shows a secondary link with the due practice count. Leave Review enrollment, Practice Quiz Re-asks, Review counts and the Next Step unchanged. [ADR 0036](0036-review-level-one-topics.md) · [ADR 0043](0043-practice-reask-and-question-variants.md) · [ADR 0040](0040-active-track-next-step.md)
-
-Leave queue filters, reminder controls and the detailed panel layout to the implementing issue.
-
 ### Exercise v2
 
-Give each Exercise one goal. Split larger tasks into steps, each a separate Exercise Block with its own stable ID, Checks and Exercise Attempts. Write the statement, files and Checks in separate fields. Keep tests out of the statement.
+Exercism is the reference model for Exercise v2. Pair short [concept exercises](https://github.com/exercism/docs/blob/main/building/tracks/concept-exercises.md) on one idea with freer [practice exercises](https://github.com/exercism/docs/tree/main/building/tracks/practice-exercises) that let learners choose an approach. Keep the parts separate so learners can read the instructions, inspect visible tests and edit the starter independently.
 
-- `statement` contains a one-sentence `goal`, `requirements`, `examples` with `input` and `output`, `constraints` and `estimatedMinutes`.
-- `files` is an array of `{ path, role, content }`. Only `starter` files are editable. Both `test` and `readonly` files are visible and read-only. Keep `solution` files behind explicit reveal. Store `hiddenTest` files only on the server. Exclude them from browser responses, public projections and Translations.
-- Executable steps require at least one Check, a `runtime` ID such as `node-26` and the [Runner](0053-code-runner-service.md) harness variant `command: "test"`.
-- A **Check** is one independently reported condition. Each entry in `checks` has a unique `id`, `title`, `visibility` (`visible` or `hidden`) and an `onFail` hint pointing to the concept without giving away the solution.
-- Reveal `hints` one tier at a time, from nudge to concept to near-solution. Supply a worked `solution` with an explanation. Translate learner-facing prose only. Keep files, literal inputs and outputs, IDs and runtime settings in the original.
+| Exercism part | Exercise v2                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| Introduction  | `introduction` names the concept, Terms or Topic Objective reinforced on the Lesson announcement card.                                  |
+| Instructions  | `statement` contains a one-sentence `goal`, `requirements`, `examples` with `input` and `output`, `constraints` and `estimatedMinutes`. |
+| Hints         | `hints` progress from nudge to concept to near-solution.                                                                                |
+| Starter stub  | The learner edits files with role `starter`.                                                                                            |
+| Tests         | Learners read `test` files. The server also runs `hiddenTest` files. Each test maps to an entry in `checks`.                            |
 
-The first values of `kind` are `write` (implement), `fix`, `predict` and `explain`. Defer `fill` and `parsons`. A `predict` step checks the learner's text against the output of a visible read-only program. Use [ADR 0054](0054-runnable-and-annotated-code-blocks.md) for an unscored prediction while reading. For `explain`, supply a `rubric` of criteria. The learner's agent assesses the saved answer with `assess_exercise_attempt` and `agent_review` in place of executable Checks.
+Startodel makes Exercises optional and adds hidden tests, independently checked steps inside one Exercise and a Practice Queue. Require `difficulty` (`easy`, `medium` or `hard`) and a positive integer `statement.estimatedMinutes` for the whole Exercise. Target one goal in 5 to 10 minutes. Require `capstone: true` above 10 minutes.
+
+Keep one Block per Exercise. Without `steps`, treat the Exercise itself as one step. Larger tasks use an ordered `steps` array. Each array entry has a stable `id` unique within the Block, instructions, its own Checks or rubric, hints, solution and separate Exercise Attempts. All steps serve one goal.
+
+- Each task or step has a `kind`. Ship `write` (implement), `fix`, `predict` and `explain` first. Defer `fill` and `parsons`. A `predict` step checks submitted text against the output of a visible read-only program. Use [ADR 0054](0054-runnable-and-annotated-code-blocks.md) for unscored predictions while reading.
+- `files` is an array of `{ path, role, content }`. Only `starter` files are editable. Show `test` and `readonly` files read-only. Reveal `solution` files and the worked explanation together on request. Keep `hiddenTest` files server-side, out of browser responses, public projections and Translations. Translate learner-facing prose only.
+- Executable steps require a [Runner](0053-code-runner-service.md) runtime ID such as `runtime: "node-26"`, the harness variant `command: "test"` and at least one **Check**, an independently tested condition. Each entry in `checks` carries a unique `id`, `title`, `visibility` (`visible` or `hidden`) and an `onFail` hint pointing to the concept without revealing the solution. For `explain`, the learner's agent assesses the answer against a `rubric` of criteria.
+
+### In the Lesson
+
+The announcement card shows the goal and what it reinforces. Show difficulty and estimated minutes both on the card and in the Practice Queue. **Solve** opens a side panel over the Lesson, or a full-height sheet on mobile. Closing it restores the same Block and scroll position. **Later** queues the first unfinished step. Learners can skip both actions, keep reading and solve accessible steps at any time.
 
 ### Checking an answer
 
-One **Check** button submits the answer. For executable steps the app sends the answer and stored tests to the Runner. Show program output. For each visible Check, show pass or fail and compare expected and actual values. For hidden Checks show only the title and, on failure, `onFail`.
+One **Check** button submits the current step. For executable steps, the app sends the learner's answer and stored tests to the Runner. The Runner API returns raw output and execution status under [ADR 0053](0053-code-runner-service.md). The app server parses the harness report and maps Check IDs to the [Exercism `results.json` format](https://github.com/exercism/docs/blob/main/building/tooling/test-runners/interface.md).
 
-Only the server assesses executable steps and sets `assessmentMethod: "test_execution"` and `serverVerified: true`. Require a complete Runner report for this answer and Block Hash with one result per expected Check ID. Record the Exercise Attempt as `got-it` if all pass or `not-yet` if any fail. An incomplete report leaves the attempt unassessed. Learners and agents cannot overwrite server results. Historical claims stay unverified.
+- Return `version: 2` and an overall `status`. Use `error` with a safe top-level `message` if no test ran, all tests errored or the report is incomplete. Otherwise use `pass` if every Check passed and `fail` if any failed or errored. The Runner's `ok` alone cannot establish a pass.
+- Return visible results in `tests` in authored order. Each has `name` (Check title), `status` (`pass`, `fail` or `error`), `message`, `output` (up to 500 characters of program output) and optional `test_code`. Show expected versus actual values on failure or an error diagnostic in `message`, alongside the output.
+- Include hidden Checks in the overall result. For hidden Checks, send only the title and, on failure, `onFail` to the UI. Never expose hidden tests, hidden Checks or individual hidden results through MCP, including search, previews, validation findings and attempt history.
 
-For v2, allow explicit solution reveal after a pass or a configurable number of failures per Exercise (default 3). Count each failed Exercise Attempt on the current Block Hash once, including rubric failures. Revealing a solution never counts as a pass.
+Each Exercise and step is either **solved** or **not solved**. Only the server assesses executable steps. Require one result per expected Check ID for the submitted answer and Block Hash. Record `got-it` for `pass` and `not-yet` for `fail`, both with `assessmentMethod: "test_execution"` and `serverVerified: true`. An overall `error` leaves the Exercise Attempt unassessed. Historical claims remain unverified.
+
+A step is solved when its latest assessed Exercise Attempt on the current Block Hash is `got-it`. An Exercise is solved when all its steps are solved. Allow explicit solution reveal per step after a pass or a configurable number of failures per Exercise (default 3). Count each failed Exercise Attempt on the current Block Hash once, including rubric failures. A reveal never solves a step.
+
+### Practice Queue and Practice Level
+
+The **Practice Queue** schedules steps independently of ReviewItems. Keep one entry per Owner, Lesson, Block ID and optional step ID across Tracks. Start in box 0 on Later or the first assessment.
+
+- Later makes a new step due now. Repeating Later preserves its schedule.
+- A pass (`got-it`) advances one box up to 4. Any other assessment returns the step to box 0. Schedule from assessment using the resulting box's interval (1, 3, 7, 16 or 35 days) under [ADR 0009](0009-mastery-and-leitner-reviews.md). A first pass makes the step due in three days and a failure in one. Pending answers and delivery retries never move it.
+- List due steps oldest first through the learner's current calendar day under [ADR 0039](0039-review-due-calendar-day.md). Keep solved steps scheduled. Exclude removed, inaccessible or changed steps. A new Block Hash starts fresh.
+
+The **Practice Level** is the lowest box among the learner's queued steps for a Topic, including upcoming steps. It describes spacing only. Show a text label separate from the [Mastery ring](0050-elevation-and-mastery.md). Omit the level for an empty queue. Give the dashboard a secondary link with the due practice count. Preserve [Review enrollment](0036-review-level-one-topics.md), [Practice Quiz Re-asks](0043-practice-reask-and-question-variants.md), Review counts and the [Next Step](0040-active-track-next-step.md). Leave filters and panel layout to the implementing issue.
+
+### The learner's agent
+
+Extend the [Lesson Tools](../../apps/web/server/mcp/catalog.ts) and [practice Tools](../../apps/web/server/mcp/practice.ts) under [ADR 0005](0005-mcp-transport-and-token-model.md). Bind `forUser(db, userId)` to the learner authenticated by the Connection or MCP Token. Never accept `userId`, `ownerId` or an equivalent Tool argument. Check Enrollment and Lesson access. Treat missing and foreign records alike.
+
+- `get_lesson` returns the statement, steps, learner files, visible tests and visible Checks. Exclude solutions and unrevealed hints from Lesson reads, searches, previews and write responses under [ADR 0024](0024-lesson-block-edits.md).
+- Add `list_exercise_attempts` for history by Lesson, Block and optional step, and `get_exercise_attempt` by `attemptId`. Return the learner's submitted code, visible run results, program output, feedback, review note and version status.
+- Extend `submit_exercise_attempt` with `stepId` for stepped Exercises and the learner's edited files or answer. For executable work, submission runs Check on the learner's behalf. The app supplies tests and runtime settings and enforces the same Session requirement, resource limits and per-User rate limit as the UI. A delivery retry returns the saved result without running again.
+- Add `get_next_exercise_hint` to serve one tier at a time in order for the current step. Only `reveal_exercise_solution` returns the solution, and only when the learner explicitly asks. Require `learnerRequested: true`, enforce the same unlock rule as the UI and record when the learner opened the solution.
+- Keep `assess_exercise_attempt` for legacy Exercises and v2 `explain`. For v2 explanations use `assessmentMethod: "agent_review"` with `got-it` or `not-yet`. Reject agent assessments of executable v2 steps. The same Tool accepts a `reviewNote` alone for code quality feedback on any attempt. Show it in the learner's attempt history. Saving a note preserves `feedback`, evidence, assessment, run results and solved status.
+- Extend `get_progress` with a `track` filter. Report Lessons read and total, Quiz mistakes and Practice Level by Topic. Group Exercises as solved, deferred with Later, attempted but unsolved or not started. Use due Reviews and the existing Next Step to suggest what to review next. List due Exercise steps separately.
 
 ### Author validation
 
-The MCP Tool `validate_exercise` dry-runs executable steps on the Runner. The starter must fail at least one Check, the solution must pass all Checks and its output for each example must match the statement. For `predict`, use an empty prediction as the starter. Return structured findings by field and Check ID without creating Exercise Attempts. Run only the structural and rubric checks for `explain`.
+The MCP Tool `validate_exercise` dry-runs each executable step on the Runner. The starter must fail at least one Check, the solution must pass all Checks and its output for each example must match the statement. For `predict`, use an empty prediction as the starter. Return structured findings by field, step and visible Check ID without creating Exercise Attempts. Run only structural and rubric checks for `explain`.
 
-Extend [`check_track`](0025-track-content-checks.md) with advisory warnings `exercise_starter_passes_all_checks`, `exercise_solution_fails_checks`, `exercise_no_visible_check`, `exercise_without_examples`, `exercise_multiple_goals` and `exercise_hidden_test_leaks`. Apply prompt and fenced solution checks only to legacy Exercises. Retire the default `topic_without_exercise` warning. Authors can still request implementation practice checks with `checkWriteExercise`.
+Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
+
+- Report `exercise_missing_goal`, `exercise_missing_estimated_minutes`, `exercise_missing_difficulty` and `exercise_missing_checks` on incomplete v2 content. Require Checks only for executable work. Strict writes still require the fields.
+- For a non-capstone Exercise without steps, warn with `exercise_too_long` above 15 minutes or `exercise_multiple_goals` for more than one goal. These warnings also identify existing content that needs revision.
+- Report `exercise_starter_passes_all_checks`, `exercise_solution_fails_checks`, `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Keep prompt and fenced solution checks on legacy Exercises. Retire the default `topic_without_exercise` warning. Authors can still request `checkWriteExercise`.
 
 ## Consequences
 
 **Existing Topics without Quizzes lose the automatic path from Mastery 1 to 2.** Even if every Exercise is assessed as Got it, reading earns at most level 1. Further progress requires an external assessment with evidence through `set_mastery`, as for levels 3 and 4, or adding and passing Quizzes. Preserve earned Mastery and existing Review schedules. Add a `topic_without_quiz` warning in `check_track` for each Topic with Lessons and no Quiz.
 
-Preserve Exercise Attempt storage and `submissionId` retries under ADR 0031. Keep the Owner, Lesson, Block ID, Track context, answer, Original Language Block Hash (`exerciseHash`) and `versionStatus` (`current`, `outdated` or `unknown`). Legacy Exercises still render `prompt`, `solution`, `starterCode`, `hints` and `kind`. They retain self-assessment and unlock the solution on first save. Accept and ignore `requiredForPracticeCompletion` until a separate agent-assisted migration removes it.
+Preserve the [Exercise Attempt](0031-exercise-attempts-and-review-enrollment.md), its Original Language Block Hash (`exerciseHash`) and `versionStatus` (`current`, `outdated` or `unknown`). Extend the `submissionId` retry check to require the same Lesson, Block and `stepId` when present. A different step is a conflict. Legacy Exercises still render `prompt`, `solution`, `starterCode`, `hints` and `kind`. They retain self-assessment and unlock the solution on first save. Accept and ignore `requiredForPracticeCompletion` until a separate agent-assisted migration removes it.
 
-Add the v2 shape to the strict core Block schema. Store run results and the server verification flag on `exercise_attempts`. Give the Practice Queue table composite foreign keys for ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Include its rows in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
+Add the v2 shape to the strict core Block schema. Add the step ID, run results, server verification flag and review note to `exercise_attempts`. Give the Practice Queue table composite foreign keys for ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Include its rows in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
 
-Update Lesson and assessment Tools. Replace verified practice in `get_progress` with Practice Level per Topic. Drop verified totals from [Author Analytics](0041-author-analytics.md) while retaining Exercises attempted and the Lesson breakdown. Test each new relationship with two Users and add two-User HTTP isolation tests for every new Tool. Extend [`UiExerciseWorkbench` and `UiTestRunner`](../design/PLANNED.md), add showcase specimens and update both Russian and English message catalogs.
+Drop verified practice totals from `get_progress`, `get_track_graph` and [Author Analytics](0041-author-analytics.md). Keep Exercises attempted and the Lesson breakdown. Test new relationships with two Users. Extend [`UiExerciseWorkbench` and `UiTestRunner`](../design/PLANNED.md), add showcase specimens and update both Russian and English message catalogs.
 
-When a feature changes what authors write, update Track authoring in `docs/agent-guide` and the `check_track` warnings in the same PR. Regenerate the guide and skills copies with `pnpm guide:build && pnpm skills:build`. This is required for every PR changing Block or Exercise fields, MCP Tools or learner-visible behavior.
+Every new Tool requires two-User HTTP isolation tests. In the same PR, update Track authoring in `docs/agent-guide` and the `check_track` warnings, then regenerate the guide and skills copies with `pnpm guide:build && pnpm skills:build`. These updates apply to every change to authoring, Block or Exercise fields, MCP Tools or learner-visible behavior.
