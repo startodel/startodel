@@ -5,12 +5,10 @@ import {
   sampleReviewQueue,
   sampleReviews,
   sampleTrackRows,
-  sampleUser,
   screenPath,
 } from "../sample";
 const props = defineProps<{ state?: string }>();
 const { t } = useI18n();
-const countArgs = useCountArgs();
 const activeTrack = sampleTrackRows[0]!;
 const memberReviews = sampleReviews.filter((review) => review.track === activeTrack.title);
 const memberIds = new Set(memberReviews.map((review) => "t" + review.ordinal));
@@ -23,19 +21,33 @@ const reviews = computed(() => {
   const queue = sampleReviewQueue(today.value);
   if (empty.value) return { ...queue, due: [], upcoming: [] };
   if (props.state === "review") return queue;
+  if (props.state === "clear") return { ...queue, due: [] };
   return { ...queue, due: queue.due.filter((review) => !memberIds.has(review.topicId)) };
 });
 const next = computed<DashboardNext>(() => {
+  if (props.state === "author")
+    return {
+      title: "Streams and backpressure",
+      kind: t("track.awaitingAuthor"),
+      why: t("next.noLessons"),
+      to: screenPath("track"),
+      action: t("next.openTrack"),
+      prompt: t("next.lessonPrompt", { slug: "streams" }),
+      tool: "create_lesson",
+    };
   if (props.state === "review") {
     return {
+      mode: "review",
+      topicId: "t" + memberReviews[0]!.ordinal,
+      count: memberReviews.length,
       title: memberReviews[0]!.title,
       kind: t("next.reviewKind"),
-      why: t("count.reviews", countArgs(memberReviews.length)),
-      action: t("next.review", memberReviews.length),
+      action: t("next.review", 1),
       to: screenPath("reviews") + "?state=practice",
     };
   }
   return {
+    mode: "study",
     title: "Streams and backpressure",
     kind: t("next.study"),
     why: t("next.lessonReady"),
@@ -47,11 +59,11 @@ const next = computed<DashboardNext>(() => {
 <template>
   <ShowcaseApp
     :tracks="empty ? [] : undefined"
+    :due-count="reviews.due.length"
     current="dashboard"
     :crumbs="[{ label: $t('nav.dashboard') }]"
   >
     <UiDashboardOverview
-      :user="sampleUser"
       :tracks="loaded ? (empty ? [] : sampleTrackRows) : undefined"
       :due-count="loaded ? reviews.due.length : undefined"
       :first-track="
@@ -63,12 +75,12 @@ const next = computed<DashboardNext>(() => {
             }
           : undefined
       "
-      :continue-track="
-        loaded && !empty
+      :reading="
+        loaded && !empty && state !== 'author'
           ? {
-              ...activeTrack,
-              primary: state !== 'review',
-              to: screenPath('lesson'),
+              trackId: activeTrack.trackId,
+              topicIds: [...memberIds],
+              to: state === 'review' ? screenPath('lesson') : undefined,
             }
           : undefined
       "
@@ -78,10 +90,13 @@ const next = computed<DashboardNext>(() => {
       @dismiss-agent-prompt="agentPromptDismissed = true"
       :next="loaded ? next : undefined"
       :secondary-review="
-        loaded && !empty ? { count: outsideCount, href: screenPath('reviews') } : null
+        loaded && !empty && state !== 'clear'
+          ? { count: outsideCount, href: screenPath('reviews') }
+          : null
       "
       :activity="loaded && !empty ? sampleActivity(today) : undefined"
       :reviews="loaded ? reviews : undefined"
+      :practice-to="() => screenPath('reviews') + '?state=practice'"
       :reviews-to="screenPath('reviews')"
       :progress-to="screenPath('progress')"
     />

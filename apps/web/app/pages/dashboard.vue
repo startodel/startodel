@@ -4,7 +4,6 @@ import { primaryReviewCount } from "../../shared/next-step";
 import type { DashboardNext } from "../ui-types/dashboard";
 definePageMeta({ layout: "app" });
 const { t, n } = useI18n();
-const countArgs = useCountArgs();
 const me = useMe();
 const agentPromptDismissed = useCookie<boolean>(
   "startodel-agent-prompt-" + me.value!.profile.userId,
@@ -41,6 +40,7 @@ const hero = computed<DashboardNext | undefined>(() => {
   switch (s.kind) {
     case "study":
       return {
+        mode: "study",
         title: s.topic.title,
         kind: t("next.study"),
         why: t("next.lessonReady"),
@@ -68,11 +68,13 @@ const hero = computed<DashboardNext | undefined>(() => {
     case "review": {
       const count = primaryReviewCount(board.dueReviewsCount, board.secondaryReview);
       return {
+        mode: "review",
+        topicId: s.topicId,
+        count,
         title: s.title,
         kind: t("next.reviewKind"),
-        why: t("count.reviews", countArgs(count)),
         to: s.href,
-        action: t("next.review", count),
+        action: t("next.review", s.href === "/reviews" ? count : 1),
       };
     }
     case "grill":
@@ -99,10 +101,30 @@ const tracks = computed(() =>
     levels: levels.value.get(track.trackId) ?? [],
   })),
 );
+// A review may point at a learner's own Topic in an enrolled Track. Match the
+// learner's Progress memberships, never titles or positions in the global queue.
+const reading = computed(() => {
+  const resume = data.value?.continueTrack;
+  const current = step.value;
+  const trackId =
+    current?.kind === "study"
+      ? current.topic.trackId
+      : resume && data.value?.tracks.find((track) => track.trackSlug === resume.slug)?.trackId;
+  if (!trackId) return;
+  return {
+    trackId,
+    topicIds: progress.value?.perTopic
+      .filter((topic) => topic.tracks.some((track) => track.id === trackId))
+      .map((topic) => topic.id),
+    to:
+      resume?.lessonId && current?.kind !== "study"
+        ? { path: "/lessons/" + resume.lessonId, query: { track: resume.slug } }
+        : undefined,
+  };
+});
 </script>
 <template>
   <UiDashboardOverview
-    :user="me?.user"
     :tracks="tracks"
     :due-count="data?.dueReviewsCount"
     :load-failed="!!error"
@@ -111,17 +133,12 @@ const tracks = computed(() =>
         ? { connected: data.hasConnectedAgent, prompt: firstPrompt }
         : undefined
     "
-    :continue-track="
-      data?.continueTrack?.lessonId
-        ? {
-            ...data.continueTrack,
-            primary: step?.kind === 'study',
-            to: {
-              path: '/lessons/' + data.continueTrack.lessonId,
-              query: { track: data.continueTrack.slug },
-            },
-          }
-        : undefined
+    :reading="reading"
+    :practice-to="
+      (id) => ({
+        path: '/reviews/' + id + '/practice',
+        query: { track: data?.continueTrack?.slug },
+      })
     "
     :next="hero"
     :secondary-review="data?.secondaryReview"

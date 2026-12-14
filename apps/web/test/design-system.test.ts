@@ -335,6 +335,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     ),
     // The rail of a wide shell and the tabs of a narrow one.
     UiNavRail: "UiAppShell",
+    UiDashboardAgenda: "UiDashboardOverview",
+    UiDashboardWeek: "UiDashboardOverview",
     UiNavProgramme: "UiAppShell",
     UiNavAccount: "UiNavRail",
     UiTabBar: "UiAppShell",
@@ -645,13 +647,16 @@ test("the Dashboard and its specimen render the same overview and keep the Next 
   const overview = sourceOf("components/ui/DashboardOverview.vue");
   for (const tag of [
     "UiFirstTrack",
-    "UiNextUp",
+    "UiDashboardAgenda",
     "UiTrackRows",
     "UiActivityTimeline",
-    "UiDueList",
-    "UiReviewSchedule",
+    "UiDashboardWeek",
+    "UiLeitnerRack",
   ])
     expect(overview).toContain("<" + tag);
+  const agenda = sourceOf("components/ui/DashboardAgenda.vue");
+  for (const tag of ["UiNextUp", "UiTrackStrip", "UiProgress"]) expect(agenda).toContain("<" + tag);
+  expect(overview).not.toContain("<UiDueList");
 });
 
 test("homepage copy uses short punctuation in both languages", () => {

@@ -192,7 +192,7 @@ export function readingHttpTests(
     const nextTopic = await data.upsertTopic({ slug: "conditions", title: "Conditions" });
     await data.attachTopics(second.id, [nextTopic.slug]);
     const dashboard = await (await request("/dashboard", cookie)).text();
-    const hero = dashboard.match(/<section class="s-next"[^>]*>[\s\S]*?<\/section>/)?.[0];
+    const hero = dashboard.match(/<section class="s-agenda__step"[^>]*>[\s\S]*?<\/section>/)?.[0];
     const href = hero?.match(/<a\b[^>]*\bhref="([^"]+)"/)?.[1];
     expect(href).toBe("/reviews/" + topic.id + "/practice?track=" + second.slug);
     const dashboardPractice = await (await request(href!, cookie)).text();

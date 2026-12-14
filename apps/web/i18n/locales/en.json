@@ -123,7 +123,6 @@
     "copyFailed": "Could not copy. Select and copy it here:"
   },
   "dashboard": {
-    "continueTrack": "Continue track",
     "load": "Could not load your Tracks.",
     "tracks": "My Tracks",
     "completed": "Track complete",
@@ -137,7 +136,16 @@
     "completion": "{title} completion",
     "percent": "{percent} complete",
     "atLevel": "{done} of {total} Topics complete",
-    "greeting": "Welcome back, {name}"
+    "active": "Active Track",
+    "reading": "Reading",
+    "resume": "Continue reading",
+    "read": "{n} of {total} Topics read",
+    "moreReviews": "{n} more Topic in the queue | {n} more Topics in the queue",
+    "practice": "You got {correct} of {total} questions right last time.",
+    "withAgent": "With an agent",
+    "allReviews": "All reviews",
+    "others": "Other Tracks",
+    "otherLanguages": "Choose “All languages” to see your other Tracks."
   },
   "count": {
     "tracks": "{n} Track | {n} Tracks",
@@ -839,7 +847,7 @@
     "study": "Study",
     "grill": "Grill",
     "reviewKind": "Review",
-    "lessonReady": "Ready to start.",
+    "lessonReady": "Open the first unread lesson in this Topic.",
     "noLessons": "Topic unlocked. Ask your agent for the first Lesson.",
     "openLesson": "Open lesson",
     "openTrack": "Open track",

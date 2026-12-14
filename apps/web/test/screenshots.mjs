@@ -907,7 +907,7 @@ async function exercise() {
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ["light", "dark"]) {
         await context.addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
-        const reference = await heroStyles("/design/screens/dashboard?chrome=0");
+        const reference = await heroStyles("/design/screens/dashboard?state=author&chrome=0");
         assert.deepEqual(await heroStyles("/dashboard"), reference);
       }
     }
@@ -925,7 +925,9 @@ async function exercise() {
   });
   for (const path of ["/ru/dashboard", "/ru/progress", "/progress", "/dashboard"]) {
     await visit(path);
-    const strip = page.locator(".s-trackstrip").filter({ hasText: track.title });
+    const strip = path.endsWith("/dashboard")
+      ? page.locator(".s-agenda__progress .s-trackstrip")
+      : page.locator(".s-trackstrip").filter({ hasText: track.title });
     assert.deepEqual(await strip.locator(".s-trackstrip__cells i").allTextContents(), [
       "3",
       "0",
@@ -1660,7 +1662,7 @@ async function exercise() {
   if (pr12) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await visit("/ru/dashboard");
-    await page.getByRole("heading", { name: "С возвращением, Bob", exact: true }).waitFor();
+    await page.getByRole("heading", { name: ru.ui.today, exact: true }).waitFor();
     const trackLink = page.locator("main").getByRole("link", { name: track.title });
     await trackLink.waitFor();
     assert.equal(await trackLink.getAttribute("href"), "/ru/tracks/" + track.slug);
@@ -2190,7 +2192,18 @@ async function exercise() {
     await links.waitFor();
     await filter.click();
     await page.getByRole("option", { name: "RU", exact: true }).click();
-    assert.equal(await page.locator("main .s-trackcard, main .s-trackstrip").count(), 1);
+    const rows =
+      path === "/dashboard"
+        ? "main .s-track-rows .s-trackstrip"
+        : "main .s-trackcard, main .s-trackstrip";
+    assert.equal(await page.locator(rows).count(), 1);
+    if (path === "/dashboard") {
+      assert.equal(
+        await page.locator(".s-agenda__track a").getAttribute("href"),
+        "/tracks/" + track.slug,
+      );
+      assert.equal(await page.locator(rows).getByText(second.title, { exact: true }).count(), 1);
+    }
     assert.equal(
       await page.locator("main").getByTitle("Track language", { exact: true }).count(),
       0,

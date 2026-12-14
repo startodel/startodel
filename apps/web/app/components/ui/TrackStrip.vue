@@ -10,6 +10,8 @@ const props = defineProps<{
   /** The Mastery level of every Topic, in Track order. */
   levels: number[];
   completed: number;
+  /** Reading progress and Track title are already visible next to the disclosure. */
+  cellsOnly?: boolean;
   total?: number;
   note?: string;
   to?: LinkTarget;
@@ -30,7 +32,7 @@ const mastered = computed(() =>
     class="s-trackstrip"
     :class="{ 's-trackstrip--link': to }"
   >
-    <div class="s-trackstrip__head">
+    <div v-if="!cellsOnly" class="s-trackstrip__head">
       <h3 class="s-trackstrip__title">{{ title }}</h3>
       <p class="s-trackstrip__count">
         {{ mastered }}
