@@ -85,8 +85,8 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
     enrolled: target.enrolled,
   };
   const [learner] = (
-    await tx.execute<{ handle: string; version: string }>(sql`
-    select u.handle, t.xmin::text || coalesce('/' || e.id || '/' || e.xmin::text,'') as version
+    await tx.execute<{ id: string; handle: string; version: string }>(sql`
+    select u.id,u.handle, t.xmin::text || coalesce('/' || e.id || '/' || e.xmin::text,'') as version
     from users u join tracks t on t.id=${track.id}
     left join enrollments e on e.track_id=t.id and e.user_id=u.id
     where u.id=${userId} and (t.user_id=u.id or (e.id is not null and e.left_at is null))
@@ -177,7 +177,7 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
       : "empty";
   const impact = { learner: learner.handle, track, counts, conflicts, status } as const;
   const snapshot = createHash("sha256")
-    .update(JSON.stringify([userId, learner.version, impact, rows]))
+    .update(JSON.stringify([learner.id, learner.version, impact, rows]))
     .digest("base64url");
   return { impact, snapshot, rows };
 }

@@ -42,6 +42,8 @@ describe.skipIf(!url)("exclusive Track progress", () => {
     expect((await preview(learner)).impact.status).toBe("empty");
     const { session, question, anchor, revision } = await studyNode(learner, fixture);
     const plan = await preview(learner);
+    const sameAccount = forUser(db, members[1]!.id.toUpperCase());
+    expect(await preview(sameAccount)).toEqual(plan);
     expect(plan.impact).toMatchObject({
       status: "ready",
       counts: {
