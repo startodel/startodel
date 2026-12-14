@@ -68,15 +68,10 @@ test("configuration, invalid requests, rate limits and outages have distinct saf
 });
 
 test("the app also enforces capacity and a shared per-User limit before reaching the Runner", async () => {
-  const pending = Promise.withResolvers<Response>();
-  const send = vi
-    .fn<typeof fetch>()
-    .mockReturnValueOnce(pending.promise)
-    .mockResolvedValueOnce(Response.json(result));
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(result));
   const run = createRunnerClient({ ...config, runnerConcurrency: 1, runnerPerMinute: 1 }, send);
   const first = run("a", request);
   await expect(run("b", request)).rejects.toThrow("busy");
-  pending.resolve(Response.json(result));
   expect(await first).toEqual(result);
   await expect(run("a", request)).rejects.toThrow("rate limit");
   expect(await run("b", request)).toEqual(result);
