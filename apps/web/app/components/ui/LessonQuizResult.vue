@@ -7,16 +7,13 @@ const props = defineProps<{
   answers?: QuizDraft[];
   result: QuizResult;
   disabled?: boolean;
-  focusScore?: boolean;
+  /** Present only immediately after a submission, never on a saved Attempt. */
+  lastAnswered?: number;
 }>();
 defineEmits<{ retry: [] }>();
 const id = useId();
 const passed = computed(() => lessonQuizPassed(props.result));
 const score = computed(() => quizScore(props.result));
-const heading = useTemplateRef("heading");
-onMounted(() => {
-  if (props.focusScore) heading.value?.focus();
-});
 const rows = computed(() =>
   props.questions.map((question, i) => {
     const correct = props.result.perQuestion?.[i];
@@ -43,7 +40,7 @@ const rows = computed(() =>
 </script>
 <template>
   <section class="quiz-result s-stack">
-    <h3 ref="heading" tabindex="-1" class="s-label">
+    <h3 class="s-label">
       {{ passed ? $t("quiz.passedScore", score) : $t("quiz.failedScore", score) }}
     </h3>
     <div class="quiz-result__rows">
@@ -51,6 +48,7 @@ const rows = computed(() =>
         :is="row.collapsible ? 'details' : 'div'"
         v-for="(row, i) in rows"
         :key="i"
+        :open="(row.collapsible && i === lastAnswered) || undefined"
         class="quiz-result__row"
       >
         <component
@@ -97,6 +95,7 @@ const rows = computed(() =>
           :prompt-id="row.collapsible ? id + '-prompt-' + i : undefined"
           :model-value="row.answer ? [row.answer] : []"
           :result="row.judged"
+          :fresh-feedback="i === lastAnswered"
         >
           <template #review-note="{ explanationId }">
             <div v-if="row.confidence || row.explanation" class="quiz-result__note">

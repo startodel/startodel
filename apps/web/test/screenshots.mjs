@@ -1142,7 +1142,7 @@ async function exercise() {
   await timersQuiz.getByRole("radio", { name: /\bsync$/ }).check();
   await timersQuiz.getByRole("button", { name: en.quiz.submitSure }).click();
   await timersQuiz.getByRole("heading", { name: "Passed · 1 of 1", exact: true }).waitFor();
-  await timersQuiz.locator("summary").press("Enter");
+  assert.ok(await timersQuiz.locator("details[open]").isVisible());
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin });
   await timersQuiz.getByRole("button", { name: "Copy" }).click();
   assert.equal(await page.evaluate(() => navigator.clipboard.readText()), quizSnippet.source);

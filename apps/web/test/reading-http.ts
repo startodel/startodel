@@ -1,7 +1,7 @@
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
-import { checkIndependentQuizzes } from "./lesson-screenshots.mjs";
+import { checkFinalFeedback, checkIndependentQuizzes } from "./lesson-screenshots.mjs";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 
@@ -397,9 +397,10 @@ export function readingHttpTests(
   }
 
   test.runIf(!!chromePath())(
-    "the Lesson reader and saved Quiz result tag each question after an option reorder",
+    "the Lesson shows the final explanation once answered and restores a collapsed translated Quiz",
     async () => {
-      const { data, cookie, lesson, next, texts, reordered } = await countingQuiz("quiz-lang");
+      const { data, cookie, lesson, next, texts, reordered, lessonPath } =
+        await countingQuiz("quiz-lang");
       await data.updateProfile({ onboardedAt: new Date() });
       const translated = {
         prompt: texts[1]!.prompt,
@@ -410,8 +411,13 @@ export function readingHttpTests(
 
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
-        const page = await browser.newPage();
+        const page = await browser.newPage({ viewport: { width: 320, height: 568 } });
         const { origin } = env();
+        let submissions = 0;
+        page.on("request", (req) => {
+          if (req.method() === "POST" && req.url() === origin + lessonPath + "/quiz/" + quiz.id)
+            submissions++;
+        });
         const [name, value] = cookie.split("=");
         await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
         await page.goto(origin + "/lessons/" + lesson.id);
@@ -432,14 +438,25 @@ export function readingHttpTests(
           await expectLanguage(q.options[1]!.text, lang);
           await expectLanguage(en.quiz.unknown, "en");
           await block.getByRole("radio").nth(1).check();
-          await block.getByRole("button", { name: en.quiz.submitSure }).click();
+          await block.getByRole("button", { name: en.quiz.submitSure }).press("Enter");
           if (i === 0) {
             await expectLanguage(reordered.explanation, "en");
             await block.getByRole("button", { name: en.review.nextQuestion }).click();
           }
         }
         await block.locator(".quiz-result").waitFor();
+        const rows = block.locator("details");
+        const expanded = () => rows.evaluateAll((els) => els.map((el) => el.hasAttribute("open")));
+        expect(await expanded()).toEqual([false, true]);
+        const explanation = rows.last().getByText(next.explanation, { exact: true });
+        expect(await explanation.isVisible()).toBe(true);
+        await checkFinalFeedback(rows.last(), en.quiz.right);
+        expect(await block.locator(".quiz-result h3").innerText()).toMatch(/2 of 2/i);
+        expect(submissions).toBe(1);
         await page.goto(origin + "/ru/lessons/" + lesson.id);
+        expect(await expanded()).toEqual([false, false]);
+        expect(await explanation.isVisible()).toBe(false);
+        expect(submissions).toBe(1);
         for (const row of await block.locator("summary").all()) await row.click();
         for (const [q, lang] of questions) {
           await expectLanguage(q.prompt, lang);
