@@ -37,7 +37,7 @@ Interface for roadmap features is built ahead of them and shown at `/design/plan
 
 Run from the workspace root:
 
-- `bash scripts/agent-setup.sh` installs Node.js 26.13.1, pnpm, and PostgreSQL 19, creates the local databases, exports `DATABASE_URL` and `DATABASE_URL_TEST`, and applies migrations. `.cursor/environment.json` runs it for a cloud development machine. `bash scripts/agent-setup.sh --services` only starts PostgreSQL on a later boot. The variables live in `/etc/profile.d/startodel.sh`.
+- `bash scripts/agent-setup.sh` installs Node.js 26.15.0, pnpm, and PostgreSQL 19, creates the local databases, exports `DATABASE_URL` and `DATABASE_URL_TEST`, and applies migrations. `.cursor/environment.json` runs it for a cloud development machine. `bash scripts/agent-setup.sh --services` only starts PostgreSQL on a later boot. The variables live in `/etc/profile.d/startodel.sh`.
 
 For manual setup without sudo and Chromium selection, follow [Development machine](CONTRIBUTING.md#development-machine). Use separate databases for the lab (`DATABASE_URL`) and test fixtures (`DATABASE_URL_TEST`).
 
