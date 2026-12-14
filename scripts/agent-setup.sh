@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Idempotent development setup: Node.js 26.13.1, pnpm, and PostgreSQL 19.
+# Idempotent development setup: Node.js 26.15.0, pnpm, and PostgreSQL 19.
 # Full run installs packages, creates the databases, and applies migrations.
 # --services only starts PostgreSQL. Use that on later boots.
 # Without passwordless sudo, and when not root, print manual setup steps and exit 0.
@@ -18,7 +18,7 @@ fi
 # Root, and a successful probe, keep the install path.
 if [[ "$(id -u)" -ne 0 ]] && ! sudo -n true >/dev/null 2>&1; then
   cat <<'EOF'
-On a machine without sudo, do not run scripts/agent-setup.sh. Use Node.js 26.13.1 from .nvmrc and pnpm via Corepack. Use separate PostgreSQL 18+ databases for DATABASE_URL (lab) and DATABASE_URL_TEST (HTTP tests). Run pnpm db:migrate. Install Playwright Chromium with "pnpm --filter @startodel/web exec playwright install chromium" and ask the machine owner for any missing system libraries.
+On a machine without sudo, do not run scripts/agent-setup.sh. Use Node.js 26.15.0 from .nvmrc and pnpm via Corepack. Use separate PostgreSQL 18+ databases for DATABASE_URL (lab) and DATABASE_URL_TEST (HTTP tests). Run pnpm db:migrate. Install Playwright Chromium with "pnpm --filter @startodel/web exec playwright install chromium" and ask the machine owner for any missing system libraries.
 EOF
   exit 0
 fi
@@ -26,7 +26,7 @@ fi
 export DEBIAN_FRONTEND=noninteractive
 export COREPACK_HOME=/usr/local/share/corepack
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-node_version=26.13.1
+node_version=26.15.0
 pnpm_version=12.23.0
 pg_version=19
 node_prefix="/usr/local/lib/nodejs/node-v${node_version}-linux-x64"
