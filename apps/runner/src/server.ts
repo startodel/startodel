@@ -1,0 +1,56 @@
+import { createHash, timingSafeEqual } from "node:crypto";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { admission } from "./admission.ts";
+import { parseRun, runtime, type Run } from "./contract.ts";
+import { info, jsonBody, reply } from "./engine.ts";
+import { checkImage, execute } from "./execute.ts";
+import { type SandboxRuntime } from "./policy.ts";
+
+function digest(value: string) {
+  return createHash("sha256").update(value).digest();
+}
+
+interface Options {
+  secret: string;
+  concurrency: number;
+  perMinute: number;
+}
+
+export function runnerServer(host: string, sandbox: SandboxRuntime, options: Options) {
+  if (!/^\S{32,}$/.test(options.secret))
+    throw new Error("RUNNER_SECRET requires at least 32 characters");
+  const expected = digest("Bearer " + options.secret);
+  const admit = admission(options.concurrency, options.perMinute);
+
+  async function handle(req: IncomingMessage, res: ServerResponse) {
+    if (!timingSafeEqual(expected, digest(req.headers.authorization ?? ""))) return reply(res, 401);
+    if (req.method === "GET" && req.url === "/v1/runtimes") return reply(res, 200, [runtime]);
+    if (req.method === "GET" && req.url === "/v1/health") {
+      const { Runtimes } = await info(host);
+      if (!Object.hasOwn(Runtimes, sandbox)) return reply(res, 503, { ready: false });
+      await checkImage(host);
+      return reply(res, 200, { ready: true });
+    }
+    if (req.method !== "POST" || req.url !== "/v1/runs") return reply(res, 404);
+    const subject = req.headers["x-runner-subject"];
+    if (typeof subject !== "string" || !/^[!-~]{1,256}$/.test(subject)) return reply(res, 400);
+    if (req.headers["content-type"]?.split(";")[0] !== "application/json") return reply(res, 415);
+    let run: Run;
+    try {
+      run = parseRun(await jsonBody(req, 512 * 1024));
+    } catch (error) {
+      return reply(res, error instanceof RangeError ? 413 : 400);
+    }
+    const release = admit(subject);
+    if (typeof release === "number") return reply(res, release);
+    try {
+      reply(res, 200, await execute(host, sandbox, run));
+    } finally {
+      release();
+    }
+  }
+
+  return createServer({ requestTimeout: 10000 }, (req, res) => {
+    handle(req, res).catch(() => reply(res, 503, { ready: false }));
+  });
+}
