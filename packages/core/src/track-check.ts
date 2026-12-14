@@ -63,6 +63,7 @@ export type TrackCheckIssueCode =
   | "lesson_text_too_long"
   | "lesson_code_too_long"
   | "lesson_too_many_code_blocks"
+  // Legacy reports can contain these two codes. New checks never emit them.
   | "theory_too_short"
   | "code_explanation_too_short"
   | "block_too_many_new_terms"
