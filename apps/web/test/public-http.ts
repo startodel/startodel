@@ -255,7 +255,7 @@ export function publicHttpTests(
     };
   }
   async function codeLesson() {
-    const { owner, track, lesson, privateLesson, a, b } = await curriculum();
+    const { owner, track, topic, kept, lesson, privateLesson, a, b } = await curriculum();
     const runnable = { runnable: true, runtime: "node-26" };
     const single = {
       type: "code",
@@ -264,7 +264,10 @@ export function publicHttpTests(
       code: "const n: number = 1",
       ...runnable,
     };
-    const files = { "main.js": "new Worker('./worker.js')", "worker.js": "console.log('edited')" };
+    const files = {
+      "main.js": "const { Worker } = require('node:worker_threads');\nnew Worker('./worker.js')",
+      "worker.js": "console.log('edited')",
+    };
     const group = {
       type: "code",
       id: "workers",
@@ -280,6 +283,8 @@ export function publicHttpTests(
       blocks: [group, single, { type: "code", id: "plain", language: "js", code: "1" }],
     });
     await owner.updateLesson(privateLesson.id, { blocks: [single] });
+    await owner.updateTopic(topic.id, { language: "ru", title: "Рабочие потоки" });
+    await owner.updateTopic(kept.id, { language: "ru", title: "Источники" });
     await owner.updateLesson(
       lesson.id,
       { title: "Потоки", blocks: [{ id: group.id, title: "Файлы" }] },

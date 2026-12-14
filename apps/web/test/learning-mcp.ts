@@ -1270,7 +1270,8 @@ export function learningMcpTests(
         prompt: expect.stringMatching(/order you expect/),
         starterCode: blocks[2].code,
       });
-      expect(blocks[2].explanation).toMatch(/after.*prediction.*run/i);
+      expect(blocks[2]).toMatchObject({ runnable: true, runtime: "node-26" });
+      expect(blocks[2].explanation).not.toMatch(/run locally|save to a file/i);
       expect(blocks.at(-2).variant).toBe("tip");
       expect(blocks[2].title).toMatch(/\.js$/);
       expect(blocks[3].markdown).toMatch(/`sync` first/);
@@ -2596,6 +2597,12 @@ export function learningMcpTests(
       expect(result.ok).toBe(true);
       expect(result.issues.filter((issue: { blockId?: string }) => issue.blockId)).toMatchObject([
         { code: "code_without_trace", lessonId: saved.id, blockId: "tax", severity: "warning" },
+        ...["sum", "tax"].map((blockId) => ({
+          code: "code_not_runnable_when_runtime_available",
+          lessonId: saved.id,
+          blockId,
+          severity: "warning",
+        })),
       ]);
     });
 
