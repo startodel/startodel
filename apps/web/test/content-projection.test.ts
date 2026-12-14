@@ -168,3 +168,24 @@ test("Track content includes the Exercise kind and practice requirement in JSON 
     }
   }
 });
+
+test("group source appears once per file in Markdown and respects code exclusions", () => {
+  const group: LessonBlocks = [
+    {
+      id: "worker",
+      type: "code",
+      language: "js",
+      entry: "main.js",
+      files: [
+        { path: "main.js", code: "start()" },
+        { path: "worker.js", code: "work()" },
+      ],
+    },
+  ];
+  const view = projectLessonContent(lesson, group, { format: "markdown" });
+  expect(view.markdown).toMatch(/main\.js.*entry.*start\(\).*worker\.js.*work\(\)/s);
+  for (const format of ["markdown", "json"] as const)
+    expect(
+      JSON.stringify(projectLessonContent(lesson, group, { format, exclude: ["code"] })),
+    ).not.toMatch(/start\(\)|work\(\)/);
+});

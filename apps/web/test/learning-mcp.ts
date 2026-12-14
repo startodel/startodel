@@ -226,6 +226,68 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id })).blocks).toEqual(blocks);
     });
 
+    test("a Code Block group can be patched and translated only by its Owner", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      const { tools } = await client.listTools();
+      for (const name of [
+        "create_lesson",
+        "update_lesson",
+        "insert_lesson_block",
+        "update_lesson_block",
+        "edit_lesson_blocks",
+      ]) {
+        const tool = tools.find((t) => t.name === name)!;
+        for (const key of ["runnable", "runtime", "files", "entry"]) {
+          expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
+          expect(tool.description).toContain(key);
+        }
+      }
+      await call("upsert_topics", { topics: [{ slug: "workers", title: "Workers" }] });
+      const group = {
+        type: "code",
+        id: "demo",
+        language: "js",
+        entry: "main.js",
+        files: [
+          { path: "main.js", code: "1" },
+          { path: "worker.js", code: "2" },
+        ],
+      };
+      const { id } = await call("create_lesson", {
+        title: "Workers",
+        topic: "workers",
+        blocks: [group],
+      });
+      const set = { "files[1].code": "42", runnable: true, runtime: "node-26" };
+      const ops = [{ op: "patch", blockId: "demo", set }];
+      expect(await other.call("edit_lesson_blocks", { id, ops }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await call("edit_lesson_blocks", { id, ops })).toMatchObject({
+        codeChars: 3,
+        charCount: 0,
+      });
+      const translated = { type: "code", title: "Потоки" };
+      await call("update_lesson_block", { id, language: "ru", blockId: "demo", block: translated });
+      expect((await call("get_lesson", { id, language: "ru" })).blocks).toEqual([
+        {
+          ...group,
+          ...translated,
+          runnable: true,
+          runtime: "node-26",
+          files: [group.files[0], { path: "worker.js", code: "42" }],
+        },
+      ]);
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          { id, language: "ru", ops: [{ ...ops[0], set: { "files[1].code": "3" } }] },
+          true,
+        ),
+      ).toMatchObject({ error: expect.stringContaining("cannot change files") });
+    });
+
     test("Quiz snippets round-trip and invalid Quiz text fails at every Lesson write", async () => {
       const { client, call } = await connect();
       const { tools } = await client.listTools();

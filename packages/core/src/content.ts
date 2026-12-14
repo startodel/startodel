@@ -447,6 +447,19 @@ function validateQuiz(
 // The transport checks the payload shape. The write validates Quiz text with the
 // resolved Lesson and Block ids, including after applying a patch or Translation.
 export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
+// Update Tools also accept just the text of a translated Code Block. The write
+// resolves the original language and validates the resulting complete Block.
+export const BlockUpdatePayload = z.union([
+  BlockPayload,
+  z
+    .strictObject({
+      type: z.literal("code"),
+      id: id.optional(),
+      title: shortTitle,
+      explanation: markdown.optional(),
+    })
+    .describe("Code Block Translation only. Inherit the program from the original."),
+]);
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
 // An existing Translation must stay readable and patchable while its author repairs legacy text.
@@ -501,6 +514,10 @@ export function prepareLessonTerms(input: unknown, previous: LessonTerms = []): 
   return LessonTerms.parse(assignContentIds(terms));
 }
 export const LessonBlockPayloads = z.array(BlockPayload).max(200).refine(uniqueIds, uniqueBlockIds);
+export const LessonBlockUpdates = z
+  .array(BlockUpdatePayload)
+  .max(200)
+  .refine(uniqueIds, uniqueBlockIds);
 export const LessonBlockInputs = z.array(BlockInput).max(200).refine(uniqueIds, uniqueBlockIds);
 export const LessonBlocks = z.array(Block).max(200).refine(uniqueIds, uniqueBlockIds);
 export type LessonBlocks = z.infer<typeof LessonBlocks>;
