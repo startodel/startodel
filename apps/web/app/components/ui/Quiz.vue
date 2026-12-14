@@ -18,16 +18,30 @@ const props = withDefaults(
     startAt?: number;
     /** A disclosure outside the card supplies the visible prompt in a Lesson Quiz result. */
     promptId?: string;
+    /** Keep the just-checked feedback in place of the compact review note. */
+    freshFeedback?: boolean;
   }>(),
   { startAt: 1 },
 );
 const answers = defineModel<QuizDraft[]>({ default: () => [] });
 const emit = defineEmits<{ submit: [response: QuizResponse]; retry: [] }>();
 const feedbackRegions = useTemplateRef("feedbackRegions");
+const slots = useSlots();
+const interactiveFeedback = computed(() => !!slots.continue || props.freshFeedback);
+function focusFeedback() {
+  // The learner may have moved to another control while a check or score was pending.
+  if (document.activeElement !== document.body) return;
+  const region = feedbackRegions.value?.[0];
+  region?.focus({ preventScroll: props.freshFeedback });
+  if (props.freshFeedback) region?.scrollIntoView({ block: "start" });
+}
+onMounted(() => {
+  if (props.freshFeedback) focusFeedback();
+});
 watch(
   () => props.result,
   (result) => {
-    if (result?.perQuestion) feedbackRegions.value?.[0]?.focus();
+    if (result?.perQuestion && slots.continue) focusFeedback();
   },
   { flush: "post" },
 );
@@ -179,17 +193,17 @@ const options = computed(() =>
           </label>
         </div>
         <slot
-          v-if="$slots['review-note']"
+          v-if="$slots['review-note'] && !freshFeedback"
           name="review-note"
           :explanation-id="name + '-explanation-' + i"
         />
         <div
           v-else-if="result?.perQuestion"
           ref="feedbackRegions"
-          :tabindex="$slots.continue ? -1 : undefined"
-          :role="$slots.continue ? 'region' : undefined"
-          :aria-describedby="$slots.continue ? answerDescription(i) : undefined"
-          :aria-labelledby="$slots.continue ? name + '-outcome-' + i : undefined"
+          :tabindex="interactiveFeedback ? -1 : undefined"
+          :role="interactiveFeedback ? 'region' : undefined"
+          :aria-describedby="interactiveFeedback ? answerDescription(i) : undefined"
+          :aria-labelledby="interactiveFeedback ? name + '-outcome-' + i : undefined"
           class="s-quiz__feedback"
         >
           <p :id="name + '-outcome-' + i" class="s-quiz__outcome">
@@ -409,6 +423,10 @@ legend.s-quiz__prompt {
   gap: var(--s-2);
   padding: var(--s-3) var(--s-4);
   border-left: 2px solid var(--s-line-strong);
+}
+/* Keep the outcome above even a long explanation, clear of the sticky Lesson navigation. */
+.s-quiz--embedded .s-quiz__feedback {
+  scroll-margin-block-start: var(--s-block-offset, var(--s-20));
 }
 .s-quiz__outcome {
   display: flex;

@@ -17,7 +17,7 @@ const props = defineProps<{
   error?: string;
 }>();
 const firstAnswers = defineModel<QuizDraft[]>({ default: () => [] });
-const emit = defineEmits<{ finish: [repeats: PracticeRepeat[]] }>();
+const emit = defineEmits<{ finish: [repeats: PracticeRepeat[], lastAnswered: number] }>();
 const queue = ref(initialQuizQueue(props.questions.length));
 const current = computed(() => queue.value[0]!);
 const step = ref(1);
@@ -69,14 +69,14 @@ async function answer(response: QuizResponse) {
       if (check.variant) wordings.value[index] = check.variant;
     }
     checked.value = check;
-    if (props.mode === "lesson" && !nextQueue.value.length) emit("finish", repeats.value);
+    if (props.mode === "lesson" && !nextQueue.value.length) emit("finish", repeats.value, index);
   } finally {
     checking.value = false;
   }
 }
 async function advance() {
   if (!checked.value || props.busy || props.disabled) return;
-  if (!nextQueue.value.length) return emit("finish", repeats.value);
+  if (!nextQueue.value.length) return emit("finish", repeats.value, current.value.index);
   queue.value = nextQueue.value;
   step.value++;
   drafts.value = [];

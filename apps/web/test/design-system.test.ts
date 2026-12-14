@@ -523,7 +523,7 @@ test("the Lesson page binds projected Blocks and supplies feedback only from sub
   const session = page.match(/<UiQuizSession\b[^>]+[\s\S]*?\/>/)?.[0];
   expect(session).toContain('mode="lesson"');
   expect(session).toContain("check(b.id, index, response)");
-  expect(session).toContain('@finish="submit(b.id)"');
+  expect(session).toContain('@finish="(_, index) => submit(b.id, index)"');
   const exercise = page.match(/<UiExercise\b[^>]+>/)?.[0];
   expect(exercise).toContain(':solution="solutions.get(b.id)"');
   expect(exercise).toContain('@reveal="reveal(b.id)"');

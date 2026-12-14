@@ -178,7 +178,7 @@ function draftsFromAttempt(attempt: {
 }
 
 function loadAttempts(attempts: NonNullable<typeof data.value>["quizAttempts"] = []) {
-  const next = new Map<string, QuizResult>();
+  const next = new Map<string, QuizResult & { lastAnswered?: number }>();
   const drafts: Record<string, QuizDraft[]> = Object.create(null);
   for (const attempt of attempts) {
     next.set(attempt.blockId, attempt);
@@ -228,7 +228,7 @@ watch(
     Object.assign(answers, loaded.drafts);
   },
 );
-async function submit(id: string) {
+async function submit(id: string, lastAnswered: number) {
   const details = data.value;
   if (!details || pending.has(id) || results.has(id)) return;
   pending.add(id);
@@ -241,7 +241,7 @@ async function submit(id: string) {
       body: { answers: answers[id], revision: details.quizRevision, submissionId },
       headers: headers.value,
     });
-    results.set(id, scored);
+    results.set(id, { ...scored, lastAnswered });
     details.mastery = Math.max(details.mastery, scored.mastery);
     await Promise.all([refresh(), refreshDashboard()]);
   } catch (error) {
@@ -379,7 +379,7 @@ const feedback = useLessonFeedback(
         :questions="b.questions"
         :result="results.get(b.id)!"
         :disabled="pending.has(b.id)"
-        :focus-score="pending.has(b.id)"
+        :last-answered="results.get(b.id)?.lastAnswered"
         @retry="retry(b.id)"
       />
       <UiQuizSession
@@ -393,7 +393,7 @@ const feedback = useLessonFeedback(
         :busy="pending.has(b.id)"
         :disabled="staleQuizzes.has(b.id)"
         :error="quizErrors.get(b.id)"
-        @finish="submit(b.id)"
+        @finish="(_, index) => submit(b.id, index)"
       />
       <UiButton v-if="staleQuizzes.has(b.id)" @click="refresh()">{{ $t("quiz.retry") }}</UiButton>
     </template>

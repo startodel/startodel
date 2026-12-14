@@ -6,6 +6,25 @@ import { publishTrack } from "./lab/seed.mjs";
 import { tracks as contourTracks } from "./lab/tracks.mjs";
 import { sidebarProgressFixture } from "./sidebar-progress.ts";
 
+export async function checkFinalFeedback(row, outcome) {
+  const feedback = row.locator(".s-quiz__feedback");
+  assert.ok((await feedback.locator(".s-quiz__outcome").innerText()).includes(outcome));
+  assert.ok(await feedback.locator(".s-prose").isVisible());
+  // Check both edges against sticky navigation as well as the viewport.
+  assert.ok(
+    await feedback.evaluate((el) => {
+      const { left, width, top, bottom } = el.getBoundingClientRect();
+      return (
+        document.activeElement === el &&
+        [top + 1, bottom - 1].every((y) =>
+          el.contains(document.elementFromPoint(left + width / 2, y)),
+        )
+      );
+    }),
+    "the final outcome and explanation are focused and in view",
+  );
+}
+
 async function checkQuizTurns({ page, questions, locale, kind, shot }) {
   const { review, quiz } = locale === "ru" ? ruCopy : en;
   const practice = kind === "practice";
@@ -183,7 +202,6 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
       (await score.textContent()).trim(),
       quiz.failedScore.replace("{correct}", "1").replace("{total}", "3"),
     );
-    await focused(score);
     const rows = result.locator(".quiz-result__row");
     assert.equal(await rows.count(), 3);
     const wrong = rows.nth(0).locator(".s-quiz__option.is-wrong:has(> input:checked)");
@@ -198,11 +216,14 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
       assert.ok(await chosen.isVisible());
       assert.equal(await chosen.locator(".s-quiz__mark").textContent(), quiz.yours);
     }
-    assert.equal(await rows.nth(2).locator("input:visible").count(), 0);
-    assert.equal(await result.locator(".s-quiz__feedback").count(), 0);
+    await checkFinalFeedback(rows.last(), quiz.right);
+    assert.equal(await result.locator(".s-quiz__feedback").count(), 1);
     assert.equal(await result.locator("input:enabled").count(), 0);
     assert.match(await retry.getAttribute("class"), /s-button--secondary s-button--md/);
-    await rows.nth(2).locator("summary").press("Enter");
+    const summary = rows.last().locator("summary");
+    await summary.press("Enter");
+    assert.equal(await rows.last().locator("input:visible").count(), 0);
+    await summary.press("Enter");
     for (const [i, q] of questions.entries()) {
       const row = rows.nth(i);
       assert.equal(
@@ -210,7 +231,7 @@ async function checkQuizTurns({ page, questions, locale, kind, shot }) {
         q.options[q.correctIndex].text,
       );
       assert.equal(await row.locator("label.is-correct .s-quiz__mark").textContent(), quiz.right);
-      const note = row.locator(".quiz-result__note");
+      const note = row.locator(".quiz-result__note, .s-quiz__feedback");
       assert.equal(await note.locator(".s-prose").innerText(), q.explanation);
       const confidence = i === 0 ? quiz.sure : i === 2 ? quiz.unsure : undefined;
       if (confidence) assert.ok(await note.getByText(confidence, { exact: true }).isVisible());
@@ -290,16 +311,19 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
     (await owner.latestQuizAttempts(lesson.id)).map((a) => a.blockId),
     ["second"],
   );
-  await button(second, en.common.retry).click();
+  const previous = page.viewportSize();
+  await page.setViewportSize({ width: 320, height: 568 });
+  await button(second, en.common.retry).press("Enter");
   const passed = second.getByRole("heading", { name: "Passed · 7 of 8", exact: true });
   await passed.waitFor();
   const rows = second.locator("details");
   assert.equal(await rows.count(), 8);
-  assert.equal(await second.locator("details[open]").count(), 0);
-  await rows.last().locator("summary").press("Enter");
+  assert.equal(await second.locator("details[open]").count(), 1);
+  await checkFinalFeedback(rows.last(), en.quiz.wrong);
   const explanationLink = rows.last().getByRole("link", { name: "Review counting" });
   assert.equal(await explanationLink.count(), 1);
   assert.equal(await explanationLink.getAttribute("href"), link);
+  await page.setViewportSize(previous);
   await rows.first().locator("summary").press("Enter");
   await rows.first().getByText(questions[0].explanation).waitFor();
   const mark = page.locator('a[href="#lesson-block-second"] .s-index__done');
@@ -375,11 +399,31 @@ export async function checkIndependentQuizzes({ page, owner, visit, topicId }) {
   assert.equal(await second.locator("details, input, .quiz-result__note").count(), 0);
   await button(second, en.quiz.retry).click();
   await second.getByText(revised[0].prompt, { exact: true }).waitFor();
+  const skip = page.getByRole("link", { name: en.nav.skip });
+  await page.route(
+    endpoint + "/check",
+    async (route) => {
+      await skip.focus();
+      await route.continue();
+    },
+    { times: 1 },
+  );
   await check(second);
   await second.getByRole("heading", { name: "Passed · 1 of 1", exact: true }).waitFor();
+  assert.ok(await skip.evaluate((el) => el === document.activeElement));
+  assert.ok(await explanationLink.isVisible());
   await button(second, en.quiz.retry).click();
   await check(second, 1);
   await second.getByRole("heading", { name: "Not passed · 0 of 1", exact: true }).waitFor();
+  const final = second.locator(".quiz-result__row");
+  await checkFinalFeedback(final, en.quiz.wrong);
+  await button(second, en.quiz.retry).click();
+  assert.equal(await second.locator(".s-quiz__feedback, input:checked").count(), 0);
+  await second.getByRole("radio").last().check();
+  await button(second, en.quiz.answer).press("Enter");
+  await second.getByRole("heading", { name: "Not passed · 0 of 1", exact: true }).waitFor();
+  await checkFinalFeedback(final, en.quiz.unknown);
+  assert.equal(await final.locator(".is-unknown input:checked").count(), 1);
 }
 
 export async function checkQuizSignals({ page, owner, visit, shot }) {
