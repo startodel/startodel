@@ -229,6 +229,12 @@ export async function checkTrackWorkspace({
     assert.ok(
       (await main.locator(".s-board").boundingBox()).width >= width - (width === 1440 ? 410 : 36),
     );
+    const minimap = await main.locator(".s-canvas__minimap").boundingBox();
+    const controls = await main.locator(".s-zoom-controls").boundingBox();
+    assert.ok(
+      controls.x + controls.width < minimap.x,
+      "The minimap leaves every zoom control accessible",
+    );
     const offset = await main
       .locator(".s-course-head")
       .evaluate((el) => scrollY + el.getBoundingClientRect().top - (innerWidth === 390 ? 56 : 24));
