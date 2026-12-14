@@ -96,6 +96,10 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         id,
         title,
         code: block.code,
+        files: block.files?.map(({ path, code }) => ({ path, code })),
+        entry: block.entry,
+        runnable: block.runnable,
+        runtime: block.runtime,
         language: block.language,
         explanation: block.explanation,
       };

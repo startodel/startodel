@@ -6,7 +6,7 @@ type FieldGroup = (typeof fieldGroups)[number];
 function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
   switch (block.type) {
     case "code":
-      return exclude.includes("code") ? { ...block, code: undefined } : block;
+      return exclude.includes("code") ? { ...block, code: undefined, files: undefined } : block;
     case "comparison":
       return exclude.includes("code") && block.language !== "text"
         ? { ...block, before: undefined, after: undefined }
@@ -67,6 +67,11 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       parts.push(block.markdown);
       break;
     case "code":
+      for (const file of block.files ?? [])
+        parts.push(
+          file.path + (file.path === block.entry ? " (entry)" : ""),
+          fenced(file.code, block.language),
+        );
       parts.push(fenced(block.code, block.language), block.explanation);
       break;
     case "diagram":

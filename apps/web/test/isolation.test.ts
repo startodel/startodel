@@ -76,7 +76,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     () => origin,
   );
   flagHttpTests(() => db, request, signIn, rpc);
-  publicHttpTests(() => ({ db, origin, featured }), request, signIn);
+  publicHttpTests(() => ({ db, origin, featured, sessionSecret }), request, signIn);
   practiceHttpTests(() => ({ db, origin }), request, signIn, setServerTime);
   lessonLockHttpTests(() => ({ db, origin }), request, signIn);
   readingHttpTests(() => ({ db, origin }), request, signIn);

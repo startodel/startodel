@@ -1,3 +1,5 @@
+import { CODE_GROUP_FILES, MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
+import { NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
@@ -245,17 +247,102 @@ const authoredQuestion = questionPayload.superRefine((q, ctx) => {
   });
 });
 
+const sourceCode = z.string().min(1).max(MAX_CODE_FILE_LENGTH);
+const utf8 = new TextEncoder();
+const codePath = z
+  .string()
+  .refine(
+    (path) =>
+      !/^[a-z]:/i.test(path) &&
+      !path.includes("\\") &&
+      !path.includes("\0") &&
+      utf8.encode(path).length <= 1024 &&
+      path
+        .split("/")
+        .every((part) => part && part !== "." && part !== ".." && utf8.encode(part).length <= 255),
+    "Expected a relative file path below the working directory",
+  );
+const codeFiles = z
+  .array(z.strictObject({ path: codePath, code: sourceCode }))
+  .min(CODE_GROUP_FILES.min)
+  .max(CODE_GROUP_FILES.max)
+  .superRefine((files, ctx) => {
+    if (files.length > CODE_GROUP_FILES.max) return;
+    if (files.reduce((sum, file) => sum + file.code.length, 0) > MAX_CODE_GROUP_LENGTH)
+      ctx.addIssue({
+        code: "custom",
+        message: `Expected at most ${MAX_CODE_GROUP_LENGTH} source characters across files`,
+      });
+    for (const [index, { path }] of files.entries()) {
+      if (
+        files.some(
+          (other, i) => i !== index && (path === other.path || path.startsWith(other.path + "/")),
+        )
+      )
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "path"],
+          message: "File paths must be unique and cannot name directories of other files",
+        });
+    }
+  });
+
 function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, question: Q) {
   return z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("theory"), id: idSchema, title: shortTitle, markdown }),
-    z.strictObject({
-      type: z.literal("code"),
-      id: idSchema,
-      title: shortTitle,
-      language: codeLanguage,
-      code: markdown,
-      explanation: markdown.optional(),
-    }),
+    z
+      .strictObject({
+        type: z.literal("code"),
+        id: idSchema,
+        title: shortTitle,
+        language: codeLanguage,
+        code: sourceCode.optional().describe("Single file source. Omit for a Code Block group."),
+        files: codeFiles
+          .optional()
+          .describe(
+            "Ordered files with unique relative paths. Supply entry instead of a top-level code field.",
+          ),
+        entry: z.string().optional().describe("Path of the file to start in a group."),
+        runnable: z
+          .boolean()
+          .optional()
+          .describe("Enable Run for this example. Defaults to false."),
+        runtime: z
+          .literal(NODE_RUNTIME.id)
+          .optional()
+          .describe("Required only when runnable is true."),
+        explanation: markdown.optional(),
+      })
+      .superRefine((block, ctx) => {
+        if ((block.runnable === true) !== (block.runtime !== undefined))
+          ctx.addIssue({
+            code: "custom",
+            path: ["runtime"],
+            message: "Supply runtime exactly when runnable is true",
+          });
+        if (block.runnable && !nodeEntryPath(block.language))
+          ctx.addIssue({
+            code: "custom",
+            path: ["language"],
+            message: "Runnable Code Blocks require JavaScript or TypeScript",
+          });
+        if ((block.code === undefined) === (block.files === undefined))
+          ctx.addIssue({
+            code: "custom",
+            path: ["code"],
+            message: "Supply exactly one of code or files",
+          });
+        if (
+          block.files
+            ? !block.files.some((file) => file.path === block.entry)
+            : block.entry !== undefined
+        )
+          ctx.addIssue({
+            code: "custom",
+            path: ["entry"],
+            message: "Supply an entry matching a file path only for a group",
+          });
+      }),
     z.strictObject({
       type: z
         .literal("comparison")
@@ -366,6 +453,19 @@ function validateQuiz(
 // The transport checks the payload shape. The write validates Quiz text with the
 // resolved Lesson and Block ids, including after applying a patch or Translation.
 export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
+// Update Tools also accept just the text of a translated Code Block. The write
+// resolves the original language and validates the resulting complete Block.
+export const BlockUpdatePayload = z.union([
+  BlockPayload,
+  z
+    .strictObject({
+      type: z.literal("code"),
+      id: id.optional(),
+      title: shortTitle,
+      explanation: markdown.optional(),
+    })
+    .describe("Code Block Translation only. Inherit the program from the original."),
+]);
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
 // An existing Translation must stay readable and patchable while its author repairs legacy text.
@@ -420,6 +520,10 @@ export function prepareLessonTerms(input: unknown, previous: LessonTerms = []): 
   return LessonTerms.parse(assignContentIds(terms));
 }
 export const LessonBlockPayloads = z.array(BlockPayload).max(200).refine(uniqueIds, uniqueBlockIds);
+export const LessonBlockUpdates = z
+  .array(BlockUpdatePayload)
+  .max(200)
+  .refine(uniqueIds, uniqueBlockIds);
 export const LessonBlockInputs = z.array(BlockInput).max(200).refine(uniqueIds, uniqueBlockIds);
 export const LessonBlocks = z.array(Block).max(200).refine(uniqueIds, uniqueBlockIds);
 export type LessonBlocks = z.infer<typeof LessonBlocks>;

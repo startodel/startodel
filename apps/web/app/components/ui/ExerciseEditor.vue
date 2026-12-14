@@ -4,15 +4,20 @@ const props = defineProps<{
   starter: string;
   savedAnswer?: string;
   language: string;
-  lessonId: string;
-  blockId: string;
+  /** Only Exercise drafts persist. A Code Block supplies an in-memory copy. */
+  lessonId?: string;
+  blockId?: string;
+  label?: string;
 }>();
 const emit = defineEmits<{ change: [answer: string] }>();
 const { t } = useI18n();
 const host = useTemplateRef("host");
 const ready = ref(false);
 const modified = ref(false);
-const key = "startodel:exercise:" + props.lessonId + ":" + props.blockId;
+const key =
+  props.lessonId && props.blockId
+    ? "startodel:exercise:" + props.lessonId + ":" + props.blockId
+    : undefined;
 let view: EditorView | undefined;
 
 onMounted(async () => {
@@ -21,7 +26,7 @@ onMounted(async () => {
   if (!host.value) return;
   let initial = props.savedAnswer ?? props.starter;
   try {
-    if (props.savedAnswer === undefined) initial = localStorage.getItem(key) ?? initial;
+    if (key && props.savedAnswer === undefined) initial = localStorage.getItem(key) ?? initial;
   } catch {
     // Storage may be unavailable in a private browsing session.
   }
@@ -31,11 +36,12 @@ onMounted(async () => {
     host.value,
     initial,
     language,
-    t("lesson.editor"),
+    props.label ?? t("lesson.editor"),
     t("lesson.editorKeys"),
     (doc) => {
       emit("change", doc);
       modified.value = doc !== props.starter;
+      if (!key) return;
       try {
         if (modified.value) localStorage.setItem(key, doc);
         else localStorage.removeItem(key);
@@ -56,9 +62,11 @@ function reset() {
 <template>
   <div class="s-editor">
     <div class="s-editor__bar">
-      <UiBadge variant="outline" icon="code">{{
-        language === "text" ? $t("lesson.plainText") : language
-      }}</UiBadge>
+      <slot>
+        <UiBadge variant="outline" icon="code">{{
+          language === "text" ? $t("lesson.plainText") : language
+        }}</UiBadge>
+      </slot>
       <UiButton size="sm" variant="ghost" :disabled="!modified" @click="reset">{{
         $t("lesson.reset")
       }}</UiButton>

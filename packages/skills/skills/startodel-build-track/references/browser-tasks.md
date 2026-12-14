@@ -22,11 +22,13 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
   },
   {
     "type": "code",
+    "runnable": true,
+    "runtime": "node-26",
     "id": "order",
     "title": "timers.js",
     "language": "js",
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
-    "explanation": "After writing your prediction, run the snippet in the browser console."
+    "explanation": "Node.js and the browser give the same order for these two messages."
   },
   {
     "type": "theory",

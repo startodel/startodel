@@ -37,6 +37,11 @@ test("teaching, practice and resource findings keep the Track publishable", () =
       patchPath: "explanation",
     }),
     expect.objectContaining({ code: "code_without_trace", lessonId: "roles", blockId: "flush" }),
+    expect.objectContaining({
+      code: "code_not_runnable_when_runtime_available",
+      blockId: "duplex",
+    }),
+    expect.objectContaining({ code: "code_not_runnable_when_runtime_available", blockId: "flush" }),
     expect.objectContaining({ code: "topic_without_exercise", topicId: "streams" }),
     expect.objectContaining({ code: "track_without_links", slugs: [] }),
     expect.objectContaining({ code: "topic_without_diagram", topicId: "streams" }),
@@ -52,6 +57,8 @@ test("a concise Theory Block and an immediate walkthrough need no padding", () =
   const prices = {
     type: "code",
     id: "prices",
+    runnable: true,
+    runtime: "node-26",
     language: "js",
     code: `const prices = [3, 5];
 let total = 0;
@@ -409,4 +416,75 @@ To check your export, record the row IDs in the order you send them. Compare the
   expect(issues.filter((i) => i.code === "lesson_too_short")).toMatchObject([
     { lessonId: "roles", message: expect.stringContaining("4 min") },
   ]);
+});
+
+test("Run is recommended for Node examples including erasable TypeScript, excluding JSX and other runtimes", () => {
+  const { ok, issues } = report(
+    lesson(
+      ["JS", "javascript", "ts", "TypeScript", "tsx", "jsx", "shell", "python", "js"].map(
+        (language, i) => ({
+          type: "code",
+          id: String(i),
+          language,
+          code: "console.log(42)",
+          ...(i === 8 && { runnable: true, runtime: "node-26" }),
+        }),
+      ),
+    ),
+  );
+  expect(ok).toBe(true);
+  expect(
+    issues
+      .filter((i) => i.code === "code_not_runnable_when_runtime_available")
+      .map((i) => [i.blockId, i.patchPath]),
+  ).toEqual(["0", "1", "2", "3"].map((id) => [id, "runnable"]));
+});
+
+test("local directions warn once per Theory or explanation and skip code and ordinary teaching prose", () => {
+  const directions = [
+    "Save to a file and run locally.",
+    "After that, run it locally.",
+    "Copy this example.",
+    "Сохрани код в файл.",
+    "Запусти у себя.",
+    "Скопируй этот пример.",
+    "Сохрани в отдельный файл.",
+    "Copy this.",
+    "Скопируй!",
+    "Сохрани.",
+    "Save as `queue.mjs` and run `node queue.mjs`.",
+    "Run `node read.mjs` to check your prediction.",
+  ];
+  const prose = [
+    "Processes run locally by default.",
+    "Save time by caching.",
+    "This program can save to a file.",
+    "The browser will copy this code for you.",
+    "Copy this value into the buffer.",
+    "Сохрани порядок событий.",
+    "Скопируй ссылку.",
+    "Запусти таймер.",
+    "Данные сохранились в файле.",
+    "`Run locally`",
+    "```js\n// copy this\n```",
+  ];
+  const { issues } = report(
+    lesson([
+      ...directions.map((text, i) => theory("d" + i, text)),
+      ...prose.map((text, i) => theory("p" + i, text)),
+      {
+        type: "code",
+        id: "run",
+        language: "js",
+        code: "// copy this",
+        explanation: "**Save** this to a file.",
+      },
+      { type: "callout", id: "tip", markdown: "Run locally." },
+    ]),
+  );
+  expect(
+    issues
+      .filter((i) => i.code === "run_instruction_in_prose")
+      .map((i) => [i.blockId, i.patchPath]),
+  ).toEqual([...directions.map((_, i) => ["d" + i, "markdown"]), ["run", "explanation"]]);
 });

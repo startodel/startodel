@@ -2,7 +2,7 @@
 
 For developers who know basic JavaScript and are new to Node.js streams. The previous Lesson read a file in chunks with `for await`. Split the four roles into two Lessons so each example has room for a trace and each new role has its own introduction. The second Lesson changes one chunk in isolation.
 
-Use Node.js 26 and an empty working directory. Save `log.csv` with exactly the ASCII row `ok,no` and one LF newline. Save each program under its Block title. The writer creates or replaces `copy.csv`.
+The first Code Block group includes `log.csv` with the ASCII row `ok,no` and one LF newline. The writer creates `copy.csv` in its own run.
 
 Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatereadstreampath-options), [file writers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatewritestreampath-options), [stream roles](https://nodejs.org/docs/latest-v26.x/api/stream.html#types-of-streams) and [processing a Transform chunk](https://nodejs.org/docs/latest-v26.x/api/stream.html#transform_transformchunk-encoding-callback).
 
@@ -41,8 +41,17 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "read.mjs",
       "language": "js",
-      "explanation": "After marking the cut, run `node read.mjs` to check your prediction.",
-      "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "Look for the character at the end of each piece.",
+      "entry": "read.mjs",
+      "files": [
+        {
+          "path": "read.mjs",
+          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
+        },
+        { "path": "log.csv", "code": "ok,no\n" }
+      ]
     },
     {
       "type": "theory",
@@ -58,13 +67,15 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "write.mjs",
       "language": "js",
-      "explanation": "Run `node write.mjs` to create the copy.",
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "The writer sends both pieces to a file, so the console stays empty.",
       "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();"
     },
     {
       "type": "theory",
       "title": "Trace the copy",
-      "markdown": "Line 1 brings in the function that opens a destination file. Line 2 chooses `copy.csv` in the folder where you run the program. Line 3 calls `write` with the first piece, so that text is queued for the file. Line 4 queues the second piece after it. The newline is part of that piece. Neither call prints anything to the console. Line 5 calls `end` to say you have finished sending pieces. The stream can finish writing what it has accepted. After the program exits, open the copy. You should see one row, `ok,no`, with a newline after it, just as in the log."
+      "markdown": "Line 1 brings in the function that opens a destination file. Line 2 chooses `copy.csv` in the working directory. Line 3 calls `write` with the first piece, so that text is queued for the file. Line 4 queues the second piece after it. The newline is part of that piece. Neither call prints anything to the console. Line 5 calls `end` to say you have finished sending pieces. The stream can finish writing what it has accepted. The copy now contains one row, `ok,no`, with a newline after it, just as in the log."
     },
     {
       "type": "theory",
@@ -174,7 +185,9 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "upper.mjs",
       "language": "js",
-      "explanation": "After writing your prediction, run `node upper.mjs` and check each character.",
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "Compare the letters and the comma with your prediction.",
       "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}"
     },
     {

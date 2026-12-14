@@ -93,6 +93,7 @@ const crumbs = lessonCrumbs(
   { label: lesson.topicTitle, to: { path: trackPath, hash: "#topic-" + lesson.topic } },
   { label: lesson.trackTitle, to: trackPath },
 );
+const runner = useLessonRunner(lesson.id, () => lesson.runnerAvailable, slug);
 const feedback = useLessonFeedback("public", () => String(route.params.slug), lesson.id);
 </script>
 <template>
@@ -105,6 +106,7 @@ const feedback = useLessonFeedback("public", () => String(route.params.slug), le
     :minutes="data.effort.minutes"
     :crumbs="crumbs"
     :public-url="publicUrl"
+    :runner="runner"
     :blocks="data.blocks"
     :terms="data.terms"
     :languages="seo.languages"

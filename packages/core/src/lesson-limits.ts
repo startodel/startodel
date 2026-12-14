@@ -10,6 +10,11 @@ export const LESSON_QUIZ_QUESTION_COUNT = { min: 2, max: 4 } as const;
 /** Lessons that belong to one Topic. */
 export const TOPIC_LESSON_COUNT = { min: 2, max: 6 } as const;
 
+/** Hard source limits shared by Code Block writes and learner runs (Runner contract). */
+export const CODE_GROUP_FILES = { min: 2, max: 8 } as const;
+export const MAX_CODE_FILE_LENGTH = 12_000;
+export const MAX_CODE_GROUP_LENGTH = 50_000;
+
 /** Soft maximum Blocks in one Lesson. The schema still accepts 200. */
 export const MAX_LESSON_BLOCKS = 12;
 
@@ -89,6 +94,9 @@ export function visitBlockFields(
       break;
     case "code":
       field("code", row.code, "code");
+      if (Array.isArray(row.files))
+        for (const [i, file] of row.files.entries())
+          field(`files[${i}].code`, asRecord(file)?.code, "code");
       field("explanation", row.explanation);
       break;
     case "comparison": {

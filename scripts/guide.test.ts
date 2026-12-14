@@ -148,6 +148,8 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "run_instruction_in_prose",
+  "code_not_runnable_when_runtime_available",
   "lesson_too_short",
 ]);
 
@@ -460,7 +462,10 @@ test("the program is visible before a prediction and caveats match the Track Aud
     /Before explaining.*unscored prediction.*same Block.*starterCode.*immediately above/,
   );
   expect(lesson).toMatch(/`theory`.*predict.*out of Quizzes and Callouts/);
-  expect(lesson).toMatch(/run instruction.*Code Block.*caption.*after the prediction/i);
+  expect(lesson).toMatch(/runnable: true.*runtime: "node-26"/);
+  expect(lesson).toMatch(/omit local setup and run instructions/i);
+  expect(lesson).toMatch(/2 to 8.*files.*entry/);
+  expect(lesson).toMatch(/12,000.*50,000/);
   for (const id of ["platform", "rules", "lessons-and-blocks"]) {
     expect(workflow(id)).not.toMatch(/before (?:its|the) first code/i);
   }

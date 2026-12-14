@@ -1,167 +1,190 @@
 <script setup lang="ts">
-import type { CodeToken } from "../../utils/code-tokens";
+import { MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH, nodeEntryPath } from "@startodel/core";
+import type { LessonOutput, LessonRunner } from "../../composables/useLessonRunner";
+
 const props = withDefaults(
-  defineProps<{ code: string; language?: string; title?: string; lineNumbers?: boolean }>(),
+  defineProps<{
+    blockId?: string;
+    code?: string;
+    language?: string;
+    title?: string;
+    lineNumbers?: boolean;
+    files?: { path: string; code: string }[];
+    entry?: string;
+    runnable?: boolean;
+    runner?: LessonRunner;
+  }>(),
   { language: "text", lineNumbers: true },
 );
-const lines = shallowRef<CodeToken[][]>();
-const plain = computed(() => props.code.replace(/\n$/, "").split("\n"));
-const { state, copy } = useCopy();
-const viewport = useTemplateRef("viewport");
-const content = useTemplateRef("content");
-const fadeLeft = ref(false);
-const fadeRight = ref(false);
-function measureEdges() {
-  const el = viewport.value;
-  if (!el) return;
-  fadeLeft.value = el.scrollLeft > 1;
-  fadeRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
-}
-onMounted(() => {
-  const observer = new ResizeObserver(measureEdges);
-  observer.observe(viewport.value!);
-  observer.observe(content.value!);
-  onBeforeUnmount(() => observer.disconnect());
+const { t } = useI18n();
+const editable = computed(() => props.runnable && typeof props.runner === "function");
+const editorLanguage = computed(() => {
+  const path = nodeEntryPath(props.language);
+  return path ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language;
 });
-onMounted(() =>
-  watchEffect(async (onCleanup) => {
-    const { code, language } = props;
-    let current = true;
-    onCleanup(() => (current = false));
-    try {
-      const { codeTokens } = await import("../../utils/code-tokens");
-      const result = await codeTokens(code.replace(/\n$/, ""), language);
-      if (current) lines.value = result;
-    } catch {
-      if (current) lines.value = undefined;
-    }
-  }),
+const tabs = computed(() =>
+  props.files?.map(({ path }, index) => ({
+    id: String(index),
+    label: path === props.entry ? t("run.entry", { path }) : path,
+  })),
 );
+const entryTab = () => String(props.files?.findIndex((file) => file.path === props.entry) ?? 0);
+const active = ref(entryTab());
+const initial = () => props.files?.map((file) => file.code) ?? [props.code ?? ""];
+const copies = ref(initial());
+const version = ref(0);
+const changed = computed(() => props.files?.some((file, i) => copies.value[i] !== file.code));
+const tooLong = computed(
+  () =>
+    copies.value.some((code) => code.length > MAX_CODE_FILE_LENGTH) ||
+    copies.value.reduce((sum, code) => sum + code.length, 0) > MAX_CODE_GROUP_LENGTH,
+);
+const pending = ref(false);
+const result = shallowRef<LessonOutput>();
+const failure = ref<string>();
+function resetAll() {
+  copies.value = initial();
+  version.value++;
+}
+watch(
+  () => [
+    props.language,
+    props.runnable,
+    props.entry,
+    props.code,
+    ...(props.files?.flatMap(({ path, code }) => [path, code]) ?? []),
+  ],
+  (next, previous) => {
+    if (next.length === previous.length && next.every((value, i) => value === previous[i])) return;
+    active.value = entryTab();
+    resetAll();
+    result.value = undefined;
+    failure.value = undefined;
+  },
+);
+async function run() {
+  if (typeof props.runner !== "function" || pending.value || tooLong.value) return;
+  const submitted = version.value;
+  pending.value = true;
+  result.value = undefined;
+  failure.value = undefined;
+  const sources = props.files
+    ? { files: Object.fromEntries(props.files.map(({ path }, i) => [path, copies.value[i]!])) }
+    : { code: copies.value[0]! };
+  try {
+    const response = await props.runner(props.blockId!, sources);
+    if (submitted !== version.value) return;
+    if (typeof response === "string") failure.value = response;
+    else result.value = response;
+  } finally {
+    pending.value = false;
+  }
+}
 </script>
 <template>
-  <figure class="s-code">
-    <figcaption class="s-code__bar">
-      <span class="s-code__lang">{{ language }}</span>
-      <span v-if="title" class="s-code__title">{{ title }}</span>
-      <button type="button" class="s-code__copy" :aria-label="$t('ui.copy')" @click="copy(code)">
-        <UiIcon :name="state === 'copied' ? 'check' : 'copy'" :size="14" />
-        <span role="status">{{
-          state === "copied"
-            ? $t("common.copied")
-            : state === "failed"
-              ? $t("ui.copyManual")
-              : $t("ui.copy")
-        }}</span>
-      </button>
-    </figcaption>
-    <div
-      class="s-code__viewport"
-      :class="{ 'can-scroll-left': fadeLeft, 'can-scroll-right': fadeRight }"
+  <UiCodeViewer
+    v-if="!files && !runnable"
+    :code="code!"
+    :language="language"
+    :title="title"
+    :line-numbers="lineNumbers"
+  />
+  <div v-else class="s-program">
+    <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
+    <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
+      <template v-for="(file, i) in files" :key="i" #[String(i)]>
+        <UiExerciseEditor
+          v-if="editable"
+          :key="version"
+          :starter="file.code"
+          :saved-answer="copies[i]"
+          :language="editorLanguage"
+          :label="file.path"
+          @change="copies[i] = $event"
+        >
+          <UiCodeBar :code="copies[i]!" :language="language" />
+        </UiExerciseEditor>
+        <UiCodeViewer v-else :code="file.code" :language="language" />
+      </template>
+    </UiTabs>
+    <UiExerciseEditor
+      v-else-if="editable"
+      :key="version"
+      :starter="code!"
+      :language="editorLanguage"
+      :label="$t('run.editor')"
+      @change="copies[0] = $event"
     >
-      <pre
-        ref="viewport"
-        class="s-code__pre"
-        :class="{ 's-code__pre--numbered': lineNumbers }"
-        tabindex="0"
-        @scroll.passive="measureEdges"
-      ><code ref="content"><template v-if="lines"><span v-for="(line, i) in lines" :key="i" class="s-code__line"><span v-for="(token, j) in line" :key="j" :style="{ color: token.color, fontStyle: token.italic ? 'italic' : undefined }">{{ token.content }}</span>{{ "\n" }}</span></template><template v-else><span v-for="(line, i) in plain" :key="i" class="s-code__line">{{ line + "\n" }}</span></template></code></pre>
+      <UiCodeBar :code="copies[0]!" :language="language" :title="title" />
+    </UiExerciseEditor>
+    <UiCodeViewer
+      v-else
+      :code="code!"
+      :language="language"
+      :title="title"
+      :line-numbers="lineNumbers"
+    />
+    <div v-if="editable" class="s-cluster s-program__actions">
+      <UiButton variant="primary" icon="play" :disabled="tooLong" :loading="pending" @click="run">{{
+        pending ? $t("run.running") : $t("run.start")
+      }}</UiButton>
+      <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
+        $t("run.resetAll")
+      }}</UiButton>
     </div>
-  </figure>
+    <div v-if="runnable && runner" role="status" class="s-program__status">
+      <NuxtLinkLocale
+        v-if="runner === 'guest' || failure === 'guest'"
+        to="/signin"
+        class="s-link"
+        >{{ $t("run.signIn") }}</NuxtLinkLocale
+      >
+      <p v-else-if="runner === 'unavailable' || failure === 'unavailable'" class="s-label">
+        <UiIcon name="info" />{{ $t("run.unavailable") }}
+      </p>
+      <p v-else-if="tooLong" class="s-label">
+        <UiIcon name="alert" />{{
+          $t("run.tooLong", { file: $n(MAX_CODE_FILE_LENGTH), group: $n(MAX_CODE_GROUP_LENGTH) })
+        }}
+      </p>
+      <p v-else-if="failure" class="s-label">
+        <UiIcon name="alert" />{{
+          failure === "busy"
+            ? $t("run.busy")
+            : failure === "limited"
+              ? $t("run.limited")
+              : $t("run.invalid")
+        }}
+      </p>
+      <UiRunOutput v-else-if="result" :result="result" />
+    </div>
+  </div>
 </template>
 <style scoped>
-.s-code {
+.s-program {
+  display: grid;
   min-width: 0;
-  border-radius: var(--s-radius-md);
-  background: var(--s-code-bg);
-  overflow: hidden;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--s-3);
 }
-.s-code__bar {
+.s-program__title {
+  overflow-wrap: anywhere;
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
+}
+.s-program :deep(.s-tabs__list .s-tabs__tab) {
+  font: 500 var(--s-text-xs) / 1.5 var(--s-font-mono);
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.s-program__actions {
+  justify-content: space-between;
+}
+.s-program__status:empty {
+  display: none;
+}
+.s-program__status > p {
   display: flex;
   align-items: center;
-  gap: var(--s-3);
-  min-height: 2rem;
-  padding: 0 var(--s-2) 0 var(--s-3);
-  border-bottom: 1px solid var(--s-line);
-  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-muted);
-}
-.s-code__lang {
-  color: var(--s-stone);
-  overflow-wrap: anywhere;
-}
-.s-code__title {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-  padding-block: var(--s-2);
-}
-.s-code__copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  margin-left: auto;
-  padding: 0 var(--s-2);
-  border-radius: var(--s-radius-xs);
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: var(--s-muted);
-}
-.s-code__copy:hover {
-  background: var(--s-hover);
-  color: var(--s-ink);
-}
-.s-code__viewport {
-  position: relative;
-}
-.s-code__viewport.can-scroll-left::before,
-.s-code__viewport.can-scroll-right::after {
-  content: "";
-  position: absolute;
-  inset-block: 0;
-  width: var(--s-8);
-  pointer-events: none;
-}
-.s-code__viewport.can-scroll-left::before {
-  left: 0;
-  background: linear-gradient(to right, var(--s-code-bg), transparent);
-}
-.s-code__viewport.can-scroll-right::after {
-  right: 0;
-  background: linear-gradient(to left, var(--s-code-bg), transparent);
-}
-.s-code__pre code {
-  display: block;
-  width: max-content;
-}
-.s-code__pre {
-  padding: var(--s-3) var(--s-4);
-  overflow-x: auto;
-  color: var(--s-ink);
-  font: 400 0.875rem / 1.8 var(--s-font-mono);
-  font-variant-ligatures: none;
-  tab-size: 2;
-  counter-reset: line;
-}
-.s-code__pre:focus-visible {
-  outline-offset: -2px;
-}
-.s-code__pre--numbered {
-  padding-left: 0;
-}
-.s-code__pre--numbered .s-code__line::before {
-  counter-increment: line;
-  content: counter(line);
-  display: inline-block;
-  width: 2.75rem;
-  margin-right: var(--s-4);
-  padding-right: var(--s-3);
-  border-right: 1px solid var(--s-line);
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-  color: var(--s-stone);
-  user-select: none;
+  gap: var(--s-2);
 }
 </style>

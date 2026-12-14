@@ -24,6 +24,8 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     },
     {
       "type": "code",
+      "runnable": true,
+      "runtime": "node-26",
       "title": "receipt.mjs",
       "language": "js",
       "code": "const itemPrices = [3, 5];\nconst amountDue = itemPrices.reduce((soFar, price) => soFar + price, 0);\nconsole.log(amountDue);"

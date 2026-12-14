@@ -1,3 +1,4 @@
+import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
 import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
@@ -47,6 +48,7 @@ const flows = [
   "--dashboard",
   "--progress",
   "--lesson-blocks",
+  "--code-run",
   "--topic-completion",
   "--topic-header",
   "--quiz-signals",
@@ -90,7 +92,7 @@ const port = await freePort();
 const origin = "http://127.0.0.1:" + port;
 const publicOrigin = deterministic ? "https://startodel.example" : origin;
 const mail = new Map();
-let google, github, browser, server;
+let google, github, browser, server, runner;
 function startServer(capture) {
   return startScreenshotServer({
     cwd: repo,
@@ -104,6 +106,7 @@ function startServer(capture) {
       MAIL_TRANSPORT: capture ? "capture" : "",
       NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
       SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
+      ...runner?.env,
       NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
       DATABASE_URL: dbUrl,
       NUXT_APP_SECRET: randomBytes(32).toString("hex"),
@@ -497,6 +500,64 @@ async function exercise() {
   }
   if (overlayOnly || (!flow && !cascade)) await captureOverlay();
   if (overlayOnly) {
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (flow === "--code-run") {
+    await owner.updateProfile({ onboardedAt: new Date() });
+    const topic = await owner.upsertTopic({ slug: "workers", title: "Worker threads" });
+    const lesson = await owner.createLesson({
+      topicId: topic.id,
+      title: "Start a worker",
+      blocks: [
+        {
+          type: "code",
+          id: "workers",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nnew Worker('./worker.js');",
+            },
+            { path: "worker.js", code: "console.log('Worker ready');" },
+          ],
+          explanation: "The worker loads its own file and prints one line.",
+        },
+      ],
+    });
+    for (const theme of ["light", "dark"])
+      for (const width of [1440, 390]) {
+        await page.emulateMedia({ colorScheme: theme });
+        await page.setViewportSize({ width, height: 960 });
+        for (const [name, path, selector, output = "Worker ready"] of [
+          ["single", "/design/components", "#specimen-code-run", "42"],
+          ["showcase", "/design/components", "#specimen-code-group"],
+          ["group", "/lessons/" + lesson.id, "#lesson-block-workers"],
+        ]) {
+          await visit(path);
+          const block = page.locator(selector);
+          await block.locator(".cm-content:visible").waitFor();
+          await block.getByRole("button", { name: "Run", exact: true }).click();
+          await block.getByText(output, { exact: true }).waitFor();
+          assert.equal(await block.getByRole("button", { name: "Copy" }).count(), 1);
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
+          await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
+        }
+      }
+    const editor = page.locator("#lesson-block-workers .cm-content:visible");
+    const refresh = () => page.evaluate(() => window.useNuxtApp().callHook("app:data:refresh"));
+    await editor.click();
+    await page.keyboard.insertText("localEdit");
+    await refresh();
+    assert.match(await editor.innerText(), /localEdit/);
+    lesson.blocks[0].files[0].code = "updated()";
+    await owner.updateLesson(lesson.id, { blocks: lesson.blocks });
+    await refresh();
+    assert.equal(await editor.innerText(), "updated()");
     assert.deepEqual(errors, []);
     return;
   }
@@ -2366,6 +2427,7 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
+  if (flow === "--code-run") runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;
@@ -2384,6 +2446,7 @@ try {
     await server?.stop();
     google?.close();
     github?.close();
+    runner?.close();
     if (startedFlow && flow !== "--story") {
       await db.$client.query(
         "delete from users where id in (select user_id from provider_identities where (provider='github' and subject=any($1)) or (provider='google' and subject=any($2)))",

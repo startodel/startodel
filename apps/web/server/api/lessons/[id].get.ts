@@ -1,3 +1,4 @@
+import { runnerConfigured } from "../../lib/runner";
 import {
   publicLessonBlock,
   quizAnswerFeedback,
@@ -55,6 +56,7 @@ export default defineHandler(async (event) => {
   const presented = quizzesById(page.lesson.blocks);
   return {
     ...page,
+    runnerAvailable: runnerConfigured(useRuntimeConfig()),
     exerciseAttempts: exerciseAttempts.map(learnerExerciseAttempt),
     quizAttempts: quizAttempts.flatMap((attempt) => {
       const original = originals.get(attempt.blockId);

@@ -1,0 +1,121 @@
+<script setup lang="ts">
+import type { CodeToken } from "../../utils/code-tokens";
+const props = withDefaults(
+  defineProps<{ code: string; language?: string; title?: string; lineNumbers?: boolean }>(),
+  { language: "text", lineNumbers: true },
+);
+const lines = shallowRef<CodeToken[][]>();
+const plain = computed(() => props.code.replace(/\n$/, "").split("\n"));
+const viewport = useTemplateRef("viewport");
+const content = useTemplateRef("content");
+const fadeLeft = ref(false);
+const fadeRight = ref(false);
+function measureEdges() {
+  const el = viewport.value;
+  if (!el) return;
+  fadeLeft.value = el.scrollLeft > 1;
+  fadeRight.value = el.scrollWidth - el.clientWidth - el.scrollLeft > 1;
+}
+onMounted(() => {
+  const observer = new ResizeObserver(measureEdges);
+  observer.observe(viewport.value!);
+  observer.observe(content.value!);
+  onBeforeUnmount(() => observer.disconnect());
+});
+onMounted(() =>
+  watchEffect(async (onCleanup) => {
+    const { code, language } = props;
+    let current = true;
+    onCleanup(() => (current = false));
+    try {
+      const { codeTokens } = await import("../../utils/code-tokens");
+      const result = await codeTokens(code.replace(/\n$/, ""), language);
+      if (current) lines.value = result;
+    } catch {
+      if (current) lines.value = undefined;
+    }
+  }),
+);
+</script>
+<template>
+  <figure class="s-code">
+    <figcaption>
+      <UiCodeBar :code="code" :language="language" :title="title" />
+    </figcaption>
+    <div
+      class="s-code__viewport"
+      :class="{ 'can-scroll-left': fadeLeft, 'can-scroll-right': fadeRight }"
+    >
+      <pre
+        ref="viewport"
+        class="s-code__pre"
+        :class="{ 's-code__pre--numbered': lineNumbers }"
+        tabindex="0"
+        @scroll.passive="measureEdges"
+      ><code ref="content"><template v-if="lines"><span v-for="(line, i) in lines" :key="i" class="s-code__line"><span v-for="(token, j) in line" :key="j" :style="{ color: token.color, fontStyle: token.italic ? 'italic' : undefined }">{{ token.content }}</span>{{ "\n" }}</span></template><template v-else><span v-for="(line, i) in plain" :key="i" class="s-code__line">{{ line + "\n" }}</span></template></code></pre>
+    </div>
+  </figure>
+</template>
+<style scoped>
+.s-code {
+  min-width: 0;
+  border-radius: var(--s-radius-md);
+  background: var(--s-code-bg);
+  overflow: hidden;
+}
+.s-code > figcaption {
+  padding: 0 var(--s-2) 0 var(--s-3);
+  border-bottom: 1px solid var(--s-line);
+}
+.s-code__viewport {
+  position: relative;
+}
+.s-code__viewport.can-scroll-left::before,
+.s-code__viewport.can-scroll-right::after {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  width: var(--s-8);
+  pointer-events: none;
+}
+.s-code__viewport.can-scroll-left::before {
+  left: 0;
+  background: linear-gradient(to right, var(--s-code-bg), transparent);
+}
+.s-code__viewport.can-scroll-right::after {
+  right: 0;
+  background: linear-gradient(to left, var(--s-code-bg), transparent);
+}
+.s-code__pre code {
+  display: block;
+  width: max-content;
+}
+.s-code__pre {
+  padding: var(--s-3) var(--s-4);
+  overflow-x: auto;
+  color: var(--s-ink);
+  font: 400 0.875rem / 1.8 var(--s-font-mono);
+  font-variant-ligatures: none;
+  tab-size: 2;
+  counter-reset: line;
+}
+.s-code__pre:focus-visible {
+  outline-offset: -2px;
+}
+.s-code__pre--numbered {
+  padding-left: 0;
+}
+.s-code__pre--numbered .s-code__line::before {
+  counter-increment: line;
+  content: counter(line);
+  display: inline-block;
+  width: 2.75rem;
+  margin-right: var(--s-4);
+  padding-right: var(--s-3);
+  border-right: 1px solid var(--s-line);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  color: var(--s-stone);
+  user-select: none;
+}
+</style>

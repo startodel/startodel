@@ -1,3 +1,5 @@
+import type { Token } from "markdown-it";
+import { nodeEntryPath } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
@@ -43,6 +45,33 @@ const forwardReferences = [
   /\b(?:we(?:['’]ll|\s+will)\s+come\s+back\s+to|more\s+on\s+this\s+later|(?:explained|covered)\s+in\s+the\s+next\s+lesson)\b/i,
 ];
 
+// Match directions, skipping descriptive uses like “workers run locally”.
+const runDirections = [
+  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
+  /^copy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
+  /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
+];
+
+function hasRunDirection(parts: Token[]) {
+  if (
+    parts.some(
+      (part, i) =>
+        part.type === "code_inline" &&
+        /^node\s+\S+/.test(part.content) &&
+        /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
+    )
+  )
+    return true;
+  return parts
+    .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
+    .join("")
+    .trim()
+    .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
+    .some((part) => runDirections.some((pattern) => pattern.test(part)));
+}
+
 function teachingText(block: Record<string, unknown> | undefined) {
   if (block?.type !== "theory" && block?.type !== "callout" && block?.type !== "code") return;
   const path = block.type === "code" ? "explanation" : "markdown";
@@ -84,6 +113,18 @@ export function lessonTeachingIssues(
         message:
           "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
+    if (
+      block.type === "code" &&
+      !block.runnable &&
+      typeof block.language === "string" &&
+      nodeEntryPath(block.language)
+    )
+      issues.push({
+        code: "code_not_runnable_when_runtime_available",
+        ...location,
+        patchPath: "runnable",
+        message: "For a self-contained Node example, set runnable to true and runtime to node-26.",
+      });
     const text = teachingText(block);
     if (text) {
       const terms = newTeachingTerms(text.paragraphs, taught, declarations);
@@ -95,6 +136,13 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
+      if (block.type !== "callout" && text.paragraphs.some(hasRunDirection))
+        issues.push({
+          code: "run_instruction_in_prose",
+          ...location,
+          patchPath: text.path,
+          message: "Remove local setup and run instructions. Use Run in the Code Block.",
+        });
       if (
         !(index === lastTheory && endsWithRecap) &&
         text.paragraphs.some((parts) => {

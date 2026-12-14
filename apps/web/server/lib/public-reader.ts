@@ -1,3 +1,4 @@
+import { runnerConfigured } from "./runner";
 import { defineHandler, getRouterParam, type RequestEvent } from "nuxt/server";
 import { found, rowId } from "../utils/input";
 import { hasSessionCookie } from "../utils/require-user";
@@ -24,7 +25,7 @@ export const publicTrackHandler = defineHandler(async (event) => {
 
 export const publicLessonHandler = defineHandler(async (event) => {
   const data = await trackReader(event);
-  return found(
+  const lesson = found(
     await data.lesson(
       getRouterParam(event, "login"),
       getRouterParam(event, "slug")!,
@@ -32,4 +33,5 @@ export const publicLessonHandler = defineHandler(async (event) => {
       publicUrlLocale(event),
     ),
   );
+  return { ...lesson, runnerAvailable: runnerConfigured(useRuntimeConfig()) };
 });
