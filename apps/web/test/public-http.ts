@@ -382,13 +382,17 @@ export function publicHttpTests(
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     page.setDefaultTimeout(5000);
-    const path = "/t/" + track.slug + "/lessons/" + lesson.id;
+    const cover = "/t/" + track.slug;
+    const path = cover + "/lessons/" + lesson.id;
     const block = page.locator("#lesson-block-workers");
     const single = page.locator("#lesson-block-one");
     const button = (name: string) => block.getByRole("button", { name, exact: true });
     const editor = block.locator(".cm-content:visible");
     const main = block.getByRole("tab", { name: /main.js.*entry/i });
     const worker = block.getByRole("tab", { name: "worker.js" });
+    await page.goto(app.origin + cover);
+    await block.locator(".s-code__pre").waitFor();
+    expect(await block.locator(".s-program__status").count()).toBe(0);
     await page.goto(app.origin + path);
     await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
     expect(await block.innerText()).toContain(files["main.js"]);

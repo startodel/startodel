@@ -132,17 +132,14 @@ async function run() {
         $t("run.resetAll")
       }}</UiButton>
     </div>
-    <div v-if="runnable" role="status" class="s-program__status">
+    <div v-if="runnable && runner" role="status" class="s-program__status">
       <NuxtLinkLocale
         v-if="runner === 'guest' || failure === 'guest'"
         to="/signin"
         class="s-link"
         >{{ $t("run.signIn") }}</NuxtLinkLocale
       >
-      <p
-        v-else-if="!runner || runner === 'unavailable' || failure === 'unavailable'"
-        class="s-label"
-      >
+      <p v-else-if="runner === 'unavailable' || failure === 'unavailable'" class="s-label">
         <UiIcon name="info" />{{ $t("run.unavailable") }}
       </p>
       <p v-else-if="tooLong" class="s-label">
