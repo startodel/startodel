@@ -919,7 +919,7 @@ async function exercise() {
       "Two messages from one click",
       "timers.js",
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
-      "The console shows sync first.",
+      "A task is one piece of work the browser runs to…",
       "When the timer is late",
       "A minimum delay",
       "Measure the delay",
