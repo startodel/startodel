@@ -41,7 +41,10 @@ export function emptyOutput() {
 }
 
 export async function readOutput(logs: Logs, limits: Run["limits"], output = emptyOutput()) {
+  let tag: string | undefined;
   for await (const record of lines(logs)) {
+    tag ??= record.tag;
+    if (typeof tag !== "string" || record.tag !== tag) throw new Error("Unexpected sandbox record");
     if (Number.isFinite(record.cpu) && Number.isFinite(record.memory)) {
       output.cpu = record.cpu;
       output.memory = record.memory;

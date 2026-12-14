@@ -103,6 +103,8 @@ In Dokploy, use [apps/runner/compose.yaml](../apps/runner/compose.yaml) with the
 
 From the app network, authenticated `GET /v1/health` checks the proxy, runtime and image. `GET /v1/runtimes` lists runtime IDs, versions and commands. `POST /v1/runs` accepts up to 512 KiB of JSON. The ceilings are 5,000 ms wall time, 3,000 ms CPU time, 256 MiB memory, 64 tasks, 64 KiB each for stdin, stdout and stderr, and 1 MiB per file on a 16 MiB tmpfs. The [source file limits](adr/0054-runnable-and-annotated-code-blocks.md#several-files-in-one-block) also apply.
 
+The supervisor reads CPU use and peak memory from the sandbox cgroup. When only current memory is available it samples every 50 ms. Without controller counters the supervisor can report only its own usage. Verify accounting on the target runtime before enabling it.
+
 The app supplies stored hidden tests as `role: "test"`. The sandbox removes its test launcher before loading the test inputs from memory. The parent reporter returns newline-delimited JSON events, including separate program output events. Keep this raw report server-side. Tests that import a submission share a Node process with it. For confidential assertions, exercise the learner program through a child process.
 
 ### Runner tests

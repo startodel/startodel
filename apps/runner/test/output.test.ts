@@ -3,7 +3,7 @@ import { readOutput, result } from "../src/output.ts";
 import { maxima } from "../src/contract.ts";
 
 function frame(message: object) {
-  const data = Buffer.from(JSON.stringify(message) + "\n");
+  const data = Buffer.from(JSON.stringify({ tag: "fixture", ...message }) + "\n");
   const header = Buffer.alloc(8);
   header[0] = 1;
   header.writeUInt32BE(data.length, 4);
@@ -65,4 +65,9 @@ test("the aggregate CPU budget also stops a command before wall time", async () 
   }
   const output = await readOutput(logs(), { ...maxima, cpuMs: 50 });
   expect(result(output, 120)).toMatchObject({ status: "timeout", signal: "SIGKILL" });
+});
+
+test("a foreign record in the log stream cannot supply a termination result", async () => {
+  const stream = [frame({ cpu: 1, memory: 40000 }), frame({ ...usage, tag: "other" })];
+  await expect(readOutput(stream, maxima)).rejects.toThrow("Unexpected sandbox record");
 });

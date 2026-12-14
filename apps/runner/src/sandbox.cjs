@@ -65,6 +65,14 @@ function command() {
   return ["--test", "--test-reporter=data:text/javascript," + source, "../suite.cjs"];
 }
 
+// Establish the supervisor stream before starting the child. Direct writes to
+// the container log must not be mistaken for output or a termination record.
+const tag = require("node:crypto").randomBytes(16).toString("hex");
+function emit(record) {
+  console.log(JSON.stringify({ tag, ...record }));
+}
+let peak = 0;
+emit(usage());
 const child = spawn(process.execPath, command());
 child.stdin.on("error", () => {}).end(run.stdin);
 for (const key of ["stdout", "stderr"]) {
@@ -73,29 +81,41 @@ for (const key of ["stdout", "stderr"]) {
     const data = chunk.subarray(0, remaining);
     remaining -= data.length;
     for (let i = 0; i < data.length; i += 8192) {
-      console.log(JSON.stringify({ [key]: data.subarray(i, i + 8192).toString("base64") }));
+      emit({ [key]: data.subarray(i, i + 8192).toString("base64") });
     }
     if (!remaining) child[key].pause();
   });
 }
 
+function counter(file, pattern = /^\d+/) {
+  try {
+    const value = fs.readFileSync("/sys/fs/cgroup/" + file, "utf8").match(pattern);
+    if (value) return Number(value.at(-1));
+  } catch {
+    // The available cgroup controllers vary by kernel and sandbox runtime.
+  }
+}
+
 function usage() {
   const { userCPUTime, systemCPUTime, maxRSS } = process.resourceUsage();
-  let cpu = (userCPUTime + systemCPUTime) / 1000;
+  let usec = userCPUTime + systemCPUTime;
   let memory = maxRSS * 1024;
   if (process.pid === 1) {
-    try {
-      const stats = fs.readFileSync("/sys/fs/cgroup/cpu.stat", "utf8");
-      cpu = Number(stats.match(/^usage_usec (\d+)/m)[1]) / 1000;
-      memory = Number(fs.readFileSync("/sys/fs/cgroup/memory.peak", "utf8"));
-    } catch {
-      // Some runtimes do not expose cgroup v2 counters.
-    }
+    const cpu = counter("cpu.stat", /^usage_usec (\d+)/m);
+    const nanos = cpu === undefined ? counter("cpuacct/cpuacct.usage") : undefined;
+    usec = cpu ?? (nanos === undefined ? usec : nanos / 1000);
+    memory =
+      counter("memory.peak") ??
+      counter("memory/memory.max_usage_in_bytes") ??
+      counter("memory.current") ??
+      counter("memory/memory.usage_in_bytes") ??
+      memory;
   }
-  return { cpu, memory };
+  peak = Math.max(peak, memory);
+  return { cpu: usec / 1000, memory: peak };
 }
-const timer = setInterval(() => console.log(JSON.stringify(usage())), 100);
+const timer = setInterval(() => emit(usage()), 50);
 child.on("close", (exitCode, signal) => {
   clearInterval(timer);
-  console.log(JSON.stringify({ ...usage(), exitCode, signal }));
+  emit({ ...usage(), exitCode, signal });
 });

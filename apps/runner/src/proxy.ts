@@ -4,7 +4,11 @@ import { api, engine, info, inspectImage, jsonBody, logPath, readBody, reply } f
 import { label, permittedCreate, type SandboxRuntime } from "./policy.ts";
 
 async function inspect(host: string, id: string) {
-  const data = await jsonBody(await engine(host, "GET", "/containers/" + id + "/json"));
+  // Engine inspect repeats the data arguments in both Args and Config.Cmd.
+  const data = await jsonBody(
+    await engine(host, "GET", "/containers/" + id + "/json"),
+    2 * 1024 * 1024,
+  );
   return data.Id === id && data.Config?.Labels?.[label] === "1" ? data.State : null;
 }
 

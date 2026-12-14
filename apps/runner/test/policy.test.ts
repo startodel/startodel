@@ -16,6 +16,8 @@ test("only the pinned sandbox policy can reach create", () => {
   expect(body.User).toBe("1000:1000");
   expect(body.HostConfig).toEqual({
     Runtime: "runsc",
+    CgroupnsMode: "private",
+    Init: false,
     NetworkMode: "none",
     ReadonlyRootfs: true,
     Privileged: false,

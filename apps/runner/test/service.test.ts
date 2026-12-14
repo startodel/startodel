@@ -95,7 +95,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     }
     if (path === base + logPath) {
       const data = Buffer.from(
-        '{"stdout":"b2s="}\n{"cpu":12,"memory":65536,"exitCode":0,"signal":null}\n',
+        '{"tag":"fixture","stdout":"b2s="}\n{"tag":"fixture","cpu":12,"memory":65536,"exitCode":0,"signal":null}\n',
       );
       const header = Buffer.alloc(8);
       header[0] = 1;

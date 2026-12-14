@@ -41,6 +41,8 @@ export function createBody(run: Run, runtime: SandboxRuntime) {
     Cmd: ["--input-type=commonjs", "-e", bootstrap, "--", ...data],
     HostConfig: {
       Runtime: runtime,
+      CgroupnsMode: "private",
+      Init: false,
       NetworkMode: "none",
       ReadonlyRootfs: true,
       Privileged: false,

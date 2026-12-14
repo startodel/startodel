@@ -53,3 +53,31 @@ test("proxy authorizes full IDs by inspect, hides host info and refuses all othe
     close(engine);
   }
 });
+
+test("inspection still authorizes cleanup when the Engine repeats a large command in Args and Config", async () => {
+  const data = ["a".repeat(600000)];
+  const engine = createServer((req, res) => {
+    if (req.url === "/v1.47/containers/" + owned + "/json")
+      return res.end(
+        JSON.stringify({
+          Id: owned,
+          Args: data,
+          Config: { Cmd: data, Labels: { [label]: "1" } },
+          State: { Running: true },
+        }),
+      );
+    if (req.method === "DELETE") return res.writeHead(204).end();
+    res.writeHead(404).end();
+  });
+  const proxy = proxyServer(await listen(engine), "runsc");
+  try {
+    const response = await fetch(
+      (await listen(proxy)) + "/v1.47/containers/" + owned + "?force=true",
+      { method: "DELETE" },
+    );
+    expect(response.status).toBe(204);
+  } finally {
+    close(proxy);
+    close(engine);
+  }
+});
