@@ -34,20 +34,23 @@ export function useReviewSchedule(source: () => ReviewQueue | undefined) {
     return Array.from({ length: 7 }, (_, i) => {
       const day = new Date(start + i * 86400000);
       const date = day.toISOString().slice(0, 10);
+      // Today counts every due Review, including overdue ones (ADR 0039).
+      const scheduled = items.value.filter((item) =>
+        i === 0
+          ? isReviewDue(
+              new Date(item.dueAt),
+              startOfCalendarDay(date, timeZone.value),
+              timeZone.value,
+            )
+          : calendarDay(new Date(item.dueAt), timeZone.value) === date,
+      );
       return {
         label: weekday.format(day),
         date: String(day.getUTCDate()),
+        day: date,
         today: i === 0,
-        // Today counts every due Review, including overdue ones (ADR 0039).
-        count: items.value.filter((item) =>
-          i === 0
-            ? isReviewDue(
-                new Date(item.dueAt),
-                startOfCalendarDay(date, timeZone.value),
-                timeZone.value,
-              )
-            : calendarDay(new Date(item.dueAt), timeZone.value) === date,
-        ).length,
+        items: scheduled,
+        count: scheduled.length,
       };
     });
   });

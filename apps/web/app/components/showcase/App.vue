@@ -2,14 +2,15 @@
 import type { LinkTarget, NavTrack } from "../../ui-types/nav";
 import { useSampleNav, sampleNavTracks, sampleUser, screenPath } from "./sample";
 /** The signed-in shell with sample navigation, shared by the mock screens. */
-defineProps<{
+const props = defineProps<{
+  dueCount?: number;
   current?: string;
   currentTrack?: string;
   tracks?: NavTrack[];
   crumbs?: { label: string; to?: LinkTarget }[];
   flush?: boolean;
 }>();
-const sampleNav = useSampleNav();
+const sampleNav = useSampleNav(() => props.dueCount);
 const { push: notify } = useToast();
 </script>
 <template>

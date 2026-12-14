@@ -40,12 +40,34 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
     ],
   });
   const timers = await owner.createLesson({ topicId: timing.id, title: "Работа таймеров" });
-  await owner.createLesson({ topicId: rendering.id, title: "Подготовка следующего кадра" });
+  const lesson = await owner.createLesson({
+    topicId: rendering.id,
+    title: "Подготовка следующего кадра",
+  });
   await owner.markLessonRead(intro.id);
   await owner.markLessonRead(timers.id);
   await owner.recordReviewResult(network.id, "weak");
   await db.$client.query("update review_items set due_at=now() where user_id=$1", [user.id]);
 
+  const main = page.locator("main");
+  const primary = main.locator(".s-button--primary");
+  const resume = main.locator(".s-agenda__reading a.s-button");
+  const queue = main.locator(".s-agenda__queue a");
+  const days = main.locator(".s-day__button");
+  const disclosure = main.locator(".s-agenda__progress summary");
+  const setTheme = (value) =>
+    page.context().addCookies([{ name: "startodel-theme", value, url: origin }]);
+  const fit = async () => {
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await primary.count(), 1);
+    assert.ok(await primary.isVisible());
+    const bottom = await page.locator(".s-shell__tabs").boundingBox();
+    const box = await primary.boundingBox();
+    assert.ok(
+      box.y + box.height <= (bottom?.y ?? page.viewportSize().height),
+      "Primary action above the fold",
+    );
+  };
   for (const [view, route] of [
     ["dashboard", "/ru/dashboard"],
     ["dashboard-specimen", "/ru/design/screens/dashboard?state=review&chrome=0"],
@@ -53,12 +75,37 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
     for (const width of [1440, 1024, 390]) {
       await page.setViewportSize({ width, height: 900 });
       for (const theme of ["light", "dark"]) {
-        await page.context().addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
+        await setTheme(theme);
         await visit(route);
         await page.evaluate(() => document.fonts.ready);
         if (view === "dashboard") {
-          await page.getByRole("heading", { name: timing.title, exact: true }).waitFor();
-          await page.getByRole("heading", { name: track.title, level: 2 }).waitFor();
+          assert.equal(await days.first().locator(".s-day__count").innerText(), "2");
+          assert.equal(
+            await main.getByRole("heading", { name: timing.title, exact: true }).count(),
+            1,
+          );
+          assert.equal(await main.getByText(track.title, { exact: true }).count(), 1);
+          assert.equal(
+            await main.getByText(timing.title, { exact: true }).filter({ visible: true }).count(),
+            1,
+          );
+          assert.equal(
+            await primary.getAttribute("href"),
+            "/ru/reviews/" + timing.id + "/practice?track=" + track.slug,
+          );
+          assert.equal(
+            await resume.getAttribute("href"),
+            "/ru/lessons/" + lesson.id + "?track=" + track.slug,
+          );
+          assert.equal(
+            await main.locator(".s-dashboard__reviews a").getAttribute("href"),
+            "/ru/reviews",
+          );
+          assert.equal(await queue.count(), 0);
+          assert.equal(
+            await main.locator(".s-agenda__progress p").textContent(),
+            "Прочитана 1 тема из 2",
+          );
           if (width > 390) {
             const rail = page.locator(".s-rail__item--track").filter({ hasText: track.title });
             assert.equal(await rail.getAttribute("title"), track.title);
@@ -75,64 +122,123 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
             assert.equal(right.length, 2);
             assert.equal(right[0], right[1]);
           }
-          const progress = "Пройдено тем: 1 из 2";
-          const card = page
-            .locator(".s-card")
-            .filter({ has: page.getByRole("heading", { name: track.title }) });
-          const row = page
-            .locator(".s-trackstrip")
-            .filter({ has: page.getByRole("heading", { name: track.title }) });
-          assert.equal(await card.locator("p").textContent(), progress);
-          assert.equal(await row.locator(".s-trackstrip__count").textContent(), progress);
-          const fills = await page
-            .locator(".s-trackstrip")
-            .evaluateAll((els) => els.map((el) => getComputedStyle(el).backgroundColor));
-          const raised = theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)";
-          assert.deepEqual(fills, [raised, raised]);
-          assert.equal(await page.locator(".s-due__row").count(), 2);
         } else {
-          // Include the English Active Track alongside its Continue card in the Russian specimen.
-          await page
-            .locator("main")
-            .getByRole("combobox", { name: ru.trackLanguage.filter })
-            .click();
+          assert.deepEqual(await days.locator(".s-day__count").allInnerTexts(), [
+            "4",
+            "",
+            "1",
+            "1",
+            "",
+            "",
+            "1",
+          ]);
+          assert.equal(await main.getByRole("button", { name: /к повторению 4$/ }).count(), 1);
+          assert.equal(await main.getByRole("button", { name: /к повторению 1$/ }).count(), 3);
+          assert.equal(await queue.count(), 2);
+          assert.ok((await queue.first().innerText()).includes("Microtasks and promise jobs"));
+          assert.ok((await queue.last().innerText()).includes("Garbage collection in V8"));
+          assert.equal(
+            await main
+              .getByText("Async functions under the hood", { exact: true })
+              .filter({ visible: true })
+              .count(),
+            1,
+          );
+          assert.match(await main.locator(".s-agenda__context").textContent(), /3\sиз\s5/);
+          await main.getByRole("combobox", { name: ru.trackLanguage.filter }).click();
           await page.getByRole("option", { name: ru.trackLanguage.all }).click();
+          assert.equal(await main.locator(".s-track-rows .s-trackstrip").count(), 2);
           await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
         }
-        const sizes = await page
-          .locator(".s-page-header h1, .s-next h2, .s-next + .s-card h2")
-          .evaluateAll((headings) =>
-            headings.map((el) => {
-              const style = getComputedStyle(el);
-              return {
-                size: parseFloat(style.fontSize),
-                lines: Math.round(el.clientHeight / parseFloat(style.lineHeight)),
-                fullTitle: el.title === el.textContent.trim(),
-                clipped: el.scrollHeight > el.clientHeight,
-              };
-            }),
-          );
-        assert.equal(sizes.length, 3, route);
-        const [heading, next, continuation] = sizes;
-        assert.ok(
-          heading.size > next.size && next.size > continuation.size,
-          "Dashboard title hierarchy",
+        const raised = theme === "light" ? "rgb(255, 255, 255)" : "rgb(36, 34, 31)";
+        assert.equal(
+          await main
+            .locator(".s-track-rows .s-trackstrip")
+            .first()
+            .evaluate((el) => getComputedStyle(el).backgroundColor),
+          raised,
         );
-        for (const card of [next, continuation]) {
-          assert.ok(
-            card.lines <= 2 && card.fullTitle,
-            "Card titles show at most two lines and expose their full text",
-          );
-        }
-        if (width === 390 && view === "dashboard")
-          assert.ok(next.clipped, "Long Topic uses the clamp");
-        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+        assert.equal(await days.count(), 7);
+        await fit();
         const suffix = theme === "light" ? "" : "-dark";
+        const path = join(directory, view + "-ru-" + width + suffix);
+        await page.screenshot({ path: path + "-view.png", animations: "disabled" });
+        await page.screenshot({ path: path + ".png", fullPage: true, animations: "disabled" });
+        await disclosure.focus();
+        await page.keyboard.press("Enter");
+        assert.ok(await main.locator(".s-agenda__progress .s-trackstrip__cells").isVisible());
+        await page.keyboard.press("Space");
+        assert.ok(await main.locator(".s-agenda__progress .s-trackstrip__cells").isHidden());
+        await days.nth(2).focus();
+        await page.keyboard.press("Enter");
+        const dialog = page.getByRole("dialog");
+        await dialog.waitFor();
+        if (view === "dashboard-specimen")
+          assert.match(await dialog.innerText(), /Timers and scheduling/);
+        await page.keyboard.press("Escape");
+        await dialog.waitFor({ state: "hidden" });
+        await page.waitForFunction(
+          () => document.activeElement === document.querySelectorAll(".s-day__button")[2],
+        );
+      }
+    }
+  }
+  await visit("/ru/dashboard");
+  await resume.click();
+  await page.waitForURL(origin + "/ru/lessons/" + lesson.id + "?track=" + track.slug);
+  await visit("/ru/dashboard");
+  await primary.click();
+  await page.waitForURL(origin + "/ru/reviews/" + timing.id + "/practice?track=" + track.slug);
+  await page.getByText("Когда выполняются микрозадачи?", { exact: true }).waitFor();
+
+  // The outside Review stays due. Reading takes priority as soon as this Track's Reviews clear.
+  await owner.recordReviewResult(timing.id, "strong");
+  const extra = await Promise.all(
+    Array.from({ length: 24 }, (_, i) =>
+      owner.upsertTopic({ slug: "extra-" + i, title: "Extra " + i }),
+    ),
+  );
+  await owner.attachTopics(track.id, [timing.slug, rendering.slug, ...extra.map((t) => t.slug)]);
+  for (const prefix of ["", "/ru"]) {
+    for (const width of [390, 1024, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const theme of ["light", "dark"]) {
+        await setTheme(theme);
+        await visit(prefix + "/dashboard");
+        assert.equal(
+          await primary.getAttribute("href"),
+          prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
+        );
+        assert.equal(
+          await main.locator(".s-dashboard__reviews a").getAttribute("href"),
+          prefix + "/reviews",
+        );
+        assert.equal(await resume.count(), 0);
+        assert.equal(await disclosure.count(), 0);
+        assert.equal(
+          await main.locator(".s-agenda__progress a").getAttribute("href"),
+          prefix + "/progress",
+        );
+        await fit();
         await page.screenshot({
-          path: join(directory, view + "-ru-" + width + suffix + ".png"),
-          fullPage: true,
+          path: join(
+            directory,
+            "dashboard-study-" + (prefix ? "ru" : "en") + "-" + width + "-" + theme + ".png",
+          ),
           animations: "disabled",
         });
+      }
+    }
+    for (const state of ["empty", "waiting", "clear"]) {
+      await visit(prefix + "/design/screens/dashboard?state=" + state + "&chrome=0");
+      if (state === "clear") {
+        assert.equal(await days.first().locator(".s-day__count").innerText(), "");
+        assert.equal(await primary.getAttribute("href"), prefix + "/design/screens/lesson");
+      } else {
+        assert.equal(await main.locator(".s-agenda,.s-day").count(), 0);
+        assert.ok(
+          await main.locator(state === "waiting" ? ".s-prompt" : ".s-button--primary").isVisible(),
+        );
       }
     }
   }

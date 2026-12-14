@@ -388,16 +388,26 @@ export function practiceHttpTests(
     const response = await request(prefix + "/dashboard", cookie);
     expect(response.status).toBe(200);
     const html = await response.text();
-    const cards = html.match(/<section class="s-next"[^>]*>[\s\S]*?<\/section>/g);
+    const cards = html.match(
+      /<section class="(?:s-next|s-agenda__step)"[^>]*>[\s\S]*?<\/section>/g,
+    );
     expect(cards).toHaveLength(1);
     const hero = cards![0]!;
     expect(hero).not.toMatch(/<ul\b/i);
-    expect(hero).toContain(" · " + mode + "</span>");
+    if (hero.startsWith('<section class="s-agenda__step"')) {
+      const eyebrow = hero.match(
+        /<div class="s-agenda__mode"[^>]*>\s*<p class="s-eyebrow"[^>]*>([\s\S]*?)<\/p>/,
+      )?.[1];
+      expect(eyebrow?.match(/^<svg\b[^>]*>[\s\S]*?<\/svg>([^<]+)$/)?.[1]).toBe(mode);
+    } else {
+      const kicker = hero.match(/<p class="s-eyebrow s-next__kicker"[^>]*>([\s\S]*?)<\/p>/)?.[1];
+      expect(kicker?.match(/<span\b[^>]*> · ([^<]+)<\/span>$/)?.[1]).toBe(mode);
+    }
     expect(hero).toContain(">" + title + "</h2>");
     const primary = hero.match(/<a\b[^>]*\bs-button--primary\b[^>]*>/g);
     expect(primary).toHaveLength(1);
     expect(primary![0]).toContain('href="' + prefix + primaryPath + '"');
-    return hero;
+    return html.match(/<main\b[^>]*>[\s\S]*?<\/main>/)![0];
   }
 
   async function dashboardStep(cookie: string) {
@@ -544,7 +554,7 @@ export function practiceHttpTests(
         ready.title,
         "/lessons/" + streamsLesson.id + "?track=" + current.slug,
       );
-      expect(mixed).toContain(prefix ? "Пройдено тем: 1 из 2" : "1 of 2 Topics completed");
+      expect(mixed).toContain(prefix ? "Прочитана 1 тема из 2" : "1 of 2 Topics read");
       const secondary = mixed.match(/<a\b[^>]*\bs-button--ghost\b[^>]*>[\s\S]*?<\/a>/)?.[0];
       expect(secondary).toContain('href="' + prefix + '/reviews"');
       expect(secondary).toContain(
@@ -574,6 +584,58 @@ export function practiceHttpTests(
       );
       expect(card).toContain(messages.next.continue);
       expect(card).toContain(messages.grill.unanswered.replace("{count}", "1"));
+    }
+  });
+
+  test("the agenda groups due Topics by membership and keeps the Track on Practice links", async () => {
+    const { cookie, data, id } = await owner("agenda");
+    await data.updateProfile({ onboardedAt: new Date() });
+    const track = await data.createTrack("Active track");
+    const other = await data.createTrack("Another track");
+    const topic = (slug: string) => data.upsertTopic({ slug, title: slug + " topic" });
+    const [outside, first, quiz] = await Promise.all([
+      topic("outside"),
+      topic("first"),
+      topic("quiz"),
+    ]);
+    await data.attachTopics(track.id, [first.slug, quiz.slug]);
+    await data.attachTopics(other.id, [outside.slug]);
+    const read = await data.createLesson({ topicId: first.id, title: "Introduction" });
+    await data.createLesson({
+      topicId: quiz.id,
+      title: "Quiz",
+      blocks: [
+        {
+          type: "quiz",
+          questions: [
+            {
+              prompt: "Which?",
+              options: [{ text: "A" }, { text: "B" }],
+              correctIndex: 0,
+              explanation: "A.",
+            },
+          ],
+        },
+      ],
+    });
+    await data.markLessonRead(read!.id);
+    for (const [index, item] of [outside, first, quiz].entries()) {
+      await data.recordReviewResult(item.id, "weak");
+      await env().db.$client.query(
+        "update review_items set due_at=now()-$3 * interval '1 day' where user_id=$1 and topic_id=$2",
+        [id, item.id, 3 - index],
+      );
+    }
+    for (const [prefix] of dashboardLocales) {
+      const page = await (await request(prefix + "/dashboard", cookie)).text();
+      const step = page.match(/<section class="s-agenda__step"[^>]*>[\s\S]*?<\/section>/)?.[0];
+      expect(step).toContain(">" + first.title + "</h2>");
+      expect(step?.split(first.title)).toHaveLength(2);
+      expect(step).not.toContain(outside.title);
+      expect(step).toContain(
+        'href="' + prefix + "/reviews/" + quiz.id + "/practice?track=" + track.slug + '"',
+      );
+      expect(step?.match(/s-button--primary/g)).toHaveLength(1);
     }
   });
 
@@ -689,8 +751,8 @@ export function practiceHttpTests(
         secondaryReview: { count: 1, href: "/reviews" },
       });
       const reviewPage = await (await request("/dashboard", cookie)).text();
-      expect(reviewPage).toContain("2 Tracks · 2 reviews due");
-      expect(reviewPage).toContain(">1 review due</p>");
+      expect(reviewPage).toContain(": 2 due</span>");
+      expect(reviewPage).toContain(">1 Topic</p>");
       expect(reviewPage).toContain(">Review due topic<");
       expect(reviewPage).toContain(">1 due topic outside the active Track<");
       const continueLink = reviewPage
@@ -1281,7 +1343,7 @@ export function practiceHttpTests(
     const dashboard = await (await request("/dashboard", b.cookie)).text();
     expect(dashboard).toContain('class="s-trackstrip__cells"');
     expect(dashboard).toContain('class="s-timeline-item__title"');
-    expect(dashboard).toContain('class="s-week"');
+    expect(dashboard).toContain('class="s-day__week"');
     expect(dashboard).toContain('class="s-rack');
     const overview = await (await request("/progress", b.cookie)).text();
     expect(overview).toContain('class="s-histogram"');

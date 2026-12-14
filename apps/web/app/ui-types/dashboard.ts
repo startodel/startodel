@@ -2,7 +2,7 @@ import type { TrackLanguage } from "@startodel/core";
 import type { LinkTarget } from "./nav";
 
 /** The Next Step as the page works it out from the Owner's data. */
-export interface DashboardNext {
+export type DashboardNext = {
   title: string;
   kind?: string;
   why?: string;
@@ -12,7 +12,7 @@ export interface DashboardNext {
   /** A prompt for the external agent, when the step is the agent's. */
   prompt?: string;
   tool?: string;
-}
+} & ({ mode: "review"; topicId: string; count: number } | { mode: "study" } | { mode?: undefined });
 
 /** A Track on the Dashboard with its completion. */
 export interface TrackRow {

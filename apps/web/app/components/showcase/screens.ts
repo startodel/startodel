@@ -140,6 +140,8 @@ const screens: ScreenInfo[] = [
     states: [
       { id: "active", label: "Active" },
       { id: "review", label: "Review in the active Track" },
+      { id: "author", label: "Waiting for a Lesson" },
+      { id: "clear", label: "Study with no Reviews due" },
       { id: "empty", label: "Connect" },
       { id: "waiting", label: "Waiting for first Track" },
       { id: "loading", label: "Loading" },
@@ -201,6 +203,7 @@ const screens: ScreenInfo[] = [
       { id: "due", label: "Due" },
       { id: "practice", label: "Practice Quiz" },
       { id: "result", label: "Result" },
+      { id: "author", label: "Waiting for a Lesson" },
       { id: "clear", label: "Up to date" },
     ],
   },

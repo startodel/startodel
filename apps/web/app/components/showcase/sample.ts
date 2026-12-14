@@ -24,7 +24,7 @@ export const grillSessionsPath = { path: screenPath("grill"), query: { state: "s
 
 export const sampleUser: NavUser = { name: "Alice Petrova", login: "alice" };
 
-export function useSampleNav() {
+export function useSampleNav(dueCount?: () => number | undefined) {
   const { t } = useI18n();
   return computed<NavItem[]>(() => [
     {
@@ -38,7 +38,7 @@ export function useSampleNav() {
       label: t("nav.reviews"),
       icon: "review",
       to: screenPath("reviews"),
-      count: 4,
+      count: dueCount?.() ?? 4,
     },
     { id: "grills", label: t("nav.grills"), icon: "grill", to: grillSessionsPath },
     {

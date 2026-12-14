@@ -171,6 +171,8 @@ export async function learningNextStep(
   return {
     nextStep,
     secondaryReview,
+    // An active Track waiting for its author has no Lesson to resume.
+    activeTrackId: active?.trackId ?? null,
     continueTrack: active?.card ?? null,
     profile,
     openGrills: grills.length,
