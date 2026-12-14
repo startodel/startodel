@@ -18,7 +18,7 @@ Use one running scenario and address the learner as “you”. Introduce at most
 
 1. **Problem.** Open with the learner’s problem in their own terms. Pick up where the previous Lesson ended, or start from the Track’s goal in its first Lesson.
 2. **Predict.** Before explaining, ask for an unscored prediction on the program shown in the same Block (via starterCode) or immediately above. Use a `theory` Block or an Exercise with `kind: "predict"`. Keep it out of Quizzes and Callouts.
-3. **Smallest example.** Use the simplest variant for the prediction. Put the run instruction in the Code Block caption after the prediction. Each Code Block may use at most three things the learner has yet to learn. Trace each one.
+3. **Smallest example.** Use the simplest variant for the prediction. For a self-contained Node.js example, set `runnable: true` and `runtime: "node-26"`. Omit local setup and run instructions. Each Code Block may use at most three things the learner has yet to learn. Trace each one.
 4. **Trace.** Immediately after each Code Block, use a `theory` Block to walk through it line by line. Explain every unfamiliar operation and connect it to its effect. For example, “Line 3 calls `write`, so the chunk is queued.” The Code Block’s optional `explanation` is at most a one-sentence caption.
 5. **Name the idea.** Give the behavior just observed a name, define it in plain words and add it to `terms`.
 6. **Practice.** Ask 2 to 4 Quiz questions about what this Lesson taught, using its scenario or a close one already shown. Follow with an optional hinted Exercise, then one practical `tip` Callout with a command, debugging trick or habit to use today. Close in `theory` with three statements the learner can check and a sentence about the next Lesson.
@@ -64,6 +64,18 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 - [An annotated Topic](references/reference-topic.md) maps objectives to practice, a Diagram, a Link and a capstone checkpoint.
 - [Roadmap skeleton](references/roadmap-skeleton.md) groups objectives into Lessons and identifies prerequisites.
 
+## Runnable Code Blocks
+
+Make an example runnable when Node.js 26 can run it on its own. Use JavaScript or TypeScript with erasable types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Omit both run fields for a plain example. Supplying `runtime` without `runnable: true` is rejected.
+
+For one file, put the source in `code`. For a Code Block group, supply 2 to 8 ordered `files`, each with `path` and `code`, and an `entry` matching one path. Omit top-level `code`. Include every input the program needs. For example, a group can pair `main.js` as the entry file with `worker.js` loaded by `new Worker('./worker.js')`. The [file reader](references/stream-roles-beginner.md) pairs a program with its CSV input.
+
+- Limit source to 12,000 characters per file and 50,000 across the group. Use unique relative paths with forward slashes. Omit drive prefixes, empty segments, `.` and `..`. A file cannot also be a directory. Allow up to 255 UTF-8 bytes per segment and 1,024 per path.
+- One **Run** starts the entry file with all files in the working directory. Running requires a Session. Learners can edit a copy and reset the selected file or the whole group. Reloading restores the original.
+- A group has one Block id and one Block Hash. All source counts toward `codeChars`. Only the title and explanation count toward `textChars` and `charCount`. Patch a file at `files[0].code`, for example. Use a whole Block update to switch source forms.
+- Translate only `title` and `explanation`. Keep the original program, file order, paths, entry, language and run settings. A Translation that changes them is rejected.
+- Review `code_not_runnable_when_runtime_available` for plain JavaScript and TypeScript examples. Check whether each can run independently. Remove local directions from Theory and Code explanations flagged by `run_instruction_in_prose`.
+
 ## Comparisons and diagrams
 
 Use a Code Block for one example. Aim to keep each line within about 80 characters. Break long calls at argument boundaries so the indentation shows how the example fits together. Use a Comparison Block when the change between two versions teaches the point. Keep the surrounding lines that locate the change. Choose `before-after` for a refactor and `bad-good` for a mistake and its correction. Use `text` for prose. Each version can contain up to 200 lines and 12,000 characters. Use the optional explanation to say what the change accomplishes.
@@ -73,13 +85,13 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 ## Block checklist
 
 1. Give each Block a `type`. You may omit `id`; the write assigns one. Send an existing `id` back to keep it. An `id` is 1–64 letters, digits, underscores or hyphens and is unique in the Lesson. The schema accepts up to 200 ordered Blocks per Lesson. `get_lesson` returns every Block `id`.
-2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory, Callout and Exercise Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the code explanation, then the first line of code.
+2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory, Callout and Exercise Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the code explanation, then the entry path for a group or the first line of code for a single file.
 3. Give each Link and Video a title naming the resource. A Quiz can take an optional `title` of up to 120 characters, but its sidebar entry always shows the question count and ignores that `title`.
 
 | Type         | Required content                                                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `theory`     | `markdown`                                                                                                                                                                                                                                  |
-| `code`       | `language` and `code`, optionally `explanation`                                                                                                                                                                                             |
+| `code`       | `language` and either `code` or `files` with `entry`. Optional `explanation`, `runnable` and `runtime`                                                                                                                                      |
 | `comparison` | `before`, `after`, `language` and `labels`, optionally a short `explanation`                                                                                                                                                                |
 | `diagram`    | `title` (120 characters), `caption` (1,000 characters) and Mermaid `source` (4,000 characters maximum)                                                                                                                                      |
 | `callout`    | `markdown` and `variant` (`gotcha`, `production` or `tip`)                                                                                                                                                                                  |

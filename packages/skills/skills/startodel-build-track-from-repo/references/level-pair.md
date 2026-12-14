@@ -20,8 +20,10 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
 ```json
 {
   "type": "code",
+  "runnable": true,
+  "runtime": "node-26",
   "title": "reminder.mjs",
-  "explanation": "After writing your prediction, run `node reminder.mjs` to check the order.",
+  "explanation": "Compare the two messages with your prediction.",
   "language": "js",
   "code": "setTimeout(() => console.log('reminder'), 0);\nconsole.log('now');"
 }
