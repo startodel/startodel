@@ -53,6 +53,8 @@ export default defineHandler(async (event) => {
   );
   const block = found(lesson.blocks.find((item) => item.id === blockId));
   if (block.type !== "code" || !block.runnable || !block.runtime) invalid();
+  const entryPath = nodeEntryPath(block.language);
+  if (!entryPath) invalid();
   let files: RunFile[];
   if ("files" in input.data) {
     const edits = input.data.files;
@@ -69,9 +71,7 @@ export default defineHandler(async (event) => {
       invalid();
   } else {
     if (block.code === undefined) invalid();
-    files = [
-      { path: nodeEntryPath(block.language) ?? "main.js", content: input.data.code, role: "entry" },
-    ];
+    files = [{ path: entryPath, content: input.data.code, role: "entry" }];
   }
   try {
     const { memory: _memory, ...output } = await runForSession(event, {

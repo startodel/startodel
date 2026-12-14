@@ -109,7 +109,7 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 
 ## Runnable Code Blocks
 
-Make an example runnable when Node.js 26 can run it on its own. Use JavaScript or TypeScript with erasable types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Omit both run fields for a plain example. Supplying `runtime` without `runnable: true` is rejected.
+Make an example runnable when Node.js 26 can run it on its own. Runnable Blocks and groups require a JavaScript or TypeScript `language` (`javascript`, `typescript`, `js`, `mjs`, `cjs`, `ts`, `mts` or `cts`). Use only erasable TypeScript types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Omit both run fields for a plain example. Supplying `runtime` without `runnable: true` is rejected.
 
 For one file, put the source in `code`. For a Code Block group, supply 2 to 8 ordered `files`, each with `path` and `code`, and an `entry` matching one path. Omit top-level `code`. Include every input the program needs. For example, a group can pair `main.js` as the entry file with `worker.js` loaded by `new Worker('./worker.js')`. The [file reader](references/stream-roles-beginner.md) pairs a program with its CSV input.
 

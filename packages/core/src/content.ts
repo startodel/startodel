@@ -1,5 +1,5 @@
 import { CODE_GROUP_FILES, MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
-import { NODE_RUNTIME } from "./runner.ts";
+import { NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
@@ -319,6 +319,12 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
             code: "custom",
             path: ["runtime"],
             message: "Supply runtime exactly when runnable is true",
+          });
+        if (block.runnable && !nodeEntryPath(block.language))
+          ctx.addIssue({
+            code: "custom",
+            path: ["language"],
+            message: "Runnable Code Blocks require JavaScript or TypeScript",
           });
         if ((block.code === undefined) === (block.files === undefined))
           ctx.addIssue({

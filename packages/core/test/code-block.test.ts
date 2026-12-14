@@ -40,6 +40,16 @@ test("a Code Block has a single source or an ordered group, with an explicit run
     expect(BlockInput.safeParse(invalid).success).toBe(false);
 });
 
+test("only JavaScript and TypeScript can run as a single file or a group", () => {
+  for (const block of [{ ...single, ...run }, group]) {
+    for (const language of ["javascript", "TypeScript", "mjs", "cts"])
+      expect(BlockInput.safeParse({ ...block, language }).success).toBe(true);
+    for (const language of ["python", "bash", "jsx", "tsx"])
+      expect(() => BlockInput.parse({ ...block, language })).toThrow(/JavaScript or TypeScript/);
+  }
+  expect(BlockInput.safeParse({ ...single, language: "python" }).success).toBe(true);
+});
+
 test("group paths are unique relative files within the Runner path and segment byte limits", () => {
   for (const path of [
     "",
