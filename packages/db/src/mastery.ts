@@ -57,6 +57,17 @@ export function levelOneReviewTopics(
 }
 
 export function enrollLevelOneReviews(db: Connection, userId: string, now: Date, topicId?: string) {
+  // Dashboard and queue reads can create Reviews. Take a fresh snapshot after
+  // any reset, before deriving work from old Mastery. Single-Topic writes already
+  // hold the anchor lock in the caller's transaction.
+  if (topicId) return insertLevelOneReviews(db, userId, now, topicId);
+  return db.transaction(async (tx) => {
+    await tx.execute(sql`select id from users where id=${userId} for key share`);
+    return insertLevelOneReviews(tx, userId, now);
+  });
+}
+
+function insertLevelOneReviews(db: Connection, userId: string, now: Date, topicId?: string) {
   const eligible = levelOneReviewTopics(db, userId, topicId).as("eligible");
   return db.execute(sql`insert into review_items (user_id, topic_id, box, due_at)
     select ${userId}, ${eligible.topicId}, 0, ${now.toISOString()}::timestamptz

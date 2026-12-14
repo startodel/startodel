@@ -71,6 +71,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
       });
     }
   }
+  if (path === "/reset-track") return;
   if (!loggedIn.value) {
     me.value = undefined;
     if (/^\/login\/?$/.test(path)) return redirectEntry("/");

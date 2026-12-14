@@ -11,6 +11,13 @@ export interface ScreenInfo {
 }
 const screens: ScreenInfo[] = [
   {
+    id: "track-reset",
+    title: "Start a Track again",
+    group: "Account",
+    route: "/reset-track",
+    note: "Review the exact scope of a reset before confirming it.",
+  },
+  {
     id: "analytics",
     title: "Author Analytics",
     group: "Learning",
