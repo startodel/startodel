@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. [ADR 0055](0055-optional-exercise-practice.md) includes Practice Queue rows in the same exclusive reset scope.
 
 ## Context
 

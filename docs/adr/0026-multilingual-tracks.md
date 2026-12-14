@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md).
+Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md). [ADR 0054](0054-runnable-and-annotated-code-blocks.md) defines Translation alignment for Code Block notes and [ADR 0055](0055-optional-exercise-practice.md) limits Exercise v2 Translations to learner-facing prose.
 
 ## Context
 

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0008](0008-lesson-blocks.md) and [ADR 0013](0013-mastery-auto-raise.md). Lesson order and batch Block edits are amendments below.
+Accepted. Extends [ADR 0008](0008-lesson-blocks.md) and [ADR 0013](0013-mastery-auto-raise.md). Lesson order and batch Block edits are amendments below. [ADR 0055](0055-optional-exercise-practice.md) restricts the Exercise fields returned by Lesson reads, previews and writes.
 
 ## Context
 

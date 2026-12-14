@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0009](0009-mastery-and-leitner-reviews.md) with automatic Mastery raises. [ADR 0035](0035-unlock-on-completion.md) revises the completion and prerequisite rules.
+Accepted. Extends [ADR 0009](0009-mastery-and-leitner-reviews.md) with automatic Mastery raises. [ADR 0035](0035-unlock-on-completion.md) revises the completion and prerequisite rules. [ADR 0055](0055-optional-exercise-practice.md) supersedes the Exercise exception added by [ADR 0031](0031-exercise-attempts-and-review-enrollment.md) and requires Quiz evidence for every automatic raise to Mastery 2.
 
 ## Context
 

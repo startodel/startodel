@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0023](0023-track-graph-checks.md). The Topic Lesson-count warning is an amendment below.
+Accepted. Extends [ADR 0023](0023-track-graph-checks.md). The Topic Lesson-count warning is an amendment below. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) replaces the adjacent Theory check with Code Block annotations and [ADR 0055](0055-optional-exercise-practice.md) retires the default missing Exercise warning and adds checks for Exercise v2 and Topics without Quizzes.
 
 ## Context
 

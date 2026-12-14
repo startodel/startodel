@@ -1,0 +1,63 @@
+# 53. Code runner service
+
+## Status
+
+Accepted. This decision is not implemented yet. Until the implementing PRs land, the code, the [glossary in `docs/CONTEXT.md`](../CONTEXT.md) and the [agent guide](../agent-guide/README.md) describe current behavior. Each implementing PR adds its terms to the glossary.
+
+## Context
+
+A Lesson on callback order needs a real Node.js event loop. An Exercise needs to check an answer without disclosing hidden tests. Both authored files and learner edits are untrusted. Today an agent can report test execution without Startodel observing a run. [ADR 0031](0031-exercise-attempts-and-review-enrollment.md)
+
+## Decision
+
+The **Runner** is a thin service in `apps/runner`. It starts a disposable container per run. Deploy it as an internal Compose service on Startodel's Dokploy host, with no domain or published ports. Only the Startodel app server calls the Runner. The browser calls the app. Require a signed-in Session for runs in the first version. For learner runs and author validation requested through MCP, the app binds run permission to a Session of the Tool's authenticated User. Both paths share that User's limits.
+
+A Block names a runtime ID. The server maps the first ID, `node-26`, to version `26.15.0` and image `node:26.15.0-bookworm-slim`, matching the [Dockerfile](../../Dockerfile) and [Node.js engine](../../package.json). The Runner allowlists official per-language images pinned by tag and digest. Authors cannot supply images or command lines. Adding or upgrading a runtime changes configuration and an image without building a language package. Later runtimes include Python, SQLite, GCC for C++, Bash, Rust and PostgreSQL for SQL tasks.
+
+### Internal HTTP API
+
+Bind HTTP only to the internal network. Authenticate all requests with a shared secret in the `Authorization` header. For each run the app supplies an opaque per-User rate limit key in `X-Runner-Subject`. Keep both headers outside the sandbox.
+
+- `POST /v1/runs` takes JSON with `runtime`, `version`, `files`, `stdin` (text), optional `command` (`run` by default or `test`) and `limits`. Each file has a unique relative `path` within the work directory, `content`, optional `encoding` (`utf8` by default or `base64`) and optional `role`. Write all files before starting the command. For a multi-file `run`, exactly one file has role `entry`. For `test`, role `test` selects harness inputs. Reject unknown runtime and version pairs. Clamp `wallMs`, `cpuMs`, `memoryBytes`, `pids`, `stdoutBytes`, `stderrBytes` and `fileBytes` to server maxima.
+- Return `stdout`, `stderr`, `stdoutTruncated`, `stderrTruncated`, nullable `exitCode` and `signal`, `time` with `wall` and `cpu` in milliseconds, `memory` (peak bytes) and `status`. Normal termination gives `ok` even for a nonzero exit code. Time, memory and output limits give `timeout`, `memory_limit` and `output_limit` respectively. Other failures give `error`.
+- `GET /v1/health` reports readiness. `GET /v1/runtimes` lists available runtime IDs, versions and command variants for operations.
+
+Node.js uses [`node --test` with a machine-readable reporter](https://nodejs.org/api/test.html#test-reporters). The app injects stored `hiddenTest` files as `test` inputs at run time. Isolate the hidden files and reporter from learner code. The Runner returns raw output. In test mode `stdout` carries the harness report with program output captured separately inside it. The app server maps it to the [Check results in ADR 0055](0055-optional-exercise-practice.md#checking-an-answer) and withholds hidden files, output and diagnostics from the browser and MCP. Only the app can set `assessmentMethod: "test_execution"` from a complete Runner report for that Exercise Attempt. Never accept program output, client claims or author dry runs as proof.
+
+### Shared host risks
+
+- **Docker access.** The Runner executes no submitted code itself and never receives the Docker socket. It reaches Docker Engine only through a socket proxy. Permit image inspection and restrict container operations to create, start, wait, logs and remove on the Runner's own containers. The proxy enforces the image allowlist and sandbox settings on create. Reject host mounts and privileged options.
+- **Network access.** [Dokploy](https://docs.dokploy.com/docs/core/networks) joins services to `dokploy-network` by default, making them reachable by name. Create a dedicated network with `internal: true` for the app and Runner. Detach the Runner and all sandboxes from `dokploy-network`. Start sandboxes with Docker network `none`. [gVisor networking](https://gvisor.dev/docs/user_guide/networking/) also supports `--network=none` in `runtimeArgs`.
+- **Resource exhaustion.** Enforce the run limits above. Both the app and Runner enforce a global concurrency cap and a per-User rate limit. Reserve capacity for the app and database by limiting the Runner service's CPU and memory.
+- **gVisor compatibility.** On Linux 5.9 or newer, [install](https://gvisor.dev/docs/user_guide/install/) and register [gVisor](https://gvisor.dev/docs/) with `runsc install` and reload Docker. Require `runsc`, a non-root user, a read-only root filesystem, a small tmpfs work directory and no capabilities or privileged mode.
+- **Image supply chain.** Pre-pull pinned digests on the host. A missing image fails the run. Never pull at run time.
+
+### Runtime acceptance
+
+Keep a gVisor compatibility suite for each runtime in the tests for `apps/runner`. Enable `node-26`, any later runtime or an image upgrade only after its suite passes on the pinned image under the sandbox restrictions above.
+
+The Node.js suite must cover `worker_threads` loading a second file, `fs`, `http` on loopback, `child_process`, timers and event loop ordering across `process.nextTick`, promises, `setTimeout` and `setImmediate`. When an I/O callback schedules both, [expect `setImmediate` before a zero-delay timer](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick). Allow either order at top level.
+
+### Rejected alternatives
+
+- [Judge0 CE](https://github.com/judge0/judge0) (GPL-3.0) uses [privileged containers](https://github.com/judge0/judge0/blob/v1.13.1/docker-compose.yml). Its latest release is [v1.13.1 of 2024-04-18](https://github.com/judge0/judge0/releases/tag/v1.13.1). Its [catalog](https://ce.judge0.com/languages) stops at Node.js 22.08.0 and offers only SQLite 3.27.2 for SQL.
+- [Piston](https://github.com/engineer-man/piston) uses a privileged container and builds packages per language and version, up to [Node.js 20.11.1](https://github.com/engineer-man/piston/tree/master/packages/node). Its [last code changes](https://github.com/engineer-man/piston/commits/master/) were in early 2025. Its public API closed to commercial use on 2026-02-15.
+- WebContainers require a [commercial license](https://webcontainers.io/enterprise) for commercial production use and [COOP and COEP headers](https://webcontainers.io/guides/configuring-headers) across the site.
+- [QuickJS](https://bellard.org/quickjs/quickjs.html) and [Web Workers](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API/Using_web_workers) lack Node.js fidelity for `process.nextTick`, `setImmediate`, `fs`, `http` and [event loop order](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick). Browser tests cannot stay hidden.
+- [`node:vm`](https://nodejs.org/api/vm.html) is “not a security mechanism”. The [Node.js permission model](https://nodejs.org/api/permissions.html) is a “seat belt” for trusted code and offers no protection against malicious code.
+
+## Consequences
+
+[Runnable Code Blocks](0054-runnable-and-annotated-code-blocks.md) and Exercises share one execution contract. Scale first by adding Runner workers behind a queue on this host, then move the Runner to a second host. Kata or Firecracker can replace gVisor behind the same API.
+
+The [host setup issue #339](https://github.com/startodel/startodel/issues/339) tracks committing the runbook `docs/ops/runner-host.md`, the idempotent setup script `ops/runner/setup-host.sh` and a smoke-test command such as `bash ops/runner/smoke-test.sh` so operators can restore the entire Startodel stack, including the Runners, on a fresh VPS using the repository alone.
+
+Use author validation findings in `check_track` only for the same original Block Hash and runtime version. Keep execution outside the [publishing transaction](0025-track-content-checks.md).
+
+When a feature changes what authors write, update Track authoring in `docs/agent-guide` and the `check_track` warnings in the same PR. Regenerate the guide and skills copies with `pnpm guide:build && pnpm skills:build`. This is required for every PR changing Block or Exercise fields, MCP Tools or learner-visible behavior.
+
+## Open questions
+
+- Should guests be able to run examples in Public Tracks?
+- Should SQL tasks start with embedded SQLite or a PostgreSQL container per run?
+- Should the socket proxy run as a sidecar or a host service?
