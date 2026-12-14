@@ -61,6 +61,26 @@ test("Track planning, Lesson writing and Content Audit use the same editorial st
   }
 });
 
+test("the guide checks teaching steps during a Content Audit without prescribing word targets", () => {
+  for (const id of [
+    "build-track-technology",
+    "build-track-from-repo",
+    "lessons-and-blocks",
+    "content-audit",
+    "references/editorial-standard",
+  ]) {
+    expect(workflow(id), id).not.toMatch(
+      /theory_too_short|code_explanation_too_short|40 words|six words per line/,
+    );
+  }
+  for (const id of ["build-track-technology", "build-track-from-repo"]) {
+    expect(workflow(id), id).toMatch(/code_without_trace.*every unfamiliar operation/);
+  }
+  expect(workflow("content-audit")).toMatch(
+    /`gaps`.*essential step.*`clarity`.*`fluff`.*specific problem/,
+  );
+});
+
 test("the published queue example prints the two lines shown in the editorial standard", () => {
   const standard = workflow("references/editorial-standard");
   const program = /^```js\n([\s\S]*?)\n```$/m.exec(standard)?.[1];
@@ -124,12 +144,10 @@ test("every worked reference payload passes its content write schema", () => {
 });
 
 const lessonQualityCodes = new Set<TrackCheckIssueCode>([
-  "theory_too_short",
   "block_too_many_new_terms",
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
-  "code_explanation_too_short",
   "lesson_too_short",
 ]);
 
@@ -394,7 +412,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   expect(contract).toMatch(
     /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
-  expect(lesson).toMatch(/100–150 words per beginner explanation Block/);
+  expect(lesson).toMatch(/Explain every unfamiliar operation and connect it to its effect/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);
 });
 

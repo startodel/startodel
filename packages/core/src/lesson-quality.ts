@@ -1,13 +1,6 @@
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
-import { lessonWordCount } from "./lesson-effort.ts";
-import {
-  MAX_NEW_TERMS_PER_BLOCK,
-  MIN_THEORY_WORDS,
-  MIN_TRACE_LINES,
-  TRACE_WORDS_PER_LINE,
-  MAX_TRACE_WORD_TARGET,
-} from "./lesson-limits.ts";
+import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
 const markdown = lessonMarkdownParser();
@@ -57,17 +50,7 @@ function teachingText(block: Record<string, unknown> | undefined) {
   if (typeof source !== "string") return;
   const tokens = markdown.parse(source, {});
   const paragraphs = tokens.flatMap((t) => (t.type === "inline" && t.children ? [t.children] : []));
-  const words = paragraphs.reduce(
-    (n, parts) =>
-      n + lessonWordCount(parts.map((t) => (t.type.endsWith("break") ? " " : t.content)).join("")),
-    0,
-  );
-  const listOnly =
-    tokens.length > 0 &&
-    tokens.every(
-      (t) => t.level > 0 || t.type === "bullet_list_open" || t.type === "bullet_list_close",
-    );
-  return { path, paragraphs, words, listOnly };
+  return { path, paragraphs };
 }
 
 type BlockWarning = Pick<TrackCheckIssue, "code" | "blockId" | "patchPath" | "message"> & {
@@ -82,7 +65,6 @@ export function lessonTeachingIssues(
   declarations: ReadonlySet<string>,
 ) {
   const issues: BlockWarning[] = [];
-  const texts = blocks.map(teachingText);
   const firstCode = blocks.findIndex((b) => b?.type === "code");
   const lastTheory = blocks.findLastIndex((b) => b?.type === "theory");
   const endsWithRecap = blocks
@@ -102,7 +84,7 @@ export function lessonTeachingIssues(
         message:
           "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
-    const text = texts[index];
+    const text = teachingText(block);
     if (text) {
       const terms = newTeachingTerms(text.paragraphs, taught, declarations);
       if (terms.length > MAX_NEW_TERMS_PER_BLOCK)
@@ -113,18 +95,6 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
-      if (
-        block.type === "theory" &&
-        index !== lastTheory &&
-        !text.listOnly &&
-        text.words < MIN_THEORY_WORDS
-      )
-        issues.push({
-          code: "theory_too_short",
-          ...location,
-          patchPath: "markdown",
-          message: `This Theory Block has ${text.words} words. Explain the idea with a concrete example (aim for at least ${MIN_THEORY_WORDS} words).`,
-        });
       if (
         !(index === lastTheory && endsWithRecap) &&
         text.paragraphs.some((parts) => {
@@ -142,28 +112,12 @@ export function lessonTeachingIssues(
         });
     }
     for (const word of byBlock[index]!) taught.add(word);
-    if (block.type !== "code") continue;
-    if (blocks[index + 1]?.type !== "theory") {
+    if (block.type === "code" && blocks[index + 1]?.type !== "theory")
       issues.push({
         code: "code_without_trace",
         ...location,
         message:
           "Insert a Theory Block immediately after this Code Block to walk through the example line by line.",
-      });
-      continue;
-    }
-    const lines =
-      typeof block.code === "string"
-        ? block.code.split(/\r\n?|\n/).filter((line) => line.trim()).length
-        : 0;
-    const words = (text?.words ?? 0) + (texts[index + 1]?.words ?? 0);
-    const target = Math.min(TRACE_WORDS_PER_LINE * lines, MAX_TRACE_WORD_TARGET);
-    if (lines >= MIN_TRACE_LINES && words < target)
-      issues.push({
-        code: "code_explanation_too_short",
-        ...location,
-        patchPath: "explanation",
-        message: `The caption and following Theory Block have ${words} words for ${lines} nonempty code lines. Walk through the lines in the following Theory Block (aim for ${target} words in total).`,
       });
   }
   return issues;

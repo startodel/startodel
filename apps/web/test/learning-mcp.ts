@@ -1125,7 +1125,7 @@ export function learningMcpTests(
         /up to 200 ordered Blocks per Lesson/,
         /size warning does not block the save/,
         /one-line stubs/,
-        /100–150 words per beginner explanation Block/,
+        /Explain every unfamiliar operation and connect it to its effect/,
         /confident learners.*colleague at a whiteboard/i,
         /Keep all citations and background reading in Track Sources/,
         /sticky Lesson contents sidebar.*major Theory, Callout and Exercise Blocks.*filename/i,
@@ -1850,6 +1850,84 @@ export function learningMcpTests(
       expect((await guide()).nextSteps).toMatchObject([check]);
     });
 
+    test("get_guide drops stale flows and changed or removed Blocks from current findings", async () => {
+      const { call, user } = await connect();
+      const { track, target } = await createFlagSource(environment().db, user.id);
+      const trackId = track.id;
+      const { lessonId } = target;
+      const content = await call("get_track_content", { trackId });
+      const topic = content.topics[0];
+      const lesson = topic.lessons[0];
+      const feedback = { category: "gaps", comment: "Show how the cost estimate is calculated." };
+      const run = await call("start_audit_run", { trackId });
+      await call("record_subject_audits", {
+        runId: run.id,
+        audits: [
+          { kind: "track_text", trackId, hash: content.textHash, level: "green" },
+          { kind: "track_flow", trackId, hash: content.flowHash, level: "yellow", ...feedback },
+          {
+            kind: "topic_flow",
+            topicId: topic.id,
+            hash: topic.flowHash,
+            level: "red",
+            ...feedback,
+          },
+          { kind: "lesson_flow", lessonId, hash: lesson.flowHash, level: "yellow", ...feedback },
+        ],
+      });
+      const block = { lessonId, blockId: "cost", level: "red", ...feedback };
+      await call("record_block_audits", {
+        runId: run.id,
+        audits: [{ ...block, hash: lesson.blocks[0].hash }],
+      });
+      await call("finish_audit_run", { runId: run.id });
+
+      const guide = async (id = trackId) =>
+        (await call("get_guide", { track: id, mode: "author" })).nextSteps;
+      const unresolved = expect.objectContaining({ kind: "unresolved_findings" });
+      expect(await guide()).toContainEqual(
+        expect.objectContaining({ kind: "unresolved_findings", subjectIssues: 3, blockIssues: 1 }),
+      );
+      const shared = await call("create_track", { title: "Shared plans", slug: "shared-plans" });
+      await call("attach_topics_to_track", { trackId: shared.id, slugs: ["plans"] });
+      expect(await guide(shared.id)).toContainEqual(
+        expect.objectContaining({ kind: "unresolved_findings", subjectIssues: 1, blockIssues: 1 }),
+      );
+      await call("detach_topic_from_track", { trackId: shared.id, slug: "plans" });
+      expect(await guide(shared.id)).not.toContainEqual(unresolved);
+
+      await call("update_lesson_block", {
+        lessonId,
+        blockId: "cost",
+        block: {
+          type: "theory",
+          markdown: "The planner estimates a scan using page and row counts.",
+        },
+      });
+      const changed = await call("get_track_audit", { trackId });
+      expect(changed.subjects.counts).toMatchObject({ yellow: 0, red: 0, unchecked: 3 });
+      const edited = changed.lessons[0].blocks[0];
+      expect(edited).toMatchObject({ level: "unchecked", comment: feedback.comment });
+      const steps = await guide();
+      expect(steps).not.toContainEqual(unresolved);
+      expect(steps).toContainEqual(
+        expect.objectContaining({ kind: "lesson_flow", lessonId, stale: true }),
+      );
+
+      const next = await call("start_audit_run", { trackId });
+      await call("record_block_audits", {
+        runId: next.id,
+        audits: [{ ...block, hash: edited.hash }],
+      });
+      await call("finish_audit_run", { runId: next.id });
+      expect(await guide()).toContainEqual(
+        expect.objectContaining({ kind: "unresolved_findings", subjectIssues: 0, blockIssues: 1 }),
+      );
+      await call("delete_lesson_block", { lessonId, blockId: "cost" });
+      expect((await call("get_track_audit", { trackId })).lessons[0].blocks).toEqual([]);
+      expect(await guide()).not.toContainEqual(unresolved);
+    });
+
     test("get_guide in author mode offers only reading and feedback for an Enrollment", async () => {
       const { db } = environment();
       const author = await connect();
@@ -2237,10 +2315,9 @@ export function learningMcpTests(
       )?.description;
       expect(description).toMatch(/cannot judge meaning, only structure/);
       expect(description).toMatch(/topic_lesson_count/);
+      expect(description).not.toMatch(/theory_too_short|code_explanation_too_short/);
       for (const code of [
-        "theory_too_short",
         "code_without_trace",
-        "code_explanation_too_short",
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "predict_exercise_without_code",
@@ -2419,6 +2496,43 @@ export function learningMcpTests(
       expect(await call("check_track", { track: track.id })).toEqual(
         await call("check_track", { trackId: track.id }),
       );
+    });
+
+    test("check_track accepts a concise walkthrough but requires it immediately after code", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Loops", slug: "loops" });
+      await call("upsert_topics", { topics: [{ slug: "totals", title: "Running totals" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["totals"] });
+      const saved = await call("create_lesson", {
+        topic: "totals",
+        title: "Add the prices",
+        blocks: [
+          {
+            id: "intro",
+            type: "theory",
+            markdown:
+              "A running total starts at zero. Each price changes that total once. To check your loop, write down the balance after each item and compare the final balance with the sum you worked out by hand before running it.",
+          },
+          {
+            id: "sum",
+            type: "code",
+            language: "js",
+            code: "const prices = [3, 5];\nlet total = 0;\nfor (const price of prices) {\n  total += price;\n}\nconsole.log(total);",
+          },
+          {
+            id: "trace",
+            type: "theory",
+            markdown:
+              "Start at zero. The loop adds the two prices in order, first 3 then 5. After the loop the log prints 8.",
+          },
+          { id: "tax", type: "code", language: "js", code: "console.log(total * 1.2);" },
+        ],
+      });
+      const result = await call("check_track", { track: track.slug });
+      expect(result.ok).toBe(true);
+      expect(result.issues.filter((issue: { blockId?: string }) => issue.blockId)).toMatchObject([
+        { code: "code_without_trace", lessonId: saved.id, blockId: "tax", severity: "warning" },
+      ]);
     });
 
     test("check_track checks for a write Exercise per Topic only on request", async () => {

@@ -189,7 +189,15 @@ async function authorGuide(
     });
   }
   const { subjectIssues, blockIssues } = audits;
-  if (subjectIssues || blockIssues) {
+  if (subjectIssues === null || blockIssues === null) {
+    nextSteps.push({
+      id: "content-audit",
+      title: "Check current audit findings",
+      trackId,
+      why: "The guide could not verify every candidate within its reading limit. Use get_track_audit for current findings and unchecked content.",
+      tools: ["get_track_audit"],
+    });
+  } else if (subjectIssues || blockIssues) {
     nextSteps.push({
       id: "content-audit",
       title: "Resolve audit findings",
@@ -197,7 +205,7 @@ async function authorGuide(
       trackId,
       subjectIssues,
       blockIssues,
-      why: "The latest audits include yellow or red findings. Use get_track_audit to confirm which still apply, then correct and re-audit the affected content.",
+      why: "Current audits include yellow or red findings. Read the comments in get_track_audit, then correct and re-audit the affected content.",
       tools: [
         ...startAudit,
         ...(subjectIssues ? ["record_subject_audits"] : []),
@@ -210,10 +218,9 @@ async function authorGuide(
     id: "build-track-technology",
     title: "Check the Track",
     trackId,
-    why:
-      missingTopicFlows || missingTrackFlow || subjectIssues || blockIssues
-        ? "Address the audit steps first. Then run check_track, fix every error and fix or justify each warning."
-        : "Check the Track after edits. Fix every error and fix or justify each warning.",
+    why: nextSteps.some((step) => step.id === "content-audit")
+      ? "Address the audit steps first. Then run check_track, fix every error and fix or justify each warning."
+      : "Check the Track after edits. Fix every error and fix or justify each warning.",
     tools: ["check_track"],
   });
   return {

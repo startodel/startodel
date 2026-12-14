@@ -82,10 +82,7 @@ export function auditsForOwner(db: Connection, ownerId: string) {
     recordSubjectAudits: (runId: string, input: SubjectAudit[]) =>
       recordSubjectAudits(db, ownerId, runId, input),
     async getGuideAudits(track: Pick<Track, "id" | "title" | "description" | "audience">) {
-      const topics = await auditTopics(db, ownerId, track.id).orderBy(
-        trackTopics.position,
-        trackTopics.topicId,
-      );
+      const topics = await auditTopics(db, ownerId, track.id).orderBy(trackTopicOrder);
       const topicIds = topics.map((t) => t.id);
       const rows = await db
         .select({
@@ -94,16 +91,24 @@ export function auditsForOwner(db: Connection, ownerId: string) {
           summary: lessons.summary,
           terms: lessons.terms,
           updatedAt: lessons.updatedAt,
+          hasBlocks: sql<boolean>`jsonb_array_length(${lessons.blocks}) > 0`,
         })
         .from(lessons)
         .where(and(eq(lessons.userId, ownerId), inArray(lessons.topicId, topicIds)))
         .orderBy(desc(lessons.updatedAt), lessons.id);
       const lessonIds = rows.map((lesson) => lesson.id);
       const topicsWithLessons = new Set(rows.map((lesson) => lesson.topicId));
+      // Bound original Lesson reads. Select candidates only after taking the latest
+      // verdict per Block so a newer green supersedes any earlier finding.
+      const limit = 100;
       const latest = latestBlockAudits(lessonIds).as("latest");
-      const [verdicts, blockIssues] = await Promise.all([
+      const [verdicts, candidates] = await Promise.all([
         subjectVerdicts(db, ownerId, track.id, topicIds, lessonIds),
-        db.$count(latest, inArray(latest.level, ["yellow", "red"])),
+        db
+          .selectDistinct({ lessonId: latest.lessonId })
+          .from(latest)
+          .where(inArray(latest.level, ["yellow", "red"]))
+          .limit(limit + 1),
       ]);
 
       let subject: (GuideSubject & { stale: boolean }) | "more" | undefined;
@@ -114,25 +119,26 @@ export function auditsForOwner(db: Connection, ownerId: string) {
         else if (finding.level !== "green") subjectIssues++;
       }
 
-      // Enclosing flow hashes need every Block. Report missing rows and flag the latest
-      // findings for confirmation in get_track_audit.
       const trackFlow = verdicts.latestFlow("track_flow", track.id);
-      if (trackFlow && trackFlow.level !== "green") subjectIssues++;
+      const checkTrackFlow = trackFlow && trackFlow.level !== "green";
+      const flowTopics = [];
       let missingTopicFlows = 0;
       let firstMissingTopicId: string | undefined;
       inspect({ kind: "track_text" }, verdicts.track(track));
       for (const topic of topics) {
         inspect({ kind: "topic_summary", topicId: topic.id }, verdicts.topic(topic));
         const flow = verdicts.latestFlow("topic_flow", topic.id);
-        if (!flow) {
-          if (!topicsWithLessons.has(topic.id)) continue;
+        if (checkTrackFlow || (flow && flow.level !== "green")) flowTopics.push(topic);
+        if (!flow && topicsWithLessons.has(topic.id)) {
           firstMissingTopicId ??= topic.id;
           missingTopicFlows++;
-        } else if (flow.level !== "green") subjectIssues++;
+        }
       }
 
-      const flowIds = [];
-      const lessonIssues = new Set<string>();
+      const blockLessons = new Set(candidates.map((row) => row.lessonId));
+      const flowTopicIds = new Set(flowTopics.map((topic) => topic.id));
+      const required = new Set(blockLessons);
+      const pending: string[] = [];
       for (const lesson of rows) {
         const lessonId = lesson.id;
         inspect({ kind: "lesson_summary", lessonId }, verdicts.lesson(lesson));
@@ -142,43 +148,58 @@ export function auditsForOwner(db: Connection, ownerId: string) {
             verdicts.term(lessonId, term),
           );
         }
-        // Recording checks the hash under lock. Only a subsequent edit can invalidate it.
+        // A draft without Blocks still contributes its title and position to Topic flow.
+        if (flowTopicIds.has(lesson.topicId)) required.add(lessonId);
+        if (!lesson.hasBlocks) continue;
         const flow = verdicts.latestFlow("lesson_flow", lessonId);
-        if (flow && flow.level !== "green") lessonIssues.add(lessonId);
-        if (!flow || lesson.updatedAt >= flow.inspectedAt) flowIds.push(lessonId);
+        if (flow && flow.level !== "green") required.add(lessonId);
+        else if (!required.has(lessonId) && (!flow || lesson.updatedAt >= flow.inspectedAt))
+          pending.push(lessonId);
       }
-      if (!subject && flowIds.length) {
-        // Fetch one extra candidate so a bounded guide never implies a complete report.
-        const flowLimit = 5;
-        const flows = await db
-          .select({ id: lessons.id, title: lessons.title, blocks: lessons.blocks })
-          .from(lessons)
-          .where(
-            and(
-              eq(lessons.userId, ownerId),
-              inArray(lessons.id, flowIds),
-              sql`jsonb_array_length(${lessons.blocks}) > 0`,
-            ),
-          )
-          .limit(flowLimit + 1);
-        for (const lesson of flows.slice(0, flowLimit)) {
-          const flow = verdicts.flow(lesson);
-          if (flow && !flow.checked) {
-            lessonIssues.delete(lesson.id);
-            subject ??= { kind: "lesson_flow", lessonId: lesson.id, stale: !!flow.hash };
-          }
-        }
-        if (flows.length > flowLimit) subject ??= "more";
-      }
-      return {
-        subject,
+
+      const missing = {
         missingTopicFlows,
         firstMissingTopicId,
         missingTrackFlow:
           !trackFlow && topics.length > 0 && topicsWithLessons.size === topics.length,
-        subjectIssues: subjectIssues + lessonIssues.size,
-        blockIssues,
       };
+      // Only the search for an unchecked Lesson is sampled. Every possible finding
+      // needs its original content, including all Lessons of an enclosing flow.
+      if (required.size > limit) {
+        return { ...missing, subject, subjectIssues: null, blockIssues: null };
+      }
+      const sample = subject ? [] : pending.slice(0, Math.min(5, limit - required.size));
+      const ids = [...required, ...sample];
+      const originals = ids.length
+        ? await memberLessons(db, ownerId, track.id, ids).orderBy(lessons.position, lessons.id)
+        : [];
+      for (const lesson of originals) {
+        inspect({ kind: "lesson_flow", lessonId: lesson.id }, verdicts.flow(lesson));
+      }
+      if (flowTopics.length || checkTrackFlow) {
+        const flows = verdicts.flows(flowTopics, originals);
+        for (const [topicId, flow] of flows.topics) {
+          if (verdicts.latestFlow("topic_flow", topicId)) {
+            inspect({ kind: "topic_flow", topicId }, flow);
+          }
+        }
+        if (checkTrackFlow) {
+          inspect(
+            { kind: "track_flow" },
+            flows.track(track, await edgesFor(db, ownerId, topicIds)),
+          );
+        }
+      }
+      if (pending.length > sample.length) subject ??= "more";
+
+      const checked = await lessonBlockAudits(originals.filter((row) => blockLessons.has(row.id)));
+      const blockIssues = checked.reduce(
+        (sum, lesson) =>
+          sum +
+          lesson.blocks.filter((block) => block.level === "yellow" || block.level === "red").length,
+        0,
+      );
+      return { ...missing, subject, subjectIssues, blockIssues };
     },
     async getTrackAudit(trackId: string) {
       const [track] = await auditTrackText(db, ownerId, trackId);
