@@ -254,7 +254,7 @@ export function publicHttpTests(
       enroll,
     };
   }
-  test("Run enforces Lesson visibility and sends only the authored file set and server limits", async () => {
+  async function codeLesson() {
     const { owner, track, lesson, privateLesson, a, b } = await curriculum();
     const runnable = { runnable: true, runtime: "node-26" };
     const single = {
@@ -285,6 +285,15 @@ export function publicHttpTests(
       { title: "Потоки", blocks: [{ id: group.id, title: "Файлы" }] },
       "ru",
     );
+    await owner.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: {
+        language: "ru",
+        title: "Потоки",
+        description: "Пример работы с потоками.",
+        audience: "Для разработчиков.",
+      },
+    });
     await owner.setTrackVisibility(track.id, "public", true);
     const fake = await fakeRunner();
     onTestFinished(() => fake.close());
@@ -294,6 +303,11 @@ export function publicHttpTests(
       ...fake.env,
     });
     onTestFinished(() => app.close());
+    return { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app };
+  }
+  test("Run enforces Lesson visibility and sends only the authored file set and server limits", async () => {
+    const { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app } =
+      await codeLesson();
     const path = (blockId: string, id = lesson.id) => `/api/lessons/${id}/code/${blockId}/run`;
     const run = (cookie: string, body: unknown, route = path(group.id)) =>
       fetch(app.origin + route, {
@@ -361,6 +375,98 @@ export function publicHttpTests(
       expect(failure.status).toBe(http);
       expect(await failure.json()).toMatchObject({ data: { code } });
     }
+  }, 30000);
+
+  test("Run in the Lesson reader keeps tab edits in memory and shows output only for a Session", async () => {
+    const { track, lesson, b, files, fake, app } = await codeLesson();
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
+    const path = "/t/" + track.slug + "/lessons/" + lesson.id;
+    const block = page.locator("#lesson-block-workers");
+    const button = (name: string) => block.getByRole("button", { name, exact: true });
+    const editor = block.locator(".cm-content:visible");
+    const main = block.getByRole("tab", { name: /main.js.*entry/i });
+    const worker = block.getByRole("tab", { name: "worker.js" });
+    await page.goto(app.origin + path);
+    await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
+    expect(await block.innerText()).toContain(files["main.js"]);
+    expect(await button("Run").count()).toBe(0);
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(env().origin + path);
+    await editor.waitFor();
+    expect(await button("Run").isDisabled()).toBe(true);
+    expect(await block.innerText()).toContain("Running code is currently unavailable.");
+    expect(fake.requests).toHaveLength(0);
+    await page.goto(app.origin + path);
+    await editor.waitFor();
+    async function edit(text: string) {
+      await editor.click();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.insertText(text);
+    }
+    await edit("first()");
+    await worker.click();
+    await edit("second()");
+    await main.click();
+    await editor.getByText("first", { exact: true }).waitFor();
+    await button("Run").click();
+    await block.getByText("Worker ready").waitFor();
+    expect(await block.innerText()).toContain("41 ms");
+    expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(["second()", "first()"]);
+    await button("Reset").click();
+    expect(await editor.innerText()).toContain(files["main.js"]);
+    await worker.click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("second()");
+    await button("Reset all").click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain("original");
+    await edit("local()");
+    await page.reload();
+    await editor.waitFor();
+    await worker.click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain("original");
+
+    await page.goto(app.origin + "/ru" + path);
+    await block.getByText("Файлы", { exact: true }).waitFor();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain(files["main.js"]);
+    fake.result.status = "output_limit";
+    fake.result.stdoutTruncated = true;
+    fake.result.exitCode = null;
+    await button(ru.run.start).click();
+    await block.getByText(ru.run.outputLimit).waitFor();
+    expect(await block.innerText()).toContain(ru.run.truncated);
+
+    const single = page.locator("#lesson-block-one");
+    const start = single.getByRole("button", { name: ru.run.start });
+    Object.assign(fake.result, {
+      status: "ok",
+      exitCode: 2,
+      stdoutTruncated: false,
+      stderr: "<b>diagnostic</b>",
+    });
+    await start.click();
+    await single.getByText("<b>diagnostic</b>", { exact: true }).waitFor();
+    expect(await single.innerText()).toContain("Код выхода 2");
+    expect(await single.innerText()).toContain(ru.run.finished);
+    for (const [status, label] of [
+      ["timeout", ru.run.timeout],
+      ["memory_limit", ru.run.memory],
+      ["error", ru.run.error],
+    ] as const) {
+      fake.result.status = status;
+      fake.result.exitCode = null;
+      await start.click();
+      await single.getByText(label, { exact: true }).waitFor();
+    }
+    fake.status = 503;
+    await start.click();
+    await single.getByText(ru.run.busy).waitFor();
   }, 30000);
 
   test("independent curriculum fixtures can publish the same Track title and resolve their own Lessons", async () => {

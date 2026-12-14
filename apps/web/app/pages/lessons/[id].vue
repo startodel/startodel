@@ -26,6 +26,7 @@ const { data, error, refresh } = await useFetch(url, {
   }),
 });
 refreshWhenTimeZoneArrives(() => refresh());
+const runner = useLessonRunner(lessonId, () => !!data.value?.runnerAvailable);
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.lesson.title });
@@ -362,6 +363,7 @@ const feedback = useLessonFeedback(
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
     :crumbs="crumbs"
+    :runner="runner"
     :blocks="data.lesson.blocks"
     :terms="data.lesson.terms"
     :done="done"

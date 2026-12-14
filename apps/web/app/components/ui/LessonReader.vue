@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
 import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
@@ -10,6 +11,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
  */
 const props = defineProps<{
   lessonId: string;
+  runner?: LessonRunner;
   study?: StudyOutline;
   mastery?: number;
   feedback?: LessonFeedback;
@@ -197,7 +199,19 @@ useStudyOutline(() => props.study);
         </template>
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" :term-prose="termProse(b.id)" />
         <template v-else-if="b.type === 'code'">
-          <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
+          <UiCodeBlock
+            :key="
+              JSON.stringify([lessonId, b.id, b.language, b.files, b.entry, b.code, b.runnable])
+            "
+            :block-id="b.id"
+            :title="b.title"
+            :code="b.code"
+            :language="b.language"
+            :files="b.files"
+            :entry="b.entry"
+            :runnable="b.runnable"
+            :runner="runner"
+          />
           <UiProse
             v-if="b.explanation"
             :markdown="b.explanation"
