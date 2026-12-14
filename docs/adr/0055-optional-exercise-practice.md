@@ -26,12 +26,12 @@ Exercism is the reference model for Exercise v2. Pair short [concept exercises](
 | Starter stub  | The learner edits files with role `starter`.                                                                                            |
 | Tests         | Learners read `test` files. The server also runs `hiddenTest` files. Each test maps to an entry in `checks`.                            |
 
-Startodel makes Exercises optional and adds hidden tests, independently checked steps inside one Exercise and a Practice Queue. Require `difficulty` (`easy`, `medium` or `hard`) and a positive integer `statement.estimatedMinutes` for the whole Exercise. Target one goal in 5 to 10 minutes. Require `capstone: true` above 10 minutes.
+Startodel makes Exercises optional and adds hidden tests, independently checked steps inside one Exercise and a Practice Queue. Require `difficulty` (`easy`, `medium` or `hard`) and a positive integer `statement.estimatedMinutes` for the whole Exercise. Target one goal in 5 to 10 minutes. Require `capstone: true` above 15 minutes.
 
 Keep one Block per Exercise. Without `steps`, treat the Exercise itself as one step. Larger tasks use an ordered `steps` array. Each array entry has a stable `id` unique within the Block, instructions, its own Checks or rubric, hints, solution and separate Exercise Attempts. All steps serve one goal.
 
 - Each task or step has a `kind`. Ship `write` (implement), `fix`, `predict` and `explain` first. Defer `fill` and `parsons`. A `predict` step checks submitted text against the output of a visible read-only program. Use [ADR 0054](0054-runnable-and-annotated-code-blocks.md) for unscored predictions while reading.
-- `files` is an array of `{ path, role, content }`. Only `starter` files are editable. Show `test` and `readonly` files read-only. Reveal `solution` files and the worked explanation together on request. Keep `hiddenTest` files server-side, out of browser responses, public projections and Translations. Translate learner-facing prose only.
+- `files` is an array of `{ path, role, content }`. Only `starter` files are editable. Show `test` and `readonly` files read-only. When the learner [reveals the solution](#checking-an-answer), show the `solution` files and the worked explanation together. Keep `hiddenTest` files server-side, out of browser responses, public projections and Translations. Translate learner-facing prose only.
 - Executable steps require a [Runner](0053-code-runner-service.md) runtime ID such as `runtime: "node-26"`, the harness variant `command: "test"` and at least one **Check**, an independently tested condition. Each entry in `checks` carries a unique `id`, `title`, `visibility` (`visible` or `hidden`) and an `onFail` hint pointing to the concept without revealing the solution. For `explain`, the learner's agent assesses the answer against a `rubric` of criteria.
 
 ### In the Lesson
@@ -48,7 +48,9 @@ One **Check** button submits the current step. For executable steps, the app sen
 
 Each Exercise and step is either **solved** or **not solved**. Only the server assesses executable steps. Require one result per expected Check ID for the submitted answer and Block Hash. Record `got-it` for `pass` and `not-yet` for `fail`, both with `assessmentMethod: "test_execution"` and `serverVerified: true`. An overall `error` leaves the Exercise Attempt unassessed. Historical claims remain unverified.
 
-A step is solved when its latest assessed Exercise Attempt on the current Block Hash is `got-it`. An Exercise is solved when all its steps are solved. Allow explicit solution reveal per step after a pass or a configurable number of failures per Exercise (default 3). Count each failed Exercise Attempt on the current Block Hash once, including rubric failures. A reveal never solves a step.
+A step is solved when its latest assessed Exercise Attempt on the current Block Hash is `got-it`. An Exercise is solved when all its steps are solved.
+
+Reveal a step's solution only on the learner's explicit request after the first Check of that step. A Check counts once the submission runs and produces a result (`pass`, `fail` or `error`). Runtime and harness errors count. A failed delivery does not. A reveal never solves a step.
 
 ### Practice Queue and Practice Level
 
@@ -67,7 +69,7 @@ Extend the [Lesson Tools](../../apps/web/server/mcp/catalog.ts) and [practice To
 - `get_lesson` returns the statement, steps, learner files, visible tests and visible Checks. Exclude solutions and unrevealed hints from Lesson reads, searches, previews and write responses under [ADR 0024](0024-lesson-block-edits.md).
 - Add `list_exercise_attempts` for history by Lesson, Block and optional step, and `get_exercise_attempt` by `attemptId`. Return the learner's submitted code, visible run results, program output, feedback, review note and version status.
 - Extend `submit_exercise_attempt` with `stepId` for stepped Exercises and the learner's edited files or answer. For executable work, submission runs Check on the learner's behalf. The app supplies tests and runtime settings and enforces the same Session requirement, resource limits and per-User rate limit as the UI. A delivery retry returns the saved result without running again.
-- Add `get_next_exercise_hint` to serve one tier at a time in order for the current step. Only `reveal_exercise_solution` returns the solution, and only when the learner explicitly asks. Require `learnerRequested: true`, enforce the same unlock rule as the UI and record when the learner opened the solution.
+- Add `get_next_exercise_hint` to serve one tier at a time in order for the current step. Only `reveal_exercise_solution` returns the solution, and only when the learner explicitly asks. For v2, the request must come after the [first Check of that step](#checking-an-answer), just as in the UI. Require `learnerRequested: true` and record when the learner opened the solution.
 - Keep `assess_exercise_attempt` for legacy Exercises and v2 `explain`. For v2 explanations use `assessmentMethod: "agent_review"` with `got-it` or `not-yet`. Reject agent assessments of executable v2 steps. The same Tool accepts a `reviewNote` alone for code quality feedback on any attempt. Show it in the learner's attempt history. Saving a note preserves `feedback`, evidence, assessment, run results and solved status.
 - Extend `get_progress` with a `track` filter. Report Lessons read and total, Quiz mistakes and Practice Level by Topic. Group Exercises as solved, deferred with Later, attempted but unsolved or not started. Use due Reviews and the existing Next Step to suggest what to review next. List due Exercise steps separately.
 
