@@ -410,6 +410,7 @@ export function publicHttpTests(
     async function edit(text: string) {
       await editor.click();
       await page.keyboard.press("Control+a");
+      await page.keyboard.press("Backspace");
       await page.keyboard.insertText(text);
     }
     await edit("first()");
