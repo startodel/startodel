@@ -1,6 +1,15 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
-import { api, engine, info, inspectImage, jsonBody, logPath, reply } from "./engine.ts";
+import {
+  api,
+  engine,
+  info,
+  inspectImage,
+  jsonBody,
+  listSandboxes,
+  logPath,
+  reply,
+} from "./engine.ts";
 import { label, permittedCreate, type SandboxRuntime } from "./policy.ts";
 
 async function inspect(host: string, id: string) {
@@ -34,7 +43,7 @@ async function forward(
     if (!permittedCreate(parsed, runtime)) return deny();
     // Never forward the original JSON, including duplicate fields.
     body = Buffer.from(JSON.stringify(parsed));
-  } else if (method !== "GET" || path !== inspectImage) {
+  } else if (method !== "GET" || (path !== inspectImage && path !== listSandboxes)) {
     const match = /^\/containers\/([a-f0-9]{64})(.*)$/.exec(path);
     if (!match) return deny();
     const [, id, suffix] = match;

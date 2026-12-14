@@ -1,11 +1,30 @@
 import type { Run, RunResult } from "./contract.ts";
-import { engine, inspectImage, jsonBody, logPath } from "./engine.ts";
+import { engine, inspectImage, jsonBody, listSandboxes, logPath } from "./engine.ts";
 import { emptyOutput, readOutput, result } from "./output.ts";
 import { createBody, type SandboxRuntime } from "./policy.ts";
 
 export async function checkImage(host: string) {
   const response = await engine(host, "GET", inspectImage);
   response.resume();
+}
+
+async function removeContainer(host: string, base: string) {
+  try {
+    (await engine(host, "DELETE", base + "?force=true")).resume();
+    return true;
+  } catch (error) {
+    console.error(error instanceof Error ? error.name : "Error");
+    return false;
+  }
+}
+
+export async function sweep(host: string) {
+  const containers: { Id: string }[] = await jsonBody(await engine(host, "GET", listSandboxes));
+  let removed = 0;
+  for (const { Id } of containers) {
+    if (/^[a-f0-9]{64}$/.test(Id) && (await removeContainer(host, "/containers/" + Id))) removed++;
+  }
+  return removed;
 }
 
 export async function execute(host: string, runtime: SandboxRuntime, run: Run): Promise<RunResult> {
@@ -43,11 +62,12 @@ export async function execute(host: string, runtime: SandboxRuntime, run: Run): 
       return result(output, elapsed());
     const failure = await wait;
     return result(output, elapsed(), failure);
-  } catch {
+  } catch (error) {
+    console.error(error instanceof Error ? error.name : "Error");
     return result(output, elapsed(), signal.aborted ? "timeout" : "error");
   } finally {
     clearTimeout(timer);
     controller.abort();
-    if (base) (await engine(host, "DELETE", base + "?force=true")).resume();
+    if (base) await removeContainer(host, base);
   }
 }

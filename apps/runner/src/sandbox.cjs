@@ -74,6 +74,10 @@ function emit(record) {
 let peak = 0;
 emit(usage());
 const child = spawn(process.execPath, command());
+const deadline = setTimeout(() => {
+  child.kill("SIGKILL");
+  process.exit(137);
+}, run.limits.wallMs + 2000).unref();
 child.stdin.on("error", () => {}).end(run.stdin);
 for (const key of ["stdout", "stderr"]) {
   let remaining = run.limits[key + "Bytes"] + 1;
@@ -117,5 +121,6 @@ function usage() {
 const timer = setInterval(() => emit(usage()), 50);
 child.on("close", (exitCode, signal) => {
   clearInterval(timer);
+  clearTimeout(deadline);
   emit({ ...usage(), exitCode, signal });
 });

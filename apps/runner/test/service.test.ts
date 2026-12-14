@@ -1,5 +1,5 @@
 import { createServer } from "node:http";
-import { expect, test } from "vite-plus/test";
+import { expect, test, vi } from "vite-plus/test";
 import { api, inspectImage, jsonBody, logPath, reply } from "../src/engine.ts";
 import { label } from "../src/policy.ts";
 import { proxyServer } from "../src/proxy.ts";
@@ -63,6 +63,8 @@ test("every endpoint needs a secret and runs also require a subject and bounded 
 test("through both HTTP servers: readiness, capacity, per-User throttling, streamed output, OOM and cleanup", async () => {
   const id = "c".repeat(64),
     base = "/containers/" + id;
+  const creates: string[] = [];
+  const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   let removed = 0,
     oom = false,
     available = true,
@@ -75,7 +77,13 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     if (path === inspectImage) return reply(res, available ? 200 : 404, {});
     if (path === "/containers/create") {
       const body = await jsonBody(req);
-      expect(JSON.stringify(body)).not.toContain(secret);
+      creates.push(
+        JSON.stringify({
+          headers: req.headers,
+          body,
+          payload: Buffer.from(body.Cmd.slice(4).join(""), "base64").toString(),
+        }),
+      );
       return reply(res, 201, { Id: id });
     }
     if (path === base + "/json")
@@ -104,7 +112,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     }
     if (path === base + "?force=true" && req.method === "DELETE") {
       removed++;
-      return reply(res, 204);
+      return reply(res, removed === 1 ? 500 : 204);
     }
     return reply(res, 403);
   });
@@ -128,6 +136,9 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     expect((await run("two")).status).toBe(503);
     finish.resolve();
     expect(await (await first).json()).toMatchObject({ status: "ok", stdout: "ok", exitCode: 0 });
+    expect(creates).toHaveLength(1);
+    expect(creates[0]).not.toContain(secret);
+    expect(errors.mock.calls).toEqual([["Error"]]);
     expect(removed).toBe(1);
     expect((await run("one")).status).toBe(429);
     oom = true;
@@ -148,11 +159,14 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
       signal: "SIGKILL",
     });
     expect(removed).toBe(4);
+    errors.mockClear();
     available = false;
     expect((await fetch(url + "/v1/health", { headers })).status).toBe(503);
     expect(await (await run("three")).json()).toMatchObject({ status: "error" });
+    expect(errors.mock.calls.at(-1)).toEqual(["Error"]);
     expect(removed).toBe(4);
   } finally {
+    errors.mockRestore();
     finish.resolve();
     close(runner);
     close(proxy);

@@ -1,9 +1,11 @@
 import { request, type IncomingMessage, type ServerResponse } from "node:http";
-import { image, type EngineInfo } from "./policy.ts";
+import { image, label, type EngineInfo } from "./policy.ts";
 
 // https://docs.docker.com/reference/api/engine/version/v1.47/
 export const api = "/v1.47";
 export const inspectImage = "/images/" + image + "/json";
+export const listSandboxes =
+  "/containers/json?all=true&filters=" + encodeURIComponent(JSON.stringify({ label: [label] }));
 export const logPath = "/logs?stdout=true&stderr=true&follow=true";
 
 export function engine(

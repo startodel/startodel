@@ -1,14 +1,15 @@
 import { execFile } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
-import { resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "vite-plus/test";
 import { parseRun, type RunFile } from "../src/contract.ts";
 import { createBody } from "../src/policy.ts";
 
 // Only fixed, trusted fixtures exercise the in-container bootstrap without an Engine.
-async function fixture(files: RunFile[], command: "run" | "test") {
-  const cwd = await mkdtemp(resolve("node_modules/fixture-"));
+async function fixture(files: RunFile[], command: "run" | "test", limits = {}) {
+  const cwd = await mkdtemp(join(tmpdir(), "runner-fixture-"));
   try {
     const run = parseRun({
       files,
@@ -16,7 +17,7 @@ async function fixture(files: RunFile[], command: "run" | "test") {
       stdin: "hi",
       runtime: "node-26",
       version: "26.15.0",
-      limits: {},
+      limits,
     });
     const { stdout } = await promisify(execFile)(process.execPath, createBody(run, "runsc").Cmd, {
       cwd,
@@ -39,7 +40,7 @@ test("bootstrap passes stdin, resolves an entry relative to work and reports the
   const { text, last } = await fixture(
     [
       {
-        path: "-e.js",
+        path: "-e.cjs",
         content: 'console.log(require("node:fs").readFileSync(0,"utf8")); process.exitCode=9',
       },
     ],
@@ -95,4 +96,10 @@ test("only role test runs, with output separated from the machine report and no 
     }),
   );
   expect(last.exitCode).toBe(1);
+});
+
+test("the sandbox exits on its own deadline if the Runner disappears", async () => {
+  await expect(
+    fixture([{ path: "main.js", content: "setTimeout(()=>{},3000)" }], "run", { wallMs: 50 }),
+  ).rejects.toMatchObject({ code: 137 });
 });
