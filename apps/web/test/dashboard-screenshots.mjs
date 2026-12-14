@@ -79,6 +79,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         await visit(route);
         await page.evaluate(() => document.fonts.ready);
         if (view === "dashboard") {
+          assert.equal(await days.first().locator(".s-day__count").innerText(), "2");
           assert.equal(
             await main.getByRole("heading", { name: timing.title, exact: true }).count(),
             1,
@@ -122,6 +123,17 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
             assert.equal(right[0], right[1]);
           }
         } else {
+          assert.deepEqual(await days.locator(".s-day__count").allInnerTexts(), [
+            "4",
+            "",
+            "1",
+            "1",
+            "",
+            "",
+            "1",
+          ]);
+          assert.equal(await main.getByRole("button", { name: /к повторению 4$/ }).count(), 1);
+          assert.equal(await main.getByRole("button", { name: /к повторению 1$/ }).count(), 3);
           assert.equal(await queue.count(), 2);
           assert.ok((await queue.first().innerText()).includes("Microtasks and promise jobs"));
           assert.ok((await queue.last().innerText()).includes("Garbage collection in V8"));
@@ -220,7 +232,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
     for (const state of ["empty", "waiting", "clear"]) {
       await visit(prefix + "/design/screens/dashboard?state=" + state + "&chrome=0");
       if (state === "clear") {
-        assert.equal(await days.first().locator(".s-day__dots i").count(), 0);
+        assert.equal(await days.first().locator(".s-day__count").innerText(), "");
         assert.equal(await primary.getAttribute("href"), prefix + "/design/screens/lesson");
       } else {
         assert.equal(await main.locator(".s-agenda,.s-day").count(), 0);

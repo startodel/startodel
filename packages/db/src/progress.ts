@@ -182,7 +182,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       return db.transaction(
         async (tx) => {
           const { perTrack } = await trackProgress(tx);
-          const { continueTrack, nextStep, secondaryReview, dueReviewsCount } =
+          const { activeTrackId, continueTrack, nextStep, secondaryReview, dueReviewsCount } =
             await learningNextStep(tx, userId, perTrack.length, dueBefore(now));
           const usedTokens = await tx
             .select({ id: mcpTokens.id })
@@ -196,6 +196,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             )
             .limit(1);
           return {
+            activeTrackId,
             continueTrack,
             nextStep,
             secondaryReview,

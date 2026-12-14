@@ -198,6 +198,34 @@ export function readingHttpTests(
     const dashboardPractice = await (await request(href!, cookie)).text();
     expect(dashboardPractice).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
     expect(dashboardPractice).toContain(">" + prompt + "<");
+
+    // Conditions still has no Lesson. Put a different Review first in the
+    // active Track and an even older Review outside it.
+    const intro = await data.upsertTopic({ slug: "intro", title: "Introduction" });
+    const outside = await data.upsertTopic({ slug: "outside", title: "Other Track only" });
+    await data.attachTopics(second.id, [intro.slug]);
+    await data.attachTopics(first.id, [outside.slug]);
+    const start = await data.createLesson({ topicId: intro.id, title: "Start", blocks: [quiz] });
+    await data.markLessonRead(start!.id);
+    for (const [index, item] of [outside, intro].entries()) {
+      await data.recordReviewResult(item.id, "weak");
+      await env().db.$client.query(
+        "update review_items set due_at=now()-$3 * interval '1 day' where user_id=$1 and topic_id=$2",
+        [user.id, item.id, 2 - index],
+      );
+    }
+    expect(await (await request("/api/dashboard", cookie)).json()).toMatchObject({
+      continueTrack: null,
+      nextStep: { kind: "review", href: "/reviews/" + intro.id + "/practice?track=" + second.slug },
+      secondaryReview: { count: 1, href: "/reviews" },
+    });
+    const page = await (await request("/ru/dashboard", cookie)).text();
+    const queue = page.match(/<ul class="s-agenda__queue"[^>]*>([\s\S]*?)<\/ul>/)?.[1];
+    const links = Array.from(queue?.matchAll(/<a\b[^>]*\bhref="([^"]+)"/g) ?? [], (m) => m[1]);
+    expect(links).toEqual(["/ru/reviews/" + topic.id + "/practice?track=" + second.slug]);
+    const queuedPractice = await (await request(links[0]!, cookie)).text();
+    expect(queuedPractice).toMatch(/<h1\b[^>]*>\s*Циклы\s*<\/h1>/);
+    expect(queuedPractice).toContain(">" + prompt + "<");
   });
 
   test.runIf(!!chromePath())(

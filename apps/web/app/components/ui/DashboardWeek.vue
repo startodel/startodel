@@ -32,10 +32,9 @@ const date = computed(
               }}</span>
               <span aria-hidden="true" class="s-day__weekday">{{ day.label }}</span>
               <span aria-hidden="true" class="s-day__number">{{ day.date }}</span>
-              <span aria-hidden="true" class="s-day__dots">
-                <template v-if="day.count <= 4"><i v-for="n in day.count" :key="n" /></template>
-                <template v-else>{{ $n(day.count) }}</template>
-              </span>
+              <span aria-hidden="true" class="s-day__count">{{
+                day.count ? $n(day.count) : ""
+              }}</span>
             </button>
           </template>
           <p class="s-label">{{ $t("count.topics", { count: day.count, n: $n(day.count) }) }}</p>
@@ -101,24 +100,16 @@ const date = computed(
 .s-day__weekday {
   text-transform: uppercase;
 }
-.s-day__dots {
-  display: flex;
-  align-items: center;
-  gap: 3px;
-  min-height: 1rem;
+.s-day__count {
+  min-height: 1lh;
+  font-variant-numeric: tabular-nums;
   color: var(--s-copper);
-}
-.s-day__dots i {
-  width: var(--s-1);
-  height: var(--s-1);
-  border-radius: 50%;
-  background: currentColor;
 }
 .s-day__week .is-today .s-day__button {
   background: var(--s-copper);
   color: var(--s-on-copper);
 }
-.is-today :is(.s-day__number, .s-day__dots) {
+.is-today :is(.s-day__number, .s-day__count) {
   color: inherit;
 }
 .s-day__list {

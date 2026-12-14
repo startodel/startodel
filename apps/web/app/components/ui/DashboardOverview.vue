@@ -18,14 +18,13 @@ const props = withDefaults(
     activityFailed?: boolean;
     reviews?: ReviewQueue;
     reviewsFailed?: boolean;
-    practiceTo?: (id: string) => LinkTarget;
+    practiceTo: (id: string) => LinkTarget;
     reviewsTo?: LinkTarget;
     progressTo?: LinkTarget;
   }>(),
   {
     reviewsTo: "/reviews",
     progressTo: "/progress",
-    practiceTo: (id: string) => "/reviews/" + id + "/practice",
   },
 );
 defineEmits<{ retry: []; retryActivity: []; retryReviews: []; dismissAgentPrompt: [] }>();
@@ -113,6 +112,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
     </div>
     <UiTrackRows
       v-if="tracks && tracks.length > (active ? 1 : 0)"
+      class="s-dashboard__tracks"
       :tracks="tracks"
       :active-id="active?.trackId"
     />
@@ -139,7 +139,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
   display: grid;
   grid-template-columns: minmax(0, 1fr);
 }
-.s-dashboard > * + :not(.s-agenda, .s-dashboard__reviews, .s-dashboard__more),
+.s-dashboard > :is(.s-notice, .s-next, .s-skeleton-list, .s-dashboard__tracks, .s-card),
 .s-dashboard > .s-page-header + .s-agenda {
   margin-top: var(--s-6);
 }
@@ -178,7 +178,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
 .s-dashboard__more details[open] summary .s-icon:last-child {
   rotate: 180deg;
 }
-.s-dashboard__more details[open] > :not(summary) {
+.s-dashboard__more details[open] > :is(.s-activity, .s-muted, .s-rack) {
   margin-top: var(--s-3);
 }
 @container s-main (max-width:37rem) {

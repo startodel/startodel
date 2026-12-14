@@ -104,24 +104,32 @@ const tracks = computed(() =>
 // A review may point at a learner's own Topic in an enrolled Track. Match the
 // learner's Progress memberships, never titles or positions in the global queue.
 const reading = computed(() => {
-  const resume = data.value?.continueTrack;
-  const current = step.value;
-  const trackId =
-    current?.kind === "study"
-      ? current.topic.trackId
-      : resume && data.value?.tracks.find((track) => track.trackSlug === resume.slug)?.trackId;
-  if (!trackId) return;
+  const board = data.value;
+  if (!board) return;
+  const { nextStep: current, continueTrack: resume } = board;
+  if (!resume && current.kind !== "review" && current.kind !== "study") return;
+  const trackId = current.kind === "study" ? current.topic.trackId : board.activeTrackId;
+  const track = board.tracks.find((track) => track.trackId === trackId);
+  if (!track) return;
   return {
-    trackId,
+    trackId: track.trackId,
+    slug: track.trackSlug,
     topicIds: progress.value?.perTopic
-      .filter((topic) => topic.tracks.some((track) => track.id === trackId))
+      .filter((topic) => topic.tracks.some((member) => member.id === trackId))
       .map((topic) => topic.id),
     to:
-      resume?.lessonId && current?.kind !== "study"
+      resume?.lessonId && current.kind !== "study"
         ? { path: "/lessons/" + resume.lessonId, query: { track: resume.slug } }
         : undefined,
   };
 });
+function practiceTo(id: string) {
+  const active = reading.value;
+  return {
+    path: "/reviews/" + id + "/practice",
+    query: active?.topicIds?.includes(id) ? { track: active.slug } : undefined,
+  };
+}
 </script>
 <template>
   <UiDashboardOverview
@@ -134,12 +142,7 @@ const reading = computed(() => {
         : undefined
     "
     :reading="reading"
-    :practice-to="
-      (id) => ({
-        path: '/reviews/' + id + '/practice',
-        query: { track: data?.continueTrack?.slug },
-      })
-    "
+    :practice-to="practiceTo"
     :next="hero"
     :secondary-review="data?.secondaryReview"
     :agent-prompt-to="
