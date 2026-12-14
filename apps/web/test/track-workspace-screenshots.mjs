@@ -224,6 +224,35 @@ export async function checkTrackWorkspace({
     await other.click();
     await page.waitForURL((url) => url.searchParams.get("topic") === topics[0].id);
     await action.getByRole("heading", { name: lessons[6].title }).waitFor();
+    if (width === 1440) {
+      // Collapsing the row leaves its explicit ?topic= URL in place. A repeated rail link
+      // must reopen it even though the router has no new address to visit.
+      const rail = page.locator(".s-programme:visible");
+      const link = rail.locator(".s-rail__topic").filter({ hasText: topics[0].title });
+      const address = page.url();
+      const historyLength = await page.evaluate(() => history.length);
+      assert.equal(await link.evaluate((a) => a.href), address);
+      await other.click();
+      assert.equal(await other.getAttribute("aria-expanded"), "false");
+      assert.equal(page.url(), address);
+      await link.click();
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor({ timeout: 5000 });
+      await main.locator(".s-lessons__row").filter({ hasText: lessons[0].title }).waitFor();
+      assert.equal(page.url(), address);
+      assert.equal(await page.evaluate(() => history.length), historyLength);
+      const search = rail.getByRole("searchbox");
+      await other.press("Space");
+      assert.equal(await other.getAttribute("aria-expanded"), "false");
+      await search.fill(lessons[0].title);
+      const match = rail.locator(".s-rail__lesson").filter({ hasText: lessons[0].title });
+      assert.equal(
+        await match.getAttribute("href"),
+        "/ru/lessons/" + lessons[0].id + "?track=" + track.slug,
+      );
+      await link.press("Enter");
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor({ timeout: 5000 });
+      await search.fill("");
+    }
     await main.getByRole("button", { name: ru.track.graph }).click();
     await main.locator(".vue-flow__node").first().waitFor();
     assert.ok(
@@ -291,6 +320,25 @@ export async function checkTrackWorkspace({
   }
 
   await signIn("invite-author");
+  for (const lesson of lessons.slice(6)) await author.markLessonRead(lesson.id);
+  for (const width of [1440, 390]) {
+    await setup(width, "light");
+    await visit(base);
+    await action.getByRole("heading", { name: ru.dashboard.completed }).waitFor();
+    await action.getByText(/^100\s*%$/).waitFor();
+    const progress = action.getByRole("progressbar");
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(topics.length));
+    assert.equal(await progress.getAttribute("aria-valuemax"), String(topics.length));
+    assert.equal(await action.locator("a, .s-button--primary").count(), 0);
+    assert.equal(await main.locator(".s-course__state.is-complete").count(), topics.length);
+    await capture("finished-" + width);
+    const last = main.locator(".s-course__row").last();
+    await last.press("Enter");
+    await main
+      .locator(".s-lessons__row")
+      .filter({ hasText: lessons.at(-1).title })
+      .waitFor();
+  }
   const longTitle = track.title + " · " + "async".repeat(28);
   await author.updateTrack(track.id, { title: longTitle });
   await author.setTrackVisibility(track.id, "private", false);
