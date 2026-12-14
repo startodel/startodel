@@ -8,6 +8,22 @@ const files = [
   },
   { path: "worker.js", code: "console.log('Worker ready');" },
 ];
+const annotatedFiles = [
+  {
+    path: "calc-worker.mjs",
+    code: "import { parentPort } from 'node:worker_threads';\nconst sum = 3 + 5;\nparentPort.postMessage(sum);",
+    notes: [{ from: 2, to: 3, text: "The worker sends the **sum** back to the main thread." }],
+  },
+  {
+    path: "worker-main.mjs",
+    code: "import { Worker } from 'node:worker_threads';\nconst job = new Worker('./calc-worker.mjs');\njob.once('message', sum => {\n  console.log('sum', sum);\n});\nconsole.log('ready');",
+    notes: [
+      { line: 2, text: "The new worker loads `calc-worker.mjs` on a separate thread." },
+      { from: 3, to: 5, text: "The handler prints the first message from the worker." },
+      { line: 6, text: "The main thread prints `ready` before it can handle the message." },
+    ],
+  },
+];
 const complete: LessonOutput = {
   status: "ok",
   exitCode: 0,
@@ -91,6 +107,38 @@ const prompt =
         entry="main.js"
         runnable
         :runner="async () => complete"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-code-notes" label="Annotated Code Block" layout="block">
+      <UiCodeBlock
+        title="receipt.js"
+        language="js"
+        lead="Follow the running total for two prices."
+        code="const prices = [3, 5];&#10;let total = 0;&#10;for (const price of prices) {&#10;  total += price;&#10;}&#10;console.log(total);"
+        :notes="[
+          {
+            from: 3,
+            to: 5,
+            text: 'Each price increases the total, first to **3**, then to **8**.',
+          },
+          { line: 6, text: 'The loop has finished, so the log prints the final total once.' },
+        ]"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-code-file-notes"
+      label="Annotated Code Block group"
+      layout="block"
+    >
+      <UiCodeBlock
+        block-id="sum-worker"
+        title="Worker threads"
+        language="js"
+        lead="Compare the order of the messages on the main thread."
+        :files="annotatedFiles"
+        entry="worker-main.mjs"
+        runnable
+        :runner="async () => ({ ...complete, stdout: 'ready\nsum 8\n' })"
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-code-output" label="Run results" layout="stack">

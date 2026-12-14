@@ -1,7 +1,12 @@
 <script setup lang="ts">
 import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
-import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
+import {
+  hasCodeNotes,
+  lessonTermOccurrences,
+  type LessonTerms,
+  type PublicBlock,
+} from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
@@ -206,12 +211,15 @@ useStudyOutline(() => props.study);
             :code="b.code"
             :language="b.language"
             :files="b.files"
+            :notes="b.notes"
+            :lead="hasCodeNotes(b) ? b.explanation : undefined"
+            :term-prose="termProse(b.id)"
             :entry="b.entry"
             :runnable="b.runnable"
             :runner="runner"
           />
           <UiProse
-            v-if="b.explanation"
+            v-if="b.explanation && !hasCodeNotes(b)"
             :markdown="b.explanation"
             :term-prose="termProse(b.id)"
             size="sm"
