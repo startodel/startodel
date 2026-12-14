@@ -23,11 +23,27 @@ interface Config {
   runnerPerMinute: number;
 }
 
+export function runnerConfigured(config: Config) {
+  return Boolean(config.runnerUrl && config.runnerSecret);
+}
+
+export class RunnerError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
 function failure(status: number) {
-  if (status === 429) return new Error("Runner rate limit exceeded");
-  if (status === 503) return new Error("Runner busy");
-  if ([400, 413, 415].includes(status)) return new Error("Runner request invalid");
-  return new Error("Runner unavailable");
+  if (status === 429)
+    return new RunnerError(429, "runner_rate_limited", "Runner rate limit exceeded");
+  if (status === 503) return new RunnerError(503, "runner_busy", "Runner busy");
+  if ([400, 413, 415].includes(status))
+    return new RunnerError(400, "runner_invalid", "Runner request invalid");
+  return new RunnerError(503, "runner_unavailable", "Runner unavailable");
 }
 
 export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
@@ -39,7 +55,8 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
   const windows = new Map<string, { until: number; count: number }>();
   let active = 0;
   return async (userId: string, request: RunRequest): Promise<RunResult> => {
-    if (!runnerUrl || !runnerSecret) throw new Error("Runner not configured");
+    if (!runnerConfigured(config))
+      throw new RunnerError(503, "runner_unavailable", "Runner not configured");
     const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
     const now = Date.now();
     for (const [key, window] of windows) {
