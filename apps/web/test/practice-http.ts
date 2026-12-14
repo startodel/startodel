@@ -395,13 +395,13 @@ export function practiceHttpTests(
     const hero = cards![0]!;
     expect(hero).not.toMatch(/<ul\b/i);
     if (hero.startsWith('<section class="s-agenda__step"')) {
-      const label = hero.match(
-        /<div class="s-agenda__mode"[^>]*>\s*<p\b[^>]*>([\s\S]*?)<\/p>/,
+      const eyebrow = hero.match(
+        /<div class="s-agenda__mode"[^>]*>\s*<p class="s-eyebrow"[^>]*>([\s\S]*?)<\/p>/,
       )?.[1];
-      expect(label?.replace(/<[^>]+>/g, "").trim()).toBe(mode);
+      expect(eyebrow?.match(/^<svg\b[^>]*>[\s\S]*?<\/svg>([^<]+)$/)?.[1]).toBe(mode);
     } else {
       const kicker = hero.match(/<p class="s-eyebrow s-next__kicker"[^>]*>([\s\S]*?)<\/p>/)?.[1];
-      expect(kicker).toContain(" · " + mode + "</span>");
+      expect(kicker?.match(/<span\b[^>]*> · ([^<]+)<\/span>$/)?.[1]).toBe(mode);
     }
     expect(hero).toContain(">" + title + "</h2>");
     const primary = hero.match(/<a\b[^>]*\bs-button--primary\b[^>]*>/g);
