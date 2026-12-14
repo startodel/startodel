@@ -40,6 +40,10 @@ export default defineNuxtConfig({
   // Resolve the deployment's secret when the server starts, including after a build.
   runtimeConfig: {
     appSecret: "",
+    runnerUrl: "",
+    runnerSecret: "",
+    runnerConcurrency: 2,
+    runnerPerMinute: 10,
     platformOwnerIds: "",
     oauth: { github: { apiURL: "https://api.github.com" } },
     // NUXT_PUBLIC_DESIGN_SHOWCASE=true serves /design outside development.
