@@ -18,6 +18,16 @@ export interface RunLimits {
   fileBytes: number;
 }
 
+export const RUN_LIMITS: RunLimits = {
+  wallMs: 5000,
+  cpuMs: 3000,
+  memoryBytes: 256 * 1024 * 1024,
+  pids: 64,
+  stdoutBytes: 65536,
+  stderrBytes: 65536,
+  fileBytes: 1024 * 1024,
+};
+
 export interface RunFile {
   path: string;
   content: string;

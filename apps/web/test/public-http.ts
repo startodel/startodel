@@ -7,7 +7,7 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
-import { LEGAL_TERMS_VERSION } from "@startodel/core";
+import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
@@ -347,23 +347,15 @@ export function publicHttpTests(
     expect(await response.json()).toEqual(visible);
     expect(fake.requests).toEqual([
       {
-        runtime: "node-26",
-        version: "26.15.0",
+        runtime: NODE_RUNTIME.id,
+        version: NODE_RUNTIME.version,
         command: "run",
         stdin: "",
         files: [
           { path: "worker.js", content: files["worker.js"] },
           { path: "main.js", content: files["main.js"], role: "entry" },
         ],
-        limits: {
-          wallMs: 5000,
-          cpuMs: 3000,
-          memoryBytes: 268435456,
-          pids: 64,
-          stdoutBytes: 65536,
-          stderrBytes: 65536,
-          fileBytes: 1048576,
-        },
+        limits: RUN_LIMITS,
       },
     ]);
     expect((await owner.getLesson(lesson.id))!.blocks[0]).toEqual(group);

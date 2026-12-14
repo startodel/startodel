@@ -2,10 +2,10 @@ import {
   MAX_CODE_FILE_LENGTH,
   MAX_CODE_GROUP_LENGTH,
   NODE_RUNTIME,
+  RUN_LIMITS,
   nodeEntryPath,
   TrackSlug,
   type RunFile,
-  type RunLimits,
 } from "@startodel/core";
 import { defineHandler, createError, getRouterParam, readBody } from "nuxt/server";
 import { z } from "zod";
@@ -13,15 +13,6 @@ import { userData } from "../../../../../lib/database";
 import { RunnerError, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
-const limits: RunLimits = {
-  wallMs: 5000,
-  cpuMs: 3000,
-  memoryBytes: 256 * 1024 * 1024,
-  pids: 64,
-  stdoutBytes: 65536,
-  stderrBytes: 65536,
-  fileBytes: 1024 * 1024,
-};
 const track = TrackSlug.optional();
 const source = z.string().max(MAX_CODE_FILE_LENGTH);
 const edits = z.union([
@@ -89,7 +80,7 @@ export default defineHandler(async (event) => {
       command: "run",
       files,
       stdin: "",
-      limits,
+      limits: RUN_LIMITS,
     });
     return output;
   } catch (error) {
