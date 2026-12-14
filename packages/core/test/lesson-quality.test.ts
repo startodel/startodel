@@ -451,10 +451,15 @@ test("local directions warn once per Theory or explanation and skip code and ord
     "Сохрани в отдельный файл.",
     "Copy this.",
     "Скопируй!",
+    "Сохрани.",
+    "Save as `queue.mjs` and run `node queue.mjs`.",
+    "Run `node read.mjs` to check your prediction.",
   ];
   const prose = [
     "Processes run locally by default.",
     "Save time by caching.",
+    "This program can save to a file.",
+    "The browser will copy this code for you.",
     "Copy this value into the buffer.",
     "Сохрани порядок событий.",
     "Скопируй ссылку.",

@@ -46,12 +46,18 @@ const forwardReferences = [
 
 // Match directions, skipping descriptive uses like “workers run locally”.
 const runDirections = [
-  /\bsave\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
-  /(?:^|[.!?:,]\s*|\b(?:then|and|please)\s+)run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
-  /\bcopy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
-  /(?<!\p{L})(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
-  /(?<!\p{L})запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
+  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
+  /^copy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
+  /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
+
+function hasRunDirection(line: string) {
+  return line
+    .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
+    .some((part) => runDirections.some((pattern) => pattern.test(part)));
+}
 
 function teachingText(block: Record<string, unknown> | undefined) {
   if (block?.type !== "theory" && block?.type !== "callout" && block?.type !== "code") return;
@@ -125,7 +131,15 @@ export function lessonTeachingIssues(
       );
       if (
         block.type !== "callout" &&
-        prose.some((line) => runDirections.some((pattern) => pattern.test(line)))
+        (prose.some(hasRunDirection) ||
+          text.paragraphs.some((parts) =>
+            parts.some(
+              (part, i) =>
+                part.type === "code_inline" &&
+                /^node\s+\S+/.test(part.content) &&
+                /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
+            ),
+          ))
       )
         issues.push({
           code: "run_instruction_in_prose",

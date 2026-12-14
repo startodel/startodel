@@ -2,6 +2,7 @@ import { expect, test } from "vite-plus/test";
 import {
   Block,
   BlockInput,
+  BlockPatchSet,
   applyBlockPatch,
   applyLessonTranslation,
   blockHash,
@@ -105,7 +106,9 @@ test("one group counts prose once and hashes every authored field in file order"
     { title: "Other" },
     { explanation: "One" },
   ])
-    expect(blockHash(Block.parse(applyBlockPatch(block, set)))).not.toBe(blockHash(block));
+    expect(blockHash(Block.parse(applyBlockPatch(block, BlockPatchSet.parse(set))))).not.toBe(
+      blockHash(block),
+    );
   expect(blockHash(Block.parse(single))).not.toBe(blockHash(Block.parse({ ...single, ...run })));
 });
 
