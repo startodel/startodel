@@ -73,7 +73,7 @@ The only sandbox image is the multi-platform `node-26` image. For manual setup, 
 docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
 ```
 
-For an update, change the digest together in the [Runner Dockerfile](../../apps/runner/Dockerfile) and [sandbox policy](../../apps/runner/src/policy.ts). Update the pull command here and in [CI](../../.github/workflows/ci.yml). Both host scripts read the Dockerfile. Pre-pull the new digest, repeat verification and the gVisor gate, then deploy the tested revision.
+For an update, change the digest together in the [Runner Dockerfile](../../apps/runner/Dockerfile) and [sandbox policy](../../apps/runner/src/policy.ts). Update both image references here and the pull command in [CI](../../.github/workflows/ci.yml). Both host scripts read the Dockerfile. Pre-pull the new digest, repeat verification and the gVisor gate, then deploy the tested revision.
 
 ## Verification
 
@@ -88,27 +88,28 @@ Check for `runsc` and record the numeric socket GID. On de2 these were `release-
 
 ## gVisor acceptance gate
 
-Run as a user with access to `/var/run/docker.sock` on the target host before enabling `node-26` and after every image or runtime change. If Node.js 26.15.0 and pnpm 12.23.0 are missing, install them for this shell.
+Run on the target host before enabling `node-26` and after every image or runtime change. Use a root shell with access to `/var/run/docker.sock` so it can remove the root-owned `node_modules` from the disposable copy of `HEAD`. Node.js and pnpm run inside the container. Leave `RUNNER_TEST_ALLOW_RUNC` unset.
 
-```sh
-tools=$(mktemp -d)
-arch=$(dpkg --print-architecture)
-if [ "$arch" = amd64 ]; then arch=x64; fi
-curl -fsSL "https://nodejs.org/dist/v26.15.0/node-v26.15.0-linux-$arch.tar.gz" -o "$tools/node.tar.gz"
-tar -xzf "$tools/node.tar.gz" --strip-components=1 -C "$tools"
-export PATH="$tools/bin:$PATH"
-npm install --global --prefix "$tools" pnpm@12.23.0
-```
-
-Run the suite from the checkout. It needs no database.
-
-```sh
-unset RUNNER_TEST_ALLOW_RUNC DATABASE_URL_TEST
-pnpm install --frozen-lockfile
-RUNNER_TEST_ENGINE=unix:///var/run/docker.sock pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose
+```bash
+(
+  set -euo pipefail
+  gate=$(mktemp -d)
+  trap 'rm -rf "$gate"' EXIT
+  git archive HEAD | tar -x -C "$gate"
+  docker run --rm -v "$gate":/w -w /w -v /var/run/docker.sock:/var/run/docker.sock \
+    -e RUNNER_TEST_ENGINE=unix:///var/run/docker.sock \
+    node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f \
+    sh -c 'npm install --global pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose'
+)
 ```
 
 Require `Running Runner integration and Node compatibility under runsc` and **all tests passing with zero skips**. The suite covers network isolation, hidden marker confidentiality in procfs, resource limits and accounting, proxy restrictions, workers, files, child processes, loopback HTTP and event loop ordering. Keep the Runner disabled if any test fails or skips. Neither the smoke test nor CI's runc result satisfies this gate.
+
+### gVisor resource accounting
+
+The sandbox cgroup counts gVisor's Sentry and Gofer threads. On 2026-12-14, an idle Node sandbox on de2 used 35 PIDs under `runsc` versus 7 under `runc`. The default limit of 64 allowed about 15 child processes, while a limit of 32 left no room for any. At the PID limit, `spawn` under `runsc` failed with `ENOMEM` instead of `EAGAIN`.
+
+Peak memory included gVisor overhead. A trivial run reported about 146 MB of the 256 MiB cap, and an 80 MB allocation brought the peak to about 225 MB.
 
 ## Dokploy Compose service
 
