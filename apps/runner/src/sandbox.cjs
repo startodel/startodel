@@ -3,8 +3,11 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 
-const run = JSON.parse(Buffer.from(process.argv.slice(1).join(""), "base64"));
+// Drop the data arguments and overwrite the Linux command line before spawning any child.
+const payload = Buffer.from(process.argv.splice(1).join(""), "base64");
 process.title = "sandbox";
+const run = JSON.parse(payload);
+payload.fill(0);
 fs.mkdirSync("work");
 process.chdir("work");
 for (const file of run.files) {

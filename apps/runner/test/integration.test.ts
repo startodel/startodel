@@ -84,6 +84,64 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
     ).toMatchObject({ status: "ok", exitCode: 0, stdout: "ENETUNREACH\n" });
   });
 
+  test("hidden test marker stays private from learner code through sandbox procfs", async () => {
+    const marker = "HIDDEN_" + randomBytes(24).toString("hex");
+    const result = await run("", {
+      command: "test",
+      files: [
+        {
+          path: "hidden.cjs",
+          role: "test",
+          content: `// ${marker}
+            require("node:test")("hidden fixture", () => require("./learner.cjs"));`,
+        },
+        {
+          path: "learner.cjs",
+          // Only the synthetic sandbox fixture runs this probe. Never print file contents.
+          content: String.raw`
+            const fs = require("node:fs");
+            const marker = /HIDDEN_[a-f0-9]{48}/;
+            let found = false;
+            const paths = ["cmdline", "environ", "mem"];
+            try {
+              for (const fd of fs.readdirSync("/proc/1/fd")) paths.push("fd/" + fd);
+            } catch (error) { if (!error.syscall) throw error; }
+            for (const path of paths) {
+              let fd;
+              try {
+                fd = fs.openSync("/proc/1/" + path, fs.constants.O_RDONLY | fs.constants.O_NONBLOCK);
+                const bytes = Buffer.alloc(65536);
+                const text = bytes.toString("utf8", 0, fs.readSync(fd, bytes, 0, bytes.length, null));
+                if (marker.test(text)) found = true;
+                if (path === "cmdline") {
+                  const args = text.split("\0");
+                  const data = args.slice(args.indexOf("--") + 1).join("");
+                  if (marker.test(Buffer.from(data, "base64").toString())) found = true;
+                }
+              } catch (error) { if (!error.syscall) throw error; }
+              finally { if (fd !== undefined) fs.closeSync(fd); }
+            }
+            console.log(found ? "marker found" : "marker not found");
+          `,
+        },
+      ],
+    });
+    expect(result).toMatchObject({ status: "ok", exitCode: 0, stdoutTruncated: false });
+    const events = result.stdout
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line));
+    expect(events.some((e) => e.type === "test:pass" && e.data.name === "hidden fixture")).toBe(
+      true,
+    );
+    expect(
+      events
+        .filter((e) => e.type === "test:stdout")
+        .map((e) => e.data.message)
+        .join(""),
+    ).toBe("marker not found\n");
+  });
+
   test("a bounded fork bomb reaches the PID limit", async () => {
     const result = await run(
       `
