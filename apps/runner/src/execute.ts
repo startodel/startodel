@@ -1,7 +1,9 @@
-import type { Run, RunResult } from "./contract.ts";
+import type { RunResult } from "@startodel/core";
+import type { Run } from "./contract.ts";
 import { engine, inspectImage, jsonBody, listSandboxes, logPath } from "./engine.ts";
 import { emptyOutput, readOutput, result } from "./output.ts";
-import { createBody, type SandboxRuntime } from "./policy.ts";
+import { createBody } from "./policy.ts";
+import type { SandboxRuntime } from "./policy.ts";
 
 export async function checkImage(host: string) {
   const response = await engine(host, "GET", inspectImage);

@@ -1,4 +1,5 @@
-import type { Run, RunResult } from "./contract.ts";
+import type { RunResult } from "@startodel/core";
+import type { Run } from "./contract.ts";
 
 type Logs = AsyncIterable<Buffer> | Iterable<Buffer>;
 

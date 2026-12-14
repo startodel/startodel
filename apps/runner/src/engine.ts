@@ -1,5 +1,7 @@
-import { request, type IncomingMessage, type ServerResponse } from "node:http";
-import { image, label, type EngineInfo } from "./policy.ts";
+import { request } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
+import { image, label } from "./policy.ts";
+import type { EngineInfo } from "./policy.ts";
 
 // https://docs.docker.com/reference/api/engine/version/v1.47/
 export const api = "/v1.47";

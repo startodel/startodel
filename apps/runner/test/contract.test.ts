@@ -2,9 +2,10 @@ import { expect, test } from "vite-plus/test";
 import { parseRun, maxima } from "../src/contract.ts";
 
 const file = { path: "main.js", content: "console.log(42)" };
-const input = { runtime: "node-26", version: "26.15.0", stdin: "", limits: {}, files: [file] };
+const input = { runtime: "node-26", version: "26.15.0", stdin: "", files: [file] };
 
 test("a single file defaults to run and each requested limit can only tighten the ceiling", () => {
+  expect(parseRun(input).limits).toEqual(maxima);
   const limits = Object.fromEntries(
     Object.keys(maxima).map((key) => [key, Number.MAX_SAFE_INTEGER]),
   );

@@ -1,10 +1,12 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { admission } from "./admission.ts";
-import { parseRun, runtime, type Run } from "./contract.ts";
+import { parseRun, runtime } from "./contract.ts";
+import type { Run } from "./contract.ts";
 import { info, jsonBody, reply } from "./engine.ts";
 import { checkImage, execute } from "./execute.ts";
-import { type SandboxRuntime } from "./policy.ts";
+import type { SandboxRuntime } from "./policy.ts";
 
 function digest(value: string) {
   return createHash("sha256").update(value).digest();

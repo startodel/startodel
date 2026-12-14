@@ -1,4 +1,5 @@
-import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { IncomingMessage, ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
 import {
   api,
@@ -10,7 +11,8 @@ import {
   logPath,
   reply,
 } from "./engine.ts";
-import { label, permittedCreate, type SandboxRuntime } from "./policy.ts";
+import { label, permittedCreate } from "./policy.ts";
+import type { SandboxRuntime } from "./policy.ts";
 
 async function inspect(host: string, id: string) {
   // Engine inspect repeats the data arguments in both Args and Config.Cmd.

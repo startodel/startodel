@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
-import type { RunRequest, RunResult } from "../src/contract.ts";
+import type { RunRequest, RunResult } from "@startodel/core";
 import { api, engine, info } from "../src/engine.ts";
 import { selectRuntime } from "../src/policy.ts";
 import { proxyServer } from "../src/proxy.ts";

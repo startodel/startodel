@@ -1,8 +1,7 @@
 import { createHmac } from "node:crypto";
 import type { RequestEvent } from "nuxt/server";
 import { z } from "zod";
-import { admission } from "../../../runner/src/admission";
-import type { RunRequest, RunResult } from "../../../runner/src/contract";
+import type { RunRequest, RunResult } from "@startodel/core";
 import { requireUser } from "../utils/require-user";
 
 const result = z.object({
@@ -33,12 +32,26 @@ function failure(status: number) {
 
 export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
   const { runnerUrl, runnerSecret } = config;
-  const admit = admission(config.runnerConcurrency, config.runnerPerMinute);
+  for (const key of ["runnerConcurrency", "runnerPerMinute"] as const) {
+    if (!Number.isSafeInteger(config[key]) || config[key] < 1)
+      throw new Error(key + " must be a positive integer");
+  }
+  const windows = new Map<string, { until: number; count: number }>();
+  let active = 0;
   return async (userId: string, request: RunRequest): Promise<RunResult> => {
     if (!runnerUrl || !runnerSecret) throw new Error("Runner not configured");
     const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
-    const release = admit(subject);
-    if (typeof release === "number") throw failure(release);
+    const now = Date.now();
+    for (const [key, window] of windows) {
+      if (window.until > now) break;
+      windows.delete(key);
+    }
+    const window = windows.get(subject) ?? { until: now + 60000, count: 0 };
+    if (window.count >= config.runnerPerMinute) throw failure(429);
+    if (active >= config.runnerConcurrency) throw failure(503);
+    window.count++;
+    windows.set(subject, window);
+    active++;
     try {
       const response = await send(runnerUrl + "/v1/runs", {
         method: "POST",
@@ -56,7 +69,7 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
       if (!parsed.success) throw failure(502);
       return parsed.data;
     } finally {
-      release();
+      active--;
     }
   };
 }

@@ -4,11 +4,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "vite-plus/test";
-import { parseRun, type RunFile } from "../src/contract.ts";
+import type { RunFile, RunRequest } from "@startodel/core";
+import { parseRun } from "../src/contract.ts";
 import { createBody } from "../src/policy.ts";
 
 // Only fixed, trusted fixtures exercise the in-container bootstrap without an Engine.
-async function fixture(files: RunFile[], command: "run" | "test", limits = {}) {
+async function fixture(
+  files: RunFile[],
+  command: "run" | "test",
+  limits: RunRequest["limits"] = {},
+) {
   const cwd = await mkdtemp(join(tmpdir(), "runner-fixture-"));
   try {
     const run = parseRun({

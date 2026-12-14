@@ -6,6 +6,10 @@
     "start": "node src/main.ts",
     "proxy": "node src/proxy-main.ts"
   },
+  "devDependencies": {
+    "@startodel/core": "workspace:*",
+    "@types/node": "26.6.6"
+  },
   "engines": {
     "node": "26.15.0"
   }

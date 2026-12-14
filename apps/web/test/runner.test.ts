@@ -1,13 +1,12 @@
 import { expect, test, vi } from "vite-plus/test";
 import { createRunnerClient } from "../server/lib/runner";
-import type { RunRequest, RunResult } from "../../runner/src/contract";
+import type { RunRequest, RunResult } from "@startodel/core";
 
 const request: RunRequest = {
   runtime: "node-26",
   version: "26.15.0",
   files: [{ path: "a.js", content: "" }],
   stdin: "",
-  limits: {},
 };
 const result: RunResult = {
   status: "ok",
@@ -77,3 +76,12 @@ test("the app also enforces capacity and a shared per-User limit before reaching
   expect(await run("b", request)).toEqual(result);
   expect(send).toHaveBeenCalledTimes(2);
 });
+
+test.each(["runnerConcurrency", "runnerPerMinute"] as const)(
+  "rejects an invalid %s at client creation",
+  (key) => {
+    for (const limit of [0, -1, 1.5, NaN, Infinity]) {
+      expect(() => createRunnerClient({ ...config, [key]: limit })).toThrow(key);
+    }
+  },
+);
