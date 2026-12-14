@@ -26,6 +26,12 @@ export function selectRuntime(info: EngineInfo, env = process.env): SandboxRunti
 
 const bootstrap = readFileSync(new URL("./sandbox.cjs", import.meta.url), "utf8");
 
+// On de2, idle Node used 33–36 cgroup PIDs under runsc and 7 under runc.
+// The runsc spawn limits fit a base of 38 plus about 2 PIDs per child.
+const runcIdlePids = 7;
+const runscBasePids = 38;
+const runscPidsPerChild = 2;
+
 export function createBody(run: Run, runtime: SandboxRuntime) {
   const { wallMs, cpuMs, memoryBytes, pids, fileBytes } = run.limits;
   const seconds = Math.ceil(cpuMs / 1000);
@@ -50,7 +56,10 @@ export function createBody(run: Run, runtime: SandboxRuntime) {
       Tmpfs: { "/tmp": "rw,nosuid,nodev,noexec,size=16m,mode=1777" },
       CapDrop: ["ALL"],
       SecurityOpt: ["no-new-privileges"],
-      PidsLimit: pids,
+      PidsLimit:
+        runtime === "runsc"
+          ? runscBasePids + runscPidsPerChild * Math.max(0, pids - runcIdlePids)
+          : pids,
       Memory: memoryBytes,
       MemorySwap: memoryBytes,
       NanoCpus: Math.max(10000000, Math.floor(1e9 * Math.min(1, cpuMs / wallMs))),
