@@ -65,20 +65,22 @@ const { boxes } = useReviewSchedule(() => props.reviews);
     />
     <UiSkeletonList v-else variant="cards" :rows="1" />
     <div v-if="(tracks?.length || dueCount) && !loadFailed" class="s-dashboard__reviews">
-      <span class="s-eyebrow"
-        ><UiIcon name="review" :size="18" />{{ $t("dashboard.allReviews")
-        }}<span v-if="secondaryReview && dueCount"> · {{ $n(dueCount) }}</span></span
-      >
       <UiButton
-        v-if="secondaryReview"
         variant="ghost"
-        :to="secondaryReview.href"
+        :to="secondaryReview?.href ?? reviewsTo"
         icon-right="arrow-right"
+        block
       >
-        {{ $t("next.reviewOutsideTrack", countArgs(secondaryReview.count)) }}
-      </UiButton>
-      <UiButton v-else variant="ghost" :to="reviewsTo" icon-right="arrow-right">
-        {{ dueCount ? $t("count.reviews", countArgs(dueCount)) : $t("review.week") }}
+        <span class="s-eyebrow"
+          ><UiIcon name="review" :size="18" />{{ $t("dashboard.allReviews")
+          }}<span v-if="secondaryReview && dueCount"> · {{ $n(dueCount) }}</span></span
+        >
+        <span v-if="secondaryReview">{{
+          $t("next.reviewOutsideTrack", countArgs(secondaryReview.count))
+        }}</span>
+        <span v-else>{{
+          dueCount ? $t("count.reviews", countArgs(dueCount)) : $t("review.week")
+        }}</span>
       </UiButton>
     </div>
     <UiNotice v-if="reviewsFailed" tone="danger" :title="$t('review.load')">
@@ -94,21 +96,27 @@ const { boxes } = useReviewSchedule(() => props.reviews);
     <div v-if="tracks?.length || activity?.length" class="s-dashboard__more">
       <details v-if="activity?.length">
         <summary>
-          <UiIcon name="clock" />{{ $t("progress.history")
+          <UiIcon name="clock" :size="18" />{{ $t("progress.history")
           }}<UiIcon name="chevron-down" :size="14" />
         </summary>
         <UiActivityTimeline :items="activity.slice(0, 4)" />
       </details>
       <details v-if="reviews && !reviewsFailed && boxes.some(Boolean)">
         <summary>
-          {{ $t("review.scheduledBoxes") }}<UiIcon name="chevron-down" :size="14" />
+          <UiIcon name="box" :size="18" />{{ $t("review.scheduledBoxes")
+          }}<UiIcon name="chevron-down" :size="14" />
         </summary>
         <p class="s-muted">{{ $t("review.intervalsHint") }}</p>
         <UiLeitnerRack :counts="boxes" compact />
       </details>
-      <UiButton :to="progressTo" size="sm" variant="ghost" icon-right="arrow-right">{{
-        $t("nav.progress")
-      }}</UiButton>
+      <UiButton
+        :to="progressTo"
+        size="sm"
+        variant="ghost"
+        icon="progress"
+        icon-right="arrow-right"
+        >{{ $t("nav.progress") }}</UiButton
+      >
     </div>
     <UiTrackRows
       v-if="tracks && tracks.length > (active ? 1 : 0)"
@@ -145,19 +153,39 @@ const { boxes } = useReviewSchedule(() => props.reviews);
 }
 .s-dashboard__reviews,
 .s-dashboard__more {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--s-2) var(--s-4);
   padding-block: var(--s-3);
   border-top: 1px solid var(--s-line);
 }
+.s-dashboard__reviews .s-button,
+.s-dashboard__more .s-button {
+  padding-inline: 0;
+  border: 0;
+  border-radius: var(--s-radius-xs);
+  text-align: start;
+  min-height: var(--s-control-md);
+}
+.s-dashboard__reviews :deep(.s-button__text) {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s-4);
+}
 .s-dashboard__reviews .s-eyebrow,
 .s-dashboard__more summary {
-  display: inline-flex;
+  display: flex;
   align-items: center;
   gap: var(--s-2);
+}
+.s-dashboard__more {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--s-4);
+}
+.s-dashboard__more details {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .s-dashboard__more summary {
   font: 500 var(--s-text-xs)/1.5 var(--s-font-mono);
@@ -165,15 +193,16 @@ const { boxes } = useReviewSchedule(() => props.reviews);
   min-height: var(--s-control-md);
   cursor: pointer;
 }
+.s-dashboard__more .s-button {
+  color: var(--s-stone);
+  margin-inline-start: auto;
+  gap: var(--s-2);
+}
 .s-dashboard__more summary::-webkit-details-marker {
   display: none;
 }
 .s-dashboard__more summary:hover {
   color: var(--s-copper);
-}
-.s-dashboard__more details[open] {
-  flex-basis: 100%;
-  min-width: 0;
 }
 .s-dashboard__more details[open] summary .s-icon:last-child {
   rotate: 180deg;
@@ -181,20 +210,47 @@ const { boxes } = useReviewSchedule(() => props.reviews);
 .s-dashboard__more details[open] > :is(.s-activity, .s-muted, .s-rack) {
   margin-top: var(--s-3);
 }
-@container s-main (max-width:37rem) {
-  .s-dashboard__more,
-  .s-dashboard__reviews {
+@container s-main (max-width: 37rem) {
+  .s-dashboard__reviews :deep(.s-button__text) {
     flex-direction: column;
     align-items: flex-start;
+    gap: var(--s-1);
+    text-wrap: pretty;
+  }
+  .s-dashboard__reviews .s-button {
+    font-size: var(--s-text-xs);
+  }
+}
+@container s-main (max-width: 40rem) {
+  .s-dashboard__more {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
     gap: 0;
+    padding-block: 0;
+  }
+  .s-dashboard__more .s-button,
+  .s-dashboard__more summary {
+    width: 100%;
+    min-height: var(--s-control-lg);
+  }
+  .s-dashboard__more .s-button {
+    justify-content: flex-start;
   }
   .s-dashboard__more details {
-    width: 100%;
+    border-bottom: 1px solid var(--s-line);
   }
-  .s-dashboard__reviews .s-button,
-  .s-dashboard__more .s-button {
-    padding-left: 0;
-    text-align: left;
+  .s-dashboard__more details[open] {
+    padding-bottom: var(--s-4);
+  }
+  .s-dashboard__more summary .s-icon:last-child,
+  .s-dashboard__more .s-button :deep(.s-icon:last-child) {
+    margin-inline-start: auto;
+  }
+}
+/* Keep keyboard navigation clear of the sticky app bars. */
+@container s-shell (max-width: 52rem) {
+  .s-dashboard :deep(:is(a, button, summary)) {
+    scroll-margin-block: var(--s-16) calc(var(--s-24) + env(safe-area-inset-bottom));
   }
 }
 </style>

@@ -52,6 +52,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
   const main = page.locator("main");
   const primary = main.locator(".s-button--primary");
   const resume = main.locator(".s-agenda__reading a.s-button");
+  const allReviews = main.locator(".s-dashboard__reviews a");
   const queue = main.locator(".s-agenda__queue a");
   const days = main.locator(".s-day__button");
   const disclosure = main.locator(".s-agenda__progress summary");
@@ -59,10 +60,22 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
     page.context().addCookies([{ name: "startodel-theme", value, url: origin }]);
   const fit = async () => {
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    assert.equal(await main.locator('.s-day__button[aria-current="date"]').count(), 1);
     assert.equal(await primary.count(), 1);
     assert.ok(await primary.isVisible());
     const bottom = await page.locator(".s-shell__tabs").boundingBox();
     const box = await primary.boundingBox();
+    const dashboard = await main.locator(".s-dashboard").boundingBox();
+    assert.ok(Math.abs(box.x + box.width - dashboard.x - dashboard.width) < 1);
+    if (await resume.count()) {
+      const reading = await resume.boundingBox();
+      assert.ok(Math.abs(reading.x - box.x) < 1, "Reading and review start on the same axis");
+      assert.ok(Math.abs(reading.width - box.width) < 1);
+    }
+    if (bottom) {
+      assert.ok(Math.abs(box.width - dashboard.width) < 1);
+      assert.ok(Math.abs((await allReviews.boundingBox()).width - dashboard.width) < 1);
+    }
     assert.ok(
       box.y + box.height <= (bottom?.y ?? page.viewportSize().height),
       "Primary action above the fold",
@@ -97,10 +110,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
             await resume.getAttribute("href"),
             "/ru/lessons/" + lesson.id + "?track=" + track.slug,
           );
-          assert.equal(
-            await main.locator(".s-dashboard__reviews a").getAttribute("href"),
-            "/ru/reviews",
-          );
+          assert.equal(await allReviews.getAttribute("href"), "/ru/reviews");
           assert.equal(await queue.count(), 0);
           assert.equal(
             await main.locator(".s-agenda__progress p").textContent(),
@@ -164,6 +174,37 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         const path = join(directory, view + "-ru-" + width + suffix);
         await page.screenshot({ path: path + "-view.png", animations: "disabled" });
         await page.screenshot({ path: path + ".png", fullPage: true, animations: "disabled" });
+        if (view === "dashboard-specimen" && theme === "light") {
+          const history = main.locator(".s-dashboard__more summary").first();
+          const intervals = main.locator(".s-dashboard__more summary").last();
+          const tabs = await page.locator(".s-shell__tabs").boundingBox();
+          if (tabs) {
+            await resume.focus();
+            await page.keyboard.press("Tab");
+            assert.ok(await allReviews.evaluate((el) => el.matches(":focus-visible")));
+            const row = await allReviews.boundingBox();
+            assert.ok(row.y + row.height <= tabs.y, "Focused link clears the bottom tabs");
+            await history.evaluate((el) =>
+              el.scrollIntoView({ block: "center", behavior: "instant" }),
+            );
+            await page.screenshot({ path: path + "-scrolled.png", animations: "disabled" });
+            for (const summary of [history, intervals, disclosure]) {
+              const target = await summary.boundingBox();
+              assert.ok(target.height >= 44 && Math.abs(target.width - row.width) < 1);
+            }
+          }
+          await history.focus();
+          await page.keyboard.press("Enter");
+          await intervals.focus();
+          await page.keyboard.press("Space");
+          for (const selector of [".s-activity", ".s-rack"]) {
+            const content = main.locator(".s-dashboard__more " + selector);
+            assert.ok(await content.isVisible());
+            assert.ok(await content.evaluate((el) => el.scrollWidth <= el.clientWidth));
+          }
+          await page.keyboard.press("Enter");
+          await history.click();
+        }
         await disclosure.focus();
         await page.keyboard.press("Enter");
         assert.ok(await main.locator(".s-agenda__progress .s-trackstrip__cells").isVisible());
@@ -183,6 +224,9 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
       }
     }
   }
+  await visit("/ru/dashboard");
+  await allReviews.click();
+  await page.waitForURL(origin + "/ru/reviews");
   await visit("/ru/dashboard");
   await resume.click();
   await page.waitForURL(origin + "/ru/lessons/" + lesson.id + "?track=" + track.slug);
@@ -209,10 +253,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
           await primary.getAttribute("href"),
           prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
         );
-        assert.equal(
-          await main.locator(".s-dashboard__reviews a").getAttribute("href"),
-          prefix + "/reviews",
-        );
+        assert.equal(await allReviews.getAttribute("href"), prefix + "/reviews");
         assert.equal(await resume.count(), 0);
         assert.equal(await disclosure.count(), 0);
         assert.equal(

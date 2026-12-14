@@ -148,7 +148,7 @@ const remaining = computed(() => {
 </template>
 <style scoped>
 .s-agenda {
-  --gutter: clamp(10.5rem, 18cqi, 12.5rem);
+  --gutter: clamp(10.5rem, 20%, 12rem);
   overflow-wrap: anywhere;
 }
 .s-agenda--prompt {
@@ -195,7 +195,10 @@ const remaining = computed(() => {
 }
 .s-agenda__step {
   align-items: start;
-  padding-block: var(--s-3) var(--s-6);
+  padding-block: var(--s-3) var(--s-8);
+}
+.s-agenda__step:has(.s-agenda__queue) {
+  padding-bottom: var(--s-4);
 }
 .s-agenda__step:first-child {
   padding-top: var(--s-8);
@@ -214,7 +217,7 @@ const remaining = computed(() => {
 .s-agenda__main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) fit-content(40%);
-  align-items: center;
+  align-items: start;
   gap: var(--s-6);
 }
 .s-agenda__main h2 {
@@ -287,36 +290,22 @@ const remaining = computed(() => {
 .s-agenda__progress summary::-webkit-details-marker {
   display: none;
 }
-.s-agenda__progress details[open] svg {
+.s-agenda__progress details[open] summary .s-icon {
   rotate: 180deg;
 }
 .s-agenda__progress .s-trackstrip {
   padding: 0 0 var(--s-3);
 }
-@container s-main (max-width: 49rem) {
-  .s-agenda__main {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-4);
-    justify-items: start;
-  }
-  .s-agenda__queue a {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    row-gap: var(--s-1);
-  }
-  .s-agenda__queue .s-label {
-    grid-column: 2;
-  }
-  .s-agenda__queue .s-icon:last-child {
-    grid-row: 1/3;
-    grid-column: 3;
+@container s-main (width > 37rem) {
+  .s-agenda__main .s-button,
+  .s-agenda__reading .s-button {
+    min-width: 12rem;
   }
 }
-@container s-main (max-width: 37rem) {
+@container s-main (max-width: 49rem) {
   .s-agenda__track,
-  .s-agenda__step,
-  .s-agenda__reading {
+  .s-agenda__step {
     grid-template-columns: minmax(0, 1fr);
-    gap: var(--s-2);
   }
   .s-agenda__track {
     padding-block: var(--s-3) var(--s-1);
@@ -325,7 +314,10 @@ const remaining = computed(() => {
     display: none;
   }
   .s-agenda__track a {
-    font-size: var(--s-text-md);
+    justify-self: stretch;
+  }
+  .s-agenda__track .s-icon {
+    margin-inline-start: auto;
   }
   .s-agenda__track a::before {
     content: "";
@@ -336,7 +328,7 @@ const remaining = computed(() => {
     flex-shrink: 0;
   }
   .s-agenda__step {
-    padding-block: var(--s-2) var(--s-3);
+    padding-block: var(--s-3) var(--s-6);
     gap: var(--s-3);
   }
   .s-agenda__mode {
@@ -350,18 +342,43 @@ const remaining = computed(() => {
     padding-left: var(--s-3);
     border-left: 1px solid var(--s-divider);
   }
-  .s-agenda__main {
-    justify-items: stretch;
-  }
   .s-agenda__reading {
-    padding-block: var(--s-4);
-  }
-  .s-agenda__reading .s-button {
-    grid-column: 1;
-    justify-self: stretch;
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--s-2);
   }
   .s-agenda__reading .s-eyebrow {
     padding: 0;
+    grid-column: 1/-1;
+  }
+}
+@container s-main (max-width: 37rem) {
+  .s-agenda__track a {
+    font-size: var(--s-text-md);
+  }
+  .s-agenda__main,
+  .s-agenda__reading {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .s-agenda__main {
+    gap: var(--s-4);
+  }
+  .s-agenda__queue {
+    margin-top: var(--s-4);
+  }
+  .s-agenda__queue a {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: var(--s-1);
+    padding-block: var(--s-2);
+  }
+  .s-agenda__queue .s-label {
+    grid-column: 2;
+  }
+  .s-agenda__queue .s-icon:last-child {
+    grid-row: 1/3;
+    grid-column: 3;
+  }
+  .s-agenda__reading {
+    padding-block: var(--s-4);
   }
   .s-agenda__progress {
     padding: 0;
@@ -373,13 +390,14 @@ const remaining = computed(() => {
   .s-agenda__progress .s-progress {
     margin: 0;
     min-width: 0;
+    max-width: none;
   }
   .s-agenda__progress :is(details, a) {
     grid-column: 1/-1;
-    justify-self: start;
   }
-  .s-agenda__progress details[open] {
-    width: 100%;
+  .s-agenda__progress :is(summary, a) {
+    display: flex;
+    justify-content: space-between;
   }
   .s-agenda__progress p {
     font-size: var(--s-text-lg);
