@@ -49,6 +49,19 @@ export function checkMessages(ru, en, references, { allowUnused = false } = {}) 
 const masteryLevels = ["0", "1", "2", "3", "4"];
 const visibility = ["private", "invite", "public"];
 const families = {
+  "resetTrack.counts.": [
+    "reads",
+    "lessonQuizzes",
+    "practiceQuizzes",
+    "reasks",
+    "exercises",
+    "mastery",
+    "unlocks",
+    "scheduledReviews",
+    "reviewResults",
+    "grills",
+    "questions",
+  ],
   "home.": ["photo", "typescript", "english", "history"].flatMap((subject) =>
     [
       "first",

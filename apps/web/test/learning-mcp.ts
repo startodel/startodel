@@ -1081,6 +1081,7 @@ export function learningMcpTests(
         "list_topics",
         "list_tracks",
         "read_guide",
+        "request_track_reset",
         "search_track_content",
       ]);
     });

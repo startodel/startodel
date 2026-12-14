@@ -1,3 +1,4 @@
+import { resetsForUser } from "./track-reset.ts";
 import { sharedTrackReader } from "./public.ts";
 import { auditsForOwner } from "./content-audit.ts";
 import { inviteCodesForOwner } from "./invite-codes.ts";
@@ -75,6 +76,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     ...auditsForOwner(db, userId),
     ...inviteCodesForOwner(db, userId),
     ...enrollmentForUser(db, userId),
+    ...resetsForUser(db, userId),
     async publicTrackViewer(slug: string) {
       const [source] = await publicSource(slug);
       if (!source) return undefined;

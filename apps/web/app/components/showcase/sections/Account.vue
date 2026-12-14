@@ -5,6 +5,11 @@ import { sampleTokens, screenPath } from "../sample";
 import { sampleConnectedApps } from "../sample-specimens";
 const accountScreens = [
   {
+    screen: "track-reset",
+    component: "UiTrackReset",
+    note: "The learner checks which results will be erased before starting over.",
+  },
+  {
     screen: "settings",
     component: "UiSettings",
     note: "The Settings page: every group in its order. The page fills the groups that hold data.",

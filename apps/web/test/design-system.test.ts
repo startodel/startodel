@@ -308,6 +308,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
   // Whole screens. A specimen would repeat the mock screen at full size, so the section of the
   // components page lists the component with a link to that screen instead.
   const screens: Record<string, string> = {
+    UiTrackReset: "track-reset",
     UiAuthorAnalytics: "analytics",
     UiLearnerAnalytics: "analytics",
     UiDashboardOverview: "dashboard",
@@ -620,6 +621,8 @@ test("onboarding and its specimens share the questionnaire and the connect step"
 });
 
 test("consent and connections use the same controls in the product and the showcase", () => {
+  for (const file of ["pages/reset-track.vue", "components/showcase/screens/TrackReset.vue"])
+    expect(sourceOf(file)).toContain("<UiTrackReset");
   for (const file of ["pages/consent.vue", "components/showcase/screens/Consent.vue"])
     expect(sourceOf(file)).toContain("<UiConsentPanel");
   for (const file of ["pages/settings/index.vue", "components/showcase/screens/Settings.vue"])
