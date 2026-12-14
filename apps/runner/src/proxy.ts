@@ -1,6 +1,6 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { pipeline } from "node:stream/promises";
-import { api, engine, info, inspectImage, jsonBody, logPath, readBody, reply } from "./engine.ts";
+import { api, engine, info, inspectImage, jsonBody, logPath, reply } from "./engine.ts";
 import { label, permittedCreate, type SandboxRuntime } from "./policy.ts";
 
 async function inspect(host: string, id: string) {
@@ -39,18 +39,9 @@ async function forward(
     if (!match) return deny();
     const [, id, suffix] = match;
     const operation = method + " " + suffix;
-    if (
-      ![
-        "POST /start",
-        "POST /wait",
-        "GET " + logPath,
-        "DELETE ?force=true",
-        "PUT /archive?path=/tmp/work",
-      ].includes(operation)
-    )
+    if (!["POST /start", "POST /wait", "GET " + logPath, "DELETE ?force=true"].includes(operation))
       return deny();
     if (!(await inspect(host, id).catch(() => null))) return deny();
-    if (method === "PUT") body = await readBody(req, 512 * 1024);
     if (suffix === "/wait") waitId = id;
   }
   const upstream = await engine(host, method, path, body);

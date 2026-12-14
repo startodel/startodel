@@ -9,10 +9,11 @@ const owned = "a".repeat(64),
 
 test("proxy authorizes full IDs by inspect, hides host info and refuses all other operations", async () => {
   const engine = createServer((req, res) => {
+    res.setHeader("content-type", "application/json");
     if (req.url === "/v1.47/info")
       return res.end(JSON.stringify({ Name: "private", Runtimes: { runsc: { path: "private" } } }));
     if (req.url?.endsWith("/json")) {
-      const id = req.url.split("/")[3];
+      const id = req.url === "/v1.47/containers/" + owned + "/json" ? owned : foreign;
       return res.end(
         JSON.stringify({
           Id: id,
@@ -42,6 +43,7 @@ test("proxy authorizes full IDs by inspect, hides host info and refuses all othe
       ["DELETE", "/containers/" + owned + "?force=true&v=true"],
       ["POST", "/containers/" + foreign + "/start"],
       ["DELETE", "/containers/" + foreign + "?force=true"],
+      ["PUT", "/containers/" + owned + "/archive?path=/tmp/work"],
       ["PUT", "/containers/" + foreign + "/archive?path=/tmp/work"],
     ])
       expect((await call(path, method)).status, path).toBe(403);

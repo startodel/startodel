@@ -25,7 +25,7 @@ export function engine(
         signal: signal ?? AbortSignal.timeout(15000),
         headers: body
           ? {
-              "content-type": method === "PUT" ? "application/x-tar" : "application/json",
+              "content-type": "application/json",
               "content-length": body.length,
             }
           : {},
@@ -43,7 +43,7 @@ export function engine(
   });
 }
 
-export async function readBody(message: IncomingMessage, max: number) {
+async function readBody(message: IncomingMessage, max: number) {
   const parts: Buffer[] = [];
   let size = 0;
   for await (const chunk of message.iterator({ destroyOnReturn: false })) {
