@@ -1,3 +1,4 @@
+import type { Token } from "markdown-it";
 import { nodeEntryPath } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
@@ -53,8 +54,20 @@ const runDirections = [
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
 
-function hasRunDirection(line: string) {
-  return line
+function hasRunDirection(parts: Token[]) {
+  if (
+    parts.some(
+      (part, i) =>
+        part.type === "code_inline" &&
+        /^node\s+\S+/.test(part.content) &&
+        /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
+    )
+  )
+    return true;
+  return parts
+    .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
+    .join("")
+    .trim()
     .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
     .some((part) => runDirections.some((pattern) => pattern.test(part)));
 }
@@ -123,24 +136,7 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
-      const prose = text.paragraphs.map((parts) =>
-        parts
-          .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
-          .join("")
-          .trim(),
-      );
-      if (
-        block.type !== "callout" &&
-        (prose.some(hasRunDirection) ||
-          text.paragraphs.some((parts) =>
-            parts.some(
-              (part, i) =>
-                part.type === "code_inline" &&
-                /^node\s+\S+/.test(part.content) &&
-                /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
-            ),
-          ))
-      )
+      if (block.type !== "callout" && text.paragraphs.some(hasRunDirection))
         issues.push({
           code: "run_instruction_in_prose",
           ...location,
@@ -149,7 +145,12 @@ export function lessonTeachingIssues(
         });
       if (
         !(index === lastTheory && endsWithRecap) &&
-        prose.some((line) => forwardReferences.some((pattern) => pattern.test(line)))
+        text.paragraphs.some((parts) => {
+          const prose = parts
+            .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
+            .join("");
+          return forwardReferences.some((pattern) => pattern.test(prose));
+        })
       )
         issues.push({
           code: "teaching_forward_reference",

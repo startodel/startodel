@@ -329,6 +329,7 @@ export function publicHttpTests(
     for (const change of [
       { entry: "worker.js" },
       { runtime: "node-26" },
+      { version: "latest" },
       { limits: { wallMs: 99999 } },
       { files: { "main.js": "1" } },
       { files: { ...files, "a.js": "1" } },
@@ -397,10 +398,10 @@ export function publicHttpTests(
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(env().origin + path);
-    await block.locator(".s-code__pre").waitFor();
+    await block.getByText(en.run.unavailable).waitFor();
+    expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
     expect(await page.locator(".s-editor").count()).toBe(0);
-    expect(await block.innerText()).toContain("Running code is currently unavailable.");
     expect(fake.requests).toHaveLength(0);
     await page.goto(app.origin + path);
     await editor.waitFor();

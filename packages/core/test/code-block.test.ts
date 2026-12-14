@@ -127,6 +127,8 @@ test("translations and public readers keep the original files, entry and runtime
   const text = { type: "code", title: "Задача", explanation: "Два файла" };
   const overlay = validateBlockTranslation(block, { ...group, ...text });
   expect(overlay).toEqual(text);
+  const reorderedKeys = files.map(({ path, code }) => ({ code, path }));
+  expect(validateBlockTranslation(block, { ...text, files: reorderedKeys })).toEqual(text);
   expect(validateBlockTranslation(block, text)).toEqual(text);
   const [presented] = applyLessonTranslation([block], { sample: overlay });
   expect(publicLessonBlock(presented!)).toEqual({ ...group, ...text });
