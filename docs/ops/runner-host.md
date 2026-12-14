@@ -107,7 +107,7 @@ Require `Running Runner integration and Node compatibility under runsc` and **al
 
 ### gVisor resource accounting
 
-The sandbox cgroup counts gVisor's Sentry and Gofer threads. On 2026-12-14, an idle Node sandbox on de2 used 35 PIDs under `runsc` versus 7 under `runc`. The default limit of 64 allowed about 15 child processes, while a limit of 32 left no room for any. At the PID limit, `spawn` under `runsc` failed with `ENOMEM` instead of `EAGAIN`.
+On de2 (2026-12-14), Node under `runsc` used 33–36 cgroup PIDs at idle (including gVisor threads) and about 2 per child. Under `runc` it used 7 at idle and 1 per child. For similar headroom, the Runner sets the cgroup limit to `38 + 2 * max(0, pids - 7)` under `runsc` and `pids` under `runc`. At the limit, `spawn` threw `ENOMEM` under `runsc` and emitted `EAGAIN` under `runc`.
 
 Peak memory included gVisor overhead. A trivial run reported about 146 MB of the 256 MiB cap, and an 80 MB allocation brought the peak to about 225 MB.
 

@@ -160,31 +160,41 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
     ).toBe("marker not found\n");
   });
 
-  test("a bounded fork bomb reaches the PID limit", async () => {
+  test("a bounded fork bomb reaches the PID limit and recovers", async () => {
+    const pids = 32;
     const result = await run(
       `
-      const {spawn}=require("node:child_process");
-      const children=[];
-      function fork(){
-        if(children.length===48) return finish("unbounded");
-        const child=spawn("sleep",["10"],{stdio:"ignore"});
-        child.on("error",e=>finish(e.code));
-        child.on("spawn",()=>{children.push(child);fork()});
-      }
-      function finish(reason){
-        console.log(reason,children.length);
-        for(const child of children) child.kill();
+      const { spawn } = require("node:child_process");
+      const { once } = require("node:events");
+      const sleep = seconds => spawn("sleep", [seconds], { stdio: "ignore" });
+      async function fork() {
+        const children = [];
+        let reason = "unbounded";
+        try {
+          while (children.length < ${pids}) {
+            const child = sleep("10");
+            await once(child, "spawn");
+            children.push(child);
+          }
+        } catch (error) {
+          reason = error.code;
+        }
+        const exits = children.map(child => once(child, "exit"));
+        for (const child of children) child.kill();
+        await Promise.all(exits);
+        const [code] = await once(sleep("0"), "exit");
+        console.log(reason, children.length, code);
       }
       fork();
     `,
-      { limits: { pids: 32 } },
+      { limits: { pids } },
     );
     expect(result).toMatchObject({
       status: "ok",
       exitCode: 0,
-      stdout: expect.stringMatching(/^EAGAIN [1-9]\d*\n$/),
+      stdout: expect.stringMatching(/^(EAGAIN|ENOMEM) [1-9]\d* 0\n$/),
     });
-    expect(Number(result.stdout.split(" ")[1])).toBeLessThan(32);
+    expect(Number(result.stdout.split(" ")[1])).toBeLessThan(pids);
   });
 
   test("touched memory above the cgroup cap is an OOM kill", async () => {

@@ -24,7 +24,7 @@ test("only the pinned sandbox policy can reach create", () => {
     Tmpfs: { "/tmp": "rw,nosuid,nodev,noexec,size=16m,mode=1777" },
     CapDrop: ["ALL"],
     SecurityOpt: ["no-new-privileges"],
-    PidsLimit: 32,
+    PidsLimit: 88,
     Memory: 134217728,
     MemorySwap: 134217728,
     NanoCpus: 250000000,
@@ -63,6 +63,24 @@ test("only the pinned sandbox policy can reach create", () => {
     expect(
       permittedCreate({ ...body, HostConfig: { ...body.HostConfig, ...extra } }, "runsc"),
     ).toBe(false);
+});
+
+test.each([
+  [1, 38],
+  [7, 38],
+  [8, 40],
+  [20, 64],
+  [64, 152],
+])("the proxy enforces the runtime's PID limit for pids=%i", (pids, runscLimit) => {
+  const request = { ...run, limits: { ...run.limits, pids } };
+  const runc = createBody(request, "runc");
+  const runsc = createBody(request, "runsc");
+  expect(runc.HostConfig.PidsLimit).toBe(pids);
+  expect(runsc.HostConfig.PidsLimit).toBe(runscLimit);
+  expect(permittedCreate(runc, "runc")).toBe(true);
+  expect(permittedCreate(runsc, "runsc")).toBe(true);
+  runsc.HostConfig.PidsLimit = runc.HostConfig.PidsLimit;
+  expect(permittedCreate(runsc, "runsc")).toBe(false);
 });
 
 test("runc requires an explicit test environment and never rescues production", () => {
