@@ -871,7 +871,7 @@ async function exercise() {
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
       (prefix ? ru : en).lesson.exerciseOutline.replace("{title}", trace.title),
     ]);
-    assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
+    await page.locator("#lesson-block-order").getByText("timers.js", { exact: true }).waitFor();
     assert.equal(
       (await page.locator("#lesson-block-timers .s-code__pre").textContent()).trimEnd(),
       blocks.find((block) => block.id === "timers").questions[0].code.source,
