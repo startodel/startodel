@@ -1008,6 +1008,7 @@ export function learningMcpTests(
       const other = await connect();
       for (const [name, id, kind] of [
         ["lessons-and-blocks", "lessons-and-blocks", "chapter"],
+        ["editorial-standard", "references/editorial-standard", "reference"],
         ["stream-roles-beginner", "references/stream-roles-beginner", "reference"],
         ["reference-topic", "references/reference-topic", "reference"],
       ] as const) {
@@ -1093,6 +1094,7 @@ export function learningMcpTests(
       for (const name of ["create_lesson", "update_lesson"]) {
         const description = tools.find((tool) => tool.name === name)?.description;
         expect(description, name).toContain(uri);
+        expect(description, name).toContain("read_guide with name editorial-standard");
         expect(description, name).toMatch(
           /previous Lesson.*smallest example.*unscored prediction.*trace each Code Block.*in theory.*terms/i,
         );
@@ -1156,6 +1158,7 @@ export function learningMcpTests(
         "content-audit",
         "references/browser-tasks",
         "references/array-reduce-beginner",
+        "references/editorial-standard",
         "references/level-pair",
         "references/reference-topic",
         "references/roadmap-skeleton",
@@ -1871,12 +1874,17 @@ export function learningMcpTests(
     });
 
     test("Grill writes keep supplied titles and warn about entity prefixes", async () => {
-      const { call } = await connect();
+      const { client, call } = await connect();
       const title = "Разбор: JSX, компоненты и состояние в React 19";
       const { session, warnings } = await call("start_grill", { title });
       const url = environment().publicOrigin + "/grills/" + session.id;
       expect(session).toMatchObject({ title, url });
       expect(warnings).toEqual([expect.stringContaining("subject")]);
+      const { tools } = await client.listTools();
+      for (const name of ["start_grill", "update_grill"]) {
+        expect(tools.find((tool) => tool.name === name)?.description, name).toContain(warnings[0]);
+      }
+      expect((await call("read_guide", { name: "grill-session" })).body).toContain(warnings[0]);
       for (const prefixed of [
         "  оПрОс — HTTP",
         "GRILL:React",
