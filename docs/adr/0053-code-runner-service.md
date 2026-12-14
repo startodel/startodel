@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. This decision is not implemented yet. Until the implementing PRs land, the code, the [glossary in `docs/CONTEXT.md`](../CONTEXT.md) and the [agent guide](../agent-guide/README.md) describe current behavior. Each implementing PR adds its terms to the glossary.
+Accepted. The Runner service has landed. The gVisor acceptance gate is pending [#339](https://github.com/startodel/startodel/issues/339).
 
 ## Context
 
@@ -10,7 +10,7 @@ A Lesson on callback order needs a real Node.js event loop. An Exercise needs to
 
 ## Decision
 
-The **Runner** is a thin service in `apps/runner`. It starts a disposable container per run. Deploy it as an internal Compose service on Startodel's Dokploy host, with no domain or published ports. Only the Startodel app server calls the Runner. The browser calls the app. Require a signed-in Session for runs in the first version. For learner runs and author validation requested through MCP, the app binds run permission to a Session of the Tool's authenticated User. Both paths share that User's limits.
+The **Runner** is a thin service in `apps/runner`. It starts a disposable container per run. Deploy the Runner and its filtering proxy sidecar together as an internal [Compose service](../../apps/runner/compose.yaml) on Startodel's Dokploy host, with no domain or published ports. Only the Startodel app server calls the Runner. The browser calls the app. Require a signed-in Session for runs in the first version. For learner runs and author validation requested through MCP, the app binds run permission to a Session of the Tool's authenticated User. Both paths share that User's limits.
 
 A Block names a runtime ID. The server maps the first ID, `node-26`, to version `26.15.0` and image `node:26.15.0-bookworm-slim`, matching the [Dockerfile](../../Dockerfile) and [Node.js engine](../../package.json). The Runner allowlists official per-language images pinned by tag and digest. Authors cannot supply images or command lines. Adding or upgrading a runtime changes configuration and an image without building a language package. Later runtimes include Python, SQLite, GCC for C++, Bash, Rust and PostgreSQL for SQL tasks.
 
@@ -18,7 +18,7 @@ A Block names a runtime ID. The server maps the first ID, `node-26`, to version 
 
 Bind HTTP only to the internal network. Authenticate all requests with a shared secret in the `Authorization` header. For each run the app supplies an opaque per-User rate limit key in `X-Runner-Subject`. Keep both headers outside the sandbox.
 
-- `POST /v1/runs` takes JSON with `runtime`, `version`, `files`, `stdin` (text), optional `command` (`run` by default or `test`) and `limits`. Each file has a unique relative `path` within the work directory, `content`, optional `encoding` (`utf8` by default or `base64`) and optional `role`. Write all files before starting the command. For a multi-file `run`, exactly one file has role `entry`. For `test`, role `test` selects harness inputs. Reject unknown runtime and version pairs. Clamp `wallMs`, `cpuMs`, `memoryBytes`, `pids`, `stdoutBytes`, `stderrBytes` and `fileBytes` to server maxima.
+- `POST /v1/runs` takes JSON with `runtime`, `version`, `files`, `stdin` (text), optional `command` (`run` by default or `test`) and optional `limits`. Each file has a unique relative `path` within the work directory, `content`, optional `encoding` (`utf8` by default or `base64`) and optional `role`. Write all files before starting the command. For a multi-file `run`, exactly one file has role `entry`. For `test`, role `test` selects harness inputs. Reject unknown runtime and version pairs. Clamp `wallMs`, `cpuMs`, `memoryBytes`, `pids`, `stdoutBytes`, `stderrBytes` and `fileBytes` to server maxima.
 - Return `stdout`, `stderr`, `stdoutTruncated`, `stderrTruncated`, nullable `exitCode` and `signal`, `time` with `wall` and `cpu` in milliseconds, `memory` (peak bytes) and `status`. Normal termination gives `ok` even for a nonzero exit code. Time, memory and output limits give `timeout`, `memory_limit` and `output_limit` respectively. Other failures give `error`.
 - `GET /v1/health` reports readiness. `GET /v1/runtimes` lists available runtime IDs, versions and command variants for operations.
 
@@ -26,11 +26,12 @@ Node.js uses [`node --test` with a machine-readable reporter](https://nodejs.org
 
 ### Shared host risks
 
-- **Docker access.** The Runner executes no submitted code itself and never receives the Docker socket. It reaches Docker Engine only through a socket proxy. Permit image inspection and restrict container operations to create, start, wait, logs and remove on the Runner's own containers. The proxy enforces the image allowlist and sandbox settings on create. Reject host mounts and privileged options.
-- **Network access.** [Dokploy](https://docs.dokploy.com/docs/core/networks) joins services to `dokploy-network` by default, making them reachable by name. Create a dedicated network with `internal: true` for the app and Runner. Detach the Runner and all sandboxes from `dokploy-network`. Start sandboxes with Docker network `none`. [gVisor networking](https://gvisor.dev/docs/user_guide/networking/) also supports `--network=none` in `runtimeArgs`.
+- **Docker access.** The Runner executes no submitted code itself and never receives the Docker socket. It reaches Docker Engine only through a socket proxy. Permit image inspection and one label-filtered container listing for startup cleanup. Restrict create, start, wait, logs and remove to the Runner's own containers. Recheck ownership before every removal. The proxy enforces the image allowlist and sandbox settings on create. Reject host mounts and privileged options.
+- **Network access.** [Dokploy](https://docs.dokploy.com/docs/core/networks) joins services to `dokploy-network` by default, making them reachable by name. Use an attachable internal overlay network for the Swarm app and the Compose Runner. Detach the Runner and all sandboxes from `dokploy-network`. Start sandboxes with Docker network `none`. [gVisor networking](https://gvisor.dev/docs/user_guide/networking/) also supports `--network=none` in `runtimeArgs`.
 - **Resource exhaustion.** Enforce the run limits above. Both the app and Runner enforce a global concurrency cap and a per-User rate limit. Reserve capacity for the app and database by limiting the Runner service's CPU and memory.
 - **gVisor compatibility.** On Linux 5.9 or newer, [install](https://gvisor.dev/docs/user_guide/install/) and register [gVisor](https://gvisor.dev/docs/) with `runsc install` and reload Docker. Require `runsc`, a non-root user, a read-only root filesystem, a small tmpfs work directory and no capabilities or privileged mode.
 - **Image supply chain.** Pre-pull pinned digests on the host. A missing image fails the run. Never pull at run time.
+- **Hidden tests.** The bootstrap receives files in the container command arguments and clears those arguments before starting learner code. Process data may still be visible through procfs. The confidentiality test checks for a fresh hidden marker under both runtimes. Only the runsc result on the target host satisfies the gate.
 
 ### Runtime acceptance
 
@@ -60,4 +61,3 @@ When a feature changes what authors write, update Track authoring in `docs/agent
 
 - Should guests be able to run examples in Public Tracks?
 - Should SQL tasks start with embedded SQLite or a PostgreSQL container per run?
-- Should the socket proxy run as a sidecar or a host service?

@@ -1,0 +1,83 @@
+import { createHmac } from "node:crypto";
+import type { RequestEvent } from "nuxt/server";
+import { z } from "zod";
+import type { RunRequest, RunResult } from "@startodel/core";
+import { requireUser } from "../utils/require-user";
+
+const result = z.object({
+  status: z.enum(["ok", "error", "timeout", "memory_limit", "output_limit"]),
+  stdout: z.string(),
+  stderr: z.string(),
+  stdoutTruncated: z.boolean(),
+  stderrTruncated: z.boolean(),
+  exitCode: z.int().nullable(),
+  signal: z.string().nullable(),
+  time: z.object({ wall: z.number().nonnegative(), cpu: z.number().nonnegative() }),
+  memory: z.number().nonnegative(),
+});
+
+interface Config {
+  runnerUrl: string;
+  runnerSecret: string;
+  runnerConcurrency: number;
+  runnerPerMinute: number;
+}
+
+function failure(status: number) {
+  if (status === 429) return new Error("Runner rate limit exceeded");
+  if (status === 503) return new Error("Runner busy");
+  if ([400, 413, 415].includes(status)) return new Error("Runner request invalid");
+  return new Error("Runner unavailable");
+}
+
+export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
+  const { runnerUrl, runnerSecret } = config;
+  for (const key of ["runnerConcurrency", "runnerPerMinute"] as const) {
+    if (!Number.isSafeInteger(config[key]) || config[key] < 1)
+      throw new Error(key + " must be a positive integer");
+  }
+  const windows = new Map<string, { until: number; count: number }>();
+  let active = 0;
+  return async (userId: string, request: RunRequest): Promise<RunResult> => {
+    if (!runnerUrl || !runnerSecret) throw new Error("Runner not configured");
+    const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
+    const now = Date.now();
+    for (const [key, window] of windows) {
+      if (window.until > now) break;
+      windows.delete(key);
+    }
+    const window = windows.get(subject) ?? { until: now + 60000, count: 0 };
+    if (window.count >= config.runnerPerMinute) throw failure(429);
+    if (active >= config.runnerConcurrency) throw failure(503);
+    window.count++;
+    windows.set(subject, window);
+    active++;
+    try {
+      const response = await send(runnerUrl + "/v1/runs", {
+        method: "POST",
+        redirect: "error",
+        signal: AbortSignal.timeout(30000),
+        headers: {
+          authorization: "Bearer " + runnerSecret,
+          "x-runner-subject": subject,
+          "content-type": "application/json",
+        },
+        body: JSON.stringify(request),
+      }).catch(() => null);
+      if (!response?.ok) throw failure(response?.status ?? 0);
+      const parsed = result.safeParse(await response.json().catch(() => null));
+      if (!parsed.success) throw failure(502);
+      return parsed.data;
+    } finally {
+      active--;
+    }
+  };
+}
+
+let run: ReturnType<typeof createRunnerClient> | undefined;
+
+export async function runForSession(event: RequestEvent, request: RunRequest) {
+  const userId = await requireUser(event);
+  run ??= createRunnerClient(useRuntimeConfig());
+  return run(userId, request);
+}

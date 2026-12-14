@@ -1,0 +1,41 @@
+services:
+  runner:
+    build: .
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 256m
+    restart: on-failure
+    depends_on:
+      - runner-proxy
+    environment:
+      RUNNER_PROXY_URL: http://runner-proxy:2375
+      RUNNER_SECRET: ${RUNNER_SECRET:?Set the shared Runner secret}
+      RUNNER_CONCURRENCY: ${RUNNER_CONCURRENCY:-2}
+      RUNNER_PER_MINUTE: ${RUNNER_PER_MINUTE:-10}
+    networks: [app, engine]
+
+  runner-proxy:
+    build: .
+    command: ["node", "src/proxy-main.ts"]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    cpus: 0.5
+    mem_limit: 128m
+    restart: on-failure
+    group_add:
+      - "${DOCKER_SOCKET_GID:?Set the numeric Docker socket group ID}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks: [engine]
+
+networks:
+  app:
+    name: startodel-runner
+    driver: overlay
+    internal: true
+    attachable: true
+  engine:
+    internal: true
