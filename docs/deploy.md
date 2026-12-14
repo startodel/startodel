@@ -84,6 +84,37 @@ Once startup finishes, expect `{"ok":true,"db":"up"}`. The image healthcheck rea
 6. Open **Advanced** at `/settings/connect`, create a personal MCP Token, copy it and connect the agent to `https://<domain>/mcp` using Streamable HTTP. [MCP client setup](../README.md#connect-your-agent-in-3-steps)
 7. To redeploy on every push, install the Dokploy GitHub App on the account or organization that owns the repository and grant it access to the repository. In the application, select that GitHub provider as the source with branch `main` and turn on **Autodeploy**. Each push to `main` then builds and deploys the new commit, and startup migrations run as described below. [Dokploy auto deploy](https://docs.dokploy.com/docs/core/auto-deploy)
 
+## Runner
+
+The optional [Runner](adr/0053-code-runner-service.md) is a private service. Leave `NUXT_RUNNER_URL` and `NUXT_RUNNER_SECRET` empty to keep it unconfigured. Wait for the pinned image to pass the Node compatibility suite under gVisor before enabling it. [Issue #339](https://github.com/startodel/startodel/issues/339) covers the host runbook, setup script and smoke test.
+
+Use Linux 5.9 or newer with Docker Engine supporting [API v1.47](https://docs.docker.com/reference/api/engine/version/v1.47/), resource controls and the registered gVisor runtime. Install `runsc`, register it with `runsc install`, reload Docker and confirm that Engine info lists `runsc` in `Runtimes`. Pre-pull the exact multi-platform image below. A missing image fails readiness and runs. Neither service can pull images.
+
+```sh
+docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+```
+
+In Dokploy, use [apps/runner/compose.yaml](../apps/runner/compose.yaml) with the build context set to `apps/runner`. Both services run as the Node user with a read-only filesystem. The image uses Node 26.15.0's built-in TypeScript stripping and needs no install or compilation step.
+
+- Attach the app server to the named internal network `startodel-runner`. Only the app and Runner share this network. The Runner and filtering proxy share a second internal network. Keep both services off `dokploy-network`, disable automatic network attachment and configure no domain or published port. Sandboxes use network mode `none`.
+- Set `DOCKER_SOCKET_GID` to the numeric group ID of the host socket. Only the proxy mounts it. Treat socket access as privileged even with a read-only mount. The Runner uses `RUNNER_PROXY_URL=http://runner-proxy:2375` and never receives the socket. The proxy checks the entire create request and inspects the full container ID and Runner label before forwarding operations.
+- Generate a separate secret with `openssl rand -hex 32`. Set `RUNNER_SECRET` in Compose and the same value in the app's private `NUXT_RUNNER_SECRET`. Set `NUXT_RUNNER_URL=http://runner:8080`. All requests require `Authorization: Bearer <secret>`. The server derives `X-Runner-Subject` from the Session User. Keep both headers out of logs.
+- The Runner gets 0.5 CPU and 256 MiB, the proxy 0.5 CPU and 128 MiB. Budget separately for each sandbox. Set `RUNNER_CONCURRENCY` (default 2) and `RUNNER_PER_MINUTE` (default 10 per User) to positive integers. Mirror these in `NUXT_RUNNER_CONCURRENCY` and `NUXT_RUNNER_PER_MINUTE`. Both processes enforce their own limits. Capacity returns HTTP 503 and per-User throttling returns 429.
+
+From the app network, authenticated `GET /v1/health` checks the proxy, runtime and image. `GET /v1/runtimes` lists runtime IDs, versions and commands. `POST /v1/runs` accepts up to 512 KiB of JSON. The ceilings are 5,000 ms wall time, 3,000 ms CPU time, 256 MiB memory, 64 tasks, 64 KiB each for stdin, stdout and stderr, and 1 MiB per file on a 16 MiB tmpfs. The [source file limits](adr/0054-runnable-and-annotated-code-blocks.md#several-files-in-one-block) also apply.
+
+The app supplies stored hidden tests as `role: "test"`. The sandbox removes its test launcher before loading the test inputs from memory. The parent reporter returns newline-delimited JSON events, including separate program output events. Keep this raw report server-side. Tests that import a submission share a Node process with it. For confidential assertions, exercise the learner program through a child process.
+
+### Runner tests
+
+On a dedicated test host with the image pre-pulled, run the following command at the workspace root. It starts temporary HTTP servers on loopback. Without an explicit test endpoint, an available Engine and registered `runsc`, the Docker suites report why they skipped.
+
+```sh
+RUNNER_TEST_ENGINE=unix:///var/run/docker.sock pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose
+```
+
+CI sets both `NODE_ENV=test` and `RUNNER_TEST_ALLOW_RUNC=1` for trusted fixtures on a disposable GitHub runner. These results cover runc only. Never set the flag in deployment. Repeat the gVisor suite on every image or runtime change.
+
 ## Migrations and rollback
 
 On startup, the container connects to PostgreSQL and takes a session-level advisory lock. Drizzle applies the pending SQL migrations shipped in the image. Other starting replicas wait for the lock, then check the same migration journal. The server starts only after migration succeeds. A failed migration exits the process so the failure is visible in the container logs.
