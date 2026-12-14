@@ -103,7 +103,7 @@ function move(event: KeyboardEvent) {
   outline-offset: -2px;
 }
 .s-strip__pad:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
 }
 .s-strip__pad.is-current::after {
   content: "";

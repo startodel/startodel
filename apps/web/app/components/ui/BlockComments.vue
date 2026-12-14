@@ -105,7 +105,7 @@ function send(withdraw = false) {
 }
 .s-comments-trigger:hover,
 .s-comments-trigger[data-state="open"] {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-comments__form {

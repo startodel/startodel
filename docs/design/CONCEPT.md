@@ -25,6 +25,7 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-solid`         | #382F29              | #503E31           | Filled controls and Review counts          |
 | `--s-on-solid`      | #FFFFFF              | #FFEAD7           | Text on filled controls                    |
 | `--s-bar`           | #664E3B              | #B78760           | Progress and Review intervals              |
+| `--s-hover`         | #F3EFE9              | #302F2D           | Neutral row and control hover              |
 | `--s-selected`      | #F7EBDF              | #362B22           | Selection and current navigation           |
 | `--s-success`       | #EAF4E9              | #1D3024           | Correct answer                             |
 | `--s-error`         | #FCE9E9              | #382022           | Wrong answer                               |
@@ -56,6 +57,8 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-code-string`   | #3D5533              | #BDDBA9           | Strings                                    |
 | `--s-code-constant` | #6B440A              | #F5CA87           | Operators and numbers                      |
 | `--s-code-function` | #275465              | #8FD6ED           | Function names                             |
+
+Use `--s-hover` for neutral rows, ghost actions and their open triggers. It darkens light surfaces and lightens dark ones, including raised cards. Keep `--s-well` for recessed groups and disabled controls, `--s-selected` for selection, and `--s-solid` with `--s-on-solid` for highlighted menu options.
 
 Keep copper for the primary action, brand and current position. Use a 2px stone focus ring with 3px clearance. Inset the ring at a clipping boundary. Primary ink reaches 7:1, secondary ink 5.5:1 and other text 4.5:1 against its background. Pair solid, copper and Mastery fills with their own foregrounds. Marks that carry state reach 3:1. Selection uses stone on selected paper. Pair success with sage, error with oxide and warning with ochre. Each state includes a shape and a word.
 

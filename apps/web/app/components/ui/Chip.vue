@@ -50,7 +50,7 @@ defineEmits<{ remove: [] }>();
   }
 }
 .s-chip__remove:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 </style>

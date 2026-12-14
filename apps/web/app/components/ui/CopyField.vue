@@ -123,7 +123,7 @@ async function run() {
   border-radius: 0 var(--s-radius-sm) var(--s-radius-sm) 0;
 }
 .s-copy__action:hover {
-  background: var(--s-surface);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-copy--multiline .s-copy__action {

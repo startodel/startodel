@@ -24,6 +24,7 @@ export const colorGroups = [
       "solid",
       "on-solid",
       "bar",
+      "hover",
       "selected",
       "success",
       "error",

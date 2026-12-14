@@ -110,7 +110,7 @@ onMounted(() =>
   color: var(--s-muted);
 }
 .s-code__copy:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-code__viewport {

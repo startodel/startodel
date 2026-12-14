@@ -116,7 +116,7 @@ const layer = useLayer();
   color: var(--s-muted);
 }
 .s-root button.s-toast__close:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-root .s-toast[data-swipe="move"] {

@@ -94,7 +94,7 @@ const date = computed(
   color: var(--s-muted);
 }
 .s-day__button:is(:hover, [data-state="open"]) {
-  background: var(--s-well);
+  background: var(--s-hover);
 }
 .s-day__number {
   color: var(--s-ink);

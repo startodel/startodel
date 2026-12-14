@@ -51,7 +51,7 @@ const isOverdue = (dueAt: string) => calendarDay(new Date(dueAt), props.timeZone
   text-decoration: none;
 }
 .s-due__row:hover {
-  background: var(--s-surface);
+  background: var(--s-hover);
 }
 .s-due__title {
   font-weight: 600;

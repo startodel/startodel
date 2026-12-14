@@ -24,7 +24,7 @@ defineProps<{ title: string; description?: string; fullscreen?: boolean }>();
   color: var(--s-muted);
 }
 .s-lesson-expand:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 </style>

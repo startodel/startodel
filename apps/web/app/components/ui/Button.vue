@@ -137,7 +137,7 @@ const classes = computed(() => [
   --_ink: var(--s-muted);
 }
 .s-button--ghost:hover:not(:disabled, .is-loading) {
-  --_bg: var(--s-well);
+  --_bg: var(--s-hover);
   --_ink: var(--s-ink);
 }
 .s-button--danger {

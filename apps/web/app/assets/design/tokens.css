@@ -36,6 +36,7 @@
   --s-on-copper: light-dark(#ffffff, #271305);
 
   /* Interactive and semantic states. */
+  --s-hover: light-dark(#f3efe9, #302f2d);
   --s-selected: light-dark(#f7ebdf, #362b22);
   --s-sage: light-dark(#405e47, #a4d5ab);
   --s-success: light-dark(#eaf4e9, #1d3024);

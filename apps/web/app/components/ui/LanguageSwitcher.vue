@@ -121,7 +121,7 @@ function remember(code: string) {
 }
 .s-root .s-lang__trigger:hover,
 .s-root .s-lang__trigger[data-state="open"] {
-  background: var(--s-surface);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 </style>

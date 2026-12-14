@@ -113,7 +113,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 .s-rail__item:hover,
 .s-rail__toggle:hover {
   color: var(--s-ink);
-  background: var(--s-well);
+  background: var(--s-hover);
 }
 .s-rail__item.is-current {
   background: var(--s-selected);

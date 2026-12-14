@@ -165,7 +165,7 @@ const board = computed(() =>
   font: 500 var(--s-text-sm)/1.4 var(--s-font-mono);
 }
 .s-subjects__choice:hover {
-  background: var(--s-surface);
+  background: var(--s-hover);
 }
 .s-subjects__choice[data-state="checked"] {
   background: var(--s-selected);
