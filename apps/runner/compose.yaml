@@ -34,6 +34,7 @@ services:
 networks:
   app:
     name: startodel-runner
+    driver: overlay
     internal: true
     attachable: true
   engine:

@@ -153,6 +153,24 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Pre-pull the pinned sandbox image
         run: docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+      - name: Build the Runner image
+        run: docker build apps/runner
+      - name: Validate Runner Compose configuration
+        run: docker compose -f apps/runner/compose.yaml config --quiet
+        env:
+          RUNNER_SECRET: test-only-runner-compose-secret-for-ci
+          DOCKER_SOCKET_GID: "123"
+      - name: Check the filtering proxy against the CI Engine
+        env:
+          NODE_ENV: test
+          RUNNER_TEST_ALLOW_RUNC: "1"
+        run: |
+          node apps/runner/src/proxy-main.ts &
+          proxy_pid=$!
+          trap 'kill "$proxy_pid"' EXIT
+          status=$(curl --silent --show-error --retry 10 --retry-connrefused --retry-delay 1 \
+            --output /dev/null --write-out '%{http_code}' http://127.0.0.1:2375/v1.47/info)
+          test "$status" = 200
       - name: Test with runc (gVisor gate pending in issue 339)
         run: pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose
         env:
