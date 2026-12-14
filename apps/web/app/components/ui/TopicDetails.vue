@@ -9,6 +9,9 @@ const props = defineProps<{
   translation?: TranslationNotice;
   /** On the standalone page the Topic card carries the page heading. */
   page?: boolean;
+  /** The programme row already names this Topic and carries its state. */
+  inline?: boolean;
+  nextLesson?: string;
   track?: string;
   board?: BoardTopic[];
   selected?: BoardTopic;
@@ -44,11 +47,12 @@ function topicLink(id: string): LinkTarget {
       <UiTopicCard
         :title="details.topic.title"
         :page="page"
+        :inline="inline"
         :summary="details.topic.summary"
         :level="details.mastery.level"
         :practice="details.practice"
-        :tag="selected?.tag"
-        :state="state"
+        :tag="inline ? undefined : selected?.tag"
+        :state="inline ? undefined : state"
         :lang="details.topic.lang"
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
@@ -58,7 +62,7 @@ function topicLink(id: string): LinkTarget {
       </UiTopicCard>
       <section v-if="lessons.length" class="s-stack" style="--s-gap: var(--s-3)">
         <UiSectionHeading :title="$t('topic.lessons')" :count="lessons.length" />
-        <UiLessonList :lessons="lessons" />
+        <UiLessonList :lessons="lessons" :current="nextLesson" />
       </section>
       <UiEmptyState v-else :title="$t('topic.empty')" icon="lesson" compact />
     </section>

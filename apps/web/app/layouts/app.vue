@@ -56,7 +56,7 @@ const tracks = computed(() =>
     percent,
   })),
 );
-const navigation = computed(() => appNavigation(route.path, items.value, tracks.value));
+const navigation = computed(() => appNavigation(route.path, items.value));
 </script>
 <template>
   <UiRoot>

@@ -10,9 +10,11 @@ type Request = (
 ) => Promise<Response>;
 
 function buttons(html: string, title: string) {
-  return (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).filter((button) =>
-    button.includes(title),
+  const matched = (html.match(/<button\b[^>]*>[\s\S]*?<\/button>/g) ?? []).filter(
+    (button) => button.includes(title) && button.includes("s-course__row"),
   );
+  expect(matched).toHaveLength(1);
+  return matched;
 }
 
 export function topicSelectionHttpTests(
@@ -40,17 +42,17 @@ export function topicSelectionHttpTests(
         prefix + "/tracks/" + track.slug + "?topic=" + beta.id + "&extra=kept",
       );
       expect(
-        buttons(named, "Beta relay").every((button) => button.includes('aria-pressed="true"')),
+        buttons(named, "Beta relay").every((button) => button.includes('aria-expanded="true"')),
       ).toBe(true);
       expect(
-        buttons(named, "Alpha relay").every((button) => button.includes('aria-pressed="false"')),
+        buttons(named, "Alpha relay").every((button) => button.includes('aria-expanded="false"')),
       ).toBe(true);
       const unknown = await html(prefix + "/tracks/" + track.slug + "?topic=missing");
       expect(
-        buttons(unknown, "Alpha relay").every((button) => button.includes('aria-pressed="true"')),
+        buttons(unknown, "Alpha relay").every((button) => button.includes('aria-expanded="true"')),
       ).toBe(true);
       expect(
-        buttons(unknown, "Beta relay").every((button) => button.includes('aria-pressed="false"')),
+        buttons(unknown, "Beta relay").every((button) => button.includes('aria-expanded="false"')),
       ).toBe(true);
     }
   });
@@ -169,15 +171,13 @@ export function topicSelectionHttpTests(
         const hydrated = "window.useNuxtApp?.().isHydrating === false";
         await page.goto(origin + path + "?extra=kept");
         await page.waitForFunction(hydrated);
-        await page.locator(".s-board--list").waitFor();
+        await page.locator(".s-course").waitFor();
         await expectPressed(page, "Alpha relay", true);
         expect(new URL(page.url()).searchParams.has("topic")).toBe(false);
         const loadedGraphs = graphs;
         const started = await page.evaluate(() => performance.timeOrigin);
         const historyBefore = await page.evaluate(() => history.length);
-        const betaButton = page
-          .locator(".s-board--list")
-          .getByRole("button", { name: "Beta relay" });
+        const betaButton = page.locator(".s-course").getByRole("button", { name: "Beta relay" });
         await page.waitForLoadState("networkidle");
         expect(await page.evaluate(() => document.documentElement.scrollHeight)).toBeGreaterThan(
           await page.evaluate(() => window.innerHeight),
@@ -213,6 +213,7 @@ export function topicSelectionHttpTests(
         await expectPressed(page, "Beta relay", true);
 
         await page.setViewportSize({ width: 1440, height: 900 });
+        await page.getByRole("button", { name: "Карта тем" }).click();
         const board = page.locator(".s-board--board");
         await board.waitFor();
         const wideGraphs = graphs;
@@ -263,8 +264,12 @@ async function expectPressed(
   title: string,
   pressed: boolean,
 ) {
-  const buttons = page.locator(".s-board").getByRole("button", { name: title });
+  const buttons = page.locator(".s-board, .s-course").getByRole("button", { name: title });
   expect(await buttons.count()).toBeGreaterThan(0);
-  for (let i = 0; i < (await buttons.count()); i += 1)
-    expect(await buttons.nth(i).getAttribute("aria-pressed")).toBe(String(pressed));
+  for (let i = 0; i < (await buttons.count()); i += 1) {
+    const button = buttons.nth(i);
+    expect(
+      (await button.getAttribute("aria-expanded")) ?? (await button.getAttribute("aria-pressed")),
+    ).toBe(String(pressed));
+  }
 }

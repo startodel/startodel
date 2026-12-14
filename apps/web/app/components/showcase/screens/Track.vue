@@ -56,17 +56,7 @@ function save() {
 const lessonTo = () => screenPath("lesson");
 </script>
 <template>
-  <ShowcaseApp
-    :current-track="state === 'topic' ? undefined : 'node'"
-    :crumbs="
-      state === 'topic'
-        ? []
-        : [
-            { label: $t('nav.dashboard'), to: screenPath('dashboard') },
-            { label: sampleTrack.title },
-          ]
-    "
-  >
+  <ShowcaseApp :current-track="state === 'topic' ? undefined : 'node'">
     <UiTopicOverview
       v-if="state === 'topic'"
       :details="sampleTopicDetails('t04')"
@@ -98,7 +88,7 @@ const lessonTo = () => screenPath("lesson");
           ? { kind: 'finished' }
           : state === 'awaiting'
             ? { kind: 'awaiting_author' }
-            : { kind: 'lesson', lessonId: 'next', started: true }
+            : { kind: 'lesson', lessonId: sampleProgramme.find((l) => !l.read)!.id, started: true }
       "
       :public-link="{ to: screenPath('public-track'), url: publicUrl }"
       :save-language="

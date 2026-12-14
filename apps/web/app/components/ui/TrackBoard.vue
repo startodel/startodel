@@ -13,6 +13,8 @@ const props = withDefaults(
     /** Animate current along live traces. Ignored when the system asks for reduced motion. */
     flow?: boolean;
     minimap?: boolean;
+    /** The enclosing programme supplies its own view switch. */
+    graphOnly?: boolean;
     /** The height of the board surface, as a CSS length. By default it follows the graph. */
     height?: string;
   }>(),
@@ -37,8 +39,10 @@ onMounted(() => {
   onBeforeUnmount(() => observer.disconnect());
 });
 // Until the width is known, CSS picks the view with a container query.
-const mode = computed(
-  () => view.value ?? (narrow.value === undefined ? "auto" : narrow.value ? "list" : "board"),
+const mode = computed(() =>
+  props.graphOnly
+    ? "board"
+    : (view.value ?? (narrow.value === undefined ? "auto" : narrow.value ? "list" : "board")),
 );
 const shown = computed({
   get: () => (mode.value === "auto" ? "board" : mode.value),
@@ -55,7 +59,7 @@ const views = computed(
 </script>
 <template>
   <section ref="root" class="s-board" :class="'s-board--' + mode" :aria-label="label">
-    <header class="s-board__bar">
+    <header v-if="!graphOnly" class="s-board__bar">
       <div class="s-board__lead">
         <slot name="lead"><span class="s-label">{{ t("track.graph") }}</span></slot>
       </div>

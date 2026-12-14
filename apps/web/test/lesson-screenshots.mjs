@@ -1083,12 +1083,13 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     await help.click();
     await hint.waitFor();
     await visit(prefix + "/tracks/" + track.slug + "?topic=" + events.id);
-    const header = page.locator(".s-page-header");
+    const header = page.locator(".s-next-lesson");
     assert.ok(
       await header.getByText(ru ? "Пройдено 1 из 2" : "Topics completed: 1 of 2").isVisible(),
     );
     assert.ok(await header.getByText(ru ? /Освоено \(уровень/ : /Mastered \(level/).isHidden());
     const complete = ru ? "пройдена" : "completed";
+    await page.getByRole("button", { name: (ru ? ruCopy : en).track.graph }).click();
     const node = page.locator(".s-part").filter({ hasText: events.title });
     await node.getByText(complete, { exact: true }).waitFor();
     const topic = page.locator(".s-topic");
@@ -1122,7 +1123,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   await visit("/tracks/" + track.slug);
   assert.ok(
     await page
-      .locator(".s-page-header")
+      .locator(".s-next-lesson")
       .getByText("Topics completed: 2 of 2", { exact: true })
       .isVisible(),
   );

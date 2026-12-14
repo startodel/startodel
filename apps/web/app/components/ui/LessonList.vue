@@ -16,6 +16,7 @@ defineProps<{
     minutes?: number;
   }[];
   label?: string;
+  current?: string;
 }>();
 const countArgs = useCountArgs();
 </script>
@@ -26,6 +27,7 @@ const countArgs = useCountArgs();
         :is="l.to ? NuxtLinkLocale : 'div'"
         :to="l.to"
         :locale="l.locale"
+        :aria-current="current === l.id ? 'step' : undefined"
         class="s-lessons__row"
         :class="{ 'is-read': l.read }"
       >
@@ -36,9 +38,11 @@ const countArgs = useCountArgs();
           <span v-if="l.minutes">{{ $t("lesson.minutes", { n: l.minutes }) }}</span>
         </span>
         <span v-if="l.read !== undefined" class="s-lessons__state">
-          <UiIcon v-if="l.read" name="check" :size="14" /><span class="s-sr">{{
-            l.read ? $t("topic.read") : $t("lesson.unread")
-          }}</span>
+          <UiIcon v-if="l.read" name="check" :size="14" /><UiIcon
+            v-else-if="current === l.id"
+            name="play"
+            :size="14"
+          /><span class="s-sr">{{ l.read ? $t("topic.read") : $t("lesson.unread") }}</span>
         </span>
         <UiIcon v-if="l.to" name="chevron-right" :size="14" class="s-lessons__go" />
       </component>
@@ -66,6 +70,10 @@ const countArgs = useCountArgs();
   color: var(--s-ink);
   text-decoration: none;
 }
+a.s-lessons__row[aria-current="step"] {
+  background: var(--s-selected);
+  box-shadow: inset 3px 0 var(--s-copper);
+}
 a.s-lessons__row:hover {
   background: var(--s-hover);
 }
@@ -91,6 +99,9 @@ a.s-lessons__row:focus-visible {
 .s-lessons__state {
   display: grid;
   color: var(--s-sage);
+}
+[aria-current="step"] .s-lessons__state {
+  color: var(--s-copper);
 }
 .s-lessons__go {
   grid-column: -2;

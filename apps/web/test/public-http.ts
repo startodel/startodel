@@ -408,11 +408,11 @@ export function publicHttpTests(
         }
         const path = "/lessons/" + copy.lessonId;
         await share(path, source + "/lessons/" + lesson.id, ".s-page-header__title-actions");
-        await share("/tracks/" + copy.slug, source, ".s-page-header__actions");
+        await share("/tracks/" + copy.slug, source, ".s-track-tools");
         await owner.setTrackVisibility(track.id, "private");
 
         await share(path, null, ".s-page-header__title-actions");
-        await share(`/tracks/${track.slug}`, null, ".s-page-header__actions");
+        await share(`/tracks/${track.slug}`, null, ".s-track-tools");
       } finally {
         await browser.close();
       }

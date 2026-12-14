@@ -221,6 +221,8 @@ export async function checkAuthorAnalytics({
             .and(page.locator('[aria-current="page"]'))
             .waitFor();
           if (section === "track") {
+            const summary = page.locator(".s-track-summary summary");
+            await summary.click();
             const card = page.getByRole("link", { name: messages.audit.title, exact: true });
             await card.getByText("1 / 4").waitFor();
             for (const label of [
@@ -238,7 +240,8 @@ export async function checkAuthorAnalytics({
               );
             }
             await card.getByText(messages.audit.inviteNotReady).waitFor();
-            if (width === 1440) await page.locator(".vue-flow__node").first().waitFor();
+            await summary.click();
+            await page.evaluate(() => scrollTo(0, 0));
           }
           if (section === "audit") {
             const termRow = page
