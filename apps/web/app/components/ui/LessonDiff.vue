@@ -265,7 +265,7 @@ const panes = computed(() => {
   color: var(--s-muted);
 }
 .s-diff__copy:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-diff__pre {

@@ -67,7 +67,7 @@ const countArgs = useCountArgs();
   text-decoration: none;
 }
 a.s-lessons__row:hover {
-  background: var(--s-surface);
+  background: var(--s-hover);
 }
 a.s-lessons__row:focus-visible {
   outline-offset: -2px;

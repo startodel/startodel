@@ -42,7 +42,7 @@ const fitText = computed(() => props.fitLabel ?? t("ui.fitView"));
   color: var(--s-muted);
 }
 .s-zoom-controls button:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-zoom-controls__value {

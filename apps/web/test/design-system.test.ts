@@ -27,7 +27,7 @@ function contrast(a: string, b: string) {
 }
 
 test("dark surfaces and controls use warm charcoal with light type", () => {
-  for (const name of ["bg", "sidebar", "surface", "raised", "well", "solid"]) {
+  for (const name of ["bg", "sidebar", "surface", "raised", "well", "hover", "solid"]) {
     const hex = tokens.get(name)!.dark;
     const [red, green, blue] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16));
     expect(red, name).toBeGreaterThanOrEqual(green!);
@@ -37,6 +37,15 @@ test("dark surfaces and controls use warm charcoal with light type", () => {
   expect(luminance(tokens.get("on-solid")!.dark)).toBeGreaterThan(0.5);
 });
 
+test("neutral hover lifts dark surfaces and shades light surfaces", () => {
+  const hover = tokens.get("hover")!;
+  for (const name of ["bg", "sidebar", "surface", "raised", "code-bg"]) {
+    const rest = tokens.get(name)!;
+    expect(luminance(hover.dark), name).toBeGreaterThan(luminance(rest.dark));
+    expect(luminance(hover.light), name).toBeLessThan(luminance(rest.light));
+  }
+});
+
 const tones = ["copper", "stone", "deep", "sage", "ochre", "oxide"];
 const grounds = [
   "bg",
@@ -44,6 +53,7 @@ const grounds = [
   "surface",
   "raised",
   "well",
+  "hover",
   "selected",
   "success",
   "error",

@@ -289,10 +289,10 @@ watchEffect(
   color: var(--s-muted);
 }
 .s-rail__item:hover,
-.s-rail__topic:hover,
+.s-rail__topic:not([aria-current]):hover,
 .s-rail__lesson:hover,
 .s-programme__group > summary:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
 }
 .s-rail__lesson[aria-current],
 .s-rail__item.is-current {

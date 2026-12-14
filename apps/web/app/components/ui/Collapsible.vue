@@ -41,7 +41,7 @@ const open = defineModel<boolean>("open", { default: false });
   color: var(--s-ink);
 }
 .s-root .s-collapsible__trigger:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
 }
 .s-root .s-collapsible__caret {
   color: var(--s-muted);

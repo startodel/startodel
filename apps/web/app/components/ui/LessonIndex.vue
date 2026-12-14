@@ -77,7 +77,7 @@ const active = computed(() => props.current ?? visible.value ?? props.blocks[0]?
 }
 .s-index__item:hover {
   color: var(--s-ink);
-  background: var(--s-surface);
+  background: var(--s-hover);
 }
 .s-index__item.is-current {
   border-left-color: var(--s-copper);

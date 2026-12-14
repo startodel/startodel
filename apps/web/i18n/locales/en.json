@@ -1505,6 +1505,7 @@
       "solid": "Filled controls and Review counts",
       "on-solid": "Text on filled controls",
       "bar": "Progress and Review intervals",
+      "hover": "Neutral row and control hover",
       "selected": "Selection and current navigation",
       "success": "Correct answer",
       "error": "Wrong answer",

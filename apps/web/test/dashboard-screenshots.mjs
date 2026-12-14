@@ -3,6 +3,68 @@ import { join } from "node:path";
 import { forUser } from "@startodel/db";
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 
+function luminance(rgb) {
+  const [r, g, b] = rgb.match(/\d+/g).map((value) => {
+    const c = Number(value) / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// The resting fill of a transparent control comes from its nearest painted ancestor.
+function paint(locator) {
+  return locator.evaluate(async (el) => {
+    await Promise.all(el.getAnimations().map((animation) => animation.finished));
+    let surface = el;
+    while (getComputedStyle(surface).backgroundColor === "rgba(0, 0, 0, 0)") {
+      surface = surface.parentElement;
+    }
+    return {
+      background: getComputedStyle(surface).backgroundColor,
+      ink: getComputedStyle(el).color,
+    };
+  });
+}
+
+async function checkHover(page, theme, raised, path) {
+  await page.mouse.move(0, 0);
+  const day = page.locator(".s-day__button:not([aria-current])").first();
+  const targets = raised
+    ? [page.locator(".s-dashboard .s-card .s-button--ghost")]
+    : [
+        day,
+        page.locator(".s-rail__nav .s-rail__item:not(.is-current)").first(),
+        page.locator(".s-rail__item--track:not(.is-current)").first(),
+        page.locator(".s-dashboard__reviews a"),
+      ];
+  for (const target of targets) {
+    const rest = await paint(target);
+    await target.hover();
+    const hover = await paint(target);
+    const bg = luminance(hover.background);
+    const fg = luminance(hover.ink);
+    const change = bg - luminance(rest.background);
+    assert.ok(
+      theme === "dark" ? change > 0 : change < 0,
+      `${target} in ${theme}: ${rest.background} → ${hover.background}`,
+    );
+    assert.ok((Math.max(bg, fg) + 0.05) / (Math.min(bg, fg) + 0.05) >= 4.5);
+  }
+  await page.screenshot({ path: path + "-hover.png", animations: "disabled" });
+  await page.mouse.move(0, 0);
+  if (raised) return;
+  for (const selector of [
+    '.s-day__button[aria-current="date"]',
+    '.s-rail__nav [aria-current="page"]',
+  ]) {
+    const current = page.locator(selector);
+    const rest = await paint(current);
+    await current.hover();
+    assert.deepEqual(await paint(current), rest);
+  }
+  await page.mouse.move(0, 0);
+}
+
 export async function checkDashboard({ page, visit, signIn, request, origin, db, directory }) {
   await signIn("dashboard");
   const { user } = await (await request.get(origin + "/api/me")).json();
@@ -174,6 +236,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         const path = join(directory, view + "-ru-" + width + suffix);
         await page.screenshot({ path: path + "-view.png", animations: "disabled" });
         await page.screenshot({ path: path + ".png", fullPage: true, animations: "disabled" });
+        if (width === 1440) await checkHover(page, theme, view === "dashboard-specimen", path);
         if (view === "dashboard-specimen" && theme === "light") {
           const history = main.locator(".s-dashboard__more summary").first();
           const intervals = main.locator(".s-dashboard__more summary").last();

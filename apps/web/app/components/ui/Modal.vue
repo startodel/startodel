@@ -155,7 +155,7 @@ const layer = useLayer();
   color: var(--s-muted);
 }
 .s-root button.s-modal__close:hover {
-  background: var(--s-well);
+  background: var(--s-hover);
   color: var(--s-ink);
 }
 .s-root .s-modal__body {
