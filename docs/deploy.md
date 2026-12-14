@@ -86,22 +86,11 @@ Once startup finishes, expect `{"ok":true,"db":"up"}`. The image healthcheck rea
 
 ## Runner
 
-The optional [Runner](adr/0053-code-runner-service.md) is a private service. Leave `NUXT_RUNNER_URL` and `NUXT_RUNNER_SECRET` empty to keep it unconfigured. Wait for the pinned image to pass the Node compatibility suite under gVisor before enabling it. [Issue #339](https://github.com/startodel/startodel/issues/339) covers the host runbook, setup script and smoke test.
+The optional [Runner](adr/0053-code-runner-service.md) is a private service. Follow the [Runner host runbook](ops/runner-host.md) for setup, verification, deployment and rollback. Leave `NUXT_RUNNER_URL` and `NUXT_RUNNER_SECRET` empty until the pinned image passes the gVisor acceptance gate.
 
-Use Linux 5.9 or newer with Docker Engine supporting [API v1.47](https://docs.docker.com/reference/api/engine/version/v1.47/), resource controls and the registered gVisor runtime. Install `runsc`, register it with `runsc install`, reload Docker and confirm that Engine info lists `runsc` in `Runtimes`. Pre-pull the exact multi-platform image below. A missing image fails readiness and runs. Neither service can pull images.
+On de2, Docker 29.9.2 picked up `runsc` on reload without a restart. Node 26.15.0 reported `4.19.0-gvisor`. In Dokploy v0.31.7, the web Application's Network setting replaces its default networks. Deploy Compose first to create `startodel-runner`, then attach the Application to both that overlay and `dokploy-network` for Traefik. With no domain, Dokploy leaves the Runner and proxy off `dokploy-network`.
 
-```sh
-docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
-```
-
-Deploy the Runner and its filtering proxy sidecar as a Dokploy **Compose** service using [apps/runner/compose.yaml](../apps/runner/compose.yaml) with the build context set to `apps/runner`. Both services run as the Node user with a read-only filesystem. The image uses Node 26.15.0's built-in TypeScript stripping and needs no install or compilation step.
-
-- Compose creates the attachable internal overlay network `startodel-runner`. The `startodel-web` Dokploy Application runs as a Swarm service and needs an overlay to reach the Runner. In the Application's **Advanced > Swarm settings > Network**, add `startodel-runner` as an extra network. Retain `dokploy-network` for Traefik to serve the public domain. This setting and connectivity remain unverified until [#339](https://github.com/startodel/startodel/issues/339) checks them on the host.
-- Keep the Runner and proxy off `dokploy-network`. Disable automatic network attachment for the Compose service and configure no domain or published port. Only the Runner and proxy share the internal `engine` bridge. Sandboxes use network mode `none`.
-- Run one Runner per Engine. On startup it removes all containers carrying its label after the proxy rechecks ownership. A sandbox also exits two seconds after its wall limit if the Runner disappears.
-- Set `DOCKER_SOCKET_GID` to the numeric group ID of the host socket. Only the proxy mounts it. Treat socket access as privileged even with a read-only mount. The Runner uses `RUNNER_PROXY_URL=http://runner-proxy:2375` and never receives the socket. The proxy checks the entire create request and inspects the full container ID and Runner label before forwarding operations.
-- Generate a separate secret with `openssl rand -hex 32`. Set `RUNNER_SECRET` in Compose and the same value in the app's private `NUXT_RUNNER_SECRET`. Set `NUXT_RUNNER_URL=http://runner:8080`. All requests require `Authorization: Bearer <secret>`. The server derives `X-Runner-Subject` from the Session User. Keep both headers out of logs.
-- The Runner gets 0.5 CPU and 256 MiB, the proxy 0.5 CPU and 128 MiB. Budget separately for each sandbox. Set `RUNNER_CONCURRENCY` (default 2) and `RUNNER_PER_MINUTE` (default 10 per User) to positive integers. Mirror these in `NUXT_RUNNER_CONCURRENCY` and `NUXT_RUNNER_PER_MINUTE`. Both processes enforce their own limits. Capacity returns HTTP 503 and per-User throttling returns 429.
+Run one Runner per Engine. On startup it removes all containers carrying its label after the proxy rechecks ownership. A sandbox also exits two seconds after its wall limit if the Runner disappears. All requests require `Authorization: Bearer <secret>`. The server derives `X-Runner-Subject` from the Session User. Keep both headers out of logs. The app and Runner each enforce capacity (HTTP 503) and per-User limits (429).
 
 From the app network, authenticated `GET /v1/health` checks the proxy, runtime and image. `GET /v1/runtimes` lists runtime IDs, versions and commands. `POST /v1/runs` accepts up to 512 KiB of JSON. The ceilings are 5,000 ms wall time, 3,000 ms CPU time, 256 MiB memory, 64 tasks, 64 KiB each for stdin, stdout and stderr, and 1 MiB per file on a 16 MiB tmpfs. The [source file limits](adr/0054-runnable-and-annotated-code-blocks.md#several-files-in-one-block) also apply.
 
@@ -111,13 +100,9 @@ The app supplies stored hidden tests as `role: "test"`. The sandbox removes its 
 
 ### Runner tests
 
-On a dedicated test host with the image pre-pulled, run the following command at the workspace root. It starts temporary HTTP servers on loopback. Without an explicit test endpoint, an available Engine and registered `runsc`, the Docker suites report why they skipped.
+Run the [gVisor acceptance gate](ops/runner-host.md#gvisor-acceptance-gate) on the target host after every image or runtime change. The suites start temporary HTTP servers on loopback and skip if the requested Engine or runtime is unavailable. CI sets `NODE_ENV=test` and `RUNNER_TEST_ALLOW_RUNC=1` for trusted fixtures on a disposable GitHub runner. Never set the flag in deployment.
 
-```sh
-RUNNER_TEST_ENGINE=unix:///var/run/docker.sock pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose
-```
-
-CI sets both `NODE_ENV=test` and `RUNNER_TEST_ALLOW_RUNC=1` for trusted fixtures on a disposable GitHub runner. These results cover runc only. The command arguments initially carry the encoded files. Clearing them does not guarantee confidentiality on every runtime. Verify that learner code cannot read the hidden marker through sandbox procfs under runsc as part of #339. Never set the flag in deployment. Repeat the gVisor suite on every image or runtime change.
+The command arguments initially carry the encoded files. Clearing them does not guarantee confidentiality on every runtime. Verify under `runsc` that learner code cannot read the hidden marker through sandbox procfs.
 
 ## Migrations and rollback
 
