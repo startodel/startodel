@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
 import { eq, inArray, sql } from "drizzle-orm";
 import type { ExerciseAssessment } from "@startodel/core";
 import { createDatabase, forUser } from "@startodel/db";
-import { profiles, tracks, users } from "@startodel/db/schema";
+import { lessons, profiles, tracks, users } from "@startodel/db/schema";
 
 const url = process.env.DATABASE_URL_TEST;
 describe.skipIf(!url)("Enrollments and Author Analytics", () => {
@@ -214,6 +214,144 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       subjectIssues: 0,
       blockIssues: 0,
     });
+  });
+
+  test("guide findings follow current Block and flow hashes even when another subject needs inspection", async () => {
+    const topic = await author.upsertTopic({ slug: "indexes", title: "Indexes" });
+    await author.attachTopics(source.id, [topic.slug]);
+    const lesson = (await author.createLesson({
+      topicId: topic.id,
+      title: "Compare query plans",
+      blocks: [
+        { id: "scan", type: "theory", markdown: "Visit each row." },
+        { id: "cost", type: "theory", markdown: "Compare the cost estimates." },
+        { id: "seek", type: "theory", markdown: "Find the first matching key." },
+      ],
+    }))!;
+    const lessonId = lesson.id;
+    const report = (await author.getTrackAudit(source.id))!;
+    const run = (await author.startAuditRun(source.id))!;
+    const yellow = { level: "yellow", category: "gaps", comment: "Show the first match." } as const;
+    const red = {
+      level: "red",
+      category: "facts",
+      comment: "Distinguish costs from elapsed time.",
+    } as const;
+    await author.recordSubjectAudits(run.id, [
+      {
+        kind: "track_flow",
+        trackId: source.id,
+        hash: report.subjects.trackFlow.currentHash,
+        ...red,
+      },
+      {
+        kind: "topic_flow",
+        topicId: topic.id,
+        hash: report.subjects.topicFlows[0]!.currentHash,
+        ...yellow,
+      },
+      {
+        kind: "lesson_flow",
+        lessonId,
+        hash: report.subjects.lessons[0]!.flow!.currentHash,
+        ...yellow,
+      },
+    ]);
+    await author.recordBlockAudits(
+      run.id,
+      report.lessons[0]!.blocks.map(({ blockId, hash }) => ({
+        lessonId,
+        blockId,
+        hash,
+        ...(blockId === "cost" ? red : yellow),
+      })),
+    );
+    await author.finishAuditRun(run.id);
+
+    async function compare(subjectIssues: number, blockIssues: number) {
+      const current = (await author.getTrack(source.id))!;
+      const guide = await author.getGuideAudits(current);
+      const audit = (await author.getTrackAudit(source.id))!;
+      const { yellow, red } = audit.subjects.counts;
+      const findings = audit.lessons
+        .flatMap((row) => row.blocks)
+        .filter(({ level }) => level === "red" || level === "yellow");
+      expect(guide).toMatchObject({ subjectIssues, blockIssues });
+      expect(yellow + red).toBe(subjectIssues);
+      expect(findings).toHaveLength(blockIssues);
+      return audit;
+    }
+    await compare(3, 3);
+    expect(await other.getTrackAudit(source.id)).toBeUndefined();
+    expect(await other.getGuideAudits(source)).toMatchObject({ subjectIssues: 0, blockIssues: 0 });
+
+    await author.updateTrack(source.id, { audience: "Database administrators." });
+    await compare(2, 3);
+    await author.updateLesson(lessonId, { summary: "Compare two plans for the same query." });
+    await compare(1, 3);
+    await author.updateLessonBlock(lessonId, "scan", {
+      type: "theory",
+      markdown: "A sequential scan visits each row.",
+    });
+    const changed = await compare(0, 2);
+    expect(changed.lessons[0]!.blocks[0]).toMatchObject({
+      level: "unchecked",
+      comment: yellow.comment,
+    });
+    await author.deleteLessonBlock(lessonId, "cost");
+    const remaining = await compare(0, 1);
+    expect(remaining.inviteReady).toBe(false);
+    await auditTrackGreen(author, source.id);
+    expect((await compare(0, 0)).inviteReady).toBe(true);
+    expect(await author.listAuditRuns(source.id)).toHaveLength(2);
+  });
+
+  test("an unresolved Track flow beyond the guide read limit requires the full audit", async () => {
+    const topic = await author.upsertTopic({ slug: "plans", title: "Plans" });
+    await author.attachTopics(source.id, [topic.slug]);
+    await db.insert(lessons).values(
+      Array.from({ length: 101 }, (_, position) => ({
+        userId: source.userId,
+        topicId: topic.id,
+        position,
+        language: "en" as const,
+        title: `Query plan ${position + 1}`,
+        blocks: [
+          {
+            id: "plan",
+            type: "theory" as const,
+            markdown: "Compare the estimated cost with the previous plan.",
+          },
+        ],
+      })),
+    );
+    const report = (await author.getTrackAudit(source.id))!;
+    const run = (await author.startAuditRun(source.id))!;
+    const issue = {
+      level: "yellow",
+      category: "clarity",
+      comment: "Describe the first comparison.",
+    } as const;
+    const first = report.lessons[0]!;
+    await author.recordBlockAudits(run.id, [
+      { lessonId: first.id, blockId: "plan", hash: first.blocks[0]!.hash, ...issue },
+    ]);
+    // A single affected Lesson is still exact even when the Track is large.
+    expect(await author.getGuideAudits(source)).toMatchObject({ subjectIssues: 0, blockIssues: 1 });
+    await author.recordSubjectAudits(run.id, [
+      {
+        kind: "track_flow",
+        trackId: source.id,
+        hash: report.subjects.trackFlow.currentHash,
+        ...issue,
+      },
+    ]);
+    await author.finishAuditRun(run.id);
+    expect(await author.getGuideAudits(source)).toMatchObject({
+      subjectIssues: null,
+      blockIssues: null,
+    });
+    expect((await author.getTrackAudit(source.id))!.subjects.counts.yellow).toBe(1);
   });
 
   test("Lesson flow is advisory and a changed Block requires a new inspection", async () => {

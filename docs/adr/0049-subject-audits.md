@@ -34,7 +34,11 @@ A **Track Flow Audit** hashes `{ textHash, topics, edges }`. The `track_text` ha
 
 Migration 0041 extends `subject_audits_target`. The two flow kinds use the existing typed targets and Audit Run history. `get_track_content` returns `flowHash` and `flowAudit` on each Topic and, when all Topics are on the page, the Track. Hashes cover the original content before Block filtering. `get_track_audit` always returns `subjects.topicFlows` and `subjects.trackFlow` and includes both in the advisory counts.
 
-The [author guide](0012-agent-guidance-from-markdown.md) checks text and Term hashes and inspects up to five candidate Lesson flows, fetching a sixth to signal more. It reuses the latest Subject Audits and adds one SQL count over the latest Block Audit per Lesson and Block ID. Current Block and enclosing flow hashes require the original Blocks. The guide flags missing Topic flow rows only for Topics with Lessons and a missing Track flow row only when the Track has Topics and each has a Lesson. Its yellow and red counts can include stale flows and changed or removed Blocks where it cannot compare hashes. Confirm current findings and stale flows with `get_track_audit`.
+The [author guide](0012-agent-guidance-from-markdown.md) checks text and Term hashes and looks for missing Topic flow rows on Topics with Lessons. It suggests a missing Track flow only when the Track has Topics and each has a Lesson.
+
+For unresolved findings, select yellow or red candidates **after** identifying the latest audit of each target. Read the original Lessons for those Blocks and Lesson flows, every Lesson in a candidate Topic flow and the entire ordered sequence and edges for a candidate Track flow. Use the full report’s Block and Subject Audit checks. A removed target contributes nothing. A changed hash leaves the target unchecked, even if the previous verdict was red. Keep the audit history and the Invite Gate unchanged.
+
+Limit the guide to 100 original Lessons per call. If the candidates require more, direct the author to `get_track_audit` without publishing partial counts. Otherwise use any remaining capacity to inspect up to five additional Lesson flows for an unchecked or stale subject. This sample never determines the yellow and red counts. The guide does not run publishing checks or load answer counts.
 
 ## Consequences
 
