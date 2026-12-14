@@ -1,3 +1,4 @@
+import { nodeEntryPath } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
@@ -43,6 +44,15 @@ const forwardReferences = [
   /\b(?:we(?:['’]ll|\s+will)\s+come\s+back\s+to|more\s+on\s+this\s+later|(?:explained|covered)\s+in\s+the\s+next\s+lesson)\b/i,
 ];
 
+// Match directions, skipping descriptive uses like “workers run locally”.
+const runDirections = [
+  /\bsave\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /(?:^|[.!?:,]\s*|\b(?:then|and|please)\s+)run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
+  /\bcopy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /(?<!\p{L})(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
+  /(?<!\p{L})запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
+];
+
 function teachingText(block: Record<string, unknown> | undefined) {
   if (block?.type !== "theory" && block?.type !== "callout" && block?.type !== "code") return;
   const path = block.type === "code" ? "explanation" : "markdown";
@@ -84,6 +94,18 @@ export function lessonTeachingIssues(
         message:
           "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
+    if (
+      block.type === "code" &&
+      !block.runnable &&
+      typeof block.language === "string" &&
+      nodeEntryPath(block.language)
+    )
+      issues.push({
+        code: "code_not_runnable_when_runtime_available",
+        ...location,
+        patchPath: "runnable",
+        message: "For a self-contained Node example, set runnable to true and runtime to node-26.",
+      });
     const text = teachingText(block);
     if (text) {
       const terms = newTeachingTerms(text.paragraphs, taught, declarations);
@@ -95,14 +117,25 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
+      const prose = text.paragraphs.map((parts) =>
+        parts
+          .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
+          .join("")
+          .trim(),
+      );
+      if (
+        block.type !== "callout" &&
+        prose.some((line) => runDirections.some((pattern) => pattern.test(line)))
+      )
+        issues.push({
+          code: "run_instruction_in_prose",
+          ...location,
+          patchPath: text.path,
+          message: "Remove local setup and run instructions. Use Run in the Code Block.",
+        });
       if (
         !(index === lastTheory && endsWithRecap) &&
-        text.paragraphs.some((parts) => {
-          const prose = parts
-            .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
-            .join("");
-          return forwardReferences.some((pattern) => pattern.test(prose));
-        })
+        prose.some((line) => forwardReferences.some((pattern) => pattern.test(line)))
       )
         issues.push({
           code: "teaching_forward_reference",

@@ -70,6 +70,8 @@ export type TrackCheckIssueCode =
   | "teaching_forward_reference"
   | "predict_exercise_without_code"
   | "code_without_trace"
+  | "code_not_runnable_when_runtime_available"
+  | "run_instruction_in_prose"
   | "topic_without_exercise"
   | "topic_without_write_exercise"
   | "track_without_links"
@@ -206,6 +208,8 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "code_not_runnable_when_runtime_available",
+  "run_instruction_in_prose",
   "topic_without_exercise",
   "topic_without_write_exercise",
   "track_without_links",
@@ -341,7 +345,12 @@ function collectExampleIdentifiers(names: Set<string>, block: Record<string, unk
   if (typeof block.language !== "string") return;
   const languageParser = exampleParsers.get(block.language.trim().toLowerCase());
   if (!languageParser) return;
-  const sources = block.type === "comparison" ? [block.before, block.after] : [block.code];
+  const sources =
+    block.type === "comparison"
+      ? [block.before, block.after]
+      : Array.isArray(block.files)
+        ? block.files.map((file) => asRecord(file)?.code)
+        : [block.code];
   for (const source of sources) {
     if (typeof source !== "string") continue;
     languageParser.parse(source).iterate({

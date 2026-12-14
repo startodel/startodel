@@ -1,3 +1,4 @@
+import { canonicalHash } from "./content-audit.ts";
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
@@ -318,7 +319,7 @@ export function resolveAvailableLanguages(
 
 const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: [],
-  code: ["language", "code"],
+  code: ["language", "code", "files", "entry", "runnable", "runtime"],
   comparison: ["labels", "language"],
   diagram: [],
   callout: ["variant"],
@@ -358,7 +359,11 @@ function asRecord(input: unknown, label: string): Record<string, unknown> {
 }
 
 function same(left: unknown, right: unknown) {
-  return Object.is(left, right) || JSON.stringify(left) === JSON.stringify(right);
+  // jsonb can reorder the keys in a file, but the order of the files matters.
+  return (
+    Object.is(left, right) ||
+    (Array.isArray(left) && Array.isArray(right) && canonicalHash(left) === canonicalHash(right))
+  );
 }
 
 function requireText(value: unknown, label: string) {
