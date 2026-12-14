@@ -73,7 +73,7 @@ The only sandbox image is the multi-platform `node-26` image. For manual setup, 
 docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
 ```
 
-For an update, change the digest together in the [Runner Dockerfile](../../apps/runner/Dockerfile) and [sandbox policy](../../apps/runner/src/policy.ts). Update both image references here and the pull command in [CI](../../.github/workflows/ci.yml). Both host scripts read the Dockerfile. Pre-pull the new digest, repeat verification and the gVisor gate, then deploy the tested revision.
+For an update, change the digest together in the [Runner Dockerfile](../../apps/runner/Dockerfile) and [sandbox policy](../../apps/runner/src/policy.ts). Update both image references here and the pull command in [CI](../../.github/workflows/ci.yml). Both host scripts read the Dockerfile. Pre-pull the new digest, repeat verification and the gVisor gate, then select [**Deploy**](#dokploy-compose-service) for the tested revision.
 
 ## Verification
 
@@ -113,10 +113,12 @@ Peak memory included gVisor overhead. A trivial run reported about 146 MB of the
 
 ## Dokploy Compose service
 
+For Runner updates, use **Deploy** to pull the configured branch (`main`). **Redeploy** rebuilds the existing checkout without pulling new code.
+
 1. Create a **Compose service** of type `docker-compose`. Select **GitHub**, `startodel/startodel`, branch `main`, compose path `./apps/runner/compose.yaml`. The [Compose file](../../apps/runner/compose.yaml) resolves both build contexts to `apps/runner`.
 2. Leave domains empty, publish no ports and turn off **Isolated Deployment**, **Randomize** and **Autodeploy**. Deploy manually so each image change passes the gate first. In Dokploy v0.31.7, a Compose service without a domain stays off `dokploy-network`.
 3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional positive integers `RUNNER_CONCURRENCY` and `RUNNER_PER_MINUTE` default to 2 concurrent runs and 10 runs per User per minute.
-4. Save and deploy. Wait for both containers to run and check their networks before changing the Application.
+4. Save and select **Deploy**. Wait for both containers to run and check their networks before changing the Application.
 
 ```sh
 docker network inspect startodel-runner --format '{{.Driver}} {{.Internal}} {{.Attachable}}'
@@ -132,6 +134,8 @@ In Dokploy v0.31.7, **Advanced > Swarm Settings > Network** (`networkSwarm`) rep
 ```json
 [{ "Target": "dokploy-network" }, { "Target": "startodel-runner" }]
 ```
+
+Dokploy stores the web Application's environment variables in encrypted form. Change them only through the Dokploy UI or API. Never edit them directly in the database.
 
 In its **Environment** tab, set `NUXT_RUNNER_URL=http://runner:8080` and `NUXT_RUNNER_SECRET` to the same secret as `RUNNER_SECRET`. Mirror the two limits in `NUXT_RUNNER_CONCURRENCY` and `NUXT_RUNNER_PER_MINUTE`. Save and redeploy. Confirm the public `/api/health` still returns `{"ok":true,"db":"up"}`.
 
@@ -172,7 +176,7 @@ Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a sec
 
 ## Rollback
 
-1. Clear the web Application's Network (restore `networkSwarm` to `null`) and remove all `NUXT_RUNNER_*` variables. Redeploy and verify public health.
+1. Clear the web Application's Network (restore `networkSwarm` to `null`) and remove all `NUXT_RUNNER_*` variables through the [Dokploy UI or API](#web-application-network-and-environment). Redeploy and verify public health.
 2. Stop and delete the Runner Compose service. If the overlay remains, run `docker network rm startodel-runner`.
 3. To undo host setup, ensure no other workloads need `runsc`. As root, restore the backup below. If the file was originally absent, replace the copy command with `rm /etc/docker/daemon.json`. Preserve any unrelated changes made since setup.
 
