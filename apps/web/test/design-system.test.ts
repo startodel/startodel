@@ -356,6 +356,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
+    UiCodeBar: "UiCodeViewer",
     UiTermsCheckbox: "UiQuestionnaire",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(

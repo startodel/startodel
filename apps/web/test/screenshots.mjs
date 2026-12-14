@@ -532,7 +532,8 @@ async function exercise() {
       for (const width of [1440, 390]) {
         await page.emulateMedia({ colorScheme: theme });
         await page.setViewportSize({ width, height: 960 });
-        for (const [name, path, selector] of [
+        for (const [name, path, selector, output = "Worker ready"] of [
+          ["single", "/design/components", "#specimen-code-run", "42"],
           ["showcase", "/design/components", "#specimen-code-group"],
           ["group", "/lessons/" + lesson.id, "#lesson-block-workers"],
         ]) {
@@ -540,7 +541,8 @@ async function exercise() {
           const block = page.locator(selector);
           await block.locator(".cm-content:visible").waitFor();
           await block.getByRole("button", { name: "Run", exact: true }).click();
-          await block.getByText("Worker ready", { exact: true }).waitFor();
+          await block.getByText(output, { exact: true }).waitFor();
+          assert.equal(await block.getByRole("button", { name: "Copy" }).count(), 1);
           await page.evaluate(() => document.fonts.ready);
           assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
@@ -871,7 +873,7 @@ async function exercise() {
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
       (prefix ? ru : en).lesson.exerciseOutline.replace("{title}", trace.title),
     ]);
-    await page.locator("#lesson-block-order").getByText("timers.js", { exact: true }).waitFor();
+    assert.equal(await page.locator(".s-code__title").textContent(), "timers.js");
     assert.equal(
       (await page.locator("#lesson-block-timers .s-code__pre").textContent()).trimEnd(),
       blocks.find((block) => block.id === "timers").questions[0].code.source,

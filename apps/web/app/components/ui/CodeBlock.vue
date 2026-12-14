@@ -17,7 +17,7 @@ const props = withDefaults(
   { language: "text", lineNumbers: true },
 );
 const { t } = useI18n();
-const editable = computed(() => props.runnable && props.runner && props.runner !== "guest");
+const editable = computed(() => props.runnable && typeof props.runner === "function");
 const editorLanguage = computed(() => {
   const path = nodeEntryPath(props.language);
   return path ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language;
@@ -71,7 +71,7 @@ async function run() {
     :line-numbers="lineNumbers"
   />
   <div v-else class="s-program">
-    <strong v-if="title" class="s-program__title">{{ title }}</strong>
+    <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
     <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
       <template v-for="(file, i) in files" :key="i" #[String(i)]>
         <UiExerciseEditor
@@ -82,7 +82,9 @@ async function run() {
           :language="editorLanguage"
           :label="file.path"
           @change="copies[i] = $event"
-        />
+        >
+          <UiCodeBar :code="copies[i]!" :language="language" />
+        </UiExerciseEditor>
         <UiCodeViewer v-else :code="file.code" :language="language" />
       </template>
     </UiTabs>
@@ -92,29 +94,35 @@ async function run() {
       :language="editorLanguage"
       :label="$t('run.editor')"
       @change="copies[0] = $event"
+    >
+      <UiCodeBar :code="copies[0]!" :language="language" :title="title" />
+    </UiExerciseEditor>
+    <UiCodeViewer
+      v-else
+      :code="code!"
+      :language="language"
+      :title="title"
+      :line-numbers="lineNumbers"
     />
-    <UiCodeViewer v-else :code="code!" :language="language" />
     <div v-if="editable" class="s-cluster s-program__actions">
-      <UiButton
-        variant="primary"
-        icon="play"
-        :disabled="runner === 'unavailable' || tooLong"
-        :loading="pending"
-        @click="run"
-        >{{ pending ? $t("run.running") : $t("run.start") }}</UiButton
-      >
+      <UiButton variant="primary" icon="play" :disabled="tooLong" :loading="pending" @click="run">{{
+        pending ? $t("run.running") : $t("run.start")
+      }}</UiButton>
       <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
         $t("run.resetAll")
       }}</UiButton>
     </div>
-    <div v-if="runnable && runner" role="status" class="s-program__status">
+    <div v-if="runnable" role="status" class="s-program__status">
       <NuxtLinkLocale
         v-if="runner === 'guest' || failure === 'guest'"
         to="/signin"
         class="s-link"
         >{{ $t("run.signIn") }}</NuxtLinkLocale
       >
-      <p v-else-if="runner === 'unavailable' || failure === 'unavailable'" class="s-label">
+      <p
+        v-else-if="!runner || runner === 'unavailable' || failure === 'unavailable'"
+        class="s-label"
+      >
         <UiIcon name="info" />{{ $t("run.unavailable") }}
       </p>
       <p v-else-if="tooLong" class="s-label">

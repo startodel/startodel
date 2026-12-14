@@ -260,6 +260,7 @@ export function publicHttpTests(
     const single = {
       type: "code",
       id: "one",
+      title: "value.ts",
       language: "ts",
       code: "const n: number = 1",
       ...runnable,
@@ -382,6 +383,7 @@ export function publicHttpTests(
     page.setDefaultTimeout(5000);
     const path = "/t/" + track.slug + "/lessons/" + lesson.id;
     const block = page.locator("#lesson-block-workers");
+    const single = page.locator("#lesson-block-one");
     const button = (name: string) => block.getByRole("button", { name, exact: true });
     const editor = block.locator(".cm-content:visible");
     const main = block.getByRole("tab", { name: /main.js.*entry/i });
@@ -390,26 +392,42 @@ export function publicHttpTests(
     await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
     expect(await block.innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
+    expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
+    expect(await single.locator(".s-code__pre").innerText()).toContain("const n: number");
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(env().origin + path);
-    await editor.waitFor();
-    expect(await button("Run").isDisabled()).toBe(true);
+    await block.locator(".s-code__pre").waitFor();
+    expect(await button("Run").count()).toBe(0);
+    expect(await page.locator(".s-editor").count()).toBe(0);
     expect(await block.innerText()).toContain("Running code is currently unavailable.");
     expect(fake.requests).toHaveLength(0);
     await page.goto(app.origin + path);
     await editor.waitFor();
-    async function edit(text: string) {
-      await editor.click();
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
+    async function edit(text: string, field = editor) {
+      await field.click();
       await page.keyboard.press("Control+a");
       await page.keyboard.press("Backspace");
       await page.keyboard.insertText(text);
     }
+    expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
+    expect(await single.locator(".s-code__lang").innerText()).toBe("ts");
+    await edit("const n = 2", single.locator(".cm-content"));
+    await single.getByRole("button", { name: "Copy" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("const n = 2");
+    await single.getByRole("button", { name: "Reset" }).click();
+    expect(await single.locator(".cm-content").innerText()).toContain("const n: number");
     await edit("first()");
     await worker.click();
     await edit("second()");
     await main.click();
     await editor.getByText("first", { exact: true }).waitFor();
+    expect(await block.locator(".s-code__lang").innerText()).toBe("js");
+    await button("Copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("first()");
     await button("Run").click();
     await block.getByText("Worker ready").waitFor();
     expect(await block.innerText()).toContain("41 ms");
@@ -440,7 +458,6 @@ export function publicHttpTests(
     await block.getByText(ru.run.outputLimit).waitFor();
     expect(await block.innerText()).toContain(ru.run.truncated);
 
-    const single = page.locator("#lesson-block-one");
     const start = single.getByRole("button", { name: ru.run.start });
     Object.assign(fake.result, {
       status: "ok",

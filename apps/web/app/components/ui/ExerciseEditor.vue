@@ -62,9 +62,11 @@ function reset() {
 <template>
   <div class="s-editor">
     <div class="s-editor__bar">
-      <UiBadge variant="outline" icon="code">{{
-        language === "text" ? $t("lesson.plainText") : language
-      }}</UiBadge>
+      <slot>
+        <UiBadge variant="outline" icon="code">{{
+          language === "text" ? $t("lesson.plainText") : language
+        }}</UiBadge>
+      </slot>
       <UiButton size="sm" variant="ghost" :disabled="!modified" @click="reset">{{
         $t("lesson.reset")
       }}</UiButton>

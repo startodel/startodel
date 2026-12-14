@@ -6,7 +6,6 @@ const props = withDefaults(
 );
 const lines = shallowRef<CodeToken[][]>();
 const plain = computed(() => props.code.replace(/\n$/, "").split("\n"));
-const { state, copy } = useCopy();
 const viewport = useTemplateRef("viewport");
 const content = useTemplateRef("content");
 const fadeLeft = ref(false);
@@ -40,19 +39,8 @@ onMounted(() =>
 </script>
 <template>
   <figure class="s-code">
-    <figcaption class="s-code__bar">
-      <span class="s-code__lang">{{ language }}</span>
-      <span v-if="title" class="s-code__title">{{ title }}</span>
-      <button type="button" class="s-code__copy" :aria-label="$t('ui.copy')" @click="copy(code)">
-        <UiIcon :name="state === 'copied' ? 'check' : 'copy'" :size="14" />
-        <span role="status">{{
-          state === "copied"
-            ? $t("common.copied")
-            : state === "failed"
-              ? $t("ui.copyManual")
-              : $t("ui.copy")
-        }}</span>
-      </button>
+    <figcaption>
+      <UiCodeBar :code="code" :language="language" :title="title" />
     </figcaption>
     <div
       class="s-code__viewport"
@@ -75,43 +63,9 @@ onMounted(() =>
   background: var(--s-code-bg);
   overflow: hidden;
 }
-.s-code__bar {
-  display: flex;
-  align-items: center;
-  gap: var(--s-3);
-  min-height: 2rem;
+.s-code > figcaption {
   padding: 0 var(--s-2) 0 var(--s-3);
   border-bottom: 1px solid var(--s-line);
-  font: 500 var(--s-text-xs) / 1 var(--s-font-mono);
-  color: var(--s-muted);
-}
-.s-code__lang {
-  color: var(--s-stone);
-  overflow-wrap: anywhere;
-}
-.s-code__title {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-  line-height: 1.45;
-  padding-block: var(--s-2);
-}
-.s-code__copy {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.375rem;
-  min-height: 2.75rem;
-  margin-left: auto;
-  padding: 0 var(--s-2);
-  border-radius: var(--s-radius-xs);
-  font: inherit;
-  letter-spacing: inherit;
-  text-transform: inherit;
-  color: var(--s-muted);
-}
-.s-code__copy:hover {
-  background: var(--s-hover);
-  color: var(--s-ink);
 }
 .s-code__viewport {
   position: relative;

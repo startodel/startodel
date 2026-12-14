@@ -70,6 +70,7 @@ const prompt =
     >
       <UiCodeBlock
         block-id="sum"
+        title="sum.ts"
         language="ts"
         code="const n: number = 6;&#10;console.log(n * 7);"
         runnable
@@ -84,6 +85,7 @@ const prompt =
     >
       <UiCodeBlock
         block-id="workers"
+        title="Worker threads"
         language="js"
         :files="files"
         entry="main.js"
