@@ -103,6 +103,52 @@ test("only role test runs, with output separated from the machine report and no 
   expect(last.exitCode).toBe(1);
 });
 
+test("hidden test output cannot truncate the visible report", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "main.cjs", content: "module.exports=1" },
+      {
+        path: "hidden.test.cjs",
+        role: "hidden",
+        content: `require("node:test")("secret",()=>console.log("hidden-marker"+"x".repeat(4000)))`,
+      },
+      {
+        path: "visible.test.cjs",
+        role: "test",
+        content: `require("node:test")("shown",()=>{console.log("visible-ok");require("node:assert/strict").equal(require("./main.cjs"),1)})`,
+      },
+    ],
+    "test",
+    { stdoutBytes: 2000 },
+  );
+  expect(text).toContain("visible-ok");
+  expect(text).toContain('"name":"secret"');
+  expect(text).toContain('"name":"shown"');
+  expect(text).not.toContain("hidden-marker");
+  expect(last.exitCode).toBe(0);
+});
+
+test("visible test output still stops the run at the shared cap", async () => {
+  const { text } = await fixture(
+    [
+      { path: "main.cjs", content: "module.exports=1" },
+      {
+        path: "big.test.cjs",
+        role: "test",
+        content: `require("node:test")("big",()=>console.log("V".repeat(500)))`,
+      },
+      {
+        path: "after.test.cjs",
+        role: "test",
+        content: `require("node:test")("after",()=>console.log("ran-after"))`,
+      },
+    ],
+    "test",
+    { stdoutBytes: 80 },
+  );
+  expect(text).not.toContain("ran-after");
+});
+
 test("the sandbox exits on its own deadline if the Runner disappears", async () => {
   await expect(
     fixture([{ path: "main.js", content: "setTimeout(()=>{},3000)" }], "run", { wallMs: 50 }),

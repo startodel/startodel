@@ -15,7 +15,7 @@ function workspace() {
   const cwd = run.command === "test" ? fs.mkdtempSync("work-") : "work";
   if (run.command === "run") fs.mkdirSync(cwd);
   for (const file of run.files) {
-    if (file.role === "test") continue;
+    if (file.role === "test" || file.role === "hidden") continue;
     const target = path.join(cwd, file.path);
     fs.mkdirSync(path.dirname(target), { recursive: true });
     fs.writeFileSync(target, file.content, { encoding: file.encoding, flag: "wx" });
@@ -109,8 +109,15 @@ function launch(test) {
   function event(type, data) {
     send("stdout", Buffer.from(JSON.stringify({ file: test.path, type, data }) + "\n"));
   }
+  // Hidden program output has its own cap and never joins the visible stream.
+  // Draining it still lets the suite finish, without truncating the report.
+  const hiddenLeft = { stdout: run.limits.stdoutBytes, stderr: run.limits.stderrBytes };
   for (const key of ["stdout", "stderr"]) {
-    if (test)
+    if (test?.role === "hidden")
+      child[key].on("data", (chunk) => {
+        if (hiddenLeft[key] > 0) hiddenLeft[key] -= chunk.length;
+      });
+    else if (test)
       child[key].setEncoding("utf8").on("data", (message) => event("test:" + key, { message }));
     else child[key].on("data", (chunk) => send(key, chunk));
   }
@@ -170,7 +177,7 @@ function usage() {
 let peak = 0;
 emit(usage());
 const timer = setInterval(() => emit(usage()), 50);
-const tests = run.files.filter((file) => file.role === "test");
+const tests = run.files.filter((file) => file.role === "test" || file.role === "hidden");
 // One deadline, cgroup and output budget across all files.
 let child = launch(tests.shift());
 const deadline = setTimeout(() => {

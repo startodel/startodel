@@ -46,6 +46,12 @@ test("paths are unique, cannot be directories, and a group needs exactly one ent
   }
 });
 
+test("a hidden test is a harness input and is rejected for run", () => {
+  const hidden = { ...file, path: "hidden.test.js", role: "hidden" as const };
+  expect(parseRun({ ...input, command: "test", files: [file, hidden] }).files[1]).toEqual(hidden);
+  expect(() => parseRun({ ...input, files: [hidden] })).toThrow();
+});
+
 test("only explicit test inputs select the harness", () => {
   const suite = { ...file, path: "suite.js", role: "test" };
   expect(parseRun({ ...input, command: "test", files: [file, suite] }).command).toBe("test");

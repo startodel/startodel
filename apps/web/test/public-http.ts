@@ -443,7 +443,7 @@ export function publicHttpTests(
         { path: "inc.js", content: files["inc.js"] },
         { ...exerciseV2.steps[0]!.files[3] },
         { path: "fixture.js", content: "export const input = 2" },
-        { ...exerciseV2.steps[0]!.files[0], role: "test" },
+        { ...exerciseV2.steps[0]!.files[0], role: "hidden" },
       ],
     });
     expect(await safe(await post({ ...input, files: { "inc.js": "changed" } }))).toEqual(pass);

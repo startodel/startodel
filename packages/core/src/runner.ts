@@ -37,7 +37,7 @@ export interface RunFile {
   path: string;
   content: string;
   encoding?: "utf8" | "base64";
-  role?: "entry" | "test";
+  role?: "entry" | "test" | "hidden";
 }
 
 export interface RunRequest {
@@ -131,7 +131,7 @@ export function exerciseRunRequest(
   }
   if (starters !== Object.keys(edits).length) return;
   for (const { role, path, content } of authored)
-    if (role === "hiddenTest") files.push({ path, content, role: "test" });
+    if (role === "hiddenTest") files.push({ path, content, role: "hidden" });
   return {
     runtime: NODE_RUNTIME.id,
     version: NODE_RUNTIME.version,

@@ -153,7 +153,7 @@ test("only the exact starters can be replaced, preserving the stored fixtures an
       { path: "a.js", role: "test", content: "" },
       { path: "input", content: "fixture" },
       { path: "x.js", content: "answer" },
-      { path: "b.js", role: "test", content: "" },
+      { path: "b.js", role: "hidden", content: "" },
     ],
   });
   for (const path of ["a.js", "b.js", "input", "answer.js", "../x.js", "__proto__"])
