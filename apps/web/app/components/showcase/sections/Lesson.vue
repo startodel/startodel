@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { exerciseMarkdown } from "../../../../shared/exercise";
 import { checkQuizResponse, quizAnswerFeedback } from "@startodel/core";
 import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
@@ -11,6 +12,23 @@ import {
   screenPath,
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
+const statement = exerciseMarkdown({
+  type: "exercise",
+  id: "next",
+  introduction: "Practice addition.",
+  difficulty: "easy",
+  capstone: false,
+  kind: "write",
+  statement: {
+    goal: "Increment a number.",
+    requirements: ["Return the result."],
+    examples: [{ input: "2", output: "3" }],
+    constraints: [],
+    estimatedMinutes: 5,
+  },
+  files: [{ role: "starter", path: "increment.js", content: "export function increment(n) {}" }],
+  checks: [],
+});
 const end = useSampleLessonEnd();
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
@@ -230,6 +248,9 @@ const prompt =
         :hints="exerciseHints"
         read-only
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-exercise-v2" label="Exercise v2 · read only" layout="block">
+      <UiProse :markdown="statement" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-exercise-editor"

@@ -335,6 +335,185 @@ function validateNotes(
   }
 }
 
+function validatePaths(files: { path: string }[], ctx: z.RefinementCtx) {
+  for (const [index, { path }] of files.entries()) {
+    if (
+      files.some(
+        (other, i) => i !== index && (path === other.path || path.startsWith(other.path + "/")),
+      )
+    )
+      ctx.addIssue({
+        code: "custom",
+        path: [index, "path"],
+        message: "File paths must be unique and cannot name directories of other files",
+      });
+  }
+}
+
+const hintTiers = ["nudge", "concept", "near-solution"] as const;
+const exerciseText = NonemptyText.max(5000);
+const criteria = z.array(exerciseText).max(20);
+const statement = z.strictObject({
+  goal: NonemptyText.max(500),
+  requirements: criteria,
+  examples: z
+    .array(z.strictObject({ input: z.string().max(5000), output: z.string().max(5000) }))
+    .max(10),
+  constraints: criteria,
+  estimatedMinutes: z.int().positive().max(120),
+});
+const exerciseFile = z
+  .strictObject({
+    path: codePath,
+    role: z.enum(["starter", "test", "hiddenTest", "solution", "readonly"]),
+    content: z.string().max(MAX_CODE_FILE_LENGTH),
+  })
+  .refine((file) => file.role === "starter" || /\S/.test(file.content), {
+    path: ["content"],
+    message: "Only a starter file may be blank",
+  });
+const exerciseCheck = z.strictObject({
+  id,
+  title: NonemptyText.max(500),
+  visibility: z.enum(["visible", "hidden"]),
+  onFail: exerciseText,
+});
+const exerciseTask = {
+  kind: z.enum(["write", "fix", "predict", "explain"]),
+  instructions: exerciseText.optional(),
+  files: z
+    .array(exerciseFile)
+    .max(CODE_GROUP_FILES.max)
+    .superRefine((files, ctx) => {
+      if (files.length <= CODE_GROUP_FILES.max) validatePaths(files, ctx);
+    }),
+  checks: z
+    .array(exerciseCheck)
+    .max(20)
+    .refine(uniqueIds, "Check ids must be unique within a task or Step"),
+  hints: z
+    .array(z.strictObject({ tier: z.enum(hintTiers), text: exerciseText }))
+    .max(3)
+    .refine(
+      (hints) =>
+        hints.every(
+          ({ tier }, i) => !i || hintTiers.indexOf(tier) > hintTiers.indexOf(hints[i - 1]!.tier),
+        ),
+      "Order hints from nudge to concept to near-solution, at most one per tier",
+    ),
+  explanation: NonemptyText.max(50_000),
+  rubric: criteria.optional(),
+};
+const exerciseStep = z.strictObject({ ...exerciseTask, id, instructions: exerciseText });
+type ExerciseTask = Omit<z.infer<typeof exerciseStep>, "id" | "instructions">;
+
+export function executableTask(task: ExerciseTask) {
+  return (
+    (task.kind === "write" || task.kind === "fix") &&
+    task.files.some((file) => file.role === "test" || file.role === "hiddenTest")
+  );
+}
+
+function validateExercise(
+  block: {
+    statement: z.infer<typeof statement>;
+    capstone: boolean;
+    runtime?: string;
+    command?: string;
+  } & (ExerciseTask | { steps: ExerciseTask[] }),
+  ctx: z.RefinementCtx,
+) {
+  function issue(path: (string | number)[], message: string) {
+    ctx.addIssue({ code: "custom", path, message });
+  }
+  if (block.statement.estimatedMinutes > 15 && !block.capstone)
+    issue(["capstone"], "Set capstone to true above 15 minutes");
+  let length = 0;
+  let executable = false;
+  for (const [i, task] of ("steps" in block ? block.steps : [block]).entries()) {
+    const prefix = "steps" in block ? ["steps", i] : [];
+    const { files, kind, checks, rubric } = task;
+    for (const file of files) length += file.content.length;
+    const has = (role: z.infer<typeof exerciseFile>["role"]) =>
+      files.some((file) => file.role === role);
+    if ((kind === "write" || kind === "fix") && !has("starter"))
+      issue([...prefix, "files"], "Supply an editable starter file for write or fix");
+    if (kind !== "explain" && !has("solution"))
+      issue([...prefix, "files"], "Supply the reference answer in a nonblank solution file");
+    if (kind === "predict" && !has("readonly") && !has("test"))
+      issue([...prefix, "files"], "Show the program in a readonly or test file for predict");
+    if (kind === "explain" && !rubric?.length)
+      issue([...prefix, "rubric"], "Supply at least one rubric criterion for explain");
+    if (kind !== "explain" && rubric) issue([...prefix, "rubric"], "Use a rubric only for explain");
+    if (kind === "predict" || kind === "explain") {
+      if (checks.length || has("hiddenTest") || has("starter"))
+        issue(prefix, "Only write and fix accept Checks, hidden tests or starters");
+      continue;
+    }
+    if (executableTask(task)) {
+      executable = true;
+      if (!checks.length)
+        issue([...prefix, "checks"], "Supply at least one Check for executable work");
+    }
+    for (const [visibility, role] of [
+      ["visible", "test"],
+      ["hidden", "hiddenTest"],
+    ] as const) {
+      if (checks.some((check) => check.visibility === visibility) !== has(role))
+        issue([...prefix, "checks"], `Pair ${visibility} Checks with ${role} files`);
+    }
+    // Require a literal reference. Only a harness report can confirm which tests ran.
+    for (const [index, check] of checks.entries()) {
+      const role = check.visibility === "visible" ? "test" : "hiddenTest";
+      if (
+        !files.some(
+          (file) =>
+            file.role === role &&
+            ["'", '"', "`"].some((quote) => file.content.includes(quote + check.id + quote)),
+        )
+      )
+        issue([...prefix, "checks", index, "id"], `Quote the Check id in a ${role} file`);
+    }
+  }
+  if (length > MAX_CODE_GROUP_LENGTH)
+    issue(
+      ["steps" in block ? "steps" : "files"],
+      `Expected at most ${MAX_CODE_GROUP_LENGTH} file characters per Exercise`,
+    );
+  if (!!block.runtime !== executable || !!block.command !== executable)
+    issue(
+      ["runtime"],
+      "Supply runtime and command test exactly when a write or fix task has tests",
+    );
+}
+
+function exerciseBlocks<T extends z.ZodType>(idSchema: T) {
+  const shared = {
+    type: z.literal("exercise"),
+    id: idSchema,
+    title: shortTitle,
+    introduction: exerciseText,
+    statement,
+    difficulty: z.enum(["easy", "medium", "hard"]),
+    capstone: z.boolean(),
+    runtime: z.literal(NODE_RUNTIME.id).optional(),
+    command: z.literal("test").optional(),
+  };
+  return [
+    z.strictObject({ ...shared, ...exerciseTask }).superRefine(validateExercise),
+    z
+      .strictObject({
+        ...shared,
+        steps: z
+          .array(exerciseStep)
+          .min(1)
+          .max(8)
+          .refine(uniqueIds, "Step ids must be unique within an Exercise"),
+      })
+      .superRefine(validateExercise),
+  ] as const;
+}
+
 const codeFile = z.strictObject({ path: codePath, code: sourceCode, notes: codeNotes });
 const codeFiles = z
   .array(codeFile.check(noteErrors).superRefine(validateNotes))
@@ -347,8 +526,9 @@ const codeFiles = z
         code: "custom",
         message: `Expected at most ${MAX_CODE_GROUP_LENGTH} source characters across files`,
       });
+    validatePaths(files, ctx);
     let count = 0;
-    for (const [index, { path, notes }] of files.entries()) {
+    for (const [index, { notes }] of files.entries()) {
       count += notes?.length ?? 0;
       if (count > maxNotes) {
         ctx.addIssue({
@@ -358,21 +538,11 @@ const codeFiles = z
         });
         break;
       }
-      if (
-        files.some(
-          (other, i) => i !== index && (path === other.path || path.startsWith(other.path + "/")),
-        )
-      )
-        ctx.addIssue({
-          code: "custom",
-          path: [index, "path"],
-          message: "File paths must be unique and cannot name directories of other files",
-        });
     }
   });
 
 function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, question: Q) {
-  return z.discriminatedUnion("type", [
+  const original = z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("theory"), id: idSchema, title: shortTitle, markdown }),
     z
       .strictObject({
@@ -550,6 +720,27 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       }),
     }),
   ]);
+  // Strict objects distinguish v2 by statement. Report only the matching shape's
+  // issues, retaining field paths even when another branch also failed.
+  return z.union([original, ...exerciseBlocks(idSchema)]).check(
+    z.superRefine(
+      (_, ctx) => {
+        const issue = ctx.issues[0];
+        if (issue?.code !== "invalid_union" || issue.path?.length || issue.errors.length !== 3)
+          return;
+        const input = issue.input;
+        const v2 =
+          input &&
+          typeof input === "object" &&
+          "type" in input &&
+          input.type === "exercise" &&
+          "statement" in input;
+        const errors = issue.errors[v2 ? ("steps" in input ? 2 : 1) : 0]!;
+        ctx.issues.splice(0, 1, ...errors.map((error) => ({ input: undefined, ...error })));
+      },
+      { when: ({ issues }) => issues[0]?.code === "invalid_union" },
+    ),
+  );
 }
 function validateQuiz(
   block: { id?: string; type: string; questions?: unknown },
@@ -574,13 +765,35 @@ export const CodeTranslationFields = z.strictObject({
     .max(CODE_GROUP_FILES.max)
     .optional(),
 });
+const translatedTask = z
+  .strictObject({
+    instructions: exerciseText,
+    checks: z.array(exerciseCheck.omit({ visibility: true })).max(20),
+    hints: exerciseTask.hints,
+    explanation: exerciseTask.explanation,
+    rubric: criteria,
+  })
+  .partial();
+export const ExerciseTranslationFields = translatedTask.extend({
+  title: shortTitle,
+  introduction: exerciseText.optional(),
+  statement: statement.omit({ estimatedMinutes: true }).partial().optional(),
+  steps: z.array(translatedTask.extend({ id })).min(1).max(8).optional(),
+});
+
 // MCP reports only the outer union issue. Keep the specific note error through update and batch ops.
 export function blockUnionError(
   issue: z.core.$ZodRawIssue | z.core.$ZodIssueInvalidUnion,
 ): string | undefined {
   if (issue.code !== "invalid_union") return;
   for (const nested of issue.errors.flat()) {
-    if (nested.path.includes("notes")) return nested.message;
+    if (
+      nested.path.includes("notes") ||
+      nested.path.some((key) =>
+        ["statement", "steps", "capstone", "checks", "rubric"].includes(String(key)),
+      )
+    )
+      return nested.message;
     if (nested.code === "invalid_union") {
       const detail = blockUnionError(nested);
       if (detail) return detail;
@@ -591,6 +804,9 @@ export function blockUnionError(
 export const BlockUpdatePayload = z.union(
   [
     BlockPayload,
+    ExerciseTranslationFields.extend({ type: z.literal("exercise"), id: id.optional() }).describe(
+      "Exercise v2 Translation only. Repeat Step and Check ids and Hint tiers in order. Omit files.",
+    ),
     z
       .strictObject({
         ...CodeTranslationFields.shape,
@@ -615,6 +831,7 @@ export const Block = lessonBlock(
   authoredQuestion.safeExtend({ options: quizOptions }),
 ).superRefine(validateQuiz);
 export type Block = z.infer<typeof Block>;
+export type ExerciseV2 = Extract<Block, { type: "exercise"; statement: unknown }>;
 
 const uniqueBlockIds = "Block ids must be unique within a Lesson";
 function uniqueIds(blocks: { id?: string }[]) {

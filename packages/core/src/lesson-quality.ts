@@ -7,6 +7,16 @@ import type { TrackCheckIssue } from "./track-check.ts";
 
 const markdown = lessonMarkdownParser();
 
+// Match one separator after the keyword. [^=]+ consumes any additional whitespace.
+const testImport = /^(?:import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()/;
+
+export function distinctiveHiddenTestLines(source: string) {
+  return source
+    .split(/[\r\n]/)
+    .map((line) => line.trim())
+    .filter((line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !testImport.test(line));
+}
+
 export function exerciseFences(source: string) {
   if (!/`{3}|~{3}/.test(source)) return [];
   return markdown
@@ -124,7 +134,11 @@ export function lessonTeachingIssues(
       blockId: typeof block.id === "string" ? block.id : undefined,
       blockIndex: index,
     };
-    if (block.type === "exercise" && exerciseNeedsCode(block, index, firstCode))
+    if (
+      block.type === "exercise" &&
+      !("statement" in block) &&
+      exerciseNeedsCode(block, index, firstCode)
+    )
       issues.push({
         code: "predict_exercise_without_code",
         ...location,

@@ -1,8 +1,12 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import { exerciseFences, lessonTeachingIssues } from "./lesson-quality.ts";
+import {
+  distinctiveHiddenTestLines,
+  exerciseFences,
+  lessonTeachingIssues,
+} from "./lesson-quality.ts";
 import { lessonEffort } from "./lesson-effort.ts";
-import { ReadableBlock, type LessonTerms } from "./content.ts";
+import { executableTask, type ExerciseV2, ReadableBlock, type LessonTerms } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
 import * as languages from "linguist-languages";
@@ -12,6 +16,7 @@ import {
   ANSWER_SKEW_MIN_SHARE_NUMERATOR,
   LESSON_TARGET_MINUTES,
   lessonSizeMetrics,
+  visitBlockFields,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -59,6 +64,11 @@ export type TrackCheckIssueCode =
   | "exercise_solution_without_code"
   | "exercise_starter_equals_solution"
   | "exercise_starter_without_todo"
+  | "exercise_too_long"
+  | "exercise_multiple_goals"
+  | "exercise_no_visible_check"
+  | "exercise_without_examples"
+  | "exercise_hidden_test_leaks"
   | "lesson_too_many_blocks"
   | "lesson_text_too_long"
   | "lesson_code_too_long"
@@ -203,6 +213,11 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "exercise_solution_without_code",
   "exercise_starter_equals_solution",
   "exercise_starter_without_todo",
+  "exercise_too_long",
+  "exercise_multiple_goals",
+  "exercise_no_visible_check",
+  "exercise_without_examples",
+  "exercise_hidden_test_leaks",
   "lesson_too_many_blocks",
   "lesson_text_too_long",
   "lesson_code_too_long",
@@ -885,8 +900,75 @@ function isProgrammingLanguage(language: string) {
   return programmingLanguages.has(language);
 }
 
+type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>;
+const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}|\band then\b| и затем /u;
+
+function exerciseV2Issues(block: ExerciseV2) {
+  const issues: ExerciseWarning[] = [];
+  function warn(code: ExerciseWarning["code"], patchPath: string, message: string) {
+    issues.push({ code, patchPath, message });
+  }
+  const { statement, capstone } = block;
+  const tasks = "steps" in block ? block.steps : [block];
+  if (!("steps" in block)) {
+    if (capstone || statement.estimatedMinutes > 10)
+      warn(
+        "exercise_too_long",
+        "statement.estimatedMinutes",
+        "Aim for one goal in 5 to 10 minutes or split the work into Steps.",
+      );
+    if (!capstone) {
+      if (chainedGoals.test(statement.goal))
+        warn("exercise_multiple_goals", "statement.goal", "Keep the goal to one action.");
+      else if (statement.requirements.length > 6)
+        warn(
+          "exercise_multiple_goals",
+          "statement.requirements",
+          "Check whether all requirements serve one goal.",
+        );
+    }
+  }
+  if (!statement.examples.length && tasks.some((t) => t.kind !== "explain"))
+    warn("exercise_without_examples", "statement.examples", "Show an example input and output.");
+  const hidden = new Set<string>();
+  for (const task of tasks)
+    for (const file of task.files)
+      if (file.role === "hiddenTest")
+        for (const line of distinctiveHiddenTestLines(file.content)) hidden.add(line);
+  function inspect(path: string, value: string) {
+    for (const line of hidden)
+      if (value.includes(line)) {
+        warn(
+          "exercise_hidden_test_leaks",
+          path,
+          `Remove the copied Hidden Test line from ${path}.`,
+        );
+        break;
+      }
+  }
+  if (hidden.size) visitBlockFields(block, inspect);
+  for (const [i, task] of tasks.entries()) {
+    const prefix = "steps" in block ? `steps[${i}].` : "";
+    if (executableTask(task) && !task.checks.some((c) => c.visibility === "visible"))
+      warn(
+        "exercise_no_visible_check",
+        prefix + "checks",
+        "Show at least one visible Check and its test.",
+      );
+    if (hidden.size) {
+      task.hints.forEach((hint, j) => inspect(`${prefix}hints[${j}].text`, hint.text));
+      task.checks.forEach((check, j) => inspect(`${prefix}checks[${j}].onFail`, check.onFail));
+    }
+  }
+  return issues;
+}
+
 export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
-  const issues: Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>[] = [];
+  if ("statement" in block) {
+    const parsed = ReadableBlock.safeParse(block);
+    return parsed.success && "statement" in parsed.data ? exerciseV2Issues(parsed.data) : [];
+  }
+  const issues: ExerciseWarning[] = [];
   const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
   if (prompt.length < MIN_EXERCISE_PROMPT_LENGTH)
     issues.push({
@@ -1124,7 +1206,9 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type === "exercise") {
-          hasWriteExercise ||= (record.kind ?? "write") === "write";
+          hasWriteExercise ||= Array.isArray(record.steps)
+            ? record.steps.some((step) => asRecord(step)?.kind === "write")
+            : (record.kind ?? "write") === "write";
           for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
             issues.push(
               draft(

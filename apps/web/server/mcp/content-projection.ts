@@ -1,15 +1,17 @@
+import { exerciseMarkdown, fenced } from "../../shared/exercise";
 import {
   type Block,
   type CodeNote,
   type LessonTerm,
   hasCodeNotes,
+  publicExercise,
   withoutExpectedOutput,
 } from "@startodel/core";
 
 export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
 
-function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
+function projectBlock(block: Block, exclude: readonly FieldGroup[], owner: boolean) {
   switch (block.type) {
     case "code":
       return exclude.includes("code")
@@ -31,6 +33,16 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
     case "video":
       return exclude.includes("links") ? { ...block, url: undefined } : block;
     case "exercise":
+      if ("statement" in block) {
+        if (
+          owner &&
+          !exclude.includes("solutions") &&
+          !exclude.includes("code") &&
+          !exclude.includes("starterCode")
+        )
+          return block;
+        return publicExercise(block, exclude);
+      }
       return {
         ...block,
         kind: block.kind ?? "write",
@@ -56,17 +68,6 @@ function projectBlock(block: Block, exclude: readonly FieldGroup[]) {
     default:
       return block;
   }
-}
-
-function fenced(source: string, language?: string): string;
-function fenced(source: string | undefined, language?: string): string | undefined;
-function fenced(source: string | undefined, language = "") {
-  if (source === undefined) return;
-  let length = 3;
-  for (const match of source.matchAll(/`+/g)) length = Math.max(length, match[0].length + 1);
-  const marker = "`".repeat(length);
-  const info = /^[\w+#.-]+$/.test(language) ? language : "";
-  return `${marker}${info}\n${source}\n${marker}`;
 }
 
 function noteMarkdown(notes: CodeNote[] = []) {
@@ -155,6 +156,10 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       }
       break;
     case "exercise":
+      if ("statement" in block) {
+        parts.push(exerciseMarkdown(block));
+        break;
+      }
       parts.push(`**Kind**: ${block.kind}`);
       if (block.requiredForPracticeCompletion) parts.push("**Required for practice completion**");
       parts.push(block.prompt);
@@ -176,14 +181,18 @@ export function projectLessonContent(
     terms: (LessonTerm & Partial<AuditStamp>)[];
   },
   blocks: Block[],
-  options: { format?: "json" | "markdown"; exclude?: FieldGroup[] },
+  options: { format?: "json" | "markdown"; exclude?: FieldGroup[]; owner?: boolean },
   audits?: Map<string, AuditStamp>,
   summaryAudit?: AuditStamp,
   flowAudit?: AuditStamp,
 ) {
   const { exclude = [] } = options;
   const projected = blocks.map((block) =>
-    projectBlock(exclude.includes("solutions") ? withoutExpectedOutput(block) : block, exclude),
+    projectBlock(
+      exclude.includes("solutions") ? withoutExpectedOutput(block) : block,
+      exclude,
+      !!options.owner,
+    ),
   );
   if (options.format === "markdown") {
     const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();

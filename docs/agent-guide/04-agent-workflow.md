@@ -14,6 +14,8 @@ Use `get_profile`, `get_progress`, `list_tracks` and `get_track_graph` to find a
 
 ## Work through an Exercise
 
+Exercise v2 has a Statement. The Lesson currently shows it read-only. Let the learner skip it or discuss the visible task. Hidden Tests stay private. Use the following save and assessment flow only for legacy Exercises.
+
 1. Show the Exercise prompt and any starter code from `get_lesson`. Offer a hint if needed and wait for the learner’s own answer.
 2. Call `submit_exercise_attempt` with `lessonId`, the Exercise’s `blockId` and the learner’s `answer`. Include `track` (slug or UUID) when studying from a Track. Generate a UUID as `submissionId` for each new answer. Reuse it only to retry delivery. The same Lesson and Block return the stored attempt, even if the answer in the retry differs. A different Lesson or Block gives a conflict. Omitting the UUID creates a new attempt on every call. Keep the returned `id`.
 3. Compare the answer with the prompt and the authored solution. Accept other solutions that meet the same requirements. Point out what worked and explain any missing step. Reveal the solution only on request.

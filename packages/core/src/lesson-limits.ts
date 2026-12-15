@@ -149,6 +149,40 @@ export function visitBlockFields(
       }
       break;
     case "exercise":
+      if ("statement" in row) {
+        const statement = asRecord(row.statement);
+        field("introduction", row.introduction);
+        field("statement.goal", statement?.goal);
+        for (const key of ["requirements", "constraints"]) {
+          const items = statement?.[key];
+          if (Array.isArray(items))
+            items.forEach((value, i) => field(`statement.${key}[${i}]`, value));
+        }
+        if (Array.isArray(statement?.examples))
+          for (const [i, example] of statement.examples.entries()) {
+            field(`statement.examples[${i}].input`, asRecord(example)?.input);
+            field(`statement.examples[${i}].output`, asRecord(example)?.output);
+          }
+        // Search patch paths use the original indices, even after a hidden file.
+        for (const [i, entry] of (Array.isArray(row.steps) ? row.steps : [row]).entries()) {
+          const prefix = row.steps ? `steps[${i}].` : "";
+          const task = asRecord(entry);
+          field(prefix + "instructions", task?.instructions);
+          if (Array.isArray(task?.files))
+            for (const [j, item] of task.files.entries()) {
+              const file = asRecord(item);
+              if (file?.role === "starter" || file?.role === "test" || file?.role === "readonly")
+                field(`${prefix}files[${j}].content`, file.content, "code");
+            }
+          if (Array.isArray(task?.checks))
+            for (const [j, item] of task.checks.entries()) {
+              const check = asRecord(item);
+              if (check?.visibility === "visible")
+                field(`${prefix}checks[${j}].title`, check.title);
+            }
+        }
+        break;
+      }
       field("prompt", row.prompt);
       field("starterCode", row.starterCode, "code");
       if (Array.isArray(row.hints))

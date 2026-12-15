@@ -81,7 +81,8 @@ async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, 
     .where(readableLesson(userId, lessonId))
     .for("share");
   const block = lesson?.blocks.find((b) => b.id === blockId);
-  if (block?.type === "exercise") return { ...topic, block };
+  // Legacy saves and self-assessments cannot verify v2 Steps.
+  if (block?.type === "exercise" && !("statement" in block)) return { ...topic, block };
 }
 
 export function exerciseVersion(hash: string | null, block: Block | null): ExerciseVersionStatus {

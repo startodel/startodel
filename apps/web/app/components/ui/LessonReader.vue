@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { exerciseMarkdown } from "../../../shared/exercise";
 import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
 import {
@@ -264,6 +265,10 @@ useStudyOutline(() => props.study);
         <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
           <UiQuiz :name="b.id" :questions="b.questions" read-only />
         </slot>
+        <UiProse
+          v-else-if="b.type === 'exercise' && 'statement' in b"
+          :markdown="exerciseMarkdown(b)"
+        />
         <slot v-else-if="b.type === 'exercise'" name="exercise" :block="b">
           <UiExercise
             :lesson-id="lessonId"

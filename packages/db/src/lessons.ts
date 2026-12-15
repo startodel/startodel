@@ -53,6 +53,7 @@ import {
   validateBlockTranslation,
   validateLessonTranslation,
   withoutExpectedOutput,
+  exerciseTranslationInput,
   type BlockPatchSet,
   type BlockPatchReplace,
   type LessonCharChange,
@@ -916,7 +917,14 @@ export function lessonsForUser(db: Connection, userId: string) {
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
               const input =
-                op.op === "patch" ? patchBlock(withoutExpectedOutput(before!), op) : op.block;
+                op.op === "patch"
+                  ? patchBlock(
+                      before?.type === "exercise" && "statement" in before
+                        ? exerciseTranslationInput(before)
+                        : withoutExpectedOutput(before!),
+                      op,
+                    )
+                  : op.block;
               const translated = validateBlockTranslation(original, input, id);
               stored = {
                 ...stored,

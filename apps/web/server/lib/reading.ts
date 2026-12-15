@@ -370,6 +370,8 @@ export async function translatedSolution(
   blockId: string,
   trackRef: string | undefined,
   uiLocale: string,
+  stepId: string | null,
+  tier: string | null,
 ) {
   const lesson = await data.getLesson(lessonId);
   if (!lesson) return;
@@ -382,5 +384,31 @@ export async function translatedSolution(
     readingLanguage,
   );
   const block = presented?.blocks.find((item) => item.id === blockId);
-  return block?.type === "exercise" ? block.solution : undefined;
+  if (block?.type !== "exercise") return;
+  if (!("statement" in block)) {
+    if (
+      tier !== null ||
+      stepId !== null ||
+      !(await data.latestExerciseAttempts(lessonId, blockId))[0]
+    )
+      return;
+    return { solution: block.solution };
+  }
+  const task =
+    "steps" in block
+      ? block.steps.find((step) => step.id === stepId)
+      : stepId === null
+        ? block
+        : undefined;
+  if (!task) return;
+  if (tier !== null) {
+    const hint = task.hints.find((hint) => hint.tier === tier);
+    return hint && { hint };
+  }
+  return {
+    solution: {
+      files: task.files.filter((file) => file.role === "solution"),
+      explanation: task.explanation,
+    },
+  };
 }

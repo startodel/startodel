@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. This decision is not implemented yet. Until the implementing PRs land, the code, the [glossary in `docs/CONTEXT.md`](../CONTEXT.md) and the [agent guide](../agent-guide/README.md) describe current behavior. Each implementing PR adds its terms to the glossary.
+Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Execution (#345), author validation (#346), the Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools (#350), progress changes and legacy migration remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -91,7 +91,7 @@ The MCP Tool `validate_exercise` dry-runs each executable step on the Runner. Th
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
 - Report `exercise_missing_goal`, `exercise_missing_estimated_minutes`, `exercise_missing_difficulty` and `exercise_missing_checks` on incomplete v2 content. Require Checks only for executable work. Strict writes still require the fields.
-- For a non-capstone Exercise without steps, warn with `exercise_too_long` above 15 minutes or `exercise_multiple_goals` for more than one goal. These warnings also identify existing content that needs revision.
+- For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for a chained goal or more than six requirements.
 - Report `exercise_starter_passes_all_checks`, `exercise_solution_fails_checks`, `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Keep prompt and fenced solution checks on legacy Exercises. Retire the default `topic_without_exercise` warning. Authors can still request `checkWriteExercise`.
 
 ## Consequences
