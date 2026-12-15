@@ -134,7 +134,9 @@ For v2, the Session solution route and `reveal_exercise_solution` record the sam
 
 Preserve the [Exercise Attempt](0031-exercise-attempts-and-review-enrollment.md), its Original Language Block Hash (`exerciseHash`) and `versionStatus` (`current`, `outdated` or `unknown`). The `submissionId` retry check requires the same Lesson, Block and `stepId` when present. A different step is a conflict. Legacy Exercises still render `prompt`, `solution`, `starterCode`, `hints` and `kind`. They retain self-assessment and unlock the solution on first save. The schema still accepts `requiredForPracticeCompletion` and practice ignores it.
 
-**Not yet implemented (#352).** The agent-assisted migration will convert legacy Exercises to Exercise v2 and remove `requiredForPracticeCompletion`.
+`check_track` reports `exercise_legacy_format` once per legacy Exercise with `lessonId`, `blockId` and `patchPath` set to `prompt`. Report it by default so authors see the remaining work during normal Track checks. Warnings never block publishing. `hasRequiredForPracticeCompletion` records presence, including an explicit false.
+
+Keep accepting and ignoring `requiredForPracticeCompletion` until the report across all stored Lessons shows no Block carries it. Then remove it from the schema and author guidance under [#352](https://github.com/startodel/startodel/issues/352). Rewriting stored Blocks to strip the field would change their Block Hashes and mark Exercise Attempts outdated.
 
 The strict core Block schema includes Exercise v2. The `exercise_attempts` table stores the Step ID, Run Results, server verification flag and solution view flag. The nullable `review_note` belongs to the attempt row. Its edits invalidate a signed reset preview and deleting the attempt removes its note. The Practice Queue uses a composite foreign key for Lesson ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Its rows participate in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
 
