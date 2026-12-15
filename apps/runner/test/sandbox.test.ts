@@ -7,6 +7,7 @@ import { expect, test } from "vite-plus/test";
 import type { RunFile, RunRequest } from "@startodel/core";
 import { parseRun, RUNTIMES } from "../src/contract.ts";
 import { createBody } from "../src/policy.ts";
+import { workerRequest } from "./worker-check.ts";
 
 // Only fixed, trusted fixtures exercise the in-container bootstrap without an Engine.
 async function fixture(
@@ -59,6 +60,12 @@ test("bootstrap passes stdin, resolves an entry relative to work and reports the
   expect(last).toMatchObject({ exitCode: 9, signal: null });
   expect(last.memory).toBeGreaterThan(0);
   expect(last.cpu).toBeGreaterThan(0);
+});
+
+test("the test process and its file Worker have empty execArgv", async () => {
+  const { text, last } = await fixture(workerRequest.files, "test");
+  expect(last.exitCode, text).toBe(0);
+  expect(text).toContain('"type":"test:pass"');
 });
 
 test("only role test runs, with output separated from the machine report and no test files in work", async () => {

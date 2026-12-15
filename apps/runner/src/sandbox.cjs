@@ -99,12 +99,14 @@ function send(key, chunk) {
 
 function launch(test) {
   const entry = run.files.find((file) => file.role === "entry") ?? run.files[0];
-  const child = test
-    ? spawn(process.execPath, ["--input-type=commonjs", "-e", `(${suite.toString()})()`], {
-        cwd: workspace(),
-        stdio: ["pipe", "pipe", "pipe", "pipe", "pipe"],
-      })
-    : spawn(process.execPath, ["--", "./" + entry.path], { cwd: workspace() });
+  const cwd = workspace();
+  // Launch from a file beside the workspace so Workers inherit an empty execArgv.
+  const script = test ? path.resolve(cwd + ".cjs") : "./" + entry.path;
+  if (test) fs.writeFileSync(script, `(${suite.toString()})()`, { flag: "wx" });
+  const child = spawn(process.execPath, ["--", script], {
+    cwd,
+    stdio: test ? ["pipe", "pipe", "pipe", "pipe", "pipe"] : "pipe",
+  });
   child.stdin.on("error", () => {}).end(run.stdin);
   function event(type, data) {
     send("stdout", Buffer.from(JSON.stringify({ file: test.path, type, data }) + "\n"));
