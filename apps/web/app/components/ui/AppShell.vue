@@ -19,13 +19,31 @@ defineEmits<{ logout: [] }>();
 provideStudyOutline();
 const panelOpen = ref(false);
 const collapsed = defineModel<boolean>("collapsed", { default: false });
+const main = useTemplateRef("main");
+
+// Lay out the reading column once at its destination, then move it from its previous
+// position. Animating grid tracks would reflow the Lesson at every intermediate width.
+async function setCollapsed(value: boolean) {
+  const content = main.value!;
+  const left = content.getBoundingClientRect().left;
+  collapsed.value = value;
+  await nextTick();
+  content.style.transition = "none";
+  const distance = left - content.getBoundingClientRect().left;
+  content.style.translate = distance + "px";
+  // Commit the starting position before restoring the token-driven transition.
+  content.getBoundingClientRect();
+  content.style.removeProperty("translate");
+  content.style.removeProperty("transition");
+}
 </script>
 <template>
   <div class="s-shell">
     <div class="s-shell__frame" :class="{ 'is-collapsed': collapsed, 'is-empty': !tracks?.length }">
       <a class="s-shell__skip" href="#s-main">{{ $t("nav.skip") }}</a>
       <UiNavRail
-        v-model:collapsed="collapsed"
+        :collapsed="collapsed"
+        @update:collapsed="setCollapsed"
         class="s-shell__rail"
         :items="items"
         :current="current"
@@ -60,6 +78,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
         </UiTopBar>
         <main
           id="s-main"
+          ref="main"
           class="s-shell__main"
           :class="{ 's-shell__main--flush': flush }"
           tabindex="-1"
@@ -79,6 +98,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
 }
 .s-shell__frame {
   display: grid;
+  overflow-x: clip;
   grid-template-columns: var(--s-rail) minmax(0, 1fr);
   min-height: var(--s-shell-height, 100dvh);
 }
@@ -133,6 +153,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
 }
 .s-shell .s-shell__rail {
   position: sticky;
+  z-index: var(--s-z-nav);
   top: var(--s-sticky-top, 0px);
   height: var(--s-shell-height, 100dvh);
 }
@@ -158,6 +179,11 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
 }
 .s-shell .s-shell__tabs {
   display: none;
+}
+@container s-shell (width > 52rem) {
+  .s-shell__main {
+    transition: translate var(--s-dur-2) var(--s-ease);
+  }
 }
 @container s-shell (52rem < width <= 82rem) {
   .s-shell__main:not(.s-shell__main--flush) {
