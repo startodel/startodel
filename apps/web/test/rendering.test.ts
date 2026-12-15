@@ -471,3 +471,11 @@ test("the Exercise v2 reader renders a read-only Statement, escaped learner file
   expect(html).not.toContain("private-");
   expect(blockOutlineTitle(block, (_, args) => String(args?.title))).toBe("Increment a number.");
 });
+
+test("the .py Exercise file extension selects Python syntax highlighting", async () => {
+  const state = EditorState.create({
+    doc: "def answer(): return 42",
+    extensions: await editorLanguage("py"),
+  });
+  expect(syntaxTree(state).topNode.firstChild?.name).toBe("FunctionDefinition");
+});

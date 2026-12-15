@@ -1,4 +1,4 @@
-import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
+import { exerciseV2, exerciseTranslation, incrementReport, pythonExercise } from "./exercise-v2";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
@@ -1136,6 +1136,66 @@ export function publicHttpTests(
       }
     }
   });
+  test("Session Run and Exercise Check use Python from the stored Block", async () => {
+    const { owner, lesson, a, b, fake, app } = await codeLesson();
+    const program = {
+      type: "code",
+      id: "double",
+      language: "python",
+      runtime: "python-3.15",
+      runnable: true,
+      code: "print(2)",
+    };
+    await owner.updateLesson(lesson.id, { blocks: [program, pythonExercise] });
+    const post = (path: string, body: unknown, cookie = a) =>
+      fetch(app.origin + "/api/lessons/" + lesson.id + path, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+    const code = "/code/double/run";
+    const check = "/exercise/increment/check";
+    const files = { "main.py": "print(int(input()) + 1)" };
+    const submission = { stepId: "first", files };
+    expect((await post(check, submission, b)).status).toBe(404);
+    expect((await post(check, { ...submission, runtime: "node-26" })).status).toBe(400);
+    expect((await post(code, { code: "pass", image: "python" })).status).toBe(400);
+    fake.replies.push(
+      { stdout: "4\n" },
+      {
+        stdout: [
+          { file: "test_main.py", type: "test:pass", data: { name: "test_two" } },
+          {
+            file: "test_main.py",
+            type: "test:summary",
+            data: { tests: 1, passed: 1, failed: 0, success: true },
+          },
+        ]
+          .map((event) => JSON.stringify(event))
+          .join("\n"),
+      },
+    );
+    expect(await (await post(code, { code: "print(4)" })).json()).toMatchObject({ stdout: "4\n" });
+    expect(await (await post(check, submission)).json()).toMatchObject({
+      serverVerified: true,
+      assessmentMethod: "test_execution",
+      runResults: { status: "pass", tests: [{ name: "Adds one", status: "pass" }] },
+    });
+    const python = { runtime: "python-3.15", version: "3.15.3", limits: RUN_LIMITS, stdin: "" };
+    expect(fake.requests).toEqual([
+      {
+        ...python,
+        command: "run",
+        files: [{ path: "main.py", role: "entry", content: "print(4)" }],
+      },
+      {
+        ...python,
+        command: "test",
+        files: [{ path: "main.py", content: files["main.py"] }, pythonExercise.steps[0]!.files[2]],
+      },
+    ]);
+  }, 15000);
+
   test("Run enforces Lesson visibility and sends only the authored file set and server limits", async () => {
     const { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app } =
       await codeLesson();

@@ -6,19 +6,21 @@ import { EditorView, keymap, lineNumbers } from "@codemirror/view";
 import { tags } from "@lezer/highlight";
 
 export async function editorLanguage(language: string): Promise<Extension> {
-  switch (language) {
+  const name = language.trim().toLowerCase();
+  switch (name) {
     case "javascript":
     case "typescript":
     case "jsx":
     case "tsx":
       return (await import("@codemirror/lang-javascript")).javascript({
-        typescript: language === "typescript" || language === "tsx",
-        jsx: language === "jsx" || language === "tsx",
+        typescript: name === "typescript" || name === "tsx",
+        jsx: name === "jsx" || name === "tsx",
       });
     case "html":
       return (await import("@codemirror/lang-html")).html();
     case "css":
       return (await import("@codemirror/lang-css")).css();
+    case "py":
     case "python":
       return (await import("@codemirror/lang-python")).python();
     case "sql":

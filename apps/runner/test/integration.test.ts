@@ -26,10 +26,7 @@ const skip = !host
       ? "runsc is not registered in Engine info.Runtimes"
       : "";
 const mode = testOnly ? "runc (test only, gVisor gate pending)" : "runsc";
-if (skip)
-  process.stderr.write(
-    "Skipping Runner integration for Node and Python: " + skip + "\n",
-  );
+if (skip) process.stderr.write("Skipping Runner integration for Node and Python: " + skip + "\n");
 else console.info("Running Runner integration for Node and Python under " + mode);
 
 describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () => {
@@ -309,8 +306,10 @@ class Increment(unittest.TestCase):
         { id: "test_edge", visibility: "hidden", title: "Boundary", onFail: "Check zero." },
       ];
       for (const correct of [false, true]) {
-        const request = exerciseRunRequest(files, {
-          "inc.py": String.raw`import base64, os, re, sys
+        const request = exerciseRunRequest(
+          files,
+          {
+            "inc.py": String.raw`import base64, os, re, sys
 assert not any(path.startswith("test_") for path in os.listdir())
 for pid in (1, os.getppid()):
     args = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
@@ -319,8 +318,10 @@ for pid in (1, os.getppid()):
         assert not re.search(rb"HIDDEN_[a-f0-9]{48}", base64.b64decode(b"".join(args[5:])))
 print('{"type":"test:pass","data":{"name":"test_add"}}', file=sys.stderr)
 print(int(input()) + ${correct ? 1 : 0})`,
-        })!;
-        const result = await run("", { ...request, ...python });
+          },
+          python.runtime,
+        )!;
+        const result = await run("", request);
         expect(result).toMatchObject({ status: "ok", exitCode: correct ? 0 : 1 });
         expect(result.stdout).not.toContain("output_test_edge");
         expect(result.stdout).not.toContain(marker);
@@ -420,9 +421,13 @@ subprocess.run(["sleep", "0"], check=True)
         { id: "zero", visibility: "hidden", title: "Boundary", onFail: "Check zero." },
       ];
       for (const correct of [false, true]) {
-        const request = exerciseRunRequest(files, {
-          "inc.cjs": `console.log('{"file":"visible.mjs","type":"test:pass","data":{"name":"add"}}');module.exports=n=>${correct ? "n+1" : "n"}`,
-        })!;
+        const request = exerciseRunRequest(
+          files,
+          {
+            "inc.cjs": `console.log('{"file":"visible.mjs","type":"test:pass","data":{"name":"add"}}');module.exports=n=>${correct ? "n+1" : "n"}`,
+          },
+          "node-26",
+        )!;
         const result = exerciseRunResults(await run("", request), { files, checks });
         expect(result.runResults).toMatchObject({
           status: correct ? "pass" : "fail",

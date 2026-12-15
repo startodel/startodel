@@ -4,9 +4,8 @@ import { z } from "zod";
 import {
   MAX_CODE_GROUP_LENGTH,
   MAX_CODE_FILE_LENGTH,
-  NODE_RUNTIME,
-  RUN_LIMITS,
-  nodeEntryPath,
+  programRunRequest,
+  runtimeEntry,
   type Block,
   type RunFile,
   type RunRequest,
@@ -139,8 +138,8 @@ export function codeRunRequest(
   block: Extract<Block, { type: "code" }>,
   edits?: { code: string } | { files: Record<string, string> },
 ): RunRequest | undefined {
-  const entryPath = nodeEntryPath(block.language);
-  if (!block.runnable || !block.runtime || !entryPath) return;
+  const entry = runtimeEntry(block.language);
+  if (!block.runnable || !entry || entry.runtime !== block.runtime) return;
   const files: RunFile[] = [];
   if (block.files) {
     if (edits && (!("files" in edits) || Object.keys(edits.files).length !== block.files.length))
@@ -156,18 +155,7 @@ export function codeRunRequest(
     if (files.reduce((sum, file) => sum + file.content.length, 0) > MAX_CODE_GROUP_LENGTH) return;
   } else {
     if (block.code === undefined || (edits && !("code" in edits))) return;
-    files.push({ path: entryPath, content: edits?.code ?? block.code, role: "entry" });
+    files.push({ path: entry.path, content: edits?.code ?? block.code, role: "entry" });
   }
-  return programRunRequest(files, "");
-}
-
-export function programRunRequest(files: RunFile[], stdin: string): RunRequest {
-  return {
-    runtime: NODE_RUNTIME.id,
-    version: NODE_RUNTIME.version,
-    command: "run",
-    files,
-    stdin,
-    limits: RUN_LIMITS,
-  };
+  return programRunRequest(block.runtime, files, "");
 }

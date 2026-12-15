@@ -1,4 +1,4 @@
-import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
+import { exerciseV2, exerciseTranslation, incrementReport, pythonExercise } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
@@ -1411,6 +1411,70 @@ export function learningMcpTests(
       ]);
       expect(JSON.stringify(result)).not.toContain("private-test");
       expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("Python check_track and validate_exercise use the pinned interpreter for Checks, stdin and predictions", async () => {
+      const { fake, call, id, ref } = await runnerFixture();
+      const plain = { type: "code", id: "plain", language: "python", code: "print(3)" };
+      await call("update_lesson", {
+        id,
+        blocks: [
+          plain,
+          { ...plain, id: "demo", runnable: true, runtime: "python-3.15", expectedOutput: "3\n" },
+          pythonExercise,
+        ],
+      });
+      fake.replies.push({ stdout: "3\n" });
+      const report = await call("check_track", ref);
+      expect(report.outputChecks).toEqual({ verified: 1, notVerified: 0 });
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          blockId: "plain",
+          code: "code_not_runnable_when_runtime_available",
+          message: expect.stringContaining("python-3.15"),
+        }),
+      );
+      const cases: [string, string][] = [["test_main.py", "test_two"]];
+      fake.replies.push(runnerReport(cases, ["test_two"]), runnerReport(cases), { stdout: "3\n" });
+      expect(
+        (await call("validate_exercise", { lessonId: id, blockId: pythonExercise.id })).findings,
+      ).toEqual([]);
+      const prediction = {
+        ...pythonExercise,
+        runtime: undefined,
+        command: undefined,
+        steps: undefined,
+        kind: "predict",
+        statement: { ...pythonExercise.statement, examples: [{ input: "", output: "3\n" }] },
+        files: [
+          { path: "show.py", role: "readonly", content: plain.code },
+          { path: "answer.txt", role: "solution", content: "3\n" },
+        ],
+        checks: [],
+        hints: [],
+        explanation: "Print three.",
+      };
+      fake.replies.push({ stdout: "3\n" });
+      expect((await call("validate_exercise", { exercise: prediction })).findings).toEqual([]);
+      const python = { runtime: "python-3.15", version: "3.15.3", limits: RUN_LIMITS };
+      expect(fake.requests).toMatchObject([
+        { ...python, command: "run", files: [{ path: "main.py", content: plain.code }] },
+        ...["print(input())", "print(int(input()) + 1)"].map((content) => ({
+          ...python,
+          command: "test",
+          files: [
+            { path: "main.py", content },
+            { path: "test_main.py", role: "test" },
+          ],
+        })),
+        {
+          ...python,
+          command: "run",
+          stdin: "2\n",
+          files: [{ path: "main.py", content: "print(int(input()) + 1)" }],
+        },
+        { ...python, command: "run", stdin: "", files: [{ path: "show.py" }] },
+      ]);
     }, 15000);
 
     test("validate_exercise compares exact solution stdout for main.js and leaves function examples unverified", async () => {

@@ -5,10 +5,10 @@ import {
   exerciseRunResults,
   exerciseTaskForStep,
   executableTask,
-  nodeEntryPath,
-  NODE_RUNTIME,
+  programEntry,
+  programRunRequest,
   predictionReport,
-  RUN_LIMITS,
+  type ExerciseV2,
   type ExerciseTask,
   type RunRequest,
   type RunResult,
@@ -168,7 +168,7 @@ type CheckInput = {
 async function checkAnswer(
   input: CheckInput,
   task: ExerciseTask,
-  goal: string,
+  block: ExerciseV2,
   execute: (request: RunRequest) => Promise<RunResult>,
 ) {
   if ("answer" in input) {
@@ -182,28 +182,23 @@ async function checkAnswer(
   if ("prediction" in input) {
     const programs = task.files.filter((f) => f.role === "test" || f.role === "readonly");
     const file = programs[0];
-    if (
-      task.kind !== "predict" ||
-      programs.length !== 1 ||
-      !file ||
-      !nodeEntryPath(file.path.split(".").at(-1)!)
-    )
-      throw new RangeError("A prediction requires one visible Node program.");
-    const result = await execute({
-      runtime: NODE_RUNTIME.id,
-      version: NODE_RUNTIME.version,
-      command: "run",
-      stdin: "",
-      files: [{ path: file.path, content: file.content, role: "entry" }],
-      limits: RUN_LIMITS,
-    });
+    const entry = file && programEntry(file.path);
+    if (task.kind !== "predict" || programs.length !== 1 || !file || !entry)
+      throw new RangeError("A prediction requires one visible Node or Python program.");
+    const result = await execute(
+      programRunRequest(
+        entry.runtime,
+        [{ path: file.path, content: file.content, role: "entry" }],
+        "",
+      ),
+    );
     return {
       answer: JSON.stringify(input.prediction),
-      report: predictionReport(goal, input.prediction, result),
+      report: predictionReport(block.statement.goal, input.prediction, result),
     };
   }
   if (!executableTask(task)) throw new RangeError("This Step has no executable Checks.");
-  const request = exerciseRunRequest(task.files, input.files);
+  const request = exerciseRunRequest(task.files, input.files, block.runtime);
   if (!request) throw new RangeError("Submit exactly the starter files within the source limits.");
   return {
     answer: JSON.stringify(input.files),
@@ -391,11 +386,7 @@ export function exercisesForUser(db: Connection, userId: string) {
         );
         if (trackRef && track?.slug !== trackRef && track?.id !== trackRef.toLowerCase()) return;
         const exerciseHash = blockHash(block);
-        const {
-          answer,
-          report,
-          assessment: self,
-        } = await checkAnswer(input, task, block.statement.goal, execute);
+        const { answer, report, assessment: self } = await checkAnswer(input, task, block, execute);
         const status = report?.runResults.status;
         const assessment =
           self ?? (status === "pass" ? "got-it" : status === "fail" ? "not-yet" : null);

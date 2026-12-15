@@ -1,7 +1,7 @@
 import { ExerciseHintTier, ExerciseV2Input, type Block } from "./content.ts";
 import { MAX_CODE_FILE_LENGTH } from "./lesson-limits.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
-import { NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
+import { NODE_RUNTIME, runtimeEntry } from "./runner.ts";
 
 type LegacyExercise = Extract<Block, { type: "exercise"; prompt: string }>;
 const markdown = lessonMarkdownParser();
@@ -69,7 +69,9 @@ export function draftExerciseMigration(block: LegacyExercise) {
   const { answer, language, explanation } = splitSolution(block);
   // A prediction's solution fence describes stdout.
   const sourceLanguage = block.language ?? (write ? language : undefined);
-  const path = nodeEntryPath(sourceLanguage || "js") ?? (explain ? "main.txt" : undefined);
+  const entry = runtimeEntry(sourceLanguage || "js");
+  const runtime = entry?.runtime ?? NODE_RUNTIME.id;
+  const path = entry?.path ?? (explain ? "main.txt" : undefined);
   type DraftText = string | ReturnType<typeof todo>;
   const files: { path: DraftText; role: string; content: DraftText }[] = [];
   function addFile(
@@ -84,7 +86,7 @@ export function draftExerciseMigration(block: LegacyExercise) {
         name ??
         todo(
           `${key}.path`,
-          `Adapt the ${sourceLanguage} source to a supported Node program and choose a ${role} path.`,
+          `Adapt the ${sourceLanguage} source to a supported program and choose a ${role} path.`,
         ),
       content:
         content !== undefined &&
@@ -108,7 +110,7 @@ export function draftExerciseMigration(block: LegacyExercise) {
     "solution",
     answer,
   );
-  if (write) notes.push(`Assumed ${NODE_RUNTIME.id} and command test.`);
+  if (write) notes.push(`Assumed ${runtime} and command test.`);
   if (explain)
     notes.push("Kept the model answer in solution.md and explanation. Keep checks empty.");
   else {
@@ -157,7 +159,7 @@ export function draftExerciseMigration(block: LegacyExercise) {
     },
     difficulty: todo("difficulty", "Choose easy, medium or hard."),
     capstone: false,
-    ...(write && { runtime: NODE_RUNTIME.id, command: "test" }),
+    ...(write && { runtime, command: "test" }),
     files,
     checks: write ? todo("checks", "Add visible tests in files and matching visible Checks.") : [],
     ...(explain && { rubric: todo("rubric", "Supply the criteria for self-assessment.") }),
