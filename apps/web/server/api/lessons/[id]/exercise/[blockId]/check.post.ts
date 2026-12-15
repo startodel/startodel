@@ -11,6 +11,7 @@ import {
   explanationRubric,
   presentExerciseHistory,
   requestTrackRef,
+  requestUiLocale,
 } from "../../../../../lib/reading";
 import { RunnerError, runnerFiles, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
@@ -39,7 +40,16 @@ export default defineHandler(async (event) => {
   try {
     if ("rubric" in input.data)
       return {
-        rubric: found(await explanationRubric(event, data, lessonId, blockId, input.data.stepId)),
+        rubric: found(
+          await explanationRubric(
+            data,
+            lessonId,
+            blockId,
+            requestTrackRef(event),
+            requestUiLocale(event),
+            input.data.stepId,
+          ),
+        ),
       };
     const attempt = found(
       await data.checkExercise(

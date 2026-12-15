@@ -390,15 +390,17 @@ async function exerciseReading(
 }
 
 export async function explanationRubric(
-  event: RequestEvent,
   data: UserData,
   lessonId: string,
   blockId: string,
+  trackRef: string | undefined,
+  uiLocale: string,
   stepId?: string,
+  exerciseHash?: string | null,
 ) {
-  const { block } = found(
-    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
-  );
+  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
+  if (exerciseHash !== undefined && exerciseHash !== reading?.hash) return;
+  const block = reading?.block;
   if (block?.type !== "exercise" || !("statement" in block)) return;
   return exerciseTaskForStep(block, stepId)?.rubric;
 }

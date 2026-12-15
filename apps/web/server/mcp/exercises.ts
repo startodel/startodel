@@ -10,7 +10,7 @@ import {
 } from "@startodel/core";
 import { z } from "zod";
 import { perMinute } from "../lib/rate-limit";
-import { translatedExerciseHistory, translatedSolution } from "../lib/reading";
+import { explanationRubric, translatedExerciseHistory, translatedSolution } from "../lib/reading";
 import { runnerFiles, RunnerError, runForUser } from "../lib/runner";
 import { id, lessonLookup, trackRef, type Register, type UserData } from "./register";
 
@@ -88,7 +88,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   );
   register(
     "submit_exercise_attempt",
-    "Run Check for one Exercise v2 Step or save a legacy answer. Supply lessonId or id, blockId, stepId for stepped Exercises and track (slug or UUID) when known. Send files mapping every starter path to edited text for write or fix, prediction for predict, or answer for legacy. Check uses the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Lesson, Block and Step. See read_guide agent-workflow.",
+    "Check one Exercise v2 Step or save a legacy answer. Supply lessonId or id, blockId, stepId for stepped Exercises and track (slug or UUID) when known. Send files mapping every starter path to edited text for write or fix, prediction for predict, or answer for explain and legacy. An explanation returns the rubric for assess_exercise_attempt. Check uses the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Lesson, Block and Step. See read_guide agent-workflow.",
     exercise
       .safeExtend({
         answer: ExerciseAnswer.optional(),
@@ -114,8 +114,25 @@ export function registerExercisePractice(register: Register, data: UserData) {
     async ({ lessonId, id, blockId, stepId, files, prediction, answer, track, submissionId }) => {
       const lesson = lessonId ?? id!;
       if (answer !== undefined) {
-        if (stepId !== undefined) return;
-        return data.saveExerciseAttempt(lesson, blockId, answer, track, submissionId);
+        const attempt = await data.saveExerciseAttempt(
+          lesson,
+          blockId,
+          answer,
+          track,
+          submissionId,
+          stepId,
+        );
+        if (!attempt) return;
+        const rubric = await explanationRubric(
+          data,
+          lesson,
+          blockId,
+          track,
+          await locale(),
+          stepId,
+          attempt.exerciseHash,
+        );
+        return { ...attempt, rubric };
       }
       const input = files ? { files } : { prediction: prediction! };
       try {
@@ -135,7 +152,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const assessmentNote = NonemptyText.max(5000).optional();
   register(
     "assess_exercise_attempt",
-    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. For executable v2 Steps use submit_exercise_attempt. See read_guide agent-workflow. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
+    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules practice. For executable v2 Steps use submit_exercise_attempt. See read_guide agent-workflow.",
     practiceBlock.safeExtend({
       attemptId: id,
       assessment: ExerciseAssessment,

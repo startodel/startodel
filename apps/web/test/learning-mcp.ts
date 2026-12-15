@@ -907,6 +907,93 @@ export function learningMcpTests(
       expect(await pending()).toEqual([]);
     });
 
+    test("learner Exercise explanations accept self or agent assessment against the Step rubric", async () => {
+      const { author, reader, owner, learner, fake, block, target } = await learnerExercise();
+      const reason = {
+        id: "why",
+        kind: "explain",
+        instructions: "Explain the addition.",
+        rubric: ["Names both operands."],
+        files: [],
+        hints: [],
+        checks: [],
+        explanation: "Two plus one.",
+      };
+      await owner.updateLesson(block.lessonId, {
+        blocks: [{ ...exerciseV2, steps: [...exerciseV2.steps, reason] }],
+      });
+      const step = { ...block, stepId: reason.id };
+      const submission = { ...step, answer: "Add one to two.", submissionId: randomUUID() };
+      const submit = "submit_exercise_attempt";
+      const assess = "assess_exercise_attempt";
+      await learner.call("reveal_exercise_solution", { ...step, learnerRequested: true });
+      const pending = await learner.call(submit, submission);
+      expect(pending).toMatchObject({
+        answer: submission.answer,
+        assessment: null,
+        rubric: reason.rubric,
+        stepId: "why",
+      });
+      expectLearnerResult(pending);
+      expect(await learner.call(submit, submission)).toEqual(pending);
+      expect(
+        (await learner.call(submit, { ...submission, stepId: target.stepId }, true)).error,
+      ).toMatch(/submissionId/);
+      expect(await learner.call(submit, { ...target, answer: "claim" }, true)).toEqual({
+        error: "Not found",
+      });
+      const review = {
+        ...block,
+        attemptId: pending.id,
+        assessment: "got-it",
+        assessmentMethod: "agent_review",
+        feedback: "You named both numbers.",
+      };
+      expect(await author.call(assess, review, true)).toEqual({ error: "Not found" });
+      expect(await learner.call(assess, { ...review, assessment: "partly" }, true)).toHaveProperty(
+        "error",
+      );
+      const result = await learner.call(assess, review);
+      expectLearnerResult(result);
+      expect(result).toMatchObject({
+        mastery: 0,
+        attempt: {
+          id: pending.id,
+          assessment: "got-it",
+          assessmentMethod: "agent_review",
+          serverVerified: false,
+        },
+      });
+      const retry = await learner.call(submit, submission);
+      expect(retry).toMatchObject({
+        id: pending.id,
+        assessment: "got-it",
+        feedback: review.feedback,
+      });
+      expectLearnerResult(retry);
+      const [scheduled] = (await reader.listPracticeQueue()).upcoming;
+      expect(scheduled).toMatchObject({ box: 1, stepId: "why", solved: true });
+      expect(scheduled!.dueAt.getTime() - Date.parse(result.attempt.assessedAt)).toBe(86400000);
+      expect(await learner.call("list_exercise_attempts", target)).toEqual([]);
+      const self = await learner.call(assess, {
+        ...review,
+        assessment: "not-yet",
+        assessmentMethod: "self",
+      });
+      expect(self.attempt).toMatchObject({ assessment: "not-yet", assessmentMethod: "self" });
+      const history = await learner.call("list_exercise_attempts", step);
+      expect(history).toMatchObject([
+        {
+          id: pending.id,
+          assessment: "not-yet",
+          answer: submission.answer,
+          feedback: review.feedback,
+        },
+      ]);
+      expectLearnerResult(history);
+      expect(fake.requests).toHaveLength(0);
+    });
+
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const learner = await connect(undefined, app.origin);
@@ -2267,10 +2354,12 @@ export function learningMcpTests(
           .sort(),
       ).toEqual([
         "check_track",
+        "get_exercise_attempt",
         "get_grill",
         "get_grill_candidates",
         "get_guide",
         "get_lesson",
+        "get_next_exercise_hint",
         "get_profile",
         "get_progress",
         "get_topic",
@@ -2282,6 +2371,7 @@ export function learningMcpTests(
         "get_translation_status",
         "list_audit_runs",
         "list_due_reviews",
+        "list_exercise_attempts",
         "list_flags",
         "list_grills",
         "list_invite_codes",
