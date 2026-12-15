@@ -4,7 +4,7 @@ import type { Transaction } from "./owned.ts";
 export type ContentWriteOptions = { dryRun?: boolean; expectedRevision?: number };
 
 export function checkRevision(
-  entity: "Track" | "Topic" | "Lesson",
+  entity: "Track" | "Topic" | "Lesson" | "Track Exercise",
   row: { id: string; revision: number },
   expected?: number,
 ) {
