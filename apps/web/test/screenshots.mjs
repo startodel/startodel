@@ -619,6 +619,7 @@ async function exercise() {
         ]) {
           await visit(path);
           const block = page.locator(selector);
+          await block.getByRole("button", { name: "Open", exact: true }).click();
           await block.locator(".cm-content:visible").waitFor();
           await block.getByRole("button", { name: "Run", exact: true }).click();
           await block.getByText(output, { exact: true }).waitFor();
@@ -633,6 +634,7 @@ async function exercise() {
             const example = page.locator(
               group ? "#lesson-block-predict" : "#specimen-code-prediction",
             );
+            await example.getByRole("button", { name: "Open", exact: true }).click();
             const input = example.getByRole("textbox", { name: "Your prediction", exact: true });
             const run = example.getByRole("button", { name: "Run", exact: true });
             const skip = example.getByRole("button", { name: "Skip and just run" });
@@ -706,6 +708,7 @@ async function exercise() {
               ? ["lesson-block-annotated"]
               : []) {
             const specimen = page.locator("#" + id);
+            await specimen.getByRole("button", { name: "Open", exact: true }).click();
             await specimen.locator("pre code span[style]").first().waitFor();
             await specimen.locator("li button").last().focus();
             await page.evaluate(() => document.fonts.ready);

@@ -101,7 +101,7 @@ const options = computed(() =>
   <section v-if="readOnly" class="s-quiz">
     <div v-for="(q, i) in questions" :key="i" class="s-quiz__item s-quiz__question">
       <UiInline class="s-quiz__prompt" :lang="q.promptLang ?? q.lang" :text="q.prompt" />
-      <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
+      <UiCodeViewer v-if="q.code" :language="q.code.language" :code="q.code.source" />
       <ol class="s-quiz__options">
         <li v-for="(option, j) in q.options" :key="j" class="s-cluster">
           <span class="s-quiz__letter" aria-hidden="true">{{ letter(j) }}</span>
@@ -139,7 +139,7 @@ const options = computed(() =>
             ><UiInline :lang="q.promptLang ?? q.lang" :text="q.prompt"
           /></span>
         </legend>
-        <UiCodeBlock v-if="q.code" :language="q.code.language" :code="q.code.source" />
+        <UiCodeViewer v-if="q.code" :language="q.code.language" :code="q.code.source" />
         <div class="s-quiz__options">
           <label
             v-for="(option, j) in options[i]"

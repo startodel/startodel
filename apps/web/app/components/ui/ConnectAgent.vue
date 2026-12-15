@@ -150,10 +150,10 @@ const tokenConfig = computed(() =>
               ]"
             >
               <template #code
-                ><UiCodeBlock language="bash" :code="command" :line-numbers="false"
+                ><UiCodeViewer language="bash" :code="command" :line-numbers="false"
               /></template>
               <template #json
-                ><UiCodeBlock language="json" :code="config()" :line-numbers="false"
+                ><UiCodeViewer language="json" :code="config()" :line-numbers="false"
               /></template>
             </UiTabs>
           </UiStep>
@@ -184,7 +184,7 @@ const tokenConfig = computed(() =>
           }}</UiButton>
         </form>
         <UiNotice v-if="tokenError" tone="danger" :title="tokenError" />
-        <UiCodeBlock language="json" :code="tokenConfig" :line-numbers="false" />
+        <UiCodeViewer language="json" :code="tokenConfig" :line-numbers="false" />
       </div>
     </UiCollapsible>
     <p v-if="showSetup" class="s-connect__wait" role="status">

@@ -29,6 +29,19 @@ const props = withDefaults(
   { language: "text", lineNumbers: true },
 );
 const { t } = useI18n();
+const open = ref(false);
+const panelId = useId();
+const panel = useTemplateRef("panel");
+const preview = computed(() => props.files?.find((file) => file.path === props.entry) ?? props);
+async function toggle(event: MouseEvent) {
+  open.value = !open.value;
+  if (!open.value) {
+    (event.currentTarget as HTMLButtonElement).focus();
+    return;
+  }
+  await nextTick();
+  panel.value?.focus({ preventScroll: true });
+}
 const editable = computed(() => props.runnable && typeof props.runner === "function");
 const answer = ref("");
 const revealed = ref(false);
@@ -122,155 +135,189 @@ async function run(skip = false) {
 }
 </script>
 <template>
-  <UiCodeViewer
-    v-if="!files && !runnable && !annotated"
-    :code="code!"
-    :language="language"
-    :title="title"
-    :line-numbers="lineNumbers"
-  />
-  <div v-else class="s-program">
-    <p v-if="prediction" class="s-read">{{ prediction }}</p>
-    <UiProse v-if="lead && !predicting" :markdown="lead" :term-prose="termProse" size="sm" />
+  <div class="s-program">
     <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
-    <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
-      <template v-for="(file, i) in files" :key="i" #[String(i)]>
-        <UiExerciseEditor
-          v-if="editable && !file.notes?.length"
-          :key="version"
-          :starter="file.code"
-          :saved-answer="copies[i]"
+    <div class="s-program__intro">
+      <p v-if="prediction" class="s-read">{{ prediction }}</p>
+      <UiProse v-else-if="lead" :markdown="lead" :term-prose="termProse" size="sm" />
+      <UiButton
+        size="sm"
+        :icon-right="open ? 'chevron-up' : 'chevron-down'"
+        :aria-expanded="open"
+        :aria-controls="panelId"
+        @click="toggle"
+        >{{ open ? $t("ui.close") : $t("run.open") }}</UiButton
+      >
+    </div>
+    <UiCodeViewer
+      v-if="!open"
+      class="s-program__preview"
+      :code="preview.code!"
+      :language="language"
+      :title="entry ?? title"
+      :line-numbers="lineNumbers"
+      :notes="preview.notes"
+      hide-notes
+    />
+    <div
+      :id="panelId"
+      ref="panel"
+      role="group"
+      :aria-label="title ?? $t('block.code')"
+      tabindex="-1"
+      class="s-program__panel"
+      :hidden="!open"
+    >
+      <template v-if="open">
+        <UiProse
+          v-if="prediction && lead && !predicting"
+          :markdown="lead"
+          :term-prose="termProse"
+          size="sm"
+        />
+        <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
+          <template v-for="(file, i) in files" :key="i" #[String(i)]>
+            <UiExerciseEditor
+              v-if="editable && !file.notes?.length"
+              :key="version"
+              :starter="file.code"
+              :saved-answer="copies[i]"
+              :language="language"
+              :path="file.path"
+              :files="sources"
+              :destination="destination"
+              @open="openFile"
+              @positioned="destination = undefined"
+              :label="file.path"
+              @change="copies[i] = $event"
+            >
+              <UiCodeBar :code="copies[i]!" :language="language" />
+            </UiExerciseEditor>
+            <UiCodeViewer
+              v-else
+              :code="file.code"
+              :notes="file.notes"
+              :hide-notes="predicting"
+              :language="language"
+            />
+          </template>
+        </UiTabs>
+        <UiCodeViewer
+          v-else-if="!editable || annotated"
+          :notes="notes"
+          :hide-notes="predicting"
+          :code="code!"
           :language="language"
-          :path="file.path"
+          :title="title"
+          :line-numbers="lineNumbers"
+        />
+        <UiExerciseEditor
+          v-if="editable && (annotated ? editing : !files)"
+          :key="version + '-' + active"
+          :starter="current.code!"
+          :saved-answer="copies[fileIndex]"
+          :language="language"
+          :path="files?.[fileIndex]?.path"
           :files="sources"
           :destination="destination"
           @open="openFile"
           @positioned="destination = undefined"
-          :label="file.path"
-          @change="copies[i] = $event"
+          :label="files?.[fileIndex]?.path ?? $t('run.editor')"
+          @change="copies[fileIndex] = $event"
         >
-          <UiCodeBar :code="copies[i]!" :language="language" />
+          <UiCodeBar
+            :code="copies[fileIndex]!"
+            :language="language"
+            :title="annotated ? $t('run.copy') : title"
+          />
         </UiExerciseEditor>
-        <UiCodeViewer
-          v-else
-          :code="file.code"
-          :notes="file.notes"
-          :hide-notes="predicting"
-          :language="language"
-        />
-      </template>
-    </UiTabs>
-    <UiCodeViewer
-      v-else-if="!editable || annotated"
-      :notes="notes"
-      :hide-notes="predicting"
-      :code="code!"
-      :language="language"
-      :title="title"
-      :line-numbers="lineNumbers"
-    />
-    <UiExerciseEditor
-      v-if="editable && (annotated ? editing : !files)"
-      :key="version + '-' + active"
-      :starter="current.code!"
-      :saved-answer="copies[fileIndex]"
-      :language="language"
-      :path="files?.[fileIndex]?.path"
-      :files="sources"
-      :destination="destination"
-      @open="openFile"
-      @positioned="destination = undefined"
-      :label="files?.[fileIndex]?.path ?? $t('run.editor')"
-      @change="copies[fileIndex] = $event"
-    >
-      <UiCodeBar
-        :code="copies[fileIndex]!"
-        :language="language"
-        :title="annotated ? $t('run.copy') : title"
-      />
-    </UiExerciseEditor>
-    <UiField v-if="predicting" :label="$t('run.prediction')">
-      <UiTextarea
-        v-model="answer"
-        class="s-program__answer"
-        :rows="2"
-        :maxlength="MAX_PREDICTION_LENGTH"
-        :readonly="pending"
-      />
-    </UiField>
-    <div v-if="editable" class="s-cluster s-program__actions">
-      <UiButton
-        variant="primary"
-        icon="play"
-        :disabled="tooLong || needsAnswer"
-        :loading="pending"
-        @click="run()"
-        >{{
-          pending
-            ? $t("run.running")
-            : hasCodeNotes(props) && changed
-              ? $t("run.runCopy")
-              : $t("run.start")
-        }}</UiButton
-      >
-      <UiButton
-        v-if="predicting"
-        class="s-program__skip"
-        variant="ghost"
-        size="sm"
-        :disabled="tooLong"
-        :aria-disabled="pending"
-        @click="run(true)"
-        >{{ $t("run.skip") }}</UiButton
-      >
-      <UiButton
-        v-if="annotated"
-        class="s-program__edit"
-        size="sm"
-        :aria-expanded="editing"
-        @click="editing = !editing"
-        >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
-      >
-      <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
-        $t("run.resetAll")
-      }}</UiButton>
-    </div>
-    <div
-      v-if="runnable && runner"
-      ref="status"
-      role="status"
-      tabindex="-1"
-      class="s-program__status"
-    >
-      <NuxtLinkLocale
-        v-if="runner === 'guest' || failure === 'guest'"
-        to="/signin"
-        class="s-link"
-        >{{ $t("run.signIn") }}</NuxtLinkLocale
-      >
-      <p v-else-if="runner === 'unavailable' || failure === 'unavailable'" class="s-label">
-        <UiIcon name="info" />{{ $t("run.unavailable") }}
-      </p>
-      <p v-else-if="tooLong" class="s-label">
-        <UiIcon name="alert" />{{
-          $t("run.tooLong", { file: $n(MAX_CODE_FILE_LENGTH), group: $n(MAX_CODE_GROUP_LENGTH) })
-        }}
-      </p>
-      <p v-else-if="failure" class="s-label">
-        <UiIcon name="alert" />{{
-          failure === "busy"
-            ? $t("run.busy")
-            : failure === "limited"
-              ? $t("run.limited")
-              : $t("run.invalid")
-        }}
-      </p>
-      <template v-else-if="result">
-        <figure v-if="answer" class="s-program__prediction">
-          <figcaption class="s-eyebrow">{{ $t("run.prediction") }}</figcaption>
-          <pre tabindex="0">{{ answer }}</pre>
-        </figure>
-        <UiRunOutput :result="result" />
+        <UiField v-if="predicting" :label="$t('run.prediction')">
+          <UiTextarea
+            v-model="answer"
+            class="s-program__answer"
+            :rows="2"
+            :maxlength="MAX_PREDICTION_LENGTH"
+            :readonly="pending"
+          />
+        </UiField>
+        <div v-if="editable" class="s-cluster s-program__actions">
+          <UiButton
+            variant="primary"
+            icon="play"
+            :disabled="tooLong || needsAnswer"
+            :loading="pending"
+            @click="run()"
+            >{{
+              pending
+                ? $t("run.running")
+                : hasCodeNotes(props) && changed
+                  ? $t("run.runCopy")
+                  : $t("run.start")
+            }}</UiButton
+          >
+          <UiButton
+            v-if="predicting"
+            class="s-program__skip"
+            variant="ghost"
+            size="sm"
+            :disabled="tooLong"
+            :aria-disabled="pending"
+            @click="run(true)"
+            >{{ $t("run.skip") }}</UiButton
+          >
+          <UiButton
+            v-if="annotated"
+            class="s-program__edit"
+            size="sm"
+            :aria-expanded="editing"
+            @click="editing = !editing"
+            >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
+          >
+          <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
+            $t("run.resetAll")
+          }}</UiButton>
+        </div>
+        <div
+          v-if="runnable && runner"
+          ref="status"
+          role="status"
+          tabindex="-1"
+          class="s-program__status"
+        >
+          <NuxtLinkLocale
+            v-if="runner === 'guest' || failure === 'guest'"
+            to="/signin"
+            class="s-link"
+            >{{ $t("run.signIn") }}</NuxtLinkLocale
+          >
+          <p v-else-if="runner === 'unavailable' || failure === 'unavailable'" class="s-label">
+            <UiIcon name="info" />{{ $t("run.unavailable") }}
+          </p>
+          <p v-else-if="tooLong" class="s-label">
+            <UiIcon name="alert" />{{
+              $t("run.tooLong", {
+                file: $n(MAX_CODE_FILE_LENGTH),
+                group: $n(MAX_CODE_GROUP_LENGTH),
+              })
+            }}
+          </p>
+          <p v-else-if="failure" class="s-label">
+            <UiIcon name="alert" />{{
+              failure === "busy"
+                ? $t("run.busy")
+                : failure === "limited"
+                  ? $t("run.limited")
+                  : $t("run.invalid")
+            }}
+          </p>
+          <template v-else-if="result">
+            <figure v-if="answer" class="s-program__prediction">
+              <figcaption class="s-eyebrow">{{ $t("run.prediction") }}</figcaption>
+              <pre tabindex="0">{{ answer }}</pre>
+            </figure>
+            <UiRunOutput :result="result" />
+          </template>
+        </div>
       </template>
     </div>
   </div>
@@ -278,10 +325,26 @@ async function run(skip = false) {
 <style scoped>
 .s-program {
   container-type: inline-size;
+}
+.s-program,
+.s-program__panel:not([hidden]) {
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
+}
+.s-program__intro {
+  display: flex;
+  align-items: start;
+  gap: var(--s-3);
+  overflow-wrap: anywhere;
+}
+.s-program__intro .s-button {
+  flex: none;
+  margin-left: auto;
+}
+.s-program__preview :deep(.s-code__pre) {
+  max-height: calc(6 * var(--_pitch) + var(--s-6));
 }
 .s-program__title {
   overflow-wrap: anywhere;
@@ -313,9 +376,6 @@ async function run(skip = false) {
   .s-program__edit {
     margin-inline-start: 0;
   }
-}
-.s-program > .s-read {
-  overflow-wrap: anywhere;
 }
 .s-program__status:focus-visible {
   outline-offset: var(--s-1);

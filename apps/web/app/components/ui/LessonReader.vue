@@ -2,12 +2,7 @@
 import { exerciseMarkdown } from "../../../shared/exercise";
 import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
-import {
-  hasCodeNotes,
-  lessonTermOccurrences,
-  type LessonTerms,
-  type PublicBlock,
-} from "@startodel/core";
+import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
@@ -204,29 +199,22 @@ useStudyOutline(() => props.study);
           />
         </template>
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" :term-prose="termProse(b.id)" />
-        <template v-else-if="b.type === 'code'">
-          <UiCodeBlock
-            :key="lessonId"
-            :block-id="b.id"
-            :title="b.title"
-            :code="b.code"
-            :language="b.language"
-            :files="b.files"
-            :notes="b.notes"
-            :prediction="b.prediction"
-            :lead="b.prediction || hasCodeNotes(b) ? b.explanation : undefined"
-            :term-prose="termProse(b.id)"
-            :entry="b.entry"
-            :runnable="b.runnable"
-            :runner="runner"
-          />
-          <UiProse
-            v-if="b.explanation && !b.prediction && !hasCodeNotes(b)"
-            :markdown="b.explanation"
-            :term-prose="termProse(b.id)"
-            size="sm"
-          />
-        </template>
+        <UiCodeBlock
+          v-else-if="b.type === 'code'"
+          :key="lessonId"
+          :block-id="b.id"
+          :title="b.title"
+          :code="b.code"
+          :language="b.language"
+          :files="b.files"
+          :notes="b.notes"
+          :prediction="b.prediction"
+          :lead="b.explanation"
+          :term-prose="termProse(b.id)"
+          :entry="b.entry"
+          :runnable="b.runnable"
+          :runner="runner"
+        />
         <UiLessonComparison
           v-else-if="b.type === 'comparison'"
           :title="b.title"

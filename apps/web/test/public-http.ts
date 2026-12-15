@@ -1272,6 +1272,55 @@ export function publicHttpTests(
     }
   }, 30000);
 
+  async function openCode(block: import("playwright").Locator, name = en.run.open) {
+    await block.page().waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await block.getByRole("button", { name, exact: true }).click();
+  }
+
+  test("Code Block previews open in place and return focus to the disclosure", async () => {
+    const { owner, lesson, track, app, group } = await codeLesson();
+    await owner.updateLesson(lesson.id, {
+      blocks: [
+        group,
+        {
+          type: "code",
+          id: "plain",
+          language: "js",
+          code: "const n = 1;",
+          explanation: "Read the declaration.",
+          notes: [{ line: 1, text: "The binding is constant." }],
+        },
+      ],
+    });
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
+    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    const workers = page.locator("#lesson-block-workers");
+    expect(await workers.innerText()).toContain(group.prediction);
+    expect(await workers.innerText()).toContain("new Worker");
+    expect(await workers.getByRole("tab").count()).toBe(0);
+    const plain = page.locator("#lesson-block-plain");
+    expect(await plain.innerText()).toContain("Read the declaration.");
+    expect(await plain.locator("pre").innerText()).toContain("const n = 1;");
+    const open = plain.getByRole("button", { name: "Open", exact: true });
+    expect(await open.getAttribute("aria-expanded")).toBe("false");
+    const panel = plain.locator('[id="' + (await open.getAttribute("aria-controls")) + '"]');
+    expect(await panel.isHidden()).toBe(true);
+    await open.press("Enter");
+    const close = plain.getByRole("button", { name: "Close", exact: true });
+    expect(await close.getAttribute("aria-expanded")).toBe("true");
+    expect(await panel.evaluate((el) => el === document.activeElement)).toBe(true);
+    await panel.locator("pre span[style]").first().waitFor();
+    expect(await panel.innerText()).toContain("The binding is constant.");
+    expect(await panel.getByRole("button", { name: "Run" }).count()).toBe(0);
+    await close.press("Space");
+    expect(await panel.isHidden()).toBe(true);
+    expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
+  }, 30000);
+
   test("Prediction code keeps short lines compact and reveals Code Notes on the original lines", async () => {
     const { owner, lesson, track, b, app, single, fake } = await codeLesson();
     const code = "if (true) {\n\tlog(1);\n\n  log(2);\n}\n\n";
@@ -1304,6 +1353,7 @@ export function publicHttpTests(
       .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
     await page.goto(app.origin + "/ru/t/" + track.slug + "/lessons/" + lesson.id);
     const block = page.locator("#lesson-block-one");
+    await openCode(block, ru.run.open);
     const pre = block.locator(".s-code__pre");
     await pre.locator("span[style]").first().waitFor();
     await page.evaluate(() => document.fonts.ready);
@@ -1390,6 +1440,7 @@ export function publicHttpTests(
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
     const block = page.locator("#lesson-block-workers");
+    await openCode(block);
     const notes = block.getByRole("listitem");
     const lines = block.locator("pre code > span");
     const marker = lines.first().getByRole("button");
@@ -1485,6 +1536,7 @@ export function publicHttpTests(
       await page.goto(url);
       await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
       const block = page.locator("#lesson-block-math");
+      await openCode(block);
       const editor = block.locator(".cm-content:visible");
       await editor.waitFor();
       await editor.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
@@ -1568,6 +1620,7 @@ export function publicHttpTests(
     await block.locator(".s-code__pre").waitFor();
     expect(await block.locator(".s-program__status").count()).toBe(0);
     await page.goto(app.origin + path);
+    await openCode(block);
     await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
     expect(await lead.isVisible()).toBe(true);
     expect(await answer.count()).toBe(0);
@@ -1578,6 +1631,7 @@ export function publicHttpTests(
     const [name, value] = b.split("=");
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(env().origin + path);
+    await openCode(block);
     await block.getByText(en.run.unavailable).waitFor();
     expect(await lead.isVisible()).toBe(true);
     expect(await answer.count()).toBe(0);
@@ -1586,6 +1640,8 @@ export function publicHttpTests(
     expect(await page.locator(".s-editor").count()).toBe(0);
     expect(fake.requests).toHaveLength(0);
     await page.goto(app.origin + path);
+    await openCode(block);
+    await openCode(single);
     await editor.waitFor();
     await page
       .context()
@@ -1637,6 +1693,7 @@ export function publicHttpTests(
     expect(await prediction.textContent()).toBe("first\nsecond");
     expect(fake.requests.at(-1)?.files[0]?.content).toBe("local()");
     await page.reload();
+    await openCode(block);
     await editor.waitFor();
     expect(await answer.inputValue()).toBe("");
     await worker.click();
@@ -1644,6 +1701,8 @@ export function publicHttpTests(
     expect(await editor.innerText()).toContain("original");
 
     await page.goto(app.origin + "/ru" + path);
+    await openCode(block, ru.run.open);
+    await openCode(single, ru.run.open);
     await block.getByText("Файлы", { exact: true }).waitFor();
     await editor.waitFor();
     expect(await editor.innerText()).toContain(files["main.js"]);

@@ -662,6 +662,7 @@
     "end": "No dependent Topics yet."
   },
   "run": {
+    "open": "Open",
     "prediction": "Your prediction",
     "skip": "Skip and just run",
     "line": "Line {line}",
