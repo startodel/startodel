@@ -42,6 +42,43 @@ test("Lesson effort counts the Quiz questions and Exercises a learner works thro
   ).toEqual({ minutes: 7, questions: 3, exercises: 1 });
 });
 
+test("Exercise v2 uses estimated minutes and ignores text the learner does not read up front", () => {
+  const secret = words(400);
+  const block = {
+    type: "exercise",
+    id: "try",
+    introduction: words(200),
+    statement: {
+      goal: words(1),
+      requirements: [words(1)],
+      examples: [{ input: secret, output: secret }],
+      constraints: [],
+      estimatedMinutes: 8,
+    },
+    steps: [
+      {
+        id: "one",
+        instructions: words(1),
+        files: [
+          { path: "hidden.js", role: "hiddenTest", content: secret },
+          { path: "answer.js", role: "solution", content: secret },
+        ],
+        checks: [{ id: "edge", title: secret, visibility: "hidden", onFail: secret }],
+        hints: [{ tier: "nudge", text: secret }],
+        explanation: secret,
+        rubric: [secret],
+      },
+    ],
+  };
+  expect(lessonEffort([block])).toEqual({ minutes: 10, questions: 0, exercises: 1 });
+  const { estimatedMinutes: _minutes, ...statement } = block.statement;
+  expect(lessonEffort([{ ...block, statement }])).toEqual({
+    minutes: 5,
+    questions: 0,
+    exercises: 1,
+  });
+});
+
 test("Lesson effort reads Blocks stored before validation without their lists", () => {
   const stored = [
     { type: "quiz", id: "quiz" },

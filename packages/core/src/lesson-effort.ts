@@ -20,8 +20,9 @@ export function lessonWordCount(text: string) {
 }
 
 /**
- * Read 200 words/minute, plus one minute per code example or Quiz question and three per Exercise.
- * Include only learner-visible prose. Round the total up, with a minimum of one minute.
+ * Read 200 words/minute, plus one minute per code example or Quiz question.
+ * A legacy Exercise adds three minutes. Exercise v2 adds statement.estimatedMinutes.
+ * Count only learner-visible prose. Round the total up, with a minimum of one minute.
  * Stored content can predate validation, so a missing list counts as empty.
  */
 export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
@@ -29,6 +30,7 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
   let practice = 0;
   let questions = 0;
   let exercises = 0;
+  let exerciseMinutes = 0;
   function count(text: unknown) {
     if (typeof text === "string") words += lessonWordCount(text);
   }
@@ -64,13 +66,29 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
           questions += 1;
         }
         break;
-      case "exercise":
-        count(block.prompt);
-        if (Array.isArray(block.hints)) block.hints.forEach(count);
+      case "exercise": {
         exercises += 1;
+        const statement = record(block.statement);
+        if ("statement" in block) {
+          count(block.introduction);
+          count(statement.goal);
+          for (const key of ["requirements", "constraints"]) {
+            const items = statement[key];
+            if (Array.isArray(items)) for (const item of items) count(item);
+          }
+          const tasks = Array.isArray(block.steps) ? block.steps : [block];
+          for (const task of tasks) count(record(task).instructions);
+          const estimate = statement.estimatedMinutes;
+          exerciseMinutes += typeof estimate === "number" && estimate > 0 ? estimate : 3;
+        } else {
+          count(block.prompt);
+          if (Array.isArray(block.hints)) for (const hint of block.hints) count(hint);
+          exerciseMinutes += 3;
+        }
         break;
+      }
     }
   }
-  practice += questions + exercises * 3;
+  practice += questions + exerciseMinutes;
   return { minutes: Math.max(1, Math.ceil(words / 200 + practice)), questions, exercises };
 }
