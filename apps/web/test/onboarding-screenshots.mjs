@@ -13,44 +13,20 @@ export async function checkOnboarding({
   directory,
 }) {
   await visit("/dashboard");
-  const forward = page.getByRole("button", { name: messages.onboarding.forward, exact: true });
-  assert.equal(await forward.isDisabled(), true);
-  const terms = page.getByRole("checkbox", { name: /Publishing rules/ });
-  const privacy = page.getByRole("checkbox", { name: /personal data/ });
-  await terms.check();
-  assert.equal(await forward.isDisabled(), true);
-  await privacy.check();
-  assert.equal(await forward.isEnabled(), true);
-  await forward.click();
-  for (const message of [
-    messages.onboarding.needGoal,
-    messages.onboarding.needStack,
-    messages.onboarding.needGrade,
-  ])
-    await page.getByRole("link", { name: message }).waitFor();
-  await page.getByText(messages.onboarding.internals, { exact: true }).click();
-  await page.getByText(messages.skill.typescript, { exact: true }).click();
-  await page.getByLabel(messages.onboarding.technologies).fill("SQL,");
-  await page.getByLabel(messages.onboarding.technologies).press("Enter");
-  await page.getByRole("radio", { name: messages.onboarding.levelSenior }).click();
-  await page.getByRole("button", { name: messages.onboarding.more }).click();
-  await page.getByLabel(messages.onboarding.notes).fill("Browser internals");
-  await page.getByLabel(messages.onboarding.years).fill("8");
+  await page.getByRole("heading", { name: messages.homeStart.title, exact: true }).waitFor();
+  await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).waitFor();
+  await page.getByRole("link", { name: messages.homeStart.browse, exact: true }).waitFor();
+  await page.getByRole("button", { name: messages.nav.language }).first().waitFor();
   for (const width of [390, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-    await shot("onboarding-" + width);
+    await shot("home-start-" + width);
   }
-  await forward.click();
-  await page.waitForURL(origin + "/onboarding/connect");
-  const profile = await owner.getProfile();
-  assert.deepEqual(profile.stack, ["TypeScript", "SQL"]);
-  assert.deepEqual(profile.goals, ["Understand internals"]);
-  assert.equal(profile.experience, "senior");
-  assert.equal(profile.yearsOfExperience, 8);
-  assert.equal(profile.notes, "Browser internals");
-  await page.getByRole("heading", { name: messages.agent.connect, exact: true }).waitFor();
-  if (cascade) await checkCascade(page, "/onboarding/connect");
+  await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).click();
+  await page.waitForURL(origin + "/settings/connect");
+  assert.equal((await owner.getProfile()).onboardedAt, null);
+  await page.getByRole("heading", { name: messages.dashboard.connect, exact: true }).waitFor();
+  if (cascade) await checkCascade(page, "/settings/connect");
   assert((await page.locator("main").innerText()).includes(publicOrigin + "/mcp"));
   await page.getByText(messages.agent.claudeAllow).waitFor();
   await page.getByRole("button", { name: messages.agent.advanced, exact: true }).waitFor();
@@ -60,7 +36,7 @@ export async function checkOnboarding({
     await page.getByRole("radio", { name: messages.agent[client + "Hint"] }).click();
     await page.getByText(messages.agent[client + "Add"]).waitFor();
     await page.getByText(messages.agent[client + "Allow"]).waitFor();
-    if (cascade) await checkCascade(page, "/onboarding/connect");
+    if (cascade) await checkCascade(page, "/settings/connect");
   }
   await page.getByRole("button", { name: messages.agent.advanced, exact: true }).click();
   await page.getByLabel(messages.token.name).fill("Local demo");
@@ -91,6 +67,6 @@ export async function checkOnboarding({
   }
   await page.emulateMedia({ colorScheme: "light", reducedMotion: null });
   await dismiss.click();
-  await page.getByRole("link", { name: messages.agent.skip }).click();
-  await page.getByRole("link", { name: messages.dashboard.connect, exact: true }).waitFor();
+  await page.getByRole("link", { name: messages.settings.back }).click();
+  await page.waitForURL(origin + "/settings");
 }

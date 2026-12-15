@@ -135,7 +135,6 @@ export async function learningNextStep(
   });
 
   async function primary() {
-    if (!profile?.onboardedAt) return { kind: "onboarding" } as const;
     if (!trackCount) return { kind: "first-track" } as const;
     const grill = grills.find((g) => !g.questionCount || g.judged < g.questionCount);
     if (grill)

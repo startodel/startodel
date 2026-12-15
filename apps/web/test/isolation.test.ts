@@ -8,8 +8,7 @@ import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 
 import { createDatabase, forUser } from "@startodel/db";
-import { LEGAL_TERMS_VERSION, quizAnswersMessage } from "@startodel/core";
-import legal from "../app/utils/legal.generated.json";
+import { quizAnswersMessage } from "@startodel/core";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { oauthHttpTests } from "./oauth-http";
@@ -87,10 +86,13 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(start.status).toBe(302);
     const state = new URL(start.headers.get("location")!).searchParams.get("state");
     expect(state).toBeTruthy();
+    const sessionCookie = start.headers
+      .getSetCookie()
+      .find((value) => !value.startsWith("startodel_language="));
+    expect(sessionCookie).toBeTruthy();
     const callback = await request(
       `/auth/github?code=${login}&state=${state}`,
-      start.headers.getSetCookie()[0].split(";")[0] +
-        (language ? "; startodel_language=" + language : ""),
+      sessionCookie!.split(";")[0] + (language ? "; startodel_language=" + language : ""),
     );
     expect(callback.status).toBe(302);
     expect(callback.headers.get("location")).toBe(
@@ -200,6 +202,66 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     },
   );
 
+  test.each(["github", "google"] as const)(
+    "%s sign-in from a Russian page opens the Russian home",
+    async (provider) => {
+      const start = await fetch(origin + "/auth/" + provider, {
+        redirect: "manual",
+        headers: { referer: origin + "/ru/signin", accept: "text/html" },
+      });
+      const language = start.headers
+        .getSetCookie()
+        .find((value) => value.startsWith("startodel_language="));
+      expect(language).toMatch(/^startodel_language=ru;/);
+      const state = new URL(start.headers.get("location")!).searchParams.get("state")!;
+      const cookies = start.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      const callback = await fetch(
+        origin + "/auth/" + provider + "?" + new URLSearchParams({ code: "locale", state }),
+        { redirect: "manual", headers: { cookie: cookies, accept: "text/html" } },
+      );
+      expect(callback.status).toBe(302);
+      expect(callback.headers.get("location")).toBe("/ru/dashboard");
+      const session = callback.headers
+        .getSetCookie()
+        .map((value) => value.split(";")[0])
+        .join("; ");
+      const home = await fetch(origin + "/ru/dashboard", {
+        redirect: "manual",
+        headers: { cookie: [cookies, session].filter(Boolean).join("; "), accept: "text/html" },
+      });
+      expect(home.status).toBe(200);
+      const html = await home.text();
+      expect(html).toContain('lang="ru"');
+      expect(html).toContain(ru.homeStart.title);
+      expect(html).toContain(ru.homeStart.connectTitle);
+      expect(html).toContain(ru.homeStart.browseTitle);
+      expect(html).toContain(ru.nav.language);
+      expect(html).not.toContain("/onboarding");
+    },
+  );
+
+  test("provider sign-in does not store a language from a Referer that is not this site's page", async () => {
+    for (const referer of [
+      "https://evil.example/ru/signin",
+      origin + "/no-such-page",
+      origin + "/ru/no-such-page",
+      "not a url",
+    ]) {
+      const start = await fetch(origin + "/auth/github", {
+        redirect: "manual",
+        headers: { referer, accept: "text/html" },
+      });
+      expect(start.status, referer).toBe(302);
+      expect(
+        start.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
+        referer,
+      ).toBeUndefined();
+    }
+  });
+
   test("Google sign-in resumes only the Track start intent saved with its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [
@@ -301,7 +363,6 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "/progress",
         "/flags",
         "/grills",
-        "/onboarding",
         "/reviews",
         "/tracks/" + fixtureIdentity("absent"),
       ]) {
@@ -310,6 +371,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         expect(response.headers.get("location"), prefix + path).toBe(prefix || "/");
         expect(response.headers.get("cache-control")).toBe("private, no-store");
       }
+      for (const path of ["/onboarding", "/onboarding/connect"]) {
+        const response = await request(prefix + path);
+        expect(response.status, prefix + path).toBe(302);
+        expect(response.headers.get("location")).toBe((prefix || "") + "/dashboard");
+      }
       for (const path of [prefix + "/dashboard", prefix + "/mcp", prefix + "/api/profile"]) {
         expect((await request(path)).headers.get("cache-control"), path).toBe("private, no-store");
       }
@@ -317,22 +383,27 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
     const cookie = await signIn("alice");
     const page = await request("/", cookie);
-    expect(page.headers.get("location")).toBe("/onboarding");
-    for (const path of ["/settings", "/settings/connect", "/login"]) {
+    expect(page.headers.get("location")).toBe("/dashboard");
+    for (const path of ["/settings", "/settings/connect"]) {
       const response = await request(path, cookie);
-      expect(response.headers.get("location"), path).toBe("/onboarding");
+      expect(response.status, path).toBe(200);
       expect(response.headers.get("cache-control"), path).toBe("private, no-store");
     }
+    const login = await request("/login", cookie);
+    expect(login.headers.get("location")).toBe("/dashboard");
     for (const kind of ["tracks", "lessons"]) {
       const missing = await request("/" + kind + "/" + crypto.randomUUID(), cookie);
       expect(missing.status).toBe(404);
       expect(missing.headers.get("cache-control")).toBe("private, no-store");
     }
-    expect((await request("/onboarding", cookie)).status).toBe(200);
-    const html = await (await request("/ru/onboarding", cookie)).text();
+    expect((await request("/onboarding", cookie)).headers.get("location")).toBe("/dashboard");
+    const html = await (await request("/ru/dashboard", cookie)).text();
     expect(html).toContain("Alice");
-    expect(html).toContain(ru.onboarding.about);
-    expect(html).toContain(ru.onboarding.goal);
+    expect(html).toContain('lang="ru"');
+    expect(html).toContain(ru.homeStart.title);
+    expect(html).toContain(ru.homeStart.browse);
+    expect(html).toContain(ru.nav.language);
+    expect(html).not.toContain("/onboarding");
     const { user } = await (await request("/api/_auth/session", cookie)).json();
     expect(user).toEqual({
       id: expect.any(String),
@@ -419,9 +490,9 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const me = await (await request("/api/me", b)).json();
     expect(me).toMatchObject({
       user: { login: "bob" },
-      onboarded: false,
       mcpUrl: publicOrigin + "/mcp",
     });
+    expect(me).not.toHaveProperty("onboarded");
     const bob = forUser(db, me.user.id);
     const track = await bob.createTrack("Private learning");
     const topic = await bob.upsertTopic({ slug: "queues", title: "Queues" });
@@ -444,7 +515,6 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         },
       ],
     }))!;
-    const questionnaire = { stack: ["Rust"], goals: ["Learn"], experience: "junior" };
     const routes = (trackId: string, topicId: string, lessonId: string) =>
       [
         ["/api/tracks/" + trackId + "/graph", "GET"],
@@ -458,7 +528,6 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       ...own,
       ["/api/me", "GET"],
       ["/api/dashboard", "GET"],
-      ["/api/profile/questionnaire", "PUT", questionnaire],
     ] as const) {
       expect((await request(path, "", method, body)).status, path).toBe(401);
     }
@@ -471,83 +540,11 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     }
     expect((await (await request("/api/me", a)).json()).user.id).not.toBe(me.user.id);
     const before = await bob.getProfile();
-    for (const patch of [
-      { userId: me.user.id },
-      { stack: [] },
-      { goals: [" "] },
-      { experience: "other" },
-      { unexpected: "extra" },
-      { yearsOfExperience: 61 },
-    ]) {
-      expect(
-        (await request("/api/profile/questionnaire", a, "PUT", { ...questionnaire, ...patch }))
-          .status,
-      ).toBe(400);
-    }
-    const save = (choices: Record<string, unknown>) =>
-      request("/api/profile/questionnaire", a, "PUT", { ...questionnaire, ...choices });
-    const { userId } = await (await request("/api/profile", a)).json();
-    const history = async () =>
-      (
-        await db.$client.query(
-          "select document, version, source, accepted_at from terms_acceptances where user_id=$1 order by document",
-          [userId],
-        )
-      ).rows;
-    const startTrack = {
-      returnTo: "/ru/t/sql?start=1",
-      goals: [],
-      stack: [],
-      experience: undefined,
-    };
-    for (const returnTo of [undefined, "/dashboard", "//other.test"]) {
-      expect(
-        (await save({ ...startTrack, returnTo, acceptTerms: true, acceptPrivacy: true })).status,
-      ).toBe(400);
-    }
-    for (const choices of [
-      {},
-      { acceptTerms: true },
-      { acceptPrivacy: true },
-      { acceptTerms: true, acceptPrivacy: false },
-    ])
-      expect((await save({ ...startTrack, ...choices })).status).toBe(400);
-    expect(await history()).toEqual([]);
-    expect((await forUser(db, userId).getProfile())?.onboardedAt).toBeNull();
-    const results = await Promise.all([
-      save({ ...startTrack, acceptTerms: true, acceptPrivacy: true }),
-      save({ ...startTrack, experience: "", acceptTerms: true, acceptPrivacy: true }),
-    ]);
-    expect(results.map((r) => r.status)).toEqual([200, 200]);
-    expect(await (await request("/api/me", a)).json()).toMatchObject({
-      onboarded: true,
-      profile: { goals: [], stack: [], experience: null, onboardedAt: expect.any(String) },
-    });
-    const acceptance = await forUser(db, userId).termsAcceptance();
-    expect(acceptance).toEqual({ version: LEGAL_TERMS_VERSION, at: expect.any(Date) });
-    const expected = [
-      {
-        document: "privacy",
-        version: legal.privacy.ru.version,
-        accepted_at: acceptance!.at,
-        source: "onboarding",
-      },
-      {
-        document: "terms",
-        version: LEGAL_TERMS_VERSION,
-        accepted_at: acceptance!.at,
-        source: "onboarding",
-      },
-    ];
-    expect(await history()).toEqual(expected);
-    const edited = await save({ goals: ["Learn"] });
-    expect(edited.status).toBe(200);
-    expect(await history()).toEqual(expected);
+    expect(
+      (await request("/api/profile/questionnaire", a, "PUT", { goals: ["Learn"] })).status,
+    ).toBe(404);
+    expect(await (await request("/api/me", a)).json()).not.toHaveProperty("onboarded");
     expect(await bob.getProfile()).toEqual(before);
-    expect(await (await request("/api/me", a)).json()).toMatchObject({
-      onboarded: true,
-      profile: { ...questionnaire, onboardedAt: expect.any(String) },
-    });
     for (const prefix of ["", "/ru"]) {
       for (const entry of [prefix || "/", prefix + "/login"]) {
         const response = await request(entry + "?from=link", a);
@@ -571,10 +568,16 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       const dashboard = await request(prefix + "/dashboard", a);
       expect(dashboard.status).toBe(200);
       expect(dashboard.headers.get("cache-control")).toBe("private, no-store");
+      const body = await dashboard.text();
+      expect(body).toContain(messages.homeStart.title);
+      expect(body).toContain(messages.homeStart.connectTitle);
+      expect(body).toContain(messages.homeStart.browse);
+      expect(body).toContain('href="' + (prefix || "") + '/settings/connect"');
+      expect(body).toContain(messages.nav.language);
     }
     const russianRoot = await request("/?from=link", a + "; startodel_language=ru");
     expect(russianRoot.headers.get("location")).toBe("/ru/dashboard?from=link");
-    expect((await request("/onboarding/connect", a)).status).toBe(200);
+    expect((await request("/onboarding/connect", a)).headers.get("location")).toBe("/dashboard");
     expect((await (await request("/api/dashboard", a)).json()).tracks).not.toContainEqual(
       expect.objectContaining({ trackId: track.id }),
     );
@@ -696,13 +699,6 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       lastUsedAt: null,
       revokedAt: null,
     });
-    await request("/api/profile/questionnaire", a, "PUT", {
-      acceptTerms: true,
-      acceptPrivacy: true,
-      stack: ["TypeScript"],
-      goals: ["testing"],
-      experience: "senior",
-    });
     const settings = await request("/settings", a);
     expect(settings.status).toBe(200);
     const html = await settings.text();
@@ -715,15 +711,8 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     "an Owner can create a token in Advanced, copy it once and revoke it from Connections",
     async () => {
       const session = await signIn("settings");
-      await request("/api/profile/questionnaire", session, "PUT", {
-        acceptTerms: true,
-        acceptPrivacy: true,
-        stack: ["TypeScript"],
-        goals: ["Study queues"],
-        experience: "senior",
-      });
       const profile = await (await request("/api/profile", session)).json();
-      expect(profile.onboardedAt).toBeTruthy();
+      expect(profile.onboardedAt).toBeNull();
       const browser = await chromium.launch({ executablePath: chromePath() });
       try {
         const page = await browser.newPage({ permissions: ["clipboard-read", "clipboard-write"] });
@@ -815,9 +804,10 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     ] as const;
     for (const [prefix, messages] of locales) {
       const html = await page(prefix);
-      expect(html).toContain(`href="${prefix}/onboarding/connect"`);
+      expect(html).toContain(`href="${prefix}/settings/connect"`);
       expect(html).toContain(messages.dashboard.connect);
-      expect(html).toContain(messages.dashboard.start);
+      expect(html).toContain(messages.homeStart.connectText);
+      expect(html).toContain(messages.homeStart.browse);
       expect(html).not.toMatch(/class="s-prompt"|class="s-empty|is-collapsed|s-rail--collapsed/);
     }
     const collapsed = await page("", cookie + "; startodel-rail-collapsed=true");
@@ -833,7 +823,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
       expect(html).toContain(messages.dashboard.sendPrompt);
       expect(html).toContain(messages.next.buildPrompt.replace("{goals}", "queues"));
       expect(html).toContain(messages.agent.copy);
-      expect(html).not.toMatch(/class="s-empty|href="(?:\/ru)?\/onboarding\/connect"/);
+      expect(html).not.toMatch(/class="s-empty|href="(?:\/ru)?\/settings\/connect"/);
     }
     await owner.mcpTokens.revoke(token.id);
     expect(await connected()).toBe(false);

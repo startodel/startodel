@@ -4,7 +4,7 @@ import type { ProfileSettings } from "../../ui/PublicProfileSettings.vue";
 import { specimenEmailActions } from "../signin";
 import { specimenSettings } from "../public-profile";
 import { activeConnections } from "../../../utils/connect-agents";
-import { sampleConnections, sampleProfile, sampleTokens, sampleUser, screenPath } from "../sample";
+import { sampleConnections, sampleTokens, screenPath } from "../sample";
 const props = defineProps<{ state?: string }>();
 const connections = ref(
   props.state === "disconnected" ? [] : activeConnections(sampleConnections, sampleTokens),
@@ -31,12 +31,7 @@ const { push: notify } = useToast();
 </script>
 <template>
   <ShowcaseApp current="settings" :crumbs="[{ label: $t('nav.settings') }]">
-    <UiSettings
-      :user="sampleUser"
-      :profile="{ stack: sampleProfile.stack, experience: sampleProfile.grade }"
-      :edit-to="screenPath('onboarding')"
-      @logout="notify({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })"
-    >
+    <UiSettings @logout="notify({ title: $t('showcase.signedOut'), text: $t('showcase.mock') })">
       <template #connections>
         <UiSkeletonList v-if="state === 'loading'" variant="table" />
         <UiConnections

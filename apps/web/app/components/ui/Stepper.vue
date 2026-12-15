@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * The steps of a short flow, such as onboarding. Completed steps can be revisited. Steps ahead
+ * The steps of a short flow. Completed steps can be revisited. Steps ahead
  * are shown but cannot be pressed.
  */
 const props = defineProps<{

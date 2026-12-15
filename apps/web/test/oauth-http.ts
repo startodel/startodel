@@ -321,7 +321,7 @@ export function oauthHttpTests(
         expect(connect.status).toBe(200);
         expect(await connect.text()).toContain(ru.agent.claudeAdd);
         const account = await (await get("/api/me", { headers: { cookie: emailCookie } })).json();
-        expect(account.onboarded).toBe(false);
+        expect(account).not.toHaveProperty("onboarded");
         expect(
           JSON.parse((await (await call(pair.access_token)).json()).result.content[0].text).userId,
         ).toBe(user.user.id);

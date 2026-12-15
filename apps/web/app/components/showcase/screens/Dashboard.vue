@@ -72,6 +72,7 @@ const next = computed<DashboardNext>(() => {
               connected: state === 'waiting',
               prompt: $t('next.buildPrompt', { goals: 'browser internals' }),
               connectTo: screenPath('connect'),
+              browseTo: screenPath('public-track'),
             }
           : undefined
       "

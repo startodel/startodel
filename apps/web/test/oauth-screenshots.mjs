@@ -282,10 +282,10 @@ export async function checkOAuth({
       ]);
     }
     await settingsScreens("mixed");
-    // The onboarding connect page lists every connected agent through the same UiConnectAgent list.
+    // Settings lists every connected agent. The connect page is the picker.
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.context().addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
-    await visit("/ru/onboarding/connect");
+    await visit("/ru/settings");
     const listed = page
       .getByRole("list", { name: ru.settings.connections })
       .getByRole("listitem")

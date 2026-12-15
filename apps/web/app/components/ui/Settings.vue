@@ -1,16 +1,8 @@
 <script setup lang="ts">
-import type { LinkTarget, NavUser } from "../../ui-types/nav";
 /**
  * The Settings screen: every group in its order, with its heading. The slots take the parts that
  * read and write the Owner's data.
  */
-defineProps<{
-  /** The Owner. The Profile group is left out until the Owner and the Profile are known. */
-  user?: NavUser | null;
-  profile?: { stack: string[]; experience?: "junior" | "middle" | "senior" | "lead" | null };
-  /** The Onboarding Questionnaire. */
-  editTo: LinkTarget;
-}>();
 defineEmits<{ logout: [] }>();
 const animate = useBoardMotion();
 </script>
@@ -26,20 +18,6 @@ const animate = useBoardMotion();
     </UiSettingsGroup>
     <UiSettingsGroup id="sign-in-settings" :title="$t('signin.methods')">
       <slot name="sign-in" />
-    </UiSettingsGroup>
-    <UiSettingsGroup
-      v-if="user && profile"
-      :title="$t('onboarding.profile')"
-      :text="$t('onboarding.intro')"
-    >
-      <UiProfileSummary
-        :name="user.name"
-        :login="user.login"
-        :avatar-url="user.avatarUrl"
-        :stack="profile.stack"
-        :experience="profile.experience"
-        :edit-to="editTo"
-      />
     </UiSettingsGroup>
     <UiSettingsGroup
       id="public-profile-settings"

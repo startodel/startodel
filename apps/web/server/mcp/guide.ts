@@ -59,8 +59,6 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
     return "Можно изучать: " + step.suggestions.map((t) => `${t.title} (${t.slug})`).join(", ");
   if ("authorTopic" in step) return `Напишите уроки для темы ${step.authorTopic}.`;
   switch (step.id) {
-    case "first-steps":
-      return "Анкета при настройке профиля ещё не заполнена.";
     case "build-track-technology":
       return "У вас пока нет треков. Начните публичный трек или расскажите, что хотите изучить.";
     case "review-loop":
@@ -266,8 +264,7 @@ export async function guide(
   } = profile ?? {};
   const current = section(id);
   const related: Record<string, string[]> = {
-    "first-steps": ["platform"],
-    "build-track-technology": ["build-track-from-repo", "lessons-and-blocks"],
+    "build-track-technology": ["build-track-from-repo", "lessons-and-blocks", "first-steps"],
     "agent-workflow": ["lessons-and-blocks"],
   };
   const relatedSections = new Set(related[id]);

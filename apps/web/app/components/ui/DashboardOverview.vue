@@ -11,7 +11,12 @@ const props = withDefaults(
     duePracticeCount?: number;
     queueTo?: LinkTarget;
     loadFailed?: boolean;
-    firstTrack?: { connected: boolean; prompt: string; connectTo?: LinkTarget };
+    firstTrack?: {
+      connected: boolean;
+      prompt: string;
+      connectTo?: LinkTarget;
+      browseTo: LinkTarget;
+    };
     reading?: { trackId: string; topicIds?: string[]; to?: LinkTarget };
     agentPromptTo?: LinkTarget;
     next?: DashboardNext;
@@ -49,7 +54,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
       :reviews="reviews"
       :reviews-to="reviewsTo"
     />
-    <UiPageHeader v-else :title="$t('nav.dashboard')" />
+    <UiPageHeader v-else-if="!firstTrack" :title="$t('nav.dashboard')" />
     <UiNotice v-if="loadFailed" tone="danger" :title="$t('dashboard.load')">
       <template #actions
         ><UiButton @click="$emit('retry')">{{ $t("common.retry") }}</UiButton></template

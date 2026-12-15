@@ -249,6 +249,9 @@ test("the top bar hides only an empty action slot with at most one crumb on wide
   expect(bar).toMatch(
     /@container s-shell \(width > 52rem\)\s*\{\s*\.s-topbar:has\(\.s-topbar__idle\)\s*\{\s*display: none/,
   );
+  expect(bar).toMatch(
+    /@container s-shell \(width > 52rem\)\s*\{[\s\S]*\.s-topbar__lang\s*\{\s*display: none/,
+  );
 });
 
 test("notice actions align with the title and use the button's own ink", () => {
@@ -359,7 +362,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiLessonLayout: "UiLessonReader",
     UiCodeBar: "UiCodeViewer",
     UiExerciseStep: "UiExerciseAnnouncement",
-    UiTermsCheckbox: "UiQuestionnaire",
+    UiTermsCheckbox: "UiTrackVisibility",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(
       vueFiles("components/ui/public-track/").map((file) => [
@@ -488,8 +491,6 @@ test.each([
   ["u/[login]/index", "site"],
   ["u/[login]/[slug]/index", "site"],
   ["u/[login]/[slug]/lessons/[lessonId]", "site"],
-  ["onboarding/index", "focus"],
-  ["onboarding/connect", "focus"],
   ["settings/connect", "app"],
   ["index", "site"],
   ["story", "site"],
@@ -596,28 +597,25 @@ test("the email steps, link result and Sign-in settings share their showcase com
   expect(code).toContain('inputmode="numeric"');
 });
 
-test("onboarding and its specimens share the questionnaire and the connect step", () => {
-  for (const [page, screen, component] of [
-    ["pages/onboarding/index.vue", "components/showcase/screens/Onboarding.vue", "UiQuestionnaire"],
-    ["pages/onboarding/connect.vue", "components/showcase/screens/Connect.vue", "UiConnectAgent"],
-  ] as const) {
-    for (const file of [page, screen]) {
-      const view = sourceOf(file);
-      expect(view, file).toContain("<" + component);
-      if (component === "UiConnectAgent") expect(view, file).toContain("<UiFocusHeader");
-      expect(view, file).not.toContain("<style");
-    }
+test("connect and the home start share the app shell, and focus pages keep a language switcher", () => {
+  for (const file of ["pages/settings/connect.vue", "components/showcase/screens/Connect.vue"]) {
+    const view = sourceOf(file);
+    expect(view, file).toContain("<UiConnectAgent");
+    expect(view, file).not.toContain("<style");
   }
-  expect(sourceOf("components/ui/Questionnaire.vue")).toContain("<UiFocusHeader");
+  expect(sourceOf("pages/dashboard.vue")).toContain("browseTo");
+  expect(sourceOf("components/ui/FirstTrack.vue")).toContain("homeStart.browse");
+  expect(sourceOf("components/ui/FocusLayout.vue")).toContain("<UiLanguageSwitcher");
+  expect(sourceOf("components/ui/NavRail.vue")).toContain("<UiLanguageSwitcher");
+  expect(sourceOf("components/ui/TopBar.vue")).toContain("<UiLanguageSwitcher");
   expect(sourceOf("layouts/focus.vue")).not.toContain("<style");
-  // Every client gets the same URL. A personal token is the Advanced path, not a client tile.
   const connect = sourceOf("components/ui/ConnectAgent.vue");
   for (const client of ["chatgpt", "claude", "grok", "other"])
     expect(connect).toContain(`"${client}"`);
   expect(connect).toContain('t("agent.another")');
   expect(connect).toContain("t('agent.advanced')");
   expect(connect).toContain("<UiAgentIdentity");
-  expect(sourceOf("pages/onboarding/connect.vue")).toContain('v-model:adding="adding"');
+  expect(sourceOf("components/showcase/screens/Connect.vue")).toContain('v-model:adding="adding"');
   expect(connect.match(/<UiCopyField\b[^>]*:value="endpoint"/g)).toHaveLength(1);
   expect(connect).toMatch(/<UiCollapsible[^>]*:title="t\('agent\.advanced'\)"[\s\S]*token\.create/);
   expect(connect).not.toMatch(/UiCollapsible[^>]*client === 'other'/);
@@ -643,7 +641,7 @@ test("Settings and its specimen render the same groups and connection controls",
     expect(view, file).not.toMatch(/<UiSettingsGroup|<UiTable|<UiModal|<style/);
   }
   const screen = sourceOf("components/ui/Settings.vue");
-  for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiProfileSummary"])
+  for (const tag of ["UiPageHeader", "UiSettingsGroup", "UiSettingsRow", "UiLanguageSwitcher"])
     expect(screen).toContain("<" + tag);
   const list = sourceOf("components/ui/Connections.vue");
   for (const tag of ["UiAgentIdentity", "UiModal"]) expect(list).toContain("<" + tag);
@@ -1034,7 +1032,7 @@ test("pages, mock screens and layouts leave their styles to shared components", 
   expect(views).toEqual(
     expect.arrayContaining([
       "pages/index.vue",
-      "pages/onboarding/connect.vue",
+      "pages/settings/connect.vue",
       "components/showcase/screens/Landing.vue",
       "layouts/app.vue",
       "layouts/site.vue",

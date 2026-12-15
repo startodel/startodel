@@ -132,7 +132,6 @@ if (viewerError.value) throw viewerError.value;
 const publicUrl = usePublicOrigin().value + seo.canonicalPath;
 const returnTo = seo.canonicalPath + "?start=1";
 const signInTo = { path: "/signin", query: { returnTo } };
-const onboardingTo = { path: "/onboarding", query: { returnTo } };
 const code = ref("");
 const pendingCodeKey = "invite-code:" + slug;
 const busy = ref(false);
@@ -143,16 +142,11 @@ function studyPath(workspace: { slug: string; lessonId?: string }) {
     : privateTrackPath(workspace.slug);
 }
 const existingTo = computed(() =>
-  viewer.value?.workspace
-    ? viewer.value.onboarded
-      ? studyPath(viewer.value.workspace)
-      : onboardingTo
-    : undefined,
+  viewer.value?.workspace ? studyPath(viewer.value.workspace) : undefined,
 );
 function beforeStart() {
   if (!viewer.value) return signInTo;
   if (viewer.value.role === "owner") return privateTrackPath(slug);
-  if (!viewer.value.onboarded) return onboardingTo;
   return existingTo.value;
 }
 async function start() {

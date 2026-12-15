@@ -4,6 +4,10 @@ export function useSignInLanguage() {
   const { locale } = useI18n();
   const preference = useCookie(languageCookie, { sameSite: "lax", maxAge: 31536000, path: "/" });
   return () => {
-    preference.value = locale.value;
+    const value = locale.value === "ru" ? "ru" : "en";
+    preference.value = value;
+    // useCookie writes on a watcher flush, which is too late for a full navigation to /auth.
+    if (import.meta.client)
+      document.cookie = languageCookie + "=" + value + "; Path=/; Max-Age=31536000; SameSite=Lax";
   };
 }

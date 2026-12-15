@@ -15,14 +15,6 @@ export function nextStep({
 }: NextStepState) {
   const context = { state, secondaryReview };
   switch (step.kind) {
-    case "onboarding":
-      return {
-        ...context,
-        id: "first-steps" as const,
-        why: "The Onboarding Questionnaire is unfinished.",
-        href: "/onboarding",
-        label: "Complete onboarding",
-      };
     case "first-track": {
       const interests = profile?.goals.join(", ") || profile?.stack.join(", ");
       return {

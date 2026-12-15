@@ -89,7 +89,7 @@ const indexTag = useIndexTag();
     <ShowcaseSpecimen
       id="specimen-focus-header"
       label="Focus header"
-      note="The head of a page with one job: sign-in, onboarding, consent"
+      note="The head of a page with one job: sign-in and consent"
       layout="block"
     >
       <UiFocusHeader

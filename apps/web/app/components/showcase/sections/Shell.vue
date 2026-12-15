@@ -96,12 +96,11 @@ const userName = sampleUser.name ?? sampleUser.login;
     <ShowcaseSpecimen
       id="specimen-focus-layout"
       label="Focus layout"
-      note="One centred column, the logo and a way out. Sign-in, consent, onboarding"
+      note="One centred column, the logo and a way out. Sign-in and consent"
       surface="grid"
     >
       <div class="frame frame--boxed">
         <UiFocusLayout :home="{ hash: '#shell' }">
-          <template #actions><UiLanguageSwitcher /></template>
           <UiSignInPanel :actions="specimenEmailActions" github-href="#shell" />
         </UiFocusLayout>
       </div>

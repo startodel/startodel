@@ -323,14 +323,6 @@ const chips = ref(["TypeScript", "Vue", "PostgreSQL"]);
         <UiRadioGroup v-model="none" label="Experience" name="question-grade" :options="grades" />
       </UiQuestion>
     </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-questionnaire"
-      label="Questionnaire"
-      note="The Onboarding Questionnaire as one form. Submit it empty to see what is missing"
-      layout="block"
-    >
-      <UiQuestionnaire @submit="notify({ title: 'Answers saved', tone: 'success' })" />
-    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-chip" label="Chip">
       <UiChip
         v-for="chip in chips"

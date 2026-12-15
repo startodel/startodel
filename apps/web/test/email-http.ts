@@ -86,17 +86,6 @@ export function emailHttpTests(
     try {
       const owner = await result(ownerAddress);
       const cookie = session(await verify(owner.id, owner.code));
-      expect(
-        (
-          await request("/api/profile/questionnaire", cookie, "PUT", {
-            acceptTerms: true,
-            acceptPrivacy: true,
-            experience: "middle",
-            stack: ["SQL"],
-            goals: ["Learn"],
-          })
-        ).ok,
-      ).toBe(true);
       const challenge = await result(pending);
       await withProductionServer({}, async (origin) => {
         const flag = await fetch(origin + "/api/auth/email/status");

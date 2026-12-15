@@ -4,7 +4,8 @@ import { createError, defineHandler, getQuery, sendRedirect, type RequestEvent }
 import { SignInConflict, type GitHubIdentity, type GoogleIdentity } from "@startodel/db";
 import { requireUser } from "../utils/require-user";
 import { signIn } from "./database";
-import { consentPath, localized, pendingRequest } from "./oauth-http";
+import { consentPath, localized, pendingRequest, rememberSignInLocale } from "./oauth-http";
+import type { UiLocale } from "../../shared/locale";
 
 type Provider = "github" | "google";
 type ProviderIdentity = GitHubIdentity | GoogleIdentity;
@@ -57,24 +58,26 @@ export async function finishProviderSignIn(
   }
 }
 
-export async function providerError(event: RequestEvent, provider: Provider) {
+export async function providerError(event: RequestEvent, provider: Provider, locale?: UiLocale) {
   const session = await getUserSession(event);
   const owner = linkOwner(event, provider, session);
   const returnTo = !owner && pendingReturn(event, session);
   if (returnTo)
     return sendRedirect(
       event,
-      localized(event, "/signin") + "?" + new URLSearchParams({ error: "oauth", returnTo }),
+      localized(event, "/signin", locale) + "?" + new URLSearchParams({ error: "oauth", returnTo }),
     );
-  return sendRedirect(event, localized(event, owner ? "/settings" : "/") + "?error=oauth");
+  return sendRedirect(event, localized(event, owner ? "/settings" : "/", locale) + "?error=oauth");
 }
 
 export function providerRoute(provider: Provider, oauth: AuthHandler) {
   return defineHandler(async (event) => {
     if (event.req.method === "GET") {
-      if (getQuery(event).error) return providerError(event, provider);
+      const query = getQuery(event);
+      // The callback is a cross-site navigation, so the language has to be stored on this response.
+      const locale = !query.code && !query.state ? rememberSignInLocale(event) : undefined;
+      if (query.error) return providerError(event, provider, locale);
       try {
-        const query = getQuery(event);
         const returnTo = !query.code && !query.state && trackReturnTo(query.returnTo);
         const redirect = await oauth(event);
         const state = returnTo && redirectState(event);
@@ -86,7 +89,7 @@ export function providerRoute(provider: Provider, oauth: AuthHandler) {
           });
         return redirect;
       } catch {
-        return providerError(event, provider);
+        return providerError(event, provider, locale);
       }
     }
     if (event.req.method !== "POST") throw createError({ status: 405 });

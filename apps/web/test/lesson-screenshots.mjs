@@ -496,6 +496,21 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
       ["practice", "/reviews/" + topic.id + "/practice"],
     ]) {
       await visit(prefix + path);
+      if (locale === "en" && kind === "lesson") {
+        const visible = await page.locator(".s-lang__trigger").evaluateAll(
+          (els) =>
+            els.filter((el) => {
+              const style = getComputedStyle(el);
+              return (
+                style.display !== "none" &&
+                style.visibility !== "hidden" &&
+                el.getBoundingClientRect().width > 0
+              );
+            }).length,
+        );
+        assert.equal(visible, 1);
+        assert.ok(await page.locator(".s-crumbs").count());
+      }
       await checkQuizTurns({ page, questions, locale, kind, shot });
     }
     if (locale === "en") await checkIndependentQuizzes({ page, owner, visit, topicId: topic.id });

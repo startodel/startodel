@@ -14,6 +14,8 @@ const agentPromptDismissed = useCookie<boolean>(
   },
 );
 const firstPrompt = useFirstTrackPrompt();
+const { data: featured } = await useFeaturedTrack();
+const browseTo = computed(() => featured.value?.to ?? "/u/" + useAppConfig().featuredTrack.handle);
 useHead({ title: t("nav.dashboard") });
 const [
   { data, error, refresh },
@@ -88,8 +90,6 @@ const hero = computed<DashboardNext | undefined>(() => {
         to: "/grills/" + s.id,
         action: t("next.continue"),
       };
-    case "onboarding":
-      return { title: t("next.onboarding"), to: "/onboarding", action: t("next.complete") };
     case "plan":
       return { title: t("next.plan"), prompt: t("next.planPrompt") };
   }
@@ -139,7 +139,7 @@ function practiceTo(id: string) {
     :load-failed="!!error"
     :first-track="
       data && step?.kind === 'first-track'
-        ? { connected: data.hasConnectedAgent, prompt: firstPrompt }
+        ? { connected: data.hasConnectedAgent, prompt: firstPrompt, browseTo }
         : undefined
     "
     :reading="reading"
@@ -150,7 +150,7 @@ function practiceTo(id: string) {
       data?.tracks.some((track) => track.enrolled) &&
       !data.hasConnectedAgent &&
       !agentPromptDismissed
-        ? '/onboarding/connect'
+        ? '/settings/connect'
         : undefined
     "
     @dismiss-agent-prompt="agentPromptDismissed = true"

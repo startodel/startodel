@@ -19,10 +19,10 @@ import {
   lessonTextLength,
   trackCheckIssueCodes,
 } from "@startodel/core";
-import legal from "../app/utils/legal.generated.json";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
+import { recordTermsAcceptance } from "../../../packages/db/src/terms-acceptance.ts";
 import { afterEach, describe, expect, onTestFinished, test } from "vite-plus/test";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
@@ -67,10 +67,12 @@ export function learningMcpTests(
       return { client, call, user };
     }
     function finishOnboarding(userId: string) {
-      return forUser(environment().db, userId).saveQuestionnaire(
-        { stack: ["TypeScript"], goals: ["Explain timers"], experience: "junior" },
-        { privacyVersion: legal.privacy.en.version },
-      );
+      return forUser(environment().db, userId).updateProfile({
+        stack: ["TypeScript"],
+        goals: ["Explain timers"],
+        experience: "junior",
+        onboardedAt: new Date(),
+      });
     }
     afterEach(async () => {
       await Promise.all(clients.splice(0).map((client) => client.close()));
@@ -3087,21 +3089,21 @@ export function learningMcpTests(
         }
         return guide;
       }
-      await step("first-steps");
+      await step("build-track-technology");
       await call("update_profile", {
         stack: ["TypeScript"],
         yearsOfExperience: 0,
         experience: "junior",
       });
-      await step("first-steps");
+      await step("build-track-technology");
       expect(
         await call("update_profile", {
           goals: ["Explain timers"],
           notes: "Short sessions",
         }),
       ).toMatchObject({ stack: ["TypeScript"], onboardedAt: null });
-      expect(await call("update_profile", { markOnboarded: true }, true)).toEqual({
-        error: "Ask the learner to finish onboarding in the Startodel app.",
+      expect(await call("update_profile", { markOnboarded: true })).toMatchObject({
+        onboardedAt: null,
       });
       await finishOnboarding(user.id);
       expect(await call("update_profile", { markOnboarded: true })).toMatchObject({
@@ -4490,6 +4492,7 @@ export function learningMcpTests(
       const { call, user } = await connect();
       const db = environment().db;
       await finishOnboarding(user.id);
+      await db.transaction((tx) => recordTermsAcceptance(tx, user.id, "publish"));
       const track = await call("create_track", {
         title: "Streams",
         slug: fixtureIdentity("stream-checks"),
@@ -5726,6 +5729,7 @@ export function learningMcpTests(
     test("Lesson count and untaught Quiz terms warn without blocking publication", async () => {
       const { call, user } = await connect();
       await finishOnboarding(user.id);
+      await environment().db.transaction((tx) => recordTermsAcceptance(tx, user.id, "publish"));
       const track = await call("create_track", {
         title: "Pace",
         slug: fixtureIdentity("pace"),
@@ -6814,6 +6818,7 @@ export function learningMcpTests(
       const other = await connect();
       const db = environment().db;
       await finishOnboarding(user.id);
+      await db.transaction((tx) => recordTermsAcceptance(tx, user.id, "publish"));
       const tool = (await client.listTools()).tools.find(
         (item) => item.name === "get_translation_status",
       );
