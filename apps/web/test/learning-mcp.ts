@@ -1231,6 +1231,83 @@ export function learningMcpTests(
       expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
     }, 15000);
 
+    test("migrate_lesson_exercises requires the original Owner and preserves private verified history", async () => {
+      const { author, owner, reader, learner, fake, block, target, ref, call } =
+        await learnerExercise();
+      const { lessonId, blockId } = block;
+      const name = "migrate_lesson_exercises";
+      const preview = { lessonId, dryRun: true };
+      const apply = { lessonId, dryRun: false };
+      for (const args of [preview, apply]) {
+        expect(await learner.call(name, args, true)).toEqual({ error: "Not found" });
+        expect(await call(name, { ...args, lessonId: randomUUID() }, true)).toEqual({
+          error: "Not found",
+        });
+      }
+      for (const args of [{ lessonId }, { ...apply, userId: learner.user.id }])
+        expect(await author.client.callTool({ name, arguments: args })).toMatchObject({
+          isError: true,
+        });
+
+      await reader.markLessonRead(lessonId);
+      await learner.call("reveal_exercise_solution", { ...target, learnerRequested: true });
+      fake.replies.push(incrementReport(true));
+      const files = { "inc.js": "export const inc = n => n+1" };
+      const attempt = await learner.call("submit_exercise_attempt", { ...target, files });
+      const reviewNote = "Private learner note.";
+      await learner.call("assess_exercise_attempt", {
+        ...block,
+        attemptId: attempt.id,
+        reviewNote,
+      });
+      const before = await call("get_lesson", { lessonId });
+      const plan = await call(name, preview);
+      expect(plan).toMatchObject({
+        ...preview,
+        skipped: [],
+        conversions: [
+          { blockId, title: exerciseV2.statement.goal, destinations: [{ ...ref, position: 0 }] },
+        ],
+      });
+      expect(await call("get_lesson", { lessonId })).toEqual(before);
+      expect(await call("list_track_exercises", ref)).toEqual([]);
+      const result = await call(name, apply);
+      expect(result).toMatchObject({ ...plan, dryRun: false });
+      expect(JSON.stringify([plan, result])).not.toMatch(
+        /private-|Private learner|solutionViewed|serverVerified/,
+      );
+      const { exerciseId } = result.conversions[0].destinations[0];
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        {
+          id: exerciseId,
+          hash: blockHash(exerciseV2),
+          unlockedBy: [lessonId],
+          relatedLessons: [lessonId],
+        },
+      ]);
+      expect((await call("get_lesson", { lessonId })).blocks).toEqual([]);
+      expect(await call(name, apply)).toMatchObject({ conversions: [], skipped: [] });
+      expect(await learner.call("read_track_exercise", { exerciseId })).toMatchObject({
+        outcome: "solved",
+        steps: [{ solved: true, latest: { id: attempt.id } }],
+      });
+      const history = await learner.call("list_exercise_attempts", { exerciseId });
+      expect(history).toMatchObject([
+        {
+          id: attempt.id,
+          exerciseId,
+          reviewNote,
+          files,
+          versionStatus: "current",
+          serverVerified: true,
+        },
+      ]);
+      expectLearnerResult(history);
+      await owner.markLessonRead(lessonId);
+      expect(await call("list_exercise_attempts", { exerciseId })).toEqual([]);
+      expect(fake.requests).toHaveLength(1);
+    }, 15000);
+
     test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {
       const { author, app, call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;
