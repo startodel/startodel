@@ -9,11 +9,11 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
 | Predict · code                     | Which message prints first, reminder or now?                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | In what order will the two labels print with a zero-delay timer?                                                                                                                                                                                                                                                     |
 | Smallest example · code            | Check the prediction with the shared two-line program.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Trace both labels in the same program.                                                                                                                                                                                                                                                                               |
 | Trace · Code Notes                 | Line 1 gives the timer a function that can print `reminder`. Look at the parentheses: the timer receives the function itself. It has a job to do when that function gets a turn. Asking for a delay of zero still leaves the rest of your current work to finish. Line 2 is part of that work, so it prints `now`. At this point only one label is on the screen. Once the current code has finished, the function you gave the timer can run. It prints `reminder` on a second line. Try reading your prediction from top to bottom alongside those two lines. | Line 1 registers the callback. Node sets a delay below one millisecond to one millisecond. Line 2 logs `now` while the current code still has control. The timer can run afterward and logs `reminder`. Order alone tells you nothing about elapsed time.                                                            |
-| Name the idea · theory and `terms` | The function you give the timer is a **callback**. Find the word `reminder` in the program and read the function around it. You choose the message when you write that function. The timer decides when to call it, and that call is what prints the message.                                                                                                                                                                                                                                                                                                   | The **timer delay** sets the earliest point at which the callback can become eligible. Node uses one millisecond for the requested zero in this example. If synchronous work occupies the event loop past that point, the callback still waits for a turn. A timestamp taken inside the callback includes that wait. |
+| Name the idea · theory and `terms` | A **callback** is a function you give another operation to call. The timer can call yours only after the current work finishes.                                                                                                                                                                                                                                                                                                                                                                                                                                 | The **timer delay** sets the earliest point at which the callback can become eligible. Node uses one millisecond for the requested zero in this example. If synchronous work occupies the event loop past that point, the callback still waits for a turn. A timestamp taken inside the callback includes that wait. |
 | Additional Callout                 |                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 | **Gotcha.** A timestamp more than a millisecond late does not by itself identify a timer fault. Measure how long the synchronous work occupied the event loop.                                                                                                                                                       |
 | Practice · quiz                    | Use the shared Quiz below.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | Use the shared Quiz below.                                                                                                                                                                                                                                                                                           |
 | Practical tip · callout (`tip`)    | Give the immediate message and the timer message different labels so you can tell who printed each.                                                                                                                                                                                                                                                                                                                                                                                                                                                             | Log the scheduled time and the callback time separately when investigating a late reminder.                                                                                                                                                                                                                          |
-| Recap · theory                     | (1) Line 1 schedules one function. (2) The immediate message prints `now`. (3) The next line of output is `reminder`. In the next Lesson you will cancel a reminder you have scheduled.                                                                                                                                                                                                                                                                                                                                                                         | (1) The requested zero becomes a one-millisecond delay. (2) The synchronous log precedes the callback. (3) Neither log records a timestamp. In the next Lesson you will trace cancellation before a callback runs.                                                                                                   |
+| Recap · theory                     | (1) A timer takes a callback. (2) Scheduling leaves the current work in control. (3) A zero delay still lets that work finish. In the next Lesson you will cancel a reminder you have scheduled.                                                                                                                                                                                                                                                                                                                                                                | (1) The requested zero becomes a one-millisecond delay. (2) The synchronous log precedes the callback. (3) Neither log records a timestamp. In the next Lesson you will trace cancellation before a callback runs.                                                                                                   |
 
 ## Shared Code Block
 
@@ -23,6 +23,7 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
   "runnable": true,
   "runtime": "node-26",
   "title": "reminder.mjs",
+  "expectedOutput": "now\nreminder\n",
   "prediction": "Which message prints first, reminder or now?",
   "explanation": "The immediate message prints before the timer callback runs.",
   "language": "js",
@@ -77,5 +78,74 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
       "explanation": "Scheduling the reminder and running it are separate steps."
     }
   ]
+}
+```
+
+## Optional practice
+
+For learners who can edit a function, change the reminder from printing a label to saving a count. The visible test checks the value before and after the timer fires.
+
+```json
+{
+  "type": "exercise",
+  "title": "Save the reminder count",
+  "introduction": "A timer increments the reminder count, but the saved value is stale.",
+  "statement": {
+    "goal": "Save the updated count when the timer fires.",
+    "requirements": ["Call save once with the new count."],
+    "examples": [
+      {
+        "input": "",
+        "output": "1\n"
+      }
+    ],
+    "constraints": ["Keep the update inside the timer."],
+    "estimatedMinutes": 5
+  },
+  "difficulty": "easy",
+  "capstone": false,
+  "kind": "fix",
+  "runtime": "node-26",
+  "command": "test",
+  "files": [
+    {
+      "path": "main.cjs",
+      "role": "starter",
+      "content": "function saveLater(save) {\n  let count = 0;\n  setTimeout(() => { count += 1; }, 0);\n  save(count);\n}\nmodule.exports = saveLater;\nif (require.main === module) saveLater(console.log);"
+    },
+    {
+      "path": "save.test.mjs",
+      "role": "test",
+      "content": "import test from 'node:test';\nimport assert from 'node:assert/strict';\nimport saveLater from './main.cjs';\ntest('updated', t => {\n  t.mock.timers.enable({ apis: ['setTimeout'] });\n  const saved = [];\n  saveLater(n => saved.push(n));\n  assert.deepEqual(saved, []);\n  t.mock.timers.runAll();\n  assert.deepEqual(saved, [1]);\n});"
+    },
+    {
+      "path": "answer.cjs",
+      "role": "solution",
+      "content": "function saveLater(save) {\n  let count = 0;\n  setTimeout(() => {\n    count += 1;\n    save(count);\n  }, 0);\n}\nmodule.exports = saveLater;\nif (require.main === module) saveLater(console.log);"
+    }
+  ],
+  "checks": [
+    {
+      "id": "updated",
+      "title": "Save the updated value",
+      "visibility": "visible",
+      "onFail": "Check when the timer callback gets a turn."
+    }
+  ],
+  "hints": [
+    {
+      "tier": "nudge",
+      "text": "What value does save receive now?"
+    },
+    {
+      "tier": "concept",
+      "text": "The current task finishes before the timer callback runs."
+    },
+    {
+      "tier": "near-solution",
+      "text": "Move save(count) just below the increment inside the callback."
+    }
+  ],
+  "explanation": "The timer callback is the first place the new value is available. Saving immediately after the increment records 1."
 }
 ```

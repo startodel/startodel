@@ -4,7 +4,7 @@ Use this standard when planning, writing or proofreading a Track. The examples a
 
 ## Voice and terminology
 
-Write like a colleague helping one person reason through a real task. Keep the tone calm, direct and precise. Address the learner as “you” and use concrete verbs for actions. “Run the file twice. Which message appears first?” When explaining behavior, name the component doing the work.
+Write like a colleague helping one person reason through a real task. Keep the tone calm, direct and precise. Address the learner as “you” and use concrete verbs for actions. “Compare the queue length with the ten-byte threshold.” When explaining behavior, name the component doing the work.
 
 - Use natural phrasing in the language of the Track or Translation. Keep one form of address throughout, including hints and feedback. In a Russian Track, use informal singular address by default. Preserve an author’s established choice when editing.
 - Start with a concrete situation. Cut welcomes, sales claims, praise, scolding and remarks about difficulty such as “obviously” or “just”. Give the missing step instead. Keep drafting notes, audit results and instructions to the agent out of learner text.
@@ -33,9 +33,9 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 | A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                      | Distinguish a timing threshold from a guarantee.                |
 | Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                       | Give the reader an observation and a decision.                  |
 
-Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. Put one nontrivial output question in `prediction` on the runnable Code Block. Keep it out of Theory and separate Exercises. Include its inputs in a Code Block group and omit local setup and run commands. Give the example a one-sentence lead. Anchor the walkthrough to the source with Code Notes. Use Theory to explain the mental model.
+Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. When the Runner supports the example, use a runnable Code Block. Include any other modules and inputs as files in the same group. Omit local setup and run commands.
 
-For this Node.js 26 program use `"prediction": "Which return value and queue length will each write print?"`.
+For this Node.js 26 program, set `prediction` to “Which return value and queue length will each write print?” Use the one-sentence lead `explanation` to direct attention to the result. “Watch the queue grow while the first write is still pending.”
 
 ```js
 import { Writable } from "node:stream";
@@ -57,9 +57,17 @@ true 6
 false 12
 ```
 
-Lines 1 to 3 create a writable stream with a ten-byte threshold. Lines 4 to 7 defer each completion callback, so both writes happen before the first chunk finishes. Line 8 queues six bytes, still below the threshold, so `write()` returns `true`. Line 9 adds six more. The queue now holds twelve bytes, so `write()` returns `false`. The stream accepted both chunks. Retrying the second would duplicate data. Line 10 signals that the producer has finished sending data.
+Set `expectedOutput` to `"true 6\nfalse 12\n"`. Put the walkthrough in `notes` on this Code Block. **Run** reveals the output, lead and notes together.
 
-This trace shows why the queue can exceed the threshold. If you have more data, pause after `false` and resume on `drain`. Stop waiting if the stream fails or closes prematurely.
+| Anchor           | Code Note                                                                                                           |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `from: 1, to: 3` | The writable stream has a ten-byte threshold.                                                                       |
+| `from: 4, to: 7` | Deferring the completion callback keeps the first chunk in the queue during both writes.                            |
+| `line: 8`        | Six bytes fit below the threshold, so `write()` returns `true`.                                                     |
+| `line: 9`        | The stream accepts six more bytes. Twelve exceeds ten, so `write()` returns `false`. Retrying would duplicate data. |
+| `line: 10`       | Calling `end()` signals that the producer has finished sending data.                                                |
+
+Use Theory to name the idea. **Backpressure** lets a busy destination ask a producer to pause. If you have more data, pause after `false` and resume on `drain`. Stop waiting if the stream fails or closes prematurely.
 
 - Use the Diagram caption to explain a relationship, such as how a slow client can make the queue grow.
 - Give a Link a reading task. “Find the condition under which [Node.js 26 writable.write](https://nodejs.org/docs/latest-v26.x/api/stream.html#writablewritechunk-encoding-callback) returns `false`.”
@@ -111,7 +119,7 @@ Read each Quiz question without the surrounding Lesson and with its options shuf
 }
 ```
 
-For an Exercise, state what to produce, what inputs and constraints apply and how to verify success. Include relevant failure cases. Give a hint that points to the next observation. Keep the worked answer and its reasoning in the solution. If the objective is implementation, ask the learner to write and test code. A prediction alone cannot demonstrate that skill.
+Give an optional Exercise one observable goal. “Handle backpressure” leaves the stopping point unclear. “Pause the export after a write returns false until the stream drains” gives the learner a result to test. Show an input and expected output. Let the learner inspect a visible test, including what happens if the stream closes early. Start the hints with the return value, explain backpressure, then suggest where to wait for `drain`. Save the complete implementation and reasoning for the solution.
 
 ## Proofread in context
 

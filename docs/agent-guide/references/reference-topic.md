@@ -1,6 +1,6 @@
 # A reference Topic: follow a CSV through four stream roles
 
-For beginners who know basic JavaScript and have read text chunks with `for await`. Use a file named `log.csv` containing the ASCII text `ok,no` followed by one LF newline. The capstone is a copy of the CSV with its letters uppercased.
+For beginners who know basic JavaScript and have read text chunks with `for await`. Use a file named `log.csv` containing the ASCII text `ok,no` followed by one LF newline. The Capstone follows the CSV through an uppercase copy.
 
 ## Topic summary and objectives
 
@@ -53,18 +53,88 @@ In Lesson 3 the arrows distinguish a result derived from the CSV from an indepen
 }
 ```
 
-The final Exercise checks the capstone decision before the closing tip and recap.
+Offer the Capstone before the closing tip and recap. The first Step checks a prediction with empty stdin. The example uses a different row so it does not give away the answer.
 
 ```json
 {
   "type": "exercise",
-  "kind": "explain",
   "title": "Hand off the uppercase CSV copy",
-  "prompt": "Your CSV file gives you the pieces `ok,` and `no\\n`. Sketch the route to a copy containing capital letters. Label the role at each step and write what reaches the copy. A teammate proposes replacing the middle step with a socket that returns independent replies. Explain what guarantee you would lose.",
-  "hints": [
-    "Which side supplies the original pieces? Which step promises output derived from its input?"
-  ],
-  "solution": "Readable file → uppercase Transform → Writable copy. The copy receives `OK,` and `NO\\n`, in that order. A Duplex socket can return a reply unrelated to what you sent. Being able to write to and read from it does not guarantee an uppercase copy."
+  "introduction": "Follow the row from the file through the uppercase step to its destination.",
+  "statement": {
+    "goal": "Show why the pipeline preserves the CSV row apart from letter case.",
+    "requirements": ["Account for both pieces in order.", "Explain what a socket could change."],
+    "examples": [
+      {
+        "input": "on,off\n",
+        "output": "ON,OFF\n"
+      }
+    ],
+    "constraints": ["Keep the comma and final newline."],
+    "estimatedMinutes": 16
+  },
+  "difficulty": "medium",
+  "capstone": true,
+  "steps": [
+    {
+      "id": "row",
+      "kind": "predict",
+      "instructions": "Predict the exact output with empty input. Include the final newline.",
+      "files": [
+        {
+          "path": "upper.mjs",
+          "role": "readonly",
+          "content": "import { readFileSync } from 'node:fs';\nconst row = readFileSync(0, 'utf8') || 'ok,no\\n';\nfor (const part of [row.slice(0, 3), row.slice(3)]) {\n  process.stdout.write(part.toUpperCase());\n}"
+        },
+        {
+          "path": "row.txt",
+          "role": "solution",
+          "content": "OK,NO\n"
+        }
+      ],
+      "checks": [],
+      "hints": [
+        {
+          "tier": "nudge",
+          "text": "Where is the newline?"
+        },
+        {
+          "tier": "concept",
+          "text": "Uppercasing leaves punctuation and whitespace alone."
+        },
+        {
+          "tier": "near-solution",
+          "text": "Join the two pieces without an extra separator."
+        }
+      ],
+      "explanation": "Empty input selects the default row. The first piece ends with a comma. The second supplies the only newline."
+    },
+    {
+      "id": "roles",
+      "kind": "explain",
+      "instructions": "Sketch the path from the original file to the copy. Label the stream roles and explain why replacing the middle step with a socket could break the guarantee.",
+      "files": [],
+      "checks": [],
+      "hints": [
+        {
+          "tier": "nudge",
+          "text": "Which step changes letters?"
+        },
+        {
+          "tier": "concept",
+          "text": "A Duplex can return an independent reply."
+        },
+        {
+          "tier": "near-solution",
+          "text": "Compare the promised row with a receipt number."
+        }
+      ],
+      "rubric": [
+        "Identify the source, transformation and destination.",
+        "Give a possible reply that breaks the copy."
+      ],
+      "explanation": "Readable file → uppercase Transform → Writable copy. A Duplex socket could return a receipt number unrelated to the row."
+    }
+  ]
 }
 ```
 
