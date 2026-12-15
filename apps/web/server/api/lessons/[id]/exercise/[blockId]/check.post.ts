@@ -13,7 +13,7 @@ import {
   requestTrackRef,
   requestUiLocale,
 } from "../../../../../lib/reading";
-import { RunnerError, runnerFiles, runForSession } from "../../../../../lib/runner";
+import { runnerFiles, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
 const target = {
@@ -61,12 +61,6 @@ export default defineHandler(async (event) => {
     );
     return found((await presentExerciseHistory(event, data, lessonId, blockId, [attempt]))[0]);
   } catch (error) {
-    if (error instanceof RunnerError)
-      throw createError({
-        status: error.status,
-        message: error.message,
-        data: { code: error.code },
-      });
     if (error instanceof RangeError)
       throw createError({
         status: error instanceof ExerciseSubmissionConflict ? 409 : 400,

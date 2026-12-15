@@ -22,6 +22,7 @@ export async function fakeRunner() {
     req.setEncoding("utf8");
     for await (const chunk of req) body += chunk;
     requests.push(JSON.parse(body));
+    if (fake.status === 429) res.setHeader("Retry-After", "7");
     res.writeHead(fake.status, { "content-type": "application/json" });
     res.end(JSON.stringify({ ...result, ...fake.replies.shift() }));
   }).listen(0, "127.0.0.1");

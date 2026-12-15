@@ -1,23 +1,31 @@
 import { compareExpectedOutput, type Block, type OutputCheck } from "@startodel/core";
-import { codeRunRequest, runForUser } from "../lib/runner";
+import { authorRunnerBudget, codeRunRequest, RunnerError, runForUser } from "../lib/runner";
 import type { UserData } from "./register";
 
 // One deadline for the whole call, including an in-flight Runner request.
 export const OUTPUT_CHECK_MS = 10_000;
 export const MAX_TRACK_OUTPUT_CHECKS = 10;
 
+type Retry = { reason: string; retryAfterSeconds: number };
+
 export async function checkOutput(
   userId: string,
   block: Extract<Block, { type: "code" }>,
   signal: AbortSignal,
-): Promise<OutputCheck> {
+): Promise<OutputCheck | ({ status: "not_verified" } & Retry)> {
   const request = codeRunRequest(block);
   if (!request || block.expectedOutput === undefined || signal.aborted)
     return { status: "not_verified" };
   try {
     const result = await runForUser(userId, request, "author", signal);
     return compareExpectedOutput(block.expectedOutput, result);
-  } catch {
+  } catch (error) {
+    if (error instanceof RunnerError && error.retryAfterSeconds)
+      return {
+        status: "not_verified",
+        reason: error.code,
+        retryAfterSeconds: error.retryAfterSeconds,
+      };
     return { status: "not_verified" };
   }
 }
@@ -29,6 +37,7 @@ export async function checkTrackOutput(userId: string, { report, topics }: Check
   const deadline = AbortSignal.timeout(OUTPUT_CHECK_MS);
   let total = 0;
   let verified = 0;
+  let stopped: Retry | undefined;
   for (const topic of topics) {
     for (const lesson of topic.lessons) {
       if (!Array.isArray(lesson.blocks)) continue;
@@ -36,8 +45,10 @@ export async function checkTrackOutput(userId: string, { report, topics }: Check
         if (block?.type !== "code" || !block.runnable || block.expectedOutput === undefined)
           continue;
         total++;
-        if (total > MAX_TRACK_OUTPUT_CHECKS || deadline.aborted) continue;
+        if (stopped || total > MAX_TRACK_OUTPUT_CHECKS || deadline.aborted) continue;
         const check = await checkOutput(userId, block, deadline);
+        if ("retryAfterSeconds" in check)
+          stopped = { reason: check.reason, retryAfterSeconds: check.retryAfterSeconds };
         if (check.status === "not_verified") continue;
         verified++;
         if (check.status === "mismatch")
@@ -59,6 +70,7 @@ export async function checkTrackOutput(userId: string, { report, topics }: Check
   }
   return {
     ...report,
-    ...(total && { outputChecks: { verified, notVerified: total - verified } }),
+    runnerBudget: authorRunnerBudget(userId),
+    ...(total && { outputChecks: { verified, notVerified: total - verified, ...stopped } }),
   };
 }

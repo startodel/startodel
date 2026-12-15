@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { RequestEvent } from "nuxt/server";
+import { createError, type RequestEvent } from "nuxt/server";
 import { z } from "zod";
 import {
   MAX_CODE_GROUP_LENGTH,
@@ -131,11 +131,21 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
       active--;
     }
   }
-  run.authorBudget = (userId: string) => allow.author.budget(subjectFor(userId, "author"));
+  run.authorBudget = (userId: string) => {
+    if (runnerConfigured(config)) return allow.author.budget(subjectFor(userId, "author"));
+  };
   return run;
 }
 
 let run: ReturnType<typeof createRunnerClient> | undefined;
+
+function runnerClient() {
+  return (run ??= createRunnerClient(useRuntimeConfig()));
+}
+
+export function authorRunnerBudget(userId: string) {
+  return runnerClient().authorBudget(userId);
+}
 
 export function runForUser(
   userId: string,
@@ -143,12 +153,18 @@ export function runForUser(
   purpose: RunPurpose,
   signal?: AbortSignal,
 ) {
-  run ??= createRunnerClient(useRuntimeConfig());
-  return run(userId, request, purpose, signal);
+  return runnerClient()(userId, request, purpose, signal);
 }
 
 export async function runForSession(event: RequestEvent, request: RunRequest) {
-  return runForUser(await requireUser(event), request, "learn");
+  try {
+    return await runForUser(await requireUser(event), request, "learn");
+  } catch (error) {
+    if (!(error instanceof RunnerError)) throw error;
+    const { status, message, code, retryAfterSeconds } = error;
+    if (retryAfterSeconds) event.res.headers.set("Retry-After", String(retryAfterSeconds));
+    throw createError({ status, message, data: { code, retryAfterSeconds } });
+  }
 }
 
 /** Run the authored program or a Session's edits to exactly the same files. */

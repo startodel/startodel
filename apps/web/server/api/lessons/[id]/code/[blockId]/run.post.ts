@@ -2,7 +2,7 @@ import { MAX_CODE_FILE_LENGTH, TrackSlug } from "@startodel/core";
 import { defineHandler, createError, getRouterParam, readBody } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../../lib/database";
-import { runnerFiles, codeRunRequest, RunnerError, runForSession } from "../../../../../lib/runner";
+import { runnerFiles, codeRunRequest, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
 const track = TrackSlug.optional();
@@ -36,11 +36,6 @@ export default defineHandler(async (event) => {
   const block = found(lesson.blocks.find((item) => item.id === blockId));
   const request = block.type === "code" && codeRunRequest(block, input.data);
   if (!request) invalid();
-  try {
-    const { memory: _memory, ...output } = await runForSession(event, request);
-    return output;
-  } catch (error) {
-    if (!(error instanceof RunnerError)) throw error;
-    throw createError({ status: error.status, message: error.message, data: { code: error.code } });
-  }
+  const { memory: _memory, ...output } = await runForSession(event, request);
+  return output;
 });
