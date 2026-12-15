@@ -1320,6 +1320,12 @@ export function publicHttpTests(
     await close.press("Space");
     expect(await panel.isHidden()).toBe(true);
     expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
+
+    await openCode(workers);
+    const before = await plain.boundingBox();
+    await workers.getByRole("tab", { name: "worker.js" }).click();
+    expect(await workers.locator("pre").innerText()).toContain("console.log('original')");
+    expect((await plain.boundingBox())!.y).toBe(before!.y);
   }, 30000);
 
   test("Prediction code keeps lines compact and reveals output and Code Notes without moving the next Block", async () => {

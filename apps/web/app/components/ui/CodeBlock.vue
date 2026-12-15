@@ -358,6 +358,7 @@ async function run(skip = false) {
 .s-program__panel > * {
   flex-shrink: 0;
 }
+.s-program__panel:has(.s-tabs),
 .s-program__panel.has-notes {
   height: 22rem;
 }
