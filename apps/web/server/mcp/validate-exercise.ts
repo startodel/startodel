@@ -43,7 +43,7 @@ function validationRunner(userId: string) {
     if (!remaining) return "run_limit";
     remaining--;
     try {
-      const result = await runForUser(userId, request, deadline);
+      const result = await runForUser(userId, request, "author", deadline);
       return result.status === "ok" ? result : result.status;
     } catch (error) {
       if (deadline.aborted) return "timeout";

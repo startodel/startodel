@@ -141,7 +141,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
           lesson,
           blockId,
           { ...input, stepId, submissionId, trackRef: track },
-          (request) => runForUser(data.userId, request),
+          (request) => runForUser(data.userId, request, "learn"),
         );
         return present(attempt, track);
       } catch (error) {

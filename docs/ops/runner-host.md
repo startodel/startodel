@@ -117,7 +117,7 @@ For Runner updates, use **Deploy** to pull the configured branch (`main`). **Red
 
 1. Create a **Compose service** of type `docker-compose`. Select **GitHub**, `startodel/startodel`, branch `main`, compose path `./apps/runner/compose.yaml`. The [Compose file](../../apps/runner/compose.yaml) resolves both build contexts to `apps/runner`.
 2. Leave domains empty, publish no ports and turn off **Isolated Deployment**, **Randomize** and **Autodeploy**. Deploy manually so each image change passes the gate first. In Dokploy v0.31.7, a Compose service without a domain stays off `dokploy-network`.
-3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional positive integers `RUNNER_CONCURRENCY` and `RUNNER_PER_MINUTE` default to 2 concurrent runs and 10 runs per User per minute.
+3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional `RUNNER_CONCURRENCY` defaults to 2 concurrent runs, shared by learn and author requests. `RUNNER_PER_MINUTE` is the cap per subject and defaults to 60. Each User has a learn subject and an author subject, so the Runner counts them apart. Set `RUNNER_PER_MINUTE` to at least `NUXT_RUNNER_AUTHOR_PER_MINUTE` (60). A service left at the previous value of 10 rejects author runs after 10 per minute even when the app allows 60. An image from before this default already reads the variable: set it and recreate the container. A rebuild is unnecessary when the variable is set.
 4. Save and select **Deploy**. Wait for both containers to run and check their networks before changing the Application.
 
 ```sh
@@ -137,7 +137,7 @@ In Dokploy v0.31.7, **Advanced > Swarm Settings > Network** (`networkSwarm`) rep
 
 Dokploy stores the web Application's environment variables in encrypted form. Change them only through the Dokploy UI or API. Never edit them directly in the database.
 
-In its **Environment** tab, set `NUXT_RUNNER_URL=http://runner:8080` and `NUXT_RUNNER_SECRET` to the same secret as `RUNNER_SECRET`. Mirror the two limits in `NUXT_RUNNER_CONCURRENCY` and `NUXT_RUNNER_PER_MINUTE`. Save and redeploy. Confirm the public `/api/health` still returns `{"ok":true,"db":"up"}`.
+In its **Environment** tab, set `NUXT_RUNNER_URL=http://runner:8080` and `NUXT_RUNNER_SECRET` to the same secret as `RUNNER_SECRET`. Set `NUXT_RUNNER_CONCURRENCY` to the same value as `RUNNER_CONCURRENCY`. Set `NUXT_RUNNER_PER_MINUTE` for learner Run and Check (default 10) and `NUXT_RUNNER_AUTHOR_PER_MINUTE` for author verification (default 60). Keep `RUNNER_PER_MINUTE` at least as high as the author budget. Save and redeploy. Confirm the public `/api/health` still returns `{"ok":true,"db":"up"}`.
 
 ## End-to-end check from the web container
 

@@ -38,11 +38,14 @@ const result = z.object({
   memory: z.number().nonnegative(),
 });
 
+export type RunPurpose = "learn" | "author";
+
 interface Config {
   runnerUrl: string;
   runnerSecret: string;
   runnerConcurrency: number;
   runnerPerMinute: number;
+  runnerAuthorPerMinute: number;
 }
 
 export function runnerConfigured(config: Config) {
@@ -70,18 +73,28 @@ function failure(status: number) {
 
 export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
   const { runnerUrl, runnerSecret } = config;
-  for (const key of ["runnerConcurrency", "runnerPerMinute"] as const) {
+  for (const key of ["runnerConcurrency", "runnerPerMinute", "runnerAuthorPerMinute"] as const) {
     if (!Number.isSafeInteger(config[key]) || config[key] < 1)
       throw new Error(key + " must be a positive integer");
   }
-  const allow = perMinute(config.runnerPerMinute);
+  const allow = {
+    learn: perMinute(config.runnerPerMinute),
+    author: perMinute(config.runnerAuthorPerMinute),
+  };
   let active = 0;
-  return async (userId: string, request: RunRequest, signal?: AbortSignal): Promise<RunResult> => {
+  return async (
+    userId: string,
+    request: RunRequest,
+    purpose: RunPurpose,
+    signal?: AbortSignal,
+  ): Promise<RunResult> => {
     if (!runnerConfigured(config))
       throw new RunnerError(503, "runner_unavailable", "Runner not configured");
-    const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
+    const subject = createHmac("sha256", runnerSecret)
+      .update(purpose === "author" ? "author:" + userId : userId)
+      .digest("hex");
     if (active >= config.runnerConcurrency) throw failure(503);
-    if (!allow(subject)) throw failure(429);
+    if (!allow[purpose](subject)) throw failure(429);
     active++;
     try {
       const response = await send(runnerUrl + "/v1/runs", {
@@ -107,13 +120,18 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
 
 let run: ReturnType<typeof createRunnerClient> | undefined;
 
-export function runForUser(userId: string, request: RunRequest, signal?: AbortSignal) {
+export function runForUser(
+  userId: string,
+  request: RunRequest,
+  purpose: RunPurpose,
+  signal?: AbortSignal,
+) {
   run ??= createRunnerClient(useRuntimeConfig());
-  return run(userId, request, signal);
+  return run(userId, request, purpose, signal);
 }
 
 export async function runForSession(event: RequestEvent, request: RunRequest) {
-  return runForUser(await requireUser(event), request);
+  return runForUser(await requireUser(event), request, "learn");
 }
 
 /** Run the authored program or a Session's edits to exactly the same files. */
