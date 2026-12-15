@@ -4,6 +4,7 @@ import {
   type ExerciseAssessment,
   type ExerciseVersionStatus,
 } from "@startodel/core";
+import type { ExerciseActions } from "../../ui-types/exercise";
 export interface SavedExerciseAnswer {
   answer: string;
   assessment: ExerciseAssessment | null;
@@ -18,6 +19,7 @@ const props = defineProps<{
   canSave?: boolean;
   kind?: "write" | "predict" | "explain";
   attempt?: SavedExerciseAnswer;
+  actions?: Pick<ExerciseActions, "history" | "review">;
   saving?: boolean;
   hasSolution?: boolean;
   prompt: string;
@@ -120,6 +122,7 @@ const total = computed(() => props.hints?.length ?? 0);
           >
         </div>
       </div>
+      <UiExerciseHistory v-if="canSave && actions" :actions="actions" :latest="attempt" />
       <p v-if="error" class="s-exercise__error" role="alert">{{ error }}</p>
     </div>
     <div v-if="total" class="s-exercise__hints">

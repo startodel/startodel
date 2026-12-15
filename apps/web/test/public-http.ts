@@ -312,6 +312,50 @@ export function publicHttpTests(
     expect(await read(b)).toMatchObject([first, only]);
   });
 
+  test("Track progress follows each Session learner’s latest assessed Steps", async () => {
+    const stepped = {
+      ...exerciseV2,
+      steps: [...exerciseV2.steps, { ...exerciseV2.steps[0]!, id: "second" }],
+    };
+    const { lesson, owner, recipient, a, b, track, enroll } = await exerciseLesson(stepped, {
+      ...exerciseTranslation,
+      steps: [...exerciseTranslation.steps, { ...exerciseTranslation.steps[0]!, id: "second" }],
+    });
+    const path = "/api/tracks/" + track.id + "/progress";
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, b)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await request(path, b)).status).toBe(404);
+    await enroll(b);
+    const get = async (cookie = b) => (await request(path, cookie)).json();
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const check = (stepId: string, pass: boolean) =>
+      recipient.checkExercise(
+        lesson.id,
+        "increment",
+        { stepId, files: { "inc.js": "return 1" } },
+        async () => ({ ...runner.result, ...incrementReport(pass) }),
+      );
+    await check("first", true);
+    expect((await get()).exercises.attempted).toHaveLength(1);
+    await recipient.deferExercise(lesson.id, "increment", "second");
+    const report = await get();
+    expect(report.exercises.deferred).toHaveLength(1);
+    expect(report.dueExerciseSteps).toMatchObject([{ stepId: "second" }]);
+    expect(JSON.stringify(report)).not.toMatch(/private-|SECRET|hiddenTest|solutionViewed/);
+    expect(report).toEqual(
+      await (await request("/api/tracks/" + track.slug + "/progress", b)).json(),
+    );
+    expect((await get(a)).exercises.notStarted).toHaveLength(1);
+    await check("second", true);
+    expect((await get()).exercises.solved).toHaveLength(1);
+    await check("first", false);
+    expect((await get()).exercises.attempted).toHaveLength(1);
+    await recipient.leaveTrack(track.id);
+    expect((await request(path, b)).status).toBe(404);
+  });
+
   test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
     const stepped = {
       ...exerciseV2,
@@ -503,6 +547,29 @@ export function publicHttpTests(
     const [assessed] = await recipient.exerciseHistory(lesson.id, "increment");
     expect(Date.parse(scheduled[0].dueAt) - assessed!.assessedAt!.getTime()).toBe(86_400_000);
     expect(fake.requests).toHaveLength(1);
+    const notePath = base + "/attempts/" + pass.id + "/review-note";
+    const note = { reviewNote: "Use <number> as the input." };
+    expect((await request(notePath, "", "PUT", note)).status).toBe(401);
+    expect((await request(notePath, a, "PUT", note)).status).toBe(404);
+    for (const extra of [
+      { userId: reader.id },
+      { assessment: "not-yet" },
+      { reviewNote: "x".repeat(5001) },
+    ])
+      expect((await request(notePath, b, "PUT", { ...note, ...extra })).status).toBe(400);
+    for (const reviewNote of [note.reviewNote, "Name the argument.", null]) {
+      expect(await safe(await request(notePath, b, "PUT", { reviewNote }))).toEqual({
+        attemptId: pass.id,
+        reviewNote,
+      });
+      expect(await safe(await read("/attempts/" + pass.id))).toEqual({ ...pass, reviewNote });
+      expect(await call("get_exercise_attempt", { attemptId: pass.id })).toEqual({
+        ...pass,
+        reviewNote,
+      });
+      expect(await safe(await read("/attempts"))).toEqual([{ ...pass, reviewNote }]);
+      expect(await queue()).toEqual(scheduled);
+    }
     expect((await read("/attempts/" + pass.id, a)).status).toBe(404);
     expect((await read("/attempts/" + pass.id, "")).status).toBe(401);
     expect(await safe(await read("/attempts", a))).toEqual([]);
@@ -579,6 +646,11 @@ export function publicHttpTests(
     expect(await call("submit_exercise_attempt", { ...target, files })).toEqual({
       error: "Runner rate limit exceeded",
     });
+    const progress = await safe(await request("/api/tracks/" + track.id + "/progress", b));
+    expect(await call("get_progress", { track: track.slug })).toEqual(progress);
+    expect(progress.exercises.attempted).toMatchObject([
+      { lessonId: lesson.id, blockId: "increment" },
+    ]);
     const views = await env().db.$client.query(
       "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
       [reader.id, lesson.id],
@@ -588,6 +660,16 @@ export function publicHttpTests(
       { solution_viewed: false },
       { solution_viewed: false },
     ]);
+    const reviewNote = "private-review";
+    expect(
+      await call("assess_exercise_attempt", {
+        lessonId: lesson.id,
+        blockId: "increment",
+        attemptId: error.id,
+        reviewNote,
+      }),
+    ).toEqual({ attemptId: error.id, reviewNote });
+    expect(await safe(await read("/attempts/" + error.id))).toEqual({ ...error, reviewNote });
     const analytics = await owner.getLearnerAnalytics(track.id, enrollment.id);
     expect(analytics?.exercises).toHaveLength(3);
     for (const result of [analytics, await recipient.getProgress()])
@@ -830,6 +912,17 @@ export function publicHttpTests(
     expect(await step(2).getAttribute("aria-pressed")).toBe("true");
     await button("Attempt history").click();
     await dialog.getByText("private-failure").waitFor();
+    await button("Add review note").click();
+    const note = "Rename <n> for clarity.";
+    await dialog.getByLabel("Review note", { exact: true }).fill(note);
+    await button("Save").click();
+    await dialog.getByText(note, { exact: true }).waitFor();
+    expect((await history())[0].reviewNote).toBe(note);
+    await button("Edit review note").click();
+    await dialog.getByLabel("Review note", { exact: true }).fill("");
+    await button("Save").click();
+    await button("Add review note").waitFor();
+    expect((await history())[0].reviewNote).toBeNull();
     await owner.updateLesson(lesson.id, {
       blocks: [{ ...block, introduction: "New instructions." }],
     });

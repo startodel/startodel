@@ -17,6 +17,10 @@ if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.track.title });
 const track = computed(() => data.value?.track);
+const progress = await useFetch(
+  `/api/tracks/${encodeURIComponent(String(route.params.slug))}/progress`,
+  { immediate: false },
+);
 const { ownerId, codes, links } = useTrackPages(track, true);
 const [{ data: audit, refresh: refreshAudit }, { data: analytics }] = await Promise.all([
   useTrackAudit(ownerId),
@@ -233,6 +237,13 @@ async function save() {
       :busy="leaveBusy"
       @leave="leave"
     />
+    <template #progress>
+      <UiTrackProgress
+        :data="progress.data.value ?? undefined"
+        :failed="!!progress.error.value"
+        @load="progress.refresh()"
+      />
+    </template>
     <template v-if="ownerId" #summary>
       <UiTrackAuthorSummary
         :links="links"

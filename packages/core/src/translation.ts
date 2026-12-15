@@ -54,6 +54,22 @@ export function quizQuestionHash({ prompt, code, options, correctIndex }: QuizQu
   ]);
 }
 
+export function matchesQuiz(
+  questions: QuizQuestion[],
+  attempt: {
+    answers: (number | null)[];
+    questionResults: { hash: string | null }[];
+  },
+) {
+  return (
+    attempt.answers.length === questions.length &&
+    attempt.questionResults.length === questions.length &&
+    questions.every(
+      (question, i) => quizQuestionHash(question) === attempt.questionResults[i]?.hash,
+    )
+  );
+}
+
 // Editorial feedback can invalidate a Translation while the recorded choice still matches.
 function quizTranslationHash(question: QuizQuestion) {
   const hash = quizQuestionHash(question);

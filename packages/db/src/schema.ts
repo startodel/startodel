@@ -551,6 +551,7 @@ export const exerciseAttempts = pgTable(
     stepId: text("step_id"),
     report: jsonb("run_results").$type<ExerciseReport>(),
     serverVerified: boolean("server_verified").notNull().default(false),
+    reviewNote: text("review_note"),
     solutionViewed: boolean("solution_viewed").notNull().default(false),
     answer: text("answer").notNull(),
     assessment: text("assessment").$type<ExerciseAssessment>(),

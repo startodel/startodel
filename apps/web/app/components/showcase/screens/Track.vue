@@ -9,7 +9,7 @@ import {
   sampleTrackPages,
   screenPath,
 } from "../sample";
-import { sampleContentAudit, useSampleInviteCodes } from "../sample-specimens";
+import { sampleTrackProgress, sampleContentAudit, useSampleInviteCodes } from "../sample-specimens";
 import { useSampleAnalytics } from "../sample-analytics";
 const { overview } = useSampleAnalytics();
 const invites = useSampleInviteCodes();
@@ -130,6 +130,9 @@ const lessonTo = () => screenPath("lesson");
         :saving="saving"
         @save="save"
       />
+      <template #progress>
+        <UiTrackProgress :data="sampleTrackProgress" :example-to="screenPath('lesson')" />
+      </template>
       <template #summary>
         <UiTrackAuthorSummary
           :links="sampleTrackPages"

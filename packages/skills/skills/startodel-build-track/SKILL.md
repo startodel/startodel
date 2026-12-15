@@ -211,7 +211,7 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. **Later** queues the first unfinished Step. **Done for now** queues the selected Step without saving an attempt.
 
-Learners can open one Hint tier at a time or reveal the whole solution before any Check. Pair each solution file with a starter in authored order. **Insert into editor** copies those files into the starters. A passing **Check** solves the Step as usual. The panel shows program output, visible Check Results and the learner’s attempt history.
+Learners can open one Hint tier at a time or reveal the whole solution before any Check. Pair each solution file with a starter in authored order. **Insert into editor** copies those files into the starters. A passing **Check** solves the Step as usual. The panel shows program output, visible Check Results and the learner’s attempt history. Review notes belong to individual attempts. Keep them out of authored Blocks. A change to the original Block Hash starts fresh in **Track progress** while earlier attempts and notes remain in history.
 
 Offer optional practice on one goal in 5 to 10 minutes. Let the learner skip it, come back or ask for help without pressure. No agent is required. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt` to run the learner’s work. Reserve `validate_exercise` for the author’s dry runs.
 

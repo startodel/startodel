@@ -2,9 +2,9 @@
 
 ## Status
 
-Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only the original Owner reading original Exercise v2 Blocks as MCP JSON receives their private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue, Practice Level and Quiz-only automatic Mastery 2 landed in [#347](https://github.com/startodel/startodel/issues/347). The Lesson announcement card, initial Solve panel, Later and Done for now landed in [#348](https://github.com/startodel/startodel/issues/348). [#349](https://github.com/startodel/startodel/issues/349) adds the structured Solve panel, file editor, hint ladder, reference solution, Insert into editor, Check results and attempt history to the web UI.
+Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only the original Owner reading original Exercise v2 Blocks as MCP JSON receives their private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue, Practice Level and Quiz-only automatic Mastery 2 landed in [#347](https://github.com/startodel/startodel/issues/347). The Lesson announcement card, initial Solve panel, Later and Done for now landed in [#348](https://github.com/startodel/startodel/issues/348). [#349](https://github.com/startodel/startodel/issues/349) added the structured Solve panel, file editor, hint ladder, reference solution, Insert into editor, Check results and attempt history to the web UI.
 
-The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Review notes and the Track progress summary remain pending in #350 part 2. The agent-assisted legacy migration is pending in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The agent-assisted legacy migration is pending in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -81,14 +81,23 @@ The Session API accepts `POST /api/lessons/{id}/exercise/{blockId}/practice` wit
 
 Progress shows completed and total Topics by Track. For each Topic it lists Lessons read and total, Mastery, Practice Level when available and the next Review date. The Practice Queue lists due and upcoming Steps separately. Learners can review their Exercise Attempts in the Lesson’s Solve panel.
 
-**Not yet implemented (#350 part 2).** The Track progress summary will combine Lesson counts and Practice Level by Topic with Quiz mistakes. It will group Exercises as solved, deferred with Later or Done for now, attempted but unsolved or not started. It will use due Reviews and the existing Next Step to suggest what to review next and list due Exercise Steps separately. Learners will be able to add review notes in the UI.
+**Track progress** on the Track page and `GET /api/tracks/{id}/progress` show Lessons read and total for the Track and each Topic, Mastery and optional Practice Level by Topic, and Quiz mistakes. Take wrong first choices and gaps from the latest Quiz Attempt per current Quiz, including Practice. Apply the Lesson’s Question Hash check to the entire Quiz before showing mistakes. Return due Reviews and the existing Track-scoped Next Step. List due Exercise Steps separately, including solved ones. Apply the Session’s local calendar day or UTC for MCP.
+
+Group each current Exercise once, in this order.
+
+1. **Solved** when every Step’s latest assessed attempt on the current Block Hash is `got-it`.
+2. **Deferred** when any Step is in the Practice Queue with no assessed attempt on that hash. This includes Later and Done for now. The queue stores no reason. Never infer which action scheduled a Step.
+3. **Attempted but unsolved** for any other Exercise with a current attempt, including an unassessed answer or a Runner error.
+4. **Not started** otherwise.
+
+**Attempt history** in Solve and in legacy Exercises lets the learner add, edit or clear a private plain-text review note. Send `PUT /api/lessons/{id}/exercise/{blockId}/attempts/{attemptId}/review-note` with `reviewNote` of up to 5,000 characters. A blank string or `null` clears it. Notes stay outside Author Analytics.
 
 ### The learner's agent
 
 The [Lesson Tools](../../apps/web/server/mcp/catalog.ts) and [Exercise Tools](../../apps/web/server/mcp/exercises.ts) follow [ADR 0005](0005-mcp-transport-and-token-model.md). Bind `forUser(db, userId)` to the learner authenticated by the Connection or MCP Token. Never accept `userId`, `ownerId` or an equivalent Tool argument. Check Enrollment and Lesson access. Treat missing and foreign records alike.
 
 - For learners, `get_lesson` returns the Statement, Steps, learner files, visible tests and visible Checks. Only the original Owner reading original JSON receives the private Exercise v2 fields. Learner Lesson reads, searches, previews and write responses omit solutions and hints under [ADR 0024](0024-lesson-block-edits.md).
-- `get_progress` accepts no filters. It includes Topic Mastery and Practice Level, Track completion counts, due Review count, recent Quiz Attempts and the five latest Exercise Attempts.
+- Without a filter, `get_progress` includes Topic Mastery and Practice Level, Track completion counts, due Review count, recent Quiz Attempts and the five latest Exercise Attempts.
 
 #### Shipped in #350 part 1
 
@@ -98,10 +107,10 @@ The [Lesson Tools](../../apps/web/server/mcp/catalog.ts) and [Exercise Tools](..
 - Offer hints first by default through `get_next_exercise_hint`. Return the first available hint or the requested `tier` in the Reading Language. Keep no hint history. When the learner asks, call `reveal_exercise_solution` with `learnerRequested: true` and show the full v2 solution immediately, even before any hint or Check.
 - These two help Tools share a per-User limit of 30 requests per minute in each server process. Reuse the Runner client’s in-memory limiter with an independent budget. This limits repeated requests across credentials without writing access events or tracking Exercises, Steps or tiers.
 
-#### Not yet implemented (#350 part 2)
+#### Shipped in #350 part 2
 
-- Allow a `reviewNote` alone for code quality feedback on any attempt through `assess_exercise_attempt`. Show it in the learner's attempt history. Preserve `feedback`, evidence, assessment, Run Results and solved status when saving a note.
-- Extend `get_progress` with a `track` filter and return the same [progress summary](#progress-summary) as the web UI.
+- `assess_exercise_attempt` accepts `reviewNote` alone with the Lesson, Block and attempt identifiers for any attempt. It returns `attemptId` and `reviewNote`. Both history Tools include the note. Saving a note preserves feedback, evidence, assessment, Run Results, solved status and the Practice Queue.
+- With `track` (slug or UUID), `get_progress` returns the same [progress summary](#progress-summary) as the web UI.
 
 ### Author validation
 
@@ -127,7 +136,7 @@ Preserve the [Exercise Attempt](0031-exercise-attempts-and-review-enrollment.md)
 
 **Not yet implemented (#352).** The agent-assisted migration will convert legacy Exercises to Exercise v2 and remove `requiredForPracticeCompletion`.
 
-The strict core Block schema includes Exercise v2. The `exercise_attempts` table stores the Step ID, Run Results, server verification flag and solution view flag. Storage for `reviewNote` is pending in #350 part 2. The Practice Queue uses a composite foreign key for Lesson ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Its rows participate in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
+The strict core Block schema includes Exercise v2. The `exercise_attempts` table stores the Step ID, Run Results, server verification flag and solution view flag. The nullable `review_note` belongs to the attempt row. Its edits invalidate a signed reset preview and deleting the attempt removes its note. The Practice Queue uses a composite foreign key for Lesson ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Its rows participate in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
 
 `get_progress`, `get_track_graph` and [Author Analytics](0041-author-analytics.md) no longer report verified practice totals. Author Analytics retains Exercises attempted and the Lesson breakdown. Test new relationships with two Users. The Solve panel uses [`UiExerciseWorkbench` and `UiTestRunner`](../design/PLANNED.md) with showcase specimens and both Russian and English message catalogs.
 

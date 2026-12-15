@@ -343,10 +343,22 @@ function exerciseActions(id: string): ExerciseActions {
         return t("run.unavailable");
       }
     },
+    async review(attemptId, reviewNote) {
+      try {
+        return await $fetch(`${base}/attempts/${attemptId}/review-note`, {
+          method: "PUT",
+          body: { reviewNote },
+        });
+      } catch {
+        return;
+      }
+    },
     async history(step) {
       try {
-        const entries = await $fetch(`${base}/attempts`, { headers: stepHeaders(step) });
-        return entries.filter((entry) => entry.stepId === step.stepId);
+        const entries = await $fetch(`${base}/attempts`, {
+          headers: step ? stepHeaders(step) : headers.value,
+        });
+        return step ? entries.filter((entry) => entry.stepId === step.stepId) : entries;
       } catch {
         return;
       }
@@ -498,6 +510,7 @@ const feedback = useLessonFeedback(
         can-save
         :kind="b.kind"
         :attempt="attempts.get(b.id)"
+        :actions="exerciseActions(b.id)"
         :saving="saving.has(b.id)"
         :has-solution="data.solutionBlockIds.includes(b.id)"
         :prompt="b.prompt"

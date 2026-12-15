@@ -38,6 +38,7 @@ const {
   submissionId: _exerciseSubmissionId,
   solutionViewed: _private,
   report: _report,
+  reviewNote: _reviewNote,
   ...exerciseAttemptColumns
 } = getTableColumns(exerciseAttempts);
 const {

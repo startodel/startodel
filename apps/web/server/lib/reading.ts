@@ -440,7 +440,13 @@ export async function translatedExerciseHistory(
   return attempts.map((attempt) => {
     const { report, stepId, serverVerified, assessmentMethod } = attempt;
     const { answer, ...summary } = learnerExerciseAttempt(attempt);
-    const entry = { ...summary, stepId, serverVerified, assessmentMethod };
+    const entry = {
+      ...summary,
+      stepId,
+      serverVerified,
+      assessmentMethod,
+      reviewNote: attempt.reviewNote,
+    };
     if (!report) return { ...entry, answer };
     const files: Record<string, string> | string = JSON.parse(answer);
     const { runResults, hiddenChecks } = report;

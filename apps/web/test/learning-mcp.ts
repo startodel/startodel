@@ -682,6 +682,49 @@ export function learningMcpTests(
       });
     });
 
+    test("review notes on verified attempts stay private and leave Check and scheduling intact", async () => {
+      const { author, reader, learner, fake, block, target, ref } = await learnerExercise();
+      fake.replies.push(incrementReport(true));
+      const saved = await learner.call("submit_exercise_attempt", {
+        ...target,
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      const queue = await reader.listPracticeQueue();
+      const name = "assess_exercise_attempt";
+      const lookup = { attemptId: saved.id };
+      const note = { ...block, ...lookup, reviewNote: "Use a descriptive name." };
+      for (const extra of [
+        { userId: author.user.id },
+        { assessment: "not-yet" },
+        { feedback: "x" },
+        { evidence: "x" },
+        { assessmentMethod: "self" },
+        { reviewNote: "x".repeat(5001) },
+      ])
+        expect(
+          await learner.client.callTool({ name, arguments: { ...note, ...extra } }),
+        ).toMatchObject({ isError: true });
+      expect(await author.call(name, note, true)).toEqual({ error: "Not found" });
+      expect(await learner.call(name, { ...note, blockId: "other" }, true)).toEqual({
+        error: "Not found",
+      });
+      for (const reviewNote of [note.reviewNote, "Keep this pure.", null]) {
+        const updated = await learner.call(name, { ...note, reviewNote });
+        expect(updated).toEqual({ ...lookup, reviewNote });
+        const entry = await learner.call("get_exercise_attempt", lookup);
+        expectLearnerResult(entry);
+        expect(entry).toEqual({ ...saved, reviewNote });
+        expect(await learner.call("list_exercise_attempts", target)).toEqual([entry]);
+        expect(await author.call("list_exercise_attempts", target)).toEqual([]);
+        expect(await author.call("get_exercise_attempt", lookup, true)).toEqual({
+          error: "Not found",
+        });
+        expect(await reader.listPracticeQueue()).toEqual(queue);
+      }
+      await reader.leaveTrack(ref.trackId);
+      expect(await learner.call(name, note, true)).toEqual({ error: "Not found" });
+    });
+
     test("learner Exercise Check shares Runner limits, keeps retries and rejects manual results", async () => {
       const { app, author, reader, owner, learner, fake, block, target, ref } =
         await learnerExercise("1");
@@ -951,6 +994,9 @@ export function learningMcpTests(
         "error",
       );
       const result = await learner.call(assess, review);
+      const reviewNote = "Give the operands descriptive names.";
+      await learner.call(assess, { ...block, attemptId: pending.id, reviewNote });
+      expect(await learner.call(submit, submission)).toMatchObject(result.attempt);
       expectLearnerResult(result);
       expect(result).toMatchObject({
         mastery: 0,
@@ -984,6 +1030,7 @@ export function learningMcpTests(
           id: pending.id,
           assessment: "not-yet",
           answer: submission.answer,
+          reviewNote,
           feedback: review.feedback,
         },
       ]);
@@ -1816,13 +1863,130 @@ export function learningMcpTests(
       });
     });
 
+    test("get_progress scopes current Exercise groups, Quiz mistakes and Next Step to one learner and Track", async () => {
+      const { owner, author, reader, learner, block, target, fake, ref, topicId } =
+        await learnerExercise();
+      const track = (await owner.getTrack(ref.trackId))!;
+      const lessonId = block.lessonId;
+      await finishOnboarding(learner.user.id);
+      const legacy = {
+        type: "exercise",
+        prompt: "Describe the input.",
+        solution: "private-solution",
+      } as const;
+      const quiz = {
+        type: "quiz",
+        id: "count",
+        questions: [
+          {
+            prompt: "How many operands?",
+            options: [{ text: "One" }, { text: "Two" }],
+            correctIndex: 1,
+          },
+          {
+            prompt: "What is the result?",
+            options: [{ text: "Three" }, { text: "Four" }],
+            correctIndex: 0,
+          },
+        ],
+      } as const;
+      const blocks = [
+        exerciseV2,
+        ...["later", "again", "pending", "untouched"].map((id) => ({ ...legacy, id })),
+      ];
+      await owner.updateLesson(lessonId, { blocks: [...blocks, quiz] });
+      const name = "get_progress";
+      const summary = () => learner.call(name, { track: track.slug });
+      expect(
+        await learner.client.callTool({
+          name,
+          arguments: { track: track.id, userId: author.user.id },
+        }),
+      ).toMatchObject({ isError: true });
+      await reader.markLessonRead(lessonId);
+      await reader.recordQuizAttempt(lessonId, "count", [{ choice: 0 }, { unknown: true }], "ui");
+      await reader.deferExercise(lessonId, "later");
+      await reader.saveExerciseAttempt(lessonId, "pending", "My answer");
+      const failed = await reader.saveExerciseAttempt(lessonId, "again", "Not sure");
+      await reader.assessExerciseAttempt(lessonId, "again", failed!.id, "not-yet");
+      fake.replies.push(incrementReport(true));
+      await learner.call("submit_exercise_attempt", {
+        ...target,
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      const report = await summary();
+      expectLearnerResult(report);
+      expect(JSON.stringify(report)).not.toContain("private-");
+      expect(report).toEqual(await learner.call(name, { track: track.id }));
+      expect(report).toMatchObject({
+        perTrack: [{ trackId: track.id, completed: 1, total: 1, readCount: 1, lessonCount: 1 }],
+        perTopic: [{ topicId, level: 1, practiceLevel: 0, readCount: 1, lessonCount: 1 }],
+        quizMistakes: [
+          { lessonId, blockId: "count", questionIndex: 0, chosen: "One" },
+          { questionIndex: 1, unknown: true },
+        ],
+        exercises: {
+          solved: [{ ...block }],
+          deferred: [{ blockId: "later" }],
+          attempted: [{ blockId: "again" }, { blockId: "pending" }],
+          notStarted: [{ blockId: "untouched" }],
+        },
+        dueReviews: [{ title: "Output" }],
+        nextStep: { kind: "review", topicId: report.dueReviews[0].topicId },
+        dueExerciseSteps: [{ lessonId, blockId: "later", stepId: null }],
+      });
+      expect(await author.call(name, { track: track.id })).toMatchObject({
+        perTrack: [{ readCount: 0 }],
+        quizMistakes: [],
+        dueReviews: [],
+        dueExerciseSteps: [],
+        exercises: { solved: [], deferred: [], attempted: [], notStarted: expect.any(Array) },
+      });
+      await reader.recordQuizAttempt(lessonId, "count", [{ choice: 1 }, { choice: 0 }], "ui");
+      expect((await summary()).quizMistakes).toEqual([]);
+      await reader.recordQuizAttempt(lessonId, "count", [{ choice: 0 }, { choice: 1 }], "ui");
+      await owner.updateLesson(lessonId, {
+        blocks: [
+          ...blocks.map((b) => ({ ...b, title: "Revised" })),
+          {
+            ...quiz,
+            questions: [{ ...quiz.questions[0], prompt: "How many values?" }, quiz.questions[1]],
+          },
+        ],
+      });
+      const changed = await summary();
+      expect(changed.quizMistakes).toEqual([]);
+      expect(changed.exercises.notStarted).toHaveLength(5);
+      expect(changed.perTopic[0]).not.toHaveProperty("practiceLevel");
+      expect(changed.dueExerciseSteps).toEqual([]);
+      await reader.leaveTrack(track.id);
+      for (const key of [track.slug, track.id, randomUUID()])
+        expect(await learner.call(name, { track: key }, true)).toEqual({ error: "Not found" });
+    });
+
     test("progress Tools expose Practice Level only for Topics with queued steps", async () => {
       const { client, call } = await connect();
       const { tools } = await client.listTools();
       const output = (name: string) => tools.find((tool) => tool.name === name)!.outputSchema;
       const fields = { practiceLevel: { enum: [0, 1, 2, 3, 4] } };
       const rows = { items: { properties: fields } };
-      expect(output("get_progress")).toMatchObject({ properties: { perTopic: rows } });
+      expect(output("get_progress")).toMatchObject({
+        properties: {
+          perTopic: rows,
+          exercises: {
+            properties: {
+              deferred: { type: "array" },
+              solved: { type: "array" },
+              attempted: { type: "array" },
+              notStarted: { type: "array" },
+            },
+          },
+          quizMistakes: { type: "array" },
+          dueExerciseSteps: { type: "array" },
+          dueReviews: { type: "array" },
+          nextStep: { type: "object" },
+        },
+      });
       expect(output("get_topic")).toMatchObject({ properties: fields });
       expect(output("list_topics")).toMatchObject({ properties: { items: rows } });
       expect(output("get_track_graph")).toMatchObject({ properties: { topics: rows } });
@@ -1942,6 +2106,9 @@ export function learningMcpTests(
         ),
       ).toEqual({ error: "Not found" });
       expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([attempt]);
+      const reviewNote = "Explain why this runs synchronously.";
+      await learner.call("assess_exercise_attempt", { ...ref, attemptId: attempt.id, reviewNote });
+      expect(await learner.call("submit_exercise_attempt", submission)).toEqual(attempt);
       await data.updateLesson(lesson.id, {
         blocks: [{ ...lesson.blocks[0]!, prompt: "What runs last?" }],
       });
@@ -1973,6 +2140,16 @@ export function learningMcpTests(
           result.attempt,
         ]);
       }
+      const lookup = { attemptId: attempt.id };
+      expect(await learner.call("get_exercise_attempt", lookup)).toMatchObject({
+        reviewNote,
+        feedback: details.feedback,
+        assessment: "got-it",
+        versionStatus: "outdated",
+      });
+      expect(
+        await learner.call("assess_exercise_attempt", { ...ref, ...lookup, reviewNote: " " }),
+      ).toEqual({ ...lookup, reviewNote: null });
       expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(1);
       expect(await learner.call("get_topic", { id: topic.id })).not.toHaveProperty("practiceLevel");
       expect(await learner.call("get_progress")).toMatchObject({

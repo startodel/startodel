@@ -1,6 +1,11 @@
 <script setup lang="ts">
-import { sampleMasteryCounts, sampleBoardTopics } from "../sample";
-import { sampleProgress, sampleProgressEmpty, sampleProgressTopics } from "../sample-specimens";
+import { screenPath, sampleMasteryCounts, sampleBoardTopics } from "../sample";
+import {
+  sampleTrackProgress,
+  sampleProgress,
+  sampleProgressEmpty,
+  sampleProgressTopics,
+} from "../sample-specimens";
 const indexTag = useIndexTag();
 const sampleTopics = sampleBoardTopics(indexTag);
 const progressScreens = [
@@ -32,6 +37,9 @@ const progress = sampleProgress(progressTopics);
         <p class="s-label">Before the first Lesson</p>
         <UiProgressSummary :data="sampleProgressEmpty" />
       </div>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-track-progress" label="Track progress" layout="block">
+      <UiTrackProgress :data="sampleTrackProgress" :example-to="screenPath('lesson')" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-progress-topics"

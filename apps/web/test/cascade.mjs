@@ -212,15 +212,11 @@ export async function checkCascade(
       );
       await page.locator(".s-root").first().waitFor();
       const cabinet = basePath(path);
-      const topLevel = /^\/(dashboard|progress|reviews|grills|settings)$/.test(cabinet);
-      if (topLevel || /^\/tracks\/[^/]+$/.test(cabinet)) {
+      // The Track workspace also keeps its actions in the page and has no desktop crumbs.
+      if (/^\/(dashboard|progress|reviews|grills|settings|tracks\/[^/]+)$/.test(cabinet)) {
         const bar = page.locator(".s-topbar");
         assert.equal(await bar.count(), 1);
-        assert.equal(
-          await bar.isVisible(),
-          !topLevel || width <= 832,
-          path + " top bar at " + width,
-        );
+        assert.equal(await bar.isVisible(), width <= 832, path + " top bar at " + width);
       }
       const ties = await page.evaluate(findTies);
       assert.deepEqual(ties, [], path + " at " + width + "px: " + JSON.stringify(ties));

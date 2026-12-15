@@ -246,6 +246,13 @@ const prompt =
       </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
+      id="specimen-exercise-history"
+      label="Exercise Attempt history and review notes"
+      layout="block"
+    >
+      <UiExerciseHistory :actions="exercisePractice.actions" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-exercise-queued"
       label="Exercise v2 · in Practice Queue"
       layout="block"

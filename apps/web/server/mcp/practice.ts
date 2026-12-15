@@ -11,7 +11,8 @@ import { z } from "zod";
 import { registerExercisePractice } from "./exercises";
 import {
   entityUrl,
-  empty,
+  resolveTrack,
+  trackRef,
   id,
   lessonLookup,
   limit,
@@ -35,19 +36,64 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
+  const exerciseRef = z.strictObject({
+    topicId: id,
+    lessonId: id,
+    blockId: z.string(),
+    title: z.string(),
+  });
   register(
     "get_progress",
-    "Read Mastery and optional practiceLevel in perTopic. Practice Level is the lowest scheduled box across the Topic’s queued Exercise steps, including upcoming steps. Exercises never affect Mastery or Track completion. Also returns Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
-    empty,
-    () => data.getProgress(),
+    "Without a filter, read perTopic Mastery and optional practiceLevel, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic levels, latest Quiz mistakes, Exercises grouped as solved, deferred, attempted but unsolved or not started, due Reviews, Next Step and separate due Exercise Steps. Deferred means a queued Step has no assessment on the current Block Hash. Practice Level is the lowest scheduled box including upcoming Steps. Exercises never affect Mastery or Track completion. See read_guide with name agent-workflow.",
+    z.strictObject({ track: trackRef.optional() }),
+    async ({ track }) =>
+      track ? resolveTrack(track, (ref) => data.getTrackProgress(ref)) : data.getProgress(),
     { readOnlyHint: true },
     z.looseObject({
+      exercises: z
+        .strictObject({
+          solved: z.array(exerciseRef),
+          deferred: z.array(exerciseRef),
+          attempted: z.array(exerciseRef),
+          notStarted: z.array(exerciseRef),
+        })
+        .optional(),
+      quizMistakes: z
+        .array(
+          z.looseObject({
+            topicId: id,
+            lessonId: id,
+            blockId: z.string(),
+            questionIndex: z.int(),
+            prompt: z.string(),
+            chosen: z.string().nullable(),
+            unknown: z.boolean(),
+          }),
+        )
+        .optional(),
+      dueReviews: z
+        .array(z.looseObject({ topicId: id, title: z.string(), dueAt: z.string() }))
+        .optional(),
+      dueExerciseSteps: z
+        .array(
+          exerciseRef.extend({
+            stepId: z.string().nullable(),
+            box: PracticeLevel,
+            dueAt: z.string(),
+            solved: z.boolean(),
+          }),
+        )
+        .optional(),
+      nextStep: z.looseObject({ kind: z.string() }).optional(),
       perTopic: z.array(
         z.strictObject({
           topicId: id,
           slug: z.string(),
           level: MasteryLevel,
           practiceLevel: PracticeLevel.optional(),
+          title: z.string().optional(),
+          readCount: z.int().optional(),
+          lessonCount: z.int().optional(),
         }),
       ),
       perTrack: z.array(
@@ -55,6 +101,8 @@ export function registerPractice(register: Register, data: UserData, origin: str
           trackId: id,
           completed: z.int(),
           total: z.int(),
+          readCount: z.int().optional(),
+          lessonCount: z.int().optional(),
         }),
       ),
     }),

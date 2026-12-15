@@ -265,6 +265,7 @@ async function selectAction(id: string) {
           />
         </div>
       </section>
+      <slot name="progress" />
       <UiTrackProgramme
         v-if="topics.length"
         v-model:selected="selected"
