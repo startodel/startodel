@@ -26,7 +26,7 @@ Each assessment sets `assessedAt` and replaces the previous assessment, clearing
 
 Keep the Quiz rule of ADR 0013 wherever a Topic has Quizzes. For a Topic with Exercises and no Quizzes, the latest saved attempt for every current Exercise must be assessed as Got it to raise Mastery to 2. Partly, Not yet and unassessed attempts contribute no passing evidence. Earned levels are preserved. Levels 3 and 4 require external assessment.
 
-[ADR 0055](0055-optional-exercise-practice.md) supersedes the exception for Topics without Quizzes. Automatic Mastery 2 requires Quiz evidence. Earned levels stay.
+[ADR 0055](0055-optional-exercise-practice.md) supersedes the exception for Topics without Quizzes. Automatic Mastery 2 requires Quiz evidence. Exercise assessments schedule practice separately. Earned levels and Review schedules stay.
 
 ### Verified practice progress
 
