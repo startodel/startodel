@@ -1,14 +1,18 @@
-import {
-  MAX_CODE_FILE_LENGTH,
-  MAX_CODE_GROUP_LENGTH,
-  RUN_LIMITS,
-  type RunFile,
-  type RunLimits,
-  type RunRequest,
-} from "@startodel/core";
+import type { RunFile, RunLimits, RunRequest } from "@startodel/core";
 
 export const runtime = { id: "node-26", version: "26.15.0", commands: ["run", "test"] } as const;
-export const maxima: RunLimits = RUN_LIMITS;
+// Local copies. The image does not install @startodel/core.
+export const maxima: RunLimits = {
+  wallMs: 5000,
+  cpuMs: 3000,
+  memoryBytes: 256 * 1024 * 1024,
+  pids: 64,
+  stdoutBytes: 65536,
+  stderrBytes: 65536,
+  fileBytes: 1024 * 1024,
+};
+export const maxFileLength = 12_000;
+export const maxGroupLength = 50_000;
 
 export type Run = Required<RunRequest> & { limits: RunLimits };
 
@@ -34,12 +38,12 @@ export function parseRun(input: unknown): Run {
   check(id === runtime.id && version === runtime.version);
   check(command === "run" || command === "test");
   check(typeof stdin === "string" && Buffer.byteLength(stdin) <= 65536);
-  record(requested, Object.keys(RUN_LIMITS));
-  const limits = { ...RUN_LIMITS };
+  record(requested, Object.keys(maxima));
+  const limits = { ...maxima };
   for (const [key, value] of Object.entries(requested)) {
     check(typeof value === "number" && Number.isSafeInteger(value) && value > 0);
-    const name = key as keyof typeof RUN_LIMITS;
-    limits[name] = Math.min(value, RUN_LIMITS[name]);
+    const name = key as keyof typeof maxima;
+    limits[name] = Math.min(value, maxima[name]);
   }
   check(Array.isArray(inputs) && inputs.length >= 1 && inputs.length <= 8);
   const paths = new Set<string>();
@@ -70,11 +74,7 @@ export function parseRun(input: unknown): Run {
     if (encoding === "base64") check(bytes.toString("base64") === content);
     const length = encoding === "base64" ? bytes.length : content.length;
     total += length;
-    check(
-      length <= MAX_CODE_FILE_LENGTH &&
-        total <= MAX_CODE_GROUP_LENGTH &&
-        bytes.length <= limits.fileBytes,
-    );
+    check(length <= maxFileLength && total <= maxGroupLength && bytes.length <= limits.fileBytes);
     return { path, content, encoding, role };
   });
   if (command === "test") check(files.some((f) => f.role === "test" || f.role === "hidden"));

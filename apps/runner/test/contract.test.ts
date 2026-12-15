@@ -6,10 +6,16 @@ import {
   NODE_RUNTIME,
   RUN_LIMITS,
 } from "@startodel/core";
-import { parseRun } from "../src/contract.ts";
+import { maxFileLength, maxGroupLength, maxima, parseRun } from "../src/contract.ts";
 
 const file = { path: "main.js", content: "console.log(42)" };
 const input = { runtime: NODE_RUNTIME.id, version: NODE_RUNTIME.version, stdin: "", files: [file] };
+
+test("local limits stay equal to the core contract", () => {
+  expect(maxima).toEqual(RUN_LIMITS);
+  expect(maxFileLength).toBe(MAX_CODE_FILE_LENGTH);
+  expect(maxGroupLength).toBe(MAX_CODE_GROUP_LENGTH);
+});
 
 test("a single file defaults to run and each requested limit can only tighten the ceiling", () => {
   expect(parseRun(input).limits).toEqual(RUN_LIMITS);

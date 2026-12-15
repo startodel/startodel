@@ -129,6 +129,8 @@ test("hidden test output cannot truncate the visible report", async () => {
 });
 
 test("visible test output still stops the run at the shared cap", async () => {
+  // stdoutBytes 80 is smaller than the first test's 500-byte print, so the
+  // shared cap stops the run before the later file can log ran-after.
   const { text } = await fixture(
     [
       { path: "main.cjs", content: "module.exports=1" },

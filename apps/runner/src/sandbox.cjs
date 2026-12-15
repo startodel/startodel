@@ -109,14 +109,10 @@ function launch(test) {
   function event(type, data) {
     send("stdout", Buffer.from(JSON.stringify({ file: test.path, type, data }) + "\n"));
   }
-  // Hidden program output has its own cap and never joins the visible stream.
-  // Draining it still lets the suite finish, without truncating the report.
-  const hiddenLeft = { stdout: run.limits.stdoutBytes, stderr: run.limits.stderrBytes };
+  // Hidden-test stdout and stderr are drained and discarded. Wall time bounds
+  // the child. The bytes never join the visible stream, so they cannot truncate it.
   for (const key of ["stdout", "stderr"]) {
-    if (test?.role === "hidden")
-      child[key].on("data", (chunk) => {
-        if (hiddenLeft[key] > 0) hiddenLeft[key] -= chunk.length;
-      });
+    if (test?.role === "hidden") child[key].resume();
     else if (test)
       child[key].setEncoding("utf8").on("data", (message) => event("test:" + key, { message }));
     else child[key].on("data", (chunk) => send(key, chunk));
