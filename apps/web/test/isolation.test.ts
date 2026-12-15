@@ -1042,6 +1042,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "update_topic",
         "update_track",
         "upsert_topics",
+        "validate_exercise",
       ]);
       for (const tool of tools) {
         expect(tool.description?.trim().length).toBeGreaterThan(0);

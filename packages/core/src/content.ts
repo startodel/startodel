@@ -522,6 +522,10 @@ function exerciseBlocks<T extends z.ZodType>(idSchema: T) {
   ] as const;
 }
 
+export { id as BlockId };
+export const ExerciseV2Input = z.union(exerciseBlocks(id.optional()));
+export type ExerciseV2Input = z.infer<typeof ExerciseV2Input>;
+
 const codeFile = z.strictObject({ path: codePath, code: sourceCode, notes: codeNotes });
 const codeFiles = z
   .array(codeFile.check(noteErrors).superRefine(validateNotes))

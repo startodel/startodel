@@ -1,0 +1,246 @@
+import { extname } from "node:path";
+import {
+  BlockId,
+  ExerciseV2Input,
+  compareExpectedOutput,
+  executableTask,
+  exerciseRunRequest,
+  exerciseRunResults,
+  exerciseV2Issues,
+  nodeEntryPath,
+  type ExerciseTask,
+  type RunFile,
+  type RunRequest,
+  type RunResult,
+} from "@startodel/core";
+import { z } from "zod";
+import { programRunRequest, RunnerError, runForUser } from "../lib/runner";
+import { MAX_TRACK_OUTPUT_CHECKS, OUTPUT_CHECK_MS } from "./expected-output";
+import { id, type Register, type UserData } from "./register";
+
+const input = z
+  .strictObject({
+    lessonId: id.optional(),
+    blockId: BlockId.optional(),
+    stepId: BlockId.optional(),
+    exercise: ExerciseV2Input.optional(),
+  })
+  .refine(
+    ({ lessonId, blockId, exercise }) =>
+      exercise ? !lessonId && !blockId : !!lessonId && !!blockId,
+    "Supply either lessonId and blockId or an inline Exercise v2 Block.",
+  );
+
+// Use the same per-call budget as check_track, in addition to the shared User limit.
+function validationRunner(userId: string) {
+  const deadline = AbortSignal.timeout(OUTPUT_CHECK_MS);
+  let remaining = MAX_TRACK_OUTPUT_CHECKS;
+  let stopped: string | undefined;
+  return async (request: RunRequest) => {
+    if (stopped) return stopped;
+    if (deadline.aborted) return "timeout";
+    if (!remaining) return "run_limit";
+    remaining--;
+    try {
+      const result = await runForUser(userId, request, deadline);
+      return result.status === "ok" ? result : result.status;
+    } catch (error) {
+      if (deadline.aborted) return "timeout";
+      const reason = error instanceof RunnerError ? error.code : "runner_unavailable";
+      if (reason !== "runner_invalid") stopped = reason;
+      return reason;
+    }
+  };
+}
+
+function notVerified(target: string, reason: string) {
+  return {
+    code: "exercise_not_verified",
+    status: "not_verified",
+    target,
+    reason,
+    message: `Could not verify the ${target}.`,
+  };
+}
+
+function failedChecks(task: ExerciseTask, report: ReturnType<typeof exerciseRunResults>) {
+  const { runResults, hiddenChecks } = report;
+  // Both projections retain author order within their visibility group.
+  return {
+    checkIds: task.checks
+      .filter((c) => c.visibility === "visible")
+      .filter((_, i) => runResults.tests[i]!.status !== "pass")
+      .map((c) => c.id),
+    hiddenCheckIds: task.checks
+      .filter((c) => c.visibility === "hidden")
+      .filter((_, i) => hiddenChecks[i]!.onFail !== undefined)
+      .map((c) => c.id),
+  };
+}
+
+type Run = ReturnType<typeof validationRunner>;
+type Files = ExerciseTask["files"];
+type Outcome = { reason: string } | { passed: boolean; failures?: ReturnType<typeof failedChecks> };
+
+async function checkFiles(
+  task: ExerciseTask,
+  starters: Files,
+  answers: Files,
+  run: Run,
+): Promise<Outcome> {
+  if (answers.length !== starters.length) return { reason: "unpaired_files" };
+  // Solution paths are distinct from starter paths. Pair the two lists in author order.
+  const edits = Object.fromEntries(starters.map(({ path }, i) => [path, answers[i]!.content]));
+  const request = exerciseRunRequest(task.files, edits);
+  if (!request) return { reason: "invalid_files" };
+  const result = await run(request);
+  if (typeof result === "string") return { reason: result };
+  const report = exerciseRunResults(result, task);
+  switch (report.runResults.status) {
+    case "error":
+      return { reason: report.runResults.tests.length ? "check_errors" : "incomplete_report" };
+    case "fail":
+      return { passed: false, failures: failedChecks(task, report) };
+    case "pass":
+      return { passed: true };
+  }
+}
+
+// A Statement has no function-call syntax. A single main.* starter designates
+// a stdin program. For predict, the visible file itself is the program.
+function solutionProgram(
+  task: ExerciseTask,
+  starters: Files,
+  solutions: Files,
+): RunFile[] | undefined {
+  if (starters.length !== 1) return;
+  const { path, content } = starters[0]!;
+  const entry = nodeEntryPath(extname(path).slice(1));
+  if (!entry) return;
+  if (task.kind === "predict") return [{ path, content, role: "entry" }];
+  if (entry !== path || solutions.length !== 1) return;
+  return [
+    { path, content: solutions[0]!.content, role: "entry" },
+    ...task.files
+      .filter((file) => file.role === "readonly")
+      .map(({ path, content }) => ({ path, content })),
+  ];
+}
+
+function compareOutput(expected: string, result: RunResult | string): Outcome {
+  if (typeof result === "string") return { reason: result };
+  if (result.exitCode !== 0) return { reason: "program_exit" };
+  const { status } = compareExpectedOutput(expected, result);
+  if (status === "not_verified") return { reason: "incomplete_output" };
+  return { passed: status === "match" };
+}
+
+type Examples = ExerciseV2Input["statement"]["examples"];
+
+async function validateTask(task: ExerciseTask, prefix: string, examples: Examples, run: Run) {
+  const findings = [];
+  const predict = task.kind === "predict";
+  const starters = task.files.filter((f) =>
+    predict ? f.role === "readonly" || f.role === "test" : f.role === "starter",
+  );
+  const solutions = task.files.filter((f) => f.role === "solution");
+  const program = solutionProgram(task, starters, solutions);
+  const prediction = predict && program ? await run(programRunRequest(program, "")) : undefined;
+
+  if (!predict && !executableTask(task)) {
+    findings.push({ patchPath: prefix + "checks", ...notVerified("checks", "no_checks") });
+  } else {
+    for (const role of ["starter", "solution"] as const) {
+      const files = role === "starter" ? starters : solutions;
+      const patchPath =
+        prefix + (files.length === 1 ? `files[${task.files.indexOf(files[0]!)}].content` : "files");
+      let outcome: Outcome;
+      if (!predict) outcome = await checkFiles(task, starters, files, run);
+      else if (!prediction) outcome = { reason: "ambiguous_program" };
+      else if (role === "solution" && files.length !== 1) outcome = { reason: "unpaired_files" };
+      else outcome = compareOutput(role === "starter" ? "" : files[0]!.content, prediction);
+
+      if ("reason" in outcome) findings.push({ patchPath, ...notVerified(role, outcome.reason) });
+      else if (role === "starter" && outcome.passed)
+        findings.push({
+          patchPath,
+          code: "exercise_starter_passes_all_checks",
+          message: predict
+            ? "The empty prediction matches stdout."
+            : "The starter passes every Check.",
+        });
+      else if (role === "solution" && !outcome.passed)
+        findings.push({
+          patchPath,
+          code: "exercise_solution_fails_checks",
+          message: predict
+            ? "The reference prediction differs from stdout."
+            : "The solution must pass every Check.",
+          ...outcome.failures,
+        });
+    }
+  }
+
+  for (const [i, example] of examples.entries()) {
+    const patchPath = `statement.examples[${i}].output`;
+    const result =
+      prediction && !example.input
+        ? prediction
+        : program
+          ? await run(programRunRequest(program, example.input))
+          : "ambiguous_example";
+    const outcome = compareOutput(example.output, result);
+    if ("reason" in outcome)
+      findings.push({ patchPath, ...notVerified("example", outcome.reason) });
+    else if (!outcome.passed)
+      findings.push({
+        patchPath,
+        code: "exercise_example_mismatch",
+        message: "Solution stdout differs from the example output.",
+      });
+  }
+  return findings;
+}
+
+export function registerExerciseValidation(register: Register, data: UserData) {
+  register(
+    "validate_exercise",
+    "Call validate_exercise after writing or editing an Exercise v2 Block. Pass lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. Verify that the starter fails, the solution passes, examples match stdout and visible files do not copy Hidden Tests. Inspect findings by patchPath. Treat not_verified as inconclusive. No Exercise Attempts are saved.",
+    input,
+    async ({ lessonId, blockId, stepId, exercise }) => {
+      const block = exercise ?? (await data.ownedExercise(lessonId!, blockId!));
+      if (!block) return;
+      const tasks =
+        "steps" in block
+          ? block.steps.map((task, i) => ({ task, stepId: task.id, prefix: `steps[${i}].` }))
+          : [{ task: block, stepId: undefined, prefix: "" }];
+      const selected = tasks.filter((entry) => !stepId || entry.stepId === stepId);
+      if (!selected.length) return;
+      const programs = selected.filter(({ task }) => task.kind !== "explain");
+      const findings = [];
+      const place = { lessonId, blockId: block.id, severity: "warning" };
+      for (const warning of exerciseV2Issues(block)) {
+        const step = tasks.find(({ prefix }) => warning.patchPath.startsWith(prefix));
+        if (stepId && step && step.stepId !== stepId) continue;
+        if (warning.code === "exercise_without_examples" && !programs.length) continue;
+        findings.push({ ...place, stepId: step?.stepId, ...warning });
+      }
+      const run = validationRunner(data.userId);
+      const { examples } = block.statement;
+      for (const { task, stepId, prefix } of programs) {
+        const issues = await validateTask(task, prefix, programs.length === 1 ? examples : [], run);
+        for (const issue of issues) findings.push({ ...place, stepId, ...issue });
+      }
+      // Examples belong to the whole Statement. Do not guess which Step implements them.
+      if (programs.length > 1)
+        for (const i of examples.keys())
+          findings.push({
+            ...place,
+            patchPath: `statement.examples[${i}].output`,
+            ...notVerified("example", "ambiguous_example"),
+          });
+      return { findings };
+    },
+    { readOnlyHint: true },
+  );
+}

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` (#346), the Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools and review notes (#350), progress changes and legacy migration (#352) remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools and review notes (#350), progress changes and legacy migration (#352) remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -50,7 +50,7 @@ One **Check** button submits the current step. For executable steps, the app sen
 
 - Return `version: 2` and an overall `status`. Use `error` with a safe top-level `message` if no test ran, all tests errored or the report is incomplete. Otherwise use `pass` if every Check passed and `fail` if any failed or errored. The Runner's `ok` alone cannot establish a pass.
 - Return visible results in `tests` in authored order. Each has `name` (Check title), `status` (`pass`, `fail` or `error`), `message`, `output` (up to 500 characters of program output) and optional `test_code`. Show expected versus actual values on failure or an error diagnostic in `message`, alongside the output.
-- Include hidden Checks in the overall result. For hidden Checks, send only the title and, on failure, `onFail` to the UI. Never expose hidden tests, hidden Checks or individual hidden results through MCP, including search, previews, validation findings and attempt history.
+- Include hidden Checks in the overall result. For hidden Checks, send only the title and, on failure, `onFail` to the UI. Keep Hidden Tests, hidden Checks and individual hidden results out of learner MCP responses, search, previews and attempt history. Only the original Owner can validate a saved Block. Validation findings can identify failing hidden Checks by id alone.
 
 Each Exercise and step is either **solved** or **not solved**. Only the server assesses executable steps. Require one result per expected Check ID for the submitted answer and Block Hash. Record `got-it` for `pass` and `not-yet` for `fail`, both with `assessmentMethod: "test_execution"` and `serverVerified: true`. An overall `error` leaves the Exercise Attempt unassessed. Historical claims remain unverified.
 
@@ -89,6 +89,10 @@ Extend the [Lesson Tools](../../apps/web/server/mcp/catalog.ts) and [practice To
 ### Author validation
 
 The MCP Tool `validate_exercise` dry-runs each executable step on the Runner. The starter must fail at least one Check, the solution must pass all Checks and its output for each example must match the statement. For `predict`, use an empty prediction as the starter. Return structured findings by field, step and visible Check ID without creating Exercise Attempts. Run only structural and rubric checks for `explain`.
+
+For validation, pair solution files with starter paths in authored order. Use the same Runner request and report mapping as Server Check. For `predict`, compare both predictions with stdout from one run of the single visible Node program with empty stdin.
+
+The Statement has no Step selector or function-call syntax. Check examples against one selected program. For `write` and `fix`, a single starter named `main` with a supported Node extension designates a stdin program. Substitute its single solution and include read-only files. For `predict`, use the visible program. Pass `input` unchanged as stdin and compare complete stdout with `output` as in [ADR 0054](0054-runnable-and-annotated-code-blocks.md). Report `exercise_example_mismatch` on a difference. Ambiguous examples, incomplete results and skipped runs are `not_verified`. Share the per-User Runner limit and the call and time budgets used for Expected Output checks. Keep Exercise execution separate from `check_track`.
 
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
