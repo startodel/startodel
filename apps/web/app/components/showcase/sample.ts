@@ -426,7 +426,9 @@ export function useSampleExercisePractice(queuedInitially = false) {
         explanation: "Subtract the scheduled time and keep the result at or above zero.",
       };
     },
-    async check(step, files) {
+    async check(step, input) {
+      if (!("files" in input)) throw new Error("The timer example expects a file.");
+      const { files } = input;
       const pass = files["lag.js"] === lagSolution;
       step.solved = pass;
       step.queued = true;

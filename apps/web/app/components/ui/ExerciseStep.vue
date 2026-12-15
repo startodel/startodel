@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { MAX_CODE_FILE_LENGTH, MAX_EXERCISE_ANSWER_LENGTH } from "@startodel/core";
 import type { Definition } from "../../editor/intelligence";
 import type {
+  CheckInput,
   ExerciseActions,
   ExerciseHistoryEntry,
   Solution,
@@ -20,7 +22,7 @@ const props = defineProps<{
 }>();
 const checking = defineModel<boolean>("checking", { required: true });
 const { t, locale } = useI18n();
-const { starters, original, edits, changed } = useExerciseDraft(
+const { starters, text, original, edits, changed } = useExerciseDraft(
   props.lessonId,
   props.blockId,
   props.hash,
@@ -59,6 +61,9 @@ const solution = ref<Solution>();
 const loading = ref<"hint" | "solution">();
 const helpError = ref<string>();
 const result = ref<ExerciseHistoryEntry>();
+const rubric = ref<string[]>();
+const explaining = props.task.kind === "explain";
+const limit = explaining ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
 const expanded = ref(false);
 const history = ref<ExerciseHistoryEntry[]>();
@@ -72,12 +77,18 @@ function openFile(target: Definition) {
   active.value = String(index);
 }
 function replaceFiles(answer?: Solution) {
-  edits.value = Object.fromEntries(
-    starters.map(({ path }, i) => [path, answer?.files[i]?.content ?? original[path]!]),
-  );
-  active.value = initialTab;
-  destination.value = { path: files[Number(initialTab)]!.path, position: 0 };
-  version.value++;
+  if (text)
+    edits.value = {
+      answer: answer ? (explaining ? answer.explanation : answer.files[0]!.content) : "",
+    };
+  else {
+    edits.value = Object.fromEntries(
+      starters.map(({ path }, i) => [path, answer?.files[i]?.content ?? original[path]!]),
+    );
+    active.value = initialTab;
+    destination.value = { path: files[Number(initialTab)]!.path, position: 0 };
+    version.value++;
+  }
   solution.value = undefined;
   nextTick(() => editor.value?.scrollIntoView({ block: "nearest" }));
 }
@@ -85,6 +96,7 @@ watch(
   edits,
   () => {
     result.value = undefined;
+    rubric.value = undefined;
     error.value = undefined;
   },
   { deep: true },
@@ -114,30 +126,42 @@ async function loadHistory() {
 watch(expanded, (value) => {
   if (value) void loadHistory();
 });
-async function check() {
+function submission(edits: Record<string, string>, assessment?: "got-it" | "not-yet"): CheckInput {
+  if (explaining) return assessment ? { answer: edits.answer!, assessment } : { rubric: true };
+  if (text) return { prediction: edits.answer! };
+  return { files: edits };
+}
+async function check(assessment?: "got-it" | "not-yet") {
   if (checking.value) return;
+  if (text && edits.value.answer!.length > limit) {
+    error.value = t("exerciseWorkbench.limit", { limit: limit.toLocaleString(locale.value) });
+    return;
+  }
   checking.value = true;
   error.value = undefined;
   result.value = undefined;
   const submitted = { ...edits.value };
-  const response = await props.actions.check(props.step, submitted);
+  const response = await props.actions.check(props.step, submission(submitted, assessment));
   checking.value = false;
   if (typeof response === "string") error.value = response;
-  else {
-    if (expanded.value) void loadHistory();
-    if (starters.every((file) => edits.value[file.path] === submitted[file.path]))
+  else if (Object.keys(submitted).every((path) => edits.value[path] === submitted[path])) {
+    if ("rubric" in response) rubric.value = response.rubric;
+    else {
+      rubric.value = undefined;
       result.value = response;
+      if (expanded.value) void loadHistory();
+    }
   }
   await nextTick();
   results.value?.scrollIntoView({ block: "nearest" });
 }
 </script>
 <template>
-  <form :id="form" class="s-stack s-exercise-step" @submit.prevent="check">
+  <form :id="form" class="s-stack s-exercise-step" @submit.prevent="check()">
     <UiProse v-if="task.instructions" :lang="lang" :markdown="task.instructions" />
     <UiExerciseWorkbench>
       <template #editor>
-        <div ref="editor">
+        <div ref="editor" class="s-stack">
           <UiTabs
             :key="version"
             v-if="files.length"
@@ -182,9 +206,24 @@ async function check() {
               </UiExerciseEditor>
             </template>
           </UiTabs>
+          <UiField
+            v-if="text"
+            :label="explaining ? $t('exerciseWorkbench.answer') : $t('run.prediction')"
+          >
+            <UiTextarea v-model="edits.answer" :maxlength="limit" />
+          </UiField>
         </div>
       </template>
       <template #actions>
+        <UiButton
+          v-if="text"
+          variant="ghost"
+          size="sm"
+          icon="review"
+          :disabled="!changed"
+          @click="replaceFiles()"
+          >{{ $t("lesson.reset") }}</UiButton
+        >
         <UiButton
           v-if="step.hintTiers.length"
           size="sm"
@@ -235,7 +274,7 @@ async function check() {
         />
         <UiProse size="sm" :lang="lang" :markdown="solution.explanation" />
         <UiButton
-          v-if="starters.length"
+          v-if="text || starters.length"
           size="sm"
           icon="copy"
           class="s-exercise-step__insert"
@@ -246,8 +285,32 @@ async function check() {
     </div>
     <div ref="results" aria-live="polite" aria-atomic="true">
       <p v-if="error" role="alert"><UiIcon name="alert" /> {{ error }}</p>
+      <div v-else-if="rubric" class="s-stack">
+        <h3 class="s-eyebrow">{{ $t("exercisePractice.rubric") }}</h3>
+        <UiProse
+          v-for="(criterion, i) in rubric"
+          :key="i"
+          size="sm"
+          :markdown="criterion"
+          :lang="lang"
+        />
+        <div class="s-cluster">
+          <UiButton
+            v-for="choice in ['got-it', 'not-yet'] as const"
+            :key="choice"
+            :icon="choice === 'got-it' ? 'check' : 'pad'"
+            :disabled="checking || !edits.answer?.trim()"
+            @click="check(choice)"
+          >
+            {{ choice === "got-it" ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+          </UiButton>
+        </div>
+      </div>
+      <UiBadge v-else-if="explaining && result" :icon="step.solved ? 'check' : 'pad'">
+        {{ step.solved ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+      </UiBadge>
       <UiTestRunner
-        v-else
+        v-else-if="!explaining && (!text || result || checking)"
         :running="checking"
         :report="result && 'runResults' in result ? result : undefined"
         :checks="task.checks"
@@ -271,9 +334,18 @@ async function check() {
               :title="path"
               :language="path.split('.').at(-1)"
             />
-            <UiTestRunner :report="entry" />
           </template>
           <p v-else>{{ entry.answer }}</p>
+          <UiTestRunner v-if="'runResults' in entry" :report="entry" />
+          <UiBadge
+            v-else-if="entry.assessment"
+            :icon="entry.assessment === 'got-it' ? 'check' : 'pad'"
+            >{{
+              entry.assessment === "got-it"
+                ? $t("practiceQueue.solved")
+                : $t("practiceQueue.unsolved")
+            }}</UiBadge
+          >
           <p v-if="entry.feedback">{{ entry.feedback }}</p>
         </article>
       </div>

@@ -321,14 +321,14 @@ function exerciseActions(id: string): ExerciseActions {
         return;
       }
     },
-    async check(step, files) {
+    async check(step, input) {
       try {
         const result = await $fetch(`${base}/check`, {
           method: "POST",
           headers: headers.value,
-          body: { stepId: step.stepId ?? undefined, files, submissionId: crypto.randomUUID() },
+          body: { stepId: step.stepId ?? undefined, ...input, submissionId: crypto.randomUUID() },
         });
-        if (!result) return t("testRunner.error");
+        if ("rubric" in result) return result;
         if (result.versionStatus !== "current") return t("exerciseWorkbench.outdated");
         if (result.assessment) {
           step.solved = result.assessment === "got-it";

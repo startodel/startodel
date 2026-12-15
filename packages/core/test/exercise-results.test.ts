@@ -1,6 +1,7 @@
 import { expect, test } from "vite-plus/test";
 import {
   exerciseRunRequest,
+  predictionReport,
   RUN_LIMITS,
   exerciseRunResults,
   type RunResult,
@@ -171,4 +172,26 @@ test("only the exact starters can be replaced, preserving the stored fixtures an
       ...Object.fromEntries(large.map((f) => [f.path, "x".repeat(11000)])),
     }),
   ).toBeUndefined();
+});
+
+test("prediction Checks compare exact stdout and leave incomplete runs unassessed", () => {
+  const result = { ...ok, stdout: "3\n" };
+  expect(predictionReport("Next", "3", result).runResults).toMatchObject({
+    status: "fail",
+    tests: [{ output: "3\n", message: 'Expected "3\\n", actual "3"' }],
+  });
+  const long = "x".repeat(501);
+  const mismatch = predictionReport("Next", long + "b", { ...ok, stdout: long + "a" }).runResults;
+  expect(mismatch.status).toBe("fail");
+  expect(mismatch.tests[0]!.output).toHaveLength(500);
+  for (const change of [
+    { exitCode: 1 },
+    { stdoutTruncated: true },
+    { status: "timeout" },
+  ] as const) {
+    expect(predictionReport("Next", "3\n", { ...result, ...change }).runResults).toMatchObject({
+      status: "error",
+      tests: [],
+    });
+  }
 });

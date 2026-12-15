@@ -8,7 +8,13 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
-import { blockHash, LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
+import {
+  type ExerciseV2,
+  blockHash,
+  LEGAL_TERMS_VERSION,
+  NODE_RUNTIME,
+  RUN_LIMITS,
+} from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
@@ -805,6 +811,108 @@ export function publicHttpTests(
     expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(
       /private-|SECRET|const draft/,
     );
+  }, 30000);
+
+  test("Session Check compares predictions on the Runner and restricts self-assessment to explanations", async () => {
+    const { owner, lesson, a, b } = await curriculum();
+    const { steps, ...shared } = exerciseV2;
+    const exercise = {
+      ...shared,
+      steps: [
+        steps[0]!,
+        {
+          id: "output",
+          kind: "predict",
+          instructions: "Predict stdout.",
+          hints: [],
+          checks: [],
+          files: [
+            { role: "readonly", path: "main.js", content: "console.log(3)" },
+            { role: "solution", path: "output.txt", content: "3\n" },
+          ],
+          explanation: "The program prints 3 and a newline.",
+        },
+        {
+          id: "reason",
+          kind: "explain",
+          instructions: "Explain the addition.",
+          hints: [],
+          checks: [],
+          files: [],
+          rubric: ["Names both operands."],
+          explanation: "Add one to two.",
+        },
+      ],
+    } satisfies ExerciseV2;
+    await owner.updateLesson(lesson.id, { blocks: [exercise] });
+    await owner.updateProfile({ onboardedAt: new Date() });
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...runner.env,
+    });
+    onTestFinished(() => app.close());
+    const base = "/api/lessons/" + lesson.id + "/exercise/increment";
+    const self = { answer: "Two and one.", assessment: "got-it" };
+    for (const body of [
+      { stepId: "reason", rubric: true },
+      { stepId: "reason", ...self },
+      { stepId: "output", prediction: "3\n" },
+    ])
+      expect((await request(base + "/check", b, "POST", body)).status).toBe(404);
+    for (const stepId of ["first", "output"])
+      expect((await request(base + "/check", a, "POST", { stepId, ...self })).status).toBe(400);
+    const read = await (await request("/api/lessons/" + lesson.id, a)).text();
+    expect(read).not.toMatch(/Names both operands|private-|solutionViewed/);
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const [name, value] = a.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(app.origin + "/lessons/" + lesson.id);
+    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await page.getByRole("button", { name: en.exercisePractice.solve, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const check = () =>
+      dialog.getByRole("button", { name: en.exercisePractice.check, exact: true }).click();
+    await dialog.getByRole("button", { name: /Step 2/ }).click();
+    await dialog.getByRole("button", { name: en.lesson.solution }).click();
+    await dialog.getByRole("button", { name: en.exercisePractice.insert }).click();
+    expect(await dialog.getByRole("textbox").last().inputValue()).toBe("3\n");
+    runner.replies.push({ stdout: "3\n" });
+    await check();
+    await dialog.getByRole("button", { name: /Step 2.*Solved/ }).waitFor();
+    await dialog.getByRole("button", { name: /Step 3/ }).click();
+    await dialog.getByRole("textbox").fill("Two and one.");
+    await check();
+    await dialog.getByText("Names both operands.").waitFor();
+    await dialog.getByRole("button", { name: en.practiceQueue.solved, exact: true }).click();
+    await dialog.getByRole("button", { name: /Step 3.*Solved/ }).waitFor();
+    expect(runner.requests).toMatchObject([
+      { command: "run", files: [{ path: "main.js", role: "entry" }] },
+    ]);
+    const history = await (await request(base + "/attempts", a)).json();
+    expect(history).toMatchObject([
+      {
+        stepId: "reason",
+        answer: "Two and one.",
+        assessment: "got-it",
+        assessmentMethod: "self",
+        serverVerified: false,
+      },
+      {
+        stepId: "output",
+        answer: "3\n",
+        assessment: "got-it",
+        assessmentMethod: "test_execution",
+        serverVerified: true,
+        runResults: { status: "pass" },
+      },
+    ]);
+    expect(JSON.stringify(history)).not.toMatch(/solutionViewed|private-/);
   }, 30000);
 
   async function codeLesson() {

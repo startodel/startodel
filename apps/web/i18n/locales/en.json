@@ -1081,6 +1081,7 @@
     "hintError": "Could not load the hint. Try again.",
     "hideHints": "Hide hints",
     "showHints": "Show hints",
+    "rubric": "Compare your answer with these criteria",
     "hideSolution": "Hide solution",
     "insert": "Insert into editor",
     "history": "Attempt history",

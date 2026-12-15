@@ -27,12 +27,23 @@ export type ExerciseHistoryEntry = {
   assessment: ExerciseAssessment | null;
   feedback: string | null;
   versionStatus: ExerciseVersionStatus;
-} & ({ answer: string } | (ExerciseReport & { files: Record<string, string> }));
+} & (
+  | { answer: string }
+  | (ExerciseReport & ({ files: Record<string, string> } | { answer: string }))
+);
+export type CheckInput =
+  | { files: Record<string, string> }
+  | { prediction: string }
+  | { rubric: true }
+  | { answer: string; assessment: "got-it" | "not-yet" };
 
 export interface ExerciseActions {
   defer(action: "later" | "done-for-now", step: StepState): Promise<boolean>;
   hint(step: StepState, tier: HintTier): Promise<string | undefined>;
   solution(step: StepState): Promise<Solution | undefined>;
-  check(step: StepState, files: Record<string, string>): Promise<ExerciseHistoryEntry | string>;
+  check(
+    step: StepState,
+    input: CheckInput,
+  ): Promise<ExerciseHistoryEntry | { rubric: string[] } | string>;
   history(step: StepState): Promise<ExerciseHistoryEntry[] | undefined>;
 }
