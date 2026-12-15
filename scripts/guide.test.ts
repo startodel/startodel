@@ -7,6 +7,7 @@ import {
   TopicSlug,
   checkTrack,
   lessonSizeWarnings,
+  trackCheckIssueCodes,
   type TrackCheckIssueCode,
 } from "../packages/core/src/index";
 import { expect, test } from "vite-plus/test";
@@ -15,6 +16,8 @@ import { mkdtemp, cp, appendFile, rm, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { checkGuide, buildGuide } from "./guide.mjs";
 import guide from "../apps/web/server/mcp/guide.generated.json";
+import { registerCatalog } from "../apps/web/server/mcp/catalog";
+import type { UserData } from "../apps/web/server/mcp/register";
 
 test("the first 512 characters of MCP instructions carry the complete authoring workflow", async () => {
   const { instructions } = await import("../apps/web/server/mcp/guide");
@@ -27,6 +30,22 @@ test("the first 512 characters of MCP instructions carry the complete authoring 
 
 test("committed MCP resources match the guide source", async () => {
   await checkGuide("docs/agent-guide", "apps/web/server/mcp/guide.generated.json");
+});
+
+test("the guide or Tool description documents every current check_track issue code", () => {
+  const docs = guide.map(({ body }) => body);
+  registerCatalog(
+    (name, description) => {
+      if (name === "check_track") docs.push(description);
+    },
+    {} as UserData,
+    "",
+  );
+  const documented = new Set(docs.join("\n").split(/\W+/));
+  const retired = new Set(["theory_too_short", "code_explanation_too_short"]);
+  expect(
+    trackCheckIssueCodes.filter((code) => !retired.has(code) && !documented.has(code)),
+  ).toEqual([]);
 });
 
 test("the Lesson workflow links to every worked reference as an MCP resource", () => {
