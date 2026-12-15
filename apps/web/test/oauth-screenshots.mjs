@@ -299,7 +299,13 @@ export async function checkOAuth({
     await page.context().clearCookies({ name: "startodel-theme" });
     await page.emulateMedia({ reducedMotion: null });
     await visit("/ru/settings");
-    await group.getByRole("link", { name: ru.agent.another }).click();
+    // The picker renders before useConnectAgent has read the existing connections.
+    // Start the new agent only after both initial responses, or it can join that snapshot.
+    await Promise.all([
+      page.waitForResponse(origin + "/api/connections"),
+      page.waitForResponse(origin + "/api/mcp-tokens"),
+      group.getByRole("link", { name: ru.agent.another }).click(),
+    ]);
     await page.getByRole("radio", { name: ru.agent.otherHint }).waitFor();
     await initialize(spare.token, "Study Notebook", "1.2");
     await page.evaluate(() => window.dispatchEvent(new Event("focus")));
