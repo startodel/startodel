@@ -44,7 +44,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   });
   register(
     "get_progress",
-    "Without a filter, read perTopic Mastery and optional practiceLevel, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic levels, latest Quiz mistakes, Exercises grouped as solved, deferred, attempted but unsolved or not started, due Reviews, Next Step and separate due Exercise Steps. Deferred means a queued Step has no assessment on the current Block Hash. Practice Level is the lowest scheduled box including upcoming Steps. Exercises never affect Mastery or Track completion. See read_guide with name agent-workflow.",
+    "Without a filter, read perTopic Mastery and optional practiceLevel, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic levels, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), in-Lesson Exercises grouped as solved, deferred, attempted but unsolved or not started, due Reviews, Next Step and separate due Exercise Steps. Deferred means a queued Step has no assessment on the current Block Hash. Practice Level is the lowest scheduled box including upcoming Steps. Exercises never affect Mastery or Track completion. See read_guide with name agent-workflow.",
     z.strictObject({ track: trackRef.optional() }),
     async ({ track }) =>
       track ? resolveTrack(track, (ref) => data.getTrackProgress(ref)) : data.getProgress(),

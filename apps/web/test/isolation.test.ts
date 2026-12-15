@@ -1038,6 +1038,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "move_lesson",
         "move_lesson_block",
         "read_guide",
+        "read_track_exercise",
         "record_block_audits",
         "record_quiz_result",
         "record_review_result",

@@ -1,0 +1,14 @@
+import { ExerciseAnswer, MAX_CODE_FILE_LENGTH, ExerciseSubmissionId } from "@startodel/core";
+import { z } from "zod";
+import { runnerFiles } from "./runner";
+
+const target = {
+  stepId: z.string().min(1).max(64).optional(),
+  submissionId: ExerciseSubmissionId.optional(),
+};
+export const exerciseCheck = z.union([
+  z.strictObject({ ...target, files: runnerFiles }),
+  z.strictObject({ ...target, prediction: z.string().max(MAX_CODE_FILE_LENGTH) }),
+  z.strictObject({ ...target, rubric: z.literal(true) }),
+  z.strictObject({ ...target, answer: ExerciseAnswer, assessment: z.enum(["got-it", "not-yet"]) }),
+]);

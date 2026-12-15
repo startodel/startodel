@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
@@ -40,6 +41,84 @@ export function readingHttpTests(
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
 ) {
+  test("Track Exercise Session routes require access and all reads, keep help private and reject new work after closure", async () => {
+    const cookie = await signIn("exercise-reader");
+    const other = await signIn("exercise-stranger");
+    const { user } = await (await request("/api/me", cookie)).json();
+    const data = forUser(env().db, user.id);
+    const track = await data.createTrack("Loops");
+    const topic = await data.upsertTopic({ slug: "loops", title: "Loops" });
+    await data.attachTopics(track.id, [topic.slug]);
+    const lesson = (await data.createLesson({ topicId: topic.id, title: "Stop", blocks: [quiz] }))!;
+    const input = {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise" as const,
+        kind: "explain" as const,
+        difficulty: "easy" as const,
+        capstone: false,
+        introduction: "Follow a loop.",
+        statement: {
+          goal: "Explain break.",
+          estimatedMinutes: 3,
+          requirements: [],
+          examples: [],
+          constraints: [],
+        },
+        files: [],
+        checks: [],
+        hints: [{ tier: "nudge" as const, text: "private clue" }],
+        rubric: ["private rubric"],
+        explanation: "private solution",
+      },
+    };
+    const path = "/api/exercises/" + (await data.createTrackExercise(track.id, input))!.id;
+    const submission = {
+      answer: "Exit the loop.",
+      assessment: "got-it",
+      submissionId: randomUUID(),
+    };
+    const post = (path: string, body: unknown) => request(path, cookie, "POST", body);
+    async function denied(session: string) {
+      expect((await request(path, session)).status).toBe(404);
+      for (const [suffix, body] of [
+        ["check", submission],
+        ["hint", { tier: "nudge" }],
+        ["solution", { confirmed: true }],
+      ] as const)
+        expect((await request(path + "/" + suffix, session, "POST", body)).status).toBe(404);
+    }
+    await denied(cookie);
+    await data.markLessonRead(lesson.id);
+    await denied(other);
+    expect(await (await request(path, cookie)).text()).not.toContain("private");
+    expect(await (await post(path + "/hint", { tier: "nudge" })).json()).toEqual({
+      hint: { tier: "nudge", text: "private clue" },
+    });
+    expect(await (await post(path + "/check", { rubric: true })).json()).toEqual({
+      rubric: ["private rubric"],
+    });
+    expect((await post(path + "/solution", {})).status).toBe(400);
+    const check = () => post(path + "/check", submission);
+    const saved = await (await check()).json();
+    expect(saved).toMatchObject({ answer: submission.answer, assessment: "got-it" });
+    expect(await (await check()).json()).toEqual(saved);
+    expect(
+      (await post(path + "/check", { ...submission, submissionId: randomUUID() })).status,
+    ).toBe(409);
+    expect(await (await post(path + "/solution", { confirmed: true })).json()).toMatchObject({
+      outcome: "solved",
+      solution: { explanation: "private solution" },
+    });
+    const second = "/api/exercises/" + (await data.createTrackExercise(track.id, input))!.id;
+    expect(await (await post(second + "/solution", { confirmed: true })).json()).toMatchObject({
+      outcome: "solved-with-help",
+    });
+    expect(
+      (await post(second + "/check", { ...submission, submissionId: randomUUID() })).status,
+    ).toBe(409);
+  });
+
   test("Topic and Track views show Practice Level separately from Mastery only for queued steps", async () => {
     const cookie = await signIn("practice-reader");
     const { user } = await (await request("/api/me", cookie)).json();

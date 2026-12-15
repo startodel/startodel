@@ -1,11 +1,6 @@
-import {
-  ExerciseAnswer,
-  MAX_CODE_FILE_LENGTH,
-  ExerciseSubmissionId,
-  ExerciseSubmissionConflict,
-} from "@startodel/core";
+import { ExerciseSubmissionConflict } from "@startodel/core";
+import { exerciseCheck } from "../../../../../lib/exercise-check";
 import { defineHandler, getRouterParam, createError, readBody } from "nuxt/server";
-import { z } from "zod";
 import { userData } from "../../../../../lib/database";
 import {
   explanationRubric,
@@ -13,25 +8,14 @@ import {
   requestTrackRef,
   requestUiLocale,
 } from "../../../../../lib/reading";
-import { runnerFiles, runForSession } from "../../../../../lib/runner";
+import { runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
-
-const target = {
-  stepId: z.string().min(1).max(64).optional(),
-  submissionId: ExerciseSubmissionId.optional(),
-};
-const submission = z.union([
-  z.strictObject({ ...target, files: runnerFiles }),
-  z.strictObject({ ...target, prediction: z.string().max(MAX_CODE_FILE_LENGTH) }),
-  z.strictObject({ ...target, rubric: z.literal(true) }),
-  z.strictObject({ ...target, answer: ExerciseAnswer, assessment: z.enum(["got-it", "not-yet"]) }),
-]);
 
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const lessonId = rowId(event);
   const blockId = getRouterParam(event, "blockId")!;
-  const input = submission.safeParse(await readBody(event));
+  const input = exerciseCheck.safeParse(await readBody(event));
   if (!input.success)
     throw createError({
       status: 400,
