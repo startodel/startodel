@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The requirement to finish onboarding before any other Next Step is superseded by [ADR 0056](0056-optional-home-start.md).
+Accepted. The requirement to finish onboarding before any other Next Step is superseded by [ADR 0057](0057-optional-home-start.md).
 
 ## Context
 

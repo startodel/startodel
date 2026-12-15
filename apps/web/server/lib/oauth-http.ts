@@ -11,7 +11,7 @@ import { z } from "zod";
 import { authenticateOAuthClient } from "@startodel/db";
 import { database } from "./pool";
 import { OAuthError, parameters } from "./oauth-policy";
-import { languageCookie, localizedPath, pageLocale, type UiLocale } from "../../shared/locale";
+import { languageCookie, localizedPath, type UiLocale } from "../../shared/locale";
 
 export function publicOrigin(event: RequestEvent) {
   const callback = publicOAuthCallback(useRuntimeConfig().oauth);
@@ -24,27 +24,64 @@ export function publicOrigin(event: RequestEvent) {
     throw new Error("Configure a public OAuth callback URL");
   return url.origin;
 }
+const signInPages = new Set([
+  "signin",
+  "dashboard",
+  "settings",
+  "t",
+  "u",
+  "tracks",
+  "lessons",
+  "topics",
+  "grills",
+  "reviews",
+  "progress",
+  "flags",
+  "consent",
+  "terms",
+  "privacy",
+  "rules",
+  "story",
+  "overlay",
+  "design",
+  "login",
+  "reset-track",
+]);
+
+/** Locale of a same-origin page, or undefined when the path is not one. */
+export function localeOfPage(pathname: string): UiLocale | undefined {
+  const path = pathname.replace(/\/+$/, "") || "/";
+  const russian = path === "/ru" || path.startsWith("/ru/");
+  const base = russian ? path.slice(3) || "/" : path;
+  if (base === "/") return russian ? "ru" : "en";
+  const segment = base.split("/")[1];
+  if (!segment || !signInPages.has(segment)) return;
+  return russian ? "ru" : "en";
+}
+
 /**
  * Remember the sign-in page's language for the provider callback.
- * A start request without a same-origin Referer leaves the cookie alone, so an existing
- * preference on the callback still wins and the OAuth state cookie stays first.
+ * A cross-origin Referer, an unknown path, or a value that is not a URL leaves the cookie
+ * alone, so an existing preference on the callback still wins.
  */
 export function rememberSignInLocale(event: RequestEvent): UiLocale | undefined {
   const referer = event.req.headers.get("referer");
   if (!referer) return;
+  let from: URL;
   try {
-    const from = new URL(referer);
-    if (from.origin !== getRequestURL(event).origin) return;
-    const locale = pageLocale(from.pathname);
-    setCookie(event, languageCookie, locale, {
-      path: "/",
-      sameSite: "lax",
-      maxAge: 60 * 60 * 24 * 365,
-    });
-    return locale;
+    from = new URL(referer);
   } catch {
     return;
   }
+  if (from.origin !== getRequestURL(event).origin) return;
+  const locale = localeOfPage(from.pathname);
+  if (!locale) return;
+  setCookie(event, languageCookie, locale, {
+    path: "/",
+    sameSite: "lax",
+    maxAge: 60 * 60 * 24 * 365,
+  });
+  return locale;
 }
 
 export function localized(event: RequestEvent, path: string, locale?: UiLocale) {

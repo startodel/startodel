@@ -249,6 +249,9 @@ test("the top bar hides only an empty action slot with at most one crumb on wide
   expect(bar).toMatch(
     /@container s-shell \(width > 52rem\)\s*\{\s*\.s-topbar:has\(\.s-topbar__idle\)\s*\{\s*display: none/,
   );
+  expect(bar).toMatch(
+    /@container s-shell \(width > 52rem\)\s*\{[\s\S]*\.s-topbar__lang\s*\{\s*display: none/,
+  );
 });
 
 test("notice actions align with the title and use the button's own ink", () => {

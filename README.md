@@ -15,21 +15,21 @@ Startodel is an open-source, personal learning platform for experienced develope
 - **Practice, not just reading.** Lessons mix theory, code, production callouts, links, YouTube videos, Quizzes and Exercises with hints and solutions.
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
-- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Anyone can start an original Public Track. They study the author’s Lessons, so the author’s edits reach them at once, and keep their own progress. Starting a Track lets its author see your progress and answers in that Enrollment. Questionnaire answers stay private.
+- **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Anyone can start an original Public Track. They study the author’s Lessons, so the author’s edits reach them at once, and keep their own progress. Starting a Track lets its author see your progress and answers in that Enrollment. Profile answers stay private.
 - **Your Public Profile.** Your editable public handle sets the address, `/u/<handle>`. Visitors see your handle, display name, avatar, Public Tracks and any headline, bio or links you add. The profile and its heatmap are enabled by default. The heatmap shows daily counts of activity on Public Tracks. You can hide it, include private activity in the daily totals, or share Topic counts at each Mastery level for Public Tracks you have studied.
 - **Yours to run.** The source code is MIT licensed. Self-host with one Docker image and PostgreSQL. The interface is in English and Russian.
 
 ## What's inside
 
 - **Sign-in** with email (a one-time code or link) or a connected GitHub or Google account, on one page.
-- **Onboarding** in three questions, then a **Connect your agent** step with instructions for ChatGPT, Claude, Grok Bot and other agents.
+- **Home.** After sign-in, the dashboard offers two paths: connect an agent, or open a ready-made public Track. A link to someone else's Track opens that Track. Instructions for ChatGPT, Claude, Grok Bot and other agents are at `/settings/connect`.
 - **MCP server** at [`https://startodel.com/mcp`](https://startodel.com/mcp) with Tools for Tracks, Topics, Lessons, progress, reviews and Grills. Agents connect with OAuth, or with a personal MCP Token. Every Tool acts only on its owner's data.
 - **Agent guide and skills.** `get_guide` reads your learning state and suggests the next step. Six ready [agent skills](packages/skills/README.md) cover onboarding, building a Track, building a Track from a repository, Grills, reviews and [Content Audits](packages/skills/skills/startodel-content-audit/SKILL.md).
 - **Signal**, the design system. Every product page is built from the same components as its specimen in the [showcase](https://startodel.com/design). Interface for upcoming features is already drawn at [/design/planned](https://startodel.com/design/planned).
 
 ## Connect your agent in 3 steps
 
-1. [Sign in to Startodel](https://startodel.com) and answer the three onboarding questions.
+1. [Sign in to Startodel](https://startodel.com). The dashboard is the home.
 2. Add `https://startodel.com/mcp` to your agent:
    - **ChatGPT** (web): Plugins → **+** → **Add custom MCP server**. Custom MCP servers are available on some ChatGPT plans only.
    - **Claude:** Customize → Connectors → **+** → **Add custom connector**.
@@ -37,7 +37,7 @@ Startodel is an open-source, personal learning platform for experienced develope
    - **Other MCP clients** such as Codex or Claude Code: add the URL as a Streamable HTTP server.
 3. Open the sign-in window from your client, sign in to Startodel, and select **Allow**. Then ask your agent to call `get_guide` and build your first Track.
 
-For a CLI or automation, open **Advanced** on the onboarding connect step or at `/settings/connect`. Create a personal MCP Token, copy it before dismissing the notice, and send `Authorization: Bearer <token>` with every request. Disconnect an OAuth app or revoke a token in **Settings → Connections**. Details are in the [agent guide](docs/agent-guide/README.md).
+For a CLI or automation, open **Advanced** at `/settings/connect`. Create a personal MCP Token, copy it before dismissing the notice, and send `Authorization: Bearer <token>` with every request. Disconnect an OAuth app or revoke a token in **Settings → Connections**. Details are in the [agent guide](docs/agent-guide/README.md).
 
 <details>
 <summary>Example <code>mcp.json</code> with an MCP Token</summary>

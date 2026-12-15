@@ -18,7 +18,7 @@ withDefaults(
     <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
     <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
     <div class="s-topbar__actions">
-      <UiLanguageSwitcher />
+      <div class="s-topbar__lang"><UiLanguageSwitcher /></div>
       <!-- Vue also renders this fallback for empty forwarded or conditional actions. -->
       <slot>
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />
@@ -59,6 +59,10 @@ withDefaults(
 }
 @container s-shell (width > 52rem) {
   .s-topbar:has(.s-topbar__idle) {
+    display: none;
+  }
+  /* The rail already offers the language. Breadcrumb pages keep this bar. */
+  .s-topbar__lang {
     display: none;
   }
 }

@@ -8,7 +8,6 @@ import { signInMethods } from "./sign-in.ts";
 import { workspaceTrackColumns, ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { enrollmentForUser, enrolledTrack, readableTrack, workspaceTrack } from "./enrollment.ts";
 import { flagsForUser } from "./flags.ts";
-import { recordTermsAcceptance } from "./terms-acceptance.ts";
 import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
@@ -32,7 +31,6 @@ import {
   grillSessions,
   lessons as sourceLessons,
   profiles,
-  termsAcceptances,
   tracks,
   trackTopics,
   users,
@@ -182,36 +180,6 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     },
     updateProfile(input: string[] | ProfilePatch) {
       return updateProfile(db, Array.isArray(input) ? { goals: input } : input);
-    },
-    saveQuestionnaire(
-      answers: Pick<ProfilePatch, "stack" | "goals" | "experience" | "notes" | "yearsOfExperience">,
-      acceptance?: { privacyVersion: string },
-    ) {
-      return db.transaction(async (tx) => {
-        // Serialize the acceptance timestamp with publishing and the first Profile update.
-        const [profile] = await tx
-          .select({ onboardedAt: profiles.onboardedAt })
-          .from(users)
-          .innerJoin(profiles, eq(profiles.userId, users.id))
-          .where(ownProfile)
-          .for("no key update");
-        if (!profile) return;
-        if (profile.onboardedAt) return updateProfile(tx, answers);
-        if (!acceptance)
-          throw new RangeError(
-            "Accept the Terms of Use and consent to personal data processing to complete onboarding.",
-          );
-        const acceptedAt = new Date();
-        await recordTermsAcceptance(tx, userId, "onboarding", acceptedAt);
-        await tx.insert(termsAcceptances).values({
-          userId,
-          document: "privacy",
-          version: acceptance.privacyVersion,
-          source: "onboarding",
-          acceptedAt,
-        });
-        return updateProfile(tx, { ...answers, onboardedAt: acceptedAt });
-      });
     },
     listTracks() {
       return db

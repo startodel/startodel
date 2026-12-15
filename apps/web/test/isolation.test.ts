@@ -243,6 +243,25 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     },
   );
 
+  test("provider sign-in does not store a language from a Referer that is not this site's page", async () => {
+    for (const referer of [
+      "https://evil.example/ru/signin",
+      origin + "/no-such-page",
+      origin + "/ru/no-such-page",
+      "not a url",
+    ]) {
+      const start = await fetch(origin + "/auth/github", {
+        redirect: "manual",
+        headers: { referer, accept: "text/html" },
+      });
+      expect(start.status, referer).toBe(302);
+      expect(
+        start.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
+        referer,
+      ).toBeUndefined();
+    }
+  });
+
   test("Google sign-in resumes only the Track start intent saved with its state", async () => {
     const returnTo = "/ru/t/sql?start=1";
     for (const [requested, expected] of [
@@ -471,9 +490,9 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     const me = await (await request("/api/me", b)).json();
     expect(me).toMatchObject({
       user: { login: "bob" },
-      onboarded: false,
       mcpUrl: publicOrigin + "/mcp",
     });
+    expect(me).not.toHaveProperty("onboarded");
     const bob = forUser(db, me.user.id);
     const track = await bob.createTrack("Private learning");
     const topic = await bob.upsertTopic({ slug: "queues", title: "Queues" });
@@ -524,7 +543,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(
       (await request("/api/profile/questionnaire", a, "PUT", { goals: ["Learn"] })).status,
     ).toBe(404);
-    expect((await (await request("/api/me", a)).json()).onboarded).toBe(false);
+    expect(await (await request("/api/me", a)).json()).not.toHaveProperty("onboarded");
     expect(await bob.getProfile()).toEqual(before);
     for (const prefix of ["", "/ru"]) {
       for (const entry of [prefix || "/", prefix + "/login"]) {
