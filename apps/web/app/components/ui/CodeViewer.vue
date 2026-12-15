@@ -29,9 +29,7 @@ const annotations = computed(() =>
     text: note.text,
   })),
 );
-const source = computed(() =>
-  annotated.value ? displayedCode(props.code) : props.code.replace(/\n$/, ""),
-);
+const source = computed(() => displayedCode(props.code));
 const plain = computed(() => source.value.split("\n"));
 const rows = computed(() =>
   plain.value.map((text, i) => {
@@ -103,12 +101,14 @@ onMounted(() =>
         ref="viewport"
         class="s-code__pre"
         :class="{ 's-code__pre--numbered': lineNumbers && !annotated }"
+        :style="{ '--_digits': Math.max(2, String(plain.length).length) + 'ch' }"
         tabindex="0"
         @scroll.passive="measureEdges"
       ><code ref="content"><template v-if="annotated"><span
           v-for="(row, i) in rows"
           :key="i"
           class="s-code__row"
+          :data-line="i + 1"
           :class="{ 'is-active': row.ids.some(id => active.includes(id)) }"
           :aria-describedby="row.ids.join(' ') || undefined"
           @mouseenter="hovered = row.ids"
@@ -125,7 +125,15 @@ onMounted(() =>
           @mouseleave="hovered = row.ids"
           @focus="select([note.id])"
           @click.stop="select([note.id])"
-        ><span class="s-code__marker">{{ note.number }}</span></button></span><span class="s-code__source"><template v-if="lines?.[i]"><span v-for="(token, j) in lines[i]" :key="j" :style="tokenStyle(token)">{{ token.content }}</span></template><template v-else>{{ row.text }}</template>{{ "\n" }}</span></span></template><template v-else-if="lines"><span v-for="(line, i) in lines" :key="i" class="s-code__line"><span v-for="(token, j) in line" :key="j" :style="tokenStyle(token)">{{ token.content }}</span>{{ "\n" }}</span></template><template v-else><span v-for="(line, i) in plain" :key="i" class="s-code__line">{{ line + "\n" }}</span></template></code></pre>
+        ><span class="s-code__marker">{{ note.number }}</span></button></span><span class="s-code__source"><template v-if="lines?.[i]"><template
+          v-for="(token, j) in lines[i]"
+          :key="j"
+        ><wbr v-if="j" /><span :style="tokenStyle(token)">{{ token.content }}</span></template></template><template v-else>{{ row.text }}</template>{{ "\n" }}</span></span></template><template v-else><span
+          v-for="(line, i) in plain"
+          :key="i"
+          class="s-code__line"
+          :data-line="lineNumbers ? i + 1 : undefined"
+        ><template v-if="lines?.[i]"><span v-for="(token, j) in lines[i]" :key="j" :style="tokenStyle(token)">{{ token.content }}</span></template><template v-else>{{ line }}</template>{{ "\n" }}</span></template></code></pre>
       <ol v-if="annotations.length" class="s-code__notes" role="list">
         <li
           v-for="note in annotations"
@@ -149,12 +157,15 @@ onMounted(() =>
 <style scoped>
 .s-code {
   min-width: 0;
-  border-radius: var(--s-radius-md);
+  container-type: inline-size;
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-sm);
   background: var(--s-code-bg);
   overflow: hidden;
 }
 .s-code > figcaption {
   padding: 0 var(--s-2) 0 var(--s-3);
+  background: var(--s-surface);
   border-bottom: 1px solid var(--s-line);
 }
 .s-code__viewport {
@@ -167,6 +178,7 @@ onMounted(() =>
   inset-block: 0;
   width: var(--s-8);
   pointer-events: none;
+  z-index: 1;
 }
 .s-code__viewport.can-scroll-left::before {
   left: 0;
@@ -177,17 +189,19 @@ onMounted(() =>
   background: linear-gradient(to left, var(--s-code-bg), transparent);
 }
 .s-code__pre code {
+  position: relative;
   display: block;
   width: max-content;
 }
 .s-code__pre {
-  padding: var(--s-3) var(--s-4);
+  --_pitch: var(--s-6);
+  --_gutter: max(2.75rem, var(--_digits) + var(--s-4));
+  padding: var(--s-3);
   overflow-x: auto;
   color: var(--s-ink);
-  font: 400 0.875rem / 1.8 var(--s-font-mono);
+  font: 400 0.875rem / var(--_pitch) var(--s-font-mono);
   font-variant-ligatures: none;
   tab-size: 2;
-  counter-reset: line;
 }
 .s-code__pre:focus-visible {
   outline-offset: -2px;
@@ -195,21 +209,24 @@ onMounted(() =>
 .s-code__pre--numbered {
   padding-left: 0;
 }
-.s-code__pre--numbered .s-code__line::before {
-  counter-increment: line;
-  content: counter(line);
-  display: inline-block;
-  width: 2.75rem;
-  margin-right: var(--s-4);
-  padding-right: var(--s-3);
-  border-right: 1px solid var(--s-line);
+/* Keep the number outside the text flow so tabs start at the source column. */
+.s-code__pre--numbered code {
+  padding-left: calc(var(--_gutter) + var(--s-3));
+}
+.s-code__pre--numbered .s-code__line::before,
+.s-code__row::before {
+  content: attr(data-line);
   text-align: right;
   font-variant-numeric: tabular-nums;
   color: var(--s-stone);
+  padding-right: var(--s-2);
+  border-right: 1px solid var(--s-divider);
   user-select: none;
 }
-.s-code:has(.s-code__trace) {
-  container-type: inline-size;
+.s-code__pre--numbered .s-code__line::before {
+  position: absolute;
+  left: 0;
+  width: var(--_gutter);
 }
 .s-code__trace {
   display: grid;
@@ -220,7 +237,10 @@ onMounted(() =>
   font-size: var(--s-text-sm);
 }
 @container (max-width: 26rem) {
+  .s-code__pre,
   .s-code__trace .s-code__pre {
+    --_pitch: var(--s-5);
+    --_gutter: calc(var(--_digits) + var(--s-4));
     font-size: var(--s-text-xs);
   }
 }
@@ -229,26 +249,16 @@ onMounted(() =>
 }
 .s-code__row {
   display: grid;
-  grid-template-columns: var(--s-control-sm) auto minmax(0, 1fr);
+  grid-template-columns: 0 var(--_gutter) minmax(0, 1fr);
   align-items: start;
   padding-right: var(--s-3);
 }
-.s-code__trace:not(:has(.s-code__notes)) .s-code__row {
-  grid-template-columns: var(--s-3) auto minmax(0, 1fr);
+.s-code__trace:has(.s-code__notes) .s-code__row {
+  grid-template-columns: var(--s-control-sm) calc(var(--_digits) + var(--s-2)) minmax(0, 1fr);
 }
 .s-code__row::before {
   grid-area: 1 / 2;
   align-self: stretch;
-  counter-increment: line;
-  content: counter(line);
-  min-width: 2ch;
-  margin-right: var(--s-2);
-  padding-right: var(--s-2);
-  color: var(--s-stone);
-  text-align: right;
-  font-size: var(--s-text-xs);
-  line-height: var(--s-control-sm);
-  border-right: 1px solid var(--s-divider);
 }
 .s-code__row[aria-describedby] {
   cursor: pointer;
@@ -258,10 +268,11 @@ onMounted(() =>
   grid-column: 3;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  padding-block: calc((var(--s-control-sm) - 1.8em) / 2);
+  margin-left: var(--s-3);
 }
 .s-code__gutter {
   display: grid;
+  gap: var(--s-1);
   user-select: none;
 }
 .s-code__trace button {
@@ -269,11 +280,24 @@ onMounted(() =>
   align-items: center;
   justify-content: center;
   gap: var(--s-2);
-  min-height: var(--s-control-sm);
   color: var(--s-stone);
   font: 520 var(--s-text-xs) / 1.5 var(--s-font-mono);
 }
+/* Only visible markers need a touch target. Align the first visual line with its marker. */
+.s-code__gutter button {
+  min-height: var(--s-6);
+}
+@media (pointer: coarse), (max-width: 26rem) {
+  .s-code__gutter button {
+    min-height: var(--s-control-sm);
+  }
+  .s-code__row:has(button)::before,
+  .s-code__row:has(button) .s-code__source {
+    padding-top: calc((var(--s-control-sm) - var(--_pitch)) / 2);
+  }
+}
 .s-code__notes button {
+  min-height: var(--s-control-sm);
   border-radius: var(--s-radius-xs);
   padding-inline: var(--s-2);
   margin-left: calc(-1 * var(--s-2));
@@ -284,8 +308,8 @@ onMounted(() =>
 .s-code__marker {
   display: inline-grid;
   place-items: center;
-  min-width: 1.5rem;
-  height: 1.5rem;
+  min-width: var(--s-6);
+  height: var(--s-6);
   border: 1px solid var(--s-stone);
   border-radius: var(--s-radius-pill);
 }
@@ -312,7 +336,7 @@ onMounted(() =>
 }
 @container (min-width: 38rem) {
   .s-code__trace:has(.s-code__notes) {
-    grid-template-columns: minmax(0, 3fr) minmax(14rem, 2fr);
+    grid-template-columns: minmax(0, 5fr) minmax(14rem, 3fr);
   }
   .s-code__notes {
     border-top: none;
