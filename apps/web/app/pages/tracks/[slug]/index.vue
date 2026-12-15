@@ -202,6 +202,7 @@ async function save() {
     :load-failed="!!error"
     :topics="topics"
     :programme="data?.programme"
+    :exercises="data?.exercises"
     :edges="edges"
     :details="details"
     :topic-failed="!!topicError"

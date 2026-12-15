@@ -1,9 +1,9 @@
 <script setup lang="ts">
 import { MAX_EXERCISE_REVIEW_NOTE_LENGTH } from "@startodel/core";
-import type { ExerciseActions, ExerciseHistoryEntry, StepState } from "../../ui-types/exercise";
+import type { StepActions, ExerciseHistoryEntry, StepState } from "../../ui-types/exercise";
 
 const props = defineProps<{
-  actions: Pick<ExerciseActions, "history" | "review">;
+  actions: Pick<StepActions, "history" | "review">;
   step?: StepState;
   latest?: { createdAt: string };
 }>();
@@ -36,7 +36,7 @@ function edit(entry: ExerciseHistoryEntry) {
   failed.value = false;
 }
 async function save(id: string) {
-  if (saving.value) return;
+  if (saving.value || !props.actions.review) return;
   saving.value = true;
   const result = await props.actions.review(id, draft.value.trim() || null);
   saving.value = false;
@@ -102,12 +102,12 @@ async function save(id: string) {
             }}</UiButton>
           </div>
         </div>
-        <div v-else class="s-stack s-history__note">
+        <div v-else-if="actions.review || entry.reviewNote" class="s-stack s-history__note">
           <template v-if="entry.reviewNote">
             <h4 class="s-eyebrow">{{ $t("exercisePractice.note") }}</h4>
             <p>{{ entry.reviewNote }}</p>
           </template>
-          <div>
+          <div v-if="actions.review">
             <UiButton size="sm" :disabled="!!editing" @click="edit(entry)">
               {{
                 entry.reviewNote ? $t("exercisePractice.editNote") : $t("exercisePractice.addNote")

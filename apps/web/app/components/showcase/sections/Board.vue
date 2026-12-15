@@ -20,6 +20,11 @@ const boardScreens = [
   },
   {
     screen: "track",
+    component: "UiTrackExercise",
+    note: "Select Track Exercise to try the full editor and Run tests.",
+  },
+  {
+    screen: "track",
     component: "UiTrackOverview",
     note: "The Track page: its header and actions, the board and the selected Topic.",
   },

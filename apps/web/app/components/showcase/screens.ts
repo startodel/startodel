@@ -148,6 +148,7 @@ const screens: ScreenInfo[] = [
     note: "The Track board with the selected Topic under it, the visibility dialog, the Reading Language and a Topic on its own page.",
     states: [
       { id: "board", label: "Board" },
+      { id: "exercise", label: "Track Exercise" },
       { id: "audit", label: "Content Audit" },
       { id: "codes", label: "Invite Codes" },
       { id: "finished", label: "Track finished" },

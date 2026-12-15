@@ -330,6 +330,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiSettings: "settings",
     UiTopicOverview: "track",
     UiTrackOverview: "track",
+    UiTrackExercise: "track",
     UiTrackAuthorSummary: "track",
   };
   // Parts that only their host mounts, so every specimen of the host shows them.
@@ -362,6 +363,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiLessonLayout: "UiLessonReader",
     UiCodeBar: "UiCodeViewer",
     UiExerciseStep: "UiExerciseAnnouncement",
+    UiExerciseStatement: "UiExerciseAnnouncement",
     UiTermsCheckbox: "UiTrackVisibility",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(
@@ -500,6 +502,7 @@ test.each([
   ["reviews/index", "app"],
   ["reviews/[topicId]/practice", "app"],
   ["lessons/[id]", "app"],
+  ["exercises/[id]", "app"],
   ["tracks/[slug]", "app"],
   ["tracks/[slug]/index", "app"],
   ["tracks/[slug]/audit", "app"],

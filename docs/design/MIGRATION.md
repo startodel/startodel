@@ -125,6 +125,11 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 - Shared components — `UiPractice` around `UiQuiz`
 - Migration — `QuestionChoices` → `UiQuiz`.
 
+### `/exercises/[id]`
+
+- `app` layout · `track` screen · Track Exercise state
+- `UiTrackOverview` lists Track Exercises and the Lessons still to read. `UiTrackExercise` shares `UiExerciseStatement` and `UiExerciseStep` with the Lesson panel.
+
 ### `/lessons/[id]`
 
 - Step 8 · `app` layout · `lesson` screen
