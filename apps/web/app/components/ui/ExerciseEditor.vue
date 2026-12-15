@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import { nodeEntryPath } from "@startodel/core";
+import type { Definition } from "../../editor/intelligence";
 import type { EditorView } from "@codemirror/view";
 const props = defineProps<{
   starter: string;
@@ -8,8 +10,15 @@ const props = defineProps<{
   lessonId?: string;
   blockId?: string;
   label?: string;
+  path?: string;
+  files?: Record<string, string>;
+  destination?: Definition;
 }>();
-const emit = defineEmits<{ change: [answer: string] }>();
+const emit = defineEmits<{
+  change: [answer: string];
+  open: [target: Definition];
+  positioned: [];
+}>();
 const { t } = useI18n();
 const host = useTemplateRef("host");
 const ready = ref(false);
@@ -22,7 +31,14 @@ let view: EditorView | undefined;
 
 onMounted(async () => {
   const { editorLanguage, mountEditor } = await import("../../utils/exercise-editor");
-  const language = await editorLanguage(props.language);
+  const path = props.path ?? nodeEntryPath(props.language);
+  const script = path && /\.[cm]?[jt]s$/.test(path);
+  const language = await editorLanguage(
+    script ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language,
+  );
+  const support = script
+    ? await import("../../editor/intelligence").catch(() => undefined)
+    : undefined;
   if (!host.value) return;
   let initial = props.savedAnswer ?? props.starter;
   try {
@@ -35,7 +51,17 @@ onMounted(async () => {
   view = mountEditor(
     host.value,
     initial,
-    language,
+    [
+      language,
+      support && path
+        ? support.intelligence(
+            path,
+            { ...props.files, [path]: initial },
+            t("lesson.definition"),
+            (target) => emit("open", target),
+          )
+        : [],
+    ],
     props.label ?? t("lesson.editor"),
     t("lesson.editorKeys"),
     (doc) => {
@@ -51,6 +77,11 @@ onMounted(async () => {
     },
   );
   ready.value = true;
+  if (props.destination && props.destination.path === path) {
+    view.dispatch({ selection: { anchor: props.destination.position }, scrollIntoView: true });
+    view.focus();
+    emit("positioned");
+  }
 });
 onBeforeUnmount(() => view?.destroy());
 function reset() {

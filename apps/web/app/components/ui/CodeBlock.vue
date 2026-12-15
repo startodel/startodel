@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { Definition } from "../../editor/intelligence";
 import type { TermProse } from "../../utils/markdown";
 import {
   type CodeNote,
@@ -6,7 +7,6 @@ import {
   MAX_CODE_FILE_LENGTH,
   MAX_CODE_GROUP_LENGTH,
   MAX_PREDICTION_LENGTH,
-  nodeEntryPath,
 } from "@startodel/core";
 import type { LessonOutput, LessonRunner } from "../../composables/useLessonRunner";
 
@@ -35,10 +35,6 @@ const revealed = ref(false);
 const predicting = computed(() => editable.value && !!props.prediction && !revealed.value);
 const needsAnswer = computed(() => predicting.value && !answer.value.trim());
 const status = useTemplateRef("status");
-const editorLanguage = computed(() => {
-  const path = nodeEntryPath(props.language);
-  return path ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language;
-});
 const tabs = computed(() =>
   props.files?.map(({ path }, index) => ({
     id: String(index),
@@ -53,6 +49,18 @@ const current = computed(() => props.files?.[fileIndex.value] ?? props);
 const annotated = computed(() => !!current.value.notes?.length);
 const initial = () => props.files?.map((file) => file.code) ?? [props.code ?? ""];
 const copies = ref(initial());
+const sources = computed(
+  () =>
+    props.files && Object.fromEntries(props.files.map(({ path }, i) => [path, copies.value[i]!])),
+);
+const destination = ref<Definition>();
+function openFile(target: Definition) {
+  const index = props.files?.findIndex((file) => file.path === target.path);
+  if (index === undefined || index < 0) return;
+  destination.value = target;
+  active.value = String(index);
+  if (props.files?.[index]?.notes?.length) editing.value = true;
+}
 const version = ref(0);
 const changed = computed(() => initial().some((code, i) => copies.value[i] !== code));
 const tooLong = computed(
@@ -64,6 +72,7 @@ const pending = ref(false);
 const result = shallowRef<LessonOutput>();
 const failure = ref<string>();
 function resetAll() {
+  destination.value = undefined;
   copies.value = initial();
   version.value++;
 }
@@ -95,11 +104,9 @@ async function run(skip = false) {
   pending.value = true;
   result.value = undefined;
   failure.value = undefined;
-  const sources = props.files
-    ? { files: Object.fromEntries(props.files.map(({ path }, i) => [path, copies.value[i]!])) }
-    : { code: copies.value[0]! };
+  const input = sources.value ? { files: sources.value } : { code: copies.value[0]! };
   try {
-    const response = await props.runner(props.blockId!, sources);
+    const response = await props.runner(props.blockId!, input);
     if (submitted !== version.value) return;
     if (skip) answer.value = "";
     revealed.value = true;
@@ -133,7 +140,12 @@ async function run(skip = false) {
           :key="version"
           :starter="file.code"
           :saved-answer="copies[i]"
-          :language="editorLanguage"
+          :language="language"
+          :path="file.path"
+          :files="sources"
+          :destination="destination"
+          @open="openFile"
+          @positioned="destination = undefined"
           :label="file.path"
           @change="copies[i] = $event"
         >
@@ -162,7 +174,12 @@ async function run(skip = false) {
       :key="version + '-' + active"
       :starter="current.code!"
       :saved-answer="copies[fileIndex]"
-      :language="editorLanguage"
+      :language="language"
+      :path="files?.[fileIndex]?.path"
+      :files="sources"
+      :destination="destination"
+      @open="openFile"
+      @positioned="destination = undefined"
       :label="files?.[fileIndex]?.path ?? $t('run.editor')"
       @change="copies[fileIndex] = $event"
     >

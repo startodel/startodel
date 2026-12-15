@@ -64,6 +64,15 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 - [An annotated Topic](references/reference-topic.md) maps objectives to practice, a Diagram, a Link and a capstone checkpoint.
 - [Roadmap skeleton](references/roadmap-skeleton.md) groups objectives into Lessons and identifies prerequisites.
 
+## Editor support
+
+Choose the Exercise `language` and Code Block file extensions to match the code. A learner can use the editor without an agent. Read-only examples have no editor.
+
+- **TypeScript and JavaScript, including Node.js 26.** In a write Exercise or the editable copy of a Runnable Code Block, Language Intelligence loads when the learner first focuses, taps or hovers over the code. It shows types, signatures, documentation, completions and diagnostics. Hover or tap an identifier to inspect it. Use **Go to definition** or F12 to follow an import across a Code Block group. Include the extension in relative imports, for example `./math.ts`. Node built-ins such as `node:fs` and `fs` have bundled types. JavaScript infers types and checks syntax by default. Add `// @ts-check` for type diagnostics.
+- **Other languages.** Expect syntax highlighting only where supported, including Python and SQL. Unsupported Exercise languages open as plain text.
+
+Editor feedback stays in the browser. Use **Run** to observe the program’s behavior. `check_track` can flag a JavaScript or TypeScript example left read-only, but it does not type-check the learner’s edits.
+
 ## Runnable Code Blocks
 
 Make an example runnable when Node.js 26 can run it on its own. Runnable Blocks and groups require a JavaScript or TypeScript `language` (`javascript`, `typescript`, `js`, `mjs`, `cjs`, `ts`, `mts` or `cts`). Use only erasable TypeScript types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Only `runnable: true` accepts `runtime`, `prediction` and `expectedOutput`.

@@ -106,6 +106,9 @@ function exerciseLanguage(info: string | undefined, code: string) {
   switch (info) {
     case undefined:
     case "":
+    case "node":
+    case "nodejs":
+    case "node.js":
     case "js":
     case "javascript":
       return jsx ? "jsx" : "javascript";
@@ -114,6 +117,10 @@ function exerciseLanguage(info: string | undefined, code: string) {
       return jsx ? "tsx" : "typescript";
     case "py":
       return "python";
+    case "mjs":
+    case "cjs":
+    case "mts":
+    case "cts":
     case "jsx":
     case "tsx":
     case "html":

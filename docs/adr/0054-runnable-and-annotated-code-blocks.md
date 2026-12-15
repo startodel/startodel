@@ -4,6 +4,8 @@
 
 Accepted. Runnable Code Blocks, Code Block groups, [Expected Output in #341](https://github.com/startodel/startodel/issues/341), [line notes in #342](https://github.com/startodel/startodel/issues/342) and [Prediction in #343](https://github.com/startodel/startodel/issues/343) have landed.
 
+The TypeScript, JavaScript and Node.js tier of [Language Intelligence in #355](https://github.com/startodel/startodel/issues/355) has landed. Python, schema-aware SQL, inline Runner errors for Rust, C++ and Bash, and live language servers remain pending.
+
 ## Context
 
 A learner copies a program into a local runtime and looks for its walkthrough in the next Block. A different runtime can change the output. A separate walkthrough forces the learner to match each observation to a line by hand.
@@ -13,6 +15,10 @@ A learner copies a program into a local runtime and looks for its walkthrough in
 Add a boolean `runnable` to the Code Block. Omission means false. Runnable Blocks require a `runtime` ID such as `node-26` and may carry an `expectedOutput` string. When the [Runner](0053-code-runner-service.md) supports the example, make it runnable and explain it inside the Block. Omit local setup and run instructions. Configuration, shell commands and snippets awaiting a runtime can stay plain Code Blocks.
 
 The **Run** button sends the learner's editable copy through the app server. An inline output panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. Guests can read the code and explanation.
+
+### Editing
+
+Keep CodeMirror 6 for editable Exercises and Runnable Code Blocks. Activate Language Intelligence in each JavaScript or TypeScript editor when the learner first focuses, taps or moves the pointer into its content. The first interaction loads the TypeScript language service worker and its declarations. Subsequent editors reuse the worker on the same page. Each activated editor opens a separate project with the current copies of all its files. Bundle Node.js 26 declarations with the ECMAScript libraries so learners can inspect built-ins without an agent or a server request. JavaScript gets inference and syntax diagnostics by default. Type checking is opt-in with `// @ts-check`. Diagnostics are advisory and never gate Run.
 
 ### Several files in one Block
 

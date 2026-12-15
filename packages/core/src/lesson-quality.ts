@@ -144,7 +144,8 @@ export function lessonTeachingIssues(
         code: "code_not_runnable_when_runtime_available",
         ...location,
         patchPath: "runnable",
-        message: "For a self-contained Node example, set runnable to true and runtime to node-26.",
+        message:
+          "For a self-contained Node example, set runnable to true and runtime to node-26 to enable Run and Language Intelligence.",
       });
     const text = teachingText(block);
     if (text) {

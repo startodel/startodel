@@ -1,5 +1,7 @@
 import { fileURLToPath } from "node:url";
 
+import { addTemplate } from "nuxt/kit";
+import { editorTypes } from "./build-editor-types.mjs";
 import { emailTemplate } from "./build-email.mjs";
 import { writeErrorAssets } from "./build-error-assets.mjs";
 import { ogAssets } from "./build-og-assets.mjs";
@@ -24,7 +26,32 @@ export default defineNuxtConfig({
   typescript: { strict: true },
   // Render providers and their slots with the same Vue instance during SSR.
   build: { transpile: ["reka-ui"] },
-  modules: ["nuxt-auth-utils", "@nuxtjs/i18n"],
+  modules: [
+    "nuxt-auth-utils",
+    "@nuxtjs/i18n",
+    () => {
+      addTemplate({
+        filename: "editor-types.json",
+        write: true,
+        getContents: () => JSON.stringify(editorTypes()),
+      });
+    },
+  ],
+  vite: {
+    worker: {
+      format: "es",
+      rolldownOptions: {
+        output: {
+          codeSplitting: {
+            groups: [
+              { name: "typescript", test: /typescript\/lib\/typescript\.js/ },
+              { name: "editor-types", test: /editor-types\.json/ },
+            ],
+          },
+        },
+      },
+    },
+  },
   i18n: {
     strategy: "prefix_except_default",
     defaultLocale: "en",

@@ -2,7 +2,7 @@ import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { socketLesson } from "./publish-screenshots.mjs";
-import { chromePath, chromium } from "./browser";
+import { chromePath, chromium, pointAtWord } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
@@ -492,6 +492,116 @@ export function publicHttpTests(
     expect(await notes.count()).toBe(1);
     expect(await notes.innerText()).toContain("The worker prints.");
   }, 30000);
+
+  test.runIf(!!chromePath())(
+    "the Lesson editor understands a TypeScript group without a run",
+    async () => {
+      const { owner, lesson, track, b, app, fake, single } = await codeLesson();
+      await owner.updateLesson(lesson.id, {
+        blocks: [
+          {
+            type: "code",
+            id: "math",
+            language: "ts",
+            runtime: "node-26",
+            runnable: true,
+            entry: "main.ts",
+            files: [
+              {
+                path: "main.ts",
+                code: "import { twice } from './math.ts'\nconst total = twice(21)\nconsole.log(total.toFixed())",
+              },
+              {
+                path: "math.ts",
+                code: "/** Double the input. */\nexport function twice(n: number) { return n * 2 }",
+              },
+            ],
+          },
+          single,
+        ],
+      });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      onTestFinished(() => browser.close());
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        if (/\/(language\.worker|typescript|editor-types)-/.test(request.url()))
+          requests.push(request.url());
+      });
+      const url = app.origin + "/t/" + track.slug + "/lessons/" + lesson.id;
+      await page.goto(url);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      expect(await page.locator(".cm-editor").count()).toBe(0);
+      expect(page.workers()).toHaveLength(0);
+      expect(requests).toEqual([]);
+      const [name, value] = b.split("=");
+      await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+      await page.goto(url);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      const block = page.locator("#lesson-block-math");
+      const editor = block.locator(".cm-content:visible");
+      await editor.waitFor();
+      await editor.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(600);
+      expect(await editor.isVisible()).toBe(true);
+      expect(requests).toEqual([]);
+      expect(page.workers()).toHaveLength(0);
+      const line = editor.locator(".cm-line").nth(1);
+      const total = await pointAtWord(line, "total");
+      await page.mouse.move(total.x, total.y);
+      await page.locator(".cm-tooltip").filter({ hasText: "total: number" }).waitFor();
+      expect(page.workers()).toHaveLength(1);
+      expect(requests).toContain(page.workers()[0]!.url());
+      expect(requests).toContainEqual(expect.stringContaining("/typescript-"));
+      expect(requests).toContainEqual(expect.stringContaining("/editor-types-"));
+      const call = await pointAtWord(line, "twice");
+      await page.mouse.move(call.x, call.y);
+      const hover = page.locator(".cm-tooltip").filter({ hasText: "Double the input." });
+      await hover.getByRole("button", { name: "Go to definition" }).click();
+      const math = block.getByRole("tab", { name: "math.ts" });
+      expect(await math.getAttribute("aria-selected")).toBe("true");
+      const target = block.getByRole("textbox", { name: "math.ts" });
+      await target.waitFor();
+      const prefix = await target.evaluate((el) => {
+        const selection = document.getSelection()!;
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelectorAll(".cm-line")[1]!);
+        range.setEnd(selection.focusNode!, selection.focusOffset);
+        return range.toString();
+      });
+      expect(prefix).toBe("export function ");
+      await page.keyboard.press("Control+End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("twice(1).toF");
+      await page.getByRole("option").filter({ hasText: "toFixed" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Shift+Home");
+      await page.keyboard.insertText("const bad: string = twice(1)");
+      await target.locator(".cm-lintRange-error").waitFor();
+      await block.locator(".cm-lint-marker-error").waitFor();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.insertText("export function twice(n: number) { return String(n * 2) }");
+      await block.getByRole("tab", { name: /main.ts/ }).click();
+      await editor.focus();
+      await editor.locator(".cm-lintRange-error").filter({ hasText: "toFixed" }).waitFor();
+      await page.keyboard.press("Control+End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("tot");
+      const local = page.getByRole("option", { name: "total", exact: true });
+      await local.first().waitFor();
+      expect(await local.count()).toBe(1);
+      await page.keyboard.press("Escape");
+      const position = await pointAtWord(line, "twice");
+      await page.mouse.click(position.x, position.y);
+      await page.keyboard.press("F12");
+      await target.waitFor();
+      expect(await target.innerText()).toContain("return String");
+      expect(page.workers()).toHaveLength(1);
+      expect(fake.requests).toHaveLength(0);
+    },
+    30000,
+  );
 
   test("Run in the Lesson reader keeps tab edits in memory and shows output only for a Session", async () => {
     const { track, lesson, b, files, fake, app } = await codeLesson();

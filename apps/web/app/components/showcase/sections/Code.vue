@@ -8,6 +8,16 @@ const files = [
   },
   { path: "worker.js", code: "console.log('Worker ready');" },
 ];
+const mathFiles = [
+  {
+    path: "main.ts",
+    code: "import { twice } from './math.ts';\nconst total = twice(21);\nconsole.log(total);",
+  },
+  {
+    path: "math.ts",
+    code: "/** Double the input. */\nexport function twice(n: number) { return n * 2; }",
+  },
+];
 const annotatedFiles = [
   {
     path: "calc-worker.mjs",
@@ -107,6 +117,21 @@ const prompt =
         entry="main.js"
         runnable
         :runner="async () => complete"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-editor-intelligence"
+      label="Language Intelligence"
+      note="Inspect the function call, type a dot after total for completions, or pass a string to see a diagnostic."
+      layout="block"
+    >
+      <UiCodeBlock
+        block-id="math"
+        language="ts"
+        :files="mathFiles"
+        entry="main.ts"
+        runnable
+        :runner="async () => ({ ...complete, stdout: '42\n' })"
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-code-notes" label="Annotated Code Block" layout="block">

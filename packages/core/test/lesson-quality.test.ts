@@ -39,6 +39,7 @@ test("teaching, practice and resource findings keep the Track publishable", () =
     expect.objectContaining({
       code: "code_not_runnable_when_runtime_available",
       blockId: "duplex",
+      message: expect.stringContaining("Language Intelligence"),
     }),
     expect.objectContaining({ code: "code_not_runnable_when_runtime_available", blockId: "flush" }),
     expect.objectContaining({ code: "topic_without_exercise", topicId: "streams" }),

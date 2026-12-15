@@ -1,3 +1,4 @@
+import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
@@ -49,6 +50,7 @@ const flows = [
   "--progress",
   "--lesson-blocks",
   "--code-run",
+  "--editor",
   "--topic-completion",
   "--topic-header",
   "--quiz-signals",
@@ -295,7 +297,7 @@ async function exercise() {
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
-    hasTouch: flow === "--topic-header",
+    hasTouch: flow === "--topic-header" || flow === "--editor",
     deviceScaleFactor: 1,
   });
   const request = context.request;
@@ -319,6 +321,11 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (flow === "--editor") {
+    await checkEditor({ page, visit, directory });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (!flow) await checkNarrowShowcase(page, visit);
   const captureDashboard = () =>
     checkDashboard({ page, visit, signIn, request, origin, db, directory });
