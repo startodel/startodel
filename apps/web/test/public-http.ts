@@ -1201,6 +1201,90 @@ export function publicHttpTests(
     }
   }, 30000);
 
+  test("Prediction code keeps short lines compact and reveals Code Notes on the original lines", async () => {
+    const { owner, lesson, track, b, app, single, fake } = await codeLesson();
+    const code = "if (true) {\n\tlog(1);\n\n  log(2);\n}\n\n";
+    const lines = code.slice(0, -1).split("\n");
+    await owner.updateLesson(lesson.id, {
+      blocks: [
+        {
+          ...single,
+          code,
+          prediction: "What prints first?",
+          notes: [{ from: 2, to: 4, text: "Two calls." }],
+        },
+        { type: "code", id: "plain", language: "ts", code: code + "x".repeat(200) },
+      ],
+    });
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ reducedMotion: "reduce" });
+    page.setDefaultTimeout(5000);
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
+    await page.goto(app.origin + "/ru/t/" + track.slug + "/lessons/" + lesson.id);
+    const block = page.locator("#lesson-block-one");
+    const pre = block.locator(".s-code__pre");
+    await pre.locator("span[style]").first().waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    expect(await pre.textContent()).toBe(code);
+    expect(await block.locator(".s-code__notes").count()).toBe(0);
+    for (const width of [1440, 390, 320]) {
+      await page.setViewportSize({ width, height: 844 });
+      const rows = await pre.locator("code > span").evaluateAll((nodes) =>
+        nodes.map((node) => {
+          const style = getComputedStyle(node);
+          const number = getComputedStyle(node, "::before");
+          const rect = node.getBoundingClientRect();
+          return {
+            line: number.content,
+            text: node.textContent,
+            top: rect.top,
+            height: rect.height,
+            pitch: parseFloat(style.lineHeight),
+            gutter: parseFloat(number.lineHeight),
+            font: parseFloat(style.fontSize),
+          };
+        }),
+      );
+      expect(rows).toHaveLength(lines.length);
+      for (const [i, row] of rows.entries()) {
+        expect(row.line).toBe('"' + (i + 1) + '"');
+        expect(row.text).toBe(lines[i] + "\n");
+        expect(row.pitch).toBeLessThanOrEqual(2 * row.font);
+        expect(row.height).toBeCloseTo(row.pitch, 1);
+        expect(row.gutter).toBe(row.pitch);
+        expect(row.top - rows[0]!.top).toBeCloseTo(i * row.pitch, 1);
+      }
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+        true,
+      );
+    }
+    const plain = page.locator("#lesson-block-plain pre");
+    const scroll = await plain.evaluate((el) => {
+      el.scrollLeft = 80;
+      return el.scrollLeft;
+    });
+    expect(scroll).toBe(80);
+    await block.getByRole("button", { name: ru.ui.copy, exact: true }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+    await block.getByRole("button", { name: ru.run.skip }).press("Enter");
+    const marker = pre.getByRole("button");
+    await marker.focus();
+    expect(await marker.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
+      44,
+    );
+    expect(await pre.locator(".is-active .s-code__source").allTextContents()).toEqual([
+      "\tlog(1);\n",
+      "\n",
+      "  log(2);\n",
+    ]);
+    expect(fake.requests[0]?.files[0]?.content).toBe(code);
+  }, 30000);
+
   test("Code Notes connect the authored lines and the selected file by keyboard, pointer and touch", async () => {
     const { owner, lesson, group, track, b, app } = await codeLesson();
     const [worker, main] = group.files;

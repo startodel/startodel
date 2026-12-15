@@ -192,6 +192,7 @@ async function run(skip = false) {
     <UiField v-if="predicting" :label="$t('run.prediction')">
       <UiTextarea
         v-model="answer"
+        class="s-program__answer"
         :rows="2"
         :maxlength="MAX_PREDICTION_LENGTH"
         :readonly="pending"
@@ -214,6 +215,7 @@ async function run(skip = false) {
       >
       <UiButton
         v-if="predicting"
+        class="s-program__skip"
         variant="ghost"
         size="sm"
         :disabled="tooLong"
@@ -221,9 +223,14 @@ async function run(skip = false) {
         @click="run(true)"
         >{{ $t("run.skip") }}</UiButton
       >
-      <UiButton v-if="annotated" size="sm" :aria-expanded="editing" @click="editing = !editing">{{
-        editing ? $t("run.hideCopy") : $t("run.editCopy")
-      }}</UiButton>
+      <UiButton
+        v-if="annotated"
+        class="s-program__edit"
+        size="sm"
+        :aria-expanded="editing"
+        @click="editing = !editing"
+        >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
+      >
       <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
         $t("run.resetAll")
       }}</UiButton>
@@ -270,6 +277,7 @@ async function run(skip = false) {
 </template>
 <style scoped>
 .s-program {
+  container-type: inline-size;
   display: grid;
   min-width: 0;
   grid-template-columns: minmax(0, 1fr);
@@ -284,11 +292,34 @@ async function run(skip = false) {
   max-width: 100%;
   overflow-wrap: anywhere;
 }
+.s-program .s-program__answer {
+  --_height: auto;
+  font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
+}
 .s-program__actions {
-  justify-content: space-between;
+  gap: var(--s-2);
+}
+.s-program__edit {
+  margin-inline-start: auto;
+}
+@container (max-width: 32rem) {
+  .s-program__actions {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  }
+  .s-program__actions:has(.s-program__skip) > :first-child {
+    grid-column: 1 / -1;
+  }
+  .s-program__edit {
+    margin-inline-start: 0;
+  }
 }
 .s-program > .s-read {
   overflow-wrap: anywhere;
+}
+.s-program__status:focus-visible {
+  outline-offset: var(--s-1);
+  border-radius: var(--s-radius-sm);
 }
 .s-program__status:has(figure) {
   display: grid;
@@ -297,6 +328,7 @@ async function run(skip = false) {
   gap: var(--s-3);
 }
 .s-program__prediction {
+  min-width: 0;
   padding: var(--s-3) var(--s-4);
   border: 1px solid var(--s-line);
   border-radius: var(--s-radius-sm);
