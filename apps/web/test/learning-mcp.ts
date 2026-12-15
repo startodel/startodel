@@ -1265,6 +1265,176 @@ export function learningMcpTests(
       expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
     }, 15000);
 
+    test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {
+      const { author, app, call, ref, id, topicId } = await runnerFixture();
+      const { id: _blockId, ...body } = exerciseV2;
+      const input = { ...ref, body, unlockedBy: [id] };
+      const first = await call("create_track_exercise", input);
+      expect(first).toMatchObject({
+        ...ref,
+        hash: blockHash(exerciseV2),
+        position: 0,
+        revision: 1,
+        unlockedBy: [id],
+        relatedLessons: [id],
+      });
+      const target = { exerciseId: first.id };
+      expect((await call("get_track_exercise", target)).body).toEqual(body);
+      const { id: next } = await call("create_lesson", {
+        topic: topicId,
+        title: "Next",
+        blocks: [example],
+      });
+      const second = await call("create_track_exercise", { ...input, unlockedBy: [next] });
+      const edited = { ...body, title: "One more" };
+      const change = {
+        ...target,
+        position: 1,
+        body: edited,
+        expectedRevision: first.revision,
+        unlockedBy: [id, next],
+        relatedLessons: [next],
+      };
+      const updated = await call("update_track_exercise", change);
+      expect(updated).toMatchObject({
+        id: first.id,
+        position: 1,
+        revision: 2,
+        hash: blockHash({ ...exerciseV2, title: edited.title }),
+      });
+      expect((await call("update_track_exercise", change, true)).error).toContain("at revision 2");
+      const list = await call("list_track_exercises", ref);
+      expect(list).toMatchObject([
+        { id: second.id, position: 0 },
+        { id: first.id, position: 1, unlockedBy: [id, next], relatedLessons: [next] },
+      ]);
+      expect(JSON.stringify([first, updated, list])).not.toContain("private-");
+      const owner = forUser(environment().db, author.user.id);
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      const learner = await connect(undefined, app.origin);
+      await forUser(environment().db, learner.user.id).enrollTrack(
+        (await owner.getPublicHandle())!,
+        track!.slug,
+      );
+      for (const [name, args] of [
+        ["create_track_exercise", input],
+        ["update_track_exercise", { ...target, position: 0 }],
+        ["list_track_exercises", ref],
+        ["get_track_exercise", target],
+        ["validate_exercise", target],
+      ] as const) {
+        expect(await learner.call(name, args, true)).toEqual({ error: "Not found" });
+      }
+      expect(await call("get_track_exercise", target)).toMatchObject({
+        id: first.id,
+        body: edited,
+        revision: 2,
+        position: 1,
+      });
+    }, 15000);
+
+    test("Track Exercise writes reject invalid bodies and Lesson links without changing the saved Exercise", async () => {
+      const { author, call, ref, id } = await runnerFixture();
+      const { id: _blockId, ...body } = exerciseV2;
+      const input = { ...ref, body, unlockedBy: [id] };
+      const saved = await call("create_track_exercise", input);
+      const target = { exerciseId: saved.id };
+      const other = await call("create_track", { title: "Other", slug: fixtureIdentity("other") });
+      await call("upsert_topics", { topics: [{ slug: "other", title: "Other" }] });
+      await call("attach_topics_to_track", { trackId: other.id, slugs: ["other"] });
+      const outside = await call("create_lesson", { topic: "other", title: "Other", blocks: [] });
+      const linkError = { error: "Link only distinct Lessons from this Track" };
+      for (const patch of [{ unlockedBy: [outside.id] }, { relatedLessons: [id, outside.id] }]) {
+        expect(await call("create_track_exercise", { ...input, ...patch }, true)).toEqual(
+          linkError,
+        );
+        expect(await call("update_track_exercise", { ...target, ...patch }, true)).toEqual(
+          linkError,
+        );
+      }
+      const { runtime: _runtime, command: _command, steps, ...shared } = body;
+      const step = steps[0]!;
+      const unchecked = {
+        ...step,
+        files: step.files.filter(({ role }) => role === "starter" || role === "solution"),
+        checks: [],
+      };
+      for (const invalid of [
+        { unlockedBy: [] },
+        { unlockedBy: [id, id] },
+        { relatedLessons: [id, id] },
+        { body: { ...shared, steps: [unchecked] } },
+        { body: { ...shared, steps: [{ ...unchecked, kind: "write" }] } },
+      ]) {
+        for (const [name, args] of [
+          ["create_track_exercise", input],
+          ["update_track_exercise", target],
+        ] as const)
+          expect(
+            await author.client.callTool({ name, arguments: { ...args, ...invalid } }),
+          ).toMatchObject({ isError: true });
+      }
+      expect(await call("list_track_exercises", ref)).toEqual([saved]);
+    }, 15000);
+
+    test("check_track reports Track Exercise warnings by Step and only validate_exercise runs the saved files", async () => {
+      const { author, call, id, ref, fake } = await runnerFixture();
+      await call("update_lesson", { id, blocks: [{ type: "theory", markdown: "Add one." }] });
+      const { id: _blockId, ...original } = exerciseV2;
+      const step = original.steps[0]!;
+      const body = {
+        ...original,
+        statement: { ...original.statement, examples: [] },
+        steps: [
+          {
+            ...step,
+            files: step.files.filter(({ role }) => role !== "test"),
+            checks: step.checks.filter(({ visibility }) => visibility === "hidden"),
+          },
+        ],
+      };
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      const target = { exerciseId: saved.id };
+      const report = await call("check_track", ref);
+      expect(report.issues).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ...target,
+            code: "exercise_without_examples",
+            patchPath: "statement.examples",
+          }),
+          expect.objectContaining({
+            ...target,
+            stepId: step.id,
+            code: "exercise_no_visible_check",
+            patchPath: "steps[0].checks",
+          }),
+        ]),
+      );
+      expect(JSON.stringify(report)).not.toContain("private-");
+      for (const extra of [{ lessonId: id }, { blockId: exerciseV2.id }, { exercise: original }])
+        expect(
+          await author.client.callTool({
+            name: "validate_exercise",
+            arguments: { ...target, ...extra },
+          }),
+        ).toMatchObject({ isError: true });
+      expect(fake.requests).toHaveLength(0);
+      await call("update_track_exercise", { ...target, body: original });
+      fake.replies.push(incrementReport(false), incrementReport(false));
+      const { findings } = await call("validate_exercise", { ...target, stepId: step.id });
+      expect(findings).toContainEqual(
+        expect.objectContaining({
+          ...target,
+          stepId: step.id,
+          code: "exercise_solution_fails_checks",
+          hiddenCheckIds: ["private-id"],
+        }),
+      );
+      expect(fake.requests).toHaveLength(2);
+      expect((await call("get_progress")).recentExerciseAttempts).toEqual([]);
+    }, 15000);
+
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const learner = await connect(undefined, app.origin);
@@ -2910,6 +3080,7 @@ export function learningMcpTests(
         "get_track_analytics",
         "get_track_audit",
         "get_track_content",
+        "get_track_exercise",
         "get_track_graph",
         "get_translation_status",
         "list_audit_runs",
@@ -2920,6 +3091,7 @@ export function learningMcpTests(
         "list_invite_codes",
         "list_lessons",
         "list_topics",
+        "list_track_exercises",
         "list_tracks",
         "read_guide",
         "request_track_reset",

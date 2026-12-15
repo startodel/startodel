@@ -9,6 +9,7 @@ import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
   type ExerciseV2Input,
+  type TrackExerciseInput,
   ReadableBlock,
   type LessonTerms,
 } from "./content.ts";
@@ -66,6 +67,7 @@ export type TrackCheckIssueCode =
   | "quiz_term_not_taught"
   | "quiz_question_needs_code"
   | "exercise_legacy_format"
+  | "exercise_invalid_lesson"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
   | "exercise_starter_equals_solution"
@@ -110,11 +112,13 @@ export interface TrackCheckIssue {
   topicId?: string;
   lessonId?: string;
   blockId?: string;
+  exerciseId?: string;
+  stepId?: string;
   /** Zero-based position within the Quiz Block. */
   questionIndex?: number;
   /** Zero-based position within the question's options. */
   optionIndex?: number;
-  /** Relative to blockId for a Block patch, or to the Lesson for glossary warnings. */
+  /** Relative to the Block, Track Exercise body or Lesson glossary. Link issues name the list. */
   patchPath?: string;
   /** Presence of the ignored field on a legacy Exercise, including an explicit false. */
   hasRequiredForPracticeCompletion?: boolean;
@@ -197,6 +201,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "cycle",
   "topic_without_lessons",
   "lesson_without_blocks",
+  "exercise_invalid_lesson",
   "quiz_correct_index",
   "quiz_too_few_options",
   "quiz_duplicate_options",
@@ -914,13 +919,17 @@ function isProgrammingLanguage(language: string) {
 }
 
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">> &
-  Pick<TrackCheckIssue, "hasRequiredForPracticeCompletion">;
+  Pick<TrackCheckIssue, "hasRequiredForPracticeCompletion" | "stepId">;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
 export function exerciseV2Issues(block: ExerciseV2Input) {
   const issues: ExerciseWarning[] = [];
   function warn(code: ExerciseWarning["code"], patchPath: string, message: string) {
-    issues.push({ code, patchPath, message });
+    const step =
+      "steps" in block
+        ? block.steps.find((_, i) => patchPath.startsWith(`steps[${i}].`))
+        : undefined;
+    issues.push({ code, patchPath, message, ...(step && { stepId: step.id }) });
   }
   const { statement, capstone } = block;
   const tasks = "steps" in block ? block.steps : [block];
@@ -1060,6 +1069,32 @@ function contentIssues(input: TrackCheckInput): Draft[] {
   const seenQuestions: SeenQuestion[] = [];
   let hasLink = false;
   const topics = input.topicsContent ?? [];
+  if (input.exercises?.length) {
+    const members = new Set(topics.flatMap((topic) => topic.lessons.map(({ id }) => id)));
+    for (const exercise of input.exercises) {
+      const { id: exerciseId, body } = exercise;
+      for (const field of ["unlockedBy", "relatedLessons"] as const) {
+        const ids = exercise[field];
+        if (
+          (field === "unlockedBy" && !ids.length) ||
+          new Set(ids).size !== ids.length ||
+          ids.some((id) => !members.has(id))
+        )
+          issues.push(
+            draft({
+              code: "exercise_invalid_lesson",
+              severity: "error",
+              slugs: [],
+              exerciseId,
+              patchPath: field,
+              message: `Check ${field} on Track Exercise ${exerciseId}. Use distinct Lessons from this Track and at least one in unlockedBy.`,
+            }),
+          );
+      }
+      for (const warning of exerciseV2Issues(body))
+        issues.push(draft({ ...warning, severity: "warning", slugs: [], exerciseId }));
+    }
+  }
   const lessonVocabulary = new Map<TrackCheckLesson, ReturnType<typeof collectLessonVocabulary>>();
   const topicWords = new Map<string, Set<string>>();
   const topicTeachingWords = new Map<string, Set<string>>();
@@ -1512,6 +1547,10 @@ interface TrackCheckInput {
   track?: { slug: string; audience: string | null };
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
+  exercises?: readonly (Pick<TrackExerciseInput, "body" | "unlockedBy"> & {
+    id: string;
+    relatedLessons: string[];
+  })[];
   checkStarterTodo?: boolean;
   checkWriteExercise?: boolean;
   /** Omit to skip Translation warnings. */

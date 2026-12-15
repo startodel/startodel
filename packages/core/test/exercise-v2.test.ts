@@ -352,6 +352,36 @@ test("Translations supply only aligned Exercise prose and fall back after any au
   expect(() => validateBlockTranslation(explain, { rubric: [] })).toThrow();
 });
 
+test("check_track identifies invalid Lesson lists by Track Exercise id", () => {
+  const { id, ...draft } = exercise;
+  const body = TrackExerciseInput.shape.body.parse(draft);
+  const report = checkTrack({
+    topics: ["math"],
+    edges: [],
+    topicsContent: [
+      {
+        topicId: "topic",
+        slug: "math",
+        lessons: [{ id: "here", title: "Math", blocks: [exercise] }],
+      },
+    ],
+    exercises: [
+      { id, body, unlockedBy: [], relatedLessons: ["elsewhere"] },
+      { id: "valid", body, unlockedBy: ["here"], relatedLessons: ["here"] },
+    ],
+  });
+  expect(report.ok).toBe(false);
+  expect(report.issues.filter((issue) => issue.exerciseId)).toMatchObject([
+    {
+      code: "exercise_invalid_lesson",
+      severity: "error",
+      exerciseId: id,
+      patchPath: "relatedLessons",
+    },
+    { code: "exercise_invalid_lesson", severity: "error", exerciseId: id, patchPath: "unlockedBy" },
+  ]);
+});
+
 function warnings(block: unknown) {
   const report = checkTrack({
     topics: ["math"],
