@@ -95,7 +95,7 @@ Run on the target host before enabling either runtime and after every image or r
 bash ops/runner/acceptance-test.sh
 ```
 
-The [test driver](../../ops/runner/acceptance-test.sh) installs dependencies in a temporary Node container with socket access. Only the test driver needs that access. It runs the proxy and Runner integration tests against the host Engine. Require `Running Runner integration for Node and Python under runsc` and **all tests passing with zero skips**. The suites cover network isolation, hidden marker confidentiality in procfs, resource limits and accounting, proxy restrictions, Node workers, files, child processes, loopback HTTP, event loop ordering, Python imports and unittest Checks. Record Python peak bytes and the child count at the PID limit. Keep the revision disabled on any failure or skip. The smoke test and CI's runc result alone cannot satisfy this gate.
+The [test driver](../../ops/runner/acceptance-test.sh) installs dependencies in a temporary Node container with socket access. Only the test driver needs that access. It runs the proxy and Runner integration tests against the host Engine. Require `Running Runner integration for Node and Python under runsc` and **all tests passing with zero skips**. The suites cover network isolation, hidden marker confidentiality in procfs, resource limits and accounting, proxy restrictions, Node workers with default options in both `run` and `test`, files, child processes, loopback HTTP, event loop ordering, Python imports and unittest Checks. Record Python peak bytes and the child count at the PID limit. Keep the revision disabled on any failure or skip. The smoke test and CI's runc result alone cannot satisfy this gate.
 
 ### gVisor resource accounting
 
