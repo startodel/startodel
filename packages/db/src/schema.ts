@@ -371,6 +371,27 @@ export const trackExercises = pgTable(
   ],
 );
 
+// Keep the original shared history independent of later edits to the Lesson links.
+export const trackExerciseSources = pgTable(
+  "track_exercise_sources",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    exerciseId: uuid("exercise_id").primaryKey(),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id").notNull(),
+  },
+  (t) => [
+    unique("track_exercise_sources_origin").on(t.lessonId, t.blockId, t.trackId),
+    parentKey(t.userId, t.lessonId, lessons),
+    foreignKey({
+      name: "track_exercise_sources_exercise_fk",
+      columns: [t.userId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+  ],
+);
+
 // A Lesson move carries its Topic to the link and must preserve every Track membership.
 export const trackExerciseLessons = pgTable(
   "track_exercise_lessons",

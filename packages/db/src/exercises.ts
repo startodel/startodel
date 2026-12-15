@@ -351,7 +351,8 @@ export function exercisesForUser(db: Connection, userId: string) {
         const exerciseHash = blockHash(block);
         const checked = await checkAnswer(input, task, block, execute);
         return connection.transaction(async (tx) => {
-          const topic = await lockLessonTopic(tx, userId, lessonId);
+          // A migration can remove the Block while the Runner is working.
+          const topic = await exerciseTopic(tx, userId, lessonId, blockId);
           if (!topic || topic.topicId !== lesson.topicId) return;
           if (
             track &&
