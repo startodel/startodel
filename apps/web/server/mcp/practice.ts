@@ -4,7 +4,6 @@ import {
   QuizSubmissionId,
   DEFAULT_GRILL_SIZE,
   MasteryLevel,
-  PracticeLevel,
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
@@ -44,7 +43,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   });
   register(
     "get_progress",
-    "Without a filter, read perTopic Mastery and optional practiceLevel, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic levels, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), in-Lesson Exercises grouped as solved, deferred, attempted but unsolved or not started, due Reviews, Next Step and separate due Exercise Steps. Deferred means a queued Step has no assessment on the current Block Hash. Practice Level is the lowest scheduled box including upcoming Steps. Exercises never affect Mastery or Track completion. See read_guide with name agent-workflow.",
+    "Without a filter, read perTopic Mastery, Mastery distribution, perTrack completion, due Review count, ten latest Quiz Attempts, five latest Exercise Attempts and open GrillSessions. Pass track (slug or UUID) for one Track’s Lesson counts, per-Topic Mastery, latest Quiz mistakes, trackExercises counts (total, solved and solvedWithHelp), in-Lesson Exercises grouped as solved, attempted but unsolved or not started, due Reviews and Next Step. Exercises never enter Review or affect Mastery or Track completion. See read_guide with name agent-workflow.",
     z.strictObject({ track: trackRef.optional() }),
     async ({ track }) =>
       track ? resolveTrack(track, (ref) => data.getTrackProgress(ref)) : data.getProgress(),
@@ -53,7 +52,6 @@ export function registerPractice(register: Register, data: UserData, origin: str
       exercises: z
         .strictObject({
           solved: z.array(exerciseRef),
-          deferred: z.array(exerciseRef),
           attempted: z.array(exerciseRef),
           notStarted: z.array(exerciseRef),
         })
@@ -74,23 +72,12 @@ export function registerPractice(register: Register, data: UserData, origin: str
       dueReviews: z
         .array(z.looseObject({ topicId: id, title: z.string(), dueAt: z.string() }))
         .optional(),
-      dueExerciseSteps: z
-        .array(
-          exerciseRef.extend({
-            stepId: z.string().nullable(),
-            box: PracticeLevel,
-            dueAt: z.string(),
-            solved: z.boolean(),
-          }),
-        )
-        .optional(),
       nextStep: z.looseObject({ kind: z.string() }).optional(),
       perTopic: z.array(
         z.strictObject({
           topicId: id,
           slug: z.string(),
           level: MasteryLevel,
-          practiceLevel: PracticeLevel.optional(),
           title: z.string().optional(),
           readCount: z.int().optional(),
           lessonCount: z.int().optional(),

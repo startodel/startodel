@@ -75,8 +75,8 @@ async function save(id: string) {
           :icon="entry.assessment === 'got-it' ? 'check' : 'pad'"
           >{{
             entry.assessment === "got-it"
-              ? $t("practiceQueue.solved")
-              : $t("practiceQueue.unsolved")
+              ? $t("exercisePractice.solved")
+              : $t("exercisePractice.unsolved")
           }}</UiBadge
         >
         <p v-if="entry.feedback">{{ entry.feedback }}</p>

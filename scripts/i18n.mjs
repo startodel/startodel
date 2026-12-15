@@ -57,7 +57,6 @@ const families = {
     "exercises",
     "mastery",
     "unlocks",
-    "queuedSteps",
     "scheduledReviews",
     "reviewResults",
     "grills",

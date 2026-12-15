@@ -337,6 +337,13 @@
       "when": 1797364077809,
       "tag": "0047_track_exercise_outcomes",
       "breakpoints": true
+    },
+    {
+      "idx": 48,
+      "version": "7",
+      "when": 1797369663516,
+      "tag": "0048_retire_exercise_scheduling",
+      "breakpoints": true
     }
   ]
 }

@@ -18,7 +18,6 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "email_challenges",
       "enrollments",
       "exercise_attempts",
-      "exercise_solution_views",
       "grill_questions",
       "grill_sessions",
       "invite_codes",
@@ -32,7 +31,6 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "oauth_refresh_tokens",
       "oauth_requests",
       "page_visits",
-      "practice_queue",
       "profiles",
       "provider_identities",
       "quiz_attempts",
@@ -63,7 +61,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
 });
 
 test.skipIf(!url)(
-  "0042 through 0047 preserve Exercise Attempts, earned Mastery and scheduled Reviews",
+  "0048 removes Exercise schedules and preserves attempts, notes, Mastery and Topic Reviews",
   async () => {
     const db = createDatabase(url!);
     const dir = new URL("../migrations/", import.meta.url);
@@ -103,6 +101,29 @@ test.skipIf(!url)(
         await apply("0045_exercise_review_note.sql");
         await apply("0046_track_exercises.sql");
         await apply("0047_track_exercise_outcomes.sql");
+        await tx.execute(`
+          insert into practice_queue(user_id,lesson_owner_id,lesson_id,block_id,exercise_hash,box,due_at)
+            select user_id,user_id,id,'ex','hash',1,now() from lessons;
+          insert into exercise_solution_views(user_id,lesson_owner_id,lesson_id,block_id,exercise_hash)
+            select user_id,user_id,id,'ex','hash' from lessons;
+          update exercise_attempts set solution_viewed=true, review_note='Try again' where answer='B';
+          update review_items set box=3, due_at=now()+interval '3 days'`);
+        const reviews = async () => (await tx.execute("select * from review_items")).rows;
+        const before = await reviews();
+        expect(before).toMatchObject([{ box: 3 }]);
+        await apply("0048_retire_exercise_scheduling.sql");
+        const retired = await tx.execute(
+          "select to_regclass('practice_queue') as queue, to_regclass('exercise_solution_views') as pending",
+        );
+        expect(retired.rows).toEqual([{ queue: null, pending: null }]);
+        const views = await tx.execute(
+          "select answer, solution_viewed from exercise_attempts order by answer",
+        );
+        expect(views.rows).toEqual([
+          { answer: "A", solution_viewed: false },
+          { answer: "B", solution_viewed: true },
+        ]);
+        expect(await reviews()).toEqual(before);
         const data = forUser(tx, rows[0]!.userId);
         const legacy = {
           versionStatus: "unknown",
@@ -119,11 +140,15 @@ test.skipIf(!url)(
           { ...legacy, answer: "A", assessment: null },
           { ...legacy, answer: "B", assessment: "partly", assessmentMethod: "test_execution" },
         ]);
+        const noted = attempts.find((attempt) => attempt.answer === "B")!;
+        const detail = await data.getExerciseAttempt(noted.id);
+        expect(detail).toMatchObject({ reviewNote: "Try again" });
+        expect(noted).not.toHaveProperty("solutionViewed");
+        expect(detail).not.toHaveProperty("solutionViewed");
         const latest = attempts[0]!;
         await data.assessExerciseAttempt(latest.lessonId!, latest.blockId!, latest.id, "got-it");
         const progress = await data.getProgress();
         expect(progress.perTopic).toMatchObject([{ level: 2 }]);
-        expect(progress.perTopic[0]).not.toHaveProperty("practiceLevel");
         expect((await data.listReviews()).upcoming).toHaveLength(1);
         await tx.execute("drop schema exercise_upgrade cascade");
       });

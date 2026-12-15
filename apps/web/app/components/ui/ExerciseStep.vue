@@ -354,12 +354,14 @@ async function check(assessment?: "got-it" | "not-yet") {
             :disabled="checking || !edits.answer?.trim()"
             @click="check(choice)"
           >
-            {{ choice === "got-it" ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+            {{
+              choice === "got-it" ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved")
+            }}
           </UiButton>
         </div>
       </div>
       <UiBadge v-else-if="explaining && result" :icon="step.solved ? 'check' : 'pad'">
-        {{ step.solved ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+        {{ step.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
       </UiBadge>
       <UiTestRunner
         v-else-if="!explaining && (!text || result || checking)"

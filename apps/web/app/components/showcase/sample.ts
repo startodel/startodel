@@ -288,7 +288,6 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
       objectives: topic.id === "t04" ? timerObjectives : [],
     },
     mastery: { level: topic.level },
-    practiceLevel: topic.id === "t04" ? 1 : undefined,
     lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
       id: lesson.id,
       title: lesson.title,
@@ -401,12 +400,11 @@ export function sampleExerciseReport(pass: boolean): ExerciseReport {
     ],
   };
 }
-export function useSampleExercisePractice(queuedInitially = false) {
+export function useSampleExercisePractice() {
+  const revealed = ref(false);
   const practice = reactive<ExercisePractice>({
     hash: "timers",
-    steps: [
-      { stepId: null, queued: queuedInitially, solved: false, hintTiers: ["nudge", "concept"] },
-    ],
+    steps: [{ stepId: null, solved: false, hintTiers: ["nudge", "concept"] }],
   });
   const history: ExerciseHistoryEntry[] = [
     {
@@ -421,17 +419,13 @@ export function useSampleExercisePractice(queuedInitially = false) {
     },
   ];
   const actions: ExerciseActions = {
-    async defer(_, step) {
-      step.queued = true;
-      return true;
-    },
     async hint(_, tier) {
       return tier === "nudge"
         ? "Compare the two timestamps."
         : "Use `Math.max` to exclude negative delays.";
     },
-    async solution(step) {
-      step.queued = true;
+    async solution() {
+      revealed.value = true;
       return {
         files: [{ path: "answer.js", role: "solution", content: lagSolution }],
         explanation: "Subtract the scheduled time and keep the result at or above zero.",
@@ -442,7 +436,6 @@ export function useSampleExercisePractice(queuedInitially = false) {
       const { files } = input;
       const pass = files["lag.js"] === lagSolution;
       step.solved = pass;
-      step.queued = true;
       const attempt: ExerciseHistoryEntry = {
         ...sampleExerciseReport(pass),
         files,
@@ -465,7 +458,7 @@ export function useSampleExercisePractice(queuedInitially = false) {
       return history;
     },
   };
-  return { practice, actions, lessonId: queuedInitially ? "design-queued" : "design-timers" };
+  return { practice, actions, revealed, lessonId: "design-timers" };
 }
 
 export const sampleLesson = {

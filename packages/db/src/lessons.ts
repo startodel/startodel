@@ -13,7 +13,7 @@ import {
   unmetLessonSources,
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
-import { lessonExercisePractice } from "./practice-queue.ts";
+import { lessonExercisePractice } from "./exercise-progress.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {

@@ -119,40 +119,6 @@ export function readingHttpTests(
     ).toBe(409);
   });
 
-  test("Topic and Track views show Practice Level separately from Mastery only for queued steps", async () => {
-    const cookie = await signIn("practice-reader");
-    const { user } = await (await request("/api/me", cookie)).json();
-    const data = forUser(env().db, user.id);
-    await data.updateProfile({ onboardedAt: new Date() });
-    const track = await data.createTrack("Loops");
-    const topic = await data.upsertTopic({ slug: "loops", title: "Loops" });
-    await data.attachTopics(track.id, [topic.slug]);
-    const lesson = (await data.createLesson({ topicId: topic.id, title: "Stop", blocks: [quiz] }))!;
-    await data.recordQuizAttempt(lesson.id, quiz.id, [0], "ui");
-    const topicPath = "/topics/" + topic.id;
-    const trackPath = "/tracks/" + track.slug;
-    const html = async (path: string) =>
-      (await (await request(path, cookie)).text()).split('<script type="application/json"')[0]!;
-    await data.updateLesson(lesson.id, {
-      blocks: [quiz, { ...exercise, requiredForPracticeCompletion: true }],
-    });
-    const attempt = (await data.saveExerciseAttempt(lesson.id, exercise.id, "break"))!;
-    expect(await html(topicPath)).not.toContain("Practice level");
-    await data.deferExercise(lesson.id, exercise.id);
-    expect(await html(topicPath)).toContain("Practice level 0");
-    await data.assessExerciseAttempt(lesson.id, exercise.id, attempt.id, "got-it");
-    expect(await (await request("/api" + topicPath, cookie)).json()).toMatchObject({
-      mastery: { level: 2 },
-      practiceLevel: 1,
-    });
-    const graph = await (await request("/api" + trackPath + "/graph", cookie)).json();
-    expect(graph).not.toHaveProperty("practice");
-    expect(graph.topics).toMatchObject([{ level: 2, practiceLevel: 1 }]);
-    expect(await html(topicPath)).toContain("Practice level 1");
-    expect(await html("/progress")).toContain("Practice level 1");
-    expect(await html(trackPath)).not.toContain("Verified practice");
-  });
-
   test("the Lesson payload follows the selected Track before and after a read, including due Reviews", async () => {
     const cookie = await signIn("reader-next-step");
     const { user } = await (await request("/api/me", cookie)).json();

@@ -99,8 +99,6 @@ const next = computed<DashboardNext>(() => {
       :reviews="loaded ? reviews : undefined"
       :practice-to="() => screenPath('reviews') + '?state=practice'"
       :reviews-to="screenPath('reviews')"
-      :due-practice-count="loaded && !empty && state !== 'clear' ? 1 : 0"
-      :queue-to="screenPath('progress') + '#practice'"
       :progress-to="screenPath('progress')"
     />
   </ShowcaseApp>

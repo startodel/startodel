@@ -251,7 +251,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     await alice.updateTrackExercise(exercise.id, { body });
     expect((await bob.getProgress()).recentExerciseAttempts[0]?.versionStatus).toBe("outdated");
     expect((await bob.getTrackGraph(track.id))?.exercises).toMatchObject([{ outcome: "solved" }]);
-    expect(await bob.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    expect(await bob.listReviews()).toMatchObject({ due: [], upcoming: [] });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -299,7 +299,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await bob.getTrackProgress(track.id)).toMatchObject({
       trackExercises: { total: 1, solved: 0, solvedWithHelp: 1 },
     });
-    expect(await bob.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    expect(await bob.listReviews()).toMatchObject({ due: [], upcoming: [] });
     const reset = (await bob.previewTrackReset(track.id))!;
     expect(reset.impact).toMatchObject({ status: "ready", counts: { exercises: 1 } });
     await bob.resetTrackProgress(track.id, reset.snapshot, Date.now() + 10000);
@@ -548,100 +548,36 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
   });
 
-  test("Practice Level includes upcoming steps and ignores legacy selection and pending deliveries", async () => {
-    vi.setSystemTime(new Date("2026-03-08T23:59:59Z"));
+  test("a failed Exercise leaves Topic enrollment and Review intervals to Mastery and Verdicts", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const track = await alice.createTrack("Queues");
-    await alice.attachTopics(track.id, [topic.slug]);
-    const task = { type: "exercise", prompt: "Schedule work", solution: "setTimeout(fn)" };
     const lesson = (await alice.createLesson({
       topicId: topic.id,
       title: "Callbacks",
-      blocks: [
+      blocks: [{ ...explanation, id: "order" }],
+    }))!;
+    const fail = () =>
+      alice.checkExercise(
+        lesson.id,
+        "order",
         {
-          type: "quiz",
-          id: "q",
-          questions: [{ prompt: "When?", options: ["Now", "Later"], correctIndex: 1 }],
+          answer: "Receive before send.",
+          assessment: "not-yet",
         },
-        { ...task, id: "a", requiredForPracticeCompletion: true },
-        { ...task, id: "b", requiredForPracticeCompletion: false },
-      ],
-    }))!;
-    await alice.recordQuizAttempt(lesson.id, "q", [1], "ui");
-    const submission = randomUUID();
-    const save = () =>
-      alice.saveExerciseAttempt(lesson.id, "a", "setTimeout(fn)", track.id, submission);
-    const first = (await save())!;
-    expect(await alice.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
-    expect(await alice.getTopicDetails(topic.id)).not.toHaveProperty("practiceLevel");
-    const passed = await alice.assessExerciseAttempt(lesson.id, "a", first.id, "got-it");
-    expect(passed?.mastery).toBe(2);
-    const queue = await alice.listPracticeQueue();
-    expect(queue.upcoming).toMatchObject([{ blockId: "a", box: 1, solved: true }]);
-    expect(queue.upcoming[0]!.dueAt.getTime() - passed!.attempt.assessedAt!.getTime()).toBe(
-      259200000,
-    );
-    await save();
-    await alice.saveExerciseAttempt(lesson.id, "a", "pending");
-    await alice.deferExercise(lesson.id, "a");
-    expect(await alice.listPracticeQueue()).toEqual(queue);
-    expect(await alice.getTopicDetails(topic.id)).toMatchObject({
-      mastery: { level: 2 },
-      practiceLevel: 1,
-    });
-    await alice.deferExercise(lesson.id, "b");
-    expect(await alice.getTrackGraph(track.id)).toMatchObject({
-      topics: [{ level: 2, practiceLevel: 0 }],
-    });
-    expect(await alice.getProgress()).toMatchObject({
-      perTopic: [{ topicId: topic.id, level: 2, practiceLevel: 0 }],
-    });
-    expect(await bob.getTopicDetails(topic.id)).toBeUndefined();
-    await alice.updateLesson(lesson.id, {
-      blocks: [{ ...task, id: "a", prompt: "Change the order." }],
-    });
-    expect(await alice.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
-    await alice.deferExercise(lesson.id, "a");
-    await alice.assessExerciseAttempt(lesson.id, "a", first.id, "got-it");
-    expect((await alice.listPracticeQueue()).due).toMatchObject([
-      { blockId: "a", box: 0, solved: false },
+        vi.fn(),
+      );
+    expect(await fail()).toMatchObject({ assessment: "not-yet" });
+    expect(await alice.listReviews()).toMatchObject({ due: [], upcoming: [] });
+    await alice.setMastery(topic.id, 2);
+    expect((await alice.listReviews()).upcoming).toMatchObject([{ topicId: topic.id, box: 0 }]);
+    const result = await alice.recordReviewResult(topic.id, "strong");
+    await fail();
+    expect((await alice.listReviews()).upcoming).toMatchObject([
+      {
+        topicId: topic.id,
+        box: 1,
+        dueAt: new Date(result!.lastReviewedAt!.getTime() + 3 * 86400000),
+      },
     ]);
-  });
-
-  test("the Practice Queue follows Lesson access across Tracks and isolates the learner from the author", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const lesson = (await alice.createLesson({
-      topicId: topic.id,
-      title: "Order",
-      blocks: [{ type: "exercise", id: "task", prompt: "When?", solution: "Later." }],
-    }))!;
-    const tracks = [await alice.createTrack("Events"), await alice.createTrack("Queues")];
-    expect(await bob.deferExercise(lesson.id, "task")).toBeUndefined();
-    for (const track of tracks) {
-      await alice.attachTopics(track.id, [topic.slug]);
-      await alice.setTrackVisibility(track.id, "public", true);
-      await bob.enrollTrack(handle, track.slug);
-    }
-    await Promise.all([bob.deferExercise(lesson.id, "task"), bob.deferExercise(lesson.id, "task")]);
-    expect((await bob.listPracticeQueue()).due).toHaveLength(1);
-    expect((await alice.listPracticeQueue()).due).toEqual([]);
-    expect(await bob.getMastery(topic.id)).toBeUndefined();
-    expect(await bob.markLessonRead(lesson.id)).toMatchObject({ mastery: 1 });
-    for (const track of tracks) {
-      expect(await bob.getTrackGraph(track.id)).toMatchObject({
-        topics: [{ practiceLevel: 0, level: 1 }],
-      });
-      expect(await bob.getTrackGraph(track.id)).toMatchObject({ nextAction: { kind: "finished" } });
-      await bob.leaveTrack(track.id);
-    }
-    expect(await bob.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
-    expect(await bob.deferExercise(lesson.id, "task")).toBeUndefined();
-    await expect(
-      db.$client.query(
-        "insert into practice_queue(user_id,lesson_owner_id,lesson_id,block_id,exercise_hash,box,due_at) values ($1,$1,$2,'x','hash',0,now())",
-        [owners[1], lesson.id],
-      ),
-    ).rejects.toMatchObject({ code: "23503" });
   });
 
   test("a Check delivery runs once outside the write transaction and keeps the submitted Block Hash", async () => {
@@ -708,23 +644,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(execute).toHaveBeenCalledTimes(1);
     const progress = await alice.getProgress();
     expect(progress.recentExerciseAttempts[0]).not.toHaveProperty("report");
-    expect(progress.perTopic[0]).not.toHaveProperty("practiceLevel");
     expect((await alice.markLessonRead(lesson.id))?.mastery).toBe(1);
-    // A retry and an attempt on a different revision both leave the marker intact.
-    const changed = (await alice.getLesson(lesson.id))!.blocks[0]!;
-    expect(await alice.recordSolutionView(lesson.id, block.id, undefined, blockHash(changed))).toBe(
-      true,
-    );
-    await check();
-    await alice.updateLesson(lesson.id, { blocks: [block] });
-    const submit = () => alice.checkExercise(lesson.id, block.id, { files }, execute);
-    await submit();
-    await Promise.all([submit(), submit()]);
-    const { rows } = await db.$client.query(
-      "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
-      [owners[0], lesson.id],
-    );
-    expect(rows.map((r) => r.solution_viewed)).toEqual([false, false, true, false]);
     await alice.updateLesson(lesson.id, {
       blocks: [{ type: "exercise", id: block.id, prompt: "Now?", solution: "Later." }],
     });

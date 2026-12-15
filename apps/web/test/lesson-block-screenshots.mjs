@@ -134,24 +134,11 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   const dialog = page.getByRole("dialog", { name: exerciseV2.statement.goal, exact: true });
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
   const solve = button(card, en.exercisePractice.solve);
-  const later = button(card, en.exercisePractice.later);
-  const queued = card.getByText(en.exercisePractice.queued, { exact: true });
   const scroll = () => page.evaluate(() => window.scrollY);
-  const practice = async (id, control, body) => {
-    const response = page.waitForResponse((res) =>
-      res.url().endsWith(`/api/lessons/${id}/exercise/increment/practice`),
-    );
-    await control.click();
-    const saved = await response;
-    assert.equal(saved.status(), 200);
-    assert.deepEqual(saved.request().postDataJSON(), body);
-  };
   const path = "/lessons/" + lesson.id + "#lesson-block-increment";
   await page.context().clearCookies({ name: "startodel-theme" });
   await visit(path);
   await page.evaluate(() => document.fonts.ready);
-  assert.ok(await later.isVisible());
-  assert.equal(await queued.count(), 0);
   for (const width of [1440, 390]) {
     await page.setViewportSize({ width, height: 900 });
     for (const theme of ["light", "dark"]) {
@@ -192,7 +179,7 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
         assert.match(await test.innerText(), /test\('positive'/);
         for (const target of [
           button(dialog, en.ui.close),
-          button(dialog, en.exercisePractice.done),
+          button(dialog, en.exercisePractice.check),
         ]) {
           const box = await target.boundingBox();
           assert.ok(box.width >= 44 && box.height >= 44);
@@ -209,29 +196,6 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
       assert.equal(await scroll(), before);
     }
   }
-  await practice(lesson.id, later, { action: "later", stepId: "first" });
-  await queued.waitFor();
-  assert.equal(await later.count(), 0);
-  await visit(path);
-  await queued.waitFor();
-  for (const width of [390, 1440]) {
-    await page.setViewportSize({ width, height: 900 });
-    await card.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-    await shot(`lesson-exercise-queued-dark-${width}`, { fullPage: false });
-  }
-  await visit("/progress");
-  const links = page.locator(`#practice a[href="${path}"]`);
-  assert.equal(await links.count(), 1);
-  await links.click();
-  await page.waitForURL((url) => url.pathname + url.hash === path);
-  await page.waitForFunction(() => {
-    const card = document.querySelector("#lesson-block-increment");
-    if (!card) return false;
-    const { top, bottom } = card.getBoundingClientRect();
-    return top >= 0 && bottom <= innerHeight;
-  });
-  await queued.waitFor();
-
   // Leave a fresh, single-task Exercise without marking the Lesson read.
   await page.setViewportSize({ width: 390, height: 700 });
   await visit("/ru/lessons/" + next.id);
@@ -247,12 +211,7 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
       return el.scrollTop > 0;
     }),
   );
-  const done = button(sheet, ru.exercisePractice.done);
-  await page.route("**/exercise/increment/practice", (route) => route.abort(), { times: 1 });
-  await done.click();
-  await sheet.getByText(ru.exercisePractice.error).waitFor();
-  await practice(next.id, done, { action: "done-for-now" });
-  await card.getByText(ru.exercisePractice.queued).waitFor();
+  await button(sheet, ru.ui.close).click();
   await sheet.waitFor({ state: "hidden" });
   await card.locator("button:focus").waitFor();
   assert.ok(await start.evaluate((el) => el === document.activeElement));
@@ -264,7 +223,7 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   assert.equal(details.readAt, null);
   assert.deepEqual(details.exerciseAttempts, []);
   assert.deepEqual(details.exercisePractice[0].steps, [
-    { stepId: null, solved: false, queued: true, hintTiers: ["nudge", "concept", "near-solution"] },
+    { stepId: null, solved: false, hintTiers: ["nudge", "concept", "near-solution"] },
   ]);
   assert.deepEqual(
     await (
@@ -403,10 +362,9 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
           const messages = locale === "en" ? en : ru;
           for (const text of [
             exerciseV2.introduction,
-            messages.practiceQueue.easy,
+            messages.exercisePractice.easy,
             messages.lesson.minutes.replace("{n}", "7"),
             messages.exercisePractice.solve,
-            messages.exercisePractice.later,
           ])
             assert.ok((await exercise.innerText()).includes(text), text);
           assert.equal(await exercise.locator("pre").count(), 0);

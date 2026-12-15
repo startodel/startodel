@@ -5,11 +5,9 @@ import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import {
   exerciseAttempts,
-  exerciseSolutionViews,
   trackExerciseOutcomes,
   grillSessions,
   lessonProgress,
-  practiceQueue,
   quizAttempts,
   reviewItems,
   reviewResults,
@@ -61,7 +59,6 @@ function emptyCounts() {
     practiceQuizzes: 0,
     reasks: 0,
     exercises: 0,
-    queuedSteps: 0,
     mastery: 0,
     unlocks: 0,
     scheduledReviews: 0,
@@ -70,7 +67,7 @@ function emptyCounts() {
     questions: 0,
   };
 }
-type Category = keyof ReturnType<typeof emptyCounts> | "pending" | "outcome";
+type Category = keyof ReturnType<typeof emptyCounts> | "outcome";
 type Conflict =
   | "shared_topic"
   | "shared_slug"
@@ -119,7 +116,6 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
       where t.slug=m.slug and t.id<>m.id and (t.user_id=${userId}
         or exists(select 1 from lesson_progress p where p.user_id=${userId} and p.lesson_id=l.id)
         or exists(select 1 from quiz_attempts q where q.user_id=${userId} and q.lesson_id=l.id)
-        or exists(select 1 from practice_queue p where p.user_id=${userId} and p.lesson_id=l.id)
         or exists(select 1 from exercise_attempts x where x.user_id=${userId} and x.lesson_id=l.id)))
     union select 'exercise_context',l.slug from exercise_attempts x left join material l on l.id=x.lesson_id
       where x.user_id=${userId} and x.exercise_id is null and ((x.track_id=${track.id} and l.id is null)
@@ -157,10 +153,6 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
     where x.user_id=${userId} and x.exercise_id is not null and x.track_id=${track.id}
   union all select 'outcome',o.id::text,o.xmin::text,null from track_exercise_outcomes o
     join track_exercises x on x.id=o.exercise_id where o.user_id=${userId} and x.track_id=${track.id}
-  union all select 'queuedSteps',p.id::text,p.xmin::text,case when p.created_at<l.since then l.slug end
-    from practice_queue p join material l on l.id=p.lesson_id where p.user_id=${userId}
-  union all select 'pending',v.id::text,v.xmin::text,null
-    from exercise_solution_views v join material l on l.id=v.lesson_id where v.user_id=${userId}
   ${sql.join(
     anchorTables.map(([kind, table]) => {
       return sql`union all select ${kind},r.id::text,r.xmin::text,
@@ -179,8 +171,7 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
   const counts = emptyCounts();
   const earlier = new Set<string>();
   for (const { kind, earlier: slug } of rows) {
-    if (kind !== "topic" && kind !== "lesson" && kind !== "pending" && kind !== "outcome")
-      counts[kind]++;
+    if (kind !== "topic" && kind !== "lesson" && kind !== "outcome") counts[kind]++;
     if (slug) earlier.add(slug);
   }
   for (const slug of earlier) conflicts.push({ reason: "earlier_progress", slug });
@@ -227,8 +218,6 @@ export function resetsForUser(db: Connection, userId: string) {
             ...anchorTables.map(([kind, table]) => [table, ids(kind)] as const),
             [exerciseAttempts, ids("exercises")],
             [trackExerciseOutcomes, ids("outcome")],
-            [practiceQueue, ids("queuedSteps")],
-            [exerciseSolutionViews, ids("pending")],
             [quizAttempts, ids("lessonQuizzes", "practiceQuizzes")],
             [lessonProgress, ids("reads")],
           ] as const) {

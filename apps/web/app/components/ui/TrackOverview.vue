@@ -345,7 +345,7 @@ async function selectAction(id: string) {
             <div class="s-cluster">
               <UiBadge v-if="exercise.locked" icon="lock">{{ $t("board.locked") }}</UiBadge>
               <UiBadge v-if="exercise.outcome === 'solved'" icon="check" tone="sage">{{
-                $t("practiceQueue.solved")
+                $t("exercisePractice.solved")
               }}</UiBadge>
               <UiBadge
                 v-else-if="exercise.outcome === 'solved-with-help'"

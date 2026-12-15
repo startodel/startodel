@@ -56,7 +56,7 @@ const closed = computed(() => props.outcome !== "not-started");
           $t("lesson.minutes", { n: $n(body.statement.estimatedMinutes) })
         }}</UiBadge>
         <UiBadge v-if="outcome === 'solved'" icon="check" tone="sage">{{
-          $t("practiceQueue.solved")
+          $t("exercisePractice.solved")
         }}</UiBadge>
         <UiBadge v-else-if="outcome === 'solved-with-help'" icon="eye" tone="ochre">{{
           $t("trackExercise.helped")

@@ -15,7 +15,6 @@ import {
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
 const exercisePractice = useSampleExercisePractice();
-const alreadyQueued = useSampleExercisePractice(true);
 const end = useSampleLessonEnd();
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
@@ -251,15 +250,6 @@ const prompt =
       layout="block"
     >
       <UiExerciseHistory :actions="exercisePractice.actions" />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
-      id="specimen-exercise-queued"
-      label="Exercise v2 · in Practice Queue"
-      layout="block"
-    >
-      <UiLessonBlock :index="3" :block="sampleExerciseV2">
-        <UiExerciseAnnouncement :exercise="sampleExerciseV2" v-bind="alreadyQueued" />
-      </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-exercise-check"

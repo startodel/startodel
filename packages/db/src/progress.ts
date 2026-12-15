@@ -9,7 +9,6 @@ import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from
 import { nextDueReview } from "./practice.ts";
 import { trackProgressSummary } from "./track-progress.ts";
 import { quizAttemptColumns, type CatalogKey, type Transaction } from "./owned.ts";
-import { practiceByTopic, duePracticeCount } from "./practice-queue.ts";
 import { recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import {
@@ -199,7 +198,6 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             secondaryReview,
             hasConnectedAgent: usedTokens.length > 0 || (await hasOAuthConnection(tx, userId)),
             dueReviewsCount,
-            duePracticeCount: await duePracticeCount(tx, userId, before),
             tracks: perTrack.map((track) => ({
               ...track,
               percent: track.total ? Math.floor((100 * track.completed) / track.total) : 0,
@@ -213,7 +211,6 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
       return db.transaction(
         async (tx) => {
           const perTrack = await trackProgress(tx);
-          const practice = await practiceByTopic(tx, userId);
           const { perTopic, activity } = await topicActivity(tx, userId);
           const masteryDistribution = [0, 0, 0, 0, 0];
           for (const topic of perTopic)
@@ -224,10 +221,7 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             .where(eq(topicEdges.userId, userId));
           return {
             perTrack,
-            perTopic: perTopic.map(({ sourceIds, ...row }) => ({
-              ...row,
-              ...practice(...sourceIds),
-            })),
+            perTopic,
             edges,
             masteryDistribution,
             activity,
@@ -269,10 +263,9 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
             .orderBy(topics.slug, topics.id);
           const masteryDistribution = [0, 0, 0, 0, 0];
           const perTrack = await trackProgress(tx);
-          const practice = await practiceByTopic(tx, userId);
           const perTopic = readable.map(({ owned, ...row }) => {
             if (owned) masteryDistribution[row.level] = masteryDistribution[row.level]! + 1;
-            return { ...row, ...practice(row.topicId) };
+            return row;
           });
           const dueReviewsCount = await tx.$count(
             reviewItems,

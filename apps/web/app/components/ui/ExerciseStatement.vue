@@ -51,8 +51,8 @@ const selected = defineModel<number>("selected", { required: true });
             :icon="item.solved ? 'check' : 'pad'"
             @click="selected = i"
           >
-            {{ $t("practiceQueue.step", { id: $n(i + 1) }) }} ·
-            {{ item.solved ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+            {{ $t("exercisePractice.step", { id: $n(i + 1) }) }} ·
+            {{ item.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
           </UiButton>
         </li>
       </ol>

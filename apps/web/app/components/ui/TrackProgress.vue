@@ -8,8 +8,7 @@ const track = computed(() => props.data?.perTrack[0]);
 const groups = computed(
   () =>
     [
-      { key: "solved", label: t("practiceQueue.solved"), icon: "check" },
-      { key: "deferred", label: t("trackProgress.deferred"), icon: "clock" },
+      { key: "solved", label: t("exercisePractice.solved"), icon: "check" },
       { key: "attempted", label: t("trackProgress.attempted"), icon: "exercise" },
       { key: "notStarted", label: t("trackProgress.notStarted"), icon: "pad" },
     ] as const,
@@ -88,9 +87,6 @@ const next = computed(() => {
       >
         <template #cell-title="{ row }">
           <strong>{{ row.title }}</strong>
-          <p v-if="row.practiceLevel !== undefined" class="s-label">
-            {{ $t("topic.practiceLevel", { level: $n(row.practiceLevel) }) }}
-          </p>
         </template>
         <template #cell-read="{ row }"
           ><span class="s-num">{{ $n(row.readCount) }} / {{ $n(row.lessonCount) }}</span></template
@@ -133,22 +129,6 @@ const next = computed(() => {
               {{ $t("trackProgress.answer", { answer: q.chosen ?? $t("quiz.unknown") }) }}
             </p>
           </div>
-        </section>
-        <section>
-          <h3 class="s-eyebrow">
-            {{ $t("trackProgress.due") }} · {{ $n(data.dueExerciseSteps.length) }}
-          </h3>
-          <NuxtLinkLocale
-            v-for="step in data.dueExerciseSteps"
-            :key="[step.lessonId, step.blockId, step.stepId].join('/')"
-            class="s-link"
-            :to="lessonTo(step)"
-          >
-            {{ step.title
-            }}<template v-if="step.stepId">
-              · {{ $t("practiceQueue.step", { id: step.stepId }) }}</template
-            >
-          </NuxtLinkLocale>
         </section>
       </div>
       <section v-if="data.trackExercises?.total" class="s-stack">
@@ -215,10 +195,10 @@ const next = computed(() => {
 .s-track-progress__groups {
   display: grid;
   gap: var(--s-4);
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .s-track-progress__groups {
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .s-track-progress section {
   display: grid;

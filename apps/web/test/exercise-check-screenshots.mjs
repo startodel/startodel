@@ -127,7 +127,7 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
     await button(en.exercisePractice.check).click();
     await dialog
       .locator(".s-runner")
-      .getByText(pass ? en.practiceQueue.solved : en.practiceQueue.unsolved, { exact: true })
+      .getByText(pass ? en.exercisePractice.solved : en.exercisePractice.unsolved, { exact: true })
       .waitFor();
     assert.doesNotMatch(await dialog.innerText(), /private-|SECRET|solutionViewed/);
     await capture(pass ? "passing" : "failing");
@@ -169,7 +169,6 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
   await owner.markLessonRead(lesson.id);
   await owner.markLessonRead(next.id);
   await owner.recordQuizAttempt(next.id, "difference", [{ choice: 0 }], "ui");
-  await owner.deferExercise(next.id, "sequence-1");
   const attempt = await owner.saveExerciseAttempt(next.id, "sequence-0", "Three", track.id);
   await owner.assessExerciseAttempt(next.id, "sequence-0", attempt.id, "got-it");
   await visit("/tracks/" + track.slug);
@@ -342,7 +341,7 @@ export async function checkTrackExercisePage({
   assert.equal(await run.count(), 0);
   await capture("read-only");
   await visit(path);
-  await list.getByText(copy.practiceQueue.solved, { exact: true }).waitFor();
+  await list.getByText(copy.exercisePractice.solved, { exact: true }).waitFor();
   await learner.markLessonRead(next.id);
   await visit(path);
   await list.getByRole("link", { name: lockedTitle }).click();
