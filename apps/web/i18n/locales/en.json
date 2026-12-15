@@ -55,6 +55,8 @@
   "nav": {
     "programme": "Track programme",
     "searchProgramme": "Find a Topic or Lesson",
+    "readingProgress": "{title} · {percent}% of Topics read",
+    "clearSearch": "Clear search",
     "noMatches": "No matching Topics or Lessons",
     "allTracks": "All Tracks",
     "account": "Account",

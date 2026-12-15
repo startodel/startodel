@@ -288,6 +288,8 @@ export async function checkTrackWorkspace({
     if (width === 1440) {
       // Collapsing the row leaves its explicit ?topic= URL in place. A repeated rail link
       // must reopen it even though the router has no new address to visit.
+      await visit(base + "?topic=" + topics[0].id + "&extra=kept#programme");
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor();
       const rail = page.locator(".s-programme:visible");
       const link = rail.locator(".s-rail__topic").filter({ hasText: topics[0].title });
       const address = page.url();
@@ -337,6 +339,59 @@ export async function checkTrackWorkspace({
   await openEditor(ru);
   await page.keyboard.press("Escape");
   await focused(actions(ru));
+  const second = await author.createTrack({ title: "React 19 с нуля", language: "ru" });
+  async function checkSidebar(width, theme) {
+    const opener = page.getByRole("button", { name: ru.nav.tracks, exact: true });
+    if (width < 1440) await opener.press("Enter");
+    const rail = page.locator(".s-programme:visible");
+    const address = page.url();
+    const historyLength = await page.evaluate(() => history.length);
+    const search = rail.getByRole("searchbox");
+    await search.waitFor();
+    const fits = async () => {
+      assert.deepEqual(
+        await rail
+          .locator("a,button,ol,ul")
+          .evaluateAll((els) =>
+            els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+          ),
+        [],
+      );
+    };
+    await fits();
+    await capture("sidebar-programme-" + width + "-" + theme);
+    const toggle = rail.getByRole("button", { name: new RegExp(topics[0].title) });
+    await toggle.press("Space");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(
+      await rail.locator(".s-rail__topic[aria-current]").getAttribute("title"),
+      topics[2].title,
+    );
+    await search.fill("missing lesson");
+    await rail.getByText(ru.nav.noMatches).waitFor();
+    await rail.getByRole("button", { name: ru.nav.clearSearch }).press("Enter");
+    await focused(search);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    const all = rail.getByRole("button", { name: ru.nav.allTracks });
+    await all.press("Enter");
+    await focused(all);
+    const selected = rail.locator(".s-rail__item--track[aria-current]");
+    assert.equal(await selected.getAttribute("href"), base);
+    const another = rail.getByRole("link", { name: new RegExp(second.title) });
+    assert.equal(await another.getAttribute("href"), "/ru/tracks/" + second.slug);
+    await fits();
+    await capture("sidebar-tracks-" + width + "-" + theme);
+    await page.keyboard.press("ArrowLeft");
+    await focused(rail.getByRole("button", { name: ru.track.programme, exact: true }));
+    await page.keyboard.press("Space");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(page.url(), address);
+    assert.equal(await page.evaluate(() => history.length), historyLength);
+    if (width < 1440) {
+      await page.keyboard.press("Escape");
+      await focused(opener);
+    }
+  }
   for (const width of [390, 768, 1440]) {
     for (const { prefix, copy } of [
       { prefix: "/ru", copy: ru },
@@ -349,6 +404,7 @@ export async function checkTrackWorkspace({
         await fit();
         await checkProgrammeHeading(width);
         if (prefix && theme === "dark") await capture("overview-" + width + "-dark");
+        if (prefix) await checkSidebar(width, theme);
       }
     }
   }

@@ -40,7 +40,7 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
       <div class="s-shell__column">
         <UiTopBar :crumbs="crumbs" :user="user" :home="home" @logout="$emit('logout')">
           <template v-if="tracks?.length" #navigation>
-            <UiModal v-model:open="panelOpen" size="sm" :title="$t('nav.tracks')">
+            <UiModal v-model:open="panelOpen" size="nav" :title="$t('nav.tracks')">
               <template #trigger>
                 <button type="button" class="s-shell__programme" :aria-label="$t('nav.tracks')">
                   <UiIcon name="rail" :size="18" />
@@ -106,8 +106,14 @@ const collapsed = defineModel<boolean>("collapsed", { default: false });
   background: var(--s-selected);
 }
 .s-shell__panel.s-programme {
-  height: min(40rem, calc(100dvh - 10rem));
-  padding: 0;
+  max-height: min(50rem, calc(100dvh - var(--s-8) - 2px));
+  padding: var(--s-4) var(--s-2);
+}
+.s-shell__panel.s-programme:has(.s-programme__track) {
+  height: 100dvh;
+}
+.s-shell__panel :deep(.s-programme__views) {
+  margin-right: calc(var(--s-control-sm) + var(--s-5));
 }
 .s-shell__skip {
   position: absolute;

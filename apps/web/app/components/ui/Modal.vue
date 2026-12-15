@@ -18,8 +18,8 @@ withDefaults(
     title: string;
     /** One sentence under the title. Screen readers announce it when the dialog opens. */
     description?: string;
-    /** lg gives room to a wide figure. A side panel fills the screen on phones. */
-    size?: "sm" | "md" | "lg" | "fullscreen" | "side";
+    /** A side panel fills the phone. A nav panel shares the first row with its close button. */
+    size?: "sm" | "md" | "lg" | "fullscreen" | "side" | "nav";
     /** Render the panel in the page flow. For documentation only. */
     inline?: boolean;
   }>(),
@@ -56,7 +56,9 @@ const layer = useLayer();
         :aria-describedby="description ? undefined : ''"
       >
         <header class="s-modal__header">
-          <DialogTitle class="s-modal__title">{{ title }}</DialogTitle>
+          <DialogTitle class="s-modal__title" :class="{ 's-sr': size === 'nav' }">{{
+            title
+          }}</DialogTitle>
           <DialogClose class="s-modal__close" :aria-label="$t('ui.close')"
             ><UiIcon name="x"
           /></DialogClose>
@@ -101,8 +103,27 @@ const layer = useLayer();
 .s-root .s-modal[data-state="open"] {
   animation: s-modal-in var(--s-dur-3) var(--s-ease);
 }
-.s-root .s-modal--sm {
+.s-root .s-modal--sm,
+.s-root .s-modal--nav {
   --_w: 24rem;
+}
+.s-root .s-modal--nav {
+  top: var(--s-4);
+  translate: -50% 0;
+}
+.s-root .s-modal--nav[data-state="open"] {
+  animation-name: s-fade-in;
+}
+.s-root .s-modal--nav .s-modal__header {
+  position: absolute;
+  top: calc(var(--s-4) + 3px);
+  right: var(--s-4);
+  padding: 0;
+  border: 0;
+}
+.s-root .s-modal--nav .s-modal__body {
+  padding: 0;
+  grid-template-columns: minmax(0, 1fr);
 }
 .s-root .s-modal--lg {
   --_w: 72rem;

@@ -55,6 +55,8 @@
   "nav": {
     "programme": "Программа трека",
     "searchProgramme": "Найти тему или урок",
+    "readingProgress": "{title} · прочитано {percent}% тем",
+    "clearSearch": "Очистить поиск",
     "noMatches": "Таких тем и уроков нет",
     "allTracks": "Все треки",
     "account": "Аккаунт",
