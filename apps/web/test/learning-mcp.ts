@@ -1180,7 +1180,7 @@ export function learningMcpTests(
       );
       expect(examples).toHaveLength(2);
       const [legacy, final] = examples;
-      const [starter, , visibleTest, hiddenTest] = final.files;
+      const [starter, , visibleTest, repeatTest, hiddenTest] = final.files;
       const { db } = environment();
       const owner = forUser(db, author.user.id);
       const learner = await connect(undefined, app.origin);
@@ -1214,15 +1214,16 @@ export function learningMcpTests(
         introduction: final.introduction,
         statement: { ...draft.statement, estimatedMinutes: final.statement.estimatedMinutes },
         difficulty: final.difficulty,
-        files: [...draft.files, visibleTest, hiddenTest],
+        files: [...draft.files, visibleTest, repeatTest, hiddenTest],
         checks: final.checks,
       };
       expect(exercise).toEqual(final);
       const tests: [string, string][] = [
         [visibleTest.path, "deferred"],
+        [repeatTest.path, "repeat"],
         [hiddenTest.path, "order"],
       ];
-      fake.replies.push(runnerReport(tests, ["deferred", "order"]), runnerReport(tests), {
+      fake.replies.push(runnerReport(tests, ["deferred", "repeat", "order"]), runnerReport(tests), {
         stdout: "returned\nready\n",
       });
       expect((await call("validate_exercise", { exercise })).findings).toEqual([]);
@@ -1238,9 +1239,10 @@ export function learningMcpTests(
       ]);
       const [visible] = (await learner.call("get_lesson", { id })).blocks;
       expect(visible).toMatchObject({ id: legacy.id, kind: "write", statement: final.statement });
-      expect(visible.files).toEqual([starter, visibleTest]);
+      expect(visible.files).toEqual([starter, visibleTest, repeatTest]);
       expect(visible.checks).toEqual([
         { id: "deferred", title: final.checks[0].title, visibility: "visible" },
+        { id: "repeat", title: final.checks[1].title, visibility: "visible" },
       ]);
       expect(visible).not.toHaveProperty("solution");
       expect(visible).not.toHaveProperty("prompt");
@@ -3174,6 +3176,7 @@ export function learningMcpTests(
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",
+        "references/exercise-quality",
         "references/legacy-exercise-migration",
         "references/level-pair",
         "references/python",

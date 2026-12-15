@@ -82,7 +82,7 @@ test("skill files have valid front matter and identical bytes across builds and 
   }
 });
 
-test("Track skills install all references and Content Audit shares the editorial standard", async () => {
+test("Track skills install all references and Content Audit shares the editorial and Exercise references", async () => {
   const output = await outputDirectory();
   await buildSkills(source, output);
   const file = "references/browser-tasks.md";
@@ -95,7 +95,7 @@ test("Track skills install all references and Content Audit shares the editorial
     const expected = name.startsWith("startodel-build-track")
       ? files
       : name === "startodel-content-audit"
-        ? ["references/editorial-standard.md"]
+        ? ["references/editorial-standard.md", "references/exercise-quality.md"]
         : [];
     expect([...new Set(references)].sort()).toEqual(expected);
     if (!expected.length) {
