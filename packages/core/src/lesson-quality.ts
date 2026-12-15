@@ -60,7 +60,7 @@ const runDirections = [
   /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet|computation)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
   /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
   /^copy\s+this(?=\s+(?:code|snippet|example|program|file|into\s+(?:your\s+)?node|(?:in)?to\s+a\s+file)\b|\s*(?:[.!:,]|$))/i,
-  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:node\s+)?[\w./-]+\.[cm]?[jt]s\b/i,
+  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:node\s+)?[\w./-]+\.[cm]?[jt]s(?=[\s;]|$)/i,
   /^сохрани(?:те)?\s+(?:(?:этот\s+)?модуль\s+как|вычисление\s+в\s+(?:отдельном\s+)?файле)(?!\p{L})/iu,
   /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
@@ -80,13 +80,13 @@ const outputQuestions = [
 const deferredPredictions = [
   {
     prompt:
-      /(?:^|[.!?:,]\s*)(?:predict (?:the )?(?:output|print order)|write(?: down)? (?:the )?expected (?:output|(?:print )?order))\b/i,
+      /(?:^|[.!?:,] ?)(?:predict (?:the )?|write(?: down)? (?:the )?expected )(?:output|print order|order(?=[.,;:]| and | of (?:the )?(?:lines|messages|logs)\b))\b/i,
     compare:
-      /\b(?:after running(?: it| the (?:code|program))?,? compare|compare(?: it)? after running|run(?: it| the (?:code|program))? and compare)\b/i,
+      /\b(?:after running(?: it| the (?:code|program))?,? compare|compare(?: it)?(?: with the result)? after running|run(?: it| the (?:code|program))? and compare)\b/i,
   },
   {
     prompt:
-      /(?:^|[.!?:,]\s*)(?:предскажи(?:те)? (?:вывод|порядок (?:вывода|строк|сообщений))|запиши(?:те)? ожидаемый (?:порядок|вывод))(?!\p{L})/iu,
+      /(?:^|[.!?:,] ?)(?:перед запуском |до запуска )?(?:предскажи(?:те)?|запиши(?:те)? ожидаемый) (?:вывод|порядок(?=[.,;:]| и | (?:[\p{L}\d]+ )?(?:вывода|строк|сообщений)))(?!\p{L})/iu,
     compare:
       /(?<!\p{L})(?:после запуска,? сравни(?:те)?|сравни(?:те)?(?: его)? после запуска|запусти(?:те)?(?: код| программу)? и сравни(?:те)?)(?!\p{L})/iu,
   },
