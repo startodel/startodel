@@ -80,6 +80,301 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     explanation: "Send before receive.",
   };
 
+  test("migration previews every destination in source order without writing and explains skipped Blocks", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const blocks = [
+      { ...explanation, id: "send", title: "Send" },
+      { type: "exercise", id: "legacy", prompt: "What happens?", solution: "Receive." },
+      {
+        ...explanation,
+        id: "unverified",
+        kind: "write",
+        rubric: undefined,
+        files: [
+          { path: "send.js", role: "starter", content: "" },
+          { path: "answer.js", role: "solution", content: "send()" },
+        ],
+      },
+      { type: "theory", id: "text", markdown: "Then receive." },
+      { ...explanation, id: "receive" },
+    ];
+    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Order", blocks }))!;
+    const preview = () => alice.migrateLessonExercises(lesson.id, true);
+    expect(await bob.migrateLessonExercises(lesson.id, false)).toBeUndefined();
+    const skipped = [
+      { blockId: "legacy", reason: "legacy", nextTool: "draft_exercise_migration" },
+      { blockId: "unverified", reason: "validation_failed" },
+    ];
+    expect(await alice.migrateLessonExercises(lesson.id, false)).toMatchObject({
+      conversions: [],
+      skipped: [
+        { blockId: "send", reason: "no_destination_track" },
+        ...skipped,
+        { blockId: "receive", reason: "no_destination_track" },
+      ],
+    });
+    const first = await alice.createTrack("Queues");
+    const second = await alice.createTrack("Messages");
+    for (const track of [first, second]) await alice.attachTopics(track.id, [topic.slug]);
+    const existing = await alice.createTrackExercise(first.id, {
+      body: explanation,
+      unlockedBy: [lesson.id],
+    });
+    const destinations = (position: number) => [
+      { trackId: first.id, trackTitle: first.title, position: position + 1 },
+      { trackId: second.id, trackTitle: second.title, position },
+    ];
+    expect(await preview()).toMatchObject({
+      dryRun: true,
+      lessonId: lesson.id,
+      conversions: [
+        { blockId: "send", title: "Send", destinations: destinations(0) },
+        { blockId: "receive", title: "Explain the order.", destinations: destinations(1) },
+      ],
+      skipped,
+    });
+    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: lesson.blocks, revision: 1 });
+    expect(await alice.listTrackExercises(first.id)).toEqual([existing]);
+    expect(await alice.listTrackExercises(second.id)).toEqual([]);
+
+    // A malformed stored Block must not prevent extraction of its valid neighbors.
+    const malformed = { type: "exercise", id: "broken", statement: {} };
+    await db.$client.query("update lessons set blocks=blocks || $1::jsonb where id=$2", [
+      JSON.stringify([malformed]),
+      lesson.id,
+    ]);
+    const applied = await alice.migrateLessonExercises(lesson.id, false);
+    expect(applied!.skipped).toMatchObject([
+      ...skipped,
+      { blockId: "broken", reason: "validation_failed" },
+    ]);
+    expect((await alice.getLesson(lesson.id))!.blocks).toEqual([
+      ...lesson.blocks.slice(1, 4),
+      malformed,
+    ]);
+  });
+
+  test("migration appends shared Blocks once, keeps their hashes and moves only their Translations", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events", language: "en" });
+    const tracks = [await alice.createTrack("Queues"), await alice.createTrack("Messages")];
+    for (const track of tracks) await alice.attachTopics(track.id, [topic.slug]);
+    const text = { type: "theory", id: "text", markdown: "Delivery." };
+    const send = { ...explanation, id: "send", title: "Send" };
+    const receive = { ...explanation, id: "receive" };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Order",
+      blocks: [send, text, receive],
+    }))!;
+    const links = { unlockedBy: [lesson.id], relatedLessons: [lesson.id] };
+    const first = (await alice.createTrackExercise(tracks[0]!.id, {
+      body: explanation,
+      ...links,
+    }))!;
+    await alice.updateLesson(
+      lesson.id,
+      {
+        blocks: [
+          { type: "exercise", id: "send", title: "Отправка" },
+          { ...text, markdown: "Доставка." },
+        ],
+      },
+      "ru",
+    );
+    const migrate = () => alice.migrateLessonExercises(lesson.id, false);
+    const runs = await Promise.all([migrate(), migrate()]);
+    expect(runs.map((run) => run!.conversions.length).sort((a, b) => a - b)).toEqual([0, 2]);
+    for (const [i, track] of tracks.entries()) {
+      const offset = i === 0 ? 1 : 0;
+      const list = (await alice.listTrackExercises(track.id))!;
+      if (offset) expect(list[0]).toEqual(first);
+      expect(list.slice(offset)).toMatchObject([
+        {
+          ...links,
+          body: { ...explanation, title: "Send" },
+          hash: blockHash(send),
+          position: offset,
+        },
+        { ...links, body: explanation, hash: blockHash(receive), position: offset + 1 },
+      ]);
+      const translations = await db.$client.query(
+        "select language, source_hash, exercise from track_exercise_translations where exercise_id=$1",
+        [list[offset]!.id],
+      );
+      expect(translations.rows).toEqual([
+        { language: "ru", source_hash: blockHash(send), exercise: { title: "Отправка" } },
+      ]);
+    }
+    const updated = (await alice.getLesson(lesson.id))!;
+    expect(updated).toMatchObject({ blocks: [text], revision: 2 });
+    expect(await alice.presentLesson(updated, "ru")).toMatchObject({
+      translation: "up_to_date",
+      blocks: [{ ...text, markdown: "Доставка." }],
+    });
+    expect(await migrate()).toMatchObject({ conversions: [], skipped: [] });
+    expect(await alice.getLesson(lesson.id)).toEqual(updated);
+    await alice.updateLesson(lesson.id, { blocks: [text, send] });
+    expect(await migrate()).toMatchObject({
+      conversions: [],
+      skipped: [{ blockId: "send", reason: "already_migrated" }],
+    });
+  });
+
+  test("migration shares prior attempts and private notes, but new attempts belong to just one Track Exercise", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const block = { ...explanation, id: "send" };
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [block],
+    }))!;
+    const answer = (await alice.saveExerciseAttempt(lesson.id, block.id, "Before either Track"))!;
+    expect(answer.trackId).toBeNull();
+    await alice.assessExerciseAttempt(lesson.id, block.id, answer.id, "got-it");
+    await alice.markLessonRead(lesson.id);
+    const tracks = [await alice.createTrack("Queues"), await alice.createTrack("Messages")];
+    for (const track of tracks) {
+      await alice.attachTopics(track.id, [topic.slug]);
+      await alice.setTrackVisibility(track.id, "public", true);
+      await bob.enrollTrack(handle, track.slug);
+    }
+    await bob.markLessonRead(lesson.id);
+    const saved = (await bob.saveExerciseAttempt(lesson.id, block.id, "Try again", tracks[0]!.id))!;
+    await bob.saveExerciseReviewNote(lesson.id, block.id, saved.id, "Private note");
+    // Both attempts predate 0048, when reveals were still recorded.
+    const attempts = [answer.id, saved.id];
+    await db.$client.query(
+      "update exercise_attempts set solution_viewed=true where id in ($1,$2)",
+      attempts,
+    );
+    const result = await alice.migrateLessonExercises(lesson.id, false);
+    const viewed = await db.$client.query(
+      "select id from exercise_attempts where id in ($1,$2) and solution_viewed",
+      attempts,
+    );
+    expect(viewed.rowCount).toBe(2);
+    const ids = result!.conversions[0]!.destinations.map((d) => d.exerciseId!);
+    for (const exerciseId of ids) {
+      expect(await alice.readTrackExercise(exerciseId)).toMatchObject({ outcome: "solved" });
+      expect(await alice.trackExerciseHistory(exerciseId)).toMatchObject([
+        { id: answer.id, exerciseId, versionStatus: "current" },
+      ]);
+      expect(await bob.readTrackExercise(exerciseId)).toMatchObject({ outcome: "not-started" });
+      const history = await bob.trackExerciseHistory(exerciseId);
+      expect(history).toMatchObject([
+        { id: saved.id, exerciseId, answer: "Try again", reviewNote: "Private note" },
+      ]);
+      expect(history![0]).not.toHaveProperty("solutionViewed");
+    }
+    const next = await bob.checkTrackExercise(
+      ids[0]!,
+      { answer: "Sent", assessment: "got-it" },
+      vi.fn(),
+    );
+    expect(await bob.trackExerciseHistory(ids[0]!)).toMatchObject([next, { id: saved.id }]);
+    expect(await bob.trackExerciseHistory(ids[1]!)).toMatchObject([{ id: saved.id }]);
+    expect(await bob.readTrackExercise(ids[0]!)).toMatchObject({ outcome: "solved" });
+    expect(await bob.readTrackExercise(ids[1]!)).toMatchObject({ outcome: "not-started" });
+  });
+
+  test("migration and subsequent Checks require a qualifying pass on every Step of the same hash", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const track = await alice.createTrack("Queues");
+    await alice.attachTopics(track.id, [topic.slug]);
+    const block = Block.parse({
+      id: "events",
+      type: "exercise",
+      introduction: explanation.introduction,
+      statement: explanation.statement,
+      difficulty: "easy",
+      capstone: false,
+      steps: [
+        {
+          id: "reason",
+          kind: "explain",
+          instructions: "Why?",
+          rubric: ["Names both."],
+          files: [],
+          checks: [],
+          hints: [],
+          explanation: "Send first.",
+        },
+        {
+          id: "order",
+          kind: "predict",
+          instructions: "Which comes first?",
+          files: [
+            { path: "main.js", role: "readonly", content: "console.log('send')" },
+            { path: "answer.txt", role: "solution", content: "send\n" },
+          ],
+          checks: [],
+          hints: [],
+          explanation: "Send first.",
+        },
+      ],
+    });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Order",
+      blocks: [{ ...block, title: "Earlier" }],
+    }))!;
+    const run = async () => ({
+      status: "ok" as const,
+      stdout: "send\n",
+      stderr: "",
+      exitCode: 0,
+      signal: null,
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      time: { cpu: 1, wall: 1 },
+      memory: 1,
+    });
+    const predict = { prediction: "send\n", stepId: "order" };
+    await alice.checkExercise(lesson.id, block.id, predict, run);
+    await alice.updateLesson(lesson.id, { blocks: [block] });
+    await alice.setTrackVisibility(track.id, "public", true);
+    await bob.enrollTrack(handle, track.slug);
+    for (const learner of [alice, bob]) {
+      await learner.markLessonRead(lesson.id);
+      for (const assessment of ["got-it", "not-yet"] as const)
+        await learner.checkExercise(
+          lesson.id,
+          block.id,
+          { stepId: "reason", answer: "Send first.", assessment },
+          run,
+        );
+    }
+    await bob.checkExercise(lesson.id, block.id, predict, run);
+    // Historical claims without server evidence and attempts with no hash cannot earn a pass.
+    await db.$client.query(
+      `insert into exercise_attempts(user_id, lesson_owner_id, lesson_id, block_id, step_id,
+        exercise_hash, answer, assessment, assessment_method)
+        values ($1,$1,$2,'events','order',$3,'claim','got-it','test_execution'),
+               ($1,$1,$2,'events','order',null,'old','got-it','self')`,
+      [owners[0], lesson.id, blockHash(block)],
+    );
+    // A Check started on the Lesson must not save there after extraction.
+    const late = await alice.checkExercise(lesson.id, block.id, predict, async () => {
+      await alice.migrateLessonExercises(lesson.id, false);
+      return run();
+    });
+    expect(late).toBeUndefined();
+    const id = (await alice.listTrackExercises(track.id))![0]!.id;
+    expect(await bob.readTrackExercise(id)).toMatchObject({ outcome: "solved" });
+    expect(await alice.readTrackExercise(id)).toMatchObject({
+      outcome: "not-started",
+      steps: [{ solved: true }, { solved: false }],
+    });
+    expect(await alice.trackExerciseHistory(id, "order")).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ versionStatus: "outdated", serverVerified: true }),
+        expect.objectContaining({ versionStatus: "unknown", answer: "old" }),
+      ]),
+    );
+    await alice.checkTrackExercise(id, predict, run);
+    expect(await alice.readTrackExercise(id)).toMatchObject({ outcome: "solved" });
+  });
+
   test("Track Exercises are ordered independently and only the Owner can edit the current revision", async () => {
     const track = await alice.createTrack("Queues");
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
@@ -334,6 +629,17 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         [owners[1], saved.id, saved.hash],
       ),
     ).rejects.toMatchObject({ code: "23503" });
+    for (const [owner, source] of [
+      [owners[0], other.id],
+      [owners[1], other.id],
+    ]) {
+      await expect(
+        db.$client.query(
+          "insert into track_exercise_sources(user_id,track_id,exercise_id,lesson_id,block_id) values ($1,$2,$3,$4,'task')",
+          [owner, trackId, saved.id, source],
+        ),
+      ).rejects.toMatchObject({ code: "23503" });
+    }
     await expect(
       alice.moveLesson(lesson.id, undefined, undefined, outside.id),
     ).rejects.toMatchObject({ cause: { code: "23503" } });

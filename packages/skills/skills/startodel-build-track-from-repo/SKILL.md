@@ -322,6 +322,17 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 - `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
 - `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
+### Move existing Exercise v2 Blocks to Track Exercises
+
+Use `migrate_lesson_exercises` when the original Owner wants to move practice out of one Lesson. An Enrollment gives no permission to migrate. Leave the Blocks in place until the Tool moves them.
+
+1. **Preview first.** Pass `lessonId` and `dryRun: true`. Review each Block id, title and every destination Track and zero-based position in `conversions`. A shared Lesson affects all its Tracks. The preview makes no changes.
+2. Review each reason in `skipped`. For a legacy Exercise, start with `draft_exercise_migration` and follow the conversion procedure below. If validation fails, fix the reported problem. Every `write` and `fix` needs executable Checks. If there is no destination Track, check the Topic’s Track membership. If a Block id was already migrated, give a different task a fresh id.
+3. Check each eligible Block with `validate_exercise` before moving it. Migration checks the schema without running code. Repeat the preview after edits. When ready, pass the same `lessonId` and `dryRun: false`. This uses current content and positions. It appends eligible Exercises in Lesson order, copies v2 Translations, sets both Lesson lists to the source Lesson alone and removes the converted Blocks together. Skipped Blocks stay in place.
+4. Check the returned `exerciseId` values with `list_track_exercises` and run `check_track` on every affected Track. If delivery fails, preview again. A retry leaves converted Blocks alone.
+
+The original Block Hash and each learner’s history and private review notes carry over. Only passes on every Step at that hash earn Solved. Earlier solution views remain private and never earn Solved with help. Track Exercises currently display the original language.
+
 ## Legacy Exercises
 
 ### Migrate one legacy Exercise to Exercise v2

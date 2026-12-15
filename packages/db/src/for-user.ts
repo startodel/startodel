@@ -1,4 +1,5 @@
 import { trackExercisesForLearner } from "./track-exercise-practice.ts";
+import { migrateLessonExercises } from "./migrate-lesson-exercises.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
 import { resetsForUser } from "./track-reset.ts";
 import { sharedTrackReader } from "./public.ts";
@@ -149,6 +150,8 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     },
     ...exercisesForUser(db, userId),
     ...trackExercisesForOwner(db, userId),
+    migrateLessonExercises: (lessonId: string, dryRun: boolean) =>
+      migrateLessonExercises(db, userId, lessonId, dryRun),
     ...trackExercisesForLearner(db, userId),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),

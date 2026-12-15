@@ -47,6 +47,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "topics",
       "track_exercise_lessons",
       "track_exercise_outcomes",
+      "track_exercise_sources",
       "track_exercise_translations",
       "track_exercises",
       "track_topics",
@@ -61,7 +62,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
 });
 
 test.skipIf(!url)(
-  "0048 removes Exercise schedules and preserves attempts, notes, Mastery and Topic Reviews",
+  "0048 and 0049 retire scheduling and preserve Exercise history, Mastery and Topic Reviews",
   async () => {
     const db = createDatabase(url!);
     const dir = new URL("../migrations/", import.meta.url);
@@ -116,6 +117,8 @@ test.skipIf(!url)(
           "select to_regclass('practice_queue') as queue, to_regclass('exercise_solution_views') as pending",
         );
         expect(retired.rows).toEqual([{ queue: null, pending: null }]);
+        await apply("0049_track_exercise_sources.sql");
+        expect((await tx.execute("select * from track_exercise_sources")).rows).toEqual([]);
         const views = await tx.execute(
           "select answer, solution_viewed from exercise_attempts order by answer",
         );

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. PRs 1 through 3 of [#403](https://github.com/startodel/startodel/issues/403) cover Track Exercise authoring, learner pages and removal of Exercise scheduling. In-Lesson Exercises remain available until migration.
+Accepted. PRs 1 through 4 of [#403](https://github.com/startodel/startodel/issues/403) cover Track Exercise authoring, learner pages, removal of Exercise scheduling and the Owner-run migration Tool. In-Lesson Exercises remain available until migration.
 
 ## Context
 
@@ -52,11 +52,11 @@ Key [Translations](0026-multilingual-tracks.md) by Exercise ID and language. Tra
 
 Exercises never enter Review or repeat. Retire Later, Done for now and all scheduling, including the one-day interval after a solution view. Stop writes and delete existing Exercise entries from the Practice Queue, including those for unmigrated Blocks. Remove due Exercise counts and Practice Level. Preserve [Topic ReviewItems](0009-mastery-and-leitner-reviews.md), Practice Quizzes and earned Mastery.
 
-Keep rendering in-Lesson Exercise v2 Blocks until the original Owner migrates them through an Owner-only MCP Tool. With `dryRun: true`, preview all affected Tracks and conversions without writing. Report and skip Blocks that fail validation or have no destination Track. [Legacy Exercises](0055-optional-exercise-practice.md#legacy-exercise-migration) need conversion to v2 first.
+Keep rendering in-Lesson Exercise v2 Blocks until the original Owner migrates them through [`migrate_lesson_exercises`](../agent-guide/07-lessons-and-blocks.md#move-existing-exercise-v2-blocks-to-track-exercises). Require one `lessonId` and a boolean `dryRun`. With `dryRun: true`, preview all affected Tracks and conversions in a read-only snapshot. With `false`, lock the Lesson, Topic and destination Tracks and recompute positions. Use one transaction per Lesson so all destinations agree and the Lesson and its Translations advance once even when several Blocks move. Keep stale source revisions and Translation hashes stale. Report and skip Blocks that fail validation or have no destination Track. [Legacy Exercises](0055-optional-exercise-practice.md#legacy-exercise-migration) need conversion to v2 first.
 
 Append each eligible Exercise in source order to every Track containing the Lesson. Copy the body and Translations, set both `unlockedBy` and `relatedLessons` to the source Lesson ID alone and remove the Block in the same transaction. This preserves the task in every Track sharing the Lesson. Retries create no duplicates. No one edits Track content by hand.
 
-Preserve Exercise Attempts, hashes and private review notes. Link each learner's existing [shared history](0031-exercise-attempts-and-review-enrollment.md) by source Lesson and Block ID, including attempts without Track context. Credit only qualifying passes on the migrated hash. Keep earlier solution views private and discard pending markers because ADR 0055 allowed full credit after a reveal. New attempts belong to the Track Exercise.
+Preserve Exercise Attempts, hashes and private review notes. Record the source Lesson and Block ID once per destination Track in `track_exercise_sources`, independently of editable Lesson links. Each destination references the learner’s [shared history](0031-exercise-attempts-and-review-enrollment.md) by that pair, including attempts without Track context. This keeps one answer, delivery ID and private review note per attempt and avoids inflating activity counts. Compute Solved for each learner and destination within the database. Apply the same Step rules as for new submissions, including server verification for executable work. Count partial passes toward later completion only at the matching Block Hash. Earlier solution views neither grant Solved with help nor prevent Solved because ADR 0055 allowed full credit after a reveal. New attempts belong to the Track Exercise.
 
 Keep verification specific to each kind. [#406](https://github.com/startodel/startodel/issues/406) will define further non-code tasks and verification. Identity, unlocking and progression require no editor or runtime.
 
@@ -64,6 +64,6 @@ Keep verification specific to each kind. [#406](https://github.com/startodel/sta
 
 1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language.
 2. Learners can open `/exercises/{id}` from the Track. Session and MCP share the same access checks, Exercise Attempts and final outcomes. A delivery lock protects retries. After a run, the save rechecks access and the Block Hash under the same learner and Exercise lock as solution reveals and explanation assessments. A unique outcome row survives content edits. Track Exercise content uses the original language. Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits remain follow-up work.
-3. Migration 0048 removes all Exercise schedules, including those for unmigrated Blocks, and discards pending solution markers. It preserves the private `solution_viewed` flag on existing Exercise Attempts for the migration Tool. Topic ReviewItems, review notes and Track Exercise outcomes remain intact.
-4. Ship the Owner-run migration Tool.
+3. Migration 0048 removes all Exercise schedules, including those for unmigrated Blocks, and discards pending solution markers. The `solution_viewed` flag remains private in Exercise Attempt history. It has no effect on credit. Topic ReviewItems, review notes and Track Exercise outcomes remain intact.
+4. Migration 0049 adds `track_exercise_sources`. The original Owner can preview and migrate one Lesson with `migrate_lesson_exercises`.
 5. Retire the in-Lesson card once no Exercise Blocks remain.

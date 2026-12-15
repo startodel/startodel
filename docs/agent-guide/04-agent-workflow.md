@@ -20,6 +20,8 @@ Read `get_track_graph.exercises` in Track order. Each entry gives its `id`, titl
 
 Use `exerciseId` in place of the Lesson and Block ids for `list_exercise_attempts`, `get_next_exercise_hint`, `reveal_exercise_solution`, `submit_exercise_attempt` and `assess_exercise_attempt`. Include `stepId` for help or submissions on a stepped Exercise. Assess an explanation by its saved `attemptId`. Use the same submission UUID on delivery retries.
 
+After an Owner migrates an in-Lesson Exercise, use `list_exercise_attempts` with the destination `exerciseId`. Each destination includes the learner’s earlier shared history and private review notes. Submit new work against the chosen Track Exercise only.
+
 Hints are free. Before revealing any solution, confirm the learner understands that it closes the entire Exercise as **Solved with help**. The first passing server Check or first `got-it` for an explanation counts for each Step on the current Block Hash. Passing all Steps closes the Exercise as **Solved**. Both outcomes are final, including after edits. Reopen read-only for comparison. No further submissions or reassessments are accepted. A delivery retry returns its saved result.
 
 ### Existing in-Lesson Exercises

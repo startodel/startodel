@@ -7,8 +7,9 @@ import {
   type RunRequest,
   type RunResult,
   type ExerciseVersionStatus,
+  type ExerciseV2Input,
 } from "@startodel/core";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import { checkAnswer, deliver, type TrackCheckInput } from "./exercises.ts";
 import { lockIdentity } from "./sign-in.ts";
 import type { Transaction } from "./owned.ts";
@@ -19,6 +20,7 @@ import {
   enrollments,
   trackExerciseOutcomes as outcomes,
   trackExercises as exercises,
+  trackExerciseSources as sources,
   tracks,
 } from "./schema.ts";
 
@@ -76,9 +78,13 @@ const attemptFields = {
 };
 
 type Attempt = Pick<typeof attempts.$inferSelect, keyof typeof attemptFields>;
-function present({ exerciseHash, answer, report, ...entry }: Attempt, hash: string) {
-  const versionStatus: ExerciseVersionStatus = exerciseHash === hash ? "current" : "outdated";
-  const summary = { ...entry, versionStatus };
+function present(
+  { exerciseHash, answer, report, ...entry }: Attempt,
+  { hash, id }: { hash: string; id: string },
+) {
+  const versionStatus: ExerciseVersionStatus =
+    exerciseHash === null ? "unknown" : exerciseHash === hash ? "current" : "outdated";
+  const summary = { ...entry, exerciseId: id, versionStatus };
   if (!report) return { ...summary, answer };
   const submitted: string | Record<string, string> = JSON.parse(answer);
   return {
@@ -88,12 +94,49 @@ function present({ exerciseHash, answer, report, ...entry }: Attempt, hash: stri
   };
 }
 
+// A past self-assessment or unverified test_execution claim cannot pass executable work.
+function passedStep(body: ExerciseV2Input) {
+  const tasks = "steps" in body ? body.steps : [{ kind: body.kind, id: null }];
+  const matches = tasks.map(({ id, kind }) =>
+    and(
+      id === null ? isNull(attempts.stepId) : eq(attempts.stepId, id),
+      kind === "explain"
+        ? sql`${attempts.report} is null and ${attempts.assessmentMethod} is distinct from 'test_execution'`
+        : sql`${attempts.serverVerified} and ${attempts.report} #>> '{runResults,status}' = 'pass'`,
+    ),
+  );
+  return sql<boolean>`(${attempts.assessment} = 'got-it' and ${or(...matches)}) is true`;
+}
+
+export function sourceAttempts(owner: string, lessonId: string, blockId: string) {
+  return and(
+    eq(attempts.lessonOwnerId, owner),
+    eq(attempts.lessonId, lessonId),
+    eq(attempts.blockId, blockId),
+  )!;
+}
+
+// A migration credits each learner directly in SQL. No learner data goes to the author.
+export function recordSolves(
+  tx: Transaction,
+  exercise: { owner: string; id: string; hash: string; body: ExerciseV2Input },
+  scope: SQL,
+) {
+  const { owner, id, hash, body } = exercise;
+  const steps = "steps" in body ? body.steps.length : 1;
+  return tx.execute(sql`insert into track_exercise_outcomes (user_id, exercise_owner_id, exercise_id, outcome)
+    select user_id, ${owner}, ${id}, 'solved' from exercise_attempts
+    where ${scope} and exercise_hash = ${hash} and ${passedStep(body)}
+    group by user_id having count(distinct coalesce(step_id, '')) = ${steps}`);
+}
+
 export function trackExercisesForLearner(db: Connection, userId: string) {
   async function unlocked(connection: Connection, id: string) {
     const [row] = await connection
       .select({
         id: exercises.id,
         owner: exercises.userId,
+        source: { lessonId: sources.lessonId, blockId: sources.blockId },
         body: exercises.body,
         track: { id: tracks.id, slug: tracks.slug, title: tracks.title, language: tracks.language },
         relatedLessons: lessonLinks(userId, "relatedLessons"),
@@ -102,6 +145,10 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       })
       .from(exercises)
       .innerJoin(tracks, eq(tracks.id, exercises.trackId))
+      .leftJoin(
+        sources,
+        and(eq(sources.exerciseId, exercises.id), eq(sources.userId, exercises.userId)),
+      )
       .leftJoin(outcomes, outcomeFor(userId))
       .where(and(eq(exercises.id, id), readableTrack(userId)));
     if (!row || row.remaining.length) return;
@@ -110,6 +157,15 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
 
   type Exercise = NonNullable<Awaited<ReturnType<typeof unlocked>>>;
   const ownAttempts = (id: string) => and(eq(attempts.userId, userId), eq(attempts.exerciseId, id));
+  function historyScope({ id, source, owner }: Exercise) {
+    return and(
+      eq(attempts.userId, userId),
+      or(
+        eq(attempts.exerciseId, id),
+        source ? sourceAttempts(owner, source.lessonId, source.blockId) : undefined,
+      ),
+    )!;
+  }
   const open = (exercise: Exercise) => {
     if (exercise.outcome) throw new ExerciseClosed();
   };
@@ -152,26 +208,6 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       .values({ userId, exerciseOwnerId: exercise.owner, exerciseId: exercise.id, outcome });
   }
 
-  async function finish(tx: Transaction, exercise: Exercise) {
-    const passes = await tx
-      .select({ stepId: attempts.stepId })
-      .from(attempts)
-      .where(
-        and(
-          ownAttempts(exercise.id),
-          eq(attempts.exerciseHash, exercise.hash),
-          eq(attempts.assessment, "got-it"),
-        ),
-      );
-    const ids = new Set(passes.map((row) => row.stepId));
-    if (
-      "steps" in exercise.body
-        ? exercise.body.steps.every((step) => ids.has(step.id))
-        : ids.has(null)
-    )
-      await close(tx, exercise, "solved");
-  }
-
   return {
     readTrackExercise(id: string) {
       return db.transaction(
@@ -179,23 +215,19 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
           const exercise = await unlocked(tx, id);
           if (!exercise) return;
           const { body, hash, track, relatedLessons, outcome } = exercise;
+          const passed = passedStep(body);
           const saved = await tx
-            .selectDistinctOn([attempts.stepId], attemptFields)
+            .selectDistinctOn([attempts.stepId], { attempt: attemptFields, passed })
             .from(attempts)
-            .where(and(ownAttempts(id), eq(attempts.exerciseHash, hash)))
-            .orderBy(
-              attempts.stepId,
-              sql`(${attempts.assessment} is not distinct from 'got-it') desc`,
-              desc(attempts.createdAt),
-              desc(attempts.id),
-            );
+            .where(and(historyScope(exercise), eq(attempts.exerciseHash, hash)))
+            .orderBy(attempts.stepId, desc(passed), desc(attempts.createdAt), desc(attempts.id));
           const steps = ("steps" in body ? body.steps : [body]).map((task) => {
             const stepId = "steps" in body ? task.id : null;
-            const previous = saved.find((row) => row.stepId === stepId);
-            const latest = previous && present(previous, hash);
+            const previous = saved.find((row) => row.attempt.stepId === stepId);
+            const latest = previous && present(previous.attempt, exercise);
             return {
               stepId,
-              solved: previous?.assessment === "got-it",
+              solved: previous?.passed ?? false,
               hintTiers: task.hints.map((h) => h.tier),
               latest: latest && "hiddenChecks" in latest ? { ...latest, hiddenChecks: [] } : latest,
             };
@@ -219,9 +251,14 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
       const rows = await db
         .select(attemptFields)
         .from(attempts)
-        .where(and(ownAttempts(id), stepId === undefined ? undefined : eq(attempts.stepId, stepId)))
+        .where(
+          and(
+            historyScope(exercise),
+            stepId === undefined ? undefined : eq(attempts.stepId, stepId),
+          ),
+        )
         .orderBy(desc(attempts.createdAt), desc(attempts.id));
-      return rows.map((row) => present(row, exercise.hash));
+      return rows.map((row) => present(row, exercise));
     },
 
     async trackExerciseHint(id: string, stepId?: string, tier?: string) {
@@ -277,7 +314,7 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
               (saved.report === null) !== "answer" in input
             )
               throw new ExerciseSubmissionConflict();
-            return present(saved, exercise.hash);
+            return present(saved, exercise);
           }
         }
         open(exercise);
@@ -305,8 +342,9 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
               createdAt: sql`clock_timestamp()`,
             })
             .returning(attemptFields);
-          if (checked.assessment === "got-it") await finish(tx, current);
-          return present(saved!, current.hash);
+          if (checked.assessment === "got-it")
+            await recordSolves(tx, current, historyScope(current));
+          return present(saved!, current);
         });
       });
     },
@@ -346,8 +384,8 @@ export function trackExercisesForLearner(db: Connection, userId: string) {
           )
           .returning(attemptFields);
         if (!saved) return;
-        if (assessment === "got-it") await finish(tx, exercise);
-        return { attempt: present(saved, exercise.hash) };
+        if (assessment === "got-it") await recordSolves(tx, exercise, historyScope(exercise));
+        return { attempt: present(saved, exercise) };
       });
     },
   };
