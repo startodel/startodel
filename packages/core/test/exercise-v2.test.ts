@@ -352,8 +352,52 @@ test("Translations supply only aligned Exercise prose and fall back after any au
   expect(() => validateBlockTranslation(explain, { rubric: [] })).toThrow();
 });
 
+const hidden = {
+  path: "hidden.js",
+  role: "hiddenTest",
+  content: "test('zero', checkZero)\ntest('negative', checkNegative)",
+};
+const coverage = {
+  files: [...task.files, hidden],
+  hints: [...task.hints, { tier: "concept", text: "Combine both operands." }],
+  checks: [
+    check,
+    { ...check, id: "zero", visibility: "hidden" },
+    { ...check, id: "negative", visibility: "hidden" },
+  ],
+};
+
+const covered = { ...exercise, ...coverage };
+const coveredSteps = { ...stepped, steps: [{ ...step, ...coverage }, stepped.steps[1]] };
+
+test("a write Step counts visible and hidden Check ids toward the three-Check threshold", () => {
+  const two = {
+    ...covered,
+    files: [...task.files, { ...hidden, content: "test('zero', checkZero)" }],
+    checks: covered.checks.slice(0, 2),
+  };
+  const none = { ...shared, ...task, files: [starter, solution], checks: [], hints: covered.hints };
+  for (const block of [none, two])
+    expect(warnings(Block.parse(block))).toMatchObject([
+      { code: "exercise_too_few_checks", patchPath: "checks" },
+    ]);
+  expect(warnings(Block.parse(covered))).toEqual([]);
+  expect(warnings(Block.parse({ ...two, kind: "fix" }))).toEqual([]);
+});
+
+test("write Steps distinguish missing Hints from a single tier and accept two tiers", () => {
+  expect(warnings(Block.parse({ ...covered, hints: [] }))).toMatchObject([
+    { code: "exercise_no_hints", patchPath: "hints" },
+  ]);
+  expect(warnings(Block.parse({ ...covered, hints: task.hints }))).toMatchObject([
+    { code: "exercise_single_hint_tier", patchPath: "hints" },
+  ]);
+  expect(warnings(Block.parse(coveredSteps))).toEqual([]);
+  expect(warnings(Block.parse({ ...exercise, kind: "fix", hints: [] }))).toEqual([]);
+});
+
 test("check_track identifies invalid Lesson lists by Track Exercise id", () => {
-  const { id, ...draft } = exercise;
+  const { id, ...draft } = covered;
   const body = TrackExerciseInput.shape.body.parse(draft);
   const report = checkTrack({
     topics: ["math"],
@@ -424,16 +468,16 @@ test("check_track locates each legacy Exercise and distinguishes an ignored fals
       },
     ]);
   }
-  for (const block of [exercise, stepped]) expect(warnings(block)).toEqual([]);
+  for (const block of [covered, coveredSteps]) expect(warnings(block)).toEqual([]);
 });
 
 test("a single goal in the target range passes, larger tasks get advisory locations", () => {
   for (const block of [
-    exercise,
-    stepped,
-    { ...stepped, capstone: true, statement: { ...shared.statement, estimatedMinutes: 25 } },
+    covered,
+    coveredSteps,
+    { ...coveredSteps, capstone: true, statement: { ...shared.statement, estimatedMinutes: 25 } },
     {
-      ...exercise,
+      ...covered,
       statement: { ...shared.statement, goal: "Add integers and decimals.", estimatedMinutes: 10 },
     },
     {
@@ -451,20 +495,20 @@ test("a single goal in the target range passes, larger tasks get advisory locati
   for (const capstone of [true, false])
     expect(
       warnings({
-        ...exercise,
+        ...covered,
         capstone,
         statement: { ...shared.statement, estimatedMinutes: capstone ? 20 : 11 },
       }),
     ).toMatchObject([{ code: "exercise_too_long", patchPath: "statement.estimatedMinutes" }]);
   for (const goal of ["Add numbers and then sort them.", "Сложи и затем отсортируй."])
-    expect(warnings({ ...exercise, statement: { ...shared.statement, goal } })).toEqual([]);
+    expect(warnings({ ...covered, statement: { ...shared.statement, goal } })).toEqual([]);
   for (const goal of ["Add values. Sort results.", "Add values; sort results."])
-    expect(warnings({ ...exercise, statement: { ...shared.statement, goal } })).toMatchObject([
+    expect(warnings({ ...covered, statement: { ...shared.statement, goal } })).toMatchObject([
       { code: "exercise_multiple_goals", patchPath: "statement.goal" },
     ]);
   expect(
     warnings({
-      ...exercise,
+      ...covered,
       statement: { ...shared.statement, requirements: Array(7).fill("An action.") },
     }),
   ).toMatchObject([{ code: "exercise_multiple_goals", patchPath: "statement.requirements" }]);
@@ -476,12 +520,8 @@ test("Hidden Test filtering handles long runs of whitespace", { timeout: 1000 },
   expect(distinctiveHiddenTestLines(spaces)).toEqual([]);
   expect(distinctiveHiddenTestLines(spaces + "x")).toEqual([spaces + "x"]);
   const withHiddenLine = (line: string) => ({
-    ...exercise,
-    files: [
-      ...task.files,
-      { path: "hidden.js", role: "hiddenTest", content: line + "\ntest('extra', checkExtra)" },
-    ],
-    checks: [check, { ...check, id: "extra", visibility: "hidden" }],
+    ...covered,
+    files: [...task.files, { ...hidden, content: line + "\n" + hidden.content }],
   });
   expect(warnings(withHiddenLine(spaces))).toEqual([]);
   expect(warnings(Block.parse(withHiddenLine(spaces.slice(0, 11_900) + "x")))).toEqual([]);
@@ -518,6 +558,10 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
   };
   expect(warnings(input)).toMatchObject([
     { code: "exercise_no_visible_check", patchPath: "steps[0].checks" },
+    { code: "exercise_too_few_checks", stepId: "implement", patchPath: "steps[0].checks" },
+    { code: "exercise_too_few_checks", stepId: "second", patchPath: "steps[1].checks" },
+    { code: "exercise_single_hint_tier", stepId: "implement", patchPath: "steps[0].hints" },
+    { code: "exercise_single_hint_tier", stepId: "second", patchPath: "steps[1].hints" },
     { code: "exercise_without_examples", patchPath: "statement.examples" },
   ]);
   const hiddenFile = secret.files[2]!;

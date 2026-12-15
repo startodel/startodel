@@ -299,6 +299,7 @@ Translate only the title, introduction, Statement prose including both example s
 - `exercise_too_long` suggests Steps for a single task above the 10-minute target or any Capstone without Steps. The rule for tasks above 15 minutes applies on write.
 - `exercise_multiple_goals` flags a single non-Capstone task with several sentences, a semicolon joining actions or more than six requirements.
 - `exercise_no_visible_check` flags an executable Step with only hidden Checks. `exercise_without_examples` flags an empty examples array for write, fix or predict.
+- For each `write` Step, `exercise_too_few_checks` flags fewer than three Checks, counting visible and hidden Check IDs together. `exercise_no_hints` flags an empty Hint list and `exercise_single_hint_tier` flags exactly one tier. A single task counts as one Step.
 - `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports and punctuation. Inspect the field before publishing. The warning never quotes the line.
 
 ### Validate an Exercise v2 Block

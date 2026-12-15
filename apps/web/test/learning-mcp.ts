@@ -1383,7 +1383,7 @@ export function learningMcpTests(
       const { author, call, id, ref, fake } = await runnerFixture();
       await call("update_lesson", { id, blocks: [{ type: "theory", markdown: "Add one." }] });
       const { id: _blockId, ...original } = exerciseV2;
-      const step = original.steps[0]!;
+      const step = { ...original.steps[0]!, kind: "write", hints: [] };
       const body = {
         ...original,
         statement: { ...original.statement, examples: [] },
@@ -1397,9 +1397,24 @@ export function learningMcpTests(
       };
       const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
       const target = { exerciseId: saved.id };
+      const place = { ...target, stepId: step.id, severity: "warning" };
+      const warnings = [
+        expect.objectContaining({
+          ...place,
+          code: "exercise_too_few_checks",
+          patchPath: "steps[0].checks",
+        }),
+        expect.objectContaining({
+          ...place,
+          code: "exercise_no_hints",
+          patchPath: "steps[0].hints",
+        }),
+      ];
       const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
       expect(report.issues).toEqual(
         expect.arrayContaining([
+          ...warnings,
           expect.objectContaining({
             ...target,
             code: "exercise_without_examples",
@@ -1422,9 +1437,10 @@ export function learningMcpTests(
           }),
         ).toMatchObject({ isError: true });
       expect(fake.requests).toHaveLength(0);
-      await call("update_track_exercise", { ...target, body: original });
+      await call("update_track_exercise", { ...target, body: { ...original, steps: [step] } });
       fake.replies.push(incrementReport(false), incrementReport(false));
       const { findings } = await call("validate_exercise", { ...target, stepId: step.id });
+      expect(findings).toEqual(expect.arrayContaining(warnings));
       expect(findings).toContainEqual(
         expect.objectContaining({
           ...target,
@@ -1516,6 +1532,7 @@ export function learningMcpTests(
           runnerReport(incrementTests, ["positive", "private-id"], { assertion: false, message }),
         );
       expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { code: "exercise_too_few_checks", patchPath: "checks" },
         {
           code: "exercise_solution_fails_checks",
           failures: [
@@ -1546,13 +1563,15 @@ export function learningMcpTests(
         ].join("\n"),
         exitCode: 1,
       });
-      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
-        code: "exercise_not_verified",
-        target: "solution",
-        reason: "incomplete_report",
-        message: expect.stringContaining("Import failed"),
-        stderr: "Loading\n",
-      });
+      expect((await call("validate_exercise", { exercise })).findings).toContainEqual(
+        expect.objectContaining({
+          code: "exercise_not_verified",
+          target: "solution",
+          reason: "incomplete_report",
+          message: expect.stringContaining("Import failed"),
+          stderr: "Loading\n",
+        }),
+      );
     }, 15000);
 
     test("validate_exercise distinguishes unverified runs from Check failures and stops at the author budget", async () => {
@@ -1640,6 +1659,8 @@ export function learningMcpTests(
       const second = {
         ...first,
         id: "second",
+        kind: "write",
+        hints: first.hints.slice(0, 1),
         files: first.files.filter((file) => file.role !== "test"),
         checks: first.checks.filter((check) => check.visibility === "hidden"),
       };
@@ -1661,8 +1682,14 @@ export function learningMcpTests(
       await call("update_lesson", { id, blocks: [exercise] });
       const expected = [
         { code: "exercise_without_examples", patchPath: "statement.examples" },
-        { code: "exercise_hidden_test_leaks", patchPath: "steps[0].files[3].content" },
-        { code: "exercise_no_visible_check", patchPath: "steps[1].checks" },
+        {
+          code: "exercise_hidden_test_leaks",
+          patchPath: "steps[0].files[3].content",
+          stepId: "first",
+        },
+        { code: "exercise_no_visible_check", patchPath: "steps[1].checks", stepId: "second" },
+        { code: "exercise_too_few_checks", patchPath: "steps[1].checks", stepId: "second" },
+        { code: "exercise_single_hint_tier", patchPath: "steps[1].hints", stepId: "second" },
       ];
       expect((await call("check_track", ref)).issues).toEqual(
         expect.arrayContaining(expected.map((warning) => expect.objectContaining(warning))),
@@ -1679,11 +1706,7 @@ export function learningMcpTests(
         ).toMatchObject({ isError: true });
       expect(fake.requests).toHaveLength(0);
       const result = await call("validate_exercise", { exercise: { ...exercise, id: undefined } });
-      expect(result.findings.slice(0, 3)).toMatchObject([
-        expected[0],
-        { ...expected[1], stepId: "first" },
-        { ...expected[2], stepId: "second" },
-      ]);
+      expect(result.findings.slice(0, expected.length)).toMatchObject(expected);
       expect(JSON.stringify(result)).not.toContain("private-test");
       expect(fake.requests).toHaveLength(4);
     }, 15000);
@@ -1758,6 +1781,7 @@ export function learningMcpTests(
       const exercise = { ...shared, ...steps[0]!, kind: "write" };
       fake.replies.push(checkReport("private-id"), checkReport());
       expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { code: "exercise_too_few_checks", patchPath: "checks" },
         { status: "not_verified", target: "example", patchPath: "statement.examples[0].output" },
       ]);
       expect(fake.requests).toHaveLength(2);
@@ -1777,6 +1801,7 @@ export function learningMcpTests(
       );
       const result = await call("validate_exercise", { exercise });
       expect(result.findings).toMatchObject([
+        { code: "exercise_too_few_checks", patchPath: "checks" },
         { code: "exercise_example_mismatch", patchPath: "statement.examples[1].output" },
         { status: "not_verified", target: "example", patchPath: "statement.examples[2].output" },
       ]);

@@ -130,6 +130,7 @@ Only `validate_exercise` reports `exercise_starter_passes_all_checks` and `exerc
 
 - Strict writes and draft validation require `statement.goal`, `statement.estimatedMinutes` and `difficulty` on the Exercise, plus a `checks` array on each task or Step. A `write` or `fix` task with tests requires at least one Check. Other tasks use `checks: []`. Missing fields fail validation before `check_track` reads the Lesson.
 - For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for multiple sentences, a semicolon joining actions or more than six requirements.
+- For each `write` Step, including a single task, both Tools warn on fewer than three visible and hidden Check IDs combined (`exercise_too_few_checks`), no Hints (`exercise_no_hints`) or exactly one Hint tier (`exercise_single_hint_tier`). Count distinct cases by Check ID because one test file can cover several cases. The [Exercise quality bar](../agent-guide/references/exercise-quality.md) leaves the choice of cases and the usefulness of Hints to the author.
 - Report `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Legacy Exercises retain prompt and fenced solution checks. The default `topic_without_exercise` warning has been retired. Authors can still request `checkWriteExercise`.
 
 ### Legacy Exercise migration
