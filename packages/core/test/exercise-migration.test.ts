@@ -210,3 +210,20 @@ test("ambiguous or oversized content needs review at the affected fields", () =>
   expect(draft.hints[0]?.text).toHaveProperty("TODO");
   expect(draft.explanation).toContain("```text\n2");
 });
+
+test("an input label alone cannot supply a goal", () => {
+  const { draft } = draftExerciseMigration({ ...legacy, prompt: "Input:\n```text\nabc\n```" });
+  expect(draft.statement.goal).toHaveProperty("TODO");
+});
+
+test("code outside the Node runtime needs review before choosing executable paths", () => {
+  const { draft, notes } = draftExerciseMigration({
+    ...legacy,
+    language: "python",
+    starterCode: "pass",
+    solution: "print(2 * int(input()))",
+  });
+  expect(draft.files.map((file) => file.content)).toEqual(["pass", "print(2 * int(input()))"]);
+  expect(invalidPaths(draft)).toEqual(expect.arrayContaining(["files.0.path", "files.1.path"]));
+  expect(notes.join(" ")).toContain("python");
+});

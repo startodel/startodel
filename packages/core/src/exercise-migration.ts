@@ -10,7 +10,9 @@ const singleTask = ExerciseV2Input.options[0].shape;
 function splitPrompt(prompt: string) {
   const tokens = markdown.parse(prompt, {});
   const first = tokens[0]?.type === "paragraph_open" ? tokens[1]?.content.trim() : "";
-  const goal = first?.replace(/^(?:goal|цель):\s*/iu, "");
+  const opening = first?.replace(/^(?:goal|цель):\s*/iu, "");
+  const goal =
+    opening && !/\n|[.!?]\s|:$|^(?:input|output|ввод|вывод)$/iu.test(opening) ? opening : undefined;
   const requirements = [];
   const examples = [];
   let input: string | undefined;
@@ -65,35 +67,47 @@ export function draftExerciseMigration(block: LegacyExercise) {
     notes.push("Dropped the ignored requiredForPracticeCompletion field.");
 
   const { answer, language, explanation } = splitSolution(block);
-  const path = nodeEntryPath(block.language ?? language ?? "") ?? "main.js";
-  const files = [];
-  if (!explain || block.starterCode) {
-    const role = write ? "starter" : "readonly";
-    notes.push(`Assumed ${path} for the ${role} file. Verify the file paths and language.`);
-    const code = block.starterCode;
+  // A prediction's solution fence describes stdout.
+  const sourceLanguage = block.language ?? (write ? language : undefined);
+  const path = nodeEntryPath(sourceLanguage || "js") ?? (explain ? "main.txt" : undefined);
+  type DraftText = string | ReturnType<typeof todo>;
+  const files: { path: DraftText; role: string; content: DraftText }[] = [];
+  function addFile(
+    name: string | undefined,
+    role: "starter" | "readonly" | "solution",
+    content?: string,
+  ) {
+    const key = `files[${files.length}]`;
     files.push({
-      path,
       role,
+      path:
+        name ??
+        todo(
+          `${key}.path`,
+          `Adapt the ${sourceLanguage} source to a supported Node program and choose a ${role} path.`,
+        ),
       content:
-        code !== undefined && (write || code.trim()) && code.length <= MAX_CODE_FILE_LENGTH
-          ? code
+        content !== undefined &&
+        (role === "starter" || content.trim()) &&
+        content.length <= MAX_CODE_FILE_LENGTH
+          ? content
           : todo(
-              "files[0].content",
-              `Supply a ${role} file within ${MAX_CODE_FILE_LENGTH} characters.`,
+              `${key}.content`,
+              `Supply one ${role} file within ${MAX_CODE_FILE_LENGTH} characters.`,
             ),
     });
   }
-  files.push({
-    path: write ? path.replace("main", "solution") : explain ? "solution.md" : "solution.txt",
-    role: "solution",
-    content:
-      answer?.trim() && answer.length <= MAX_CODE_FILE_LENGTH
-        ? answer
-        : todo(
-            `files[${files.length}].content`,
-            `Extract one answer within ${MAX_CODE_FILE_LENGTH} characters from the original solution.`,
-          ),
-  });
+  if (!explain || block.starterCode) {
+    const role = write ? "starter" : "readonly";
+    if (path)
+      notes.push(`Assumed ${path} for the ${role} file. Verify the file paths and language.`);
+    addFile(path, role, block.starterCode);
+  }
+  addFile(
+    write ? path?.replace("main", "solution") : explain ? "solution.md" : "solution.txt",
+    "solution",
+    answer,
+  );
   if (write) notes.push(`Assumed ${NODE_RUNTIME.id} and command test.`);
   if (explain)
     notes.push("Kept the model answer in solution.md and explanation. Keep checks empty.");
@@ -127,7 +141,7 @@ export function draftExerciseMigration(block: LegacyExercise) {
     introduction: todo("introduction", "Name the concept reinforced."),
     statement: {
       goal:
-        goal && !/\n|[.!?]\s/u.test(goal) && fields.goal.safeParse(goal).success
+        goal && fields.goal.safeParse(goal).success
           ? goal
           : todo("statement.goal", "State one observable outcome."),
       requirements:
