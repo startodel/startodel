@@ -2,6 +2,8 @@
 
 This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The runnable example isolates the same message order in Node.js. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
 
+This existing Lesson includes a legacy `explain` Exercise. For new practice use Exercise v2, as in the [timer Exercise](level-pair.md).
+
 ```json
 [
   {
@@ -16,6 +18,7 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "runtime": "node-26",
     "id": "order",
     "title": "timers.js",
+    "expectedOutput": "sync\ntimer\n",
     "prediction": "In what order will timer and sync appear?",
     "language": "js",
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
@@ -133,7 +136,7 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "id": "trace",
     "kind": "explain",
     "title": "Move the save",
-    "prompt": "Where would you move the save so it always records 1? Trace both versions.",
+    "prompt": "Where would you move the save so it records 1? Explain why the current version saves 0 and how the move changes which task reads the counter.",
     "language": "js",
     "starterCode": "const snapshots = [];\nlet count = 0;\nsetTimeout(() => { count += 1; }, 0);\nsnapshots.push(count);",
     "solution": "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",

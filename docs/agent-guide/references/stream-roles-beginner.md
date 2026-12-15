@@ -30,6 +30,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "code",
       "title": "read.mjs",
+      "expectedOutput": "\"ok,\"\n\"no\\n\"\n",
       "prediction": "Which pieces print when the reader takes three bytes at a time? Include the comma and newline.",
       "language": "js",
       "runnable": true,
@@ -73,6 +74,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "code",
       "title": "write.mjs",
+      "expectedOutput": "",
       "language": "js",
       "runnable": true,
       "runtime": "node-26",
@@ -98,7 +100,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "theory",
       "title": "Name the destination",
-      "markdown": "The stream you opened for the copy is a **Writable**. It accepts the pieces in the order you send them. Look at where the newline came from in this copy. The second write supplied that character along with the letters. Ending the stream tells the destination that it has received the last piece."
+      "markdown": "A **Writable** is a stream that accepts chunks in order. The role tells you which way the data moves. For a file copy, the Readable supplies the row and the Writable receives it."
     },
     {
       "type": "quiz",
@@ -193,6 +195,7 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
     {
       "type": "code",
       "title": "upper.mjs",
+      "expectedOutput": "OK,\n",
       "prediction": "Which three characters reach the copy, including punctuation?",
       "language": "js",
       "runnable": true,
@@ -292,14 +295,6 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
           "explanation": "The socket supports reading and writing in separate directions."
         }
       ]
-    },
-    {
-      "type": "exercise",
-      "kind": "explain",
-      "title": "Choose the middle step",
-      "prompt": "A teammate wants to replace the uppercase step with a socket. Explain which guarantee about the copy you would lose.",
-      "hints": ["Which role ties the output to the chunk you sent?"],
-      "solution": "The uppercase Transform returns the same chunk with capital letters. A socket can return an independent reply, so the copy might contain a receipt number instead."
     },
     {
       "type": "callout",

@@ -22,6 +22,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
       "runnable": true,
       "runtime": "node-26",
       "title": "receipt.mjs",
+      "expectedOutput": "3\n8\n",
       "language": "js",
       "prediction": "What running amount prints after each item? List the amounts in order.",
       "code": "const itemPrices = [3, 5];\nitemPrices.reduce((soFar, price) => {\n  const total = soFar + price;\n  console.log(total);\n  return total;\n}, 0);",
@@ -46,7 +47,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "theory",
       "title": "Name the carried value",
-      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Look at the second addition. The 5 comes from the next price on the receipt. The 3 comes from the total returned after the first item."
+      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Each new price changes the total, so you only need one number to remember what came before."
     },
     {
       "type": "quiz",
