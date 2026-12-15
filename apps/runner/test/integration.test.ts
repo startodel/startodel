@@ -15,6 +15,7 @@ import { selectRuntime } from "../src/policy.ts";
 import { proxyServer } from "../src/proxy.ts";
 import { runnerServer } from "../src/server.ts";
 import { listen, close } from "./http.ts";
+import { workerRequest, workerTask } from "./worker-check.ts";
 
 // Access to a real Engine is opt-in. The normal workspace test command never probes a socket.
 const host = process.env.RUNNER_TEST_ENGINE;
@@ -481,6 +482,10 @@ subprocess.run(["sleep", "0"], check=True)
         });
         expect(JSON.stringify(result)).not.toContain("hidden marker");
       }
+    });
+    test("a Check passes when learner code starts a file Worker with default options", async () => {
+      const { runResults } = exerciseRunResults(await run("", workerRequest), workerTask);
+      expect(runResults.status).toBe("pass");
     });
     test("worker_threads loads the second file", async () => {
       const files: RunRequest["files"] = [
