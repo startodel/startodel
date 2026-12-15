@@ -526,12 +526,37 @@ async function exercise() {
           ],
           explanation: "The worker loads its own file and prints one line.",
         },
+        {
+          type: "code",
+          id: "annotated",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nconst file = './worker.js';\nnew Worker(file);",
+              notes: [
+                { line: 1, text: "The **Worker** constructor starts a separate thread." },
+                { from: 2, to: 3, text: "The path tells the worker to load `worker.js`." },
+              ],
+            },
+            {
+              path: "worker.js",
+              code: "console.log('Worker ready');",
+              notes: [{ line: 1, text: "The message comes from the new thread." }],
+            },
+          ],
+          explanation: "Find the thread that prints the message.",
+        },
       ],
     });
     for (const theme of ["light", "dark"])
       for (const width of [1440, 390]) {
         await page.emulateMedia({ colorScheme: theme });
-        await page.setViewportSize({ width, height: 960 });
+        // Keep tall mobile examples clear of the sticky showcase navigation.
+        await page.setViewportSize({ width, height: 1500 });
         for (const [name, path, selector, output = "Worker ready"] of [
           ["single", "/design/components", "#specimen-code-run", "42"],
           ["showcase", "/design/components", "#specimen-code-group"],
@@ -546,6 +571,26 @@ async function exercise() {
           await page.evaluate(() => document.fonts.ready);
           assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
+          for (const id of name === "single"
+            ? ["specimen-code-notes", "specimen-code-file-notes"]
+            : name === "group"
+              ? ["lesson-block-annotated"]
+              : []) {
+            const specimen = page.locator("#" + id);
+            await specimen.locator("pre code span[style]").first().waitFor();
+            await specimen.locator("li button").last().focus();
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(
+              await specimen.evaluate((el) =>
+                [el, ...el.querySelectorAll("pre, ol")].every(
+                  (node) => node.scrollWidth <= node.clientWidth,
+                ),
+              ),
+            );
+            await shot(`lesson-${id.replace("lesson-block-", "")}-${theme}-${width}`, {
+              locator: specimen,
+            });
+          }
         }
       }
     const editor = page.locator("#lesson-block-workers .cm-content:visible");
@@ -874,7 +919,7 @@ async function exercise() {
       "Two messages from one click",
       "timers.js",
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
-      "The console shows sync first.",
+      "A task is one piece of work the browser runs to…",
       "When the timer is late",
       "A minimum delay",
       "Measure the delay",

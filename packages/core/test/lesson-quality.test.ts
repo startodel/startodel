@@ -36,7 +36,6 @@ test("teaching, practice and resource findings keep the Track publishable", () =
       blockId: "duplex",
       patchPath: "explanation",
     }),
-    expect.objectContaining({ code: "code_without_trace", lessonId: "roles", blockId: "flush" }),
     expect.objectContaining({
       code: "code_not_runnable_when_runtime_available",
       blockId: "duplex",
@@ -50,13 +49,14 @@ test("teaching, practice and resource findings keep the Track publishable", () =
   expect(issues.every((i) => i.severity === "warning")).toBe(true);
 });
 
-test("a concise Theory Block and an immediate walkthrough need no padding", () => {
+test("a concise Theory Block and a Code Note need no padding", () => {
   const intro =
     "A running total starts at zero. Each price changes that total once. To check your loop, write down the balance after each item and compare the final balance with the sum you worked out by hand before running it.";
   expect(lessonWordCount(intro)).toBe(39);
   const prices = {
     type: "code",
     id: "prices",
+    notes: [{ from: 3, to: 5, text: "Each price increases the running total." }],
     runnable: true,
     runtime: "node-26",
     language: "js",
@@ -75,14 +75,62 @@ console.log(total);`,
   expect(ok).toBe(true);
   expect(issues.filter((issue) => issue.blockId)).toEqual([]);
   expect(issues).toContainEqual(expect.objectContaining({ code: "lesson_too_short" }));
+});
 
-  const interrupted = report(
-    lesson([prices, { type: "callout", id: "tip", markdown: "Check the total." }, trace]),
+test("only runnable examples need Code Notes, with a patch path for each missing file", () => {
+  const example = { type: "code", language: "js", runnable: true, runtime: "node-26" };
+  const notes = [{ line: 1, text: "Print the value." }];
+  const { ok, issues } = report(
+    lesson([
+      { ...example, id: "single", code: "1", notes: [] },
+      theory("idea", "One number."),
+      {
+        ...example,
+        id: "group",
+        entry: "a.js",
+        files: [
+          { path: "a.js", code: "1", notes },
+          { path: "b.js", code: "2" },
+          { path: "c.js", code: "3", notes: [] },
+        ],
+      },
+      { ...example, id: "traced", code: "1", notes },
+      { type: "code", id: "plain", language: "text", code: "text" },
+    ]),
   );
-  expect(interrupted.issues.filter((issue) => issue.code === "code_without_trace")).toMatchObject([
-    { lessonId: "roles", blockId: "prices" },
+  expect(ok).toBe(true);
+  expect(issues.filter((i) => i.code === "code_without_trace")).toMatchObject([
+    { blockId: "single", patchPath: "notes" },
+    { blockId: "group", patchPath: "files[1].notes" },
+    { blockId: "group", patchPath: "files[2].notes" },
   ]);
 });
+
+test.each([
+  ["**Line 1** starts it.\n\nLine 2 waits.", "Line 1 starts it."],
+  ["Строка 1: запуск.\nСтрока 2: ответ.", "Строка 1: запуск."],
+])(
+  "only repeated prose markers in the immediately following Theory warn: %s",
+  (retelling, once) => {
+    const code = { type: "code", language: "text", code: "a\nb" };
+    const { ok, issues } = report(
+      lesson([
+        theory("before", retelling),
+        { ...code, id: "one" },
+        theory("once", once),
+        theory("later", retelling),
+        { ...code, id: "two" },
+        theory("sample", "```txt\n" + retelling + "\n```"),
+        { ...code, id: "three" },
+        theory("repeat", retelling),
+      ]),
+    );
+    expect(ok).toBe(true);
+    expect(issues.filter((i) => i.code === "code_retold_in_following_theory")).toMatchObject([
+      { blockId: "repeat", patchPath: "markdown", severity: "warning", lessonId: "roles" },
+    ]);
+  },
+);
 
 const deferred = [
   "Контракт подробно разберём через урок.",
@@ -344,7 +392,7 @@ test("terms become available in Block, Lesson and prerequisite order, including 
   ]);
 });
 
-test("practice and resources can be in separate Lessons, and a walkthrough must be adjacent", () => {
+test("practice and resources can be in separate Lessons from a runnable example", () => {
   const example = { type: "code", language: "js", code: "upper.end('hello')" };
   const result = report(
     lesson([
@@ -357,7 +405,7 @@ test("practice and resources can be in separate Lessons, and a walkthrough must 
       [
         { type: "diagram", id: "flow-diagram", caption: "Путь чтения файла" },
         { type: "link", id: "reference", note: "Find which event closes the stream." },
-        { ...example, id: "last" },
+        { ...example, id: "last", runnable: true, runtime: "node-26" },
       ],
       "read",
     ),

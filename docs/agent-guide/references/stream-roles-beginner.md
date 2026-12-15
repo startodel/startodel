@@ -48,15 +48,31 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "files": [
         {
           "path": "read.mjs",
-          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
+          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
+          "notes": [
+            {
+              "from": 1,
+              "to": 2,
+              "text": "Open `log.csv` as text. The three-byte setting makes the cut visible because each character here takes one byte."
+            },
+            {
+              "from": 3,
+              "to": 5,
+              "text": "Each pass waits for a piece, calls it `chunk` and prints it in quotes. You see `\"ok,\"` and then `\"no\\n\"`. The quotes expose the newline."
+            }
+          ]
         },
-        { "path": "log.csv", "code": "ok,no\n" }
+        {
+          "path": "log.csv",
+          "code": "ok,no\n",
+          "notes": [
+            {
+              "line": 1,
+              "text": "The comma is the third byte. Its position puts it at the end of the first piece. The newline is the sixth byte."
+            }
+          ]
+        }
       ]
-    },
-    {
-      "type": "theory",
-      "title": "Trace the two pieces",
-      "markdown": "Line 1 brings in the file-opening function you used to read chunks. Line 2 points it at your log. The encoding gives you text, and the three-byte setting makes the cut visible in this tiny file. Each character here takes one byte. Line 3 waits for a piece and gives it the name `chunk` for one pass through the loop. Line 4 prints it in quotes so you can see the newline. You see `\"ok,\"` and then `\"no\\n\"`. Line 5 takes you back for another piece until the file runs out. The comma happened to land at the cut. The reader did not look for it."
     },
     {
       "type": "theory",
@@ -70,12 +86,23 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "runnable": true,
       "runtime": "node-26",
       "explanation": "The writer sends both pieces to a file, so the console stays empty.",
-      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();"
-    },
-    {
-      "type": "theory",
-      "title": "Trace the copy",
-      "markdown": "Line 1 brings in the function that opens a destination file. Line 2 chooses `copy.csv` in the working directory. Line 3 calls `write` with the first piece, so that text is queued for the file. Line 4 queues the second piece after it. The newline is part of that piece. Neither call prints anything to the console. Line 5 calls `end` to say you have finished sending pieces. The stream can finish writing what it has accepted. The copy now contains one row, `ok,no`, with a newline after it, just as in the log."
+      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();",
+      "notes": [
+        {
+          "from": 1,
+          "to": 2,
+          "text": "Open `copy.csv` in the working directory as the destination."
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "text": "Each `write` queues a piece after the previous one. The second piece includes the newline."
+        },
+        {
+          "line": 5,
+          "text": "Calling `end` tells the stream to finish the queued writes. The copy contains one row, `ok,no`, followed by a newline."
+        }
+      ]
     },
     {
       "type": "theory",
@@ -188,12 +215,28 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "runnable": true,
       "runtime": "node-26",
       "explanation": "Compare the letters and the comma with your prediction.",
-      "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}"
-    },
-    {
-      "type": "theory",
-      "title": "Trace one chunk through the function",
-      "markdown": "Line 1 imports the constructor. Lines 2–3 build the middle step and give it a function to run for each incoming chunk. Node supplies the chunk, its encoding information (unused here) and a **callback**, a function you call once when that chunk is done. Line 4 turns these ASCII bytes into text and uppercases the letters. In `callback(null, output)`, the first argument means success and the second supplies the changed chunk. On failure you would call `callback(error)` instead. Lines 5–6 close the function and construction. Line 7 writes the piece and line 8 ends the input, just as in your copy. Lines 9–11 read the result, print `OK,` and finish the loop."
+      "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
+      "notes": [
+        {
+          "from": 1,
+          "to": 3,
+          "text": "Create the middle step. For each incoming chunk, Node supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
+        },
+        {
+          "line": 4,
+          "text": "Convert the bytes to text and uppercase the letters. In `callback(null, output)`, the first argument means success and the second supplies the changed chunk. On failure call `callback(error)`."
+        },
+        {
+          "from": 7,
+          "to": 8,
+          "text": "Write one piece and end the input."
+        },
+        {
+          "from": 9,
+          "to": 11,
+          "text": "Read the output and print `OK,`. The comma stays in place."
+        }
+      ]
     },
     {
       "type": "theory",

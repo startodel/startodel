@@ -177,15 +177,20 @@ test("group source appears once per file in Markdown and respects code exclusion
       language: "js",
       entry: "main.js",
       files: [
-        { path: "main.js", code: "start()" },
+        { path: "main.js", code: "start()", notes: [{ line: 1, text: "Start a worker." }] },
         { path: "worker.js", code: "work()" },
       ],
     },
   ];
   const view = projectLessonContent(lesson, group, { format: "markdown" });
-  expect(view.markdown).toMatch(/main\.js.*entry.*start\(\).*worker\.js.*work\(\)/s);
-  for (const format of ["markdown", "json"] as const)
-    expect(
-      JSON.stringify(projectLessonContent(lesson, group, { format, exclude: ["code"] })),
-    ).not.toMatch(/start\(\)|work\(\)/);
+  expect(view.markdown).toMatch(
+    /main\.js.*entry.*start\(\).*Line 1.*Start a worker.*worker\.js.*work\(\)/s,
+  );
+  for (const format of ["markdown", "json"] as const) {
+    const prose = JSON.stringify(
+      projectLessonContent(lesson, group, { format, exclude: ["code"] }),
+    );
+    expect(prose).not.toMatch(/start\(\)|work\(\)/);
+    expect(prose).toContain("Start a worker.");
+  }
 });

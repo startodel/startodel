@@ -134,8 +134,10 @@ test("every worked reference payload passes its content write schema", () => {
       }
       const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
       expect(lessonSizeWarnings(blocks), id).toEqual([]);
-      for (const [index, block] of blocks.entries()) {
-        if (block.type === "code") expect(blocks[index + 1]?.type, id).toBe("theory");
+      for (const block of blocks) {
+        if (block.type !== "code" || !block.runnable) continue;
+        for (const file of block.files ?? [block])
+          expect(file.notes?.length, id).toBeGreaterThan(0);
       }
       expect(blocks.at(-2), id).toMatchObject({ type: "callout", variant: "tip" });
       expect(blocks.at(-1)?.type, id).toBe("theory");
@@ -148,6 +150,7 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "code_retold_in_following_theory",
   "run_instruction_in_prose",
   "code_not_runnable_when_runtime_available",
   "lesson_too_short",
@@ -410,7 +413,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   ]);
   expect(contract).toMatch(/previous Lesson.*Track’s goal/);
   expect(contract).toMatch(/at most three things.*Trace each one/);
-  expect(contract).toMatch(/Immediately after each Code Block.*`theory` Block.*line by line/);
+  expect(contract).toMatch(/inside the Code Block.*`explanation`.*`notes`/);
   expect(contract).toMatch(
     /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
@@ -446,14 +449,18 @@ test("the beginner receipt Lesson traces each addition before asking for the tot
     "theory",
     "code",
     "theory",
-    "theory",
     "quiz",
     "callout",
     "theory",
   ]);
   expect(blocks[1].markdown).toContain("after the first item");
-  expect(blocks[3].markdown).toMatch(/Line 1.*line 2.*Line 3 prints `8`/i);
-  expect(blocks[6].variant).toBe("tip");
+  expect(blocks[2].notes).toMatchObject([
+    { line: 1 },
+    { line: 2, text: expect.stringMatching(/3.*5.*8/) },
+    { line: 3, text: expect.stringContaining("`8`") },
+  ]);
+  expect(blocks[3].markdown).toContain("accumulator");
+  expect(blocks[5].variant).toBe("tip");
 });
 
 test("the program is visible before a prediction and caveats match the Track Audience", () => {

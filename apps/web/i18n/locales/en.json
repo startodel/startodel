@@ -629,6 +629,12 @@
     "end": "No dependent Topics yet."
   },
   "run": {
+    "line": "Line {line}",
+    "lines": "Lines {from} to {to}",
+    "editCopy": "Edit copy",
+    "hideCopy": "Hide copy",
+    "copy": "Your copy",
+    "runCopy": "Run edited copy",
     "editor": "Editable code",
     "files": "Example files",
     "entry": "{path} (entry)",

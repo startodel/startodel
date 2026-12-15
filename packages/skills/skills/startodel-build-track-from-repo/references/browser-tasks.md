@@ -28,13 +28,28 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "title": "timers.js",
     "language": "js",
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
-    "explanation": "Node.js and the browser give the same order for these two messages."
+    "explanation": "Node.js and the browser give the same order for these two messages.",
+    "notes": [
+      {
+        "from": 1,
+        "to": 3,
+        "text": "Defining `report` prints nothing. Calling it prints `timer`."
+      },
+      {
+        "line": 4,
+        "text": "The timer receives the function to call later. Even when the delay has passed, the timer waits for the current work to finish."
+      },
+      {
+        "line": 5,
+        "text": "The console shows `sync` first. Only after this task ends can the browser call `report` and print `timer`."
+      }
+    ]
   },
   {
     "type": "theory",
     "id": "order-trace",
-    "title": "Trace the two log calls",
-    "markdown": "The console shows `sync` first. The first three lines define `report`: when called, it prints `timer`. Defining it prints nothing. The fourth line, `setTimeout(report, 0)`, asks the browser to call it later. The browser finishes its current piece of work. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits. The browser can then call `report`, which prints `timer`. One piece of work the browser runs to completion is called a **task**."
+    "title": "One task at a time",
+    "markdown": "A **task** is one piece of work the browser runs to completion. The click handler and the timer callback belong to separate tasks. A shorter timer delay cannot interrupt the handler."
   },
   {
     "type": "callout",

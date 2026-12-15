@@ -262,8 +262,74 @@ const codePath = z
         .every((part) => part && part !== "." && part !== ".." && utf8.encode(part).length <= 255),
     "Expected a relative file path below the working directory",
   );
+// Check integers together with the file bounds so errors identify the authored file and note.
+const lineNumber = z.number().meta({ type: "integer", minimum: 1 });
+const noteText = NonemptyText.max(500);
+const codeNote = z.union([
+  z.strictObject({ line: lineNumber, text: noteText }),
+  z.strictObject({ from: lineNumber, to: lineNumber, text: noteText }),
+]);
+export type CodeNote = z.infer<typeof codeNote>;
+const maxNotes = 20;
+const codeNotes = z
+  .array(codeNote)
+  .max(maxNotes)
+  .optional()
+  .describe(
+    "Ordered Markdown walkthrough. Use one-based inclusive lines of this source, ignoring a final newline. Up to 20 notes across the Block.",
+  );
+
+export function hasCodeNotes(block: { notes?: CodeNote[]; files?: { notes?: CodeNote[] }[] }) {
+  return !!block.notes?.length || !!block.files?.some((file) => file.notes?.length);
+}
+
+export function displayedCode(code: string) {
+  return code.replace(/\r\n?/g, "\n").replace(/\n$/, "");
+}
+
+// Malformed notes abort parsing before the line bounds check can name the file.
+const noteErrors = z.superRefine<{ notes?: CodeNote[]; path?: string }>(
+  (source, ctx) => {
+    for (const [i, issue] of ctx.issues.entries()) {
+      const [key, index, field] = issue.path ?? [];
+      if (key !== "notes" || typeof index !== "number") continue;
+      const expected =
+        field === "text"
+          ? "nonblank Markdown up to 500 characters"
+          : "{line, text} or {from, to, text}";
+      ctx.issues[i] = {
+        ...issue,
+        message: `${source.path ?? "code"} notes[${index}] must contain ${expected}.`,
+      };
+    }
+  },
+  { when: ({ issues }) => issues.some((issue) => issue.path?.[0] === "notes") },
+);
+
+function validateNotes(
+  { code, notes, path }: { code: string; notes?: CodeNote[]; path?: string },
+  ctx: z.RefinementCtx,
+) {
+  if (!notes?.length || notes.length > maxNotes) return;
+  const lines = displayedCode(code).split("\n").length;
+  for (const [i, note] of notes.entries()) {
+    function check(field: string, value: number, min = 1) {
+      if (Number.isInteger(value) && value >= min && value <= lines) return true;
+      ctx.addIssue({
+        code: "custom",
+        path: ["notes", i, field],
+        message: `${path ?? "code"} notes[${i}].${field} must be a whole line number from ${min} to ${lines}.`,
+      });
+      return false;
+    }
+    if ("line" in note) check("line", note.line);
+    else if (check("from", note.from)) check("to", note.to, note.from);
+  }
+}
+
+const codeFile = z.strictObject({ path: codePath, code: sourceCode, notes: codeNotes });
 const codeFiles = z
-  .array(z.strictObject({ path: codePath, code: sourceCode }))
+  .array(codeFile.check(noteErrors).superRefine(validateNotes))
   .min(CODE_GROUP_FILES.min)
   .max(CODE_GROUP_FILES.max)
   .superRefine((files, ctx) => {
@@ -273,7 +339,17 @@ const codeFiles = z
         code: "custom",
         message: `Expected at most ${MAX_CODE_GROUP_LENGTH} source characters across files`,
       });
-    for (const [index, { path }] of files.entries()) {
+    let count = 0;
+    for (const [index, { path, notes }] of files.entries()) {
+      count += notes?.length ?? 0;
+      if (count > maxNotes) {
+        ctx.addIssue({
+          code: "custom",
+          path: [index, "notes"],
+          message: `Expected at most ${maxNotes} Code Notes across all files.`,
+        });
+        break;
+      }
       if (
         files.some(
           (other, i) => i !== index && (path === other.path || path.startsWith(other.path + "/")),
@@ -297,6 +373,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
         title: shortTitle,
         language: codeLanguage,
         code: sourceCode.optional().describe("Single file source. Omit for a Code Block group."),
+        notes: codeNotes,
         files: codeFiles
           .optional()
           .describe(
@@ -311,9 +388,17 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .literal(NODE_RUNTIME.id)
           .optional()
           .describe("Required only when runnable is true."),
-        explanation: markdown.optional(),
+        explanation: markdown.optional().describe("One-sentence lead for the example."),
       })
+      .check(noteErrors)
       .superRefine((block, ctx) => {
+        if (block.files && block.notes)
+          ctx.addIssue({
+            code: "custom",
+            path: ["notes"],
+            message: "Put notes inside each file of a Code Block group.",
+          });
+        if (block.code !== undefined) validateNotes({ code: block.code, notes: block.notes }, ctx);
         if ((block.runnable === true) !== (block.runtime !== undefined))
           ctx.addIssue({
             code: "custom",
@@ -455,17 +540,44 @@ function validateQuiz(
 export const BlockPayload = lessonBlock(id.optional(), authoredQuestion);
 // Update Tools also accept just the text of a translated Code Block. The write
 // resolves the original language and validates the resulting complete Block.
-export const BlockUpdatePayload = z.union([
-  BlockPayload,
-  z
-    .strictObject({
-      type: z.literal("code"),
-      id: id.optional(),
-      title: shortTitle,
-      explanation: markdown.optional(),
-    })
-    .describe("Code Block Translation only. Inherit the program from the original."),
-]);
+export const CodeTranslationFields = z.strictObject({
+  notes: codeNotes,
+  files: z
+    .array(codeFile.partial({ code: true }).check(noteErrors))
+    .min(CODE_GROUP_FILES.min)
+    .max(CODE_GROUP_FILES.max)
+    .optional(),
+});
+// MCP reports only the outer union issue. Keep the specific note error through update and batch ops.
+export function blockUnionError(
+  issue: z.core.$ZodRawIssue | z.core.$ZodIssueInvalidUnion,
+): string | undefined {
+  if (issue.code !== "invalid_union") return;
+  for (const nested of issue.errors.flat()) {
+    if (nested.path.includes("notes")) return nested.message;
+    if (nested.code === "invalid_union") {
+      const detail = blockUnionError(nested);
+      if (detail) return detail;
+    }
+  }
+}
+
+export const BlockUpdatePayload = z.union(
+  [
+    BlockPayload,
+    z
+      .strictObject({
+        ...CodeTranslationFields.shape,
+        type: z.literal("code"),
+        id: id.optional(),
+        title: shortTitle,
+        explanation: markdown.optional(),
+      })
+      .check(noteErrors)
+      .describe("Code Block Translation only. Inherit the program from the original."),
+  ],
+  { error: blockUnionError },
+);
 export const BlockInput = BlockPayload.superRefine(validateQuiz);
 export type BlockInput = z.infer<typeof BlockInput>;
 // An existing Translation must stay readable and patchable while its author repairs legacy text.

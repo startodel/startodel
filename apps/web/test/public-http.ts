@@ -376,6 +376,72 @@ export function publicHttpTests(
     }
   }, 30000);
 
+  test("Code Notes connect the authored lines and the selected file by keyboard, pointer and touch", async () => {
+    const { owner, lesson, group, track, b, app } = await codeLesson();
+    const [worker, main] = group.files;
+    const annotated = {
+      ...group,
+      explanation: "Watch the worker.",
+      files: [
+        { ...worker, notes: [{ line: 1, text: "The worker prints." }] },
+        {
+          ...main,
+          notes: [
+            { from: 1, to: 2, text: "Start a **worker**. <img src=x>" },
+            { line: 2, text: "The path selects the script." },
+          ],
+        },
+      ],
+    };
+    await owner.updateLesson(lesson.id, { blocks: [annotated] });
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(5000);
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
+    const block = page.locator("#lesson-block-workers");
+    const notes = block.getByRole("listitem");
+    const lines = block.locator("pre code > span");
+    const marker = lines.first().getByRole("button");
+    const range = notes.first().getByRole("button");
+    await range.waitFor();
+    expect(await range.innerText()).toContain("Lines 1 to 2");
+    expect(await marker.innerText()).toBe("1");
+    expect(await range.innerText()).toContain("1");
+    expect(await marker.getAttribute("aria-describedby")).toBe(
+      await notes.first().getAttribute("id"),
+    );
+    expect(await notes.locator("strong").innerText()).toBe("worker");
+    expect(await notes.locator("img").count()).toBe(0);
+    await range.focus();
+    expect(
+      await lines.evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-describedby"))),
+    ).toEqual([
+      await notes.first().getAttribute("id"),
+      [await notes.first().getAttribute("id"), await notes.last().getAttribute("id")].join(" "),
+    ]);
+    const active = () => block.locator("pre code > span.is-active").count();
+    expect(await active()).toBe(2);
+    await notes.last().tap();
+    expect(await active()).toBe(1);
+    await marker.hover();
+    expect(await range.getAttribute("aria-pressed")).toBe("true");
+    await marker.tap();
+    expect(await active()).toBe(2);
+    await block.getByRole("button", { name: "Edit copy" }).tap();
+    const editor = block.locator(".cm-content");
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("changed()");
+    expect(await lines.last().innerText()).toContain("new Worker");
+    expect(await editor.textContent()).toBe("changed()");
+    await block.getByRole("tab", { name: "worker.js" }).tap();
+    expect(await notes.count()).toBe(1);
+    expect(await notes.innerText()).toContain("The worker prints.");
+  }, 30000);
+
   test("Run in the Lesson reader keeps tab edits in memory and shows output only for a Session", async () => {
     const { track, lesson, b, files, fake, app } = await codeLesson();
     const browser = await chromium.launch({ executablePath: chromePath() });

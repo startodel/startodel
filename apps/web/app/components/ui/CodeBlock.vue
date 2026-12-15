@@ -1,5 +1,12 @@
 <script setup lang="ts">
-import { MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH, nodeEntryPath } from "@startodel/core";
+import type { TermProse } from "../../utils/markdown";
+import {
+  type CodeNote,
+  hasCodeNotes,
+  MAX_CODE_FILE_LENGTH,
+  MAX_CODE_GROUP_LENGTH,
+  nodeEntryPath,
+} from "@startodel/core";
 import type { LessonOutput, LessonRunner } from "../../composables/useLessonRunner";
 
 const props = withDefaults(
@@ -9,7 +16,10 @@ const props = withDefaults(
     language?: string;
     title?: string;
     lineNumbers?: boolean;
-    files?: { path: string; code: string }[];
+    lead?: string;
+    termProse?: TermProse;
+    notes?: CodeNote[];
+    files?: { path: string; code: string; notes?: CodeNote[] }[];
     entry?: string;
     runnable?: boolean;
     runner?: LessonRunner;
@@ -30,10 +40,14 @@ const tabs = computed(() =>
 );
 const entryTab = () => String(props.files?.findIndex((file) => file.path === props.entry) ?? 0);
 const active = ref(entryTab());
+const editing = ref(false);
+const fileIndex = computed(() => Number(active.value));
+const current = computed(() => props.files?.[fileIndex.value] ?? props);
+const annotated = computed(() => !!current.value.notes?.length);
 const initial = () => props.files?.map((file) => file.code) ?? [props.code ?? ""];
 const copies = ref(initial());
 const version = ref(0);
-const changed = computed(() => props.files?.some((file, i) => copies.value[i] !== file.code));
+const changed = computed(() => initial().some((code, i) => copies.value[i] !== code));
 const tooLong = computed(
   () =>
     copies.value.some((code) => code.length > MAX_CODE_FILE_LENGTH) ||
@@ -57,6 +71,7 @@ watch(
   (next, previous) => {
     if (next.length === previous.length && next.every((value, i) => value === previous[i])) return;
     active.value = entryTab();
+    editing.value = false;
     resetAll();
     result.value = undefined;
     failure.value = undefined;
@@ -83,18 +98,19 @@ async function run() {
 </script>
 <template>
   <UiCodeViewer
-    v-if="!files && !runnable"
+    v-if="!files && !runnable && !annotated"
     :code="code!"
     :language="language"
     :title="title"
     :line-numbers="lineNumbers"
   />
   <div v-else class="s-program">
+    <UiProse v-if="lead" :markdown="lead" :term-prose="termProse" size="sm" />
     <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
     <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
       <template v-for="(file, i) in files" :key="i" #[String(i)]>
         <UiExerciseEditor
-          v-if="editable"
+          v-if="editable && !file.notes?.length"
           :key="version"
           :starter="file.code"
           :saved-answer="copies[i]"
@@ -104,29 +120,42 @@ async function run() {
         >
           <UiCodeBar :code="copies[i]!" :language="language" />
         </UiExerciseEditor>
-        <UiCodeViewer v-else :code="file.code" :language="language" />
+        <UiCodeViewer v-else :code="file.code" :notes="file.notes" :language="language" />
       </template>
     </UiTabs>
-    <UiExerciseEditor
-      v-else-if="editable"
-      :key="version"
-      :starter="code!"
-      :language="editorLanguage"
-      :label="$t('run.editor')"
-      @change="copies[0] = $event"
-    >
-      <UiCodeBar :code="copies[0]!" :language="language" :title="title" />
-    </UiExerciseEditor>
     <UiCodeViewer
-      v-else
+      v-else-if="!editable || annotated"
+      :notes="notes"
       :code="code!"
       :language="language"
       :title="title"
       :line-numbers="lineNumbers"
     />
+    <UiExerciseEditor
+      v-if="editable && (annotated ? editing : !files)"
+      :key="version + '-' + active"
+      :starter="current.code!"
+      :saved-answer="copies[fileIndex]"
+      :language="editorLanguage"
+      :label="files?.[fileIndex]?.path ?? $t('run.editor')"
+      @change="copies[fileIndex] = $event"
+    >
+      <UiCodeBar
+        :code="copies[fileIndex]!"
+        :language="language"
+        :title="annotated ? $t('run.copy') : title"
+      />
+    </UiExerciseEditor>
     <div v-if="editable" class="s-cluster s-program__actions">
       <UiButton variant="primary" icon="play" :disabled="tooLong" :loading="pending" @click="run">{{
-        pending ? $t("run.running") : $t("run.start")
+        pending
+          ? $t("run.running")
+          : hasCodeNotes(props) && changed
+            ? $t("run.runCopy")
+            : $t("run.start")
+      }}</UiButton>
+      <UiButton v-if="annotated" size="sm" :aria-expanded="editing" @click="editing = !editing">{{
+        editing ? $t("run.hideCopy") : $t("run.editCopy")
       }}</UiButton>
       <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
         $t("run.resetAll")

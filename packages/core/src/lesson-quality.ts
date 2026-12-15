@@ -54,6 +54,10 @@ const runDirections = [
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
 
+function proseText(parts: Token[]) {
+  return parts.map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " ")).join("");
+}
+
 function hasRunDirection(parts: Token[]) {
   if (
     parts.some(
@@ -64,9 +68,7 @@ function hasRunDirection(parts: Token[]) {
     )
   )
     return true;
-  return parts
-    .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
-    .join("")
+  return proseText(parts)
     .trim()
     .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
     .some((part) => runDirections.some((pattern) => pattern.test(part)));
@@ -127,6 +129,20 @@ export function lessonTeachingIssues(
       });
     const text = teachingText(block);
     if (text) {
+      if (block.type === "theory" && blocks[index - 1]?.type === "code") {
+        const markers = text.paragraphs
+          .map(proseText)
+          .join("\n")
+          .match(/(?<![\p{L}\p{N}_])(?:lines?|строк[аи])\s+\d+(?![\p{L}\p{N}_])/giu);
+        if (markers && markers.length >= 2)
+          issues.push({
+            code: "code_retold_in_following_theory",
+            ...location,
+            patchPath: "markdown",
+            message:
+              "Move the walkthrough into Code Notes on the preceding Code Block. Keep the idea and mental model in Theory.",
+          });
+      }
       const terms = newTeachingTerms(text.paragraphs, taught, declarations);
       if (terms.length > MAX_NEW_TERMS_PER_BLOCK)
         issues.push({
@@ -146,9 +162,7 @@ export function lessonTeachingIssues(
       if (
         !(index === lastTheory && endsWithRecap) &&
         text.paragraphs.some((parts) => {
-          const prose = parts
-            .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
-            .join("");
+          const prose = proseText(parts);
           return forwardReferences.some((pattern) => pattern.test(prose));
         })
       )
@@ -160,13 +174,18 @@ export function lessonTeachingIssues(
         });
     }
     for (const word of byBlock[index]!) taught.add(word);
-    if (block.type === "code" && blocks[index + 1]?.type !== "theory")
-      issues.push({
-        code: "code_without_trace",
-        ...location,
-        message:
-          "Insert a Theory Block immediately after this Code Block to walk through the example line by line.",
-      });
+    if (block.type === "code" && block.runnable === true) {
+      const files = Array.isArray(block.files) ? block.files : undefined;
+      for (const [i, source] of (files ?? [block]).entries()) {
+        if (Array.isArray(source?.notes) && source.notes.length) continue;
+        issues.push({
+          code: "code_without_trace",
+          ...location,
+          patchPath: files ? `files[${i}].notes` : "notes",
+          message: "Add Code Notes that connect each unfamiliar operation to its effect.",
+        });
+      }
+    }
   }
   return issues;
 }
