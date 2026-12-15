@@ -16,13 +16,13 @@ Use `get_lesson` to teach in chat. After the learner acts, use `mark_lesson_read
 
 Open **Exercises** on the Track. A locked item links to the Lessons still to read. Mark a Lesson read only after the learner confirms reading it. Open an available Exercise to see its introduction, Statement and **Related Lessons**. For code, edit the starter and select **Run tests**. For a prediction, include every newline. For an explanation, compare the answer with the rubric.
 
-Offer one Hint at a time. Hints leave the outcome open. Passing every Step closes the Exercise as **Solved**. Revealing any solution first closes it as **Solved with help**, even before a first attempt. Reopen either outcome read-only to compare the answer with the solution. Track progress counts these outcomes separately. Track Exercises never enter the Practice Queue. Existing Exercise Blocks still open in **Solve** inside Lessons.
+Offer one Hint at a time. Hints leave the outcome open. Passing every Step closes the Exercise as **Solved**. Revealing any solution first closes it as **Solved with help**, even before a first attempt. Reopen either outcome read-only to compare the answer with the solution. Track progress counts these outcomes separately. Existing Exercise Blocks still open in **Solve** inside Lessons. Exercises never enter Review, even after a failed Check or a solution view.
 
 ## Start a Track again
 
 Only when the learner explicitly asks to erase progress, find the exact Track with `list_tracks` and call `request_track_reset` with its UUID as `trackId`. This previews the authenticated learner’s own progress on an owned Track or an active Enrollment. It never commits a reset.
 
-Show the account, Track title and slug, and the nonzero counts. The reset erases Lesson reads, Quiz and Practice attempts including Re-asks, Exercise Attempts and assessments, Track Exercise outcomes, Practice Queue entries, Mastery, early opens, scheduled Reviews and results, and the Track’s GrillSessions with their questions and answers. The author loses those results in Author Analytics. Lessons, access, Flags and Audits stay.
+Show the account, Track title and slug, and the nonzero counts. The reset erases Lesson reads, Quiz and Practice attempts including Re-asks, Exercise Attempts and assessments, Track Exercise outcomes, Mastery, early opens, scheduled Reviews and results, and the Track’s GrillSessions with their questions and answers. The author loses those results in Author Analytics. Lessons, access, Flags and Audits stay.
 
 - `empty` means there is no progress to erase.
 - `blocked` means the scope is ambiguous. Explain each conflict. Another Track can use the same Topic or slug, even after the learner left it. Personal or earlier progress, conflicting Exercise context and mixed or trackless GrillSessions can also prevent a reset. Never detach Topics, leave a Track or change content to force eligibility.

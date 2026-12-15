@@ -38,7 +38,7 @@ Before publishing, call `check_track` again. Read `issues` by `code`, `severity`
 
 When the Track author wants to improve a published course, call `get_track_analytics` with its id or slug. Use first-attempt accuracy, don’t-know and confident-wrong rates, and the Topic funnel to locate difficult material. Pass a learner list entry’s id as `enrollmentId` to inspect that learner’s answers. Learners who left retain their history and have a leave date. Keep identifiable results within the author’s workspace.
 
-Each Topic’s `exerciseCompletion` measures the share of current Exercises attempted across all Enrollments. Count each learner and Exercise once. Only attempts on this Track or with no Track enter this measure. The Practice Queue and Practice Level stay private to the learner.
+Each Topic’s `exerciseCompletion` measures the share of current Exercises attempted across all Enrollments. Count each learner and Exercise once. Only attempts on this Track or with no Track enter this measure.
 
 In learner detail, `exercises` includes each Exercise Attempt’s `feedback`, `assessmentMethod`, `evidence`, `assessedAt` and `versionStatus`. Check `outdated` before using an answer to judge the current Exercise. Older attempts can have an `unknown` version. Only the server records new `test_execution` assessments. Historical agent claims remain unverified. The method alone cannot establish verification.
 

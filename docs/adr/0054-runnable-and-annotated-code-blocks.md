@@ -60,7 +60,7 @@ The [think prompt in #202](https://github.com/startodel/startodel/issues/202) be
 
 When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. Guests and readers without an available Runner see the lead and Code Notes on **Open**, without a form.
 
-The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The learner compares it with stdout in the panel. The app never sends it to the server or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
+The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The learner compares it with stdout in the panel. The app never sends it to the server or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked. Legacy Exercises keep working until migrated.
 
 ### Author validation
 
@@ -82,7 +82,7 @@ Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
 **Before.** In the [Node.js Track Lesson](https://startodel.com/ru/lessons/01a22d45-042d-7118-b2d7-67bb5946db35?track=nodejs-backend-event-loop-streams), Theory Block B02 asks whether the result can print before the synchronous `console.log('ready')`. It asks the learner to write down the order and compare it after running. Code Block B03 shows `calc-worker.mjs`, followed by instructions to save the computation separately. B05 shows `worker-main.mjs`, followed by instructions to run it from that folder. Theory Block B06 walks through each line and leaves the learner to investigate how handlers for `error` and `exit` can invoke the callback twice.
 
-**After.** One runnable Code Block in `predict-output` mode has tabs for `calc-worker.mjs` and `worker-main.mjs` (entry). The learner answers “What prints first: ready or sum?” Run shows the actual output beside the prediction, with `ready` before `sum`. Notes on the relevant lines of each file replace B06's walkthrough. The Exercise card asks the learner to invoke the callback exactly once even if the worker emits both `error` and `exit`. It shows medium difficulty, 7 minutes, **Solve** and **Later**.
+**After.** One runnable Code Block in `predict-output` mode has tabs for `calc-worker.mjs` and `worker-main.mjs` (entry). The learner answers “What prints first: ready or sum?” Run shows the actual output beside the prediction, with `ready` before `sum`. Notes on the relevant lines of each file replace B06's walkthrough. The Exercise card asks the learner to invoke the callback exactly once even if the worker emits both `error` and `exit`. It shows medium difficulty, 7 minutes and **Solve**.
 
 ## Consequences
 

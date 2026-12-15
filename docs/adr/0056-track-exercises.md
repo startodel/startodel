@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. PRs 1 and 2 of [#403](https://github.com/startodel/startodel/issues/403) cover storage, MCP authoring, the learner page, Track listing and final outcomes. Only in-Lesson Exercises still use the Practice Queue.
+Accepted. PRs 1 through 3 of [#403](https://github.com/startodel/startodel/issues/403) cover Track Exercise authoring, learner pages and removal of Exercise scheduling. In-Lesson Exercises remain available until migration.
 
 ## Context
 
@@ -64,6 +64,6 @@ Keep verification specific to each kind. [#406](https://github.com/startodel/sta
 
 1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language.
 2. Learners can open `/exercises/{id}` from the Track. Session and MCP share the same access checks, Exercise Attempts and final outcomes. A delivery lock protects retries. After a run, the save rechecks access and the Block Hash under the same learner and Exercise lock as solution reveals and explanation assessments. A unique outcome row survives content edits. Track Exercise content uses the original language. Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits remain follow-up work.
-3. Remove Exercises from review scheduling.
+3. Migration 0048 removes all Exercise schedules, including those for unmigrated Blocks, and discards pending solution markers. It preserves the private `solution_viewed` flag on existing Exercise Attempts for the migration Tool. Topic ReviewItems, review notes and Track Exercise outcomes remain intact.
 4. Ship the Owner-run migration Tool.
 5. Retire the in-Lesson card once no Exercise Blocks remain.

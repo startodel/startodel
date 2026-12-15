@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0055](0055-optional-exercise-practice.md) includes Practice Queue rows in the same exclusive reset scope.
+Accepted. [ADR 0056](0056-track-exercises.md) removes Exercise scheduling from the reset scope. Exercise Attempts and Track Exercise outcomes remain in scope.
 
 ## Context
 
