@@ -250,6 +250,8 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
+Before saving a Track Exercise or an in-Lesson Exercise v2 Block, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
+
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
 The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. **Later** queues the first unfinished Step. **Done for now** queues the selected Step without saving an attempt.
@@ -264,7 +266,7 @@ Use `type: "exercise"` with a structured `statement`. Omit legacy `prompt` and `
 - Give each Exercise File a `path`, `role` and raw `content`. Use the Code Block group path rules within each Step. Allow up to 8 files per Step, 12,000 characters per file and 50,000 across the Exercise. Only `starter` is editable and may start empty. Show `readonly` and `test` files read-only. Put reference answers in separate `solution` files. Keep `hiddenTest` files on the server.
 - For `write`, start with a stub. For `fix`, supply a failing implementation. Include a visible test, a matching visible Check and a reference solution. Set `runtime` to `node-26` or `python-3.15` and `command` to `test` on the Block exactly when any `write` or `fix` task has tests. Give each Check a unique `id` within its Step, a short `title`, `visibility` and an `onFail` clue. Use the exact Check id as the test name. Pair `visible` Checks with `test` files and `hidden` Checks with Hidden Tests.
 - Reserve `predict` for checked practice. Show one program in a `readonly` or `test` file and put its exact stdout in a solution file. For `explain`, include a nonempty `rubric` of criteria and give the model answer in the explanation. Both use `checks: []`. In Solve, **Check** compares a prediction to exact stdout, including newlines. For an explanation it shows the rubric and lets the learner record a self-assessment.
-- Order `hints` as `{ tier, text }` entries, at most one per tier. Start with a `nudge` toward an observation, explain the rule in `concept`, then suggest the decisive edit in `near-solution`. Keep Hidden Tests private, including in hints, solutions and failure messages.
+- Order `hints` as `{ tier, text }` entries, at most one per tier. Use `nudge`, `concept`, then `near-solution`. Keep Hidden Tests private, including in hints, solutions and failure messages.
 
 **Node.js.** Quote each Check id as the test name. Import `test` from `node:test` and assertions from `node:assert/strict`. Import the starter by relative path. See the [timer Exercise](references/level-pair.md) for a complete example.
 
@@ -278,16 +280,17 @@ Only the Owner reading original JSON receives the complete Block. Public, Sessio
 
 Translate only the title, introduction, Statement prose including both example strings, instructions, Check titles and failure clues, Hint text, explanation and rubric criteria. Omit files entirely, along with kind, time and runtime settings, difficulty and Capstone flag. Keep counts and order for each translated array. Repeat Step and Check ids and Hint tiers in place. Every authored field except the Block id contributes to the Block Hash. A changed hash restores the original wording until the Translation is refreshed.
 
-The following `check_track` warnings give a Lesson id, Block id and patch path. They allow publishing.
+`check_track` and `validate_exercise` share these static warnings. Each points to a `patchPath` and, for a named Step, its `stepId`. Saved Exercises include `lessonId` and `blockId` or the Track Exercise’s `exerciseId`. Warnings allow publishing.
 
 - `exercise_too_long` suggests Steps for a single task above the 10-minute target or any Capstone without Steps. The rule for tasks above 15 minutes applies on write.
 - `exercise_multiple_goals` flags a single non-Capstone task with several sentences, a semicolon joining actions or more than six requirements.
 - `exercise_no_visible_check` flags an executable Step with only hidden Checks. `exercise_without_examples` flags an empty examples array for write, fix or predict.
+- For each `write` Step, `exercise_too_few_checks` flags fewer than three Checks, counting visible and hidden Check IDs together. `exercise_no_hints` flags an empty Hint list and `exercise_single_hint_tier` flags exactly one tier. A single task counts as one Step.
 - `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports and punctuation. Inspect the field before publishing. The warning never quotes the line.
 
 ### Validate an Exercise v2 Block
 
-Before publishing, check every new or edited v2 Block with `validate_exercise`. Pass `lessonId` and `blockId`. Only the original Owner can validate a saved Block. To try a draft before saving it, pass the whole Block as `exercise` instead, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It shares the static warnings above and leaves Exercise execution to `validate_exercise`.
+Before publishing, check every new or edited v2 Block with `validate_exercise`. Pass `lessonId` and `blockId`. Only the original Owner can validate a saved Block. To try a draft before saving it, pass the whole Block as `exercise` instead, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It leaves Exercise execution to `validate_exercise`.
 
 - For `write` and `fix`, supply one solution file per starter in the same order. The Runner uses the starter paths and the same visible tests and Hidden Tests for both runs. A starter is unfinished if any Check fails or errors in a complete report. For example, the function under test can throw `new Error('TODO')`. If you see `exercise_starter_passes_all_checks`, leave the starter unfinished or strengthen a Check.
 - If a `write` or `fix` solution produces `exercise_solution_fails_checks`, inspect `failures` in authored order. Each failed or errored Check has an `id`, `visibility` and a bounded `message`. Node assertions include expected and actual values in the message. A Hidden Test can have an empty message. The finding also lists visible `checkIds` and `hiddenCheckIds`. Keep these diagnostics private.

@@ -5,7 +5,9 @@ import {
   NonemptyText,
   TopicObjectives,
   TopicSlug,
+  TrackExerciseInput,
   checkTrack,
+  exerciseV2Issues,
   lessonSizeWarnings,
   trackCheckIssueCodes,
   type TrackCheckIssueCode,
@@ -142,6 +144,14 @@ test("the editorial Quiz explains each answer and gives feedback on every miscon
     for (const option of wrong) expect(option.feedback, option.text).toBeTruthy();
     expect(new Set(wrong.map((option) => option.feedback)).size).toBe(wrong.length);
   }
+});
+
+test("the Exercise quality example is a warning-free Track Exercise body and Lesson Block", () => {
+  const example = /^```json\n([\s\S]*?)\n```$/m.exec(workflow("references/exercise-quality"))?.[1];
+  if (!example) throw new Error("Missing Exercise v2 example");
+  const body = TrackExerciseInput.shape.body.parse(JSON.parse(example));
+  expect(BlockInput.parse(body)).toEqual(body);
+  expect(exerciseV2Issues(body)).toEqual([]);
 });
 
 test("every worked reference payload passes its content write schema", () => {

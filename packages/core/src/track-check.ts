@@ -75,6 +75,9 @@ export type TrackCheckIssueCode =
   | "exercise_too_long"
   | "exercise_multiple_goals"
   | "exercise_no_visible_check"
+  | "exercise_too_few_checks"
+  | "exercise_no_hints"
+  | "exercise_single_hint_tier"
   | "exercise_without_examples"
   | "exercise_hidden_test_leaks"
   | "lesson_too_many_blocks"
@@ -232,6 +235,9 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "exercise_too_long",
   "exercise_multiple_goals",
   "exercise_no_visible_check",
+  "exercise_too_few_checks",
+  "exercise_no_hints",
+  "exercise_single_hint_tier",
   "exercise_without_examples",
   "exercise_hidden_test_leaks",
   "lesson_too_many_blocks",
@@ -902,6 +908,7 @@ function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
 }
 
 const MIN_EXERCISE_PROMPT_LENGTH = 10;
+export const MIN_WRITE_CHECKS = 3;
 // A fence may use the language name, a Linguist alias, or a common file suffix.
 let programmingLanguages: Set<string> | undefined;
 function isProgrammingLanguage(language: string) {
@@ -978,6 +985,22 @@ export function exerciseV2Issues(block: ExerciseV2Input) {
         prefix + "checks",
         "Show at least one visible Check and its test.",
       );
+    if (task.kind === "write") {
+      if (task.checks.length < MIN_WRITE_CHECKS)
+        warn(
+          "exercise_too_few_checks",
+          prefix + "checks",
+          `Cover at least ${MIN_WRITE_CHECKS} cases across visible and hidden Checks.`,
+        );
+      if (!task.hints.length)
+        warn("exercise_no_hints", prefix + "hints", "Add Hints starting with a nudge.");
+      else if (task.hints.length === 1)
+        warn(
+          "exercise_single_hint_tier",
+          prefix + "hints",
+          "Add another Hint tier so the learner can ask for more help.",
+        );
+    }
     if (hidden.size) {
       task.hints.forEach((hint, j) => inspect(`${prefix}hints[${j}].text`, hint.text));
       task.checks.forEach((check, j) => {
