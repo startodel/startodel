@@ -645,6 +645,14 @@ export function publicHttpTests(
     expect(await call("submit_exercise_attempt", { ...target, ...input })).toEqual(pass);
     expect(await call("submit_exercise_attempt", { ...target, files })).toEqual({
       error: "Runner rate limit exceeded",
+      retryAfterSeconds: expect.any(Number),
+    });
+    const limited = await post({ stepId: "first", files });
+    expect(limited.status).toBe(429);
+    const retryAfterSeconds = Number(limited.headers.get("Retry-After"));
+    expect(retryAfterSeconds).toBeGreaterThan(0);
+    expect(await limited.json()).toMatchObject({
+      data: { code: "runner_rate_limited", retryAfterSeconds },
     });
     const progress = await safe(await request("/api/tracks/" + track.id + "/progress", b));
     expect(await call("get_progress", { track: track.slug })).toEqual(progress);
@@ -1248,16 +1256,19 @@ export function publicHttpTests(
     expect((await owner.getLesson(lesson.id))!.blocks[0]).toEqual(group);
     expect((await run(a, { code: "" }, path(single.id))).status).toBe(200);
     expect(fake.requests[1]!.files).toEqual([{ path: "main.ts", content: "", role: "entry" }]);
-    for (const [status, http, code] of [
+    for (const [status, http, code, retryAfterSeconds] of [
       [400, 400, "runner_invalid"],
-      [503, 503, "runner_busy"],
-      [429, 429, "runner_rate_limited"],
+      [503, 503, "runner_busy", 2],
+      [429, 429, "runner_rate_limited", 7],
       [502, 503, "runner_unavailable"],
     ] as const) {
       fake.status = status;
       const failure = await run(b, input);
       expect(failure.status).toBe(http);
-      expect(await failure.json()).toMatchObject({ data: { code } });
+      expect(failure.headers.get("Retry-After")).toBe(
+        retryAfterSeconds ? String(retryAfterSeconds) : null,
+      );
+      expect((await failure.json()).data).toEqual({ code, retryAfterSeconds });
     }
   }, 30000);
 

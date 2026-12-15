@@ -46,6 +46,8 @@ The authored question contributes to the Block Hash. The learner's Prediction li
 
 When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. That run, the Block edit dry run and `check_track` output checks use purpose `author` and do not spend the learner Run and Check budget. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses. Only the original accepts `expectedOutput`, up to the Runner stdout limit of 65,536 UTF-8 bytes. The field contributes to the Block Hash and neither Lesson character count.
 
+With a configured Runner, `check_track` and `validate_exercise` return the app’s remaining author runs and seconds to reset in `runnerBudget` after the call. Reading the budget leaves the window unchanged. A full budget with no active window has `resetsInSeconds: 0`. A rate-limited or busy Runner returns a separate retry delay, also available in a Block edit preview’s `outputCheck`.
+
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
 - `code_without_trace` replaces the adjacent Theory test with a check for missing notes on a runnable example. Point to `notes` or the file's `files[i].notes`.

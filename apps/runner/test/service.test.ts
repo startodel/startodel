@@ -66,6 +66,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
   const id = "c".repeat(64),
     base = "/containers/" + id;
   const creates: string[] = [];
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   let removed = 0,
     oom = false,
@@ -142,7 +143,10 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     expect(creates[0]).not.toContain(secret);
     expect(errors.mock.calls).toEqual([["Error"]]);
     expect(removed).toBe(1);
-    expect((await run("one")).status).toBe(429);
+    now.mockReturnValue(12_500);
+    const limited = await run("one");
+    expect(limited.status).toBe(429);
+    expect(limited.headers.get("Retry-After")).toBe("48");
     oom = true;
     expect(await (await run("two")).json()).toMatchObject({
       status: "memory_limit",
@@ -170,6 +174,7 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     expect(errors.mock.calls.at(-1)).toEqual(["Error"]);
     expect(removed).toBe(4);
   } finally {
+    now.mockRestore();
     errors.mockRestore();
     finish.resolve();
     close(runner);

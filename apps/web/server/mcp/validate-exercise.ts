@@ -16,7 +16,7 @@ import {
   type RunResult,
 } from "@startodel/core";
 import { z } from "zod";
-import { RunnerError, runForUser } from "../lib/runner";
+import { authorRunnerBudget, RunnerError, runForUser } from "../lib/runner";
 import { MAX_TRACK_OUTPUT_CHECKS, OUTPUT_CHECK_MS } from "./expected-output";
 import { id, type Register, type UserData } from "./register";
 
@@ -36,9 +36,10 @@ const input = z
 // Use the same per-call budget as check_track, in addition to the shared User limit.
 function validationRunner(userId: string) {
   const deadline = AbortSignal.timeout(OUTPUT_CHECK_MS);
+  const retry: { retryAfterSeconds?: number } = {};
   let remaining = MAX_TRACK_OUTPUT_CHECKS;
   let stopped: string | undefined;
-  return async (request: RunRequest) => {
+  const run = async (request: RunRequest) => {
     if (stopped) return stopped;
     if (deadline.aborted) return "timeout";
     if (!remaining) return "run_limit";
@@ -47,11 +48,14 @@ function validationRunner(userId: string) {
       return await runForUser(userId, request, "author", deadline);
     } catch (error) {
       if (deadline.aborted) return "timeout";
-      const reason = error instanceof RunnerError ? error.code : "runner_unavailable";
+      const failure = error instanceof RunnerError ? error : undefined;
+      retry.retryAfterSeconds = failure?.retryAfterSeconds;
+      const reason = failure?.code ?? "runner_unavailable";
       if (reason !== "runner_invalid") stopped = reason;
       return reason;
     }
   };
+  return { run, retry };
 }
 
 type Unverified = { reason: string; stderr?: string; message?: string };
@@ -67,7 +71,7 @@ function notVerified(target: string, { reason, stderr, message }: Unverified) {
   };
 }
 
-type Run = ReturnType<typeof validationRunner>;
+type Run = ReturnType<typeof validationRunner>["run"];
 type Files = ExerciseTask["files"];
 type Outcome =
   | Unverified
@@ -243,7 +247,7 @@ export function registerExerciseValidation(register: Register, data: UserData) {
         if (warning.code === "exercise_without_examples" && !programs.length) continue;
         findings.push({ ...place, stepId: step?.stepId, ...warning });
       }
-      const run = validationRunner(data.userId);
+      const { run, retry } = validationRunner(data.userId);
       const { examples } = block.statement;
       for (const { task, stepId, prefix } of programs) {
         const issues = await validateTask(
@@ -263,7 +267,7 @@ export function registerExerciseValidation(register: Register, data: UserData) {
             patchPath: `statement.examples[${i}].output`,
             ...notVerified("example", { reason: "ambiguous_example" }),
           });
-      return { findings };
+      return { findings, ...retry, runnerBudget: authorRunnerBudget(data.userId) };
     },
     { readOnlyHint: true },
   );

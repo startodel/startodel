@@ -1,5 +1,5 @@
 import { createHmac } from "node:crypto";
-import type { RequestEvent } from "nuxt/server";
+import { createError, type RequestEvent } from "nuxt/server";
 import { z } from "zod";
 import {
   MAX_CODE_GROUP_LENGTH,
@@ -56,15 +56,14 @@ export class RunnerError extends Error {
     readonly status: number,
     readonly code: string,
     message: string,
+    readonly retryAfterSeconds?: number,
   ) {
     super(message);
   }
 }
 
 function failure(status: number) {
-  if (status === 429)
-    return new RunnerError(429, "runner_rate_limited", "Runner rate limit exceeded");
-  if (status === 503) return new RunnerError(503, "runner_busy", "Runner busy");
+  if (status === 503) return new RunnerError(503, "runner_busy", "Runner busy", 2);
   if ([400, 413, 415].includes(status))
     return new RunnerError(400, "runner_invalid", "Runner request invalid");
   return new RunnerError(503, "runner_unavailable", "Runner unavailable");
@@ -81,19 +80,35 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
     author: perMinute(config.runnerAuthorPerMinute),
   };
   let active = 0;
-  return async (
+  function subjectFor(userId: string, purpose: RunPurpose) {
+    return createHmac("sha256", runnerSecret)
+      .update(purpose === "author" ? "author:" + userId : userId)
+      .digest("hex");
+  }
+  async function run(
     userId: string,
     request: RunRequest,
     purpose: RunPurpose,
     signal?: AbortSignal,
-  ): Promise<RunResult> => {
+  ): Promise<RunResult> {
     if (!runnerConfigured(config))
       throw new RunnerError(503, "runner_unavailable", "Runner not configured");
-    const subject = createHmac("sha256", runnerSecret)
-      .update(purpose === "author" ? "author:" + userId : userId)
-      .digest("hex");
+    const subject = subjectFor(userId, purpose);
+    function rateLimited(response?: Response) {
+      const seconds = Number(response?.headers.get("Retry-After"));
+      const retryAfterSeconds =
+        Number.isSafeInteger(seconds) && seconds > 0
+          ? seconds
+          : Math.max(1, allow[purpose].budget(subject).resetsInSeconds);
+      return new RunnerError(
+        429,
+        "runner_rate_limited",
+        "Runner rate limit exceeded",
+        retryAfterSeconds,
+      );
+    }
     if (active >= config.runnerConcurrency) throw failure(503);
-    if (!allow[purpose](subject)) throw failure(429);
+    if (!allow[purpose](subject)) throw rateLimited();
     active++;
     try {
       const response = await send(runnerUrl + "/v1/runs", {
@@ -107,6 +122,7 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
         },
         body: JSON.stringify(request),
       }).catch(() => null);
+      if (response?.status === 429) throw rateLimited(response);
       if (!response?.ok) throw failure(response?.status ?? 0);
       const parsed = result.safeParse(await response.json().catch(() => null));
       if (!parsed.success) throw failure(502);
@@ -114,10 +130,22 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
     } finally {
       active--;
     }
+  }
+  run.authorBudget = (userId: string) => {
+    if (runnerConfigured(config)) return allow.author.budget(subjectFor(userId, "author"));
   };
+  return run;
 }
 
 let run: ReturnType<typeof createRunnerClient> | undefined;
+
+function runnerClient() {
+  return (run ??= createRunnerClient(useRuntimeConfig()));
+}
+
+export function authorRunnerBudget(userId: string) {
+  return runnerClient().authorBudget(userId);
+}
 
 export function runForUser(
   userId: string,
@@ -125,12 +153,18 @@ export function runForUser(
   purpose: RunPurpose,
   signal?: AbortSignal,
 ) {
-  run ??= createRunnerClient(useRuntimeConfig());
-  return run(userId, request, purpose, signal);
+  return runnerClient()(userId, request, purpose, signal);
 }
 
 export async function runForSession(event: RequestEvent, request: RunRequest) {
-  return runForUser(await requireUser(event), request, "learn");
+  try {
+    return await runForUser(await requireUser(event), request, "learn");
+  } catch (error) {
+    if (!(error instanceof RunnerError)) throw error;
+    const { status, message, code, retryAfterSeconds } = error;
+    if (retryAfterSeconds) event.res.headers.set("Retry-After", String(retryAfterSeconds));
+    throw createError({ status, message, data: { code, retryAfterSeconds } });
+  }
 }
 
 /** Run the authored program or a Session's edits to exactly the same files. */

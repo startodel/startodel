@@ -478,7 +478,11 @@ export function learningMcpTests(
       expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
       fake.result.status = "ok";
       fake.status = 503;
-      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+      expect((await preview()).results[0].outputCheck).toEqual({
+        status: "not_verified",
+        reason: "runner_busy",
+        retryAfterSeconds: 2,
+      });
     }, 15000);
 
     test("check_track verifies original Expected Output only for the Track Owner", async () => {
@@ -534,7 +538,12 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(1);
       fake.status = 503;
       const unavailable = await call("check_track", ref);
-      expect(unavailable.outputChecks).toEqual({ verified: 0, notVerified: 1 });
+      expect(unavailable.outputChecks).toEqual({
+        verified: 0,
+        notVerified: 1,
+        reason: "runner_busy",
+        retryAfterSeconds: 2,
+      });
       expect(JSON.stringify(unavailable)).not.toMatch(/expected_output_mismatch|not_verified/);
       expect(fake.requests).toHaveLength(2);
     }, 15000);
@@ -561,9 +570,20 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(10);
       expect(fake.requests.every((r) => r.files[0]?.content === example.code)).toBe(true);
       expect(report.outputChecks).toEqual({ verified: 10, notVerified: 2 });
+      expect(report.runnerBudget.remaining).toBe(90);
       expect(
         report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
       ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
+      fake.status = 429;
+      const limited = await call("check_track", ref);
+      expect(limited.outputChecks).toEqual({
+        verified: 0,
+        notVerified: 12,
+        reason: "runner_rate_limited",
+        retryAfterSeconds: 7,
+      });
+      expect(limited.runnerBudget.remaining).toBe(89);
+      expect(fake.requests).toHaveLength(11);
     }, 15000);
 
     const incrementTests: [string, string][] = [
@@ -793,6 +813,7 @@ export function learningMcpTests(
       });
       expect(await learner.call(submit, { ...target, files }, true)).toEqual({
         error: "Runner rate limit exceeded",
+        retryAfterSeconds: expect.any(Number),
       });
       expect(fake.requests).toHaveLength(1);
       expect(fake.requests[0]).toMatchObject({
@@ -1379,6 +1400,11 @@ export function learningMcpTests(
         { stdout: "SECRET partial", stderr, exitCode: 1 },
       );
       const incomplete = await call("validate_exercise", args);
+      expect(incomplete.runnerBudget).toEqual({
+        remaining: 1,
+        resetsInSeconds: expect.any(Number),
+      });
+      expect(incomplete).not.toHaveProperty("retryAfterSeconds");
       expect(incomplete.findings).toEqual(
         expect.arrayContaining([
           expected("starter", "timeout"),
@@ -1388,7 +1414,13 @@ export function learningMcpTests(
       expect(JSON.stringify(incomplete)).not.toMatch(/SECRET|passes_all_checks|fails_checks/);
       expect(incomplete.findings[1].stderr).toBe(stderr.slice(0, 1024));
       fake.result.status = "error";
-      expect((await call("validate_exercise", args)).findings).toEqual(
+      const limited = await call("validate_exercise", args);
+      expect(limited.retryAfterSeconds).toBeGreaterThan(0);
+      expect(limited.runnerBudget).toEqual({
+        remaining: 0,
+        resetsInSeconds: limited.retryAfterSeconds,
+      });
+      expect(limited.findings).toEqual(
         expect.arrayContaining([
           expected("starter", "error"),
           expected("solution", "runner_rate_limited"),
@@ -1632,6 +1664,7 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(10);
       fake.status = 429;
       const limited = await call("validate_exercise", { exercise, stepId: "s5" });
+      expect(limited.retryAfterSeconds).toBe(7);
       expect(limited.findings).toMatchObject([
         { patchPath: "steps[5].files[2].content", reason: "runner_rate_limited" },
         { patchPath: "steps[5].files[1].content", reason: "runner_rate_limited" },
@@ -2761,6 +2794,8 @@ export function learningMcpTests(
         "exercise_example_mismatch",
         "exercise_not_verified",
         "incomplete_report",
+        "runner_rate_limited",
+        "runner_busy",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",

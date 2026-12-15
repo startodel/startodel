@@ -49,7 +49,10 @@ export function runnerServer(host: string, sandbox: SandboxRuntime, options: Opt
       return reply(res, error instanceof RangeError ? 413 : 400);
     }
     const release = admit(subject);
-    if (typeof release === "number") return reply(res, release);
+    if (typeof release !== "function") {
+      if (release.retryAfterSeconds) res.setHeader("Retry-After", release.retryAfterSeconds);
+      return reply(res, release.status);
+    }
     try {
       reply(res, 200, await execute(host, sandbox, run));
     } finally {

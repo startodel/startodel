@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/server";
 import type { mcpData } from "../lib/database";
+import { RunnerError } from "../lib/runner";
 import {
   isUuid,
   LessonTerm,
@@ -165,6 +166,12 @@ export function registerTools(server: McpServer, catalog?: ToolCatalog) {
         if (value !== undefined) return toolResult(name, value);
         return toolResult(name, { error: "Not found" }, true);
       } catch (error) {
+        if (error instanceof RunnerError)
+          return toolResult(
+            name,
+            { error: error.message, retryAfterSeconds: error.retryAfterSeconds },
+            true,
+          );
         const message = error instanceof RangeError ? error.message : "Tool operation failed";
         return toolResult(name, { error: message }, true);
       }

@@ -173,9 +173,15 @@ Pass `dryRun: true` to `edit_lesson_blocks`, `insert_lesson_block` or `update_le
 
 - `status: "match"` means stdout matches exactly.
 - `status: "mismatch"` includes a short `diff` with the first differing line, expected then actual. Check the final newline before changing the example. Both completed statuses include `exitCode` for a nonzero exit.
-- `status: "not_verified"` means the Runner was unavailable or the run did not complete within its limits. Retry the preview before claiming the example was checked.
+- `status: "not_verified"` means the Runner was unavailable or the run did not complete within its limits. If `outputCheck.retryAfterSeconds` is present, wait that many seconds before retrying the preview.
 
 `check_track` checks up to 10 original Blocks with Expected Output in Track order, one at a time within 10 seconds total. `expected_output_mismatch` is an advisory warning with `lessonId`, `blockId` and `diff`. Inspect the result before fixing the example or the expectation. `outputChecks.verified` counts matches and mismatches. `outputChecks.notVerified` counts incomplete, unavailable and skipped runs, including Blocks beyond the cap. These produce no warning. Preview individual edits to check the remaining Blocks. The summary is absent when no Block opts in. Publishing and learner progress are independent of these checks.
+
+### Runner limits and retries
+
+`validate_exercise`, `check_track` and Expected Output previews share the author budget. With the Runner configured, the first two Tools return `runnerBudget` after each call. `remaining` counts runs left in the app. For example, checking a starter, its solution and two stdin examples takes four runs. If the next check needs more runs than remain, wait `resetsInSeconds` for the budget to refill.
+
+When `runner_rate_limited` or `runner_busy` stops verification, wait `retryAfterSeconds` before retrying. Read it at the top level of `validate_exercise` or inside `check_track.outputChecks`. For `runner_busy`, try again after two seconds. Treat skipped checks as unverified.
 
 ## Comparisons and diagrams
 

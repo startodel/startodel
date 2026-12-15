@@ -12,7 +12,7 @@ import {
 import { z } from "zod";
 import { perMinute } from "../lib/rate-limit";
 import { explanationRubric, translatedExerciseHistory, translatedSolution } from "../lib/reading";
-import { runnerFiles, RunnerError, runForUser } from "../lib/runner";
+import { runnerFiles, runForUser } from "../lib/runner";
 import { id, lessonLookup, trackRef, type Register, type UserData } from "./register";
 
 // Shared across MCP requests and credentials. Never retain the Exercise or tier.
@@ -136,18 +136,13 @@ export function registerExercisePractice(register: Register, data: UserData) {
         return { ...attempt, rubric };
       }
       const input = files ? { files } : { prediction: prediction! };
-      try {
-        const attempt = await data.checkExercise(
-          lesson,
-          blockId,
-          { ...input, stepId, submissionId, trackRef: track },
-          (request) => runForUser(data.userId, request, "learn"),
-        );
-        return present(attempt, track);
-      } catch (error) {
-        if (error instanceof RunnerError) throw new RangeError(error.message);
-        throw error;
-      }
+      const attempt = await data.checkExercise(
+        lesson,
+        blockId,
+        { ...input, stepId, submissionId, trackRef: track },
+        (request) => runForUser(data.userId, request, "learn"),
+      );
+      return present(attempt, track);
     },
   );
   const assessmentNote = NonemptyText.max(5000).optional();
