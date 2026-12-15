@@ -12,7 +12,16 @@ A Lesson on callback order needs a real Node.js event loop. An Exercise needs to
 
 The **Runner** is a thin service in `apps/runner`. It starts a disposable container per run. Deploy the Runner and its filtering proxy sidecar together as an internal [Compose service](../../apps/runner/compose.yaml) on Startodel's Dokploy host, with no domain or published ports. Only the Startodel app server calls the Runner. The browser calls the app. Require a signed-in Session for runs in the first version. For learner runs and author validation requested through MCP, the app binds run permission to a Session of the Tool's authenticated User. Learner Run, Check and `submit_exercise_attempt` use purpose `learn`. Owner verification (`validate_exercise`, Expected Output dry runs and `check_track` output checks) uses purpose `author`. Each purpose has its own per-minute budget. They share one process-wide concurrency cap.
 
-A Block names a runtime ID. The server maps the first ID, `node-26`, to version `26.15.0` and image `node:26.15.0-bookworm-slim`, matching the [Dockerfile](../../Dockerfile) and [Node.js engine](../../package.json). The Runner allowlists official per-language images pinned by tag and digest. Authors cannot supply images or command lines. Adding or upgrading a runtime changes configuration and an image without building a language package. Later runtimes include Python, SQLite, GCC for C++, Bash, Rust and PostgreSQL for SQL tasks.
+A Block names a runtime ID only. The [core runtime table](../../packages/core/src/runner.ts) selects the exact version, pinned multi-platform image and commands. The [standalone copy](../../apps/runner/src/contract.ts) imports types only. A drift test compares both tables, the host image list and the limits. The Runner and proxy image still use the Node base and ship both supervisors as source. Only the sandbox needs the selected interpreter.
+
+| ID            | Version         | Official image                                                                                        | `run`                   | `test`      |
+| ------------- | --------------- | ----------------------------------------------------------------------------------------------------- | ----------------------- | ----------- |
+| `node-26`     | Node.js 26.15.0 | `node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f`  | Node entry file         | `node:test` |
+| `python-3.15` | CPython 3.15.3  | `python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc` | Python `.py` entry file | `unittest`  |
+
+Both runtimes use `RUN_LIMITS` per sandbox. Allow 5 s wall time, 3 s CPU, 256 MiB memory without swap, 64 tasks before the [gVisor adjustment](../ops/runner-host.md#gvisor-resource-accounting), 64 KiB each for stdin, stdout and stderr, 1 MiB per file and a 16 MiB tmpfs. With the default times the CPU quota is 0.6 CPU. CPython uses one single-threaded supervisor and one child at a time for test files. A typical test also starts one learner process. Local samples fit the Node budget with ample room, so retain the common ceilings and verify overhead under runsc before rollout.
+
+The proxy reconstructs the full create body from the validated request, including the image, executable, fixed supervisor source, encoded arguments and every sandbox setting. Only an exact match is permitted. Readiness requires both images. Each run inspects its own image. Authors cannot choose images, executable paths, flags or host commands.
 
 ### Internal HTTP API
 
@@ -22,15 +31,19 @@ Bind HTTP only to the internal network. Authenticate all requests with a shared 
 - Return `stdout`, `stderr`, `stdoutTruncated`, `stderrTruncated`, nullable `exitCode` and `signal`, `time` with `wall` and `cpu` in milliseconds, `memory` (peak bytes) and `status`. Normal termination gives `ok` even for a nonzero exit code. Time, memory and output limits give `timeout`, `memory_limit` and `output_limit` respectively. Other failures give `error`.
 - `GET /v1/health` reports readiness. `GET /v1/runtimes` lists available runtime IDs, versions and command variants for operations.
 
-Node.js uses the [programmatic `node:test` runner](https://nodejs.org/api/test.html#testrunoptions). The app injects stored `hiddenTest` files as `test` inputs at run time. Isolate the hidden files and reporter from learner code. The Runner returns raw output. In test mode `stdout` carries the harness report with program output captured separately inside it. The app server maps it to the [Check results in ADR 0055](0055-optional-exercise-practice.md#checking-an-answer) and withholds hidden files, output and diagnostics from the browser and MCP. Only the app can set `assessmentMethod: "test_execution"` from a complete Runner report for that Exercise Attempt. Never accept program output, client claims or author dry runs as proof.
+Node.js uses the [programmatic `node:test` runner](https://nodejs.org/api/test.html#testrunoptions). The app injects stored `hiddenTest` files as `hidden` inputs at run time. Isolate the hidden files and reporter from learner code. The Runner returns raw output. In test mode `stdout` carries the harness report with program output captured separately inside it. The app server maps it to the [Check results in ADR 0055](0055-optional-exercise-practice.md#checking-an-answer) and withholds hidden files, output and diagnostics from the browser and MCP. Only the app can set `assessmentMethod: "test_execution"` from a complete Runner report for that Exercise Attempt. Never accept program output, client claims or author dry runs as proof.
 
 ### Test report channel
 
-The supervisor starts one disposable Node child per test file, in submission order, with a fresh copy of the program. All files share the sandbox deadline, cgroup and output budget. The app orders visible tests before Hidden Tests. The supervisor sends the virtual test source and a fresh random nonce through descriptor 3. The child consumes this input before loading the submission. A one-use module hook resolves the test at its authored path.
+The Node supervisor starts one disposable Node child per test file, in submission order, with a fresh copy of the program. All files share the sandbox deadline, cgroup and output budget. The app orders visible tests before Hidden Tests. The supervisor sends the virtual test source and a fresh random nonce through descriptor 3. The child consumes this input before loading the submission. A one-use module hook resolves the test at its authored path.
 
 Inside this child, `run({ files: [filename], isolation: "none" })` delivers events directly to the reporter. This avoids Node’s child protocol that multiplexes serialized events with program stdout. The reporter binds its writer before import, keeps the nonce in its closure and sends tagged records on descriptor 4. The supervisor verifies the tag, adds the file path itself and encodes program stdout and stderr separately as output events. The app accepts exactly one result per Check in the correct visibility group, with matching file summaries and process exit. It discards hidden diagnostics and output before storage. The existing supervisor tag protects the outer log stream independently.
 
 Tests importing a submission still share its JavaScript environment. Server verification records the observed run. It cannot certify test quality or prevent arbitrary interference with APIs in that environment. Keep confidential comparisons outside the submitted module by invoking the learner program in a child process.
+
+The [Python supervisor](../../apps/runner/src/sandbox.py) starts in isolated mode. It re-executes itself with a clean command line, takes the payload from a short-lived pipe writer and reaps it before starting any submission. Only program files go into a fresh tmpfs directory. For `run` it starts the selected script with stdin. For `test` it starts one isolated Python reporter per explicit `test_<name>.py` file. A private Unix socket pair carries the virtual source and a fresh random nonce to the reporter and tagged events back. The socket is closed on exec. The supervisor checks each tag, supplies the path itself, preserves separate stdout and stderr events for visible tests and drains hidden streams. Hidden failures carry no diagnostic text. All files share one deadline, cgroup and output budget. Both supervisors sample usage every 50 ms.
+
+Python code in the reporter interpreter could inspect the reporter’s frames and credentials. Keep the workspace off its import path with `-I`. Author tests with `unittest.TestCase` and invoke the learner’s program or function through a separate subprocess. Keep assertions in the reporter. Use the complete method name including `test_` as the Check id. Match visibility by file role. Skips, extra tests, missing results, mismatched summaries and inconsistent exits cannot earn a pass. As with Node, an author controls the tests and their quality. The sandbox boundary protects the host.
 
 ### Shared host risks
 
@@ -43,9 +56,11 @@ Tests importing a submission still share its JavaScript environment. Server veri
 
 ### Runtime acceptance
 
-Keep a gVisor compatibility suite for each runtime in the tests for `apps/runner`. Enable `node-26`, any later runtime or an image upgrade only after its suite passes on the pinned image under the sandbox restrictions above.
+Keep a gVisor compatibility suite for each runtime in the tests for `apps/runner`. Enable either runtime or an image upgrade only after its suite passes on the pinned image under the sandbox restrictions above.
 
 The Node.js suite must cover `worker_threads` loading a second file, `fs`, `http` on loopback, `child_process`, timers and event loop ordering across `process.nextTick`, promises, `setTimeout` and `setImmediate`. When an I/O callback schedules both, [expect `setImmediate` before a zero-delay timer](https://nodejs.org/en/learn/asynchronous-work/event-loop-timers-and-nexttick). Allow either order at top level.
+
+The Python suite checks version, isolation, stdin, imports, file selection, hidden markers, the result channel, successful and failing Checks, and output, memory, process and time limits. Run the [host smoke test and acceptance gate](../ops/runner-host.md#verification) for both images. CI uses runc for trusted fixtures only.
 
 ### Rejected alternatives
 
