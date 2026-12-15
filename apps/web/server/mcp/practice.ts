@@ -1,4 +1,5 @@
 import {
+  BlockId,
   ExerciseAnswer,
   ExerciseAssessment,
   ExerciseAssessmentMethod,
@@ -13,6 +14,7 @@ import {
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
+import { translatedExerciseHistory } from "../lib/reading";
 import {
   entityUrl,
   empty,
@@ -86,6 +88,41 @@ export function registerPractice(register: Register, data: UserData, origin: str
     }),
     ({ lessonId, id, blockId, answers, reasks, submissionId }) =>
       data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks, { submissionId }),
+  );
+  const exercise = practiceBlock.safeExtend({
+    stepId: BlockId.optional(),
+    track: trackRef.optional(),
+  });
+  const locale = async () => (await data.getProfile())?.preferredLanguage ?? "en";
+  register(
+    "list_exercise_attempts",
+    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide agent-workflow.",
+    exercise,
+    async ({ lessonId, id, blockId, stepId, track }) => {
+      const lesson = lessonId ?? id!;
+      const attempts = await data.exerciseHistory(lesson, blockId, { stepId });
+      return translatedExerciseHistory(data, lesson, blockId, attempts, track, await locale());
+    },
+    { readOnlyHint: true },
+  );
+  register(
+    "get_exercise_attempt",
+    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with versionStatus and any Check results. Pass track for the Reading Language. See read_guide agent-workflow.",
+    z.strictObject({ attemptId: id, track: trackRef.optional() }),
+    async ({ attemptId, track }) => {
+      const attempt = await data.getExerciseAttempt(attemptId);
+      if (!attempt) return;
+      const history = await translatedExerciseHistory(
+        data,
+        attempt.lessonId,
+        attempt.blockId,
+        [attempt],
+        track ?? attempt.trackId ?? undefined,
+        await locale(),
+      );
+      return history?.[0];
+    },
+    { readOnlyHint: true },
   );
   register(
     "submit_exercise_attempt",

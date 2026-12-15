@@ -20,7 +20,7 @@ import {
   type ExerciseAssessmentMethod,
   type ExerciseVersionStatus,
 } from "@startodel/core";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.ts";
 import type { Connection, Database } from "./index.ts";
@@ -207,6 +207,16 @@ async function checkAnswer(
 }
 
 export function exercisesForUser(db: Connection, userId: string) {
+  async function history(filter: SQL, ...more: (SQL | undefined)[]) {
+    const rows = await db
+      .select(historyColumns)
+      .from(exerciseAttempts)
+      .innerJoin(lessons, attemptLesson(userId))
+      .where(and(eq(exerciseAttempts.userId, userId), filter, ...more))
+      .orderBy(...newest);
+    return rows.map(withVersion);
+  }
+
   return {
     async ownedExercise(lessonId: string, blockId: string) {
       const [lesson] = await db
@@ -216,28 +226,21 @@ export function exercisesForUser(db: Connection, userId: string) {
       const block = lesson?.blocks.find((b) => b.id === blockId);
       if (block?.type === "exercise" && "statement" in block) return block;
     },
-    async exerciseHistory(
+    exerciseHistory(
       lessonId: string,
       blockId: string,
       filters: { stepId?: string; attemptId?: string } = {},
     ) {
-      const rows = await db
-        .select(historyColumns)
-        .from(exerciseAttempts)
-        .innerJoin(lessons, attemptLesson(userId))
-        .where(
-          and(
-            eq(exerciseAttempts.userId, userId),
-            eq(exerciseAttempts.lessonId, lessonId),
-            eq(exerciseAttempts.blockId, blockId),
-            filters.stepId === undefined ? undefined : eq(exerciseAttempts.stepId, filters.stepId),
-            filters.attemptId === undefined
-              ? undefined
-              : eq(exerciseAttempts.id, filters.attemptId),
-          ),
-        )
-        .orderBy(...newest);
-      return rows.map(withVersion);
+      return history(
+        eq(exerciseAttempts.lessonId, lessonId),
+        eq(exerciseAttempts.blockId, blockId),
+        filters.stepId === undefined ? undefined : eq(exerciseAttempts.stepId, filters.stepId),
+        filters.attemptId === undefined ? undefined : eq(exerciseAttempts.id, filters.attemptId),
+      );
+    },
+    async getExerciseAttempt(attemptId: string) {
+      const [attempt] = await history(eq(exerciseAttempts.id, attemptId));
+      return attempt;
     },
     deferExercise(lessonId: string, blockId: string, stepId?: string) {
       return db.transaction(async (tx) => {

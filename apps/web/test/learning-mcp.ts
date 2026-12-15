@@ -1,4 +1,4 @@
-import { exerciseV2, exerciseTranslation } from "./exercise-v2";
+import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
@@ -589,6 +589,101 @@ export function learningMcpTests(
         exitCode: failures.length ? 1 : 0,
       };
     }
+
+    async function learnerExercise(perMinute?: string) {
+      const fixture = await runnerFixture(perMinute);
+      const { id, author, app, ref } = fixture;
+      const { db } = environment();
+      const owner = forUser(db, author.user.id);
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(db, learner.user.id);
+      await owner.updateLesson(id, { blocks: [exerciseV2] });
+      await owner.updateTrack(ref.trackId, { availableLanguages: ["en", "ru"] });
+      await owner.updateLesson(id, { title: "Increment", blocks: [exerciseTranslation] }, "ru");
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      await reader.updateProfile({ preferredLanguage: "ru" });
+      const block = { lessonId: id, blockId: exerciseV2.id };
+      const target = { ...block, stepId: "first" };
+      return { ...fixture, owner, reader, learner, block, target };
+    }
+
+    function expectLearnerResult(value: unknown) {
+      expect(JSON.stringify(value)).not.toMatch(
+        /hiddenTest|private-(?:id|case|test)|SECRET|solutionViewed|solution_viewed|submissionId/,
+      );
+    }
+
+    test("learner Exercise history is scoped to the reader and localizes only current Checks", async () => {
+      const { author, reader, owner, learner, fake, block, target, ref } = await learnerExercise();
+      const files = { "inc.js": "export const inc = n => n" };
+      const saved = await reader.checkExercise(
+        block.lessonId,
+        block.blockId,
+        { files, stepId: target.stepId },
+        async () => ({ ...fake.result, ...incrementReport(false) }),
+      );
+      const lookup = { attemptId: saved!.id };
+      const lesson = await learner.call("get_lesson", { lessonId: block.lessonId });
+      expect(lesson.blocks[0]).toMatchObject({
+        statement: exerciseV2.statement,
+        steps: [
+          {
+            id: "first",
+            files: exerciseV2.steps[0]!.files.slice(2),
+            checks: [{ id: "positive", title: "Increments two" }],
+          },
+        ],
+      });
+      expect(JSON.stringify(lesson)).not.toContain("private-");
+      const attempt = await learner.call("get_exercise_attempt", lookup);
+      expect(attempt).toMatchObject({
+        id: saved!.id,
+        files,
+        stepId: "first",
+        assessment: "not-yet",
+        versionStatus: "current",
+        runResults: {
+          status: "fail",
+          tests: [
+            {
+              name: "Two becomes three",
+              status: "fail",
+              output: "inc(2) = 2",
+              message: "Expected 3, actual 2",
+            },
+          ],
+        },
+      });
+      expect(attempt.hiddenChecks).toEqual([
+        { title: "private-other", onFail: "private-other-failure" },
+      ]);
+      expectLearnerResult(attempt);
+      for (const filter of [block, target])
+        expect(await learner.call("list_exercise_attempts", filter)).toEqual([attempt]);
+      expect(await learner.call("list_exercise_attempts", { ...block, stepId: "other" })).toEqual(
+        [],
+      );
+      expect(await author.call("list_exercise_attempts", block)).toEqual([]);
+      expect(await author.call("get_exercise_attempt", lookup, true)).toEqual({
+        error: "Not found",
+      });
+      await owner.updateLesson(block.lessonId, { blocks: [{ ...exerciseV2, title: "Changed" }] });
+      const older = await learner.call("get_exercise_attempt", lookup);
+      expect(older).toMatchObject({
+        versionStatus: "outdated",
+        runResults: { tests: [{ name: "Increments two" }] },
+      });
+      expect(older.hiddenChecks).toEqual([{ title: "private-title", onFail: "private-failure" }]);
+      expectLearnerResult(older);
+      await reader.leaveTrack(ref.trackId);
+      expect(await learner.call("list_exercise_attempts", block, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await learner.call("get_exercise_attempt", lookup, true)).toEqual({
+        error: "Not found",
+      });
+    });
 
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();

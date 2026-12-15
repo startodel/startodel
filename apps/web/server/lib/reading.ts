@@ -412,10 +412,29 @@ export async function presentExerciseHistory(
   blockId: string,
   attempts: HistoryAttempt[],
 ) {
-  const { block, hash } = found(
-    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
+  return found(
+    await translatedExerciseHistory(
+      data,
+      lessonId,
+      blockId,
+      attempts,
+      requestTrackRef(event),
+      requestUiLocale(event),
+    ),
   );
-  if (!attempts.length) found(block);
+}
+
+export async function translatedExerciseHistory(
+  data: UserData,
+  lessonId: string,
+  blockId: string,
+  attempts: HistoryAttempt[],
+  trackRef: string | undefined,
+  uiLocale: string,
+) {
+  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
+  if (!reading || (!attempts.length && !reading.block)) return;
+  const { block, hash } = reading;
   return attempts.map((attempt) => {
     const { report, stepId, serverVerified, assessmentMethod } = attempt;
     const { answer, ...summary } = learnerExerciseAttempt(attempt);
