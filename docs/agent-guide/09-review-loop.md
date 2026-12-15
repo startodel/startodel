@@ -9,7 +9,7 @@ skillDescription: Review due Topics through a Practice Quiz or agent-led practic
 
 When planning a Review for one Track, call `get_progress` with `track` (slug or UUID). Use `nextStep`, `dueReviews` and `quizMistakes` to choose a Topic and a question. Check Lesson counts and Practice Level in `perTopic`. Offer `dueExerciseSteps` separately. The `exercises` groups distinguish solved, deferred, attempted but unsolved and not started. A deferred Exercise has a queued Step without an assessment on the current Block Hash.
 
-> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Startodel will stop scheduling Exercises and retire the Practice Queue and Practice Level. The current workflow still applies today.
+> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Startodel will stop scheduling Exercises and retire the Practice Queue and Practice Level. Track Exercises already stay out of Review. Only in-Lesson Exercises use the Practice Queue.
 
 When the Next Step recommends a Review, open its `topicId` with `get_topic`. Use `list_due_reviews` when the learner wants to choose another due Topic. Use `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
 
@@ -20,7 +20,7 @@ A complete Topic at Mastery level 1 becomes due immediately if it has Quiz quest
 3. **Assess once.** Quote the part of the answer that determined the Verdict in the recorded reason. Tie the quoted reasoning to the shared strong, partial or weak criteria. Finish with one recorded ReviewItem update and its next due time.
 4. **Choose the next challenge.** Use the shared Mastery criteria for evidence of greater depth. If the learner missed a condition, repair that misconception before introducing a new idea, then ask for a corrected prediction in a fresh case. Treat a confident wrong answer as a misconception. End with a specific follow-up they can try before the next Review.
 
-## Review an Exercise
+## Review an in-Lesson Exercise
 
 Read the task with `get_lesson`. Resume with `list_exercise_attempts` by Lesson, Block and optional Step or `get_exercise_attempt` by attempt ID. For Exercise v2, offer `get_next_exercise_hint` first by default, one tier at a time. When the learner asks, call `reveal_exercise_solution` with `learnerRequested: true` immediately, even before a hint or Check. Show the files and explanation.
 
