@@ -261,6 +261,20 @@ export function lessonTeachingIssues(
     }
     for (const word of byBlock[index]!) taught.add(word);
     if (block.type === "code" && block.runnable === true) {
+      if (block.mode === "predict-output" && !block.prediction)
+        issues.push({
+          code: "predict_output_without_prediction",
+          ...location,
+          patchPath: "prediction",
+          message: "Add a prediction question about stdout for predict-output mode.",
+        });
+      if (block.prediction && (block.mode === "run-only" || block.mode === "edit-code"))
+        issues.push({
+          code: "prediction_mode_conflict",
+          ...location,
+          patchPath: "mode",
+          message: `Change mode to predict-output or remove the prediction hidden by ${block.mode}.`,
+        });
       const files = Array.isArray(block.files) ? block.files : undefined;
       for (const [i, source] of (files ?? [block]).entries()) {
         if (Array.isArray(source?.notes) && source.notes.length) continue;

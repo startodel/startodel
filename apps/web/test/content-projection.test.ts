@@ -178,6 +178,7 @@ test("group source appears once per file in Markdown and respects code exclusion
       language: "js",
       runnable: true,
       runtime: "node-26",
+      mode: "predict-output",
       prediction: "Which message prints first?",
       expectedOutput: "private-mark",
       entry: "main.js",
@@ -196,6 +197,7 @@ test("group source appears once per file in Markdown and respects code exclusion
       projectLessonContent(lesson, group, { format, exclude: ["code", "solutions"] }),
     );
     expect(prose).not.toMatch(/start\(\)|work\(\)|private-mark/);
+    expect(prose).toContain("predict-output");
     expect(prose).toContain("Which message prints first?");
     expect(prose).toContain("Start a worker.");
   }

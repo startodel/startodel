@@ -27,6 +27,27 @@ const files = [
 ];
 const group = { type: "code", id: "sample", language: "js", files, entry: "main.js", ...run };
 
+test("only runnable Code Blocks accept a mode and omitted modes preserve existing Block Hashes", () => {
+  const program = { ...single, ...run };
+  const original = Block.parse(program);
+  expect(blockHash(original)).toBe(
+    "6ef8cc1b821b94c367b0220a59ed8f3933641418314ac153b4978157cab5b0ce",
+  );
+  expect(blockHash(Block.parse({ ...program, prediction: "What prints?" }))).toBe(
+    "28f54f05dde3fa8f4dd20a2adbd03dd580f3e11797ade194581a862ccdeeda98",
+  );
+  for (const mode of ["predict-output", "run-only", "edit-code"]) {
+    expect(BlockInput.parse({ ...program, mode })).toEqual({ ...program, mode });
+    expect(blockHash(Block.parse(applyBlockPatch(original, { mode })))).not.toBe(
+      blockHash(original),
+    );
+  }
+  expect(BlockInput.safeParse({ ...group, mode: "guess" }).success).toBe(false);
+  expect(BlockInput.safeParse({ ...single, mode: "run-only" }).error?.issues[0]?.path).toEqual([
+    "mode",
+  ]);
+});
+
 test("one nonblank Prediction of up to 500 characters belongs to a runnable example", () => {
   for (const program of [{ ...single, ...run }, group]) {
     const input = { ...program, prediction: "x".repeat(500) };
@@ -201,16 +222,17 @@ test("one group counts prose once and hashes every authored field in file order"
   expect(blockHash(Block.parse(single))).not.toBe(blockHash(Block.parse({ ...single, ...run })));
 });
 
-test("translations and public readers keep the original files, entry and runtime", () => {
-  const block = Block.parse(group);
+test("translations and public readers keep the original files, entry, runtime and mode", () => {
+  const program = { ...group, mode: "run-only" };
+  const block = Block.parse(program);
   const text = { type: "code", title: "Задача", explanation: "Два файла" };
-  const overlay = validateBlockTranslation(block, { ...group, ...text });
+  const overlay = validateBlockTranslation(block, { ...program, ...text });
   expect(overlay).toEqual(text);
   const reorderedKeys = files.map(({ path, code }) => ({ code, path }));
   expect(validateBlockTranslation(block, { ...text, files: reorderedKeys })).toEqual(text);
   expect(validateBlockTranslation(block, text)).toEqual(text);
   const [presented] = applyLessonTranslation([block], { sample: overlay });
-  expect(publicLessonBlock(presented!)).toEqual({ ...group, ...text });
+  expect(publicLessonBlock(presented!)).toEqual({ ...program, ...text });
   for (const change of [
     { code: "1" },
     { files: files.toReversed() },
@@ -219,6 +241,7 @@ test("translations and public readers keep the original files, entry and runtime
     { language: "ts" },
     { runnable: false },
     { runtime: "other" },
+    { mode: "edit-code" },
   ])
     expect(() => validateBlockTranslation(block, change)).toThrow(/Translation cannot change/);
 });

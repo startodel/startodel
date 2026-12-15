@@ -91,6 +91,8 @@ export type TrackCheckIssueCode =
   | "code_not_runnable_when_runtime_available"
   | "run_instruction_in_prose"
   | "prediction_in_prose"
+  | "predict_output_without_prediction"
+  | "prediction_mode_conflict"
   | "topic_without_quiz"
   | "topic_without_write_exercise"
   | "track_without_links"
@@ -242,6 +244,8 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "code_not_runnable_when_runtime_available",
   "run_instruction_in_prose",
   "prediction_in_prose",
+  "predict_output_without_prediction",
+  "prediction_mode_conflict",
   "topic_without_quiz",
   "topic_without_write_exercise",
   "track_without_links",
