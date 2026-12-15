@@ -2,7 +2,7 @@ import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import { z } from "zod";
 import type { Lesson, Topic, TopicEdge, Track } from "./index.ts";
-import { LessonTerm, type Block } from "./content.ts";
+import { LessonTerm, type Block, type ExerciseV2Input } from "./content.ts";
 
 export function canonicalHash(content: object) {
   const json = JSON.stringify(content, (_key, value: unknown) =>
@@ -17,7 +17,7 @@ export function canonicalHash(content: object) {
   return bytesToHex(sha256(utf8ToBytes(json)));
 }
 
-export function blockHash({ id: _id, ...content }: Block) {
+export function blockHash({ id: _id, ...content }: Block | ExerciseV2Input) {
   if (content.type === "quiz") {
     // A storage migration alone must preserve an existing Block Audit.
     return canonicalHash({

@@ -250,8 +250,6 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
-> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Exercises will have dedicated pages on the Track and unlock after the learner reads the required Lessons. For now, keep authoring Exercise v2 Blocks as described below.
-
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
 The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. **Later** queues the first unfinished Step. **Done for now** queues the selected Step without saving an attempt.
@@ -297,6 +295,15 @@ Before publishing, check every new or edited v2 Block with `validate_exercise`. 
 - To test a command-line example, use a single starter named `main.js`, `main.mjs`, `main.cjs`, `main.ts`, `main.mts`, `main.cts` or `main.py`. The Tool runs the solution with its read-only files, or the visible program for `predict`. Each example supplies literal stdin and complete stdout. For a program that prints the next integer, use `{"input":"2\n","output":"3\n"}`. A difference, including a missing newline, gives `exercise_example_mismatch`. Put function calls in Checks. The Tool never evaluates example text as code.
 
 `exercise_not_verified` has `status: "not_verified"` and a `reason`. For `incomplete_report`, inspect `message` and any truncated `stderr` for errors such as a throw during import. Inspect ambiguous examples manually. If multiple Steps could own an example, select the intended Step with `stepId`. A call runs up to 10 programs sequentially within 10 seconds, on the author’s Runner budget, separate from learner Run and Check. Retry skipped runs, outages or incomplete reports before claiming verification. Validation saves no Exercise Attempt and changes no learner progress.
+
+### Track Exercises for the original Owner
+
+**Track Exercises are not yet shown to learners.** Keep new practice in Exercise v2 Blocks inside Lessons until the Exercise page ships in PR 2 of [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).
+
+- `create_track_exercise` takes `trackId`, a v2 `body` without a Block id and at least one Lesson id in `unlockedBy`. Both Lesson lists must use distinct ids from this Track. `relatedLessons` defaults to `unlockedBy`. Every `write` or `fix` Step requires executable Checks.
+- `list_track_exercises` takes `trackId` and returns summaries in Track order. Pass an `id` as `exerciseId` to `get_track_exercise` for the full private body and revision.
+- `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
+- `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
 ## Legacy Exercises
 

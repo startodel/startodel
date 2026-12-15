@@ -1,3 +1,4 @@
+import { trackExercisesForOwner } from "./track-exercises.ts";
 import { resetsForUser } from "./track-reset.ts";
 import { sharedTrackReader } from "./public.ts";
 import { auditsForOwner } from "./content-audit.ts";
@@ -149,6 +150,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
       };
     },
     ...exercisesForUser(db, userId),
+    ...trackExercisesForOwner(db, userId),
     listPracticeQueue: () => listPracticeQueue(db, userId, zone),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),

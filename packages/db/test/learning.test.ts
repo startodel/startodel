@@ -11,6 +11,7 @@ import {
   lessonCharChange,
   lessonCharCounts,
   type LessonBlocks,
+  type TrackExerciseInput,
   type QuizAnswers,
   type QuizReasks,
   type ProfileQuestionnaire,
@@ -58,6 +59,112 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
 
   const footer = async (lessonId: string, trackId?: string, reader = alice) =>
     reader.getLessonNextStep((await reader.getLessonDetails(lessonId))!, trackId);
+
+  const explanation: TrackExerciseInput["body"] = {
+    type: "exercise",
+    introduction: "Follow one message.",
+    statement: {
+      goal: "Explain the order.",
+      requirements: [],
+      examples: [],
+      constraints: [],
+      estimatedMinutes: 5,
+    },
+    difficulty: "easy",
+    capstone: false,
+    kind: "explain",
+    files: [],
+    checks: [],
+    hints: [],
+    rubric: ["Names both events."],
+    explanation: "Send before receive.",
+  };
+
+  test("Track Exercises are ordered independently and only the Owner can edit the current revision", async () => {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const first = (await alice.createLesson({ topicId: topic.id, title: "Send" }))!;
+    const second = (await alice.createLesson({ topicId: topic.id, title: "Receive" }))!;
+    const input = { body: explanation, unlockedBy: [second.id, first.id] };
+    expect(await bob.createTrackExercise(track.id, input)).toBeUndefined();
+    const a = (await alice.createTrackExercise(track.id, input))!;
+    expect(a).toMatchObject({
+      ...input,
+      relatedLessons: input.unlockedBy,
+      position: 0,
+      revision: 1,
+    });
+    expect(a.id[14]).toBe("7");
+    expect(await bob.getTrackExercise(a.id)).toBeUndefined();
+    expect(await bob.listTrackExercises(track.id)).toBeUndefined();
+    expect(await bob.updateTrackExercise(a.id, { position: 0 })).toBeUndefined();
+    const b = (await alice.createTrackExercise(track.id, { ...input, position: 0 }))!;
+    const c = (await alice.createTrackExercise(track.id, input))!;
+    expect(await alice.listTrackExercises(track.id)).toMatchObject([
+      { id: b.id, position: 0 },
+      { id: a.id, position: 1 },
+      { id: c.id, position: 2 },
+    ]);
+    const move = () =>
+      alice.updateTrackExercise(b.id, { position: 2, relatedLessons: [first.id] }, 1);
+    const writes = await Promise.allSettled([move(), move()]);
+    expect(writes.find((result) => result.status === "rejected")?.reason).toEqual(
+      new RangeError(`Track Exercise ${b.id} is at revision 2, expected 1`),
+    );
+    expect(writes.find((result) => result.status === "fulfilled")?.value).toMatchObject({
+      id: b.id,
+      position: 2,
+      revision: 2,
+      hash: blockHash({ ...input.body, id: "original" }),
+    });
+    expect(await alice.listTrackExercises(track.id)).toMatchObject([
+      { id: a.id, position: 0 },
+      { id: c.id, position: 1 },
+      { id: b.id, position: 2, relatedLessons: [first.id] },
+    ]);
+    await alice.deleteTrack(track.id);
+    expect(await alice.getTrackExercise(b.id)).toBeUndefined();
+  });
+
+  test("Track Exercise links survive moves within the Track and prevent broken memberships", async () => {
+    const { id: trackId } = await alice.createTrack("Queues");
+    const start = await alice.upsertTopic({ slug: "start", title: "Start" });
+    const end = await alice.upsertTopic({ slug: "end", title: "End" });
+    const outside = await alice.upsertTopic({ slug: "outside", title: "Outside" });
+    await alice.attachTopics(trackId, [start.slug, end.slug]);
+    const lesson = (await alice.createLesson({ topicId: start.id, title: "Send" }))!;
+    const foreign = await bob.upsertTopic({ slug: "elsewhere", title: "Elsewhere" });
+    const other = (await bob.createLesson({ topicId: foreign.id, title: "Receive" }))!;
+    const input = { body: explanation, unlockedBy: [lesson.id] };
+    await expect(
+      alice.createTrackExercise(trackId, { ...input, relatedLessons: [other.id] }),
+    ).rejects.toThrow(new RangeError("Link only distinct Lessons from this Track"));
+    const saved = (await alice.createTrackExercise(trackId, input))!;
+    await expect(
+      db.$client.query(
+        "insert into track_exercises(user_id,track_id,position,body) values ($1,$2,1,$3)",
+        [owners[1], trackId, explanation],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+    await expect(
+      db.$client.query(
+        "insert into track_exercise_translations(user_id,exercise_id,language,source_hash,exercise) values ($1,$2,'ru',$3,'{}')",
+        [owners[1], saved.id, saved.hash],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+    await expect(
+      alice.moveLesson(lesson.id, undefined, undefined, outside.id),
+    ).rejects.toMatchObject({ cause: { code: "23503" } });
+    await expect(alice.deleteLesson(lesson.id)).rejects.toMatchObject({ cause: { code: "23503" } });
+    expect(await alice.moveLesson(lesson.id, undefined, undefined, end.id)).toMatchObject({
+      topicId: end.id,
+    });
+    await expect(alice.detachTopicFromTrack(trackId, end.id)).rejects.toMatchObject({
+      cause: { code: "23503" },
+    });
+    expect(await alice.getTrackExercise(saved.id)).toEqual(saved);
+  });
 
   test("the Lesson end previews the selected Track after reading without changing progress", async () => {
     await alice.updateProfile({ onboardedAt: new Date() });

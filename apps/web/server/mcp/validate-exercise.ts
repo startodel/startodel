@@ -22,15 +22,18 @@ import { id, type Register, type UserData } from "./register";
 
 const input = z
   .strictObject({
+    exerciseId: id.optional(),
     lessonId: id.optional(),
     blockId: BlockId.optional(),
     stepId: BlockId.optional(),
     exercise: ExerciseV2Input.optional(),
   })
   .refine(
-    ({ lessonId, blockId, exercise }) =>
-      exercise ? !lessonId && !blockId : !!lessonId && !!blockId,
-    "Supply either lessonId and blockId or an inline Exercise v2 Block.",
+    ({ exerciseId, lessonId, blockId, exercise }) =>
+      lessonId || blockId
+        ? !!lessonId && !!blockId && !exercise && !exerciseId
+        : !!exercise !== !!exerciseId,
+    "Supply exerciseId, lessonId with blockId, or an inline Exercise v2 Block.",
   );
 
 // Use the same per-call budget as check_track, in addition to the shared User limit.
@@ -227,10 +230,12 @@ export function registerExerciseValidation(register: Register, data: UserData) {
   );
   register(
     "validate_exercise",
-    "Call validate_exercise after writing or editing an Exercise v2 Block. Pass lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.",
+    "Call validate_exercise after writing or editing an Exercise v2 Block. Pass exerciseId for your Track Exercise, lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.",
     input,
-    async ({ lessonId, blockId, stepId, exercise }) => {
-      const block = exercise ?? (await data.ownedExercise(lessonId!, blockId!));
+    async ({ exerciseId, lessonId, blockId, stepId, exercise }) => {
+      const block = exerciseId
+        ? (await data.getTrackExercise(exerciseId))?.body
+        : (exercise ?? (await data.ownedExercise(lessonId!, blockId!)));
       if (!block || !("statement" in block)) return;
       const tasks =
         "steps" in block
@@ -240,12 +245,11 @@ export function registerExerciseValidation(register: Register, data: UserData) {
       if (!selected.length) return;
       const programs = selected.filter(({ task }) => task.kind !== "explain");
       const findings = [];
-      const place = { lessonId, blockId: block.id, severity: "warning" };
+      const place = { exerciseId, lessonId, blockId: block.id, severity: "warning" };
       for (const warning of exerciseV2Issues(block)) {
-        const step = tasks.find(({ prefix }) => warning.patchPath.startsWith(prefix));
-        if (stepId && step && step.stepId !== stepId) continue;
+        if (stepId && warning.stepId && warning.stepId !== stepId) continue;
         if (warning.code === "exercise_without_examples" && !programs.length) continue;
-        findings.push({ ...place, stepId: step?.stepId, ...warning });
+        findings.push({ ...place, ...warning });
       }
       const { run, retry } = validationRunner(data.userId);
       const { examples } = block.statement;

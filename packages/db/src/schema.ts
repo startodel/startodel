@@ -18,9 +18,11 @@ import type {
   PracticeLevel,
   ProfileQuestionnaire,
   PreferredLanguage,
+  TrackExerciseInput,
   TrackLanguage,
   TrackSources,
   TrackVisibility,
+  TranslatedBlock,
   TranslationLanguage,
   Verdict,
 } from "@startodel/core";
@@ -326,6 +328,7 @@ export const trackTopics = pgTable(
     parentKey(t.userId, t.trackId, tracks),
     parentKey(t.userId, t.topicId, topics),
     unique().on(t.trackId, t.topicId),
+    unique().on(t.userId, t.trackId, t.topicId),
   ],
 );
 
@@ -346,6 +349,61 @@ export const lessons = pgTable(
     unique().on(t.userId, t.id),
     parentKey(t.userId, t.topicId, topics),
     check("lessons_revision_check", sql`${t.revision} >= 1`),
+    unique().on(t.userId, t.topicId, t.id),
+  ],
+);
+
+export const trackExercises = pgTable(
+  "track_exercises",
+  {
+    ...ownedColumns(),
+    trackId: uuid("track_id").notNull(),
+    position: integer("position").notNull(),
+    body: jsonb("body").$type<TrackExerciseInput["body"]>().notNull(),
+    revision: integer("revision").notNull().default(1),
+  },
+  (t) => [
+    parentKey(t.userId, t.trackId, tracks),
+    unique().on(t.userId, t.id),
+    unique().on(t.userId, t.trackId, t.id),
+    unique("track_exercises_order").on(t.trackId, t.position),
+    check("track_exercises_position", sql`${t.position} >= 0`),
+    check("track_exercises_revision", sql`${t.revision} >= 1`),
+  ],
+);
+
+// A Lesson move carries its Topic to the link and must preserve every Track membership.
+export const trackExerciseLessons = pgTable(
+  "track_exercise_lessons",
+  {
+    userId: owner(),
+    trackId: uuid("track_id").notNull(),
+    exerciseId: uuid("exercise_id").notNull(),
+    topicId: uuid("topic_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    kind: text("kind").$type<"unlockedBy" | "relatedLessons">().notNull(),
+    position: integer("position").notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.exerciseId, t.kind, t.lessonId] }),
+    unique().on(t.exerciseId, t.kind, t.position),
+    check("track_exercise_lessons_kind", sql`${t.kind} in ('unlockedBy','relatedLessons')`),
+    check("track_exercise_lessons_position", sql`${t.position} >= 0`),
+    foreignKey({
+      name: "track_exercise_lessons_exercise_fk",
+      columns: [t.userId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+    foreignKey({
+      name: "track_exercise_lessons_membership_fk",
+      columns: [t.userId, t.trackId, t.topicId],
+      foreignColumns: [trackTopics.userId, trackTopics.trackId, trackTopics.topicId],
+    }),
+    foreignKey({
+      name: "track_exercise_lessons_lesson_fk",
+      columns: [t.userId, t.topicId, t.lessonId],
+      foreignColumns: [lessons.userId, lessons.topicId, lessons.id],
+    }).onUpdate("cascade"),
   ],
 );
 
@@ -422,6 +480,25 @@ export const lessonFlags = pgTable(
 
 const translationLanguage = () => text("language").$type<TranslationLanguage>().notNull();
 const sourceRevision = () => integer("source_revision").notNull();
+
+export const trackExerciseTranslations = pgTable(
+  "track_exercise_translations",
+  {
+    userId: owner(),
+    exerciseId: uuid("exercise_id").notNull(),
+    language: translationLanguage(),
+    sourceHash: text("source_hash").notNull(),
+    exercise: jsonb("exercise").$type<NonNullable<TranslatedBlock["exercise"]>>().notNull(),
+    createdAt: time("created_at").defaultNow().notNull(),
+    updatedAt: time("updated_at").defaultNow().notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.exerciseId, t.language] }),
+    parentKey(t.userId, t.exerciseId, trackExercises),
+    check("track_exercise_translations_language", sql`${t.language} in ('ru','en')`),
+    check("track_exercise_translations_hash", sql`${t.sourceHash} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
 
 export const trackTranslations = pgTable(
   "track_translations",
