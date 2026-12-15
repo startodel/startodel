@@ -91,10 +91,12 @@ test("authored paths, ids, hint order and time budgets are bounded per Exercise 
     { tier: "gold" },
     { introduction: " " },
     { explanation: "" },
+    { statement: { ...shared.statement, goal: undefined } },
     { statement: { ...shared.statement, goal: " " } },
-    ...[0, 1.5, 16, 121].map((estimatedMinutes) => ({
+    ...[undefined, 0, 1.5, 16, 121].map((estimatedMinutes) => ({
       statement: { ...shared.statement, estimatedMinutes },
     })),
+    { checks: undefined },
     { checks: [check, check] },
     { checks: [{ ...check, id: "bad id" }] },
     { hints: [{ tier: "concept", text: "A" }, ...task.hints] },

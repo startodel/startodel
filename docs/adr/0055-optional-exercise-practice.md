@@ -122,7 +122,7 @@ The Statement has no Step selector or function-call syntax. Check examples again
 
 Only `validate_exercise` reports `exercise_starter_passes_all_checks` and `exercise_solution_fails_checks` from runs. The advisory [`check_track` warnings](0025-track-content-checks.md) cover static Exercise checks.
 
-- Strict writes require the goal, estimated minutes and difficulty, and require Checks for executable work. The proposed warnings for incomplete v2 content (`exercise_missing_goal`, `exercise_missing_estimated_minutes`, `exercise_missing_difficulty` and `exercise_missing_checks`) are not implemented.
+- Strict writes and draft validation require `statement.goal`, `statement.estimatedMinutes` and `difficulty` on the Exercise, plus a `checks` array on each task or Step. A `write` or `fix` task with tests requires at least one Check. Other tasks use `checks: []`. Missing fields fail validation before `check_track` reads the Lesson.
 - For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for multiple sentences, a semicolon joining actions or more than six requirements.
 - Report `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Legacy Exercises retain prompt and fenced solution checks. The default `topic_without_exercise` warning has been retired. Authors can still request `checkWriteExercise`.
 
