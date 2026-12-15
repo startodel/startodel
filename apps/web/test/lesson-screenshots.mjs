@@ -584,6 +584,39 @@ async function checkRailToggle(page, search) {
   assert.deepEqual(await state(true), expanded);
 }
 
+async function checkAccount(page) {
+  const { account, theme, themeAuto, themeLight, themeDark, logout } = ruCopy.nav;
+  const trigger = page.getByRole("button", { name: account, exact: true });
+  await trigger.click();
+  const panel = page.getByRole("dialog", { name: account });
+  await panel.getByRole("button", { name: logout }).waitFor();
+  const group = panel.getByRole("group", { name: theme });
+  const choices = group.getByRole("button");
+  assert.deepEqual(await choices.allInnerTexts(), [themeAuto, themeLight, themeDark]);
+  await page.evaluate(() => document.fonts.ready);
+  assert.ok(
+    await choices.evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const label = button.querySelector("span");
+        const line = parseFloat(getComputedStyle(button).lineHeight);
+        return (
+          label && label.offsetHeight <= Math.ceil(line) && button.scrollWidth <= button.clientWidth
+        );
+      }),
+    ),
+    "Theme labels should fit on one line",
+  );
+  const selected = group.getByRole("button", { pressed: true });
+  const before = await selected.innerText();
+  const next = before === themeDark ? themeLight : themeDark;
+  await group.getByRole("button", { name: next }).click();
+  assert.equal(await selected.innerText(), next);
+  await group.getByRole("button", { name: before }).click();
+  await page.keyboard.press("Escape");
+  await panel.waitFor({ state: "hidden" });
+  await page.locator(".s-account:focus").waitFor();
+}
+
 export async function checkSidebarProgress(page, owner, origin, shot) {
   const { track, last } = await sidebarProgressFixture(owner);
   await page.goto(origin + "/ru/lessons/" + last.id);
@@ -601,6 +634,7 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   assert.match(await link.innerText(), /Hooks/);
   assert.ok((await link.getAttribute("href")).endsWith("?track=" + track.slug));
   await checkRailToggle(page, search);
+  await checkAccount(page);
   assert.ok(await selected.isVisible());
   const previous = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
@@ -611,17 +645,7 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await shot?.("lesson-programme-ru-390", { fullPage: false });
   await page.keyboard.press("Escape");
   await panel.waitFor({ state: "hidden" });
-  await page.getByRole("button", { name: ruCopy.nav.account, exact: true }).click();
-  const account = page.locator(".s-account__panel");
-  await account.getByRole("button", { name: ruCopy.nav.logout }).waitFor();
-  const theme = account.locator('.s-segmented__option[data-state="on"]');
-  const before = await theme.getAttribute("title");
-  const next = before === ruCopy.ui.themeDark ? ruCopy.ui.themeLight : ruCopy.ui.themeDark;
-  await account.getByTitle(next, { exact: true }).click();
-  assert.equal(await theme.getAttribute("title"), next);
-  await account.getByTitle(before, { exact: true }).click();
-  await page.keyboard.press("Escape");
-  await account.waitFor({ state: "hidden" });
+  await checkAccount(page);
   await page.setViewportSize(previous);
   const documentStart = await page.evaluate(() => performance.timeOrigin);
   await page

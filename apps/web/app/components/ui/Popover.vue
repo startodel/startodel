@@ -14,6 +14,8 @@ import {
 withDefaults(
   defineProps<{
     title?: string;
+    /** A narrow, arrowless panel whose content supplies its own padding. */
+    compact?: boolean;
     /** External focusable trigger in rendered Lesson prose. */
     reference?: HTMLElement;
     align?: "start" | "center" | "end";
@@ -39,6 +41,7 @@ function restoreFocus(event: Event) {
     <PopoverPortal :to="layer">
       <PopoverContent
         class="s-popup s-popover"
+        :class="{ 's-popover--compact': compact }"
         :aria-label="title"
         @escape-key-down="returnTo = reference"
         @close-auto-focus="restoreFocus"
@@ -49,7 +52,7 @@ function restoreFocus(event: Event) {
       >
         <p v-if="title" class="s-popover__title">{{ title }}</p>
         <slot />
-        <PopoverArrow class="s-popup__arrow" :width="12" :height="6" />
+        <PopoverArrow v-if="!compact" class="s-popup__arrow" :width="12" :height="6" />
       </PopoverContent>
     </PopoverPortal>
   </PopoverRoot>
