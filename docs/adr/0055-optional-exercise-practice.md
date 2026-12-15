@@ -6,7 +6,7 @@ Accepted. The [Exercise v2 schema, projections and static warnings in #344](http
 
 The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
-The legacy Exercise report, read-only draft Tool and [migration procedure](../agent-guide/07-lessons-and-blocks.md#migrate-one-legacy-exercise-to-exercise-v2) shipped in [#352](https://github.com/startodel/startodel/issues/352). Track Owners still need to migrate their existing content. The repository owner can remove `requiredForPracticeCompletion` from the schema only after a report across all stored Lessons confirms that no Block carries it.
+The legacy Exercise report, read-only draft Tool and [migration procedure](../agent-guide/07-lessons-and-blocks.md#migrate-one-legacy-exercise-to-exercise-v2) shipped in [#352](https://github.com/startodel/startodel/issues/352). Track Owners still need to migrate their existing content. Removal of `requiredForPracticeCompletion` from the schema is pending a report across all stored Lessons. No such report has run yet, so the number of Blocks that still carry the field is unknown.
 
 ## Context
 
