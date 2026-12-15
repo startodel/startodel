@@ -205,7 +205,7 @@ Use `type: "exercise"` with a structured `statement`. Omit legacy `prompt` and `
 
 **Python.** Name starters with the `.py` extension. Name each visible or hidden test file `test_<name>.py`, using ASCII letters, digits or underscores for the name. Write one `unittest.TestCase` method per Check. The complete method name, including `test_`, is the Check id. Omit `unittest.main()`. The Runner loads each suite in isolated mode with the working directory off its import path. Use `subprocess` to run the learner’s file. For a function, run the import and call in a child with `[sys.executable, "-c", "from calc import add; print(add(1, 2))"]`. Keep the comparison in the test process.
 
-See [the Python Exercise](references/python.md) for the `test_increment` Check and its matching `test_main.py`.
+See [the Python Exercise](references/python.md) for a complete Check and its matching unittest method.
 
 Each test file runs in its own process with a fresh copy of the program. Use one named test per Check and include every Check exactly once. Avoid extra, skipped or pending tests. Use separate files when Checks need distinct output. The visible results show Check titles, assertion differences or error diagnostics and up to 500 characters of program output per file. For a hidden Check the learner receives only its title and, on failure, its `onFail` clue. Hidden failures affect the overall result. An incomplete report or errors in every Check leave the attempt unassessed. A completed pass or fail records a server assessment with `test_execution`. Agents cannot submit that method.
 
