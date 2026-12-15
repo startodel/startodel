@@ -510,6 +510,80 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
   );
 }
 
+async function checkRailToggle(page, search) {
+  const toggle = page.locator(".s-rail__toggle");
+  const programme = page.locator(".s-rail .s-programme");
+  const address = page.url();
+  const focused = () => toggle.evaluate((el) => el === document.activeElement);
+  async function state(open) {
+    assert.equal(page.url(), address);
+    assert.equal(await toggle.getAttribute("aria-expanded"), String(open));
+    assert.equal(
+      await toggle.getAttribute("aria-label"),
+      open ? ruCopy.nav.collapse : ruCopy.nav.expand,
+    );
+    const controls = await toggle.getAttribute("aria-controls");
+    assert.ok(controls);
+    assert.ok(
+      await programme.evaluate((el, id) => document.getElementById(id)?.contains(el), controls),
+    );
+    assert.equal(await programme.evaluate((el) => !!el.closest("[inert]")), !open);
+    return toggle.evaluate((el) => ({
+      glyph: el.querySelector("svg").innerHTML,
+      background: getComputedStyle(el).backgroundColor,
+    }));
+  }
+
+  await page.mouse.move(0, 0);
+  const expanded = await state(true);
+  const slides = await programme.evaluateHandle((el) => {
+    const events = [];
+    el.addEventListener("transitionrun", (event) => {
+      if (event.target === el && event.propertyName === "translate")
+        events.push(event.propertyName);
+    });
+    return events;
+  });
+  await toggle.press("Enter");
+  const collapsed = await state(false);
+  assert.notEqual(collapsed.glyph, expanded.glyph);
+  assert.notEqual(collapsed.background, expanded.background);
+  assert.ok(await focused());
+  await programme.waitFor({ state: "hidden" });
+  await page.keyboard.press("Tab");
+  assert.ok(await page.locator(".s-rail__nav a:focus").isVisible());
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Space");
+  assert.deepEqual(await state(true), expanded);
+  await programme.evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  assert.deepEqual(await slides.jsonValue(), ["translate", "translate"]);
+  assert.equal(await search.inputValue(), "hooks");
+
+  // A click without native button focus leaves focus inside the closing programme.
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await search.focus();
+  await toggle.evaluate((el) => el.click());
+  assert.ok(await focused());
+  assert.ok(!(await programme.isVisible()));
+  assert.deepEqual(await state(false), collapsed);
+  await programme.locator("input").evaluate((el) => el.focus());
+  assert.ok(await focused());
+  assert.deepEqual(await slides.jsonValue(), ["translate", "translate"]);
+
+  const reload = async () => {
+    await page.reload();
+    await page.waitForFunction(() => window.useNuxtApp?.().isHydrating === false);
+  };
+  await reload();
+  assert.deepEqual(await state(false), collapsed);
+  await toggle.press("Space");
+  assert.ok(await search.isVisible());
+  assert.equal(await programme.evaluate((el) => el.getAnimations().length), 0);
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  await reload();
+  assert.deepEqual(await state(true), expanded);
+}
+
 export async function checkSidebarProgress(page, owner, origin, shot) {
   const { track, last } = await sidebarProgressFixture(owner);
   await page.goto(origin + "/ru/lessons/" + last.id);
@@ -526,10 +600,8 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   const link = page.locator(".s-rail__lesson");
   assert.match(await link.innerText(), /Hooks/);
   assert.ok((await link.getAttribute("href")).endsWith("?track=" + track.slug));
-  await search.fill("");
-  await page.getByRole("button", { name: ruCopy.nav.collapse }).click();
-  assert.ok(!(await search.isVisible()));
-  await page.getByRole("button", { name: ruCopy.nav.expand }).click();
+  await checkRailToggle(page, search);
+  assert.ok(await selected.isVisible());
   const previous = page.viewportSize();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.getByRole("button", { name: ruCopy.nav.tracks, exact: true }).click();

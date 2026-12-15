@@ -94,6 +94,8 @@ export const icons = {
   more: dot(3.5, 8, 0.9) + dot(8, 8, 0.9) + dot(12.5, 8, 0.9),
   terminal: path("M2.5 3h11v10h-11zM5 6.5 7 8l-2 1.5M8.5 10H11"),
   rail: path("M2.5 3h11v10h-11zM6 3v10"),
+  "rail-expand": path("M1.5 2.5h13v11h-13zM5.5 2.5v11M9 5.5l2.5 2.5L9 10.5"),
+  "rail-collapse": path("M1.5 2.5h13v11h-13zM5.5 2.5v11M11 5.5 8.5 8l2.5 2.5"),
   globe: dot(8, 8, 6) + path("M2 8h12M8 2c2.2 2 2.2 10 0 12M8 2c-2.2 2-2.2 10 0 12"),
   goal: path("M4 14V2.5M4 3h8l-2 3 2 3H4"),
   file: path("M4 2h5.5l3 3v9H4zM9.5 2v3h3"),

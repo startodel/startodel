@@ -14,6 +14,13 @@ withDefaults(
 defineEmits<{ logout: [] }>();
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 const outline = useRailOutline();
+const panelId = useId();
+const panel = useTemplateRef("panel");
+const toggle = useTemplateRef("toggle");
+watch(collapsed, (closed) => {
+  if (closed && panel.value?.contains(document.activeElement))
+    toggle.value?.focus({ preventScroll: true });
+});
 // The programme remounts when its Track changes. Hand focus to the new title once it exists.
 const rail = useTemplateRef("rail");
 const focusTrack = ref<string>();
@@ -40,12 +47,14 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         <UiTooltip v-if="tracks?.length" :text="toggleLabel" side="right">
           <button
             type="button"
+            ref="toggle"
             class="s-rail__toggle"
+            :aria-controls="panelId"
             :aria-label="toggleLabel"
             :aria-expanded="!collapsed"
             @click="collapsed = !collapsed"
           >
-            <UiIcon name="rail" :size="19" />
+            <UiIcon :name="collapsed ? 'rail-expand' : 'rail-collapse'" :size="22" />
           </button>
         </UiTooltip>
         <UiTooltip v-for="item in items" :key="item.id" :text="item.label" side="right">
@@ -66,23 +75,41 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
       <slot name="foot" />
       <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
     </div>
-    <UiNavProgramme
-      v-if="!collapsed && tracks?.length"
-      :tracks="tracks"
-      :current-track="currentTrack"
-      :review="items.find((item) => item.id === 'reviews')"
-      :key="outline?.slug"
-      @select-track="focusTrack = $event"
-    />
+    <div v-if="tracks?.length" :id="panelId" ref="panel" class="s-rail__panel" :inert="collapsed">
+      <UiNavProgramme
+        :key="outline?.slug"
+        :tracks="tracks"
+        :current-track="currentTrack"
+        :review="items.find((item) => item.id === 'reviews')"
+        @select-track="focusTrack = $event"
+      />
+    </div>
   </aside>
 </template>
 <style scoped>
 .s-rail {
   display: grid;
-  grid-template-columns: var(--s-rail-collapsed) minmax(0, 1fr);
+  grid-template-columns: var(--s-rail-collapsed) calc(var(--s-rail) - var(--s-rail-collapsed));
   grid-template-rows: minmax(0, 1fr);
+}
+/* Clip the moving panel at the icon strip. Its text and scrollport keep their full width. */
+.s-rail__panel {
+  display: grid;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: clip;
+  transition: visibility var(--s-dur-2);
+}
+.s-rail__panel[inert] {
+  visibility: hidden;
+  pointer-events: none;
+}
+.s-rail__panel .s-programme {
   background: var(--s-sidebar);
   border-right: 1px solid var(--s-line);
+  transition: translate var(--s-dur-2) var(--s-ease);
+}
+.s-rail__panel[inert] .s-programme {
+  translate: -100% 0;
 }
 .s-rail__icons,
 .s-rail__nav {
@@ -128,6 +155,13 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 .s-rail__toggle:hover {
   color: var(--s-ink);
   background: var(--s-hover);
+}
+.s-rail__toggle[aria-expanded="true"] {
+  color: var(--s-stone);
+  background: var(--s-selected);
+}
+.s-rail__toggle[aria-expanded="true"]:hover {
+  color: var(--s-ink);
 }
 .s-rail__item.is-current {
   background: var(--s-selected);
