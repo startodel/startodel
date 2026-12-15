@@ -13,6 +13,7 @@ import {
 } from "@startodel/core";
 import { z } from "zod";
 import { expectedRevision, lessonLookup, type Register, type UserData } from "./register";
+import { checkOutput, OUTPUT_CHECK_MS } from "./expected-output";
 
 const blockId = z
   .string()
@@ -44,8 +45,8 @@ export const exerciseSolutionGuidance =
 export const lessonCodeFields =
   "Code Block source (including comments), Quiz questions[i].code.source and variant snippets, Exercise starterCode and solution, and Comparison before and after when language differs from text";
 export const codeWriting =
-  'Use runnable: true with runtime: "node-26" for self-contained Node examples. Runnable Blocks and groups require a JavaScript or TypeScript language (javascript, typescript, js, mjs, cjs, ts, mts or cts). Omit local setup and run instructions. Supply code or 2–8 ordered files {path, code, notes?} with unique relative paths and one matching entry. Limit each file to 12000 characters and the group to 50000. Use explanation for a one-sentence lead. Trace unfamiliar operations in ordered notes beside code, per file in groups. Each note is {line, text} or {from, to, text} with one-based inclusive lines ignoring a final newline and 1 to 500 characters of nonblank Markdown. Use at most 20 notes across the Block. Translate only title, explanation and note text. Repeat file paths and note anchors in order, omitting source. Theory names the idea and explains the mental model.';
-const preview = `${quizWriting} ${exerciseSolutionGuidance} Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title, lead and notes count once in textChars. Pass failOnWarning true to reject a dry run or write that crosses a recommended limit or increases a metric already above its limit. The limits are ${limits}. Other size warnings and Markdown warnings are advisory.`;
+  'Use runnable: true with runtime: "node-26" for self-contained Node examples. Runnable Blocks and groups require a JavaScript or TypeScript language (javascript, typescript, js, mjs, cjs, ts, mts or cts). Omit local setup and run instructions. On runnable Blocks with fixed inputs, set expectedOutput to complete stdout including newlines (up to 65536 UTF-8 bytes). Omit it for nondeterministic output and in Translations. Supply code or 2–8 ordered files {path, code, notes?} with unique relative paths and one matching entry. Limit each file to 12000 characters and the group to 50000. Use explanation for a one-sentence lead. Trace unfamiliar operations in ordered notes beside code, per file in groups. Each note is {line, text} or {from, to, text} with one-based inclusive lines ignoring a final newline and 1 to 500 characters of nonblank Markdown. Use at most 20 notes across the Block. Translate only title, explanation and note text. Repeat file paths and note anchors in order, omitting source. Theory names the idea and explains the mental model.';
+const preview = `${quizWriting} ${exerciseSolutionGuidance} Pass expectedRevision from get_track_content to reject stale edits, including dry runs. Pass dryRun true to apply the edit and roll it back. For each insert, update or patch with expectedOutput, results include outputCheck with status match, mismatch (with diff) or not_verified. A nonzero exitCode is reported separately. Writes never run code. The preview reports charCount, textChars, codeChars, blockCount, codeBlockCount and any limit warnings, and the Lesson, its revision, updatedAt and Translations stay unchanged. charCount equals textChars. textChars counts learner-facing prose. codeChars counts ${lessonCodeFields}. A Code Block title, lead and notes count once in textChars. Pass failOnWarning true to reject a dry run or write that crosses a recommended limit or increases a metric already above its limit. The limits are ${limits}. Other size warnings and Markdown warnings are advisory.`;
 
 export function registerLessonBlocks(
   register: Register,
@@ -55,6 +56,34 @@ export function registerLessonBlocks(
 ) {
   function lessonIdOf(ref: { lessonId?: string; id?: string }) {
     return ref.lessonId ?? ref.id!;
+  }
+  async function edit(
+    args: {
+      id?: string;
+      lessonId?: string;
+      language?: string;
+      dryRun?: boolean;
+      includeBlocks?: boolean;
+    },
+    ops: Parameters<UserData["editLessonBlocks"]>[1],
+  ) {
+    const row = await data.editLessonBlocks(lessonIdOf(args), ops, args.language, args);
+    if (!row) return;
+    const hasChecks = row.results.some((result) => result.outputBlock);
+    const options = {
+      includeBlocks: args.includeBlocks,
+      blockIds: true,
+      dryRun: args.dryRun,
+      results: "ops" in args || hasChecks,
+    };
+    if (!hasChecks) return publish(row, options);
+    const deadline = AbortSignal.timeout(OUTPUT_CHECK_MS);
+    const results = [];
+    for (const { outputBlock, ...result } of row.results) {
+      const outputCheck = outputBlock && (await checkOutput(data.userId, outputBlock, deadline));
+      results.push({ ...result, ...(outputCheck && { outputCheck }) });
+    }
+    return publish({ ...row, results }, options);
   }
   async function respond(row: LessonRow | undefined, dryRun?: boolean) {
     if (!row) return;
@@ -73,6 +102,8 @@ export function registerLessonBlocks(
       failOnWarning,
     }),
     async (args) => {
+      if (args.dryRun && args.block.type === "code")
+        return edit(args, [{ op: "update", blockId: args.blockId, block: args.block }]);
       const row = await data.updateLessonBlock(
         lessonIdOf(args),
         args.blockId,
@@ -95,6 +126,8 @@ export function registerLessonBlocks(
       failOnWarning,
     }),
     async (args) => {
+      if (args.dryRun && args.block.type === "code")
+        return edit(args, [{ op: "insert", afterBlockId: args.afterBlockId, block: args.block }]);
       const row = await data.insertLessonBlock(
         lessonIdOf(args),
         args.block,
@@ -140,16 +173,7 @@ export function registerLessonBlocks(
       dryRun,
       failOnWarning,
     }),
-    async (args) => {
-      const row = await data.editLessonBlocks(lessonIdOf(args), args.ops, args.language, args);
-      if (!row) return;
-      return publish(row, {
-        includeBlocks: args.includeBlocks,
-        blockIds: true,
-        dryRun: args.dryRun,
-        results: true,
-      });
-    },
+    (args) => edit(args, args.ops),
   );
   register(
     "move_lesson_block",

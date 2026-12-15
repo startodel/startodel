@@ -1,7 +1,16 @@
 import { createHmac } from "node:crypto";
 import type { RequestEvent } from "nuxt/server";
 import { z } from "zod";
-import type { RunRequest, RunResult } from "@startodel/core";
+import {
+  MAX_CODE_GROUP_LENGTH,
+  NODE_RUNTIME,
+  RUN_LIMITS,
+  nodeEntryPath,
+  type Block,
+  type RunFile,
+  type RunRequest,
+  type RunResult,
+} from "@startodel/core";
 import { requireUser } from "../utils/require-user";
 
 const result = z.object({
@@ -54,7 +63,7 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
   }
   const windows = new Map<string, { until: number; count: number }>();
   let active = 0;
-  return async (userId: string, request: RunRequest): Promise<RunResult> => {
+  return async (userId: string, request: RunRequest, signal?: AbortSignal): Promise<RunResult> => {
     if (!runnerConfigured(config))
       throw new RunnerError(503, "runner_unavailable", "Runner not configured");
     const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
@@ -73,7 +82,7 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
       const response = await send(runnerUrl + "/v1/runs", {
         method: "POST",
         redirect: "error",
-        signal: AbortSignal.timeout(30000),
+        signal: signal ?? AbortSignal.timeout(30000),
         headers: {
           authorization: "Bearer " + runnerSecret,
           "x-runner-subject": subject,
@@ -93,8 +102,45 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
 
 let run: ReturnType<typeof createRunnerClient> | undefined;
 
-export async function runForSession(event: RequestEvent, request: RunRequest) {
-  const userId = await requireUser(event);
+export function runForUser(userId: string, request: RunRequest, signal?: AbortSignal) {
   run ??= createRunnerClient(useRuntimeConfig());
-  return run(userId, request);
+  return run(userId, request, signal);
+}
+
+export async function runForSession(event: RequestEvent, request: RunRequest) {
+  return runForUser(await requireUser(event), request);
+}
+
+/** Run the authored program or a Session's edits to exactly the same files. */
+export function codeRunRequest(
+  block: Extract<Block, { type: "code" }>,
+  edits?: { code: string } | { files: Record<string, string> },
+): RunRequest | undefined {
+  const entryPath = nodeEntryPath(block.language);
+  if (!block.runnable || !block.runtime || !entryPath) return;
+  const files: RunFile[] = [];
+  if (block.files) {
+    if (edits && (!("files" in edits) || Object.keys(edits.files).length !== block.files.length))
+      return;
+    for (const { path, code } of block.files) {
+      if (edits && !Object.hasOwn(edits.files, path)) return;
+      files.push({
+        path,
+        content: edits ? edits.files[path]! : code,
+        ...(path === block.entry && { role: "entry" as const }),
+      });
+    }
+    if (files.reduce((sum, file) => sum + file.content.length, 0) > MAX_CODE_GROUP_LENGTH) return;
+  } else {
+    if (block.code === undefined || (edits && !("code" in edits))) return;
+    files.push({ path: entryPath, content: edits?.code ?? block.code, role: "entry" });
+  }
+  return {
+    runtime: block.runtime,
+    version: NODE_RUNTIME.version,
+    command: "run",
+    files,
+    stdin: "",
+    limits: RUN_LIMITS,
+  };
 }

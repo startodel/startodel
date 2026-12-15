@@ -9,6 +9,7 @@ import {
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  RUN_LIMITS,
   lessonCharChange,
   lessonCharCounts,
   lessonTextLength,
@@ -18,7 +19,9 @@ import legal from "../app/utils/legal.generated.json";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, onTestFinished, test } from "vite-plus/test";
+import { fakeRunner } from "./fake-runner";
+import { startBuiltServer } from "./built-server";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 import { createFlagSource, startFlagTrack } from "../../../packages/db/test/flag-fixtures";
 
@@ -28,8 +31,8 @@ export function learningMcpTests(
   describe("learning through Streamable HTTP", () => {
     const clients: Client[] = [];
     const owners: string[] = [];
-    async function connect(login = fixtureIdentity("learner")) {
-      const { db, origin } = environment();
+    async function connect(login = fixtureIdentity("learner"), origin = environment().origin) {
+      const { db } = environment();
       const user = await signInWithGitHub(db, {
         githubId: BigInt(-randomInt(1, 2 ** 47)),
         login,
@@ -241,6 +244,7 @@ export function learningMcpTests(
         for (const key of [
           "runnable",
           "runtime",
+          "expectedOutput",
           "files",
           "entry",
           "notes",
@@ -330,6 +334,290 @@ export function learningMcpTests(
           true,
         ),
       ).toMatchObject({ error: expect.stringContaining("cannot change files") });
+    });
+
+    const example = {
+      id: "demo",
+      type: "code",
+      language: "ts",
+      runnable: true,
+      runtime: "node-26",
+      code: 'console.log("Worker ready")',
+      expectedOutput: "Worker ready\n",
+    };
+
+    async function runnerFixture() {
+      const fake = await fakeRunner();
+      onTestFinished(() => fake.close());
+      const app = await startBuiltServer({
+        DATABASE_URL: process.env.DATABASE_URL_TEST,
+        NUXT_APP_SECRET: randomUUID(),
+        NUXT_RUNNER_PER_MINUTE: "100",
+        ...fake.env,
+      });
+      onTestFinished(() => app.close());
+      const author = await connect(undefined, app.origin);
+      const { call } = author;
+      const track = await call("create_track", {
+        title: "Output",
+        slug: fixtureIdentity("output"),
+      });
+      const ref = { trackId: track.id };
+      const { output } = await call("upsert_topics", {
+        topics: [{ slug: "output", title: "Output", language: "en" }],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["output"] });
+      const { id } = await call("create_lesson", {
+        topic: output,
+        title: "Observe",
+        blocks: [example],
+      });
+      return { fake, app, author, call, ref, id, topicId: output };
+    }
+
+    test("Expected Output dry runs check each edited program after rollback, never writes or moves", async () => {
+      const { fake, call, id } = await runnerFixture();
+      const group = {
+        type: "code",
+        language: "js",
+        entry: "start.js",
+        runnable: true,
+        runtime: "node-26",
+        files: [
+          { path: "data.js", code: "export default 42" },
+          { path: "start.js", code: "import './data.js'" },
+        ],
+        expectedOutput: "",
+      };
+      const insert = { id, block: group, afterBlockId: "demo" };
+      const preview = await call("insert_lesson_block", { ...insert, dryRun: true });
+      expect(preview.results).toMatchObject([
+        {
+          index: 0,
+          op: "insert",
+          blockId: preview.blockIds[1],
+          outputCheck: {
+            status: "mismatch",
+            diff: 'Line 1, expected "", actual "Worker ready\\n"',
+          },
+        },
+      ]);
+      expect(fake.requests).toEqual([
+        {
+          runtime: "node-26",
+          version: "26.15.0",
+          command: "run",
+          stdin: "",
+          limits: RUN_LIMITS,
+          files: [
+            { path: "data.js", content: "export default 42" },
+            { path: "start.js", content: "import './data.js'", role: "entry" },
+          ],
+        },
+      ]);
+      const update = { id, blockId: "demo", block: example };
+      expect(await call("update_lesson_block", { ...update, dryRun: true })).toMatchObject({
+        results: [{ blockId: "demo", outputCheck: { status: "match" } }],
+      });
+      expect(fake.requests[1]!.files).toEqual([
+        { path: "main.ts", content: example.code, role: "entry" },
+      ]);
+      const ops = [
+        { op: "patch", blockId: "demo", set: { expectedOutput: "Worker ready" } },
+        { op: "patch", blockId: "demo", set: { expectedOutput: "Worker ready\n" } },
+        { op: "move", blockId: "demo" },
+      ];
+      const batch = await call("edit_lesson_blocks", { id, ops, dryRun: true });
+      expect(batch.results.map((r: { outputCheck?: unknown }) => r.outputCheck)).toEqual([
+        { status: "mismatch", diff: 'Line 1, expected "Worker ready", actual "Worker ready\\n"' },
+        { status: "match" },
+        undefined,
+      ]);
+      expect(JSON.stringify(batch)).not.toContain("console.log");
+      expect((await call("get_lesson", { id })).blocks).toEqual([example]);
+      await call("insert_lesson_block", insert);
+      await call("update_lesson_block", update);
+      await call("edit_lesson_blocks", { id, ops });
+      expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("Expected Output dry runs distinguish incomplete runs from nonzero exits", async () => {
+      const { fake, call, id } = await runnerFixture();
+      const preview = () =>
+        call("update_lesson_block", { id, blockId: "demo", block: example, dryRun: true });
+      fake.result.exitCode = 2;
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "match", exitCode: 2 });
+      fake.result.stdout = "partial";
+      expect((await preview()).results[0].outputCheck).toMatchObject({
+        status: "mismatch",
+        exitCode: 2,
+      });
+      fake.result.status = "timeout";
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+      fake.result.status = "ok";
+      fake.status = 503;
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+    }, 15000);
+
+    test("check_track verifies original Expected Output only for the Track Owner", async () => {
+      const { fake, app, author, call, ref, id, topicId } = await runnerFixture();
+      const learner = await connect(undefined, app.origin);
+      const track = await call("get_track", { id: ref.trackId });
+      expect(await learner.call("check_track", ref, true)).toEqual({ error: "Not found" });
+      const data = forUser(environment().db, author.user.id);
+      await call("update_lesson_block", {
+        id,
+        language: "ru",
+        blockId: "demo",
+        block: { type: "code", title: "Translated" },
+      });
+      await data.setTrackVisibility(ref.trackId, "public", true);
+      await forUser(environment().db, learner.user.id).enrollTrack(
+        (await data.getPublicHandle())!,
+        track.slug,
+      );
+      expect(await learner.call("check_track", { track: track.slug }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        await learner.call(
+          "edit_lesson_blocks",
+          {
+            id,
+            dryRun: true,
+            ops: [{ op: "patch", blockId: "demo", set: { expectedOutput: "other" } }],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(fake.requests).toHaveLength(0);
+      fake.result.stdout = "actual\n";
+      fake.result.exitCode = 3;
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.outputChecks).toEqual({ verified: 1, notVerified: 0 });
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_mismatch",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "demo",
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/exit.*3/i),
+          diff: 'Line 1, expected "Worker ready\\n", actual "actual\\n"',
+        }),
+      );
+      expect(fake.requests).toHaveLength(1);
+      fake.status = 503;
+      const unavailable = await call("check_track", ref);
+      expect(unavailable.outputChecks).toEqual({ verified: 0, notVerified: 1 });
+      expect(JSON.stringify(unavailable)).not.toMatch(/expected_output_mismatch|not_verified/);
+      expect(fake.requests).toHaveLength(2);
+    }, 15000);
+
+    test("Expected Output checks skip nondeterministic examples and bound work per Track", async () => {
+      const { fake, call, ref, id } = await runnerFixture();
+      const { expectedOutput: _omitted, ...random } = {
+        ...example,
+        code: "console.log(Math.random())",
+      };
+      const op = { op: "update", blockId: "demo", block: random };
+      const preview = await call("edit_lesson_blocks", { id, ops: [op], dryRun: true });
+      expect(preview.results[0]).not.toHaveProperty("outputCheck");
+      await call("update_lesson_block", { id, blockId: "demo", block: random });
+      expect(await call("check_track", ref)).not.toHaveProperty("outputChecks");
+      expect(fake.requests).toHaveLength(0);
+      const programs = Array.from({ length: 12 }, (_, i) => ({
+        ...example,
+        id: "p" + i,
+        expectedOutput: i < 2 ? "" : example.expectedOutput,
+      }));
+      await call("update_lesson", { id, blocks: [random, ...programs] });
+      const report = await call("check_track", ref);
+      expect(fake.requests).toHaveLength(10);
+      expect(fake.requests.every((r) => r.files[0]?.content === example.code)).toBe(true);
+      expect(report.outputChecks).toEqual({ verified: 10, notVerified: 2 });
+      expect(
+        report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
+      ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
+    }, 15000);
+
+    test("only the author reading original Blocks receives Expected Output", async () => {
+      const { db } = environment();
+      const author = await connect();
+      const learner = await connect();
+      const data = forUser(db, author.user.id);
+      const track = await data.createTrack({ title: "Output", slug: fixtureIdentity("output") });
+      const topic = await data.upsertTopic({ slug: "output", title: "Output", language: "en" });
+      await data.attachTopics(track.id, [topic.slug]);
+      const block = { ...example, expectedOutput: "private-mark\n" };
+      const { id } = await author.call("create_lesson", {
+        topic: topic.id,
+        title: "Observe",
+        blocks: [block],
+      });
+      const ref = { trackId: track.id };
+      expect((await author.call("get_lesson", { id })).blocks).toEqual([block]);
+      expect(await author.call("check_track", ref)).toMatchObject({
+        outputChecks: { verified: 0, notVerified: 1 },
+      });
+      expect(
+        (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
+      ).toMatchObject(block);
+      const translated = { id, language: "ru" };
+      const patch = { op: "patch", blockId: block.id, set: { title: "Translated" } };
+      const original = await author.call("edit_lesson_blocks", { id, ops: [patch], dryRun: true });
+      expect(original.results).toMatchObject([{ outputCheck: { status: "not_verified" } }]);
+      const preview = await author.call("update_lesson_block", {
+        ...translated,
+        blockId: block.id,
+        block: { type: "code", title: "Translated" },
+        dryRun: true,
+      });
+      expect(preview).not.toHaveProperty("results[0].outputCheck");
+      const patched = await author.call("edit_lesson_blocks", {
+        ...translated,
+        ops: [patch],
+        dryRun: true,
+      });
+      expect(patched.results[0]).not.toHaveProperty("outputCheck");
+      expect(patched.results[0]).not.toHaveProperty("outputBlock");
+      await author.call("edit_lesson_blocks", { ...translated, ops: [patch] });
+      for (const expectedOutput of [block.expectedOutput, "different"])
+        expect(
+          await author.call(
+            "edit_lesson_blocks",
+            {
+              ...translated,
+              ops: [{ ...patch, set: { expectedOutput } }],
+            },
+            true,
+          ),
+        ).toMatchObject({ error: expect.stringContaining("expectedOutput") });
+      await data.setTrackVisibility(track.id, "public", true);
+      await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track.slug);
+      const reads = [
+        await author.call("get_lesson", translated),
+        await author.call("get_track_content", { ...ref, exclude: ["solutions"] }),
+        await learner.call("get_lesson", { id }),
+        await learner.call("get_lesson", translated),
+        await learner.call("list_lessons", { topic: topic.id, includeBlocks: true }),
+        await learner.call("list_lessons", {
+          topic: topic.id,
+          includeBlocks: true,
+          language: "ru",
+        }),
+        await learner.call("get_track_content", ref),
+        await learner.call("get_track_content", { ...ref, format: "markdown" }),
+      ];
+      expect(reads[3].blocks[0].title).toBe("Translated");
+      for (const read of reads) {
+        const json = JSON.stringify(read);
+        expect(json).toContain("Worker ready");
+        expect(json).not.toMatch(/expectedOutput|private-mark/);
+      }
     });
 
     test("Quiz snippets round-trip and invalid Quiz text fails at every Lesson write", async () => {
@@ -1073,6 +1361,7 @@ export function learningMcpTests(
       const names = [
         ...tools,
         ...trackCheckIssueCodes,
+        "not_verified",
         "track_text",
         "track_flow",
         "topic_summary",

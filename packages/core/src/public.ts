@@ -58,11 +58,19 @@ export function publicLessonBlock(block: Block): PublicBlock {
 }
 
 export type PublicBlock<Q extends PublicQuizQuestion = PublicQuizQuestion> =
-  | Exclude<Block, { type: "quiz" | "exercise" }>
+  | Exclude<Block, { type: "quiz" | "exercise" | "code" }>
+  | Omit<Extract<Block, { type: "code" }>, "expectedOutput">
   | Omit<Extract<Block, { type: "exercise" }>, "solution">
   | (Omit<Quiz, "questions"> & {
       questions: Q[];
     });
+
+/** Strip the author check after applying Translations, which need the original Block Hash. */
+export function withoutExpectedOutput(block: Block): Block {
+  if (block.type !== "code" || block.expectedOutput === undefined) return block;
+  const { expectedOutput: _output, ...visible } = block;
+  return visible;
+}
 
 export function publicBlock(block: PublicBlock): PublicBlock {
   const { id, type, title } = block;

@@ -7,8 +7,11 @@ import {
   untranslatedBlockIds,
   BlockPatchSet,
   applyBlockPatch,
+  applyBlockReplacement,
   applyLessonTranslation,
   blockHash,
+  compareExpectedOutput,
+  type RunResult,
   lessonSizeMetrics,
   lessonTextLength,
   publicLessonBlock,
@@ -22,6 +25,40 @@ const files = [
   { path: "main.js", code: "import value from './lib/value.js'" },
 ];
 const group = { type: "code", id: "sample", language: "js", files, entry: "main.js", ...run };
+
+test("Expected Output preserves complete stdout only on runnable Blocks within the byte limit", () => {
+  for (const program of [{ ...single, ...run }, group]) {
+    for (const expectedOutput of ["", " 42 \r\n", "a".repeat(65536), "é".repeat(32768)]) {
+      const input = { ...program, expectedOutput };
+      expect(BlockInput.parse(input)).toEqual(input);
+      expect(Block.parse(input)).toEqual(input);
+    }
+    for (const expectedOutput of [null, 42, "a".repeat(65537), "é".repeat(32769)])
+      expect(BlockInput.safeParse({ ...program, expectedOutput }).success).toBe(false);
+  }
+  for (const runnable of [undefined, false])
+    expect(BlockInput.safeParse({ ...single, runnable, expectedOutput: "" }).success).toBe(false);
+});
+
+test("Expected Output patches change the Block Hash without spending either Lesson budget", () => {
+  const original = Block.parse(group);
+  const block = Block.parse(applyBlockPatch(original, { expectedOutput: "42\n" }));
+  expect(blockHash(block)).not.toBe(blockHash(original));
+  const changed = Block.parse(
+    applyBlockReplacement(block, {
+      path: "expectedOutput",
+      find: "42",
+      with: "x".repeat(65535),
+    }),
+  );
+  expect(blockHash(changed)).not.toBe(blockHash(block));
+  expect(lessonSizeMetrics([changed])).toEqual({
+    blocks: 1,
+    codeBlocks: 1,
+    codeChars: 51,
+    textChars: 0,
+  });
+});
 
 test("a Code Block has a single source or an ordered group, with an explicit runtime only for Run", () => {
   for (const valid of [single, { ...single, ...run }, { ...single, runnable: false }, group]) {
@@ -145,6 +182,81 @@ test("translations and public readers keep the original files, entry and runtime
     { runtime: "other" },
   ])
     expect(() => validateBlockTranslation(block, change)).toThrow(/Translation cannot change/);
+});
+
+test("Translations inherit Expected Output for hashing but cannot supply it or show it to learners", () => {
+  const block = Block.parse({
+    ...single,
+    ...run,
+    expectedOutput: "42\n",
+    notes: [{ line: 1, text: "Print" }],
+  });
+  if (block.type !== "code") throw new Error("Expected code");
+  const text = { notes: [{ line: 1, text: "Display" }] };
+  for (const expectedOutput of ["42\n", "other"])
+    expect(() => validateBlockTranslation(block, { ...text, expectedOutput })).toThrow(
+      /expectedOutput/,
+    );
+  const overlays = { sample: validateBlockTranslation(block, text) };
+  const [presented] = applyLessonTranslation([block], overlays);
+  expect(presented).toEqual({ ...block, ...text });
+  expect(publicLessonBlock(presented!)).not.toHaveProperty("expectedOutput");
+  expect(overlayPublicBlocks([block], overlays)).toEqual([{ ...single, ...run, ...text }]);
+  const changed = { ...block, expectedOutput: "42" };
+  expect(applyLessonTranslation([changed], overlays)).toEqual([changed]);
+});
+
+const finished: RunResult = {
+  status: "ok",
+  stdout: "",
+  stderr: "",
+  exitCode: 0,
+  signal: null,
+  stdoutTruncated: false,
+  stderrTruncated: false,
+  time: { wall: 1, cpu: 1 },
+  memory: 0,
+};
+
+test("compare complete stdout and show the first differing line including its terminator", () => {
+  const compare = (expected: string, stdout: string) =>
+    compareExpectedOutput(expected, { ...finished, stdout });
+  for (const text of ["", " a\r\nb\n"]) expect(compare(text, text)).toEqual({ status: "match" });
+  expect(compare("a\nb\n", "a\nc\n")).toEqual({
+    status: "mismatch",
+    diff: 'Line 2, expected "b\\n", actual "c\\n"',
+  });
+  expect(compare("a\n", "a")).toEqual({
+    status: "mismatch",
+    diff: 'Line 1, expected "a\\n", actual "a"',
+  });
+  expect(compare("", "\n")).toEqual({
+    status: "mismatch",
+    diff: 'Line 1, expected "", actual "\\n"',
+  });
+  const prefix = "x".repeat(60000);
+  const mismatch = compare(prefix + "A", prefix + "B" + "\x01".repeat(5000));
+  expect(mismatch).toMatchObject({ status: "mismatch", diff: expect.stringMatching(/A.*B/) });
+  expect(JSON.stringify(mismatch).length).toBeLessThan(512);
+});
+
+test("only complete runs are comparable, even when a program exits nonzero", () => {
+  const failed = { ...finished, exitCode: 2 };
+  expect(compareExpectedOutput("", failed)).toEqual({ status: "match", exitCode: 2 });
+  expect(compareExpectedOutput("x", failed)).toMatchObject({ status: "mismatch", exitCode: 2 });
+  for (const partial of [
+    { status: "timeout" },
+    { status: "memory_limit" },
+    { status: "error" },
+    { status: "output_limit" },
+    { stdoutTruncated: true },
+    { stderrTruncated: true },
+    { exitCode: null },
+    { signal: "SIGKILL" },
+  ] as const)
+    expect(compareExpectedOutput("x", { ...finished, ...partial })).toEqual({
+      status: "not_verified",
+    });
 });
 
 test("Code Notes address displayed lines of their own file, with an inclusive end", () => {
