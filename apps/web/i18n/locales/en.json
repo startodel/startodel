@@ -1065,6 +1065,13 @@
     "expected": "Expected",
     "received": "Received"
   },
+  "exercisePractice": {
+    "solve": "Solve",
+    "later": "Later",
+    "queued": "In Practice Queue",
+    "done": "Done for now",
+    "error": "Couldn’t add this Exercise to the Practice Queue. Try again."
+  },
   "exerciseWorkbench": {
     "answer": "Your answer",
     "saveAnswer": "Save answer",

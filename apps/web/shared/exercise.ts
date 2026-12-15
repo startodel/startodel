@@ -11,7 +11,7 @@ export function fenced(source: string | undefined, language = "") {
   return `${marker}${info}\n${source}\n${marker}`;
 }
 
-/** Read-only until the Solve panel lands. Fence arbitrary file contents as data. */
+/** Read-only content for the Solve panel and Public Lessons. Fence file contents as data. */
 export function exerciseMarkdown(exercise: PublicExercise) {
   const block = publicExercise(exercise);
   const { goal, requirements, examples, constraints } = block.statement;
