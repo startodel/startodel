@@ -90,6 +90,9 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   justify-content: space-between;
   gap: var(--s-2) var(--s-4);
 }
+.s-course-head > .s-cluster {
+  align-items: baseline;
+}
 .s-course {
   list-style: none;
   border-block: 1px solid var(--s-line);

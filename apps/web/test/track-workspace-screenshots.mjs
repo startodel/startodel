@@ -135,6 +135,28 @@ export async function checkTrackWorkspace({
       page.url(),
     );
   }
+  async function checkProgrammeHeading(width) {
+    const header = main.locator(".s-course-head");
+    if (width === 390) {
+      const title = await header.getByRole("heading").boundingBox();
+      const count = await header.locator(".s-label").boundingBox();
+      assert.ok(count.y >= title.y + title.height && count.x === title.x);
+      assert.ok((await header.getByRole("button").boundingBox()).height >= 44);
+      return;
+    }
+    const [title, count] = await header.locator("h2, .s-label").evaluateAll((items) =>
+      items.map((item) => {
+        // An empty inline block places its bottom edge on the text baseline.
+        const marker = document.createElement("span");
+        marker.style.display = "inline-block";
+        item.prepend(marker);
+        const baseline = marker.getBoundingClientRect().bottom;
+        marker.remove();
+        return baseline;
+      }),
+    );
+    assert.ok(Math.abs(title - count) < 1, `Programme baselines at ${width}px: ${title}, ${count}`);
+  }
   async function capture(name, offset = 0) {
     await fit();
     await page.mouse.move(1, 1);
@@ -191,6 +213,7 @@ export async function checkTrackWorkspace({
     await active("track");
     await action.getByRole("heading", { name: lessons[6].title }).waitFor();
     await capture("overview-" + width);
+    await checkProgrammeHeading(width);
     assert.equal(await main.locator(".s-language-edit, .s-track-reading").count(), 0);
     const left = async (selector) =>
       Math.round((await main.locator(selector).first().boundingBox()).x);
@@ -306,6 +329,7 @@ export async function checkTrackWorkspace({
       .locator(".s-course-head")
       .evaluate((el) => scrollY + el.getBoundingClientRect().top - (innerWidth === 390 ? 56 : 24));
     await capture("graph-" + width, offset);
+    await checkProgrammeHeading(width);
     await main.getByRole("button", { name: ru.track.backToProgramme }).click();
     assert.equal(await other.getAttribute("aria-expanded"), "true");
   }
@@ -323,6 +347,7 @@ export async function checkTrackWorkspace({
         await visit(prefix + path);
         await active("track", copy);
         await fit();
+        await checkProgrammeHeading(width);
         if (prefix && theme === "dark") await capture("overview-" + width + "-dark");
       }
     }
