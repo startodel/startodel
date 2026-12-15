@@ -24,11 +24,11 @@ Each assessment sets `assessedAt` and replaces the previous assessment, clearing
 
 [ADR 0053](0053-code-runner-service.md) supersedes agent-reported `test_execution`. Only the server can set it from a Runner result. [ADR 0055](0055-optional-exercise-practice.md) reserves assessment of executable v2 steps for the server. Saving a review note leaves the assessment and feedback intact.
 
-The original exception for Topics without Quizzes allowed Exercise self-assessment to supply evidence for Mastery 2. [ADR 0055](0055-optional-exercise-practice.md) retired that exception. Automatic Mastery 2 requires Quiz evidence under [ADR 0013](0013-mastery-auto-raise.md). Exercise assessments schedule practice separately. Earned levels and Review schedules stay.
+The original exception for Topics without Quizzes allowed Exercise self-assessment to supply evidence for Mastery 2. [ADR 0055](0055-optional-exercise-practice.md) retired that exception. Automatic Mastery 2 requires Quiz evidence under [ADR 0013](0013-mastery-auto-raise.md). [ADR 0056](0056-track-exercises.md) retires Exercise scheduling and preserves earned Mastery and Topic ReviewItems.
 
 ### Verified practice progress
 
-The former report used each Exercise’s latest submission and allowed authors to select a subset with `requiredForPracticeCompletion`. [ADR 0055](0055-optional-exercise-practice.md) replaced these totals and statuses with the Practice Queue and Practice Level. Existing Blocks retain the field for compatibility. It has no effect on practice or completion.
+The former report used each Exercise’s latest submission and allowed authors to select a subset with `requiredForPracticeCompletion`. [ADR 0055](0055-optional-exercise-practice.md) retired these totals and statuses. Existing Blocks retain the field for compatibility. It has no effect on practice or completion.
 
 ### Review enrollment
 

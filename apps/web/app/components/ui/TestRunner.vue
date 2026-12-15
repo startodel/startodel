@@ -13,8 +13,8 @@ const status = computed(() =>
 const words = computed(() => ({
   idle: t("testRunner.label"),
   running: t("testRunner.running"),
-  pass: t("practiceQueue.solved"),
-  fail: t("practiceQueue.unsolved"),
+  pass: t("exercisePractice.solved"),
+  fail: t("exercisePractice.unsolved"),
   error: t("testRunner.error"),
 }));
 const tests = computed(

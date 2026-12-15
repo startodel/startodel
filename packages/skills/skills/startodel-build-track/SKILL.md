@@ -38,7 +38,7 @@ Before publishing, call `check_track` again. Read `issues` by `code`, `severity`
 
 When the Track author wants to improve a published course, call `get_track_analytics` with its id or slug. Use first-attempt accuracy, don’t-know and confident-wrong rates, and the Topic funnel to locate difficult material. Pass a learner list entry’s id as `enrollmentId` to inspect that learner’s answers. Learners who left retain their history and have a leave date. Keep identifiable results within the author’s workspace.
 
-Each Topic’s `exerciseCompletion` measures the share of current Exercises attempted across all Enrollments. Count each learner and Exercise once. Only attempts on this Track or with no Track enter this measure. The Practice Queue and Practice Level stay private to the learner.
+Each Topic’s `exerciseCompletion` measures the share of current Exercises attempted across all Enrollments. Count each learner and Exercise once. Only attempts on this Track or with no Track enter this measure.
 
 In learner detail, `exercises` includes each Exercise Attempt’s `feedback`, `assessmentMethod`, `evidence`, `assessedAt` and `versionStatus`. Check `outdated` before using an answer to judge the current Exercise. Older attempts can have an `unknown` version. Only the server records new `test_execution` assessments. Historical agent claims remain unverified. The method alone cannot establish verification.
 
@@ -254,7 +254,7 @@ Before saving a Track Exercise or an in-Lesson Exercise v2 Block, follow the [Ex
 
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
-**Existing in-Lesson Blocks until migration.** The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. **Later** queues the first unfinished Step. **Done for now** queues the selected Step without saving an attempt.
+**Existing in-Lesson Blocks until migration.** The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. Closing the panel leaves the Review schedule unchanged.
 
 Learners can open one Hint tier at a time or reveal the whole solution before any Check. For `write` and `fix`, **Insert into editor** copies solution files into the starters in authored order. A passing **Check** solves the Step as usual. The panel shows program output, visible Check Results and the learner’s attempt history. Review notes belong to individual attempts. Keep them out of authored Blocks. A change to the original Block Hash starts fresh in **Track progress** while earlier attempts and notes remain in history.
 

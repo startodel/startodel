@@ -275,43 +275,6 @@ export function publicHttpTests(
     });
     return setup;
   }
-  test("a Lesson shows only this learner's queued v2 Steps on the current Block Hash", async () => {
-    const { lesson, owner, track, a, b, enroll } = await exerciseLesson();
-    const { steps, ...shared } = exerciseV2;
-    const { id: _stepId, ...task } = steps[0]!;
-    const single = { ...shared, ...task, id: "single" };
-    await owner.updateLesson(lesson.id, { blocks: [exerciseV2, single] });
-    await owner.setTrackVisibility(track.id, "public", true);
-    expect((await enroll(b)).ok).toBe(true);
-    const url = "/api/lessons/" + lesson.id;
-    const read = async (cookie: string) => {
-      const body = await (await request(url, cookie)).json();
-      expect(JSON.stringify(body)).not.toMatch(/solutionViewed|solution_viewed|private-/);
-      return body.exercisePractice;
-    };
-    const first = { blockId: "increment", stepId: "first", queued: false };
-    const only = { blockId: "single", stepId: null, queued: false };
-    expect(await read(b)).toMatchObject([first, only]);
-    for (const action of ["later", "later", "done-for-now"]) {
-      const response = await request(url + "/exercise/increment/practice", b, "POST", {
-        action,
-        stepId: "first",
-      });
-      expect(response.status).toBe(200);
-      expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
-    }
-    expect(await read(a)).toMatchObject([first, only]);
-    expect(
-      (await request(url + "/exercise/single/practice", a, "POST", { action: "later" })).ok,
-    ).toBe(true);
-    expect(await read(a)).toMatchObject([first, { ...only, queued: true }]);
-    expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
-    await owner.updateLesson(lesson.id, {
-      blocks: [{ ...exerciseV2, introduction: "Practice integer addition." }, single],
-    });
-    expect(await read(b)).toMatchObject([first, only]);
-  });
-
   test("Track progress follows each Session learner’s latest assessed Steps", async () => {
     const stepped = {
       ...exerciseV2,
@@ -338,11 +301,8 @@ export function publicHttpTests(
         async () => ({ ...runner.result, ...incrementReport(pass) }),
       );
     await check("first", true);
-    expect((await get()).exercises.attempted).toHaveLength(1);
-    await recipient.deferExercise(lesson.id, "increment", "second");
     const report = await get();
-    expect(report.exercises.deferred).toHaveLength(1);
-    expect(report.dueExerciseSteps).toMatchObject([{ stepId: "second" }]);
+    expect(report.exercises.attempted).toHaveLength(1);
     expect(JSON.stringify(report)).not.toMatch(/private-|SECRET|hiddenTest|solutionViewed/);
     expect(report).toEqual(
       await (await request("/api/tracks/" + track.slug + "/progress", b)).json(),
@@ -431,10 +391,6 @@ export function publicHttpTests(
     expect((await request(base + "/check", b, "POST", input)).status).toBe(503);
     expect(await safe(await read("/attempts"))).toEqual([]);
 
-    const queue = async () => {
-      const { due, upcoming } = await safe(await request("/api/practice-queue", b));
-      return [...due, ...upcoming];
-    };
     const practice = async (cookie = b) =>
       (await safe(await request("/api/lessons/" + lesson.id, cookie))).exercisePractice;
     const reveal = { "x-startodel-step": "first" };
@@ -443,7 +399,7 @@ export function publicHttpTests(
     expect(await solution.text()).not.toMatch(
       /hiddenTest|private-(?:id|case|test)|solutionViewed|solution_viewed/,
     );
-    expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
+    expect(await recipient.listReviews()).toMatchObject({ due: [], upcoming: [] });
 
     // Compare the Solve panel's responses to the learner's MCP Token, even with
     // the author's Session cookie on every Tool call.
@@ -508,19 +464,16 @@ export function publicHttpTests(
       },
     });
     expect(pass.hiddenChecks).toEqual([{ title: "private-other" }]);
-    expect(await practice()).toMatchObject([
-      { blockId: "increment", stepId: "second", queued: false },
-    ]);
+    expect(await practice()).toMatchObject([{ blockId: "increment", stepId: "second" }]);
     const first = {
       stepId: "first",
       solved: true,
-      queued: true,
       hintTiers: ["nudge", "concept", "near-solution"],
     };
-    const second = { ...first, stepId: "second", solved: false, queued: false };
-    expect(await practice()).toMatchObject([{ hash: blockHash(stepped), steps: [first, second] }]);
+    const second = { ...first, stepId: "second", solved: false };
+    expect((await practice())[0].steps).toEqual([first, second]);
     expect(await practice(a)).toMatchObject([
-      { hash: blockHash(stepped), steps: [{ ...first, solved: false, queued: false }, second] },
+      { hash: blockHash(stepped), steps: [{ ...first, solved: false }, second] },
     ]);
     expect(fake.requests[0]).toEqual({
       runtime: "node-26",
@@ -537,15 +490,6 @@ export function publicHttpTests(
     });
     expect(await safe(await post({ ...input, files: { "inc.js": "changed" } }))).toEqual(pass);
     expect((await post({ ...input, stepId: "second" })).status).toBe(409);
-    for (const stepId of [undefined, "missing"])
-      expect((await post({ action: "later", stepId }, b, base + "/practice")).status).toBe(404);
-    expect(
-      (await post({ action: "done-for-now", stepId: "first" }, b, base + "/practice")).status,
-    ).toBe(200);
-    const scheduled = await queue();
-    expect(scheduled).toMatchObject([{ stepId: "first", box: 1, solved: true }]);
-    const [assessed] = await recipient.exerciseHistory(lesson.id, "increment");
-    expect(Date.parse(scheduled[0].dueAt) - assessed!.assessedAt!.getTime()).toBe(86_400_000);
     expect(fake.requests).toHaveLength(1);
     const notePath = base + "/attempts/" + pass.id + "/review-note";
     const note = { reviewNote: "Use <number> as the input." };
@@ -568,7 +512,6 @@ export function publicHttpTests(
         reviewNote,
       });
       expect(await safe(await read("/attempts"))).toEqual([{ ...pass, reviewNote }]);
-      expect(await queue()).toEqual(scheduled);
     }
     expect((await read("/attempts/" + pass.id, a)).status).toBe(404);
     expect((await read("/attempts/" + pass.id, "")).status).toBe(401);
@@ -588,18 +531,11 @@ export function publicHttpTests(
     expect((await read("/solution", b, { ...reveal, "x-startodel-hint": "concept" })).status).toBe(
       200,
     );
-    expect(await queue()).toEqual(scheduled);
-    // Restoring the original Block restores its assessment even if the queue now holds a revision.
+    // Restoring the original Block restores its assessment.
     await owner.updateLesson(lesson.id, { blocks: [{ ...stepped, title: "Revised" }] });
-    expect(await recipient.deferExercise(lesson.id, "increment", "first")).toBe(true);
-    expect(await practice()).toMatchObject([
-      { blockId: "increment", stepId: "first", queued: true },
-    ]);
+    expect(await practice()).toMatchObject([{ blockId: "increment", stepId: "first" }]);
     await owner.updateLesson(lesson.id, { blocks: [stepped] });
-    expect(await queue()).toEqual([]);
-    expect(await practice()).toMatchObject([
-      { blockId: "increment", stepId: "second", queued: false },
-    ]);
+    expect(await practice()).toMatchObject([{ blockId: "increment", stepId: "second" }]);
     Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
     const fail = await safe(await post({ stepId: "first", files }));
     expect(fail).toMatchObject({
@@ -611,8 +547,7 @@ export function publicHttpTests(
     expect(fail.hiddenChecks).toEqual([
       { title: "private-other", onFail: "private-other-failure" },
     ]);
-    const afterFail = await queue();
-    expect(afterFail).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
+    expect(await recipient.listReviews()).toMatchObject({ due: [], upcoming: [] });
     expect(await safe(await read("/attempts/" + fail.id))).toEqual(fail);
     const original = await safe(
       await read("/attempts/" + fail.id, b, { "x-startodel-locale": "en" }),
@@ -634,10 +569,7 @@ export function publicHttpTests(
       serverVerified: false,
       runResults: { status: "error", message: expect.any(String) },
     });
-    expect(await queue()).toEqual(afterFail);
-    expect(await practice()).toMatchObject([
-      { blockId: "increment", stepId: "first", queued: true },
-    ]);
+    expect(await practice()).toMatchObject([{ blockId: "increment", stepId: "first" }]);
     expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
     expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
     expect(await call("list_exercise_attempts", target)).toEqual({ items: [error, fail, pass] });
@@ -658,15 +590,6 @@ export function publicHttpTests(
     expect(await call("get_progress", { track: track.slug })).toEqual(progress);
     expect(progress.exercises.attempted).toMatchObject([
       { lessonId: lesson.id, blockId: "increment" },
-    ]);
-    const views = await env().db.$client.query(
-      "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
-      [reader.id, lesson.id],
-    );
-    expect(views.rows).toEqual([
-      { solution_viewed: true },
-      { solution_viewed: false },
-      { solution_viewed: false },
     ]);
     const reviewNote = "private-review";
     expect(
@@ -864,12 +787,9 @@ export function publicHttpTests(
     expect(await editor.innerText()).toBe(task!.files[2]!.content);
     await button(en.lesson.showHint).click();
     await dialog.getByText("private-concept").waitFor();
-    await button(en.exercisePractice.done).click();
+    await page.keyboard.press("Escape");
     await dialog.waitFor({ state: "hidden" });
     expect(await history()).toEqual([]);
-    expect(
-      (await (await page.request.get(app.origin + "/api/practice-queue")).json()).due,
-    ).toMatchObject([{ stepId: "second", solved: false }]);
     await open();
     expect(await editor.innerText()).toContain("const draft = 42");
     await button(en.lesson.reset).click();
@@ -1018,7 +938,7 @@ export function publicHttpTests(
     await dialog.getByRole("textbox").fill("Two and one.");
     await check();
     await dialog.getByText("Names both operands.").waitFor();
-    await dialog.getByRole("button", { name: en.practiceQueue.solved, exact: true }).click();
+    await dialog.getByRole("button", { name: en.exercisePractice.solved, exact: true }).click();
     await dialog.getByRole("button", { name: /Step 3.*Solved/ }).waitFor();
     expect(runner.requests).toMatchObject([
       { command: "run", files: [{ path: "main.js", role: "entry" }] },

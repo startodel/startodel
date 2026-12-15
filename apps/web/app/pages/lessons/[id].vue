@@ -283,23 +283,7 @@ function exerciseActions(id: string): ExerciseActions {
     ...headers.value,
     ...(stepId && { "x-startodel-step": stepId }),
   });
-  const queued = (step: StepState) => {
-    step.queued = true;
-    void refreshDashboard();
-  };
   return {
-    async defer(action, step) {
-      try {
-        await $fetch(`${base}/practice`, {
-          method: "POST",
-          body: { action, stepId: step.stepId ?? undefined },
-        });
-        queued(step);
-        return true;
-      } catch {
-        return false;
-      }
-    },
     async hint(step, tier) {
       try {
         const result = await $fetch(`${base}/solution`, {
@@ -313,10 +297,7 @@ function exerciseActions(id: string): ExerciseActions {
     async solution(step) {
       try {
         const result = await $fetch(`${base}/solution`, { headers: stepHeaders(step) });
-        if ("solution" in result && typeof result.solution === "object") {
-          queued(step);
-          return result.solution;
-        }
+        if ("solution" in result && typeof result.solution === "object") return result.solution;
       } catch {
         return;
       }
@@ -330,10 +311,7 @@ function exerciseActions(id: string): ExerciseActions {
         });
         if ("rubric" in result) return result;
         if (result.versionStatus !== "current") return t("exerciseWorkbench.outdated");
-        if (result.assessment) {
-          step.solved = result.assessment === "got-it";
-          queued(step);
-        }
+        if (result.assessment) step.solved = result.assessment === "got-it";
         return result;
       } catch (error) {
         const failure = error as { status?: number; data?: { data?: { code?: string } } };
@@ -407,7 +385,7 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
     details.exerciseAttempts = details.exerciseAttempts.map((a) =>
       a.id === previous.id ? result.attempt : a,
     );
-    await Promise.all([refresh(), refreshDashboard()]);
+    await refresh();
   } catch {
     saveFailed.add(id);
   } finally {

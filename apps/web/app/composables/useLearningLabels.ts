@@ -1,9 +1,9 @@
 export function useLearningLabels() {
   const { t } = useI18n();
   const difficulty = computed(() => ({
-    easy: t("practiceQueue.easy"),
-    medium: t("practiceQueue.medium"),
-    hard: t("practiceQueue.hard"),
+    easy: t("exercisePractice.easy"),
+    medium: t("exercisePractice.medium"),
+    hard: t("exercisePractice.hard"),
   }));
   const activities = computed(() => ({
     "Lesson read": t("activity.lesson"),

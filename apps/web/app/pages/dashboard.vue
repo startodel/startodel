@@ -135,7 +135,6 @@ function practiceTo(id: string) {
   <UiDashboardOverview
     :tracks="tracks"
     :due-count="data?.dueReviewsCount"
-    :due-practice-count="data?.duePracticeCount"
     :load-failed="!!error"
     :first-track="
       data && step?.kind === 'first-track'

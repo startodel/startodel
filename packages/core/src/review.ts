@@ -57,29 +57,6 @@ export function scheduleReview(
   return { box, dueAt: afterDays(now, days) };
 }
 
-export const PracticeLevel = scale;
-export type PracticeLevel = z.infer<typeof PracticeLevel>;
-export type PracticeEvent =
-  | "defer"
-  | "solution"
-  | { assessment: ExerciseAssessment; solutionViewed?: boolean };
-
-export function schedulePractice(
-  previous: ReviewSchedule | null,
-  event: PracticeEvent,
-  now: Date,
-): ReviewSchedule {
-  if (event === "defer") return previous ?? { box: 0, dueAt: now };
-  if (event === "solution") {
-    const dueAt = afterDays(now, REVIEW_INTERVAL_DAYS[0]);
-    return previous && previous.dueAt <= dueAt ? previous : { box: previous?.box ?? 0, dueAt };
-  }
-  const next = scheduleReview(previous, event.assessment === "got-it" ? "strong" : "weak", now);
-  return event.solutionViewed
-    ? { box: next.box, dueAt: afterDays(now, REVIEW_INTERVAL_DAYS[0]) }
-    : next;
-}
-
 export const QUIZ_PASS_NUMERATOR = 4;
 export const QUIZ_PASS_DENOMINATOR = 5;
 

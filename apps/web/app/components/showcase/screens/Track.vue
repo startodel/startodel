@@ -77,7 +77,7 @@ const lessonTo = () => screenPath("lesson");
       :outcome="
         example.practice.steps[0]!.solved
           ? 'solved'
-          : example.practice.steps[0]!.queued
+          : example.revealed.value
             ? 'solved-with-help'
             : 'not-started'
       "

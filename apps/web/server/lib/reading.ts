@@ -521,11 +521,6 @@ export async function translatedSolution(
         : task.hints.find((hint) => hint.tier === request.tier);
     return hint && { hint };
   }
-  if (
-    !reading?.hash ||
-    !(await data.recordSolutionView(lessonId, blockId, stepId ?? undefined, reading.hash))
-  )
-    return;
   return {
     solution: {
       files: task.files.filter((file) => file.role === "solution"),

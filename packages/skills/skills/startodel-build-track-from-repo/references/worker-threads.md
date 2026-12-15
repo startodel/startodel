@@ -24,4 +24,4 @@
 
 **Theory** names the idea. Message delivery is asynchronous. A message can arrive while the main thread is busy, but its handler waits for the current work to finish.
 
-Offer an optional **Exercise v2** card with `difficulty: "medium"` and `statement.estimatedMinutes` set to 7. Use “Invoke the callback exactly once even if the worker emits both error and exit” as `statement.goal`. Give the `fix` task a visible test that emits both events and counts calls. The learner can choose **Solve** or **Later**.
+Offer an optional **Exercise v2** card with `difficulty: "medium"` and `statement.estimatedMinutes` set to 7. Use “Invoke the callback exactly once even if the worker emits both error and exit” as `statement.goal`. Give the `fix` task a visible test that emits both events and counts calls.

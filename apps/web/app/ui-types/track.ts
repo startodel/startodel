@@ -86,12 +86,11 @@ export interface TrackProgress {
     topicId: string;
     title: string;
     level: number;
-    practiceLevel?: number;
     readCount: number;
     lessonCount: number;
   }[];
   trackExercises?: { total: number; solved: number; solvedWithHelp: number };
-  exercises: Record<"solved" | "deferred" | "attempted" | "notStarted", ExerciseLink[]>;
+  exercises: Record<"solved" | "attempted" | "notStarted", ExerciseLink[]>;
   quizMistakes: {
     lessonId: string;
     blockId: string;
@@ -100,7 +99,6 @@ export interface TrackProgress {
     chosen: string | null;
   }[];
   dueReviews: { topicId: string; title: string; hasQuiz: boolean }[];
-  dueExerciseSteps: (ExerciseLink & { stepId: string | null })[];
   nextStep:
     | { kind: "review"; title: string; href: string }
     | { kind: "study"; topic: { title: string; firstLessonId: string } }

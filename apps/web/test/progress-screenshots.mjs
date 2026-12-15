@@ -67,7 +67,6 @@ async function seed(owner, locale) {
           : []),
       ],
     });
-    if (i === 0) await owner.deferExercise(lesson.id, "frames");
     first ??= lesson;
     if (levels[i]) await owner.markLessonRead(lesson.id);
     await owner.setMastery(topic.id, levels[i]);
@@ -174,13 +173,6 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         assert.equal(overflow, 0, name + " table overflow " + overflow);
         assert.ok(await page.locator(".s-tally__bar").isVisible());
         if (!specimen) {
-          assert.equal(
-            await page.locator("#practice a").getAttribute("href"),
-            prefix + "/lessons/" + lesson.id + "#lesson-block-frames",
-          );
-          assert.ok(
-            await page.getByText(ru ? "Уровень практики 0" : "Practice level 0").isVisible(),
-          );
           const levels = [4, 2, 3, 1, 0, 1, 2, 0, 0, 3];
           const cells = page.locator(".s-trackstrip__cells i");
           assert.deepEqual(await cells.allInnerTexts(), levels.map(String));

@@ -32,7 +32,7 @@ export function visibleTo<T extends { userId: string }>(viewer: string, row: T) 
   return shared;
 }
 
-// Keep private scheduling state and delivery metadata out of every projection.
+// Keep solution views and delivery metadata out of every projection.
 // Only Check and attempt history opt into the learner-facing report.
 const {
   submissionId: _exerciseSubmissionId,

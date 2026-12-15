@@ -4,11 +4,7 @@ import type { ProgressData } from "../utils/progress-data";
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
 useHead({ title: () => t("nav.progress") });
-const [{ data, error, refresh }, queue] = await Promise.all([
-  useFetch("/api/progress"),
-  useFetch("/api/practice-queue", { key: "practice-queue" }),
-]);
-refreshOnQueueDay("practice-queue", () => queue.data.value);
+const { data, error, refresh } = await useFetch("/api/progress");
 refreshWhenTimeZoneArrives(() => refresh());
 const overview = computed<ProgressData | undefined>(() => {
   if (!data.value || error.value) return;
@@ -27,14 +23,6 @@ const overview = computed<ProgressData | undefined>(() => {
 </script>
 <template>
   <UiProgressOverview :data="overview">
-    <template #practice>
-      <UiPracticeQueue v-if="queue.data.value" :queue="queue.data.value" />
-      <UiNotice v-else-if="queue.error.value" id="practice" :title="$t('practiceQueue.load')">
-        <template #actions
-          ><UiButton @click="queue.refresh()">{{ $t("common.retry") }}</UiButton></template
-        >
-      </UiNotice>
-    </template>
     <UiNotice v-if="error" tone="danger" :title="$t('progress.load')">
       <template #actions><UiButton @click="refresh()">{{ $t("common.retry") }}</UiButton></template>
     </UiNotice>

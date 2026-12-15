@@ -15,7 +15,6 @@ import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
 import { grillsForUser } from "./grills.ts";
 import { exercisesForUser } from "./exercises.ts";
-import { listPracticeQueue, practiceByTopic } from "./practice-queue.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
@@ -136,16 +135,14 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     async getTopicDetails(key: CatalogKey) {
       const topic = await catalog.getTopic(key);
       if (!topic) return undefined;
-      const [assessment, summaries, related, practice] = await Promise.all([
+      const [assessment, summaries, related] = await Promise.all([
         mastery.getMastery(topic.id),
         lessons.listLessonSummaries(topic.id),
         catalog.relatedTopics(topic.id),
-        practiceByTopic(db, userId, [topic.id]),
       ]);
       return {
         topic,
         mastery: assessment ?? { level: 0 as const, evidence: null },
-        ...practice(topic.id),
         lessons: summaries,
         ...related,
       };
@@ -153,7 +150,6 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     ...exercisesForUser(db, userId),
     ...trackExercisesForOwner(db, userId),
     ...trackExercisesForLearner(db, userId),
-    listPracticeQueue: () => listPracticeQueue(db, userId, zone),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),
     ...grillsForUser(db, userId, zone),

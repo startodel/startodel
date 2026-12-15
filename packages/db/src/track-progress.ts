@@ -7,61 +7,31 @@ import { latestQuizAttempts } from "./lessons.ts";
 import { learningNextStep } from "./next-step.ts";
 import type { CatalogKey, Transaction } from "./owned.ts";
 import { reviewsBefore } from "./practice.ts";
-import { exerciseStepStates, exerciseTitle, practiceLevels } from "./practice-queue.ts";
+import { exerciseStepStates } from "./exercise-progress.ts";
 import { lessons } from "./schema.ts";
 
 type ExerciseRef = { topicId: string; lessonId: string; blockId: string; title: string };
 type Material = { id: string; topicId: string; blocks: Block[] };
 
-async function exerciseProgress(
-  tx: Transaction,
-  userId: string,
-  material: Material[],
-  before: Date,
-) {
+async function exerciseProgress(tx: Transaction, userId: string, material: Material[]) {
   const tasks = material.flatMap(({ id: lessonId, topicId, blocks }) =>
     blocks.flatMap((block) => (block.type === "exercise" ? [{ lessonId, topicId, block }] : [])),
   );
   const states = await exerciseStepStates(tx, userId, tasks);
-  const exercises: Record<"solved" | "deferred" | "attempted" | "notStarted", ExerciseRef[]> = {
+  const exercises: Record<"solved" | "attempted" | "notStarted", ExerciseRef[]> = {
     solved: [],
-    deferred: [],
     attempted: [],
     notStarted: [],
   };
-  const queued = [];
   for (const [index, steps] of states) {
     const { lessonId, topicId, block } = tasks[index]!;
-    const exercise = { lessonId, topicId, blockId: block.id, title: exerciseTitle(block) };
-    // A queued Step without an assessment takes precedence over partial progress elsewhere.
+    const title = block.title ?? ("statement" in block ? block.statement.goal : block.prompt);
+    const exercise = { lessonId, topicId, blockId: block.id, title };
     if (steps.every((step) => step.assessment === "got-it")) exercises.solved.push(exercise);
-    else if (
-      steps.some(
-        (step) => step.box !== null && (step.assessment === null || step.assessment === "pending"),
-      )
-    )
-      exercises.deferred.push(exercise);
     else if (steps.some((step) => step.assessment !== null)) exercises.attempted.push(exercise);
     else exercises.notStarted.push(exercise);
-
-    for (const { stepId, box, dueAt, assessment } of steps) {
-      if (box !== null && dueAt)
-        queued.push({
-          ...exercise,
-          stepId,
-          box,
-          dueAt: new Date(dueAt),
-          solved: assessment === "got-it",
-        });
-    }
   }
-  return {
-    exercises,
-    practice: practiceLevels(queued),
-    dueExerciseSteps: queued
-      .filter((step) => step.dueAt < before)
-      .sort((a, b) => a.dueAt.getTime() - b.dueAt.getTime()),
-  };
+  return exercises;
 }
 
 async function quizMistakes(tx: Transaction, userId: string, material: Material[]) {
@@ -122,12 +92,6 @@ export async function trackProgressSummary(
     .orderBy(lessons.position, lessons.id);
   const byTopic = Map.groupBy(material, (lesson) => lesson.topicId);
   const ordered = ids.flatMap((id) => byTopic.get(id) ?? []);
-  const { exercises, practice, dueExerciseSteps } = await exerciseProgress(
-    tx,
-    userId,
-    ordered,
-    before,
-  );
   const perTopic = members.map(({ topic, level, readCount, lessonCount }) => ({
     topicId: topic.id,
     slug: topic.slug,
@@ -135,7 +99,6 @@ export async function trackProgressSummary(
     level,
     readCount,
     lessonCount,
-    ...practice(topic.id),
   }));
   const reviews = await reviewsBefore(
     tx,
@@ -164,7 +127,7 @@ export async function trackProgressSummary(
     ],
     perTopic,
     quizMistakes: await quizMistakes(tx, userId, ordered),
-    exercises,
+    exercises: await exerciseProgress(tx, userId, ordered),
     dueReviews: reviews.map(({ topicId, title, box, dueAt, hasQuiz }) => ({
       topicId,
       title,
@@ -173,6 +136,5 @@ export async function trackProgressSummary(
       hasQuiz,
     })),
     nextStep,
-    dueExerciseSteps,
   };
 }

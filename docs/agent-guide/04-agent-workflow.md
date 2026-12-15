@@ -24,7 +24,7 @@ Hints are free. Before revealing any solution, confirm the learner understands t
 
 ### Existing in-Lesson Exercises
 
-Use `get_lesson` with `lessonId` to read the Statement, Steps, starter files, read-only files, visible tests and visible Checks. When teaching from an original Lesson the learner owns, keep the author-only fields private. The learner can use **Solve** in the Lesson, skip the Exercise, choose **Later** or close an unfinished Step with **Done for now**.
+Use `get_lesson` with `lessonId` to read the Statement, Steps, starter files, read-only files, visible tests and visible Checks. When teaching from an original Lesson the learner owns, keep the author-only fields private. The learner can use **Solve** in the Lesson or skip the Exercise.
 
 Use the Exercise’s `blockId` with the same `lessonId`. For a stepped Exercise, include the selected `stepId` for help and submissions. Omit it for a single task. Pass `track` (slug or UUID) when studying from a Track. The Tools use the Track’s Reading Language with the learner’s preferred UI language as a fallback when available.
 
@@ -52,7 +52,7 @@ For an explanation or legacy answer, give feedback and call `assess_exercise_att
 
 Use `assess_exercise_attempt` with `lessonId`, `blockId`, `attemptId` and **only** `reviewNote` for feedback on any attempt, including a passing run or an unassessed answer. For example, “The function handles empty input. Rename n to itemCount so the caller can see what it counts.” Send up to 5,000 characters of plain text. Read the existing note first so you can preserve the learner’s observations. A new note replaces it. Send `null` to clear it. The result contains `attemptId` and `reviewNote`.
 
-The learner can read and edit the same note in **Attempt history**. It stays out of Author Analytics. Keep assessment, method, evidence and feedback in a separate call. A note leaves the Check, solved status, Practice Queue and Mastery unchanged.
+The learner can read and edit the same note in **Attempt history**. It stays out of Author Analytics. Keep assessment, method, evidence and feedback in a separate call. A note leaves the Check, solved status and Mastery unchanged.
 
 ### Resume from history
 
@@ -64,18 +64,15 @@ Use `get_progress.recentExerciseAttempts` to resume from the five latest answers
 
 Call `get_progress` with `track` (slug or UUID) when the learner asks how far they have come or what to revisit. The Track page shows the same summary under **Track progress**. Omit `track` for the workspace overview and recent attempts.
 
-- Compare `readCount` with `lessonCount` in the single `perTrack` row and each `perTopic` row. Check `level` for Mastery and `practiceLevel` for spacing.
-- Use `nextStep` for the suggested action. For a Review, follow its `href`. Choose another Topic from `dueReviews` if requested. Use `quizMistakes` to revisit wrong first choices and “I don’t know” answers on the latest Quiz Attempt when all current Question Hashes match.
-- Offer `dueExerciseSteps` separately. Due lists include today and overdue items, oldest first. MCP uses UTC and the web uses the learner’s local day.
-- Report `trackExercises.solved` out of `trackExercises.total` and `trackExercises.solvedWithHelp` separately. Track Exercises never enter the Practice Queue.
-- For in-Lesson practice read `exercises.solved`, `deferred`, `attempted` and `notStarted` in that order. Solved requires every Step’s latest assessment to be `got-it`. Deferred means at least one queued Step has no assessment on the current Block Hash. Later and Done for now can put it there. The queue does not say why. Remaining Exercises with a current attempt are attempted but unsolved, including pending answers. The rest are not started. Use `lessonId` and `blockId` to open the task and history.
+- Compare `readCount` with `lessonCount` in the single `perTrack` row and each `perTopic` row. Check `level` for Mastery.
+- Use `nextStep` for the suggested action. For a Review, follow its `href`. Choose another Topic from `dueReviews` if requested. Use `quizMistakes` to revisit wrong first choices and “I don’t know” answers on the latest Quiz Attempt when all current Question Hashes match. Due Reviews include today and overdue items, oldest first. MCP uses UTC and the web uses the learner’s local day.
+- Report `trackExercises.solved` out of `trackExercises.total` and `trackExercises.solvedWithHelp` separately.
+- For in-Lesson practice read `exercises.solved`, `attempted` and `notStarted` in that order. Solved requires every Step’s latest assessment on the current Block Hash to be `got-it`. Remaining Exercises with a current attempt are attempted but unsolved, including pending answers. The rest are not started. Use `lessonId` and `blockId` to open the task and history.
 
-## Mastery and Practice Level
+## Mastery
 
 Reading all the Lessons in a Topic can earn Mastery 1. Automatic Mastery 2 requires at least one Quiz and a passing latest Quiz Attempt on every current Quiz in the Topic. With no Quizzes, use `set_mastery` only after a separate assessment with evidence. Solving or skipping Exercises leaves Mastery, Lesson access, Track completion and Reviews unchanged.
 
-Read `get_progress.perTopic` for each readable Topic’s `topicId`, `slug` and Mastery `level`. The optional `practiceLevel` is the lowest box among that Topic’s current Practice Queue steps, including upcoming ones. Box 0 is a real level. An empty queue has no level. `get_track_graph` reports it per Topic, as do `get_topic` and `list_topics`. Use the member ID with `get_topic` for an Enrollment.
+Read `get_progress.perTopic` for each readable Topic’s `topicId`, `slug` and Mastery `level`. Use the member ID with `get_topic` for an Enrollment.
 
-Progress always shows the Practice Queue with due and upcoming Exercise steps. The dashboard links to it only when at least one step is due. Later and Done for now keep a step available without recording an assessment. A new step is due immediately. The first assessment also schedules a step. Each `got-it` advances one box up to 4. Other assessments return it to 0. The usual intervals are 1, 3, 7, 16 and 35 days. Viewing a v2 solution brings practice forward to at most one day away and leaves the box and solved status unchanged. The next attempt uses a one-day interval even on a pass. Pending answers and delivery retries leave the schedule alone. Only assessments on the current Block Hash affect the queue.
-
-Offer practice when the learner wants it. Keep the Next Step from `get_guide` and handle due Reviews through the [Review workflow](09-review-loop.md).
+Exercises never enter Review. A solution view or a failed Check leaves the Topic’s Review schedule unchanged. Offer practice when the learner wants it. Keep the Next Step from `get_guide` and handle due Reviews through the [Review workflow](09-review-loop.md).

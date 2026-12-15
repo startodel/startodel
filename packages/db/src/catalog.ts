@@ -7,7 +7,6 @@ import {
   type ContentWriteOptions,
 } from "./content-write.ts";
 import { trackTopicOrder } from "./track-order.ts";
-import { practiceByTopic } from "./practice-queue.ts";
 import {
   readableTrack,
   workspaceTrack,
@@ -493,8 +492,8 @@ export function catalogForUser(db: Connection, userId: string) {
       if (!row) throw new Error("Topic upsert did not return a Topic");
       return row;
     },
-    async listTopicsWithMastery(prefix = "") {
-      const rows = await db
+    listTopicsWithMastery(prefix = "") {
+      return db
         .select({
           ...getTableColumns(topics),
           level,
@@ -510,12 +509,6 @@ export function catalogForUser(db: Connection, userId: string) {
         )
         .where(and(owned, like(topics.slug, prefix + "%")))
         .orderBy(topics.slug);
-      const practice = await practiceByTopic(
-        db,
-        userId,
-        rows.map((row) => row.id),
-      );
-      return rows.map((row) => ({ ...row, ...practice(row.id) }));
     },
     async relatedTopics(id: string) {
       const rows = await db
@@ -789,7 +782,6 @@ export function catalogForUser(db: Connection, userId: string) {
           if (!track) return undefined;
           const members = await trackStudyTopics(tx, userId, [track.id]);
           const ids = members.map((m) => m.topic.id);
-          const practice = await practiceByTopic(tx, userId, ids);
           const ownerId = members[0]?.topic.userId;
           const edges = ownerId ? await edgesFor(tx, ownerId, ids) : [];
           const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
@@ -807,7 +799,6 @@ export function catalogForUser(db: Connection, userId: string) {
             track,
             topics: members.map(({ topic, position, level, readCount, lessonCount, blocked }) => ({
               ...visibleTo(userId, topic),
-              ...practice(topic.id),
               position,
               level,
               readCount,

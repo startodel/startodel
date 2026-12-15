@@ -296,7 +296,6 @@ export const sampleTrackProgress = {
       readCount: 1,
       lessonCount: 1,
       level: 1,
-      practiceLevel: 0,
     },
     {
       topicId: "timers",
@@ -304,14 +303,10 @@ export const sampleTrackProgress = {
       readCount: 1,
       lessonCount: 2,
       level: 1,
-      practiceLevel: 1,
     },
   ],
   nextStep: { kind: "review", title: "Event loop", href: "/reviews" },
   dueReviews: [{ topicId: "loop", title: "Event loop", hasQuiz: true }],
-  dueExerciseSteps: [
-    { lessonId: "events", blockId: "queue", stepId: null, title: "Trace the queue" },
-  ],
   quizMistakes: [
     {
       lessonId: "events",
@@ -323,7 +318,6 @@ export const sampleTrackProgress = {
   ],
   exercises: {
     solved: [{ lessonId: "timers", blockId: "timeout", title: "Schedule a timer" }],
-    deferred: [{ lessonId: "events", blockId: "queue", title: "Trace the queue" }],
     attempted: [{ lessonId: "timers", blockId: "lag", title: "Measure timer lag" }],
     notStarted: [{ lessonId: "timers", blockId: "interval", title: "Cancel a timer" }],
   },

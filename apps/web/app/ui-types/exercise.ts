@@ -14,7 +14,6 @@ export type Solution = Pick<ExerciseTask, "files" | "explanation">;
 export type StepState = {
   stepId: string | null;
   solved: boolean;
-  queued?: boolean;
   latest?: ExerciseHistoryEntry;
   hintTiers: HintTier[];
 };
@@ -40,7 +39,6 @@ export type CheckInput =
   | { answer: string; assessment: "got-it" | "not-yet" };
 
 export interface ExerciseActions {
-  defer(action: "later" | "done-for-now", step: StepState): Promise<boolean>;
   hint(step: StepState, tier: HintTier): Promise<string | undefined>;
   solution(step: StepState): Promise<Solution | undefined>;
   check(

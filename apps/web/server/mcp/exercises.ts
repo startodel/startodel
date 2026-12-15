@@ -106,7 +106,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   );
   register(
     "reveal_exercise_solution",
-    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true and either exerciseId or lessonId or id with blockId. Include stepId for stepped Exercises. Warn first that revealing any Step closes an open Track Exercise as solved with help. Returns solution files and explanation. Track Exercises use the original language. Only in-Lesson Blocks reschedule practice. See read_guide with name agent-workflow.",
+    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true and either exerciseId or lessonId or id with blockId. Include stepId for stepped Exercises. Warn first that revealing any Step closes an open Track Exercise as solved with help. Returns solution files and explanation. Track Exercises use the original language. See read_guide with name agent-workflow.",
     exercise.safeExtend({ learnerRequested: z.literal(true) }),
     (target) => help(target, { kind: "solution" }),
   );
@@ -197,7 +197,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const assessmentNote = NonemptyText.max(5000).optional();
   register(
     "assess_exercise_attempt",
-    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with exerciseId for a Track Exercise or with lessonId or id and blockId for a Lesson. The first got-it counts for a Track Exercise Step. Closed Exercises reject assessments. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt. Only in-Lesson attempts include Topic Mastery and schedule practice on a current assessment. For executable v2 Steps use submit_exercise_attempt. For a private review of an in-Lesson attempt, supply reviewNote alone with the same identifiers (plain text up to 5,000 characters, null to clear). Returns attemptId and reviewNote without changing assessment, feedback or practice. See read_guide with name agent-workflow.",
+    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with exerciseId for a Track Exercise or with lessonId or id and blockId for a Lesson. The first got-it counts for a Track Exercise Step. Closed Exercises reject assessments. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt. Only in-Lesson attempts include Topic Mastery. For executable v2 Steps use submit_exercise_attempt. For a private review of an in-Lesson attempt, supply reviewNote alone with the same identifiers (plain text up to 5,000 characters, null to clear). Returns attemptId and reviewNote without changing assessment or feedback. See read_guide with name agent-workflow.",
     practiceBlock
       .safeExtend({
         attemptId: id,

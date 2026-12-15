@@ -194,10 +194,6 @@ export async function checkTrackWorkspace({
     await editor(copy).waitFor({ timeout: 4000 });
     await focused(page.getByRole("button", { name: copy.trackLanguage.back }));
   }
-  async function untouchedPractice() {
-    const { due, upcoming } = await (await request.get(origin + "/api/practice-queue")).json();
-    assert.deepEqual([due, upcoming], [[], []]);
-  }
   if (deterministic) {
     for (const [i, code] of codes.entries()) {
       await db.$client.query("update invite_codes set code_tail=$2, created_at=$3 where id=$1", [
@@ -603,9 +599,7 @@ export async function checkTrackWorkspace({
   }
 
   await signIn("invite-author");
-  await untouchedPractice();
   for (const lesson of lessons.slice(6)) await author.markLessonRead(lesson.id);
-  await untouchedPractice();
   for (const width of [1440, 390]) {
     await setup(width, "light");
     await visit(base);
@@ -625,19 +619,6 @@ export async function checkTrackWorkspace({
       .filter({ hasText: lessons.at(-1).title })
       .waitFor();
   }
-  const defer = await request.post(
-    origin + "/api/lessons/" + lessons.at(-1).id + "/exercise/increment/practice",
-    {
-      headers: { origin },
-      data: { action: "later", stepId: "first" },
-    },
-  );
-  assert.equal(defer.status(), 200);
-  await setup(1440, "light");
-  await visit(base + "?topic=" + topics.at(-1).id);
-  await main.getByText(ru.topic.practiceLevel.replace("{level}", "0")).waitFor({ timeout: 5000 });
-  await action.getByText(/^100\s*%$/).waitFor();
-  assert.equal(await action.getByRole("link").count(), 0);
   const longTitle = track.title + " · " + "async".repeat(28);
   await author.updateTrack(track.id, { title: longTitle });
   await author.setTrackVisibility(track.id, "private", false);

@@ -742,7 +742,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect(await author.getLearnerAnalytics(source.id, randomUUID())).toBeUndefined();
   });
 
-  test("Author Analytics counts attempted Exercises without exposing Practice Levels", async () => {
+  test("Author Analytics counts each attempted Exercise once", async () => {
     const topic = await author.upsertTopic({ slug: "cost", title: "Cost" });
     await author.attachTopics(source.id, [topic.slug]);
     const task = { type: "exercise", prompt: "Explain the estimate", solution: "Estimated work" };
@@ -753,20 +753,13 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       title: "Costs",
       blocks: [required, extra],
     }))!;
-    const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
+    await learner.enrollTrack(members[0]!.handle, source.slug);
     const overview = async () => (await author.getTrackAnalytics(source.id))!.topics[0];
     await learner.saveExerciseAttempt(lesson.id, extra.id, "Work");
     expect(await overview()).toMatchObject({ exerciseCompletion: 0.5 });
     const attempt = (await learner.saveExerciseAttempt(lesson.id, required.id, "Work"))!;
     await learner.assessExerciseAttempt(lesson.id, required.id, attempt.id, "got-it");
-    expect((await learner.getTrackGraph(source.id))?.topics).toMatchObject([{ practiceLevel: 1 }]);
-    expect((await learner.getProgressOverview()).perTopic).toMatchObject([{ practiceLevel: 1 }]);
-    expect((await author.getTrackGraph(source.id))?.topics[0]).not.toHaveProperty("practiceLevel");
-    const detail = (await author.getLearnerAnalytics(source.id, enrollment.id))!;
-    for (const row of [detail.learner, detail.topics[0], await overview()]) {
-      expect(row).not.toHaveProperty("practice");
-      expect(row).not.toHaveProperty("practiceLevel");
-    }
+    expect(await overview()).toMatchObject({ exerciseCompletion: 1 });
     await author.updateLesson(lesson.id, {
       blocks: [{ ...required, prompt: "Estimate cost" }, extra],
     });

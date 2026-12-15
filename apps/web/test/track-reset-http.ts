@@ -51,7 +51,7 @@ export function trackResetHttpTests(
         learner: learner.handle,
         track: { id: trackId, slug: track.slug },
         status: "ready",
-        counts: { reads: 1, questions: 1, exercises: 1, queuedSteps: 1 },
+        counts: { reads: 1, questions: 1, exercises: 1 },
       });
       expect(plan).not.toHaveProperty("proof");
       const url = new URL(plan.confirmationUrl);

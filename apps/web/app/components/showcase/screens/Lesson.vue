@@ -27,7 +27,7 @@ const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson")
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
 const blocks: PublicBlock[] = [...lesson.blocks, sampleExerciseV2];
-const exercisePractice = useSampleExercisePractice(props.state === "answered");
+const exercisePractice = useSampleExercisePractice();
 const quiz = lesson.blocks.find((b) => b.type === "quiz") as Extract<SampleBlock, { type: "quiz" }>;
 const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
   SampleBlock,

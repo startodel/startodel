@@ -85,7 +85,6 @@ function updated(at: string) {
             />
             <p v-else class="s-muted">{{ $t("progress.emptyVerdicts") }}</p>
           </UiCard>
-          <slot name="practice" />
         </aside>
       </div>
     </template>

@@ -13,9 +13,7 @@ const { difficultyLabel } = useLearningLabels();
 const { locale } = useI18n();
 const form = useId();
 const open = ref(false);
-const busy = ref(false);
 const checking = ref(false);
-const failed = ref(false);
 const first = computed(() =>
   Math.max(
     0,
@@ -33,19 +31,8 @@ watch(open, (value) => {
   if (value) {
     checking.value = false;
     selected.value = first.value;
-    failed.value = false;
   }
 });
-async function defer(action: "later" | "done-for-now") {
-  if (busy.value) return;
-  busy.value = true;
-  failed.value = false;
-  const target = action === "later" ? props.practice.steps[first.value]! : step.value;
-  const saved = await props.actions.defer(action, target);
-  busy.value = false;
-  failed.value = !saved;
-  if (saved && action === "done-for-now") open.value = false;
-}
 </script>
 <template>
   <div class="s-stack s-announcement">
@@ -61,7 +48,7 @@ async function defer(action: "later" | "done-for-now") {
         }}</span
       >
       <UiBadge v-if="practice.steps.every((item) => item.solved)" tone="sage" icon="check">{{
-        $t("practiceQueue.solved")
+        $t("exercisePractice.solved")
       }}</UiBadge>
     </div>
     <div class="s-cluster" :lang="locale">
@@ -85,7 +72,7 @@ async function defer(action: "later" | "done-for-now") {
                 :icon="step.solved ? 'check' : 'pad'"
                 :tone="step.solved ? 'sage' : 'neutral'"
               >
-                {{ step.solved ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
+                {{ step.solved ? $t("exercisePractice.solved") : $t("exercisePractice.unsolved") }}
               </UiBadge>
             </div>
             <UiProse size="sm" :lang="lang" :markdown="exercise.introduction" />
@@ -93,7 +80,7 @@ async function defer(action: "later" | "done-for-now") {
               :statement="statement"
               :steps="practice.steps"
               v-model:selected="selected"
-              :busy="checking || busy"
+              :busy="checking"
               :lang="lang"
             />
           </div>
@@ -111,30 +98,11 @@ async function defer(action: "later" | "done-for-now") {
           />
         </div>
         <template #footer>
-          <p v-if="failed" role="alert">{{ $t("exercisePractice.error") }}</p>
-          <UiButton :loading="busy" :disabled="checking" @click="defer('done-for-now')">{{
-            $t("exercisePractice.done")
+          <UiButton variant="primary" icon="play" :form="form" type="submit" :loading="checking">{{
+            $t("exercisePractice.check")
           }}</UiButton>
-          <UiButton
-            variant="primary"
-            icon="play"
-            :form="form"
-            type="submit"
-            :loading="checking"
-            :disabled="busy"
-            >{{ $t("exercisePractice.check") }}</UiButton
-          >
         </template>
       </UiModal>
-      <span role="status">
-        <UiBadge v-if="practice.steps[first]!.queued" icon="check" tone="stone">{{
-          $t("exercisePractice.queued")
-        }}</UiBadge>
-        <UiButton v-else :loading="busy" @click="defer('later')">{{
-          $t("exercisePractice.later")
-        }}</UiButton>
-      </span>
-      <p v-if="failed && !open" role="alert">{{ $t("exercisePractice.error") }}</p>
     </div>
   </div>
 </template>

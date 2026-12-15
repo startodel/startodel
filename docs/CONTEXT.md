@@ -66,8 +66,7 @@
 | Hidden Test              | An Exercise File with role `hiddenTest` that tests conditions privately on the server.                                                                                                                                                           |
 | Capstone                 | A larger Exercise that draws several skills together. An Exercise over 15 minutes must be a Capstone.                                                                                                                                            |
 | Exercise Attempt         | One saved answer to an Exercise or Step with its Block Hash, optional Run Results, assessment, method, evidence, feedback and assessment time.                                                                                                   |
-| Review note              | Private plain-text feedback on one Exercise Attempt. The learner or their agent can edit it without changing assessment, solved status or scheduling.                                                                                            |
-| Deferred Exercise        | An Exercise with at least one Step in the Practice Queue without an assessed Exercise Attempt on the current Block Hash.                                                                                                                         |
+| Review note              | Private plain-text feedback on one Exercise Attempt. The learner or their agent can edit it without changing the assessment or solved status.                                                                                                    |
 | Flag                     | A learner’s feedback on a Lesson or Block in a Track. The Track Owner can resolve it. A Flag from an enrolled learner sits on the author’s own Track and Lesson.                                                                                 |
 | Lesson Progress          | The Owner's record of when they read a Lesson.                                                                                                                                                                                                   |
 | Mastery                  | The Owner's level for a Topic, with optional evidence, kept per Topic Slug also when the Lessons come from an enrolled Track. Levels are 0 (don't know), 1 (read), 2 (apply), 3 (explain) and 4 (internals).                                     |
@@ -82,8 +81,6 @@
 | OAuth Client             | An application registered to request access to Startodel on a learner’s behalf.                                                                                                                                                                  |
 | Connection               | One User’s revocable authorization for an OAuth Client to work with their learning data.                                                                                                                                                         |
 | Tool                     | A named operation an external agent can call with a Connection or MCP Token to read shared guidance or work with the Owner’s data.                                                                                                               |
-| Practice Queue           | A learner’s schedule of Exercise steps shared across Tracks and separate from ReviewItems. An Exercise without named Steps is a single step.                                                                                                     |
-| Practice Level           | The lowest box of a Topic’s current steps in the learner’s Practice Queue, including upcoming steps. It describes spacing independently of Mastery.                                                                                              |
 | Practice Quiz            | A review of a Topic’s Quiz questions, one at a time with feedback and delayed Re-asks. First responses determine the Verdict. All correct earns strong. Gaps alone or with only correct choices earn partial.                                    |
 | Active Track             | The Owner's most recently studied Track whose Track Graph offers an unread Lesson or has the action `awaiting_author`. Both authored Tracks and Enrollments qualify.                                                                             |
 | Next Step                | The learner’s action shared by the dashboard and `get_guide` in learn mode. The first Track and an open GrillSession take priority. Next, review or continue the active Track. Author mode suggests work on the selected Track.                  |
@@ -137,11 +134,11 @@ With any wrong choice, at least half the choices correct earns a partial Practic
 
 The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Review is due when that instant falls on or before the learner's current calendar date in their time zone. The due list, 7-day strip, dashboard counts and Next Step share this definition. The open Reviews page advances the due list and 7-day strip together at local midnight or when the learner returns on a later day. The upcoming table on the Reviews page lists the Topic, its standard interval and the next review date. [ADR 0039](adr/0039-review-due-calendar-day.md).
 
-## Practice Queue and Practice Level
+## Exercise outcomes
 
-A Track Exercise closes as Solved when every Step has passed on the current Block Hash, or Solved with help on the first solution reveal. Neither outcome changes on later views or edits. Track Exercises never enter the Practice Queue. The scheduling rules below apply only to in-Lesson Exercises until the remaining work in [ADR 0056](adr/0056-track-exercises.md) lands.
+A Track Exercise closes as Solved when every Step has passed on the current Block Hash, or Solved with help on the first solution reveal. Neither outcome changes on later views or edits. For an in-Lesson Exercise, the latest assessed attempt on the current Block Hash determines each Step’s solved status.
 
-Later and Done for now make a new step due immediately and preserve existing schedules. A v2 solution view or a first assessment also schedules a step. Got it advances one box up to 4. Other assessments return the step to box 0. Solved steps stay scheduled. Pending answers and delivery retries leave the schedule unchanged. Only accessible steps on the current Block Hash contribute to Practice Level. A Topic with no queued steps has no Practice Level. Due steps include the rest of the learner’s local day. [ADR 0055](adr/0055-optional-exercise-practice.md)
+Exercises never enter Review. Viewing a solution, failing a Check or assessing an Exercise Attempt leaves Topic ReviewItems unchanged. [ADR 0056](adr/0056-track-exercises.md)
 
 ## Topic and Track completion
 
@@ -169,8 +166,6 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Diagram Block            | схема                                                                         |
 | “I don’t know”           | Не знаю                                                                       |
 | Confidence               | Уверенность · `quiz.submitSure` / `quiz.submitUnsure`                         |
-| Practice Queue           | очередь практики                                                              |
-| Practice Level           | уровень практики                                                              |
 | Quiz / Practice Quiz     | тест / тренировочный тест                                                     |
 | Grill / GrillSession     | разбор                                                                        |
 | Review                   | повторение                                                                    |

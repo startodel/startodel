@@ -19,7 +19,6 @@ import {
   TopicSlug,
   TopicObjectives,
   TrackLanguage,
-  PracticeLevel,
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
@@ -119,7 +118,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_topics",
-    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount, Mastery levels (0 if unassessed) and Practice Level for queued Exercise steps. Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
+    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount and Mastery levels (0 if unassessed). Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
     z.strictObject({
       prefix: z
         .string()
@@ -145,7 +144,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_topic",
-    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Practice Level for queued Exercise steps, Lesson summaries, prerequisites and dependents. Use the member Topic ID from get_track_graph for an Enrollment. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
+    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Lesson summaries, prerequisites and dependents. Use the member Topic ID from get_track_graph for an Enrollment. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
     TopicLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const details = await data.getTopicDetails(catalogKey(ref));
@@ -162,7 +161,6 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     },
     { readOnlyHint: true },
     z.looseObject({
-      practiceLevel: PracticeLevel.optional(),
       mastery: z.looseObject({ level: MasteryLevel }),
     }),
   );
@@ -235,7 +233,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns exercises in Track order with id, title, locked, remaining Lessons and outcome. Use read_track_exercise for an unlocked item. Also returns its canonical track.url, ordered Topics, Mastery, Practice Level for each Topic with queued Exercise steps, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns exercises in Track order with id, title, locked, remaining Lessons and outcome. Use read_track_exercise for an unlocked item. Also returns its canonical track.url, ordered Topics, Mastery, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
     trackLookup.safeExtend({
       language: TrackLanguage.optional(),
     }),

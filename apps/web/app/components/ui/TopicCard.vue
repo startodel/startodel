@@ -1,5 +1,4 @@
 <script setup lang="ts">
-import type { PracticeLevel } from "@startodel/core";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TopicState } from "../../ui-types/board";
 /** A Topic outside the board: in a list, a grid, or as the header of its detail panel. */
@@ -15,7 +14,6 @@ defineProps<{
   state?: TopicState;
   /** Lessons read and Lessons in total. */
   lessons?: { read: number; total: number };
-  practiceLevel?: PracticeLevel;
   /** When the next review is due, in words. */
   due?: string | null;
   /** Designators of the Topics that must be complete first. */
@@ -67,10 +65,6 @@ const { topicWord } = useStateWords();
       <span v-if="lessons" class="s-topic__fact"
         ><UiIcon name="lesson" :size="12" />{{ $t("topic.lessonsRead", lessons) }}</span
       >
-      <span v-if="practiceLevel !== undefined" class="s-topic__fact">
-        <UiIcon name="exercise" :size="12" />
-        {{ $t("topic.practiceLevel", { level: $n(practiceLevel) }) }}
-      </span>
       <span v-if="due" class="s-topic__fact"><UiIcon name="review" :size="12" />{{ due }}</span>
     </div>
   </article>
