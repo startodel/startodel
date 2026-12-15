@@ -2673,7 +2673,14 @@ export function learningMcpTests(
       expect((await step("agent-workflow")).nextSteps[0]).toMatchObject({
         topicId: ids["js/timers"],
         lessonId: nextLesson.id,
-        tools: expect.arrayContaining(["submit_exercise_attempt", "assess_exercise_attempt"]),
+        tools: expect.arrayContaining([
+          "list_exercise_attempts",
+          "get_exercise_attempt",
+          "get_next_exercise_hint",
+          "reveal_exercise_solution",
+          "submit_exercise_attempt",
+          "assess_exercise_attempt",
+        ]),
       });
       const reason = (await step("agent-workflow")).nextSteps[0].why;
       expect(reason).toContain("Timers (js/timers)");

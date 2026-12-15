@@ -26,7 +26,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const locale = async () => (await data.getProfile())?.preferredLanguage ?? "en";
   register(
     "list_exercise_attempts",
-    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide agent-workflow.",
+    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide with name agent-workflow.",
     exercise,
     async ({ lessonId, id, blockId, stepId, track }) => {
       const lesson = lessonId ?? id!;
@@ -52,7 +52,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   }
   register(
     "get_exercise_attempt",
-    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with versionStatus and any Check results. Pass track for the Reading Language. See read_guide agent-workflow.",
+    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with versionStatus and any Check results. Pass track for the Reading Language. See read_guide with name agent-workflow.",
     z.strictObject({ attemptId: id, track: trackRef.optional() }),
     async ({ attemptId, track }) => present(await data.getExerciseAttempt(attemptId), track),
     { readOnlyHint: true },
@@ -75,20 +75,20 @@ export function registerExercisePractice(register: Register, data: UserData) {
   }
   register(
     "get_next_exercise_hint",
-    "Offer one Exercise v2 hint before the solution by default. Supply lessonId or id, blockId, stepId for stepped Exercises and optionally track. Omit tier for the first available hint or pass nudge, concept or near-solution in order. Returns hint with tier and text in the Reading Language. No hint history is kept. See read_guide agent-workflow.",
+    "Offer one Exercise v2 hint before the solution by default. Supply lessonId or id, blockId, stepId for stepped Exercises and optionally track. Omit tier for the first available hint or pass nudge, concept or near-solution in order. Returns hint with tier and text in the Reading Language. No hint history is kept. See read_guide with name agent-workflow.",
     exercise.safeExtend({ tier: ExerciseHintTier.optional() }),
     ({ tier, ...target }) => help(target, { kind: "hint", tier }),
     { readOnlyHint: true },
   );
   register(
     "reveal_exercise_solution",
-    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true, lessonId or id, blockId, stepId for stepped Exercises and optionally track. Returns solution files and explanation in the Reading Language. Brings practice forward without changing solved status. See read_guide agent-workflow.",
+    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true, lessonId or id, blockId, stepId for stepped Exercises and optionally track. Returns solution files and explanation in the Reading Language. Brings practice forward without changing solved status. See read_guide with name agent-workflow.",
     exercise.safeExtend({ learnerRequested: z.literal(true) }),
     (target) => help(target, { kind: "solution" }),
   );
   register(
     "submit_exercise_attempt",
-    "Check one Exercise v2 Step or save a legacy answer. Supply lessonId or id, blockId, stepId for stepped Exercises and track (slug or UUID) when known. Send files mapping every starter path to edited text for write or fix, prediction for predict, or answer for explain and legacy. An explanation returns the rubric for assess_exercise_attempt. Check uses the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Lesson, Block and Step. See read_guide agent-workflow.",
+    "Check one Exercise v2 Step or save a legacy answer. Supply lessonId or id, blockId, stepId for stepped Exercises and track (slug or UUID) when known. Send files mapping every starter path to edited text for write or fix, prediction for predict, or answer for explain and legacy. An explanation returns the rubric for assess_exercise_attempt. Check uses the server's tests and your Runner limits. Returns the saved attempt with id and any Run Results. Reuse submissionId only on delivery retries for the same Lesson, Block and Step. See read_guide with name agent-workflow.",
     exercise
       .safeExtend({
         answer: ExerciseAnswer.optional(),
@@ -152,7 +152,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const assessmentNote = NonemptyText.max(5000).optional();
   register(
     "assess_exercise_attempt",
-    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules practice. For executable v2 Steps use submit_exercise_attempt. See read_guide agent-workflow.",
+    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules practice. For executable v2 Steps use submit_exercise_attempt. See read_guide with name agent-workflow.",
     practiceBlock.safeExtend({
       attemptId: id,
       assessment: ExerciseAssessment,
