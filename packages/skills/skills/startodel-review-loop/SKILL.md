@@ -7,6 +7,8 @@ description: "Review due Topics through a Practice Quiz or agent-led practice."
 
 # Review due Topics
 
+When planning a Review for one Track, call `get_progress` with `track` (slug or UUID). Use `nextStep`, `dueReviews` and `quizMistakes` to choose a Topic and a question. Check Lesson counts and Practice Level in `perTopic`. Offer `dueExerciseSteps` separately. The `exercises` groups distinguish solved, deferred, attempted but unsolved and not started. A deferred Exercise has a queued Step without an assessment on the current Block Hash.
+
 When the Next Step recommends a Review, open its `topicId` with `get_topic`. Use `list_due_reviews` when the learner wants to choose another due Topic. Use `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
 
 A complete Topic at Mastery level 1 becomes due immediately if it has Quiz questions. Practice records a Quiz Attempt for each Quiz. Mastery rises to 2 when each Quiz has at least 80% correct on its latest Attempt. The Practice Verdict uses the combined first responses. A perfect score earns strong. A partial or weak Verdict schedules a retry in 24 hours if Mastery is still 1.
@@ -20,7 +22,9 @@ A complete Topic at Mastery level 1 becomes due immediately if it has Quiz quest
 
 Read the task with `get_lesson`. Resume with `list_exercise_attempts` by Lesson, Block and optional Step or `get_exercise_attempt` by attempt ID. For Exercise v2, offer `get_next_exercise_hint` first by default, one tier at a time. When the learner asks, call `reveal_exercise_solution` with `learnerRequested: true` immediately, even before a hint or Check. Show the files and explanation.
 
-Call `submit_exercise_attempt` with the learner’s starter `files`, exact `prediction` or free-text `answer`. Use the same `submissionId` only to retry delivery. The server assesses executable Steps. Discuss code quality separately in chat and leave solved status to Check. Use `assess_exercise_attempt` only for an explanation against its rubric or a legacy answer. Record the Review Verdict separately.
+Call `submit_exercise_attempt` with the learner’s starter `files`, exact `prediction` or free-text `answer`. Use the same `submissionId` only to retry delivery. The server assesses executable Steps. Use `assess_exercise_attempt` with `assessment` only for an explanation against its rubric or a legacy answer. Record the Review Verdict separately.
+
+For code quality feedback on any attempt, read its `reviewNote` first. Call `assess_exercise_attempt` with `lessonId`, `blockId`, `attemptId` and `reviewNote` alone. Send up to 5,000 characters of plain text to replace the note or `null` to clear it. The learner can edit it in **Attempt history**. This leaves assessment, solved status and scheduling unchanged.
 
 # Rules for external agents
 
