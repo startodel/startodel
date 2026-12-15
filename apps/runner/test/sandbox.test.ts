@@ -375,3 +375,56 @@ class Output(unittest.TestCase):
   expect(text).toContain('"type":"test:summary"');
   expect(last.exitCode).toBe(0);
 });
+
+test("each Python suite has fresh module state, files, stdin and private output streams", async () => {
+  const files: RunFile[] = [{ path: "input.txt", content: "original" }];
+  for (const name of ["first", "private", "last"]) {
+    files.push({
+      role: name === "private" ? "hidden" : "test",
+      path: `test_${name}.py`,
+      content: `import os, unittest
+class State(unittest.TestCase):
+    def test_${name}(self):
+        self.assertFalse(hasattr(unittest, "previous"))
+        unittest.previous = True
+        self.assertEqual(input(), "hi")
+        with open("input.txt", "r+") as data:
+            self.assertEqual(data.read(), "original")
+            data.write("changed")
+        os.write(1, b"out-${name}")
+        os.write(2, b"err-${name}")`,
+    });
+  }
+  const { text, last } = await fixture(files, "test", {}, "python-3.15");
+  expect(last.exitCode).toBe(0);
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  for (const name of ["first", "private", "last"]) {
+    const file = events.filter((event) => event.file === `test_${name}.py`);
+    expect(file).toContainEqual(
+      expect.objectContaining({ type: "test:pass", data: { name: `test_${name}` } }),
+    );
+    expect(
+      file
+        .filter((event) => event.data.message)
+        .map((event) => event.data.message)
+        .sort(),
+    ).toEqual(name === "private" ? [] : [`err-${name}`, `out-${name}`]);
+  }
+});
+
+test("Python stops at an abnormal suite exit and preserves its status", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "test_abort.py", role: "test", content: "raise SystemExit(7)" },
+      { path: "test_later.py", role: "test", content: "print('unexpected')" },
+    ],
+    "test",
+    {},
+    "python-3.15",
+  );
+  expect(last.exitCode).toBe(7);
+  expect(text).toBe("");
+});

@@ -1,34 +1,34 @@
 """PID 1 in the Python sandbox. Only children execute submitted code."""
 
-import base64
+import binascii
+import os
+import sys
+
+# Drop the request from argv before any submission runs. Only load the full
+# supervisor after exec. The writer can stream requests larger than a pipe.
+if len(sys.argv) > 1:
+    reader, writer = os.pipe()
+    if os.fork() == 0:
+        os.close(reader)
+        with os.fdopen(writer, "wb") as stream:
+            stream.write(binascii.a2b_base64("".join(sys.argv[1:])))
+        os._exit(0)
+    os.close(writer)
+    os.dup2(reader, 0)
+    os.close(reader)
+    os.execv(sys.executable, sys.orig_argv[:5])  # python3 -I -B -c <bootstrap>
+
 import codecs
 import json
-import os
-from pathlib import Path
 import resource
 import selectors
 import signal
 import socket
 import subprocess
-import sys
-import tempfile
 import time
 
 
 def request():
-    # Re-exec with a clean command line. A short-lived writer feeds the original
-    # arguments through a pipe, even for requests larger than the pipe buffer.
-    if len(sys.argv) > 1:
-        reader, writer = os.pipe()
-        if os.fork() == 0:
-            os.close(reader)
-            with os.fdopen(writer, "wb") as stream:
-                stream.write(base64.b64decode("".join(sys.argv[1:])))
-            os._exit(0)
-        os.close(writer)
-        os.dup2(reader, 0)
-        os.close(reader)
-        os.execv(sys.executable, sys.orig_argv[:5])  # python3 -I -B -c <bootstrap>
     data = json.load(sys.stdin)
     sys.stdin.close()
     os.wait()
@@ -37,18 +37,19 @@ def request():
 
 def content(file):
     if file.get("encoding") == "base64":
-        return base64.b64decode(file["content"])
+        return binascii.a2b_base64(file["content"])
     return file["content"].encode()
 
 
 def workspace():
-    cwd = Path(tempfile.mkdtemp(dir=".", prefix="work-"))
+    cwd = "work-" + os.urandom(16).hex()
+    os.mkdir(cwd, 0o700)
     for file in run["files"]:
         if file.get("role") in ("test", "hidden"):
             continue
-        path = cwd / file["path"]
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with path.open("xb") as stream:
+        path = os.path.join(cwd, file["path"])
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "xb") as stream:
             stream.write(content(file))
     return cwd
 
@@ -58,7 +59,8 @@ def counter(*paths):
         return None
     for name in paths:
         try:
-            value = (Path("/sys/fs/cgroup") / name).read_text()
+            with open("/sys/fs/cgroup/" + name) as counter_file:
+                value = counter_file.read()
             if name == "cpu.stat":
                 return int(dict(line.split() for line in value.splitlines())["usage_usec"])
             return int(value)
@@ -68,17 +70,20 @@ def counter(*paths):
 
 def usage():
     global peak
-    own = resource.getrusage(resource.RUSAGE_SELF)
-    children = resource.getrusage(resource.RUSAGE_CHILDREN)
     usec = counter("cpu.stat")
+    memory = counter("memory.peak", "memory/memory.max_usage_in_bytes",
+                     "memory.current", "memory/memory.usage_in_bytes")
+    if usec is None or memory is None:
+        own = resource.getrusage(resource.RUSAGE_SELF)
+        children = resource.getrusage(resource.RUSAGE_CHILDREN)
     if usec is None:
         nanos = counter("cpuacct/cpuacct.usage")
         usec = nanos / 1000 if nanos is not None else (
             own.ru_utime + own.ru_stime + children.ru_utime + children.ru_stime
         ) * 1e6
-    memory = counter("memory.peak", "memory/memory.max_usage_in_bytes",
-                     "memory.current", "memory/memory.usage_in_bytes")
-    peak = max(peak, memory or max(own.ru_maxrss, children.ru_maxrss) * 1024)
+    if memory is None:
+        memory = max(own.ru_maxrss, children.ru_maxrss) * 1024
+    peak = max(peak, memory)
     return {"cpu": usec / 1000, "memory": peak}
 
 
@@ -90,7 +95,7 @@ def send(key, chunk):
     data = chunk[:remaining[key]]
     remaining[key] -= len(data)
     for start in range(0, len(data), 8192):
-        emit(**{key: base64.b64encode(data[start:start + 8192]).decode()})
+        emit(**{key: binascii.b2a_base64(data[start:start + 8192], newline=False).decode()})
     if not remaining[key]:
         # Include the overflow byte so the Runner can distinguish truncation.
         child.kill()
@@ -101,12 +106,39 @@ def send(key, chunk):
 # import path. Tests invoke learner code via subprocess, never in the
 # interpreter holding the capability. The socket does not survive exec.
 SUITE = r"""
-import json, socket, sys, types, unittest
+import json, os, socket, subprocess, sys, types, unittest
 
-channel = socket.socket(fileno=int(sys.argv.pop()))
+# Fork from a pristine interpreter with unittest and subprocess already
+# loaded. Only the worker gets its suite's source, nonce and standard streams.
+fds = list(map(int, sys.argv[1:]))
+failed = False
+while fds:
+    stdin, stdout, stderr, report_fd = fds[:4]
+    pid = os.fork()
+    if pid == 0:
+        for target, fd in enumerate((stdin, stdout, stderr)):
+            os.dup2(fd, target)
+        for fd in fds:
+            if fd != report_fd:
+                os.close(fd)
+        break
+    for fd in fds[:4]:
+        os.close(fd)
+    del fds[:4]
+    code = os.waitstatus_to_exitcode(os.waitpid(pid, 0)[1])
+    if code < 0:
+        os.kill(os.getpid(), -code)
+    if code not in (0, 1):
+        sys.exit(code)
+    failed |= code == 1
+else:
+    sys.exit(int(failed))
+
+channel = socket.socket(fileno=report_fd)
 channel.set_inheritable(False)
 with channel.makefile("rb") as source:
     spec = json.load(source)
+os.chdir(spec["cwd"])
 nonce = spec["nonce"]
 
 def report(kind, **data):
@@ -145,26 +177,38 @@ sys.exit(int(bool(result.failed)))
 """
 
 
-def launch(test):
-    global child
-    if test:
+def start_reporter(tests):
+    # Give each file separate pipes, including for output from grandchildren.
+    # No output delimiter can be spoofed, and a hidden stream stays hidden.
+    streams = []
+    fds = []
+    for _ in tests:
+        stdin, write = os.pipe()
+        read, stdout = os.pipe()
+        errors, stderr = os.pipe()
         channel, reporter = socket.socketpair()
-        args = ["-I", "-B", "-u", "-c", SUITE, str(reporter.fileno())]
-    else:
-        entry = next((f for f in run["files"] if f.get("role") == "entry"), run["files"][0])
-        args = ["-B", "-u", "--", "./" + entry["path"]]
-    child = subprocess.Popen(
-        [sys.executable, *args], cwd=workspace(),
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        pass_fds=(reporter.fileno(),) if test else (),
-    )
-    hidden = test and test["role"] == "hidden"
+        streams.append((
+            os.fdopen(write, "wb"), os.fdopen(read, "rb"), os.fdopen(errors, "rb"), channel,
+        ))
+        fds.extend((stdin, stdout, stderr, reporter.detach()))
+    try:
+        process = subprocess.Popen(
+            [sys.executable, "-I", "-B", "-u", "-c", SUITE, *map(str, fds)],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+            pass_fds=fds,
+        )
+    finally:
+        for fd in fds:
+            os.close(fd)
+    return process, streams
+
+
+def capture(stdin, stdout, stderr, channel=None, test=None):
     if test:
-        reporter.close()
         nonce = os.urandom(16).hex()
         channel.sendall(json.dumps({
-            "nonce": nonce, "source": content(test).decode(),
-            "path": test["path"], "hidden": hidden,
+            "nonce": nonce, "source": content(test).decode(), "cwd": workspace(),
+            "path": test["path"], "hidden": test["role"] == "hidden",
         }).encode())
         channel.shutdown(socket.SHUT_WR)
 
@@ -191,20 +235,20 @@ def launch(test):
                 send("stdout", bytes(remaining["stdout"]))
         elif not test:
             send(key, chunk)
-        elif not hidden:
+        elif test["role"] != "hidden":
             message = decoders[key].decode(chunk, final=not chunk)
             if message:
                 event(key, {"message": message})
 
     with selectors.DefaultSelector() as streams:
-        streams.register(child.stdout, selectors.EVENT_READ, "stdout")
-        streams.register(child.stderr, selectors.EVENT_READ, "stderr")
+        streams.register(stdout, selectors.EVENT_READ, "stdout")
+        streams.register(stderr, selectors.EVENT_READ, "stderr")
         if test:
             streams.register(channel, selectors.EVENT_READ, "report")
         pending = run["stdin"].encode()
-        streams.register(child.stdin, selectors.EVENT_WRITE, "stdin")
+        streams.register(stdin, selectors.EVENT_WRITE, "stdin")
         sample = time.monotonic() + 0.05
-        while streams.get_map() or child.poll() is None:
+        while streams.get_map():
             for stream, _ in streams.select(max(0, sample - time.monotonic())):
                 key = stream.data
                 if key == "stdin":
@@ -224,7 +268,15 @@ def launch(test):
             if time.monotonic() >= sample:
                 emit(**usage())
                 sample = time.monotonic() + 0.05
-    return child.wait()
+
+
+def wait_child():
+    # Keep accounting even if the program closes its streams before exiting.
+    while True:
+        try:
+            return child.wait(timeout=0.05)
+        except subprocess.TimeoutExpired:
+            emit(**usage())
 
 
 def expired(*_):
@@ -243,13 +295,23 @@ remaining = {key: limits[key + "Bytes"] + 1 for key in ("stdout", "stderr")}
 peak = 0
 emit(**usage())
 tests = [f for f in run["files"] if f.get("role") in ("test", "hidden")]
-failed = False
-for test in tests or [None]:
-    code = launch(test)
-    if code not in (0, 1):
-        break
-    failed |= code == 1
-if failed and code == 0:
-    code = 1
+if tests:
+    child, pipes = start_reporter(tests)
+    try:
+        for test, streams in zip(tests, pipes):
+            capture(*streams, test)
+    except ConnectionError:
+        # An abnormal worker exit closes the unused sockets while we may
+        # already be sending the next file. Preserve that exit or signal.
+        if wait_child() in (0, 1):
+            raise
+else:
+    entry = next((f for f in run["files"] if f.get("role") == "entry"), run["files"][0])
+    child = subprocess.Popen(
+        [sys.executable, "-B", "-u", "--", "./" + entry["path"]], cwd=workspace(),
+        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+    )
+    capture(child.stdin, child.stdout, child.stderr)
+code = wait_child()
 emit(**usage(), exitCode=code if code >= 0 else None,
      signal=signal.Signals(-code).name if code < 0 else None)

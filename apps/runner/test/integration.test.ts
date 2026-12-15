@@ -2,9 +2,11 @@ import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
 import {
+  RUN_LIMITS,
   exerciseRunRequest,
   exerciseRunResults,
   type ExerciseTask,
+  type RunFile,
   type RunRequest,
   type RunResult,
 } from "@startodel/core";
@@ -337,6 +339,44 @@ print(int(input()) + ${correct ? 1 : 0})`,
         ]);
         console.info("Python unittest peak bytes", result.memory);
       }
+    });
+
+    test("three unittest files leave at least 1.5 s of the default wall budget", async () => {
+      // Exercise the real 0.6 CPU quota, including interpreter and learner startup.
+      const inputs = [2, 0, -3];
+      const result = await run("", {
+        ...python,
+        command: "test",
+        files: [
+          { path: "main.py", content: "print(int(input()) + 1)" },
+          ...inputs.map<RunFile>((value, i) => ({
+            path: `test_${i}.py`,
+            role: i === 2 ? "hidden" : "test",
+            content: `import subprocess, sys, unittest
+class Increment(unittest.TestCase):
+    def test_case_${i}(self):
+        print("case ${i}")
+        answer = subprocess.check_output([sys.executable, "main.py"], input="${value}", text=True)
+        self.assertEqual(answer.strip(), "${value + 1}")`,
+          })),
+        ],
+      });
+      expect(result).toMatchObject({ status: "ok", exitCode: 0 });
+      expect(result.time.wall).toBeLessThan(RUN_LIMITS.wallMs - 1500);
+      const events = result.stdout
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      expect(events.filter((e) => e.type === "test:pass")).toEqual(
+        inputs.map((_, i) => ({
+          file: `test_${i}.py`,
+          type: "test:pass",
+          data: { name: `test_case_${i}` },
+        })),
+      );
+      expect(result.stdout).toContain("case 0");
+      expect(result.stdout).toContain("case 1");
+      expect(result.stdout).not.toContain("case 2");
     });
 
     test("the same output, wall and memory limits apply to Python", async () => {
