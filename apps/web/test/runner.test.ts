@@ -81,11 +81,57 @@ test("the app also enforces capacity and a shared per-User limit before reaching
   const send = vi.fn<typeof fetch>().mockImplementation(async () => Response.json(result));
   const run = createRunnerClient({ ...config, runnerConcurrency: 1, runnerPerMinute: 1 }, send);
   const first = run("a", request, "learn");
-  await expect(run("b", request, "learn")).rejects.toThrow("busy");
+  await expect(run("b", request, "learn")).rejects.toMatchObject({
+    code: "runner_busy",
+    retryAfterSeconds: 2,
+  });
   expect(await first).toEqual(result);
   await expect(run("a", request, "learn")).rejects.toThrow("rate limit");
   expect(await run("b", request, "learn")).toEqual(result);
   expect(send).toHaveBeenCalledTimes(2);
+});
+
+test("the author budget reports the fixed window without spending or extending it", async () => {
+  const run = createRunnerClient({ ...config, runnerAuthorPerMinute: 2 }, async () =>
+    Response.json(result),
+  );
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    await run("ada", request, "author");
+    now.mockReturnValue(12_500);
+    expect(run.authorBudget("ada")).toEqual({ remaining: 1, resetsInSeconds: 48 });
+    await run("ada", request, "author");
+    now.mockReturnValue(59_999);
+    await expect(run("ada", request, "author")).rejects.toMatchObject({
+      code: "runner_rate_limited",
+      retryAfterSeconds: 1,
+    });
+    expect(run.authorBudget("ada")).toEqual({ remaining: 0, resetsInSeconds: 1 });
+    now.mockReturnValue(60_000);
+    expect(run.authorBudget("ada")).toEqual({ remaining: 2, resetsInSeconds: 0 });
+    await run("ada", request, "author");
+    expect(run.authorBudget("ada")).toEqual({ remaining: 1, resetsInSeconds: 60 });
+  } finally {
+    now.mockRestore();
+  }
+});
+
+test("a Runner 429 uses its Retry-After or falls back to the app window", async () => {
+  const send = vi.fn<typeof fetch>();
+  const run = createRunnerClient(config, send);
+  const now = vi.spyOn(Date, "now").mockReturnValue(0);
+  try {
+    send.mockResolvedValueOnce(
+      new Response(null, { status: 429, headers: { "Retry-After": "7" } }),
+    );
+    await expect(run("ada", request, "author")).rejects.toMatchObject({ retryAfterSeconds: 7 });
+    now.mockReturnValue(12_500);
+    send.mockResolvedValueOnce(new Response(null, { status: 429 }));
+    await expect(run("ada", request, "author")).rejects.toMatchObject({ retryAfterSeconds: 48 });
+    expect(run.authorBudget("ada")).toEqual({ remaining: 58, resetsInSeconds: 48 });
+  } finally {
+    now.mockRestore();
+  }
 });
 
 test("author and learn budgets do not consume each other and use distinct Runner subjects", async () => {
