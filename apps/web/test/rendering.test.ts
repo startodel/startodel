@@ -87,6 +87,15 @@ test("structured Exercise fields override the fenced starter and language indepe
   expect(task({ language: "ts" })).toMatchObject({ code: "print(1)", language: "typescript" });
 });
 
+test("Exercise starters preserve explicit Node module extensions", () => {
+  for (const language of ["mjs", "cjs", "mts", "cts"]) {
+    expect(renderExercisePrompt("Edit the file.", "Image:", { language }).language).toBe(language);
+  }
+  expect(renderExercisePrompt("Edit the file.", "Image:", { language: "node" }).language).toBe(
+    "javascript",
+  );
+});
+
 test("an Exercise without a fence starts with an empty JavaScript editor", () => {
   expect(renderExercisePrompt("Try `answer()`.", "Image:")).toEqual({
     before: "<p>Try <code>answer()</code>.</p>\n",

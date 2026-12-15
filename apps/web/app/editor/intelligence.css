@@ -1,0 +1,71 @@
+.s-root .s-layer > div .cm-tooltip {
+  z-index: var(--s-z-overlay);
+  max-width: min(32rem, calc(100vw - var(--s-4)));
+  max-height: min(20rem, 40dvh);
+  overflow: auto;
+  border: 1px solid var(--s-line-strong);
+  border-radius: var(--s-radius-sm);
+  box-shadow: var(--s-shadow-float);
+  background: var(--s-raised);
+  color: var(--s-ink);
+  font: 400 var(--s-text-sm) / 1.55 var(--s-font-mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.s-layer .cm-tooltip .s-editor-info {
+  padding: var(--s-3);
+}
+.s-layer .s-editor-info p {
+  margin-top: var(--s-2);
+  font: 400 var(--s-text-md) / 1.5 var(--s-font-read);
+}
+.s-layer .s-editor-info button {
+  display: block;
+  min-height: var(--s-control-sm);
+  color: var(--s-stone);
+  text-decoration: underline;
+}
+.s-root .s-layer .cm-tooltip.cm-tooltip-autocomplete > ul {
+  max-width: 100%;
+  min-width: min(16rem, 80vw);
+  max-height: min(16rem, 36dvh);
+  font: inherit;
+}
+.s-root .s-layer .cm-tooltip.cm-tooltip-autocomplete > ul > li {
+  padding: 0 var(--s-3);
+  line-height: var(--s-control-sm);
+}
+.s-root .s-layer > div .cm-tooltip-autocomplete ul li[aria-selected] {
+  background: var(--s-selected);
+  color: var(--s-ink);
+}
+.s-layer .cm-tooltip .cm-diagnostic {
+  padding: var(--s-2) var(--s-3);
+  border-left-color: var(--s-oxide);
+}
+.s-layer .cm-tooltip .cm-diagnosticSource {
+  font-size: var(--s-text-xs);
+  opacity: 1;
+  color: var(--s-muted);
+}
+.s-editor .cm-editor .cm-lintRange-error {
+  background-image: none;
+  text-decoration: underline wavy var(--s-oxide);
+  text-underline-offset: 3px;
+}
+
+.s-editor .cm-editor .cm-lint-marker-error {
+  content: normal;
+  display: grid;
+  place-content: center;
+  background: var(--s-oxide);
+  color: var(--s-raised);
+  border-radius: var(--s-radius-pill);
+}
+.s-editor .cm-editor .cm-lint-marker-error::before {
+  content: "!";
+  font: 600 var(--s-text-xs) / 1 var(--s-font-mono);
+}
+.s-editor .cm-editor .cm-lintPoint::after {
+  border-bottom-color: var(--s-oxide);
+}

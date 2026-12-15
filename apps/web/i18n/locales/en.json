@@ -674,6 +674,7 @@
     "solutionError": "Could not load the solution. Try again.",
     "image": "Image:",
     "editor": "Exercise editor",
+    "definition": "Go to definition",
     "editorKeys": "Press Escape, then Tab to leave the editor.",
     "plainText": "Plain text",
     "reset": "Reset",
