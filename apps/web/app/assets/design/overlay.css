@@ -101,6 +101,12 @@
   font-size: var(--s-text-sm);
   color: var(--s-muted);
 }
+.s-root .s-popover.s-popover--compact {
+  width: min(17rem, calc(100vw - var(--s-4)));
+  max-height: var(--reka-popover-content-available-height);
+  padding: 0;
+  border: 1px solid var(--s-line);
+}
 .s-root .s-popover__title {
   margin-bottom: var(--s-2);
   font-size: var(--s-text-md);
