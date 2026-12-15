@@ -1,7 +1,22 @@
 import type { RunFile, RunLimits, RunRequest } from "@startodel/core";
 
-export const runtime = { id: "node-26", version: "26.15.0", commands: ["run", "test"] } as const;
 // Local copies. The image does not install @startodel/core.
+export const NODE_RUNTIME = {
+  id: "node-26",
+  version: "26.15.0",
+  image:
+    "node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f",
+  commands: ["run", "test"],
+} as const;
+export const PYTHON_RUNTIME = {
+  id: "python-3.15",
+  version: "3.15.3",
+  image:
+    "python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc",
+  commands: ["run", "test"],
+} as const;
+export const RUNTIMES = { [NODE_RUNTIME.id]: NODE_RUNTIME, [PYTHON_RUNTIME.id]: PYTHON_RUNTIME };
+
 export const maxima: RunLimits = {
   wallMs: 5000,
   cpuMs: 3000,
@@ -35,7 +50,8 @@ export function parseRun(input: unknown): Run {
     files: inputs,
     limits: requested = {},
   } = input;
-  check(id === runtime.id && version === runtime.version);
+  const runtime = Object.values(RUNTIMES).find((r) => r.id === id && r.version === version);
+  check(runtime);
   check(command === "run" || command === "test");
   check(typeof stdin === "string" && Buffer.byteLength(stdin) <= 65536);
   record(requested, Object.keys(maxima));
@@ -79,5 +95,12 @@ export function parseRun(input: unknown): Run {
   });
   if (command === "test") check(files.some((f) => f.role === "test" || f.role === "hidden"));
   else if (files.length > 1) check(files.filter((f) => f.role === "entry").length === 1);
-  return { runtime: id, version, stdin, command, files, limits };
+  if (runtime.id === PYTHON_RUNTIME.id) {
+    if (command === "run")
+      check((files.find((f) => f.role === "entry") ?? files[0]).path.endsWith(".py"));
+    for (const file of files)
+      if (file.role === "test" || file.role === "hidden")
+        check(/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(file.path));
+  }
+  return { runtime: runtime.id, version: runtime.version, stdin, command, files, limits };
 }

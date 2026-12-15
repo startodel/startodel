@@ -1,7 +1,22 @@
 import type { ExerciseTask } from "./content.ts";
 import { MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
 
-export const NODE_RUNTIME = { id: "node-26", version: "26.15.0" } as const;
+export const NODE_RUNTIME = {
+  id: "node-26",
+  version: "26.15.0",
+  image:
+    "node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f",
+  commands: ["run", "test"],
+} as const;
+export const PYTHON_RUNTIME = {
+  id: "python-3.15",
+  version: "3.15.3",
+  image:
+    "python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc",
+  commands: ["run", "test"],
+} as const;
+export const RUNTIMES = { [NODE_RUNTIME.id]: NODE_RUNTIME, [PYTHON_RUNTIME.id]: PYTHON_RUNTIME };
+export type RuntimeId = keyof typeof RUNTIMES;
 
 /** Node strips erasable TypeScript syntax when the entry has a TypeScript extension. */
 export function nodeEntryPath(language: string) {
@@ -41,8 +56,8 @@ export interface RunFile {
 }
 
 export interface RunRequest {
-  runtime: typeof NODE_RUNTIME.id;
-  version: typeof NODE_RUNTIME.version;
+  runtime: RuntimeId;
+  version: (typeof RUNTIMES)[RuntimeId]["version"];
   stdin: string;
   command?: "run" | "test";
   files: RunFile[];

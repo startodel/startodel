@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import { expect, test, vi } from "vite-plus/test";
-import { api, inspectImage, jsonBody, logPath, reply } from "../src/engine.ts";
+import { api, jsonBody, logPath, reply } from "../src/engine.ts";
+import { NODE_RUNTIME, PYTHON_RUNTIME } from "../src/contract.ts";
 import { label } from "../src/policy.ts";
 import { proxyServer } from "../src/proxy.ts";
 import { runnerServer } from "../src/server.ts";
@@ -36,6 +37,7 @@ test("every endpoint needs a secret and runs also require a subject and bounded 
     const runtimes = await fetch(url + "/v1/runtimes", { headers });
     expect(await runtimes.json()).toEqual([
       { id: "node-26", version: "26.15.0", commands: ["run", "test"] },
+      { id: "python-3.15", version: "3.15.3", commands: ["run", "test"] },
     ]);
     for (const [body, status] of [
       ["{}", 400],
@@ -67,14 +69,14 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
   const errors = vi.spyOn(console, "error").mockImplementation(() => {});
   let removed = 0,
     oom = false,
-    available = true,
+    missing = "",
     hang = false;
   const started = Promise.withResolvers<void>();
   const finish = Promise.withResolvers<void>();
   const engine = createServer(async (req, res) => {
     const path = req.url!.slice(api.length);
     if (path === "/info") return reply(res, 200, { Runtimes: { runsc: {} } });
-    if (path === inspectImage) return reply(res, available ? 200 : 404, {});
+    if (path.startsWith("/images/")) return reply(res, path === missing ? 404 : 200, {});
     if (path === "/containers/create") {
       const body = await jsonBody(req);
       creates.push(
@@ -160,7 +162,9 @@ test("through both HTTP servers: readiness, capacity, per-User throttling, strea
     });
     expect(removed).toBe(4);
     errors.mockClear();
-    available = false;
+    missing = "/images/" + PYTHON_RUNTIME.image + "/json";
+    expect((await fetch(url + "/v1/health", { headers })).status).toBe(503);
+    missing = "/images/" + NODE_RUNTIME.image + "/json";
     expect((await fetch(url + "/v1/health", { headers })).status).toBe(503);
     expect(await (await run("three")).json()).toMatchObject({ status: "error" });
     expect(errors.mock.calls.at(-1)).toEqual(["Error"]);

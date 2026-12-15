@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from "node:crypto";
 import { createServer } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { admission } from "./admission.ts";
-import { parseRun, runtime } from "./contract.ts";
+import { parseRun, RUNTIMES } from "./contract.ts";
 import type { Run } from "./contract.ts";
 import { info, jsonBody, reply } from "./engine.ts";
 import { checkImage, execute } from "./execute.ts";
@@ -26,11 +26,16 @@ export function runnerServer(host: string, sandbox: SandboxRuntime, options: Opt
 
   async function handle(req: IncomingMessage, res: ServerResponse) {
     if (!timingSafeEqual(expected, digest(req.headers.authorization ?? ""))) return reply(res, 401);
-    if (req.method === "GET" && req.url === "/v1/runtimes") return reply(res, 200, [runtime]);
+    if (req.method === "GET" && req.url === "/v1/runtimes")
+      return reply(
+        res,
+        200,
+        Object.values(RUNTIMES).map(({ id, version, commands }) => ({ id, version, commands })),
+      );
     if (req.method === "GET" && req.url === "/v1/health") {
       const { Runtimes } = await info(host);
       if (!Object.hasOwn(Runtimes, sandbox)) return reply(res, 503, { ready: false });
-      await checkImage(host);
+      await Promise.all(Object.values(RUNTIMES).map(({ id }) => checkImage(host, id)));
       return reply(res, 200, { ready: true });
     }
     if (req.method !== "POST" || req.url !== "/v1/runs") return reply(res, 404);

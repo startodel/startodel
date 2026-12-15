@@ -1,11 +1,14 @@
 import { request } from "node:http";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import { image, label } from "./policy.ts";
+import { RUNTIMES } from "./contract.ts";
+import type { Run } from "./contract.ts";
+import { label } from "./policy.ts";
 import type { EngineInfo } from "./policy.ts";
 
 // https://docs.docker.com/reference/api/engine/version/v1.47/
 export const api = "/v1.47";
-export const inspectImage = "/images/" + image + "/json";
+export const inspectImage = (id: Run["runtime"]) => "/images/" + RUNTIMES[id].image + "/json";
+export const imagePaths = Object.values(RUNTIMES).map(({ id }) => inspectImage(id));
 export const listSandboxes =
   "/containers/json?all=true&filters=" + encodeURIComponent(JSON.stringify({ label: [label] }));
 export const logPath = "/logs?stdout=true&stderr=true&follow=true";

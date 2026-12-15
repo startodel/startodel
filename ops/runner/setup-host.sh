@@ -16,9 +16,7 @@ unset DOCKER_CONTEXT
 export DOCKER_HOST=unix:///var/run/docker.sock
 docker info >/dev/null
 
-read -r _ image < "$(dirname "$0")/../../apps/runner/Dockerfile"
-[[ $image =~ ^node:[^@[:space:]]+@sha256:[a-f0-9]{64}$ ]] ||
-  fail "Expected a digest-pinned Node image in the Runner Dockerfile."
+source "$(dirname "$0")/images.sh"
 
 changed=0
 keyring=/usr/share/keyrings/gvisor-archive-keyring.gpg
@@ -81,10 +79,12 @@ if [[ " $runtimes " != *" runsc "* ]]; then
     fail "Docker still lacks runsc after reload. Check daemon.json and Docker logs. A restart is a manual decision."
 fi
 
-if ! docker image inspect "$image" >/dev/null 2>&1; then
-  docker pull "$image"
-  changed=1
-fi
+for image in "$node_image" "$python_image"; do
+  if ! docker image inspect "$image" >/dev/null 2>&1; then
+    docker pull "$image"
+    changed=1
+  fi
+done
 
 runsc --version
 echo "Runtimes: $runtimes"

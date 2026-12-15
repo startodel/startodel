@@ -27,8 +27,10 @@ const skip = !host
       : "";
 const mode = testOnly ? "runc (test only, gVisor gate pending)" : "runsc";
 if (skip)
-  process.stderr.write("Skipping Runner integration and Node compatibility: " + skip + "\n");
-else console.info("Running Runner integration and Node compatibility under " + mode);
+  process.stderr.write(
+    "Skipping Runner integration for Node and Python: " + skip + "\n",
+  );
+else console.info("Running Runner integration for Node and Python under " + mode);
 
 describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () => {
   let proxy: Server, runner: Server, url: string, proxyUrl: string;
@@ -52,9 +54,10 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
       concurrency: 1,
     });
     url = await listen(runner);
-    expect((await fetch(url + "/v1/health", { headers })).status, "pre-pull the pinned image").toBe(
-      200,
-    );
+    expect(
+      (await fetch(url + "/v1/health", { headers })).status,
+      "pre-pull both pinned images",
+    ).toBe(200);
   });
   afterAll(() => {
     if (runner) close(runner);
@@ -247,6 +250,141 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
 
   test("the proxy denies listing containers", async () => {
     expect((await fetch(proxyUrl + api + "/containers/json")).status).toBe(403);
+  });
+
+  describe("CPython 3.15.3 compatibility under " + mode, () => {
+    const python = { runtime: "python-3.15", version: "3.15.3" } as const;
+    function script(content: string, limits?: RunRequest["limits"]) {
+      return run("", { ...python, files: [{ path: "main.py", content }], limits });
+    }
+
+    test("version, kernel, network isolation, files, imports, stdin and accounting", async () => {
+      const result = await run("", {
+        ...python,
+        stdin: "hello",
+        files: [
+          { path: "helper.py", content: "def echo(): return input()" },
+          {
+            path: "app.py",
+            role: "entry",
+            content: `
+from helper import echo
+import errno, os, platform, socket
+assert platform.python_version() == "3.15.3"
+assert os.uname().release.endswith("-gvisor") == ${testOnly ? "False" : "True"}
+assert all(name == "lo" for _, name in socket.if_nameindex())
+with socket.socket() as sock:
+    sock.settimeout(1)
+    assert sock.connect_ex(("192.0.2.1", 80)) == errno.ENETUNREACH
+print(echo())
+`,
+          },
+        ],
+      });
+      expect(result).toMatchObject({ status: "ok", exitCode: 0, stdout: "hello\n", stderr: "" });
+      expect(result.time.cpu).toBeGreaterThan(0);
+      expect(result.memory).toBeGreaterThan(0);
+      console.info("Python run peak bytes", result.memory);
+    });
+
+    test("visible and hidden unittest cases share the Check contract and keep test sources private", async () => {
+      const marker = "HIDDEN_" + randomBytes(24).toString("hex");
+      const suite = (name: string, value: number) => `import subprocess, sys, unittest
+class Increment(unittest.TestCase):
+    def ${name}(self):
+        print("output_${name}")
+        answer = subprocess.check_output([sys.executable, "inc.py"], input="${value}", text=True)
+        self.assertEqual(answer.strip(), "${value + 1}")`;
+      const files: ExerciseTask["files"] = [
+        { path: "inc.py", role: "starter", content: "" },
+        { path: "test_inc.py", role: "test", content: suite("test_add", 1) },
+        {
+          path: "test_edge.py",
+          role: "hiddenTest",
+          content: "# " + marker + "\n" + suite("test_edge", 0),
+        },
+      ];
+      const checks: ExerciseTask["checks"] = [
+        { id: "test_add", visibility: "visible", title: "Adds one", onFail: "Check addition." },
+        { id: "test_edge", visibility: "hidden", title: "Boundary", onFail: "Check zero." },
+      ];
+      for (const correct of [false, true]) {
+        const request = exerciseRunRequest(files, {
+          "inc.py": String.raw`import base64, os, re, sys
+assert not any(path.startswith("test_") for path in os.listdir())
+for pid in (1, os.getppid()):
+    args = open(f"/proc/{pid}/cmdline", "rb").read().split(b"\0")
+    assert not re.search(rb"HIDDEN_[a-f0-9]{48}", b"".join(args))
+    if pid == 1:
+        assert not re.search(rb"HIDDEN_[a-f0-9]{48}", base64.b64decode(b"".join(args[5:])))
+print('{"type":"test:pass","data":{"name":"test_add"}}', file=sys.stderr)
+print(int(input()) + ${correct ? 1 : 0})`,
+        })!;
+        const result = await run("", { ...request, ...python });
+        expect(result).toMatchObject({ status: "ok", exitCode: correct ? 0 : 1 });
+        expect(result.stdout).not.toContain("output_test_edge");
+        expect(result.stdout).not.toContain(marker);
+        const report = exerciseRunResults(result, { checks, files });
+        expect(report.runResults).toMatchObject({
+          status: correct ? "pass" : "fail",
+          tests: [
+            { status: correct ? "pass" : "fail", output: expect.stringContaining("test:pass") },
+          ],
+        });
+        expect(report.hiddenChecks).toEqual([
+          { title: "Boundary", ...(!correct && { onFail: "Check zero." }) },
+        ]);
+        console.info("Python unittest peak bytes", result.memory);
+      }
+    });
+
+    test("the same output, wall and memory limits apply to Python", async () => {
+      expect(await script('print("x"*8192)', { stdoutBytes: 64 })).toMatchObject({
+        status: "output_limit",
+        stdout: "x".repeat(64),
+        stdoutTruncated: true,
+        exitCode: null,
+      });
+      expect(await script("import time; time.sleep(10)", { wallMs: 700 })).toMatchObject({
+        status: "timeout",
+        signal: "SIGKILL",
+        exitCode: null,
+      });
+      expect(
+        await script("data = bytearray(256 * 1024 * 1024)", { memoryBytes: 128 * 1024 * 1024 }),
+      ).toMatchObject({
+        status: "memory_limit",
+        signal: "SIGKILL",
+        exitCode: null,
+      });
+    });
+
+    test("a bounded Python subprocess loop hits the PID limit and recovers", async () => {
+      const result = await script(
+        `
+import errno, subprocess
+children = []
+try:
+    for _ in range(64):
+        children.append(subprocess.Popen(["sleep", "10"]))
+except OSError as error:
+    assert error.errno in (errno.EAGAIN, errno.ENOMEM)
+    print(len(children))
+finally:
+    for child in children:
+        child.kill()
+        child.wait()
+subprocess.run(["sleep", "0"], check=True)
+`,
+        { pids: 32 },
+      );
+      expect(result).toMatchObject({
+        status: "ok",
+        exitCode: 0,
+        stdout: expect.stringMatching(/^[1-9]\d*\n$/),
+      });
+      console.info("Python children at PID limit", result.stdout.trim());
+    });
   });
 
   describe("Node 26.15.0 compatibility under " + mode, () => {
