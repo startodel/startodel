@@ -117,7 +117,7 @@ export function createToolServer(
   );
   register(
     "get_track_analytics",
-    'Read Author Analytics for your original Track by id or slug. Read exerciseCompletion (share of all current Exercises attempted) per Topic. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass breakdown: "lesson" to add lessons in study order with read counts, Quiz results, latest Exercise assessments and open Flags. Pass enrollmentId without breakdown for one learner’s answers, reported Confidence and Exercise Attempts with feedback, reported method, evidence, assessment time and version status.',
+    'Read Author Analytics for your original Track by id or slug. Read exerciseCompletion (share of all current Exercises attempted) per Topic. Inspect Re-ask counts, recovered counts and recovery rates alongside first-attempt accuracy, don’t-know and confident-wrong rates per question and across the Track. Pass breakdown: "lesson" to add lessons in study order with read counts, Quiz results, latest Exercise assessments and open Flags. Pass enrollmentId without breakdown for one learner’s answers, reported Confidence and Exercise Attempts with feedback, reported method, evidence, assessment time, serverVerified and version status.',
     TrackLookup.safeExtend({
       enrollmentId: id.optional(),
       breakdown: z.literal("lesson").optional(),

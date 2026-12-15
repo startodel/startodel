@@ -205,7 +205,7 @@ async function validateTask(task: ExerciseTask, prefix: string, examples: Exampl
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
     "validate_exercise",
-    "Call validate_exercise after writing or editing an Exercise v2 Block. Pass lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. Verify that the starter fails, the solution passes, examples match stdout and visible files do not copy Hidden Tests. Inspect findings by patchPath. Treat not_verified as inconclusive. No Exercise Attempts are saved.",
+    "Call validate_exercise after writing or editing an Exercise v2 Block. Pass lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. Verify that the starter fails, the solution passes, examples match stdout and learner-visible text does not copy Hidden Tests. Inspect findings by patchPath. Treat not_verified as inconclusive. No Exercise Attempts are saved.",
     input,
     async ({ lessonId, blockId, stepId, exercise }) => {
       const block = exercise ?? (await data.ownedExercise(lessonId!, blockId!));

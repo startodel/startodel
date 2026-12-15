@@ -34,7 +34,7 @@ Group Question Variants under the original question index and Question Hash. Cou
 
 ### Exercise Attempt detail
 
-For each Exercise Attempt in learner detail, show the feedback, evidence, assessment time and method reported by the assessor. Label reported test execution as unverified. Use the [Exercise Attempt version](0031-exercise-attempts-and-review-enrollment.md) to set the same `outdated` indicator as for Quiz responses. An unknown Exercise version carries no warning. Keep the original answer visible after a Block edit or removal.
+For each Exercise Attempt in learner detail, show the feedback, evidence, assessment time, method and `serverVerified` flag. `serverVerified: true` is a server Check. A reported `test_execution` with `serverVerified: false` stays unverified. Use the [Exercise Attempt version](0031-exercise-attempts-and-review-enrollment.md) to set the same `outdated` indicator as for Quiz responses. An unknown Exercise version carries no warning. Keep the original answer visible after a Block edit or removal.
 
 ### Exercises attempted
 

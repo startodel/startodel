@@ -154,7 +154,9 @@ jobs:
       - name: Pre-pull the pinned sandbox image
         run: docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
       - name: Build the Runner image
-        run: docker build apps/runner
+        run: docker build -t startodel-runner:ci apps/runner
+      - name: Runner image imports its contract without workspace packages
+        run: docker run --rm startodel-runner:ci node -e "import('./src/contract.ts')"
       - name: Validate Runner Compose configuration
         run: docker compose -f apps/runner/compose.yaml config --quiet
         env:

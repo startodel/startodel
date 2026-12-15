@@ -439,16 +439,33 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
     { code: "exercise_no_visible_check", patchPath: "steps[0].checks" },
     { code: "exercise_without_examples", patchPath: "statement.examples" },
   ]);
+  const hiddenFile = secret.files[2]!;
   const leaks = warnings({
     ...input,
     introduction: "Avoid " + line,
     steps: [
-      { ...secret, hints: [{ tier: "nudge", text: line }] },
+      {
+        ...secret,
+        hints: [{ tier: "nudge", text: line }],
+        explanation: line,
+        files: [starter, { ...solution, content: solution.content + "\n" + line }, hiddenFile],
+        checks: [{ ...secret.checks[0]!, title: line }],
+      },
       {
         ...step,
         id: "second",
         files: [starter, { ...visible, content: visible.content + "\n" + line }, solution],
         checks: [{ ...check, onFail: line }],
+      },
+      {
+        id: "why",
+        kind: "explain",
+        instructions: "Explain the sum.",
+        files: [],
+        checks: [],
+        hints: [],
+        explanation: "Shown after reveal.",
+        rubric: [line],
       },
     ],
   });
@@ -460,8 +477,12 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
       .sort((a, b) => a!.localeCompare(b!)),
   ).toEqual([
     "introduction",
+    "steps[0].checks[0].title",
+    "steps[0].explanation",
+    "steps[0].files[1].content",
     "steps[0].hints[0].text",
     "steps[1].checks[0].onFail",
     "steps[1].files[1].content",
+    "steps[2].rubric[0]",
   ]);
 });

@@ -962,7 +962,15 @@ export function exerciseV2Issues(block: ExerciseV2Input) {
       );
     if (hidden.size) {
       task.hints.forEach((hint, j) => inspect(`${prefix}hints[${j}].text`, hint.text));
-      task.checks.forEach((check, j) => inspect(`${prefix}checks[${j}].onFail`, check.onFail));
+      task.checks.forEach((check, j) => {
+        inspect(`${prefix}checks[${j}].onFail`, check.onFail);
+        if (check.visibility === "hidden") inspect(`${prefix}checks[${j}].title`, check.title);
+      });
+      task.files.forEach((file, j) => {
+        if (file.role === "solution") inspect(`${prefix}files[${j}].content`, file.content);
+      });
+      inspect(`${prefix}explanation`, task.explanation);
+      task.rubric?.forEach((item, j) => inspect(`${prefix}rubric[${j}]`, item));
     }
   }
   return issues;

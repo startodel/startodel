@@ -641,7 +641,7 @@ export function learningMcpTests(
               { path: "inc.js", content: file!.content },
               files[3],
               { path: "fixture.js", content: files[4]!.content },
-              { ...files[0], role: "test" },
+              { ...files[0], role: "hidden" },
             ],
           }),
         ),

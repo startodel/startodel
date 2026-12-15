@@ -430,6 +430,7 @@ async function learnerResults(db: Connection, base: SQL) {
     assessment: ExerciseAssessment | null;
     feedback: string | null;
     assessmentMethod: ExerciseAssessmentMethod | null;
+    serverVerified: boolean;
     evidence: string | null;
     assessedAt: string | null;
     exerciseHash: string | null;
@@ -437,7 +438,7 @@ async function learnerResults(db: Connection, base: SQL) {
     at: string;
   }>(sql`
     with ${base} select a.id,l.lesson_title as lesson,a.block_id as "blockId",a.answer,a.assessment,a.created_at as at,
-      a.feedback,a.assessment_method as "assessmentMethod",a.evidence,a.assessed_at as "assessedAt",
+      a.feedback,a.assessment_method as "assessmentMethod",a.server_verified as "serverVerified",a.evidence,a.assessed_at as "assessedAt",
       a.exercise_hash as "exerciseHash",b as block
     from member_lessons l join exercise_attempts a on a.lesson_id=l.lesson_id and a.user_id=l.user_id
     left join lateral jsonb_array_elements(l.blocks) b on b->>'id'=a.block_id

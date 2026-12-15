@@ -1,6 +1,7 @@
 import type { RunFile, RunLimits, RunRequest } from "@startodel/core";
 
 export const runtime = { id: "node-26", version: "26.15.0", commands: ["run", "test"] } as const;
+// Local copies. The image does not install @startodel/core.
 export const maxima: RunLimits = {
   wallMs: 5000,
   cpuMs: 3000,
@@ -10,6 +11,8 @@ export const maxima: RunLimits = {
   stderrBytes: 65536,
   fileBytes: 1024 * 1024,
 };
+export const maxFileLength = 12_000;
+export const maxGroupLength = 50_000;
 
 export type Run = Required<RunRequest> & { limits: RunLimits };
 
@@ -58,7 +61,11 @@ export function parseRun(input: unknown): Run {
     for (const other of paths)
       check(!path.startsWith(other + "/") && !other.startsWith(path + "/"));
     paths.add(path);
-    check(role === undefined || role === "entry" || (command === "test" && role === "test"));
+    check(
+      role === undefined ||
+        role === "entry" ||
+        (command === "test" && (role === "test" || role === "hidden")),
+    );
     check(
       typeof content === "string" &&
         (encoding === undefined || encoding === "utf8" || encoding === "base64"),
@@ -67,10 +74,10 @@ export function parseRun(input: unknown): Run {
     if (encoding === "base64") check(bytes.toString("base64") === content);
     const length = encoding === "base64" ? bytes.length : content.length;
     total += length;
-    check(length <= 12000 && total <= 50000 && bytes.length <= limits.fileBytes);
+    check(length <= maxFileLength && total <= maxGroupLength && bytes.length <= limits.fileBytes);
     return { path, content, encoding, role };
   });
-  if (command === "test") check(files.some((f) => f.role === "test"));
+  if (command === "test") check(files.some((f) => f.role === "test" || f.role === "hidden"));
   else if (files.length > 1) check(files.filter((f) => f.role === "entry").length === 1);
   return { runtime: id, version, stdin, command, files, limits };
 }
