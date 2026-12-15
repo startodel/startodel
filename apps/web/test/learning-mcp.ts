@@ -6,6 +6,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
+  LessonBlockInputs,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -2897,6 +2898,7 @@ export function learningMcpTests(
         "references/editorial-standard",
         "references/legacy-exercise-migration",
         "references/level-pair",
+        "references/python",
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
@@ -2920,6 +2922,15 @@ export function learningMcpTests(
       for (const id of guideIds.filter((id) => id.startsWith("references/"))) {
         expect(lessonGuide).toContain(`](startodel://guide/${id})`);
       }
+      const python =
+        documents[resources.findIndex((r) => r.uri === "startodel://guide/references/python")];
+      const examples = [...python.matchAll(/```json\n([\s\S]+?)\n```/g)].map((match) =>
+        JSON.parse(match[1]),
+      );
+      expect(LessonBlockInputs.parse(examples)).toMatchObject([
+        { type: "code", runtime: "python-3.15", runnable: true },
+        { type: "exercise", runtime: "python-3.15", command: "test" },
+      ]);
       const example =
         documents[
           resources.findIndex((r) => r.uri === "startodel://guide/references/browser-tasks")
