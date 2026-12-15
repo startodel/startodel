@@ -526,7 +526,6 @@ export function exercisesForUser(db: Connection, userId: string) {
           )
             return;
           solutionViewed = saved.solutionViewed;
-          assessmentMethod ??= "agent_review";
         }
         const now = new Date();
         const [attempt] = await tx

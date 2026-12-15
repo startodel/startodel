@@ -617,13 +617,10 @@ export function learningMcpTests(
     test("learner Exercise history is scoped to the reader and localizes only current Checks", async () => {
       const { author, reader, owner, learner, fake, block, target, ref } = await learnerExercise();
       const files = { "inc.js": "export const inc = n => n" };
-      const saved = await reader.checkExercise(
-        block.lessonId,
-        block.blockId,
-        { files, stepId: target.stepId },
-        async () => ({ ...fake.result, ...incrementReport(false) }),
-      );
-      const lookup = { attemptId: saved!.id };
+      fake.replies.push(incrementReport(false));
+      const saved = await learner.call("submit_exercise_attempt", { ...target, files });
+      expectLearnerResult(saved);
+      const lookup = { attemptId: saved.id };
       const lesson = await learner.call("get_lesson", { lessonId: block.lessonId });
       expect(lesson.blocks[0]).toMatchObject({
         statement: exerciseV2.statement,
@@ -637,8 +634,8 @@ export function learningMcpTests(
       });
       expect(JSON.stringify(lesson)).not.toContain("private-");
       const attempt = await learner.call("get_exercise_attempt", lookup);
+      expect(attempt).toEqual(saved);
       expect(attempt).toMatchObject({
-        id: saved!.id,
         files,
         stepId: "first",
         assessment: "not-yet",
@@ -991,6 +988,16 @@ export function learningMcpTests(
         },
       ]);
       expectLearnerResult(history);
+      const cleared = await learner.call(assess, {
+        ...block,
+        attemptId: pending.id,
+        assessment: "not-yet",
+      });
+      expect(cleared.attempt).toMatchObject({
+        feedback: null,
+        evidence: null,
+        assessmentMethod: null,
+      });
       expect(fake.requests).toHaveLength(0);
     });
 
