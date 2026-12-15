@@ -75,6 +75,8 @@ Editor feedback stays in the browser. Use **Run** to observe the program’s beh
 
 ## Runnable Code Blocks
 
+Every Code Block starts with a copyable preview of the authored code or the entry file of a group. The Prediction prompt introduces the preview when present. Otherwise the Code Block lead appears there. Keep the introduction short. **Open** shows the highlighted code, file tabs and Code Notes in place. With a Prediction, **Run** reveals the lead and Code Notes inside the panel.
+
 Select a runtime by ID only. The server chooses the version and image. The Runner has no project dependencies or external network access.
 
 | Runtime ID    | Version         | Code Block `language`                                              | Entry                                                                                        |
@@ -89,7 +91,7 @@ See [Python examples](references/python.md) for a runnable Code Block with a Pre
 For one file, put the source in `code`. For workers, modules or input files, use one Code Block group. Supply 2 to 8 ordered `files`, each with `path` and `code`, and one `entry` matching exactly one path. Omit top-level `code` and `notes`. Include every input the program needs, as in the [file reader](references/stream-roles-beginner.md).
 
 - Limit source to 12,000 characters per file and 50,000 across the group. Use unique relative paths with forward slashes. Omit drive prefixes, empty segments, `.` and `..`. A file cannot also be a directory. Allow up to 255 UTF-8 bytes per segment and 1,024 per path.
-- One **Run** starts the entry file with all files in the working directory. Running requires a Session. Learners can edit a copy and reset the selected file or the whole group. Reloading restores the original.
+- One **Run** starts the entry file with all files in the working directory. Running requires a Session. Learners can edit a copy, supply optional stdin and reset the selected file or the whole group. If the program needs stdin, give a sample input in the Prediction prompt or, without a Prediction, in the lead. Closing the panel keeps the edits and output. Reloading restores the original.
 - A group has one Block id and one Block Hash. All source counts toward `codeChars`. Count the title, Prediction prompt, lead and every Code Note once in `textChars` and `charCount`. The Block Hash covers the prompt, notes, their anchors and file order. Patch a file at `files[0].code`, for example. Use a whole Block update to switch source forms.
 - Put an ordered `notes` array beside `code`, inside each file for a group. Use `{ line, text }` for one line or `{ from, to, text }` for an inclusive range. Count from 1 in that file and ignore a final newline. Require `from <= to`. Give each Code Note 1 to 500 characters of nonblank Markdown. Use at most 20 notes across the Block. Notes stay with the original while the learner edits a copy.
 - Translate only `title`, `prediction`, `explanation` and Code Note text. Only the original can add a Prediction. Repeat file paths and note anchors in their original order. Omit the source or repeat it exactly. Keep the entry, language and run settings. A changed Block Hash restores the original prompt, lead and notes until you refresh the Translation. Patch one note at `files[0].notes[1].text` or `notes[0].text`.
@@ -102,7 +104,7 @@ Use at most one `prediction` per runnable example, including a group. Write a sh
 
 Move an introductory output question out of Theory, a Callout or a separate `predict` Exercise and into the Code Block. Patch the field at `prediction`. The advisory `prediction_in_prose` points to `markdown` immediately before or after a runnable Code Block missing this field. Beside plain JavaScript, TypeScript or Python, it also flags directions such as “Write down the expected order and compare it after running”. Make the example runnable and let **Run** show the output.
 
-The learner can edit the copy first. **Run** commits their free text and runs the current copy. **Skip and just run** runs it without an answer. Both reveal the lead and notes. The web UI shows the Prediction beside the latest output, keeps it on Reset and discards it on reload. The text stays in component state. It is never sent to the server, compared or scored. There is no Quiz Attempt, Exercise Attempt, Mastery or Review effect. Reading can always continue. Guests and readers without a Runner see the prompt and explanation immediately.
+The learner can edit the copy first. **Run** commits their free text and runs the current copy. **Skip and just run** runs it without an answer. Both reveal the lead and notes. The web UI shows the Prediction beside the latest output, keeps it on Reset and discards it on reload. The text stays in component state. It is never sent to the server, compared or scored. There is no Quiz Attempt, Exercise Attempt, Mastery or Review effect. Reading can always continue. Guests and readers without a Runner see the explanation when they open the panel.
 
 ### Expected Output
 
