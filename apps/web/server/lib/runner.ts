@@ -170,7 +170,7 @@ export async function runForSession(event: RequestEvent, request: RunRequest) {
 /** Run the authored program or a Session's edits to exactly the same files. */
 export function codeRunRequest(
   block: Extract<Block, { type: "code" }>,
-  edits?: { code: string } | { files: Record<string, string> },
+  edits?: ({ code: string } | { files: Record<string, string> }) & { stdin?: string },
 ): RunRequest | undefined {
   const entry = runtimeEntry(block.language);
   if (!block.runnable || !entry || entry.runtime !== block.runtime) return;
@@ -191,5 +191,5 @@ export function codeRunRequest(
     if (block.code === undefined || (edits && !("code" in edits))) return;
     files.push({ path: entry.path, content: edits?.code ?? block.code, role: "entry" });
   }
-  return programRunRequest(block.runtime, files, "");
+  return programRunRequest(block.runtime, files, edits?.stdin ?? "");
 }

@@ -182,8 +182,9 @@ test("Run uses the Python runtime for edits to a single file or group", () => {
     runnable: true,
   } as const;
   const python = { runtime: block.runtime, version: "3.15.3", command: "run", stdin: "" };
-  expect(codeRunRequest({ ...block, code: "pass" }, { code: "print(2)" })).toEqual({
+  expect(codeRunRequest({ ...block, code: "pass" }, { code: "print(2)", stdin: "1\n" })).toEqual({
     ...python,
+    stdin: "1\n",
     limits: RUN_LIMITS,
     files: [{ path: "main.py", role: "entry", content: "print(2)" }],
   });

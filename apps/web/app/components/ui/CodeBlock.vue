@@ -32,7 +32,6 @@ const { t } = useI18n();
 const open = ref(false);
 const panelId = useId();
 const panel = useTemplateRef("panel");
-const preview = computed(() => props.files?.find((file) => file.path === props.entry) ?? props);
 async function toggle(event: MouseEvent) {
   open.value = !open.value;
   if (!open.value) {
@@ -44,6 +43,7 @@ async function toggle(event: MouseEvent) {
 }
 const editable = computed(() => props.runnable && typeof props.runner === "function");
 const answer = ref("");
+const stdin = ref("");
 const revealed = ref(false);
 const predicting = computed(() => editable.value && !!props.prediction && !revealed.value);
 const needsAnswer = computed(() => predicting.value && !answer.value.trim());
@@ -54,8 +54,9 @@ const tabs = computed(() =>
     label: path === props.entry ? t("run.entry", { path }) : path,
   })),
 );
-const entryTab = () => String(props.files?.findIndex((file) => file.path === props.entry) ?? 0);
-const active = ref(entryTab());
+const entryIndex = computed(() => props.files?.findIndex((file) => file.path === props.entry) ?? 0);
+const preview = computed(() => props.files?.[entryIndex.value] ?? props);
+const active = ref(String(entryIndex.value));
 const editing = ref(false);
 const fileIndex = computed(() => Number(active.value));
 const current = computed(() => props.files?.[fileIndex.value] ?? props);
@@ -100,9 +101,10 @@ watch(
   ],
   (next, previous) => {
     if (next.length === previous.length && next.every((value, i) => value === previous[i])) return;
-    active.value = entryTab();
+    active.value = String(entryIndex.value);
     editing.value = false;
     answer.value = "";
+    stdin.value = "";
     revealed.value = false;
     resetAll();
     result.value = undefined;
@@ -119,16 +121,21 @@ async function run(skip = false) {
   failure.value = undefined;
   const input = sources.value ? { files: sources.value } : { code: copies.value[0]! };
   try {
-    const response = await props.runner(props.blockId!, input);
+    const response = await props.runner(props.blockId!, {
+      ...input,
+      stdin: stdin.value || undefined,
+    });
     if (submitted !== version.value) return;
     if (skip) answer.value = "";
     revealed.value = true;
     if (typeof response === "string") failure.value = response;
     else result.value = response;
-    if (props.prediction && document.activeElement === trigger) {
-      await nextTick();
-      status.value?.focus();
-    }
+    if (document.activeElement !== trigger) return;
+    await nextTick();
+    if (!panel.value || !status.value) return;
+    // Reveal output without scrolling the surrounding Lesson.
+    panel.value.scrollTop = status.value.offsetTop;
+    if (props.prediction) status.value.focus({ preventScroll: true });
   } finally {
     pending.value = false;
   }
@@ -166,6 +173,7 @@ async function run(skip = false) {
       :aria-label="title ?? $t('block.code')"
       tabindex="-1"
       class="s-program__panel"
+      :class="{ 'is-runnable': editable, 'has-notes': hasCodeNotes(props) }"
       :hidden="!open"
     >
       <template v-if="open">
@@ -231,15 +239,20 @@ async function run(skip = false) {
             :title="annotated ? $t('run.copy') : title"
           />
         </UiExerciseEditor>
-        <UiField v-if="predicting" :label="$t('run.prediction')">
-          <UiTextarea
-            v-model="answer"
-            class="s-program__answer"
-            :rows="2"
-            :maxlength="MAX_PREDICTION_LENGTH"
-            :readonly="pending"
-          />
-        </UiField>
+        <div v-if="editable" class="s-columns s-program__inputs">
+          <UiField v-if="predicting" :label="$t('run.prediction')">
+            <UiTextarea
+              v-model="answer"
+              class="s-program__answer"
+              :rows="2"
+              :maxlength="MAX_PREDICTION_LENGTH"
+              :readonly="pending"
+            />
+          </UiField>
+          <UiField :label="$t('run.stdin')" optional>
+            <UiTextarea v-model="stdin" class="s-program__answer" :rows="2" :readonly="pending" />
+          </UiField>
+        </div>
         <div v-if="editable" class="s-cluster s-program__actions">
           <UiButton
             variant="primary"
@@ -317,6 +330,7 @@ async function run(skip = false) {
             </figure>
             <UiRunOutput :result="result" />
           </template>
+          <p v-else class="s-label s-program__empty">{{ $t("run.output") }}</p>
         </div>
       </template>
     </div>
@@ -325,13 +339,53 @@ async function run(skip = false) {
 <style scoped>
 .s-program {
   container-type: inline-size;
-}
-.s-program,
-.s-program__panel:not([hidden]) {
   display: grid;
-  min-width: 0;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--s-3);
+}
+/* Let Run, edits and Code Notes reflow inside the disclosure only. */
+.s-program__panel:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  position: relative;
+  max-height: 80svh;
+  overflow: auto;
+  overflow-anchor: none;
+  padding: var(--s-2);
+  margin: calc(-1 * var(--s-2));
+}
+.s-program__panel > * {
+  flex-shrink: 0;
+}
+.s-program__panel.has-notes {
+  height: 22rem;
+}
+.s-program__panel.is-runnable {
+  height: 32rem;
+}
+.s-program__panel.is-runnable.has-notes {
+  height: 40rem;
+}
+@container (max-width: 38rem) {
+  /* Notes and the Prediction stack below the code on narrow screens. */
+  .s-program__panel.is-runnable.has-notes {
+    height: 54rem;
+  }
+}
+.s-program__inputs {
+  --s-gap: var(--s-3);
+}
+.s-program__status:has(.s-program__empty) {
+  display: grid;
+  flex-grow: 1;
+}
+.s-program__status .s-program__empty {
+  justify-content: center;
+  min-height: var(--s-16);
+  padding: var(--s-4);
+  border-radius: var(--s-radius-sm);
+  background: var(--s-code-bg);
 }
 .s-program__intro {
   display: flex;
@@ -400,9 +454,6 @@ async function run(skip = false) {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
-}
-.s-program__status:empty {
-  display: none;
 }
 .s-program__status > p {
   display: flex;

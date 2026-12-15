@@ -1,7 +1,7 @@
 import type { RunResult } from "@startodel/core";
 
 export type LessonOutput = Omit<RunResult, "memory">;
-type Sources = { code: string } | { files: Record<string, string> };
+type Sources = ({ code: string } | { files: Record<string, string> }) & { stdin?: string };
 type RunFailure = "busy" | "limited" | "invalid" | "unavailable" | "guest";
 export type LessonRunner =
   | "guest"

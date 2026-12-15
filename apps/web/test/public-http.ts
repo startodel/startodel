@@ -1221,6 +1221,7 @@ export function publicHttpTests(
     expect((await run(b, { track: track.slug, code: "1" }, path("plain"))).status).toBe(400);
     for (const change of [
       { entry: "worker.js" },
+      { stdin: "я".repeat(32769) },
       { runtime: "node-26" },
       { version: "latest" },
       { limits: { wallMs: 99999 } },
@@ -1274,7 +1275,7 @@ export function publicHttpTests(
 
   async function openCode(block: import("playwright").Locator, name = en.run.open) {
     await block.page().waitForFunction("window.useNuxtApp?.().isHydrating === false");
-    await block.getByRole("button", { name, exact: true }).click();
+    await block.getByRole("button", { name, exact: true }).press("Enter");
   }
 
   test("Code Block previews open in place and return focus to the disclosure", async () => {
@@ -1321,7 +1322,7 @@ export function publicHttpTests(
     expect(await open.evaluate((el) => el === document.activeElement)).toBe(true);
   }, 30000);
 
-  test("Prediction code keeps short lines compact and reveals Code Notes on the original lines", async () => {
+  test("Prediction code keeps lines compact and reveals output and Code Notes without moving the next Block", async () => {
     const { owner, lesson, track, b, app, single, fake } = await codeLesson();
     const code = "if (true) {\n\tlog(1);\n\n  log(2);\n}\n\n";
     const lines = code.slice(0, -1).split("\n");
@@ -1400,7 +1401,20 @@ export function publicHttpTests(
     expect(scroll).toBe(80);
     await block.getByRole("button", { name: ru.ui.copy, exact: true }).click();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(code);
+    await page.setViewportSize({ width: 390, height: 1100 });
+    await block.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+    const next = page.locator("#lesson-block-plain");
+    const before = await next.boundingBox();
+    fake.result.stdout = "Result\n".repeat(200);
     await block.getByRole("button", { name: ru.run.skip }).press("Enter");
+    await block.getByText(ru.run.finished, { exact: true }).waitFor();
+    expect((await next.boundingBox())!.y).toBe(before!.y);
+    const toggle = block.getByRole("button", { name: ru.run.notes, exact: true });
+    await toggle.click();
+    expect(await block.locator(".s-code__notes").count()).toBe(0);
+    expect((await next.boundingBox())!.y).toBe(before!.y);
+    await toggle.click();
+    expect((await next.boundingBox())!.y).toBe(before!.y);
     const marker = pre.getByRole("button");
     await marker.focus();
     expect(await marker.evaluate((el) => el.getBoundingClientRect().height)).toBeGreaterThanOrEqual(
@@ -1663,6 +1677,7 @@ export function publicHttpTests(
     expect(await lead.count()).toBe(0);
     expect(await button("Run").isDisabled()).toBe(true);
     await answer.fill("first\nsecond");
+    await block.getByLabel(en.run.stdin).fill("сыр\n123\n");
     await worker.click();
     await edit("second()");
     await main.click();
@@ -1673,9 +1688,16 @@ export function publicHttpTests(
     await button("Run").click();
     await block.getByText("Worker ready").waitFor();
     expect(await block.innerText()).toContain("41 ms");
+    expect(fake.requests[0]?.stdin).toBe("сыр\n123\n");
     expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(["second()", "first()"]);
     expect(await lead.isVisible()).toBe(true);
     const prediction = block.locator(".s-program__prediction pre");
+    expect(await prediction.textContent()).toBe("first\nsecond");
+    await button(en.ui.close).press("Space");
+    expect(await block.locator("pre").innerText()).toContain(files["main.js"]);
+    await openCode(block);
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("first()");
     expect(await prediction.textContent()).toBe("first\nsecond");
     await button("Reset").click();
     expect(await editor.innerText()).toContain(files["main.js"]);

@@ -7,9 +7,13 @@ import { found, rowId } from "../../../../../utils/input";
 
 const track = TrackSlug.optional();
 const source = z.string().max(MAX_CODE_FILE_LENGTH);
+const stdin = z
+  .string()
+  .refine((text) => Buffer.byteLength(text) <= 65536)
+  .optional();
 const edits = z.union([
-  z.strictObject({ track, code: source }),
-  z.strictObject({ track, files: runnerFiles }),
+  z.strictObject({ track, stdin, code: source }),
+  z.strictObject({ track, stdin, files: runnerFiles }),
 ]);
 
 function invalid(): never {
