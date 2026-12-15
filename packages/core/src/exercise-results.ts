@@ -33,27 +33,15 @@ const event = z.discriminatedUnion("type", [
 ]);
 
 // PostgreSQL jsonb cannot store NUL or a split surrogate pair.
-function excerpt(text: string) {
-  return text.slice(0, 500).replaceAll("\0", "�").toWellFormed();
+function excerpt(text: string, limit = 500) {
+  return text.slice(0, limit).replaceAll("\0", "�").toWellFormed();
 }
 
+type TestTask = Pick<ExerciseTask, "checks" | "files">;
+
 /** Accept only complete per-file reports. Program output is never parsed as an event. */
-export function exerciseRunResults(
-  result: RunResult,
-  { checks, files }: Pick<ExerciseTask, "checks" | "files">,
-): ExerciseReport {
-  const hiddenChecks = checks
-    .filter((c) => c.visibility === "hidden")
-    .map(({ title }) => ({ title }));
-  const incomplete: ExerciseReport = {
-    runResults: {
-      version: 2,
-      status: "error",
-      message: "The run did not produce a complete test report.",
-      tests: [],
-    },
-    hiddenChecks,
-  };
+function parseReport(result: RunResult, { checks, files }: TestTask) {
+  const incomplete = { stderr: result.stderr, message: "" };
   if (
     result.status !== "ok" ||
     result.signal !== null ||
@@ -79,6 +67,7 @@ export function exerciseRunResults(
       const suite = suites.get(item.file);
       if (!suite) return incomplete;
       if (item.type === "test:stdout" || item.type === "test:stderr") {
+        if (item.type === "test:stderr") incomplete.stderr += item.data.message;
         if (!suite.hidden) suite.output = excerpt(suite.output + item.data.message);
         continue;
       }
@@ -97,6 +86,8 @@ export function exerciseRunResults(
       } else if (item.type === "test:pass" || item.type === "test:fail") {
         const id = item.data.name;
         const check = checks.find((c) => c.id === id);
+        // Node names a failed import after the test file instead of a Check.
+        if (!check && item.type === "test:fail") incomplete.message = item.data.message;
         if (!check || outcomes.has(id) || suite.hidden !== (check.visibility === "hidden"))
           return incomplete;
         if (item.type === "test:pass") {
@@ -106,7 +97,7 @@ export function exerciseRunResults(
           suite.failed++;
           outcomes.set(id, {
             status: item.data.assertion ? "fail" : "error",
-            message: suite.hidden ? "" : excerpt(item.data.message),
+            message: item.data.message,
             suite,
           });
         }
@@ -120,12 +111,45 @@ export function exerciseRunResults(
   const statuses = [...outcomes.values()].map((o) => o.status);
   const passed = statuses.every((s) => s === "pass");
   if (result.exitCode !== (passed ? 0 : 1)) return incomplete;
+  return { outcomes, statuses, passed };
+}
+
+/** Author validation only. Exercise Attempts must never include hidden diagnostics. */
+export function exerciseValidationResults(result: RunResult, task: TestTask) {
+  const report = parseReport(result, task);
+  if ("stderr" in report)
+    return {
+      reason: result.status === "ok" ? "incomplete_report" : result.status,
+      stderr: excerpt(report.stderr, 1024),
+      message: excerpt(report.message, 1024),
+    };
+  const failures = task.checks.flatMap(({ id, visibility }) => {
+    const { status, message } = report.outcomes.get(id)!;
+    return status === "pass" ? [] : [{ id, visibility, message: excerpt(message, 1024) }];
+  });
+  return { passed: report.passed, failures };
+}
+
+export function exerciseRunResults(result: RunResult, task: TestTask): ExerciseReport {
+  const report = parseReport(result, task);
+  const { checks } = task;
+  if ("stderr" in report)
+    return {
+      runResults: {
+        version: 2,
+        status: "error",
+        message: "The run did not produce a complete test report.",
+        tests: [],
+      },
+      hiddenChecks: checks.filter((c) => c.visibility === "hidden").map(({ title }) => ({ title })),
+    };
+  const { outcomes, statuses, passed } = report;
   const tests: CheckResult[] = [];
   const hidden: ExerciseReport["hiddenChecks"] = [];
   for (const { id, title, visibility, onFail } of checks) {
     const { status, message, suite } = outcomes.get(id)!;
     if (visibility === "hidden") hidden.push({ title, ...(status !== "pass" && { onFail }) });
-    else tests.push({ name: title, status, message, output: suite.output });
+    else tests.push({ name: title, status, message: excerpt(message), output: suite.output });
   }
   return {
     runResults: statuses.every((s) => s === "error")

@@ -566,17 +566,19 @@ export function learningMcpTests(
       ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
     }, 15000);
 
+    const incrementTests: [string, string][] = [
+      ["inc.test.js", "positive"],
+      ["private-case.js", "private-id"],
+    ];
     function checkReport(...failures: string[]) {
-      return runnerReport(
-        [
-          ["inc.test.js", "positive"],
-          ["private-case.js", "private-id"],
-        ],
-        failures,
-      );
+      return runnerReport(incrementTests, failures);
     }
 
-    function runnerReport(tests: [string, string][], failures: string[] = []) {
+    function runnerReport(
+      tests: [string, string][],
+      failures: string[] = [],
+      failure = { assertion: true, message: "SECRET assertion" },
+    ) {
       const stdout = tests.flatMap(([file, name]) => {
         const failed = failures.includes(name);
         return [
@@ -584,7 +586,7 @@ export function learningMcpTests(
           {
             file,
             type: failed ? "test:fail" : "test:pass",
-            data: { name, assertion: true, message: "SECRET assertion" },
+            data: { name, ...failure },
           },
           {
             file,
@@ -1258,7 +1260,7 @@ export function learningMcpTests(
         expect(JSON.stringify(denied)).not.toContain("private-");
       }
       expect(fake.requests).toHaveLength(0);
-      fake.replies.push(checkReport(), checkReport("positive", "private-id"));
+      fake.replies.push(checkReport(), incrementReport(false));
       const result = await call("validate_exercise", target);
       expect(result.findings).toEqual(
         expect.arrayContaining([
@@ -1273,10 +1275,16 @@ export function learningMcpTests(
             patchPath: "steps[0].files[1].content",
             checkIds: ["positive"],
             hiddenCheckIds: ["private-id"],
+            failures: [
+              { id: "private-id", visibility: "hidden", message: "SECRET assertion" },
+              { id: "positive", visibility: "visible", message: "Expected 3, actual 2" },
+            ],
           }),
         ]),
       );
-      expect(JSON.stringify(result)).not.toMatch(/SECRET|private-(test|failure|visible|solution)/);
+      expect(JSON.stringify(result)).not.toMatch(
+        /SECRET (output|stack)|private-(test|failure|visible|solution)/,
+      );
       const files = exerciseV2.steps[0]!.files;
       expect(fake.requests).toEqual(
         [files[2], files[1]].map((file) =>
@@ -1298,6 +1306,56 @@ export function learningMcpTests(
         ).toEqual([]);
     }, 15000);
 
+    test("validate_exercise accepts a throwing starter and rejects a throwing solution when Checks ran", async () => {
+      const { fake, call } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const exercise = { ...shared, ...steps[0]!, kind: "write" };
+      exercise.files[2]!.content = "export function inc() { throw new Error('TODO') }";
+      exercise.files[1]!.content = "export function inc() { throw new Error('Oops') }";
+      for (const message of ["TODO", "Oops"])
+        fake.replies.push(
+          runnerReport(incrementTests, ["positive", "private-id"], { assertion: false, message }),
+        );
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        {
+          code: "exercise_solution_fails_checks",
+          failures: [
+            { id: "private-id", visibility: "hidden", message: "Oops" },
+            { id: "positive", visibility: "visible", message: "Oops" },
+          ],
+        },
+        { target: "example", reason: "ambiguous_example" },
+      ]);
+    }, 15000);
+
+    test("validate_exercise reports a Node import error even when the Runner has empty stderr", async () => {
+      const { fake, call } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const exercise = { ...shared, ...steps[0]!, kind: "write" };
+      exercise.files[1]!.content =
+        "console.error('Loading'); throw new Error('Import failed'); export function inc() {}";
+      const file = "inc.test.js";
+      const data = {
+        name: "/tmp/work-123456/inc.test.js",
+        assertion: false,
+        message: "Import failed",
+      };
+      fake.replies.push(checkReport("positive"), {
+        stdout: [
+          JSON.stringify({ file, type: "test:stderr", data: { message: "Loading\n" } }),
+          JSON.stringify({ file, type: "test:fail", data }),
+        ].join("\n"),
+        exitCode: 1,
+      });
+      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
+        code: "exercise_not_verified",
+        target: "solution",
+        reason: "incomplete_report",
+        message: expect.stringContaining("Import failed"),
+        stderr: "Loading\n",
+      });
+    }, 15000);
+
     test("validate_exercise distinguishes unverified runs from Check failures and stops at the author budget", async () => {
       const { fake, call } = await runnerFixture("100", "3");
       const args = { exercise: exerciseV2 };
@@ -1315,7 +1373,11 @@ export function learningMcpTests(
           expected("solution", "runner_unavailable"),
         ]),
       );
-      fake.replies.push({ ...checkReport(), status: "timeout" }, { stdout: "SECRET partial" });
+      const stderr = "Error: import failed\n    at inc.js:1:1\n" + "x".repeat(3000);
+      fake.replies.push(
+        { ...incrementReport(true), status: "timeout" },
+        { stdout: "SECRET partial", stderr, exitCode: 1 },
+      );
       const incomplete = await call("validate_exercise", args);
       expect(incomplete.findings).toEqual(
         expect.arrayContaining([
@@ -1324,6 +1386,7 @@ export function learningMcpTests(
         ]),
       );
       expect(JSON.stringify(incomplete)).not.toMatch(/SECRET|passes_all_checks|fails_checks/);
+      expect(incomplete.findings[1].stderr).toBe(stderr.slice(0, 1024));
       fake.result.status = "error";
       expect((await call("validate_exercise", args)).findings).toEqual(
         expect.arrayContaining([
@@ -1352,6 +1415,7 @@ export function learningMcpTests(
         code: "exercise_solution_fails_checks",
         checkIds: [],
         hiddenCheckIds: ["private-id"],
+        failures: [{ id: "private-id", visibility: "hidden", message: "SECRET assertion" }],
       });
       expect(fake.requests[2]!.files).toContainEqual({
         path: "other.js",
@@ -2696,6 +2760,7 @@ export function learningMcpTests(
         "exercise_solution_fails_checks",
         "exercise_example_mismatch",
         "exercise_not_verified",
+        "incomplete_report",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",
