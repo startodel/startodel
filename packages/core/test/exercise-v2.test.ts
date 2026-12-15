@@ -348,6 +348,25 @@ function warnings(block: unknown) {
     });
   return issues;
 }
+
+test("check_track locates each legacy Exercise and distinguishes an ignored false flag from absence", () => {
+  const legacy = { type: "exercise", id: "sum", prompt: "Add the numbers.", solution: "a + b" };
+  for (const fields of [
+    {},
+    { requiredForPracticeCompletion: false },
+    { requiredForPracticeCompletion: true },
+  ]) {
+    expect(warnings({ ...legacy, ...fields })).toMatchObject([
+      {
+        code: "exercise_legacy_format",
+        patchPath: "prompt",
+        hasRequiredForPracticeCompletion: "requiredForPracticeCompletion" in fields,
+      },
+    ]);
+  }
+  for (const block of [exercise, stepped]) expect(warnings(block)).toEqual([]);
+});
+
 test("a single goal in the target range passes, larger tasks get advisory locations", () => {
   for (const block of [
     exercise,

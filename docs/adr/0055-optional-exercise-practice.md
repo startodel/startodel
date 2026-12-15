@@ -4,7 +4,7 @@
 
 Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only the original Owner reading original Exercise v2 Blocks as MCP JSON receives their private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue, Practice Level and Quiz-only automatic Mastery 2 landed in [#347](https://github.com/startodel/startodel/issues/347). The Lesson announcement card, initial Solve panel, Later and Done for now landed in [#348](https://github.com/startodel/startodel/issues/348). [#349](https://github.com/startodel/startodel/issues/349) added the structured Solve panel, file editor, hint ladder, reference solution, Insert into editor, Check results and attempt history to the web UI.
 
-The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The agent-assisted legacy migration is pending in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The report and read-only migration draft support the author-led migration in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -126,6 +126,17 @@ Only `validate_exercise` reports `exercise_starter_passes_all_checks` and `exerc
 - For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for multiple sentences, a semicolon joining actions or more than six requirements.
 - Report `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Legacy Exercises retain prompt and fenced solution checks. The default `topic_without_exercise` warning has been retired. Authors can still request `checkWriteExercise`.
 
+### Legacy Exercise migration
+
+The original Owner can call `draft_exercise_migration` with `lessonId` and `blockId` from the Track report. A foreign Lesson, including an Enrollment, and a missing or ineligible Block all return the same not-found result. The Tool returns a proposed `draft` and `notes` without running code or changing stored data. Use TODO objects for missing fields so strict validation rejects them even where any nonempty text would pass. The author completes the draft, calls `validate_exercise` inline and uses the existing Block Tools to save the reviewed edit.
+
+Keep one task and its original kind. An omitted `kind` means `write`. Never infer `fix`.
+
+- For `write`, move `starterCode` to an editable starter and the answer to a solution file. Authors supply visible tests and matching Checks.
+- For `predict`, show the program read-only and use exact stdout as the solution. For `explain`, keep any program read-only, retain the model answer in the solution and explanation, and have the author write a rubric. Both kinds use `checks: []`.
+
+Keep the Block id when the task stays the same. [Updating the Block](0024-lesson-block-edits.md) keeps Exercise Attempts linked, but the new Block Hash makes earlier hashed attempts `outdated` in `versionStatus`. Attempts without a hash stay `unknown`. When the task changes meaningfully, insert a new Block with a fresh id and delete the old one in the same `edit_lesson_blocks` call.
+
 ## Consequences
 
 **Existing Topics without Quizzes lose the automatic path from Mastery 1 to 2.** Even if every Exercise is assessed as Got it, reading earns at most level 1. A higher Mastery level requires an external assessment with evidence through `set_mastery`, as for levels 3 and 4, or adding and passing Quizzes. Preserve earned Mastery and existing Review schedules. `check_track` reports `topic_without_quiz` for each Topic with Lessons and no Quiz.
@@ -134,7 +145,9 @@ For v2, the Session solution route and `reveal_exercise_solution` record the sam
 
 Preserve the [Exercise Attempt](0031-exercise-attempts-and-review-enrollment.md), its Original Language Block Hash (`exerciseHash`) and `versionStatus` (`current`, `outdated` or `unknown`). The `submissionId` retry check requires the same Lesson, Block and `stepId` when present. A different step is a conflict. Legacy Exercises still render `prompt`, `solution`, `starterCode`, `hints` and `kind`. They retain self-assessment and unlock the solution on first save. The schema still accepts `requiredForPracticeCompletion` and practice ignores it.
 
-**Not yet implemented (#352).** The agent-assisted migration will convert legacy Exercises to Exercise v2 and remove `requiredForPracticeCompletion`.
+`check_track` reports `exercise_legacy_format` once per legacy Exercise with `lessonId`, `blockId` and `patchPath` set to `prompt`. Report it by default so authors see the remaining work during normal Track checks. Warnings never block publishing. `hasRequiredForPracticeCompletion` records presence, including an explicit false.
+
+Keep accepting and ignoring `requiredForPracticeCompletion` until the report across all stored Lessons shows no Block carries it. Then remove it from the schema and author guidance under [#352](https://github.com/startodel/startodel/issues/352). Rewriting stored Blocks to strip the field would change their Block Hashes and mark Exercise Attempts outdated.
 
 The strict core Block schema includes Exercise v2. The `exercise_attempts` table stores the Step ID, Run Results, server verification flag and solution view flag. The nullable `review_note` belongs to the attempt row. Its edits invalidate a signed reset preview and deleting the attempt removes its note. The Practice Queue uses a composite foreign key for Lesson ownership under [ADR 0011](0011-composite-ownership.md) and [ADR 0044](0044-enrollment-replaces-fork.md). Its rows participate in the exclusive progress reset checks of [ADR 0052](0052-track-progress-reset.md).
 
