@@ -1,10 +1,4 @@
 import {
-  BlockId,
-  ExerciseAnswer,
-  ExerciseAssessment,
-  ExerciseAssessmentMethod,
-  ExerciseSubmissionId,
-  NonemptyText,
   QuizReasks,
   QuizAnswers,
   QuizSubmissionId,
@@ -14,7 +8,7 @@ import {
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
-import { translatedExerciseHistory } from "../lib/reading";
+import { registerExercisePractice } from "./exercises";
 import {
   entityUrl,
   empty,
@@ -24,7 +18,6 @@ import {
   resolveTopic,
   title,
   topicRef,
-  trackRef,
   type Register,
   type UserData,
 } from "./register";
@@ -40,7 +33,6 @@ function grillTitleWarnings(value: string) {
 
 export function registerPractice(register: Register, data: UserData, origin: string) {
   const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
-  const assessmentNote = NonemptyText.max(5000).optional();
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
   register(
@@ -89,69 +81,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
     ({ lessonId, id, blockId, answers, reasks, submissionId }) =>
       data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks, { submissionId }),
   );
-  const exercise = practiceBlock.safeExtend({
-    stepId: BlockId.optional(),
-    track: trackRef.optional(),
-  });
-  const locale = async () => (await data.getProfile())?.preferredLanguage ?? "en";
-  register(
-    "list_exercise_attempts",
-    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide agent-workflow.",
-    exercise,
-    async ({ lessonId, id, blockId, stepId, track }) => {
-      const lesson = lessonId ?? id!;
-      const attempts = await data.exerciseHistory(lesson, blockId, { stepId });
-      return translatedExerciseHistory(data, lesson, blockId, attempts, track, await locale());
-    },
-    { readOnlyHint: true },
-  );
-  register(
-    "get_exercise_attempt",
-    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with versionStatus and any Check results. Pass track for the Reading Language. See read_guide agent-workflow.",
-    z.strictObject({ attemptId: id, track: trackRef.optional() }),
-    async ({ attemptId, track }) => {
-      const attempt = await data.getExerciseAttempt(attemptId);
-      if (!attempt) return;
-      const history = await translatedExerciseHistory(
-        data,
-        attempt.lessonId,
-        attempt.blockId,
-        [attempt],
-        track ?? attempt.trackId ?? undefined,
-        await locale(),
-      );
-      return history?.[0];
-    },
-    { readOnlyHint: true },
-  );
-  register(
-    "submit_exercise_attempt",
-    "Save the learner’s answer to a legacy Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt. Retrying a submissionId returns the stored attempt for that Lesson and Block. Exercise v2 Checks require a Session and run only on the server.",
-    practiceBlock.safeExtend({
-      answer: ExerciseAnswer,
-      track: trackRef.optional(),
-      submissionId: ExerciseSubmissionId.optional().describe(
-        "Generate one UUID per Exercise Attempt and reuse it on delivery retries.",
-      ),
-    }),
-    ({ lessonId, id, blockId, answer, track, submissionId }) =>
-      data.saveExerciseAttempt(lessonId ?? id!, blockId, answer, track, submissionId),
-  );
-  register(
-    "assess_exercise_attempt",
-    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Every Exercise v2 Block is rejected until #350. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
-    practiceBlock.safeExtend({
-      attemptId: id,
-      assessment: ExerciseAssessment,
-      feedback: assessmentNote,
-      assessmentMethod: ExerciseAssessmentMethod.exclude(["test_execution"], {
-        error: "Only the server can record test_execution. Use self or agent_review.",
-      }).optional(),
-      evidence: assessmentNote,
-    }),
-    ({ lessonId, id, blockId, attemptId, assessment, ...details }) =>
-      data.assessExerciseAttempt(lessonId ?? id!, blockId, attemptId, assessment, details),
-  );
+  registerExercisePractice(register, data);
   register(
     "mark_lesson_read",
     "Mark a Lesson by lessonId or id as read when the learner confirms. Returns Lesson Progress with the read time and resulting Topic Mastery.",

@@ -685,6 +685,132 @@ export function learningMcpTests(
       });
     });
 
+    test("learner Exercise Check shares Runner limits, keeps retries and rejects manual results", async () => {
+      const { app, author, reader, owner, learner, fake, block, target, ref } =
+        await learnerExercise("1");
+      const files = { "inc.js": "export const inc = n => n+1" };
+      const input = { ...target, files, track: ref.trackId, submissionId: randomUUID() };
+      const submit = "submit_exercise_attempt";
+      const other = await connect(undefined, app.origin);
+      expect(await other.call(submit, input, true)).toEqual({ error: "Not found" });
+      for (const extra of [
+        { "inc.test.js": "" },
+        { "private-case.js": "" },
+        { ["__proto__"]: "" },
+        { "fixture.js": "" },
+      ]) {
+        const denied = await learner.call(
+          submit,
+          { ...input, files: { ...files, ...extra } },
+          true,
+        );
+        expect(denied.error).toContain("starter files");
+      }
+      for (const extra of [
+        { userId: author.user.id },
+        { prediction: "3" },
+        { answer: "3" },
+        { serverVerified: true },
+      ])
+        expect(
+          await learner.client.callTool({ name: submit, arguments: { ...input, ...extra } }),
+        ).toMatchObject({ isError: true });
+      expect(fake.requests).toHaveLength(0);
+      fake.replies.push(incrementReport(true));
+      const [attempt, retry] = await Promise.all([
+        learner.call(submit, input),
+        learner.call(submit, input),
+      ]);
+      expect(retry).toEqual(attempt);
+      expect(attempt).toMatchObject({
+        files,
+        assessment: "got-it",
+        assessmentMethod: "test_execution",
+        serverVerified: true,
+        versionStatus: "current",
+        runResults: {
+          status: "pass",
+          tests: [{ name: "Two becomes three", output: "inc(2) = 3" }],
+        },
+      });
+      expect(attempt.hiddenChecks).toEqual([{ title: "private-other" }]);
+      expectLearnerResult(attempt);
+      expect(await learner.call("list_exercise_attempts", target)).toEqual([attempt]);
+      expect(await learner.call(submit, { ...input, stepId: "other" }, true)).toEqual({
+        error: "submissionId already used for a different Lesson, Block or Step.",
+      });
+      expect(await learner.call(submit, { ...target, files }, true)).toEqual({
+        error: "Runner rate limit exceeded",
+      });
+      expect(fake.requests).toHaveLength(1);
+      expect(fake.requests[0]).toMatchObject({
+        limits: RUN_LIMITS,
+        command: "test",
+        files: [
+          { path: "inc.js", content: files["inc.js"] },
+          exerciseV2.steps[0]!.files[3],
+          { path: "fixture.js" },
+          { ...exerciseV2.steps[0]!.files[0], role: "hidden" },
+        ],
+      });
+      const assessment = { ...block, attemptId: attempt.id, assessment: "not-yet" };
+      expect(await author.call("assess_exercise_attempt", assessment, true)).toEqual({
+        error: "Not found",
+      });
+      expect((await learner.call("assess_exercise_attempt", assessment, true)).error).toContain(
+        submit,
+      );
+      expect(await learner.call("get_exercise_attempt", { attemptId: attempt.id })).toEqual(
+        attempt,
+      );
+      expect(await reader.exerciseHistory(block.lessonId, block.blockId)).toHaveLength(1);
+      fake.status = 502;
+      expect(await author.call(submit, input, true)).toEqual({ error: "Runner unavailable" });
+      expect(fake.requests).toHaveLength(2);
+      expect(await owner.exerciseHistory(block.lessonId, block.blockId)).toEqual([]);
+    });
+
+    test("learner Exercise predictions use complete stdout and never run solution files", async () => {
+      const { owner, learner, fake, block } = await learnerExercise();
+      const { steps: _steps, command: _command, runtime: _runtime, ...shared } = exerciseV2;
+      const program = { path: "main.js", role: "readonly", content: "console.log(3)" };
+      await owner.updateLesson(block.lessonId, {
+        blocks: [
+          {
+            ...shared,
+            kind: "predict",
+            files: [program, { path: "expected.txt", role: "solution", content: "3" }],
+            checks: [],
+            hints: [],
+            explanation: "Prints three.",
+          },
+        ],
+      });
+      fake.replies.push({ stdout: "3\n" }, { stdout: "3\n" });
+      for (const [prediction, status] of [
+        ["3", "fail"],
+        ["3\n", "pass"],
+      ]) {
+        const attempt = await learner.call("submit_exercise_attempt", { ...block, prediction });
+        expect(attempt).toMatchObject({
+          answer: prediction,
+          serverVerified: true,
+          runResults: { status, tests: [{ output: "3\n" }] },
+        });
+        expect(await learner.call("get_exercise_attempt", { attemptId: attempt.id })).toEqual(
+          attempt,
+        );
+        expectLearnerResult(attempt);
+      }
+      expect(fake.requests).toHaveLength(2);
+      for (const run of fake.requests)
+        expect(run).toMatchObject({
+          command: "run",
+          limits: RUN_LIMITS,
+          files: [{ ...program, role: "entry" }],
+        });
+    });
+
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const learner = await connect(undefined, app.origin);
