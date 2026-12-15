@@ -7,7 +7,8 @@ import { topicActivity } from "./activity.ts";
 import { and, count, desc, eq, inArray, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import { startOfNextLocalDay, trackNextActionWithTopic, type MasteryLevel } from "@startodel/core";
 import { nextDueReview } from "./practice.ts";
-import { quizAttemptColumns, type Transaction } from "./owned.ts";
+import { trackProgressSummary } from "./track-progress.ts";
+import { quizAttemptColumns, type CatalogKey, type Transaction } from "./owned.ts";
 import { practiceByTopic, duePracticeCount } from "./practice-queue.ts";
 import { recentExerciseAttempts } from "./exercises.ts";
 import type { Connection } from "./index.ts";
@@ -235,6 +236,14 @@ export function progressForUser(db: Connection, userId: string, timeZone = "UTC"
         },
         { isolationLevel: "repeatable read", accessMode: "read only" },
       );
+    },
+    async getTrackProgress(ref: CatalogKey) {
+      const now = new Date();
+      await enrollLevelOneReviews(db, userId, now);
+      return db.transaction((tx) => trackProgressSummary(tx, userId, ref, dueBefore(now)), {
+        isolationLevel: "repeatable read",
+        accessMode: "read only",
+      });
     },
     async getProgress() {
       await enrollLevelOneReviews(db, userId, new Date());

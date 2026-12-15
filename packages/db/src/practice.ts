@@ -22,7 +22,7 @@ import {
   type QuizAnswers,
   type QuizReasks,
 } from "@startodel/core";
-import { and, desc, eq, isNotNull, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, lt, or, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import { ownedId, type Transaction } from "./owned.ts";
 import { quizTranslationVersion } from "./translations.ts";
@@ -242,7 +242,7 @@ export async function nextDueReview(
   };
 }
 
-function reviewsBefore(db: Connection, userId: string, before: Date) {
+export function reviewsBefore(db: Connection, userId: string, before: Date, slugs?: string[]) {
   return db
     .select({
       topicId: topics.id,
@@ -262,7 +262,13 @@ function reviewsBefore(db: Connection, userId: string, before: Date) {
       topicMastery,
       and(eq(topicMastery.userId, userId), eq(topicMastery.topicId, topics.id)),
     )
-    .where(and(eq(reviewItems.userId, userId), lt(reviewItems.dueAt, before)))
+    .where(
+      and(
+        eq(reviewItems.userId, userId),
+        lt(reviewItems.dueAt, before),
+        slugs && inArray(topics.slug, slugs),
+      ),
+    )
     .orderBy(reviewItems.dueAt, topics.id);
 }
 

@@ -312,6 +312,50 @@ export function publicHttpTests(
     expect(await read(b)).toMatchObject([first, only]);
   });
 
+  test("Track progress follows each Session learner’s latest assessed Steps", async () => {
+    const stepped = {
+      ...exerciseV2,
+      steps: [...exerciseV2.steps, { ...exerciseV2.steps[0]!, id: "second" }],
+    };
+    const { lesson, owner, recipient, a, b, track, enroll } = await exerciseLesson(stepped, {
+      ...exerciseTranslation,
+      steps: [...exerciseTranslation.steps, { ...exerciseTranslation.steps[0]!, id: "second" }],
+    });
+    const path = "/api/tracks/" + track.id + "/progress";
+    expect((await request(path)).status).toBe(401);
+    expect((await request(path, b)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await request(path, b)).status).toBe(404);
+    await enroll(b);
+    const get = async (cookie = b) => (await request(path, cookie)).json();
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const check = (stepId: string, pass: boolean) =>
+      recipient.checkExercise(
+        lesson.id,
+        "increment",
+        { stepId, files: { "inc.js": "return 1" } },
+        async () => ({ ...runner.result, ...incrementReport(pass) }),
+      );
+    await check("first", true);
+    expect((await get()).exercises.attempted).toHaveLength(1);
+    await recipient.deferExercise(lesson.id, "increment", "second");
+    const report = await get();
+    expect(report.exercises.deferred).toHaveLength(1);
+    expect(report.dueExerciseSteps).toMatchObject([{ stepId: "second" }]);
+    expect(JSON.stringify(report)).not.toMatch(/private-|SECRET|hiddenTest|solutionViewed/);
+    expect(report).toEqual(
+      await (await request("/api/tracks/" + track.slug + "/progress", b)).json(),
+    );
+    expect((await get(a)).exercises.notStarted).toHaveLength(1);
+    await check("second", true);
+    expect((await get()).exercises.solved).toHaveLength(1);
+    await check("first", false);
+    expect((await get()).exercises.attempted).toHaveLength(1);
+    await recipient.leaveTrack(track.id);
+    expect((await request(path, b)).status).toBe(404);
+  });
+
   test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
     const stepped = {
       ...exerciseV2,
@@ -602,6 +646,11 @@ export function publicHttpTests(
     expect(await call("submit_exercise_attempt", { ...target, files })).toEqual({
       error: "Runner rate limit exceeded",
     });
+    const progress = await safe(await request("/api/tracks/" + track.id + "/progress", b));
+    expect(await call("get_progress", { track: track.slug })).toEqual(progress);
+    expect(progress.exercises.attempted).toMatchObject([
+      { lessonId: lesson.id, blockId: "increment" },
+    ]);
     const views = await env().db.$client.query(
       "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
       [reader.id, lesson.id],

@@ -1,10 +1,5 @@
 import { runnerConfigured } from "../../lib/runner";
-import {
-  publicLessonBlock,
-  quizAnswerFeedback,
-  quizQuestionHash,
-  type Block,
-} from "@startodel/core";
+import { publicLessonBlock, quizAnswerFeedback, matchesQuiz, type Block } from "@startodel/core";
 import { defineHandler } from "nuxt/server";
 import { userData } from "../../lib/database";
 import {
@@ -29,10 +24,7 @@ function reviewForAttempt(
   presented: Quiz,
   { answers, questionResults, ...score }: SavedAttempt,
 ) {
-  const matches =
-    answers.length === original.questions.length &&
-    questionResults.length === original.questions.length &&
-    original.questions.every((q, i) => quizQuestionHash(q) === questionResults[i]?.hash);
+  const matches = matchesQuiz(original.questions, { answers, questionResults });
   return {
     ...score,
     ...(matches && {

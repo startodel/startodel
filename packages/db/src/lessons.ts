@@ -588,6 +588,26 @@ async function presentedQuiz(
   return quiz?.type === "quiz" ? quiz : undefined;
 }
 
+export function latestQuizAttempts(db: Connection, userId: string, lessonIds: string[]) {
+  return db
+    .selectDistinctOn([quizAttempts.lessonId, quizAttempts.blockId], {
+      lessonId: quizAttempts.lessonId,
+      blockId: quizAttempts.blockId,
+      answers: quizAttempts.answers,
+      questionResults: quizAttempts.questionResults,
+      correct: quizAttempts.correct,
+      total: quizAttempts.total,
+    })
+    .from(quizAttempts)
+    .where(and(eq(quizAttempts.userId, userId), inArray(quizAttempts.lessonId, lessonIds)))
+    .orderBy(
+      quizAttempts.lessonId,
+      quizAttempts.blockId,
+      desc(quizAttempts.createdAt),
+      desc(quizAttempts.id),
+    );
+}
+
 export function lessonsForUser(db: Connection, userId: string) {
   async function lockLesson(tx: Transaction, id: string, expectedRevision?: number) {
     const [row] = await tx
@@ -1076,18 +1096,7 @@ export function lessonsForUser(db: Connection, userId: string) {
       });
     },
     latestQuizAttempts(lessonId: string) {
-      return db
-        .selectDistinctOn([quizAttempts.blockId], {
-          lessonId: quizAttempts.lessonId,
-          blockId: quizAttempts.blockId,
-          answers: quizAttempts.answers,
-          questionResults: quizAttempts.questionResults,
-          correct: quizAttempts.correct,
-          total: quizAttempts.total,
-        })
-        .from(quizAttempts)
-        .where(and(eq(quizAttempts.userId, userId), eq(quizAttempts.lessonId, lessonId)))
-        .orderBy(quizAttempts.blockId, desc(quizAttempts.createdAt), desc(quizAttempts.id));
+      return latestQuizAttempts(db, userId, [lessonId]);
     },
     async canReadLesson(id: string) {
       const [row] = await db

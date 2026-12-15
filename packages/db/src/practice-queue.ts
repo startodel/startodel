@@ -5,7 +5,7 @@ import {
   schedulePractice,
   startOfNextLocalDay,
   type Block,
-  type ExerciseTask,
+  type ExerciseV2,
   type PracticeEvent,
   type PracticeLevel,
 } from "@startodel/core";
@@ -51,11 +51,50 @@ export async function scheduleStep(
     });
 }
 
-function stepSolved(userId: string, step = sql`${queue}`) {
-  return sql<boolean>`coalesce((select a.assessment='got-it' from exercise_attempts a
+// A later pending answer or Runner error never displaces an assessment.
+function stepAssessment(userId: string, step = sql`${queue}`) {
+  return sql`(select coalesce(a.assessment,'pending') from exercise_attempts a
       where a.user_id=${userId} and a.lesson_id=${step}.lesson_id and a.block_id=${step}.block_id
         and a.step_id is not distinct from ${step}.step_id and a.exercise_hash=${step}.exercise_hash
-        and a.assessment is not null order by a.created_at desc,a.id desc limit 1),false)`;
+      order by (a.assessment is not null) desc,a.created_at desc,a.id desc limit 1)`;
+}
+
+type Exercise = Extract<Block, { type: "exercise" }>;
+
+/** Match Steps by original Block Hash, including assessments whose queue entry was replaced. */
+export async function exerciseStepStates(
+  db: Connection,
+  userId: string,
+  exercises: { lessonId: string; block: Exercise }[],
+) {
+  const steps = exercises.flatMap(({ lessonId, block }, ordinal) => {
+    const hash = blockHash(block);
+    const ids = "steps" in block ? block.steps.map((step) => step.id) : [null];
+    return ids.map((id, position) => ({
+      ordinal,
+      position,
+      lesson_id: lessonId,
+      block_id: block.id,
+      step_id: id,
+      exercise_hash: hash,
+    }));
+  });
+  const { rows } = await db.execute<{
+    ordinal: number;
+    stepId: string | null;
+    box: PracticeLevel | null;
+    dueAt: string | null;
+    hash: string;
+    assessment: string | null;
+  }>(sql`
+    select s.ordinal, s.step_id as "stepId", q.box, q.due_at as "dueAt",
+      s.exercise_hash as hash, ${stepAssessment(userId, sql`s`)} as assessment
+    from jsonb_to_recordset(${JSON.stringify(steps)}::jsonb)
+      as s(ordinal int, position int, lesson_id uuid, block_id text, step_id text, exercise_hash text)
+    left join practice_queue q on q.user_id=${userId} and q.lesson_id=s.lesson_id
+      and q.block_id=s.block_id and q.step_id is not distinct from s.step_id and q.exercise_hash=s.exercise_hash
+    order by s.ordinal, s.position`);
+  return Map.groupBy(rows, (row) => row.ordinal);
 }
 
 /** Use the readable Lesson's original Blocks, before applying the Reading Language. */
@@ -64,57 +103,31 @@ export async function lessonExercisePractice(
   userId: string,
   lesson: { id: string; blocks: Block[] },
 ) {
-  const steps = lesson.blocks.flatMap((block, ordinal) => {
-    if (block.type !== "exercise" || !("statement" in block)) return [];
-    const hash = blockHash(block);
-    const tasks = "steps" in block ? block.steps : [{ ...block, id: null }];
-    return tasks.map(({ id, hints }, position) => ({
-      hint_tiers: hints.map((h) => h.tier),
-      ordinal,
-      position,
-      lesson_id: lesson.id,
-      block_id: block.id,
-      step_id: id,
-      exercise_hash: hash,
-    }));
-  });
-  if (!steps.length) return [];
-
-  // Assessments survive a revision replacing the queue entry. Prefer unfinished Steps
-  // in authored order, falling back to the first Step when all are solved.
-  const { rows } = await db.execute<{
-    blockId: string;
-    stepId: string | null;
-    queued: boolean;
-    solved: boolean;
-    hash: string;
-    hintTiers: ExerciseTask["hints"][number]["tier"][];
-  }>(sql`
-    select s.block_id as "blockId", s.step_id as "stepId", q.id is not null as queued,
-      s.exercise_hash as hash, s.hint_tiers as "hintTiers", ${stepSolved(userId, sql`s`)} as solved
-    from jsonb_to_recordset(${JSON.stringify(steps)}::jsonb)
-      as s(ordinal int, position int, lesson_id uuid, block_id text, step_id text, exercise_hash text, hint_tiers jsonb)
-    left join practice_queue q on q.user_id=${userId} and q.lesson_id=s.lesson_id
-      and q.block_id=s.block_id and q.step_id is not distinct from s.step_id and q.exercise_hash=s.exercise_hash
-    order by s.ordinal, s.position`);
-  return Array.from(
-    Map.groupBy(rows, (row) => row.blockId),
-    ([blockId, group]) => {
-      const { hash, stepId, queued } = group.find((step) => !step.solved) ?? group[0]!;
-      return {
-        blockId,
-        hash,
-        stepId,
-        queued,
-        steps: group.map(({ stepId, queued, solved, hintTiers }) => ({
-          stepId,
-          queued,
-          solved,
-          hintTiers,
-        })),
-      };
-    },
+  const blocks = lesson.blocks.filter(
+    (block): block is ExerciseV2 => block.type === "exercise" && "statement" in block,
   );
+  if (!blocks.length) return [];
+  const states = await exerciseStepStates(
+    db,
+    userId,
+    blocks.map((block) => ({ lessonId: lesson.id, block })),
+  );
+  return blocks.map((block, ordinal) => {
+    const tasks = "steps" in block ? block.steps : [block];
+    const group = states.get(ordinal)!;
+    const steps = group.map(({ stepId, box, assessment }, i) => ({
+      stepId,
+      queued: box !== null,
+      solved: assessment === "got-it",
+      hintTiers: tasks[i]!.hints.map((h) => h.tier),
+    }));
+    const { stepId, queued } = steps.find((step) => !step.solved) ?? steps[0]!;
+    return { blockId: block.id, hash: group[0]!.hash, stepId, queued, steps };
+  });
+}
+
+export function exerciseTitle(block: Exercise) {
+  return block.title ?? ("statement" in block ? block.statement.goal : block.prompt);
 }
 
 // Hash only the queued Block in its Original Language. Never return the Block itself.
@@ -134,7 +147,9 @@ async function currentSteps(
       lessonTitle: lessons.title,
       exerciseHash: queue.exerciseHash,
       block: sql<Block | null>`(select b from jsonb_array_elements(${lessons.blocks}) b where b->>'id'=${queue.blockId})`,
-      solved: filter.details ? stepSolved(userId) : sql<boolean>`false`,
+      solved: filter.details
+        ? sql<boolean>`coalesce(${stepAssessment(userId)}='got-it',false)`
+        : sql<boolean>`false`,
     })
     .from(queue)
     .innerJoin(
@@ -164,7 +179,7 @@ async function currentSteps(
     return [
       {
         ...step,
-        title: block.title ?? ("statement" in block ? block.statement.goal : block.prompt),
+        title: exerciseTitle(block),
         ...("statement" in block && {
           difficulty: block.difficulty,
           estimatedMinutes: block.statement.estimatedMinutes,
@@ -175,8 +190,12 @@ async function currentSteps(
 }
 
 export async function practiceByTopic(db: Connection, userId: string, topicIds?: string[]) {
+  return practiceLevels(await currentSteps(db, userId, { topicIds }));
+}
+
+export function practiceLevels(steps: { topicId: string; box: PracticeLevel }[]) {
   const levels = new Map<string, PracticeLevel>();
-  for (const { topicId, box } of await currentSteps(db, userId, { topicIds })) {
+  for (const { topicId, box } of steps) {
     if (box < (levels.get(topicId) ?? Infinity)) levels.set(topicId, box);
   }
   return (...ids: string[]) => {

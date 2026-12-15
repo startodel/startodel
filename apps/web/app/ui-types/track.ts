@@ -78,3 +78,31 @@ export interface TrackPageLinks {
   analytics: LinkTarget;
   codes?: LinkTarget;
 }
+
+type ExerciseLink = { lessonId: string; blockId: string; title: string };
+export interface TrackProgress {
+  perTrack: { trackSlug: string; readCount: number; lessonCount: number }[];
+  perTopic: {
+    topicId: string;
+    title: string;
+    level: number;
+    practiceLevel?: number;
+    readCount: number;
+    lessonCount: number;
+  }[];
+  exercises: Record<"solved" | "deferred" | "attempted" | "notStarted", ExerciseLink[]>;
+  quizMistakes: {
+    lessonId: string;
+    blockId: string;
+    questionIndex: number;
+    prompt: string;
+    chosen: string | null;
+  }[];
+  dueReviews: { topicId: string; title: string; hasQuiz: boolean }[];
+  dueExerciseSteps: (ExerciseLink & { stepId: string | null })[];
+  nextStep:
+    | { kind: "review"; title: string; href: string }
+    | { kind: "study"; topic: { title: string; firstLessonId: string } }
+    | { kind: "grill"; id: string; title: string }
+    | { kind: "onboarding" | "plan" | "awaiting_author" | "first-track" };
+}

@@ -1073,6 +1073,17 @@
     "actual": "Actual",
     "output": "Program output"
   },
+  "trackProgress": {
+    "title": "Track progress",
+    "reviews": "Due Reviews",
+    "mistakes": "Quiz mistakes",
+    "answer": "Your answer was {answer}",
+    "due": "Due Exercise Steps",
+    "exercises": "Exercises",
+    "deferred": "Deferred",
+    "attempted": "Attempted, unsolved",
+    "notStarted": "Not started"
+  },
   "exercisePractice": {
     "note": "Review note",
     "addNote": "Add review note",
