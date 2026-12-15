@@ -659,6 +659,81 @@ export async function checkSidebarProgress(page, owner, origin, shot) {
   await page.locator(".lesson-end").getByRole("status").getByText(ruCopy.lesson.read).waitFor();
 }
 
+export async function checkCodePanel({ page, owner, visit, shot, runner }) {
+  for (const locale of ["en", "ru"]) {
+    const ru = locale === "ru";
+    const { run } = ru ? ruCopy : en;
+    const topic = await owner.upsertTopic({
+      slug: "input-" + locale,
+      title: ru ? "Ввод данных" : "Reading input",
+    });
+    const lesson = await owner.createLesson({
+      topicId: topic.id,
+      title: ru ? "Удвоение числа" : "Doubling a number",
+      blocks: [
+        {
+          id: "double",
+          type: "code",
+          title: "double.py",
+          language: "python",
+          runtime: "python-3.15",
+          runnable: true,
+          prediction: ru
+            ? "Что выведет программа, если ввести 21?"
+            : "What prints if you enter 21?",
+          code: "n = int(input())\nprint(n * 2)",
+          explanation: ru ? "Программа удваивает число." : "The program doubles the number.",
+          notes: [
+            {
+              line: 1,
+              text: ru
+                ? "`int` превращает строку в число."
+                : "`int` converts the text to a number.",
+            },
+            { line: 2, text: ru ? "`print` выводит результат." : "`print` displays the result." },
+          ],
+        },
+        {
+          id: "next",
+          type: "theory",
+          markdown: ru ? "Попробуйте ввести другое число." : "Try another number.",
+        },
+      ],
+    });
+    for (const width of [1440, 390]) {
+      await page.setViewportSize({ width, height: width === 390 ? 1440 : 1200 });
+      await visit((ru ? "/ru" : "") + "/lessons/" + lesson.id);
+      const block = page.locator("#lesson-block-double");
+      const button = (name) => block.getByRole("button", { name, exact: true });
+      const capture = async (state) => {
+        await page.mouse.move(0, 0);
+        await shot(`lesson-code-panel-${locale}-${state}-${width}`, { fullPage: false });
+      };
+      await block.locator("pre span[style]").first().waitFor();
+      await page.evaluate(() => document.fonts.ready);
+      assert.equal(await button(run.start).count(), 0);
+      await capture("collapsed");
+      await button(run.open).click();
+      await block.locator("pre span[style]").first().waitFor();
+      await block.getByLabel(run.prediction).fill("42");
+      await block.getByLabel(run.stdin).fill("21");
+      await capture("before");
+      const next = page.locator("#lesson-block-next");
+      const before = await next.boundingBox();
+      runner.replies.push({ stdout: "42\n" });
+      await button(run.start).click();
+      await block.locator(".s-output").getByText("42", { exact: true }).waitFor();
+      assert.equal(runner.requests.at(-1).stdin, "21");
+      assert.equal((await next.boundingBox()).y, before.y);
+      assert.ok(await block.locator(".s-code__notes").isVisible());
+      await capture("after");
+      await button(run.notes).click();
+      assert.equal(await block.locator(".s-code__notes").count(), 0);
+      assert.equal((await next.boundingBox()).y, before.y);
+    }
+  }
+}
+
 const starter = "function Counter() {\n  const count = 0;\n  return <b>{count}</b>;\n}";
 
 export async function checkLessonInteractions({ page, owner, visit, shot }) {

@@ -11,6 +11,7 @@ import { checkHomepage } from "./homepage-screenshots.mjs";
 import { checkLessonFlags } from "./flag-screenshots.mjs";
 import { checkLessonBlocks, checkReadingSurfaces } from "./lesson-block-screenshots.mjs";
 import {
+  checkCodePanel,
   checkLessonInteractions,
   checkQuizSignals,
   checkSidebarProgress,
@@ -532,6 +533,7 @@ async function exercise() {
   }
   if (flow === "--code-run") {
     await owner.updateProfile({ onboardedAt: new Date() });
+    await checkCodePanel({ page, owner, visit, shot, runner });
     const topic = await owner.upsertTopic({ slug: "workers", title: "Worker threads" });
     const lesson = await owner.createLesson({
       topicId: topic.id,
@@ -2501,6 +2503,7 @@ async function exercise() {
   await page.waitForURL(origin + englishPath);
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11")) {
+    await checkCodePanel({ page, owner, visit, shot, runner });
     await checkLessonInteractions({ page, owner, visit, shot });
     await checkTopicCompletion({ page, owner, visit, shot });
     await checkQuizSignals({ page, owner, visit, shot });
@@ -2622,7 +2625,7 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
-  if (flow === "--code-run" || flow === "--exercise-check") runner = await fakeRunner();
+  if (!flow || flow === "--code-run" || flow === "--exercise-check") runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;
