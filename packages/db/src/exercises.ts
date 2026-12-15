@@ -1,4 +1,4 @@
-import { readableLesson, readableTopic, readableTrack } from "./enrollment.ts";
+import { lessonOwner, readableLesson, readableTopic, readableTrack } from "./enrollment.ts";
 import {
   blockHash,
   exerciseRunRequest,
@@ -14,13 +14,14 @@ import {
   type Block,
   type ExerciseAssessmentMethod,
   type ExerciseVersionStatus,
-  type VerifiedPracticeProgress,
 } from "@startodel/core";
-import { and, desc, eq, isNull, inArray, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.ts";
 import type { Connection, Database } from "./index.ts";
-import { lockLessonTopic, raiseMastery } from "./lessons.ts";
+import { scheduleStep } from "./practice-queue.ts";
+import { masteryForUser } from "./mastery.ts";
+import { lockLessonTopic } from "./lessons.ts";
 import {
   exerciseAttemptColumns,
   lockSubmission,
@@ -33,62 +34,6 @@ import { exerciseAttempts, exerciseSolutionViews, lessons, tracks } from "./sche
 
 const newest = [desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id)];
 
-export function practiceProgress(
-  rows: ({ completed: number; total: number } | undefined)[],
-): VerifiedPracticeProgress {
-  let completed = 0;
-  let total = 0;
-  for (const counts of rows) {
-    if (!counts) continue;
-    completed += counts.completed;
-    total += counts.total;
-  }
-  const status = !total
-    ? "none"
-    : !completed
-      ? "not-started"
-      : completed === total
-        ? "verified"
-        : "partial";
-  return { completed, total, status };
-}
-
-// Each Lesson row binds a learner to readable content. Only Author Analytics scopes attempts by Track.
-// A v2 Step is evidence of an attempt, never of completing an entire legacy Exercise.
-export function exerciseCounts(lessonRows: SQL) {
-  return sql`select user_id,topic_id,
-      count(*)::int as exercises, count(attempt_id)::int as attempted,
-      count(*) filter (where legacy and (required or not has_required))::int as total,
-      count(*) filter (where legacy and (required or not has_required) and assessment='got-it')::int as completed
-    from (
-      select l.user_id,l.topic_id,a.id as attempt_id,a.assessment,not (b ? 'statement') as legacy,
-        b @> '{"requiredForPracticeCompletion":true}' as required,
-        bool_or(b @> '{"requiredForPracticeCompletion":true}') over (partition by l.user_id,l.topic_id) as has_required
-      from (${lessonRows}) l cross join lateral jsonb_array_elements(l.blocks) b
-      left join lateral (
-        select id,assessment from ${exerciseAttempts}
-        where user_id=l.user_id and lesson_id=l.lesson_id and block_id=b->>'id'
-          and (run_results is null) = (not (b ? 'statement'))
-          and (l.track_id is null or track_id is null or track_id=l.track_id)
-        order by ${sql.join(newest, sql`, `)} limit 1
-      ) a on true
-      where b->>'type'='exercise'
-    ) attempts group by user_id,topic_id`;
-}
-
-export async function practiceByTopic(db: Connection, userId: string, ids?: string[]) {
-  const scope = and(
-    readableTopic(userId, lessons.userId, lessons.topicId),
-    ids && inArray(lessons.topicId, ids),
-  );
-  const counts = exerciseCounts(sql`
-    select ${userId}::uuid as user_id, null::uuid as track_id, topic_id, id as lesson_id, blocks
-    from ${lessons} where ${scope}`);
-  const { rows } = await db.execute<{ topic_id: string; completed: number; total: number }>(counts);
-  const countsByTopic = new Map(rows.map((row) => [row.topic_id, row]));
-  return (...topicIds: string[]) => practiceProgress(topicIds.map((id) => countsByTopic.get(id)));
-}
-
 async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, blockId: string) {
   const topic = await lockLessonTopic(tx, userId, lessonId);
   if (!topic) return;
@@ -98,8 +43,7 @@ async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, 
     .where(readableLesson(userId, lessonId))
     .for("share");
   const block = lesson?.blocks.find((b) => b.id === blockId);
-  // Legacy saves and self-assessments cannot verify v2 Steps.
-  if (block?.type === "exercise" && !("statement" in block)) return { ...topic, block };
+  if (block?.type === "exercise") return { ...topic, block };
 }
 
 export function exerciseVersion(hash: string | null, block: Block | null): ExerciseVersionStatus {
@@ -152,10 +96,6 @@ async function savedSubmission(connection: Connection, userId: string, submissio
       and(eq(exerciseAttempts.userId, userId), eq(exerciseAttempts.submissionId, submissionId)),
     );
   return saved;
-}
-
-function lessonOwner(tx: Transaction, userId: string, lessonId: string) {
-  return sql`(${tx.select({ owner: lessons.userId }).from(lessons).where(readableLesson(userId, lessonId))})`;
 }
 
 function attemptContext(
@@ -245,6 +185,23 @@ export function exercisesForUser(db: Connection, userId: string) {
         .orderBy(...newest);
       return rows.map(withVersion);
     },
+    deferExercise(lessonId: string, blockId: string, stepId?: string) {
+      return db.transaction(async (tx) => {
+        const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
+        if (!exercise) return;
+        const { block } = exercise;
+        if ("statement" in block ? !exerciseTaskForStep(block, stepId) : stepId !== undefined)
+          return;
+        await scheduleStep(
+          tx,
+          userId,
+          { lessonId, blockId, stepId, exerciseHash: blockHash(block) },
+          "defer",
+          new Date(),
+        );
+        return true;
+      });
+    },
     recordSolutionView(
       lessonId: string,
       blockId: string,
@@ -252,20 +209,21 @@ export function exercisesForUser(db: Connection, userId: string) {
       exerciseHash: string,
     ) {
       return db.transaction(async (tx) => {
-        // Serialize a reveal and a save on the same learner Topic anchor.
-        if (!(await lockLessonTopic(tx, userId, lessonId))) return;
-        const [lesson] = await tx
-          .select({ blocks: lessons.blocks })
-          .from(lessons)
-          .where(readableLesson(userId, lessonId));
-        const block = lesson?.blocks.find((b) => b.id === blockId);
+        const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
         if (
-          block?.type !== "exercise" ||
-          !("statement" in block) ||
-          blockHash(block) !== exerciseHash ||
-          !exerciseTaskForStep(block, stepId)
+          !exercise ||
+          !("statement" in exercise.block) ||
+          blockHash(exercise.block) !== exerciseHash ||
+          !exerciseTaskForStep(exercise.block, stepId)
         )
           return;
+        await scheduleStep(
+          tx,
+          userId,
+          { lessonId, blockId, stepId, exerciseHash },
+          "solution",
+          new Date(),
+        );
         await tx
           .insert(exerciseSolutionViews)
           .values({
@@ -346,6 +304,7 @@ export function exercisesForUser(db: Connection, userId: string) {
               ),
             )
             .returning({ id: exerciseSolutionViews.id });
+          const now = new Date();
           const [attempt] = await tx
             .insert(exerciseAttempts)
             .values({
@@ -361,7 +320,7 @@ export function exercisesForUser(db: Connection, userId: string) {
               ...(status !== "error" && {
                 assessment: status === "pass" ? ("got-it" as const) : ("not-yet" as const),
                 assessmentMethod: "test_execution" as const,
-                assessedAt: sql`clock_timestamp()`,
+                assessedAt: now,
               }),
             })
             .returning({ id: exerciseAttempts.id });
@@ -370,7 +329,17 @@ export function exercisesForUser(db: Connection, userId: string) {
             .from(exerciseAttempts)
             .innerJoin(lessons, attemptLesson(userId))
             .where(ownedId(exerciseAttempts, userId, attempt!.id));
-          return saved && withVersion(saved);
+          if (!saved) return;
+          const result = withVersion(saved);
+          if (result.assessment && result.versionStatus === "current")
+            await scheduleStep(
+              tx,
+              userId,
+              { lessonId, blockId, stepId, exerciseHash },
+              { assessment: result.assessment, solutionViewed: !!view },
+              now,
+            );
+          return result;
         });
       });
     },
@@ -412,7 +381,7 @@ export function exercisesForUser(db: Connection, userId: string) {
           }
         }
         const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
-        if (!exercise) return;
+        if (!exercise || "statement" in exercise.block) return;
         const track = await readingForUser(tx, userId).trackForTopic(exercise.topicId, trackRef);
         if (trackRef && track?.slug !== trackRef && track?.id !== trackRef.toLowerCase()) return;
         const [attempt] = await tx
@@ -447,7 +416,7 @@ export function exercisesForUser(db: Connection, userId: string) {
         throw new RangeError("Only the server can record test_execution.");
       return db.transaction(async (tx) => {
         const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
-        if (!exercise) return;
+        if (!exercise || "statement" in exercise.block) return;
         const now = new Date();
         const [attempt] = await tx
           .update(exerciseAttempts)
@@ -468,14 +437,20 @@ export function exercisesForUser(db: Connection, userId: string) {
             ),
           )
           .returning(exerciseAttemptColumns);
-        if (attempt)
-          return {
-            attempt: {
-              ...attempt,
-              versionStatus: exerciseVersion(attempt.exerciseHash, exercise.block),
-            },
-            mastery: await raiseMastery(tx, userId, exercise.anchorId, exercise.topicId),
-          };
+        if (!attempt) return;
+        const versionStatus = exerciseVersion(attempt.exerciseHash, exercise.block);
+        if (attempt.exerciseHash && versionStatus === "current")
+          await scheduleStep(
+            tx,
+            userId,
+            { lessonId, blockId, exerciseHash: attempt.exerciseHash },
+            { assessment },
+            now,
+          );
+        return {
+          attempt: { ...attempt, versionStatus },
+          mastery: (await masteryForUser(tx, userId).getMastery(exercise.topicId))?.level ?? 0,
+        };
       });
     },
   };

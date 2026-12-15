@@ -62,15 +62,21 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       data.recordSolutionView(lesson.id, block.id, undefined, blockHash(block));
     expect(await view(learner)).toBeUndefined();
     await learner.enrollTrack(members[0]!.handle, track.slug);
-    await learner.markLessonRead(lesson.id);
+    await learner.deferExercise(lesson.id, block.id);
     const before = await preview(learner);
     expect(await view(learner)).toBe(true);
     await view(learner);
     await view(author);
     const after = await preview(learner);
     expect(after.impact).toEqual(before.impact);
+    expect(after.impact).toMatchObject({
+      status: "ready",
+      counts: { queuedSteps: 1, exercises: 0 },
+    });
     expect(await commit(before.snapshot, learner)).toBeUndefined();
     expect(await commit(after.snapshot, learner)).toMatchObject({ id: track.id });
+    expect(await learner.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    expect((await author.listPracticeQueue()).upcoming).toHaveLength(1);
     const views = await db.$client.query(
       "select user_id from exercise_solution_views where lesson_id=$1",
       [lesson.id],
@@ -102,6 +108,7 @@ describe.skipIf(!url)("exclusive Track progress", () => {
         practiceQuizzes: 1,
         reasks: 1,
         exercises: 1,
+        queuedSteps: 1,
         mastery: 1,
         unlocks: 1,
         scheduledReviews: 1,

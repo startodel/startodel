@@ -49,7 +49,6 @@ const topicDetailsNew = {
     summary: "A CPU profile shows where a running service spends its time.",
   },
   mastery: { level: 0 },
-  practice: { completed: 0, total: 0, status: "none" as const },
   lessons: [],
   prerequisites: [{ id: "t09", title: "Memory leaks and heap snapshots" }],
   dependents: [],

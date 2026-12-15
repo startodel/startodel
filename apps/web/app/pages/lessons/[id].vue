@@ -315,7 +315,6 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
     details.exerciseAttempts = details.exerciseAttempts.map((a) =>
       a.id === previous.id ? result.attempt : a,
     );
-    details.mastery = Math.max(details.mastery, result.mastery);
     await Promise.all([refresh(), refreshDashboard()]);
   } catch {
     saveFailed.add(id);

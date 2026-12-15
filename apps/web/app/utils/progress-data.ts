@@ -6,6 +6,7 @@ export interface ProgressTopic {
   ordinal: number;
   title: string;
   level: number;
+  practiceLevel?: number;
   read: number;
   lessons: number;
   nextReview: string | null;

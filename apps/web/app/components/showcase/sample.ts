@@ -277,10 +277,7 @@ export function sampleTopicDetails(id: string | undefined): TopicDetails | undef
       objectives: topic.id === "t04" ? timerObjectives : [],
     },
     mastery: { level: topic.level },
-    practice:
-      topic.id === "t04"
-        ? { completed: 1, total: 2, status: "partial" }
-        : { completed: 0, total: 0, status: "none" },
+    practiceLevel: topic.id === "t04" ? 1 : undefined,
     lessons: sampleTopicLessons.slice(0, topic.lessons).map((lesson, i) => ({
       id: lesson.id,
       title: lesson.title,

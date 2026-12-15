@@ -40,7 +40,7 @@ export function readingHttpTests(
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
 ) {
-  test("Topic and Track views show verified practice separately from Mastery only for current Exercises", async () => {
+  test("Topic and Track views show Practice Level separately from Mastery only for queued steps", async () => {
     const cookie = await signIn("practice-reader");
     const { user } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
@@ -54,33 +54,24 @@ export function readingHttpTests(
     const trackPath = "/tracks/" + track.slug;
     const html = async (path: string) =>
       (await (await request(path, cookie)).text()).split('<script type="application/json"')[0]!;
-    const check = async (practice: { completed: number; total: number; status: string }) => {
-      expect(await (await request("/api" + topicPath, cookie)).json()).toMatchObject({
-        mastery: { level: 2 },
-        practice,
-      });
-      expect(await (await request("/api" + trackPath + "/graph", cookie)).json()).toMatchObject({
-        practice,
-        topics: [{ level: 2, practice }],
-      });
-    };
-    await check({ completed: 0, total: 0, status: "none" });
-    for (const path of [topicPath, trackPath])
-      expect(await html(path)).not.toContain("Verified practice");
     await data.updateLesson(lesson.id, {
       blocks: [quiz, { ...exercise, requiredForPracticeCompletion: true }],
     });
-    await check({ completed: 0, total: 1, status: "not-started" });
-    const pending = await html(topicPath);
-    expect(pending).toContain("Verified practice 0/1");
-    expect(pending).toContain("Mastery earned, practice incomplete.");
-    expect(await html(trackPath)).toContain("Verified practice 0/1");
     const attempt = (await data.saveExerciseAttempt(lesson.id, exercise.id, "break"))!;
+    expect(await html(topicPath)).not.toContain("Practice level");
+    await data.deferExercise(lesson.id, exercise.id);
+    expect(await html(topicPath)).toContain("Practice level 0");
     await data.assessExerciseAttempt(lesson.id, exercise.id, attempt.id, "got-it");
-    await check({ completed: 1, total: 1, status: "verified" });
-    const verified = await html(topicPath);
-    expect(verified).toContain("Verified practice 1/1");
-    expect(verified).not.toContain("Mastery earned, practice incomplete.");
+    expect(await (await request("/api" + topicPath, cookie)).json()).toMatchObject({
+      mastery: { level: 2 },
+      practiceLevel: 1,
+    });
+    const graph = await (await request("/api" + trackPath + "/graph", cookie)).json();
+    expect(graph).not.toHaveProperty("practice");
+    expect(graph.topics).toMatchObject([{ level: 2, practiceLevel: 1 }]);
+    expect(await html(topicPath)).toContain("Practice level 1");
+    expect(await html("/progress")).toContain("Practice level 1");
+    expect(await html(trackPath)).not.toContain("Verified practice");
   });
 
   test("the Lesson payload follows the selected Track before and after a read, including due Reviews", async () => {

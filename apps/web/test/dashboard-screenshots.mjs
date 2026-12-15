@@ -101,7 +101,18 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
       },
     ],
   });
-  const timers = await owner.createLesson({ topicId: timing.id, title: "Работа таймеров" });
+  const timers = await owner.createLesson({
+    topicId: timing.id,
+    title: "Работа таймеров",
+    blocks: [
+      {
+        type: "exercise",
+        id: "timers",
+        prompt: "Как отменить таймер?",
+        solution: "Передайте идентификатор таймера в clearTimeout.",
+      },
+    ],
+  });
   const lesson = await owner.createLesson({
     topicId: rendering.id,
     title: "Подготовка следующего кадра",
@@ -115,6 +126,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
   const primary = main.locator(".s-button--primary");
   const resume = main.locator(".s-agenda__reading a.s-button");
   const allReviews = main.locator(".s-dashboard__reviews a");
+  const practice = main.locator('a[href$="/progress#practice"]');
   const queue = main.locator(".s-agenda__queue a");
   const days = main.locator(".s-day__button");
   const disclosure = main.locator(".s-agenda__progress summary");
@@ -153,6 +165,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
         await setTheme(theme);
         await visit(route);
         await page.evaluate(() => document.fonts.ready);
+        assert.equal(await practice.count(), view === "dashboard" ? 0 : 1);
         if (view === "dashboard") {
           assert.equal(await days.first().locator(".s-day__count").innerText(), "2");
           assert.equal(
@@ -300,6 +313,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
 
   // The outside Review stays due. Reading takes priority as soon as this Track's Reviews clear.
   await owner.recordReviewResult(timing.id, "strong");
+  await owner.deferExercise(timers.id, "timers");
   const extra = await Promise.all(
     Array.from({ length: 24 }, (_, i) =>
       owner.upsertTopic({ slug: "extra-" + i, title: "Extra " + i }),
@@ -317,6 +331,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
           prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
         );
         assert.equal(await allReviews.getAttribute("href"), prefix + "/reviews");
+        assert.equal(await practice.getAttribute("href"), prefix + "/progress#practice");
         assert.equal(await resume.count(), 0);
         assert.equal(await disclosure.count(), 0);
         assert.equal(
@@ -335,6 +350,7 @@ export async function checkDashboard({ page, visit, signIn, request, origin, db,
     }
     for (const state of ["empty", "waiting", "clear"]) {
       await visit(prefix + "/design/screens/dashboard?state=" + state + "&chrome=0");
+      assert.equal(await practice.count(), 0);
       if (state === "clear") {
         assert.equal(await days.first().locator(".s-day__count").innerText(), "");
         assert.equal(await primary.getAttribute("href"), prefix + "/design/screens/lesson");

@@ -16,7 +16,7 @@ Each authored Quiz option stores its `text` and optional single-line inline `fee
 
 An Exercise uses Markdown for its `prompt`, `hints` and `solution`. The learner can reveal the solution after trying the Exercise. Put solution code in a fenced block with a language. Supply `starterCode` as raw source without a Markdown fence.
 
-An Exercise may carry the boolean `requiredForPracticeCompletion`. It belongs to the original Block, contributes to its Block Hash and stays visible when the solution is hidden. A Translation can omit the field or repeat its exact value. The reader always uses the current original value. [ADR 0031](0031-exercise-attempts-and-review-enrollment.md) defines how it selects Exercises for verified practice.
+An Exercise may carry the boolean `requiredForPracticeCompletion`. It belongs to the original Block, contributes to its Block Hash and stays visible when the solution is hidden. A Translation can omit the field or repeat its exact value. Under [ADR 0055](0055-optional-exercise-practice.md), the reader ignores this legacy field when scheduling practice or determining completion.
 
 For a `write` Exercise (the default kind) with a programming `language`, Lesson writes and dry runs warn when the solution lacks nonempty fenced code. The warning identifies the Block’s `solution` field and allows the write. It uses the same rule and message as `exercise_solution_without_code` in `check_track`. See [Block-level Lesson edits](0024-lesson-block-edits.md) and [Track content checks](0025-track-content-checks.md).
 

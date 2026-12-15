@@ -1,4 +1,4 @@
-import type { TranslationStatus, VerifiedPracticeProgress } from "@startodel/core";
+import type { TranslationStatus, PracticeLevel } from "@startodel/core";
 
 /** A Topic as its page shows it: the Mastery, the Lessons and the Topics on its signal path. */
 export interface TopicDetails {
@@ -13,7 +13,7 @@ export interface TopicDetails {
     lang?: string;
   };
   mastery: { level: number };
-  practice: VerifiedPracticeProgress;
+  practiceLevel?: PracticeLevel;
   lessons: { id: string; title: string; readAt: string | null; lang?: string }[];
   prerequisites: { id: string; title: string; lang?: string }[];
   dependents: { id: string; title: string; lang?: string }[];

@@ -7,7 +7,7 @@ import {
   type QuizConfidence,
 } from "@startodel/core";
 import { sql, type SQL } from "drizzle-orm";
-import { exerciseCounts, exerciseVersion, practiceProgress } from "./exercises.ts";
+import { exerciseVersion } from "./exercises.ts";
 import type { Connection } from "./index.ts";
 import { ownedCatalogRow, type CatalogKey } from "./owned.ts";
 import { tracks } from "./schema.ts";
@@ -49,8 +49,6 @@ type TopicProgress = {
   lastActiveAt: string | null;
   exercises: number;
   attempted: number;
-  completed: number;
-  total: number;
 };
 
 async function topicProgress(db: Connection, base: SQL) {
@@ -61,7 +59,14 @@ async function topicProgress(db: Connection, base: SQL) {
         max(p.read_at) as stamp from member_lessons l left join lesson_progress p
         on p.user_id=l.user_id and p.lesson_id=l.lesson_id group by 1,2
     ), exercise_counts as (
-      ${exerciseCounts(sql`select * from member_lessons`)}
+      select l.user_id,l.topic_id,count(*)::int as exercises,
+        count(*) filter (where exists (
+          select 1 from exercise_attempts a where a.user_id=l.user_id and a.lesson_id=l.lesson_id
+            and a.block_id=b->>'id' and (a.run_results is null) = (not (b ? 'statement'))
+            and (a.track_id is null or a.track_id=l.track_id)
+        ))::int as attempted
+      from member_lessons l cross join lateral jsonb_array_elements(l.blocks) b
+      where b->>'type'='exercise' group by l.user_id,l.topic_id
     ), events as (
       select l.enrollment_id,l.topic_id,a.created_at as stamp from member_lessons l join quiz_attempts a
         on a.user_id=l.user_id and a.lesson_id=l.lesson_id
@@ -76,8 +81,7 @@ async function topicProgress(db: Connection, base: SQL) {
     select m.enrollment_id as "enrollmentId",m.topic_id as "topicId",m.title,
       coalesce(tm.level,0) as level,coalesce(l.read,0) as "readCount",coalesce(l.total,0) as "lessonCount",
       greatest(l.stamp,a.stamp,o.created_at,case when tm.level>0 then tm.updated_at end) as "lastActiveAt",
-      coalesce(e.exercises,0) as exercises,coalesce(e.attempted,0) as attempted,
-      coalesce(e.completed,0) as completed,coalesce(e.total,0) as total
+      coalesce(e.exercises,0) as exercises,coalesce(e.attempted,0) as attempted
     from members m left join lesson_counts l using(enrollment_id,topic_id)
     left join activity a using(enrollment_id,topic_id) left join exercise_counts e using(user_id,topic_id)
     left join topic_mastery tm on tm.user_id=m.user_id and tm.topic_id=m.anchor_id
@@ -118,7 +122,6 @@ async function learners(db: Connection, base: SQL, progress: TopicProgress[]) {
       topicsComplete: topics.filter(isTopicComplete).length,
       completed: topics.length > 0 && topics.every(isTopicComplete),
       mastery: median(topics.map((t) => t.level)),
-      practice: practiceProgress(topics),
       lastActiveAt: stamp > 0 ? new Date(stamp).toISOString() : null,
     };
   });
@@ -359,7 +362,6 @@ export function analyticsForAuthor(db: Connection, author: string) {
               counts,
               median: median(all.map((t) => t.level)),
               quizAccuracy: quizTotals(qs).accuracy,
-              practice: practiceProgress(all),
               exerciseCompletion: exercises
                 ? all.reduce((n, t) => n + t.attempted, 0) / exercises
                 : null,
@@ -391,7 +393,6 @@ export function analyticsForAuthor(db: Connection, author: string) {
             read: t.readCount,
             lessons: t.lessonCount,
             mastery: t.level,
-            practice: practiceProgress([t]),
           })),
           ...details,
         };

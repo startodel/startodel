@@ -1382,30 +1382,24 @@ export function learningMcpTests(
       });
     });
 
-    test("progress Tools distinguish Quiz Mastery from verified practice and expose their schemas", async () => {
+    test("progress Tools expose Practice Level only for Topics with queued steps", async () => {
       const { client, call } = await connect();
       const { tools } = await client.listTools();
       const output = (name: string) => tools.find((tool) => tool.name === name)!.outputSchema;
-      const fields = {
-        practice: {
-          required: ["completed", "total", "status"],
-          properties: {
-            completed: { type: "integer" },
-            total: { type: "integer" },
-            status: { enum: ["none", "not-started", "partial", "verified"] },
-          },
-        },
-      };
+      const fields = { practiceLevel: { enum: [0, 1, 2, 3, 4] } };
       const rows = { items: { properties: fields } };
-      expect(output("get_progress")).toMatchObject({
-        properties: { perTopic: rows, perTrack: rows },
-      });
+      expect(output("get_progress")).toMatchObject({ properties: { perTopic: rows } });
       expect(output("get_topic")).toMatchObject({ properties: fields });
       expect(output("list_topics")).toMatchObject({ properties: { items: rows } });
-      expect(output("get_track_graph")).toMatchObject({ properties: { ...fields, topics: rows } });
-      expect(output("get_track_analytics")).toMatchObject({
-        properties: { topics: rows, learners: rows, learner: { properties: fields } },
-      });
+      expect(output("get_track_graph")).toMatchObject({ properties: { topics: rows } });
+      for (const name of [
+        "get_progress",
+        "get_topic",
+        "list_topics",
+        "get_track_graph",
+        "get_track_analytics",
+      ])
+        expect(JSON.stringify(output(name))).not.toContain('"practice"');
       const track = await call("create_track", { title: "Runtime" });
       const { events, intro } = await call("upsert_topics", {
         topics: [
@@ -1431,31 +1425,35 @@ export function learningMcpTests(
       });
       expect((await call("get_lesson", { id: lesson.id })).blocks[1]).toEqual(required);
       await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
-      const none = { completed: 0, total: 0, status: "none" };
-      const practice = { completed: 0, total: 1, status: "not-started" };
-      const topics = [
-        { id: intro, practice: none },
-        { id: events, level: 2, practice },
-      ];
-      expect(await call("get_track_graph", { trackId: track.id })).toMatchObject({
-        practice,
-        topics,
+      expect(await call("get_topic", { id: events })).not.toHaveProperty("practiceLevel");
+      const ref = { lessonId: lesson.id, blockId: "extra" };
+      const attempt = await call("submit_exercise_attempt", { ...ref, answer: "setTimeout(fn)" });
+      await call("assess_exercise_attempt", {
+        ...ref,
+        attemptId: attempt.id,
+        assessment: "got-it",
       });
-      expect(await call("get_topic", { id: intro })).toMatchObject({ practice: none });
-      expect(await call("list_topics")).toMatchObject([
-        { id: events, practice },
-        { id: intro, practice: none },
+      const graph = await call("get_track_graph", { trackId: track.id });
+      expect(graph).not.toHaveProperty("practice");
+      expect(graph.topics).toMatchObject([
+        { id: intro },
+        { id: events, level: 2, practiceLevel: 1 },
       ]);
-      expect(await call("get_progress")).toMatchObject({
-        perTrack: [{ trackId: track.id, practice }],
-        perTopic: [
-          { topicId: events, level: 2, practice },
-          { topicId: intro, practice: none },
-        ],
-      });
+      expect(graph.topics[0]).not.toHaveProperty("practiceLevel");
+      expect(await call("get_topic", { id: events })).toMatchObject({ practiceLevel: 1 });
+      expect(await call("list_topics")).toMatchObject([
+        { id: events, practiceLevel: 1 },
+        { id: intro },
+      ]);
+      const progress = await call("get_progress");
+      expect(progress.perTrack[0]).not.toHaveProperty("practice");
+      expect(progress.perTopic).toMatchObject([
+        { topicId: events, level: 2, practiceLevel: 1 },
+        { topicId: intro },
+      ]);
     });
 
-    test("only the learner can assess their Exercise Attempts and raise Mastery in an Enrollment", async () => {
+    test("only the learner can assess their Exercise Attempts and Mastery stays unchanged in an Enrollment", async () => {
       const { db } = environment();
       const author = await connect();
       const learner = await connect();
@@ -1518,11 +1516,7 @@ export function learningMcpTests(
         assessmentMethod: "agent_review",
         evidence: "Named the step before the callback.",
       };
-      for (const [value, mastery] of [
-        ["not-yet", 1],
-        ["partly", 1],
-        ["got-it", 2],
-      ] as const) {
+      for (const value of ["not-yet", "partly", "got-it"]) {
         const result = await learner.call("assess_exercise_attempt", {
           id: lesson.id,
           blockId: ref.blockId,
@@ -1539,21 +1533,18 @@ export function learningMcpTests(
             exerciseHash: attempt.exerciseHash,
             versionStatus: "outdated",
           },
-          mastery,
+          mastery: 1,
         });
         expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([
           result.attempt,
         ]);
       }
-      expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(2);
-      const verified = { completed: 1, total: 1, status: "verified" };
-      expect(await learner.call("get_topic", { id: topic.id })).toMatchObject({
-        practice: verified,
-      });
+      expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(1);
+      expect(await learner.call("get_topic", { id: topic.id })).not.toHaveProperty("practiceLevel");
       expect(await learner.call("get_progress")).toMatchObject({
-        perTrack: [{ practice: verified }],
+        perTrack: [{ completed: 1 }],
         perTopic: expect.arrayContaining([
-          expect.objectContaining({ topicId: topic.id, level: 2, practice: verified }),
+          expect.objectContaining({ topicId: topic.id, level: 1 }),
         ]),
       });
       expect((await author.call("get_progress")).recentExerciseAttempts).toEqual([]);
@@ -3236,7 +3227,7 @@ export function learningMcpTests(
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "predict_exercise_without_code",
-        "topic_without_exercise",
+        "topic_without_quiz",
         "topic_without_diagram",
         "track_without_links",
         "lesson_too_short",
@@ -3529,7 +3520,7 @@ export function learningMcpTests(
         baseline.issues,
       );
       expect(baseline.issues).toContainEqual(
-        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.intro }),
+        expect.objectContaining({ code: "topic_without_quiz", topicId: ids.intro }),
       );
     });
 
@@ -4830,7 +4821,6 @@ export function learningMcpTests(
           patchPath: "questions[1].options[0].text",
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
-        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.timers }),
         expect.objectContaining({ code: "track_without_links", slugs: [] }),
         expect.objectContaining({ code: "topic_without_diagram", topicId: ids.timers }),
         expect.objectContaining({

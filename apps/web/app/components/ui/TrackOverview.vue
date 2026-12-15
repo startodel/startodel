@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { TrackLanguage, TrackNextAction, VerifiedPracticeProgress } from "@startodel/core";
+import type { TrackLanguage, TrackNextAction } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
 import type { ProgrammeLesson, LinkTarget } from "../../ui-types/nav";
@@ -12,7 +12,6 @@ import type { TrackSummary, TrackPageLinks } from "../../ui-types/track";
 const props = defineProps<{
   /** The Track. Absent while it loads. */
   track?: TrackSummary;
-  practice?: VerifiedPracticeProgress;
   links?: TrackPageLinks;
   loadFailed?: boolean;
   topics: BoardTopic[];
@@ -117,16 +116,6 @@ async function selectAction(id: string) {
             <UiBadge tone="stone" pad>{{
               $t("board.completedOf", { ...countArgs(completed), total: $n(topics.length) })
             }}</UiBadge>
-            <UiBadge
-              v-if="practice?.total"
-              :icon="practice.status === 'verified' ? 'check' : 'exercise'"
-              >{{
-                $t("topic.verifiedPractice", {
-                  completed: $n(practice.completed),
-                  total: $n(practice.total),
-                })
-              }}</UiBadge
-            >
             <UiTrackAccess :access="track.visibility" />
           </template>
           <template #actions>

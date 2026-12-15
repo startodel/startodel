@@ -55,8 +55,19 @@ async function seed(owner, locale) {
             ? "Вызов функции добавляет в стек новый кадр. Когда функция возвращает значение, её кадр снимается со стека."
             : "A function call adds a frame to the stack. Returning from the function removes that frame and resumes its caller.",
         },
+        ...(i === 0
+          ? [
+              {
+                type: "exercise",
+                id: "frames",
+                prompt: ru ? "Нарисуйте стек вызовов" : "Draw the call stack",
+                solution: ru ? "По одному кадру на вызов." : "One frame per call.",
+              },
+            ]
+          : []),
       ],
     });
+    if (i === 0) await owner.deferExercise(lesson.id, "frames");
     first ??= lesson;
     if (levels[i]) await owner.markLessonRead(lesson.id);
     await owner.setMastery(topic.id, levels[i]);
@@ -163,6 +174,13 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         assert.equal(overflow, 0, name + " table overflow " + overflow);
         assert.ok(await page.locator(".s-tally__bar").isVisible());
         if (!specimen) {
+          assert.equal(
+            await page.locator("#practice a").getAttribute("href"),
+            prefix + "/lessons/" + lesson.id + "#lesson-block-frames",
+          );
+          assert.ok(
+            await page.getByText(ru ? "Уровень практики 0" : "Practice level 0").isVisible(),
+          );
           const levels = [4, 2, 3, 1, 0, 1, 2, 0, 0, 3];
           const cells = page.locator(".s-trackstrip__cells i");
           assert.deepEqual(await cells.allInnerTexts(), levels.map(String));
@@ -180,13 +198,16 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
         await page.emulateMedia({ colorScheme: "light" });
         await capture(name);
         console.log(name + " · Progress frame at x=" + bounds.x + ", width=" + bounds.width);
-        if (!specimen) await checkSort(page, ru);
         if (width === 1440) {
           if (cascade) await checkCascade(page);
+          // Check focus before sorting scrolls the summary away and closes the tooltip.
           const hint = page.locator(".s-progress-summary__threshold");
           await hint.focus();
           await page.getByRole("tooltip").waitFor();
           await hint.press("Escape");
+        }
+        if (!specimen) await checkSort(page, ru);
+        if (width === 1440) {
           await page.getByRole("tab", { name: ru ? /Активность/ : /Activity/ }).click();
           await page.locator(".s-timeline-item").first().waitFor();
           if (cascade) await checkCascade(page);

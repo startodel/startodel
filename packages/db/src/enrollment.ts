@@ -26,6 +26,10 @@ export function readableLesson(userId: string, id: string) {
   return and(eq(lessons.id, id), readableTopic(userId, lessons.userId, lessons.topicId))!;
 }
 
+export function lessonOwner(tx: Transaction, userId: string, lessonId: string) {
+  return sql`(${tx.select({ owner: lessons.userId }).from(lessons).where(readableLesson(userId, lessonId))})`;
+}
+
 // Resolve learning evidence by Topic Slug. Author catalog rows are never updated.
 export function studyTopicsForAnchor(userId: string, anchorId: string | AnyPgColumn) {
   return sql`select source.id from topics anchor join topics source on source.slug=anchor.slug

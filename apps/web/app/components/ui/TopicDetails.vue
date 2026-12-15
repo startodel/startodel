@@ -46,7 +46,7 @@ function topicLink(id: string): LinkTarget {
         :page="page"
         :summary="details.topic.summary"
         :level="details.mastery.level"
-        :practice="details.practice"
+        :practice-level="details.practiceLevel"
         :tag="selected?.tag"
         :state="state"
         :lang="details.topic.lang"

@@ -161,7 +161,6 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
         break;
       }
       parts.push(`**Kind**: ${block.kind}`);
-      if (block.requiredForPracticeCompletion) parts.push("**Required for practice completion**");
       parts.push(block.prompt);
       if (block.starterCode !== undefined)
         parts.push("**Starter code**", fenced(block.starterCode, block.language));

@@ -2,11 +2,11 @@
 
 ## Status
 
-Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools and review notes (#350), progress changes and legacy migration (#352) remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue, Practice Level and Quiz-only automatic Mastery 2 landed in [#347](https://github.com/startodel/startodel/issues/347). The Solve panel and Check UI (#348 and #349), learner Tools and review notes (#350), remaining progress changes and legacy migration (#352) remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
-Today a self-assessment can earn Mastery 2 in a Topic without Quizzes. Verified practice can count just the Exercises an author selects. Neither tells learners which task to revisit or when. Stopping to solve one can interrupt a Lesson.
+Before this decision, Topics without Quizzes allowed Exercise self-assessment as evidence for Mastery 2. Authors could select which Exercises appeared in verified practice totals. Neither rule told learners which task to revisit or when. Stopping to solve one can interrupt a Lesson.
 
 ## Decision
 
@@ -69,7 +69,9 @@ The **Practice Queue** schedules steps independently of ReviewItems. Keep one en
 - When a learner views a v2 solution, make the step due in one day or keep any earlier due date. For that Exercise Attempt, use the one-day interval of box 0 even on a pass. Update the box and solved status as usual.
 - List due steps oldest first through the learner's current calendar day under [ADR 0039](0039-review-due-calendar-day.md). Keep solved steps scheduled. Exclude removed, inaccessible or changed steps. A new Block Hash starts fresh.
 
-The **Practice Level** is the lowest box among the learner's queued steps for a Topic, including upcoming steps. It describes spacing only. Show a text label separate from the [Mastery ring](0050-elevation-and-mastery.md). Omit the level for an empty queue. Give the dashboard a secondary link with the due practice count. Preserve [Review enrollment](0036-review-level-one-topics.md), [Practice Quiz Re-asks](0043-practice-reask-and-question-variants.md), Review counts and the [Next Step](0040-active-track-next-step.md). Leave filters and panel layout to the implementing issue.
+The **Practice Level** is the lowest box among the learner's queued steps for a Topic, including upcoming steps. It describes spacing only. Show a text label separate from the [Mastery ring](0050-elevation-and-mastery.md). Omit the level for an empty queue. Show a secondary dashboard link with the due practice count only when at least one step is due. Preserve [Review enrollment](0036-review-level-one-topics.md), [Practice Quiz Re-asks](0043-practice-reask-and-question-variants.md), Review counts and the [Next Step](0040-active-track-next-step.md). Leave filters and panel layout to the implementing issue.
+
+The Session API accepts `POST /api/lessons/{id}/exercise/{blockId}/practice` with `action` set to `later` or `done-for-now` and `stepId` for a stepped Exercise. `GET /api/practice-queue` returns the learner’s `due` and `upcoming` steps. Progress always shows the Practice Queue, including when it is empty.
 
 ### Progress summary
 
