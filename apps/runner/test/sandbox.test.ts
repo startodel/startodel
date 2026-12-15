@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "vite-plus/test";
 import type { RunFile, RunRequest } from "@startodel/core";
-import { parseRun } from "../src/contract.ts";
+import { parseRun, RUNTIMES } from "../src/contract.ts";
 import { createBody } from "../src/policy.ts";
 
 // Only fixed, trusted fixtures exercise the in-container bootstrap without an Engine.
@@ -13,7 +13,7 @@ async function fixture(
   files: RunFile[],
   command: "run" | "test",
   limits: RunRequest["limits"] = {},
-  python = false,
+  runtime: RunRequest["runtime"] = "node-26",
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "runner-fixture-"));
   try {
@@ -21,12 +21,12 @@ async function fixture(
       files,
       command,
       stdin: "hi",
-      runtime: python ? "python-3.15" : "node-26",
-      version: python ? "3.15.3" : "26.15.0",
+      runtime,
+      version: RUNTIMES[runtime].version,
       limits,
     });
     const { stdout } = await promisify(execFile)(
-      python ? "python3" : process.execPath,
+      runtime === "python-3.15" ? "python3" : process.execPath,
       createBody(run, "runsc").Cmd,
       {
         cwd,
@@ -36,10 +36,9 @@ async function fixture(
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    const text = records
-      .filter((r) => r.stdout)
-      .map((r) => Buffer.from(r.stdout, "base64").toString())
-      .join("");
+    const text = Buffer.concat(
+      records.filter((r) => r.stdout).map((r) => Buffer.from(r.stdout, "base64")),
+    ).toString();
     return { text, last: records.at(-1) };
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -236,7 +235,7 @@ test("Python runs the chosen entry with stdin, sibling imports, binary inputs an
     ],
     "run",
     {},
-    true,
+    "python-3.15",
   );
   expect(text).toBe("hi a\n");
   expect(last).toMatchObject({ exitCode: 9, signal: null });
@@ -273,7 +272,7 @@ class Hidden(unittest.TestCase):
     ],
     "test",
     { stdoutBytes: 1500 },
-    true,
+    "python-3.15",
   );
   expect(text).not.toMatch(/secret|private/);
   const events = text
@@ -306,14 +305,14 @@ test("Python carries one overflow byte and reports signals", async () => {
     [{ path: "main.py", content: 'print("x"*4096)' }],
     "run",
     { stdoutBytes: 64 },
-    true,
+    "python-3.15",
   );
   expect(text).toBe("x".repeat(65));
   const { last } = await fixture(
     [{ path: "main.py", content: "import os, signal; os.kill(os.getpid(), signal.SIGTERM)" }],
     "run",
     {},
-    true,
+    "python-3.15",
   );
   expect(last).toMatchObject({ exitCode: null, signal: "SIGTERM" });
 });
@@ -327,7 +326,7 @@ class Cases(unittest.TestCase):
     def test_skip(self):
         self.skipTest("later")`,
   };
-  const skipped = await fixture([suite], "test", {}, true);
+  const skipped = await fixture([suite], "test", {}, "python-3.15");
   expect(skipped.last.exitCode).toBe(1);
   expect(skipped.text).not.toContain("test:pass");
   const big = {
@@ -338,7 +337,7 @@ class Cases(unittest.TestCase):
     [big, { ...suite, path: "test_after.py" }],
     "test",
     { stdoutBytes: 64 },
-    true,
+    "python-3.15",
   );
   expect(overflow.text).toHaveLength(65);
 });
@@ -349,7 +348,30 @@ test("Python exits on its own deadline if the Runner disappears", async () => {
       [{ path: "main.py", content: "import time; time.sleep(3)" }],
       "run",
       { wallMs: 50 },
-      true,
+      "python-3.15",
     ),
   ).rejects.toMatchObject({ code: 137 });
+});
+
+test("visible unittest output counts UTF-8 bytes and keeps the learner out of the reporter", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "unittest.py", content: "raise RuntimeError('shadowed unittest')" },
+      { path: "main.py", content: "print('é' * 200)" },
+      {
+        path: "test_utf8.py",
+        role: "test",
+        content: `import subprocess, sys, unittest
+class Output(unittest.TestCase):
+    def test_text(self):
+        subprocess.run([sys.executable, "main.py"], check=True)`,
+      },
+    ],
+    "test",
+    { stdoutBytes: 900 },
+    "python-3.15",
+  );
+  expect(text).toContain("é".repeat(200));
+  expect(text).toContain('"type":"test:summary"');
+  expect(last.exitCode).toBe(0);
 });

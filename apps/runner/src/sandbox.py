@@ -101,7 +101,7 @@ def send(key, chunk):
 # import path. Tests invoke learner code via subprocess, never in the
 # interpreter holding the capability. The socket does not survive exec.
 SUITE = r"""
-import json, os, socket, sys, types, unittest
+import json, socket, sys, types, unittest
 
 channel = socket.socket(fileno=int(sys.argv.pop()))
 channel.set_inheritable(False)
@@ -110,7 +110,7 @@ with channel.makefile("rb") as source:
 nonce = spec["nonce"]
 
 def report(kind, **data):
-    record = json.dumps([kind, data], separators=(",", ":"))
+    record = json.dumps([kind, data], ensure_ascii=False, separators=(",", ":"))
     channel.sendall((nonce + record + "\n").encode())
 
 class Result(unittest.TestResult):
@@ -170,7 +170,7 @@ def launch(test):
 
     def event(kind, data):
         record = {"file": test["path"], "type": "test:" + kind, "data": data}
-        send("stdout", (json.dumps(record, separators=(",", ":")) + "\n").encode())
+        send("stdout", (json.dumps(record, ensure_ascii=False, separators=(",", ":")) + "\n").encode())
 
     reports = b""
     decoders = {key: codecs.getincrementaldecoder("utf-8")("replace") for key in remaining}
@@ -228,10 +228,13 @@ def launch(test):
 
 
 def expired(*_):
+    if child is not None:
+        child.kill()
     os._exit(137)
 
 
 run = request()
+child = None
 limits = run["limits"]
 signal.signal(signal.SIGALRM, expired)
 signal.setitimer(signal.ITIMER_REAL, limits["wallMs"] / 1000 + 2)
