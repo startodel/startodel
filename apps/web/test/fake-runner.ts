@@ -23,7 +23,7 @@ export async function fakeRunner() {
     for await (const chunk of req) body += chunk;
     requests.push(JSON.parse(body));
     res.writeHead(fake.status, { "content-type": "application/json" });
-    res.end(JSON.stringify(result));
+    res.end(JSON.stringify({ ...result, ...fake.replies.shift() }));
   }).listen(0, "127.0.0.1");
   await once(server, "listening");
   const address = server.address();
@@ -31,6 +31,7 @@ export async function fakeRunner() {
   const fake = {
     env: { NUXT_RUNNER_URL: "http://127.0.0.1:" + address.port, NUXT_RUNNER_SECRET: "test-only" },
     result,
+    replies: [] as Partial<RunResult>[],
     requests,
     status: 200,
     close() {

@@ -147,12 +147,16 @@ export function codeRunRequest(
     if (block.code === undefined || (edits && !("code" in edits))) return;
     files.push({ path: entryPath, content: edits?.code ?? block.code, role: "entry" });
   }
+  return programRunRequest(files, "");
+}
+
+export function programRunRequest(files: RunFile[], stdin: string): RunRequest {
   return {
-    runtime: block.runtime,
+    runtime: NODE_RUNTIME.id,
     version: NODE_RUNTIME.version,
     command: "run",
     files,
-    stdin: "",
+    stdin,
     limits: RUN_LIMITS,
   };
 }

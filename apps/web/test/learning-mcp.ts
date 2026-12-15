@@ -356,13 +356,13 @@ export function learningMcpTests(
       expectedOutput: "Worker ready\n",
     };
 
-    async function runnerFixture() {
+    async function runnerFixture(perMinute = "100") {
       const fake = await fakeRunner();
       onTestFinished(() => fake.close());
       const app = await startBuiltServer({
         DATABASE_URL: process.env.DATABASE_URL_TEST,
         NUXT_APP_SECRET: randomUUID(),
-        NUXT_RUNNER_PER_MINUTE: "100",
+        NUXT_RUNNER_PER_MINUTE: perMinute,
         ...fake.env,
       });
       onTestFinished(() => app.close());
@@ -561,6 +561,309 @@ export function learningMcpTests(
       expect(
         report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
       ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
+    }, 15000);
+
+    function checkReport(...failures: string[]) {
+      const stdout = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+      ].flatMap(([file, name]) => {
+        const failed = failures.includes(name!);
+        return [
+          { file, type: "test:stdout", data: { message: "SECRET log" } },
+          {
+            file,
+            type: failed ? "test:fail" : "test:pass",
+            data: { name, assertion: true, message: "SECRET assertion" },
+          },
+          {
+            file,
+            type: "test:summary",
+            data: { tests: 1, passed: failed ? 0 : 1, failed: failed ? 1 : 0, success: !failed },
+          },
+        ];
+      });
+      return {
+        stdout: stdout.map((row) => JSON.stringify(row)).join("\n"),
+        stderr: "SECRET stack",
+        exitCode: failures.length ? 1 : 0,
+      };
+    }
+
+    test("validate_exercise checks the original Owner's files without recording learner state", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const learner = await connect(undefined, app.origin);
+      const db = environment().db;
+      const data = forUser(db, author.user.id);
+      const { tools } = await author.client.listTools();
+      expect(tools.find((tool) => tool.name === "validate_exercise")?.description).toMatch(
+        /after writing or editing an Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
+      );
+      expect(tools.find((tool) => tool.name === "check_track")?.description).toContain(
+        "validate_exercise",
+      );
+      await call("update_lesson", { id, blocks: [exerciseV2] });
+      const track = await data.setTrackVisibility(ref.trackId, "public", true);
+      await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track!.slug);
+      const target = { lessonId: id, blockId: exerciseV2.id, stepId: "first" };
+      for (const lessonId of [id, randomUUID()]) {
+        const denied = await learner.call("validate_exercise", { ...target, lessonId }, true);
+        expect(denied).toEqual({ error: "Not found" });
+        expect(JSON.stringify(denied)).not.toContain("private-");
+      }
+      expect(fake.requests).toHaveLength(0);
+      fake.replies.push(checkReport(), checkReport("positive", "private-id"));
+      const result = await call("validate_exercise", target);
+      expect(result.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ...target,
+            code: "exercise_starter_passes_all_checks",
+            patchPath: "steps[0].files[2].content",
+          }),
+          expect.objectContaining({
+            ...target,
+            code: "exercise_solution_fails_checks",
+            patchPath: "steps[0].files[1].content",
+            checkIds: ["positive"],
+            hiddenCheckIds: ["private-id"],
+          }),
+        ]),
+      );
+      expect(JSON.stringify(result)).not.toMatch(/SECRET|private-(test|failure|visible|solution)/);
+      const files = exerciseV2.steps[0]!.files;
+      expect(fake.requests).toEqual(
+        [files[2], files[1]].map((file) =>
+          expect.objectContaining({
+            command: "test",
+            limits: RUN_LIMITS,
+            files: [
+              { path: "inc.js", content: file!.content },
+              files[3],
+              { path: "fixture.js", content: files[4]!.content },
+              { ...files[0], role: "test" },
+            ],
+          }),
+        ),
+      );
+      for (const table of ["exercise_attempts", "exercise_solution_views", "lesson_progress"])
+        expect(
+          (await db.$client.query(`select 1 from ${table} where lesson_id=$1`, [id])).rows,
+        ).toEqual([]);
+    }, 15000);
+
+    test("validate_exercise distinguishes unverified runs from Check failures and stops at the User limit", async () => {
+      const { fake, call } = await runnerFixture("3");
+      const args = { exercise: exerciseV2 };
+      const offline = await connect();
+      const expected = (target: string, reason: string) =>
+        expect.objectContaining({
+          status: "not_verified",
+          stepId: "first",
+          target,
+          reason,
+        });
+      expect((await offline.call("validate_exercise", args)).findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "runner_unavailable"),
+          expected("solution", "runner_unavailable"),
+        ]),
+      );
+      fake.replies.push({ ...checkReport(), status: "timeout" }, { stdout: "SECRET partial" });
+      const incomplete = await call("validate_exercise", args);
+      expect(incomplete.findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "timeout"),
+          expected("solution", "incomplete_report"),
+        ]),
+      );
+      expect(JSON.stringify(incomplete)).not.toMatch(/SECRET|passes_all_checks|fails_checks/);
+      fake.result.status = "error";
+      expect((await call("validate_exercise", args)).findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "error"),
+          expected("solution", "runner_rate_limited"),
+        ]),
+      );
+      expect(fake.requests).toHaveLength(3);
+    }, 15000);
+
+    test("validate_exercise pairs files in order and withholds a verdict for an incomplete solution", async () => {
+      const { fake, call } = await runnerFixture();
+      const exercise = structuredClone(exerciseV2);
+      const files = exercise.steps[0]!.files;
+      files.push({ path: "other.js", role: "starter", content: "" });
+      fake.replies.push(checkReport("positive"));
+      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
+        status: "not_verified",
+        target: "solution",
+        reason: "unpaired_files",
+      });
+      expect(fake.requests).toHaveLength(1);
+      files.push({ path: "other-answer.js", role: "solution", content: "export const one = 1" });
+      fake.replies.push(checkReport("positive"), checkReport("private-id"));
+      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
+        code: "exercise_solution_fails_checks",
+        checkIds: [],
+        hiddenCheckIds: ["private-id"],
+      });
+      expect(fake.requests[2]!.files).toContainEqual({
+        path: "other.js",
+        content: "export const one = 1",
+      });
+    }, 15000);
+
+    test("validate_exercise shares check_track's static warnings and only checks the rubric for explain", async () => {
+      const { fake, call, author, id, ref } = await runnerFixture();
+      const first = structuredClone(exerciseV2.steps[0]!);
+      first.files[3]!.content += "\n" + first.files[0]!.content;
+      const second = {
+        ...first,
+        id: "second",
+        files: first.files.filter((file) => file.role !== "test"),
+        checks: first.checks.filter((check) => check.visibility === "hidden"),
+      };
+      const explain = {
+        id: "why",
+        instructions: "Explain the result.",
+        kind: "explain",
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names both operands."],
+        explanation: "Add one.",
+      };
+      const exercise = {
+        ...exerciseV2,
+        statement: { ...exerciseV2.statement, examples: [] },
+        steps: [first, second, explain],
+      };
+      await call("update_lesson", { id, blocks: [exercise] });
+      const expected = [
+        { code: "exercise_without_examples", patchPath: "statement.examples" },
+        { code: "exercise_hidden_test_leaks", patchPath: "steps[0].files[3].content" },
+        { code: "exercise_no_visible_check", patchPath: "steps[1].checks" },
+      ];
+      expect((await call("check_track", ref)).issues).toEqual(
+        expect.arrayContaining(expected.map((warning) => expect.objectContaining(warning))),
+      );
+      const args = { lessonId: id, blockId: exercise.id, stepId: "why" };
+      expect((await call("validate_exercise", args)).findings).toEqual([]);
+      for (const invalid of [
+        { ...args, exercise },
+        { exercise, userId: author.user.id },
+        { exercise: { ...exercise, steps: [first, { ...explain, rubric: [] }] } },
+      ])
+        expect(
+          await author.client.callTool({ name: "validate_exercise", arguments: invalid }),
+        ).toMatchObject({ isError: true });
+      expect(fake.requests).toHaveLength(0);
+      const result = await call("validate_exercise", { exercise: { ...exercise, id: undefined } });
+      expect(result.findings.slice(0, 3)).toMatchObject([
+        expected[0],
+        { ...expected[1], stepId: "first" },
+        { ...expected[2], stepId: "second" },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("private-test");
+      expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("validate_exercise compares exact solution stdout for main.js and leaves function examples unverified", async () => {
+      const { fake, call } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const exercise = { ...shared, ...steps[0]!, kind: "write" };
+      fake.replies.push(checkReport("private-id"), checkReport());
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { status: "not_verified", target: "example", patchPath: "statement.examples[0].output" },
+      ]);
+      expect(fake.requests).toHaveLength(2);
+      exercise.files[2]!.path = "main.js";
+      exercise.files[1]!.content = 'console.log(+require("node:fs").readFileSync(0, "utf8") + 1)';
+      exercise.statement.examples = [
+        { input: "2\n", output: "3\n" },
+        { input: "3", output: "4" },
+        { input: "4", output: "5" },
+      ];
+      fake.replies.push(
+        checkReport("positive"),
+        checkReport(),
+        { stdout: "3\n" },
+        { stdout: "4\n", stderr: "SECRET" },
+        { stdout: "SECRET", stdoutTruncated: true },
+      );
+      const result = await call("validate_exercise", { exercise });
+      expect(result.findings).toMatchObject([
+        { code: "exercise_example_mismatch", patchPath: "statement.examples[1].output" },
+        { status: "not_verified", target: "example", patchPath: "statement.examples[2].output" },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+      expect(fake.requests.slice(4)).toMatchObject(
+        ["2\n", "3", "4"].map((stdin) => ({
+          command: "run",
+          stdin,
+          limits: RUN_LIMITS,
+          files: [
+            { path: "main.js", role: "entry", content: exercise.files[1]!.content },
+            { path: "fixture.js", content: exercise.files[4]!.content },
+          ],
+        })),
+      );
+    }, 15000);
+
+    test("validate_exercise compares an empty prediction and the answer against the same visible run", async () => {
+      const { fake, call } = await runnerFixture();
+      const exercise = {
+        ...exerciseV2,
+        statement: { ...exerciseV2.statement, examples: [{ input: "", output: "OK\n" }] },
+        runtime: undefined,
+        command: undefined,
+        steps: undefined,
+        kind: "predict",
+        checks: [],
+        hints: [],
+        explanation: "The call prints OK.",
+        files: [
+          { path: "show.mjs", role: "readonly", content: 'console.log("OK")' },
+          { path: "answer.txt", role: "solution", content: "OK\n" },
+        ],
+      };
+      fake.result.stdout = "";
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { code: "exercise_starter_passes_all_checks", patchPath: "files[0].content" },
+        { code: "exercise_solution_fails_checks", patchPath: "files[1].content" },
+        { code: "exercise_example_mismatch", patchPath: "statement.examples[0].output" },
+      ]);
+      expect(fake.requests).toMatchObject([
+        {
+          command: "run",
+          stdin: "",
+          files: [{ ...exercise.files[0], role: "entry" }],
+        },
+      ]);
+      fake.result.stdout = "OK\n";
+      expect((await call("validate_exercise", { exercise })).findings).toEqual([]);
+    }, 15000);
+
+    test("validate_exercise caps runs across Steps and stops after a Runner rate limit", async () => {
+      const { fake, call } = await runnerFixture();
+      const steps = Array.from({ length: 6 }, (_, i) => ({ ...exerciseV2.steps[0]!, id: "s" + i }));
+      const exercise = { ...exerciseV2, steps };
+      for (let i = 0; i < 5; i++) fake.replies.push(checkReport("positive"), checkReport());
+      const result = await call("validate_exercise", { exercise });
+      expect(result.findings).toMatchObject([
+        { stepId: "s5", status: "not_verified", target: "starter", reason: "run_limit" },
+        { stepId: "s5", status: "not_verified", target: "solution", reason: "run_limit" },
+        { status: "not_verified", target: "example", reason: "ambiguous_example" },
+      ]);
+      expect(fake.requests).toHaveLength(10);
+      fake.status = 429;
+      const limited = await call("validate_exercise", { exercise, stepId: "s5" });
+      expect(limited.findings).toMatchObject([
+        { patchPath: "steps[5].files[2].content", reason: "runner_rate_limited" },
+        { patchPath: "steps[5].files[1].content", reason: "runner_rate_limited" },
+        { target: "example", status: "not_verified" },
+      ]);
+      expect(fake.requests).toHaveLength(11);
     }, 15000);
 
     test("Exercise v2 private fields survive author edits but never appear in write responses, previews, search or enrolled reads", async () => {
@@ -1558,6 +1861,10 @@ export function learningMcpTests(
       const names = [
         ...tools,
         ...trackCheckIssueCodes,
+        "exercise_starter_passes_all_checks",
+        "exercise_solution_fails_checks",
+        "exercise_example_mismatch",
+        "exercise_not_verified",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",
@@ -1676,6 +1983,7 @@ export function learningMcpTests(
         "read_guide",
         "request_track_reset",
         "search_track_content",
+        "validate_exercise",
       ]);
     });
 

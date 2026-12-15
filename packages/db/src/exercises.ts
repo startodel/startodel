@@ -214,6 +214,14 @@ interface CheckInput {
 
 export function exercisesForUser(db: Connection, userId: string) {
   return {
+    async ownedExercise(lessonId: string, blockId: string) {
+      const [lesson] = await db
+        .select({ blocks: lessons.blocks })
+        .from(lessons)
+        .where(ownedId(lessons, userId, lessonId));
+      const block = lesson?.blocks.find((b) => b.id === blockId);
+      if (block?.type === "exercise" && "statement" in block) return block;
+    },
     async exerciseHistory(
       lessonId: string,
       blockId: string,

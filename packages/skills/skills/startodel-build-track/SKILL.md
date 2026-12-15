@@ -244,6 +244,16 @@ The following `check_track` warnings give a Lesson id, Block id and patch path. 
 - `exercise_no_visible_check` flags an executable Step with only hidden Checks. `exercise_without_examples` flags an empty examples array for write, fix or predict.
 - `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports and punctuation. Inspect the field before publishing. The warning never quotes the line.
 
+### Validate an Exercise v2 Block
+
+After writing or editing a v2 Block, call `validate_exercise` with `lessonId` and `blockId`. Only the original Owner can validate a saved Block. To try a draft before saving it, pass the whole Block as `exercise` instead, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It shares the static warnings above and leaves Exercise execution to `validate_exercise`.
+
+- For `write` and `fix`, supply one solution file per starter in the same order. The Runner uses the starter paths for both runs, with the same visible tests and Hidden Tests. If the starter passes everything, `exercise_starter_passes_all_checks` means you need an unfinished starter or a stronger Check. For `exercise_solution_fails_checks`, inspect the solution and the failing `checkIds` and `hiddenCheckIds`. Keep hidden cases private.
+- For `predict`, provide one visible JavaScript or TypeScript program and one solution containing its exact stdout. The Tool compares an empty prediction and the solution with the same run using empty stdin. For `explain`, only structure and the rubric are checked.
+- To test a command-line example, use a single starter named `main.js`, `main.mjs`, `main.cjs`, `main.ts`, `main.mts` or `main.cts`. The Tool runs the solution with its read-only files, or the visible program for `predict`. Each example supplies literal stdin and complete stdout. For a program that prints the next integer, use `{"input":"2\n","output":"3\n"}`. A difference, including a missing newline, gives `exercise_example_mismatch`. Put function calls in Checks. The Tool never evaluates example text as code.
+
+`exercise_not_verified` has `status: "not_verified"` and a `reason`. Inspect ambiguous examples manually. If multiple Steps could own an example, select the intended Step with `stepId`. A call runs up to 10 programs sequentially within 10 seconds, sharing the User’s Runner rate limit. Retry skipped runs, outages or incomplete reports before claiming verification. Validation saves no Exercise Attempt and changes no learner progress.
+
 ## Legacy Exercises
 
 Choose the Exercise `kind` to match what the learner does. Use `write` (the default) to implement code and `explain` to reason about behavior. A legacy `predict` or `explain` Exercise about a program must show it in `starterCode` (read-only inside the Exercise) or in a Code Block directly above. Never ask about unseen code. Avoid “in the example”, “in the next example” and equivalent phrases in other languages.

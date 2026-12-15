@@ -6,7 +6,12 @@ import {
   lessonTeachingIssues,
 } from "./lesson-quality.ts";
 import { lessonEffort } from "./lesson-effort.ts";
-import { executableTask, type ExerciseV2, ReadableBlock, type LessonTerms } from "./content.ts";
+import {
+  executableTask,
+  type ExerciseV2Input,
+  ReadableBlock,
+  type LessonTerms,
+} from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
 import * as languages from "linguist-languages";
@@ -903,7 +908,7 @@ function isProgrammingLanguage(language: string) {
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
-function exerciseV2Issues(block: ExerciseV2) {
+export function exerciseV2Issues(block: ExerciseV2Input) {
   const issues: ExerciseWarning[] = [];
   function warn(code: ExerciseWarning["code"], patchPath: string, message: string) {
     issues.push({ code, patchPath, message });
