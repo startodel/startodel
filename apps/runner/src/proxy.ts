@@ -5,7 +5,7 @@ import {
   api,
   engine,
   info,
-  inspectImage,
+  imagePaths,
   jsonBody,
   listSandboxes,
   logPath,
@@ -45,7 +45,7 @@ async function forward(
     if (!permittedCreate(parsed, runtime)) return deny();
     // Never forward the original JSON, including duplicate fields.
     body = Buffer.from(JSON.stringify(parsed));
-  } else if (method !== "GET" || (path !== inspectImage && path !== listSandboxes)) {
+  } else if (method !== "GET" || (!imagePaths.includes(path) && path !== listSandboxes)) {
     const match = /^\/containers\/([a-f0-9]{64})(.*)$/.exec(path);
     if (!match) return deny();
     const [, id, suffix] = match;

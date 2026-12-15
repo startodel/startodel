@@ -4,7 +4,7 @@ import {
   MAX_CODE_GROUP_LENGTH,
   MAX_PREDICTION_LENGTH,
 } from "./lesson-limits.ts";
-import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
+import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
@@ -379,6 +379,7 @@ const exerciseCheck = z.strictObject({
   visibility: z.enum(["visible", "hidden"]),
   onFail: exerciseText,
 });
+const runtimeId = z.enum([NODE_RUNTIME.id, PYTHON_RUNTIME.id]);
 const exerciseTask = {
   kind: z.enum(["write", "fix", "predict", "explain"]),
   instructions: exerciseText.optional(),
@@ -461,6 +462,20 @@ function validateExercise(
     }
     if (executableTask(task)) {
       executable = true;
+      if (block.runtime === PYTHON_RUNTIME.id) {
+        for (const [index, file] of files.entries()) {
+          if (
+            (file.role === "test" || file.role === "hiddenTest") &&
+            !/(?:^|\/)test_[A-Za-z0-9_]+\.py$/.test(file.path)
+          )
+            issue([...prefix, "files", index, "path"], "Name Python unittest files test_<name>.py");
+          if (file.role === "starter" && !file.path.endsWith(".py"))
+            issue(
+              [...prefix, "files", index, "path"],
+              "Name Python starter files with a .py extension",
+            );
+        }
+      }
       if (!checks.length)
         issue([...prefix, "checks"], "Supply at least one Check for executable work");
     }
@@ -474,14 +489,24 @@ function validateExercise(
     // Require a literal reference. Only a harness report can confirm which tests ran.
     for (const [index, check] of checks.entries()) {
       const role = check.visibility === "visible" ? "test" : "hiddenTest";
-      if (
-        !files.some(
-          (file) =>
-            file.role === role &&
-            ["'", '"', "`"].some((quote) => file.content.includes(quote + check.id + quote)),
-        )
-      )
-        issue([...prefix, "checks", index, "id"], `Quote the Check id in a ${role} file`);
+      const python = block.runtime === PYTHON_RUNTIME.id;
+      const named = files.some(
+        (file) =>
+          file.role === role &&
+          (python
+            ? /^test_[A-Za-z0-9_]+$/.test(check.id) &&
+              new RegExp(`^[ \\t]*(?:async[ \\t]+)?def[ \\t]+${check.id}[ \\t]*\\(`, "m").test(
+                file.content,
+              )
+            : ["'", '"', "`"].some((quote) => file.content.includes(quote + check.id + quote))),
+      );
+      if (!named)
+        issue(
+          [...prefix, "checks", index, "id"],
+          python
+            ? `Use the unittest method name test_<name> as the Check id in a ${role} file`
+            : `Quote the Check id in a ${role} file`,
+        );
     }
   }
   if (length > MAX_CODE_GROUP_LENGTH)
@@ -505,7 +530,7 @@ function exerciseBlocks<T extends z.ZodType>(idSchema: T) {
     statement,
     difficulty: z.enum(["easy", "medium", "hard"]),
     capstone: z.boolean(),
-    runtime: z.literal(NODE_RUNTIME.id).optional(),
+    runtime: runtimeId.optional(),
     command: z.literal("test").optional(),
   };
   return [
@@ -575,10 +600,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .boolean()
           .optional()
           .describe("Enable Run for this example. Defaults to false."),
-        runtime: z
-          .literal(NODE_RUNTIME.id)
-          .optional()
-          .describe("Required only when runnable is true."),
+        runtime: runtimeId.optional().describe("Required only when runnable is true."),
         prediction,
         expectedOutput: z
           .string()
@@ -614,11 +636,18 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
                 path: [field],
                 message: `Supply ${field} only when runnable is true`,
               });
-        if (block.runnable && !nodeEntryPath(block.language))
+        if (block.runnable && runtimeEntry(block.language)?.runtime !== block.runtime)
           ctx.addIssue({
             code: "custom",
             path: ["language"],
-            message: "Runnable Code Blocks require JavaScript or TypeScript",
+            message:
+              "Choose the Node runtime for JavaScript or TypeScript and the Python runtime for Python",
+          });
+        if (block.runtime === PYTHON_RUNTIME.id && block.files && !block.entry?.endsWith(".py"))
+          ctx.addIssue({
+            code: "custom",
+            path: ["entry"],
+            message: "Choose a .py entry for Python",
           });
         if ((block.code === undefined) === (block.files === undefined))
           ctx.addIssue({

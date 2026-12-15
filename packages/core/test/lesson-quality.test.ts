@@ -235,7 +235,7 @@ test.each([
       lesson([{ ...sample, language: "ts" }, question], "typescript"),
       lesson([question, runnableSample], "runnable"),
       lesson([question, { ...runnableSample, prediction: "What prints?" }], "covered"),
-      lesson([question, { ...sample, language: "python" }], "unsupported"),
+      lesson([question, { ...sample, language: "rust" }], "unsupported"),
       lesson([question, theory("gap", "Read the code."), sample], "distant"),
       lesson([theory("literal", "`" + prompt + "`"), sample], "inline"),
     );
@@ -578,7 +578,7 @@ To check your export, record the row IDs in the order you send them. Compare the
   ]);
 });
 
-test("Run is recommended for Node examples including erasable TypeScript, excluding JSX and other runtimes", () => {
+test("Run is recommended for JavaScript, erasable TypeScript and Python", () => {
   const { ok, issues } = report(
     lesson(
       ["JS", "javascript", "ts", "TypeScript", "tsx", "jsx", "shell", "python", "js"].map(
@@ -597,7 +597,8 @@ test("Run is recommended for Node examples including erasable TypeScript, exclud
     issues
       .filter((i) => i.code === "code_not_runnable_when_runtime_available")
       .map((i) => [i.blockId, i.patchPath]),
-  ).toEqual(["0", "1", "2", "3"].map((id) => [id, "runnable"]));
+  ).toEqual(["0", "1", "2", "3", "7"].map((id) => [id, "runnable"]));
+  expect(issues.find((i) => i.blockId === "7")?.message).toContain("python-3.15");
 });
 
 test("local directions warn once per Theory or explanation and skip code and ordinary teaching prose", () => {
@@ -610,6 +611,8 @@ test("local directions warn once per Theory or explanation and skip code and ord
     "Copy this to a file.",
     "Run worker-main.mjs from the folder.",
     "Save as `worker.ts`.",
+    "Run `python3 main.py`.",
+    "Save as `main.py`.",
     "Сохрани код в файл.",
     "Сохрани вычисление в отдельном файле calc-worker.mjs.",
     "Сохрани модуль как csv.mjs рядом с seed.mjs.",

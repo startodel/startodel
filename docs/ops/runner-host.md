@@ -28,7 +28,7 @@ fi
 bash ops/runner/setup-host.sh
 ```
 
-The script also pre-pulls the sandbox image and prints `DOCKER_SOCKET_GID`. Rerunning it on a configured host reports no changes and skips APT updates and Docker reloads.
+The script also pre-pulls both sandbox images and prints `DOCKER_SOCKET_GID`. Rerunning it on a configured host reports no changes and skips APT updates and Docker reloads.
 
 ### Manual installation
 
@@ -67,13 +67,14 @@ If `runsc` is still missing, stop and check `/etc/docker/daemon.json` and `journ
 
 ## Image pre-pull list
 
-The only sandbox image is the multi-platform `node-26` image. For manual setup, pull it now. Neither the Runner nor its proxy can pull a missing image.
+Both official images use multi-platform index digests. The Runner and its proxy cannot pull missing images. On an already configured host, pre-pull both pins from the [shared list](../../ops/runner/images.sh).
 
 ```sh
 docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+docker pull python:3.15.3-slim-bookworm@sha256:703fe652e2a2e47adbeaad9e7513221004a80f013c7c2e01a5ddccf2854c43cc
 ```
 
-For an update, change the digest together in the [Runner Dockerfile](../../apps/runner/Dockerfile) and [sandbox policy](../../apps/runner/src/policy.ts). Update both image references here and the pull command in [CI](../../.github/workflows/ci.yml). Both host scripts read the Dockerfile. Pre-pull the new digest, repeat verification and the gVisor gate, then select [**Deploy**](#dokploy-compose-service) for the tested revision.
+For an update, resolve the official versioned tag with `docker buildx imagetools inspect` and record the index digest covering amd64 and arm64. Change the version and pin together in [core](../../packages/core/src/runner.ts), the [Runner copy](../../apps/runner/src/contract.ts), the shared list and this runbook. For Node also update the [Runner Dockerfile](../../apps/runner/Dockerfile) and the workspace version. Update version checks, guide, skills and ADRs. CI, setup and smoke tests use the shared list. Pre-pull both pins, repeat verification and the acceptance gate, then deploy the tested Runner revision before updating the web app. Health requires both images.
 
 ## Verification
 
@@ -84,26 +85,17 @@ stat -c %g /var/run/docker.sock
 bash ops/runner/smoke-test.sh
 ```
 
-Check for `runsc` and record the numeric socket GID. On de2 these were `release-20261207.4` and `987`. The [smoke test](../../ops/runner/smoke-test.sh) must print `v26.15.0`, a release ending in `-gvisor` (`4.19.0-gvisor` on de2) and `ENETUNREACH` with no external interface.
+Check for `runsc` and record the numeric socket GID. On de2 these were `release-20261207.4` and `987`. The [smoke test](../../ops/runner/smoke-test.sh) must print Node `v26.15.0` and Python `3.15.3`, each with a release ending in `-gvisor` and `ENETUNREACH` with no external interface. It also checks stdin and both passing and failing unittest results through the Python supervisor.
 
 ## gVisor acceptance gate
 
-Run on the target host before enabling `node-26` and after every image or runtime change. Use a root shell with access to `/var/run/docker.sock` so it can remove the root-owned `node_modules` from the disposable copy of `HEAD`. Node.js and pnpm run inside the container. Leave `RUNNER_TEST_ALLOW_RUNC` unset.
+Run on the target host before enabling either runtime and after every image or runtime change. Use a clean, trusted revision and a root shell with access to the local Engine so the script can remove the root-owned `node_modules` from its disposable copy of `HEAD`. Leave `RUNNER_TEST_ALLOW_RUNC` unset.
 
-```bash
-(
-  set -euo pipefail
-  gate=$(mktemp -d)
-  trap 'rm -rf "$gate"' EXIT
-  git archive HEAD | tar -x -C "$gate"
-  docker run --rm -v "$gate":/w -w /w -v /var/run/docker.sock:/var/run/docker.sock \
-    -e RUNNER_TEST_ENGINE=unix:///var/run/docker.sock \
-    node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f \
-    sh -c 'npm install --global pnpm@12.23.0 && pnpm install --frozen-lockfile && pnpm exec vp test run apps/runner/test/integration.test.ts --reporter=verbose'
-)
+```sh
+bash ops/runner/acceptance-test.sh
 ```
 
-Require `Running Runner integration and Node compatibility under runsc` and **all tests passing with zero skips**. The suite covers network isolation, hidden marker confidentiality in procfs, resource limits and accounting, proxy restrictions, workers, files, child processes, loopback HTTP and event loop ordering. Keep the Runner disabled if any test fails or skips. Neither the smoke test nor CI's runc result satisfies this gate.
+The [test driver](../../ops/runner/acceptance-test.sh) installs dependencies in a temporary Node container with socket access. Only the test driver needs that access. It runs the proxy and Runner integration tests against the host Engine. Require `Running Runner integration for Node and Python under runsc` and **all tests passing with zero skips**. The suites cover network isolation, hidden marker confidentiality in procfs, resource limits and accounting, proxy restrictions, Node workers, files, child processes, loopback HTTP, event loop ordering, Python imports and unittest Checks. Record Python peak bytes and the child count at the PID limit. Keep the revision disabled on any failure or skip. The smoke test and CI's runc result alone cannot satisfy this gate.
 
 ### gVisor resource accounting
 
@@ -111,13 +103,17 @@ On de2 (2026-12-14), Node under `runsc` used 33–36 cgroup PIDs at idle (includ
 
 Peak memory included gVisor overhead. A trivial run reported about 146 MB of the 256 MiB cap, and an 80 MB allocation brought the peak to about 225 MB.
 
+Python uses the same PID formula and 256 MiB budget. With no active run there is no sandbox. Local CPython 3.15.3 samples outside Docker used about 27 MiB summed RSS (17 MiB proportional set size) for a supervisor and script, and 70 MiB summed RSS (37 MiB proportional set size) for a three-file Check. The Check had four processes at peak, comprising the supervisor, preloaded interpreter, one forked unittest worker and one learner subprocess. The short-lived request writer exits before the learner starts. RSS counts shared pages multiple times. These measurements exclude gVisor. Repeat the gate on the target host and use the cgroup results for capacity planning.
+
+For 5 to 10 active learners sharing an 8 CPU, 31 GB host with other services, start with `RUNNER_CONCURRENCY=4` and `NUXT_RUNNER_CONCURRENCY=4`. Four default runs allow up to 2.4 CPUs, 1 GiB and 608 cgroup tasks in total, plus the Runner and proxy budgets. A burst above four simultaneous runs receives HTTP 503. Check CPU throttling, OOM events, 503s and web and database latency before raising both caps together.
+
 ## Dokploy Compose service
 
 For Runner updates, use **Deploy** to pull the configured branch (`main`). **Redeploy** rebuilds the existing checkout without pulling new code.
 
 1. Create a **Compose service** of type `docker-compose`. Select **GitHub**, `startodel/startodel`, branch `main`, compose path `./apps/runner/compose.yaml`. The [Compose file](../../apps/runner/compose.yaml) resolves both build contexts to `apps/runner`.
 2. Leave domains empty, publish no ports and turn off **Isolated Deployment**, **Randomize** and **Autodeploy**. Deploy manually so each image change passes the gate first. In Dokploy v0.31.7, a Compose service without a domain stays off `dokploy-network`.
-3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional positive integers `RUNNER_CONCURRENCY` and `RUNNER_PER_MINUTE` default to 2 concurrent runs and 10 runs per User per minute.
+3. Generate a dedicated secret privately with `openssl rand -hex 32`. In the **Environment** tab set `RUNNER_SECRET` to that value and `DOCKER_SOCKET_GID` to the recorded GID. Optional `RUNNER_CONCURRENCY` defaults to 2 concurrent runs, shared by learn and author requests. `RUNNER_PER_MINUTE` is the cap per subject and defaults to 60. Each User has a learn subject and an author subject, so the Runner counts them apart. Set `RUNNER_PER_MINUTE` to at least `NUXT_RUNNER_AUTHOR_PER_MINUTE` (60). A service left at the previous value of 10 rejects author runs after 10 per minute even when the app allows 60. An image from before this default already reads the variable: set it and recreate the container. A rebuild is unnecessary when the variable is set.
 4. Save and select **Deploy**. Wait for both containers to run and check their networks before changing the Application.
 
 ```sh
@@ -137,7 +133,7 @@ In Dokploy v0.31.7, **Advanced > Swarm Settings > Network** (`networkSwarm`) rep
 
 Dokploy stores the web Application's environment variables in encrypted form. Change them only through the Dokploy UI or API. Never edit them directly in the database.
 
-In its **Environment** tab, set `NUXT_RUNNER_URL=http://runner:8080` and `NUXT_RUNNER_SECRET` to the same secret as `RUNNER_SECRET`. Mirror the two limits in `NUXT_RUNNER_CONCURRENCY` and `NUXT_RUNNER_PER_MINUTE`. Save and redeploy. Confirm the public `/api/health` still returns `{"ok":true,"db":"up"}`.
+In its **Environment** tab, set `NUXT_RUNNER_URL=http://runner:8080` and `NUXT_RUNNER_SECRET` to the same secret as `RUNNER_SECRET`. Set `NUXT_RUNNER_CONCURRENCY` to the same value as `RUNNER_CONCURRENCY`. Set `NUXT_RUNNER_PER_MINUTE` for learner Run and Check (default 10) and `NUXT_RUNNER_AUTHOR_PER_MINUTE` for author verification (default 60). Keep `RUNNER_PER_MINUTE` at least as high as the author budget. Save and redeploy. Confirm the public `/api/health` still returns `{"ok":true,"db":"up"}`.
 
 ## End-to-end check from the web container
 
@@ -172,7 +168,7 @@ console.log(run.stdout.trim());
 NODE
 ```
 
-Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. For a 503 on health, check the proxy logs, socket GID, runtime and local image.
+Expect exit code 0 and `v26.15.0` with the gVisor release. A 401 indicates a secret mismatch. For a 503 on health, check the proxy logs, socket GID, runtime and both local images.
 
 ## Rollback
 

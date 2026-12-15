@@ -5,8 +5,8 @@ import { emptyOutput, readOutput, result } from "./output.ts";
 import { createBody } from "./policy.ts";
 import type { SandboxRuntime } from "./policy.ts";
 
-export async function checkImage(host: string) {
-  const response = await engine(host, "GET", inspectImage);
+export async function checkImage(host: string, id: Run["runtime"]) {
+  const response = await engine(host, "GET", inspectImage(id));
   response.resume();
 }
 
@@ -38,7 +38,7 @@ export async function execute(host: string, runtime: SandboxRuntime, run: Run): 
   let start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   try {
-    await checkImage(host);
+    await checkImage(host, run.runtime);
     const body = Buffer.from(JSON.stringify(createBody(run, runtime)));
     const { Id } = await jsonBody(await engine(host, "POST", "/containers/create", body));
     if (typeof Id !== "string" || !/^[a-f0-9]{64}$/.test(Id))

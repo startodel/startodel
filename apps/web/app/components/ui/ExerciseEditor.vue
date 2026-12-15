@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { nodeEntryPath } from "@startodel/core";
+import { runtimeEntry } from "@startodel/core";
 import type { Definition } from "../../editor/intelligence";
 import type { EditorView } from "@codemirror/view";
 const props = defineProps<{
@@ -33,7 +33,7 @@ let view: EditorView | undefined;
 
 onMounted(async () => {
   const { editorLanguage, mountEditor } = await import("../../utils/exercise-editor");
-  const path = props.path ?? nodeEntryPath(props.language);
+  const path = props.path ?? runtimeEntry(props.language)?.path;
   const script = path && /\.[cm]?[jt]s$/.test(path);
   const language = await editorLanguage(
     script ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language,

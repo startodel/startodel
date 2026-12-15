@@ -15,7 +15,7 @@ export async function checkOutput(
   if (!request || block.expectedOutput === undefined || signal.aborted)
     return { status: "not_verified" };
   try {
-    const result = await runForUser(userId, request, signal);
+    const result = await runForUser(userId, request, "author", signal);
     return compareExpectedOutput(block.expectedOutput, result);
   } catch {
     return { status: "not_verified" };

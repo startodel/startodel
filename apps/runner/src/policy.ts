@@ -1,10 +1,8 @@
 import { readFileSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
-import { parseRun } from "./contract.ts";
+import { NODE_RUNTIME, PYTHON_RUNTIME, RUNTIMES, parseRun } from "./contract.ts";
 import type { Run } from "./contract.ts";
 
-export const image =
-  "node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f";
 export const label = "com.startodel.runner";
 export type SandboxRuntime = "runsc" | "runc";
 export interface EngineInfo {
@@ -24,7 +22,22 @@ export function selectRuntime(info: EngineInfo, env = process.env): SandboxRunti
   return "runsc";
 }
 
-const bootstrap = readFileSync(new URL("./sandbox.cjs", import.meta.url), "utf8");
+// Both launchers use four fixed arguments before the encoded request.
+const launchers = {
+  [NODE_RUNTIME.id]: {
+    executable: "/usr/local/bin/node",
+    args: [
+      "--input-type=commonjs",
+      "-e",
+      readFileSync(new URL("./sandbox.cjs", import.meta.url), "utf8"),
+      "--",
+    ],
+  },
+  [PYTHON_RUNTIME.id]: {
+    executable: "/usr/local/bin/python3",
+    args: ["-I", "-B", "-c", readFileSync(new URL("./sandbox.py", import.meta.url), "utf8")],
+  },
+};
 
 // On de2, idle Node used 33–36 cgroup PIDs under runsc and 7 under runc.
 // The runsc spawn limits fit a base of 38 plus about 2 PIDs per child.
@@ -34,18 +47,19 @@ const runscPidsPerChild = 2;
 
 export function createBody(run: Run, runtime: SandboxRuntime) {
   const { wallMs, cpuMs, memoryBytes, pids, fileBytes } = run.limits;
+  const launcher = launchers[run.runtime];
   const seconds = Math.ceil(cpuMs / 1000);
   // tmpfs exists only after start. Pass bounded data arguments below Linux's per-argument limit.
   const data = Buffer.from(JSON.stringify(run))
     .toString("base64")
     .match(/.{1,64000}/g)!;
   return {
-    Image: image,
+    Image: RUNTIMES[run.runtime].image,
     User: "1000:1000",
     Labels: { [label]: "1" },
     WorkingDir: "/tmp",
-    Entrypoint: ["/usr/local/bin/node"],
-    Cmd: ["--input-type=commonjs", "-e", bootstrap, "--", ...data],
+    Entrypoint: [launcher.executable],
+    Cmd: [...launcher.args, ...data],
     HostConfig: {
       Runtime: runtime,
       CgroupnsMode: "private",

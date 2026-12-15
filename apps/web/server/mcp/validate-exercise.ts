@@ -1,4 +1,3 @@
-import { extname } from "node:path";
 import {
   BlockId,
   ExerciseV2Input,
@@ -8,14 +7,16 @@ import {
   exerciseRunRequest,
   exerciseRunResults,
   exerciseV2Issues,
-  nodeEntryPath,
+  programEntry,
+  programRunRequest,
+  type RuntimeId,
   type ExerciseTask,
   type RunFile,
   type RunRequest,
   type RunResult,
 } from "@startodel/core";
 import { z } from "zod";
-import { programRunRequest, RunnerError, runForUser } from "../lib/runner";
+import { RunnerError, runForUser } from "../lib/runner";
 import { MAX_TRACK_OUTPUT_CHECKS, OUTPUT_CHECK_MS } from "./expected-output";
 import { id, type Register, type UserData } from "./register";
 
@@ -43,7 +44,7 @@ function validationRunner(userId: string) {
     if (!remaining) return "run_limit";
     remaining--;
     try {
-      const result = await runForUser(userId, request, deadline);
+      const result = await runForUser(userId, request, "author", deadline);
       return result.status === "ok" ? result : result.status;
     } catch (error) {
       if (deadline.aborted) return "timeout";
@@ -87,12 +88,13 @@ async function checkFiles(
   task: ExerciseTask,
   starters: Files,
   answers: Files,
+  runtime: RuntimeId | undefined,
   run: Run,
 ): Promise<Outcome> {
   if (answers.length !== starters.length) return { reason: "unpaired_files" };
   // Solution paths are distinct from starter paths. Pair the two lists in author order.
   const edits = Object.fromEntries(starters.map(({ path }, i) => [path, answers[i]!.content]));
-  const request = exerciseRunRequest(task.files, edits);
+  const request = exerciseRunRequest(task.files, edits, runtime);
   if (!request) return { reason: "invalid_files" };
   const result = await run(request);
   if (typeof result === "string") return { reason: result };
@@ -113,19 +115,25 @@ function solutionProgram(
   task: ExerciseTask,
   starters: Files,
   solutions: Files,
-): RunFile[] | undefined {
+  runtime: RuntimeId | undefined,
+): { runtime: RuntimeId; files: RunFile[] } | undefined {
   if (starters.length !== 1) return;
   const { path, content } = starters[0]!;
-  const entry = nodeEntryPath(extname(path).slice(1));
+  const entry = programEntry(path);
   if (!entry) return;
-  if (task.kind === "predict") return [{ path, content, role: "entry" }];
-  if (entry !== path || solutions.length !== 1) return;
-  return [
-    { path, content: solutions[0]!.content, role: "entry" },
-    ...task.files
-      .filter((file) => file.role === "readonly")
-      .map(({ path, content }) => ({ path, content })),
-  ];
+  if (task.kind === "predict")
+    return { runtime: entry.runtime, files: [{ path, content, role: "entry" }] };
+  if (entry.path !== path || solutions.length !== 1 || (runtime && runtime !== entry.runtime))
+    return;
+  return {
+    runtime: entry.runtime,
+    files: [
+      { path, content: solutions[0]!.content, role: "entry" },
+      ...task.files
+        .filter((file) => file.role === "readonly")
+        .map(({ path, content }) => ({ path, content })),
+    ],
+  };
 }
 
 function compareOutput(expected: string, result: RunResult | string): Outcome {
@@ -138,15 +146,24 @@ function compareOutput(expected: string, result: RunResult | string): Outcome {
 
 type Examples = ExerciseV2Input["statement"]["examples"];
 
-async function validateTask(task: ExerciseTask, prefix: string, examples: Examples, run: Run) {
+async function validateTask(
+  task: ExerciseTask,
+  prefix: string,
+  examples: Examples,
+  runtime: RuntimeId | undefined,
+  run: Run,
+) {
   const findings = [];
   const predict = task.kind === "predict";
   const starters = task.files.filter((f) =>
     predict ? f.role === "readonly" || f.role === "test" : f.role === "starter",
   );
   const solutions = task.files.filter((f) => f.role === "solution");
-  const program = solutionProgram(task, starters, solutions);
-  const prediction = predict && program ? await run(programRunRequest(program, "")) : undefined;
+  const program = solutionProgram(task, starters, solutions, runtime);
+  const prediction =
+    predict && program
+      ? await run(programRunRequest(program.runtime, program.files, ""))
+      : undefined;
 
   if (!predict && !executableTask(task)) {
     findings.push({ patchPath: prefix + "checks", ...notVerified("checks", "no_checks") });
@@ -156,7 +173,7 @@ async function validateTask(task: ExerciseTask, prefix: string, examples: Exampl
       const patchPath =
         prefix + (files.length === 1 ? `files[${task.files.indexOf(files[0]!)}].content` : "files");
       let outcome: Outcome;
-      if (!predict) outcome = await checkFiles(task, starters, files, run);
+      if (!predict) outcome = await checkFiles(task, starters, files, runtime, run);
       else if (!prediction) outcome = { reason: "ambiguous_program" };
       else if (role === "solution" && files.length !== 1) outcome = { reason: "unpaired_files" };
       else outcome = compareOutput(role === "starter" ? "" : files[0]!.content, prediction);
@@ -188,7 +205,7 @@ async function validateTask(task: ExerciseTask, prefix: string, examples: Exampl
       prediction && !example.input
         ? prediction
         : program
-          ? await run(programRunRequest(program, example.input))
+          ? await run(programRunRequest(program.runtime, program.files, example.input))
           : "ambiguous_example";
     const outcome = compareOutput(example.output, result);
     if ("reason" in outcome)
@@ -239,7 +256,13 @@ export function registerExerciseValidation(register: Register, data: UserData) {
       const run = validationRunner(data.userId);
       const { examples } = block.statement;
       for (const { task, stepId, prefix } of programs) {
-        const issues = await validateTask(task, prefix, programs.length === 1 ? examples : [], run);
+        const issues = await validateTask(
+          task,
+          prefix,
+          programs.length === 1 ? examples : [],
+          block.runtime,
+          run,
+        );
         for (const issue of issues) findings.push({ ...place, stepId, ...issue });
       }
       // Examples belong to the whole Statement. Do not guess which Step implements them.

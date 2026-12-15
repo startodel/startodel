@@ -1,4 +1,4 @@
-import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
+import { exerciseV2, exerciseTranslation, incrementReport, pythonExercise } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
@@ -6,6 +6,7 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
+  LessonBlockInputs,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -357,13 +358,14 @@ export function learningMcpTests(
       expectedOutput: "Worker ready\n",
     };
 
-    async function runnerFixture(perMinute = "100") {
+    async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
       const fake = await fakeRunner();
       onTestFinished(() => fake.close());
       const app = await startBuiltServer({
         DATABASE_URL: process.env.DATABASE_URL_TEST,
         NUXT_APP_SECRET: randomUUID(),
         NUXT_RUNNER_PER_MINUTE: perMinute,
+        NUXT_RUNNER_AUTHOR_PER_MINUTE: authorPerMinute,
         ...fake.env,
       });
       onTestFinished(() => app.close());
@@ -1296,8 +1298,8 @@ export function learningMcpTests(
         ).toEqual([]);
     }, 15000);
 
-    test("validate_exercise distinguishes unverified runs from Check failures and stops at the User limit", async () => {
-      const { fake, call } = await runnerFixture("3");
+    test("validate_exercise distinguishes unverified runs from Check failures and stops at the author budget", async () => {
+      const { fake, call } = await runnerFixture("100", "3");
       const args = { exercise: exerciseV2 };
       const offline = await connect();
       const expected = (target: string, reason: string) =>
@@ -1410,6 +1412,70 @@ export function learningMcpTests(
       ]);
       expect(JSON.stringify(result)).not.toContain("private-test");
       expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("Python check_track and validate_exercise use the pinned interpreter for Checks, stdin and predictions", async () => {
+      const { fake, call, id, ref } = await runnerFixture();
+      const plain = { type: "code", id: "plain", language: "python", code: "print(3)" };
+      await call("update_lesson", {
+        id,
+        blocks: [
+          plain,
+          { ...plain, id: "demo", runnable: true, runtime: "python-3.15", expectedOutput: "3\n" },
+          pythonExercise,
+        ],
+      });
+      fake.replies.push({ stdout: "3\n" });
+      const report = await call("check_track", ref);
+      expect(report.outputChecks).toEqual({ verified: 1, notVerified: 0 });
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          blockId: "plain",
+          code: "code_not_runnable_when_runtime_available",
+          message: expect.stringContaining("python-3.15"),
+        }),
+      );
+      const cases: [string, string][] = [["test_main.py", "test_two"]];
+      fake.replies.push(runnerReport(cases, ["test_two"]), runnerReport(cases), { stdout: "3\n" });
+      expect(
+        (await call("validate_exercise", { lessonId: id, blockId: pythonExercise.id })).findings,
+      ).toEqual([]);
+      const prediction = {
+        ...pythonExercise,
+        runtime: undefined,
+        command: undefined,
+        steps: undefined,
+        kind: "predict",
+        statement: { ...pythonExercise.statement, examples: [{ input: "", output: "3\n" }] },
+        files: [
+          { path: "show.py", role: "readonly", content: plain.code },
+          { path: "answer.txt", role: "solution", content: "3\n" },
+        ],
+        checks: [],
+        hints: [],
+        explanation: "Print three.",
+      };
+      fake.replies.push({ stdout: "3\n" });
+      expect((await call("validate_exercise", { exercise: prediction })).findings).toEqual([]);
+      const python = { runtime: "python-3.15", version: "3.15.3", limits: RUN_LIMITS };
+      expect(fake.requests).toMatchObject([
+        { ...python, command: "run", files: [{ path: "main.py", content: plain.code }] },
+        ...["print(input())", "print(int(input()) + 1)"].map((content) => ({
+          ...python,
+          command: "test",
+          files: [
+            { path: "main.py", content },
+            { path: "test_main.py", role: "test" },
+          ],
+        })),
+        {
+          ...python,
+          command: "run",
+          stdin: "2\n",
+          files: [{ path: "main.py", content: "print(int(input()) + 1)" }],
+        },
+        { ...python, command: "run", stdin: "", files: [{ path: "show.py" }] },
+      ]);
     }, 15000);
 
     test("validate_exercise compares exact solution stdout for main.js and leaves function examples unverified", async () => {
@@ -2832,6 +2898,7 @@ export function learningMcpTests(
         "references/editorial-standard",
         "references/legacy-exercise-migration",
         "references/level-pair",
+        "references/python",
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
@@ -2855,6 +2922,15 @@ export function learningMcpTests(
       for (const id of guideIds.filter((id) => id.startsWith("references/"))) {
         expect(lessonGuide).toContain(`](startodel://guide/${id})`);
       }
+      const python =
+        documents[resources.findIndex((r) => r.uri === "startodel://guide/references/python")];
+      const examples = [...python.matchAll(/```json\n([\s\S]+?)\n```/g)].map((match) =>
+        JSON.parse(match[1]),
+      );
+      expect(LessonBlockInputs.parse(examples)).toMatchObject([
+        { type: "code", runtime: "python-3.15", runnable: true },
+        { type: "exercise", runtime: "python-3.15", command: "test" },
+      ]);
       const example =
         documents[
           resources.findIndex((r) => r.uri === "startodel://guide/references/browser-tasks")

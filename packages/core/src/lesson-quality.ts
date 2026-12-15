@@ -1,5 +1,5 @@
 import type { Token } from "markdown-it";
-import { nodeEntryPath } from "./runner.ts";
+import { PYTHON_RUNTIME, runtimeEntry } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
@@ -60,7 +60,7 @@ const runDirections = [
   /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet|computation)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
   /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
   /^copy\s+this(?=\s+(?:code|snippet|example|program|file|into\s+(?:your\s+)?node|(?:in)?to\s+a\s+file)\b|\s*(?:[.!:,]|$))/i,
-  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:node\s+)?[\w./-]+\.[cm]?[jt]s(?=[\s;]|$)/i,
+  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:(?:node|python3?)\s+)?[\w./-]+\.(?:[cm]?[jt]s|py)(?=[\s;]|$)/i,
   /^сохрани(?:те)?\s+(?:(?:этот\s+)?модуль\s+как|вычисление\s+в\s+(?:отдельном\s+)?файле)(?!\p{L})/iu,
   /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
@@ -107,8 +107,10 @@ function asksForOutput(parts: Token[], runnable: boolean) {
   });
 }
 
-function plainNodeExample(block: Record<string, unknown>) {
-  return !block.runnable && typeof block.language === "string" && nodeEntryPath(block.language);
+function plainExample(block: Record<string, unknown>) {
+  return (
+    !block.runnable && typeof block.language === "string" && runtimeEntry(block.language)?.runtime
+  );
 }
 
 function proseText(parts: Token[], includeInline?: RegExp) {
@@ -126,12 +128,12 @@ function hasRunDirection(parts: Token[]) {
     parts.some(
       (part, i) =>
         part.type === "code_inline" &&
-        /^node\s+\S+/.test(part.content) &&
+        /^(?:node|python3?)\s+\S+/.test(part.content) &&
         /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
     )
   )
     return true;
-  return proseText(parts, /^[\w./-]+\.[cm]?[jt]s$/i)
+  return proseText(parts, /^[\w./-]+\.(?:[cm]?[jt]s|py)$/i)
     .trim()
     .split(/(?:\.(?!\w)|[!?:,]|\b(?:then|and|please)\b)\s*/i)
     .some((part) => runDirections.some((pattern) => pattern.test(part)));
@@ -184,13 +186,16 @@ export function lessonTeachingIssues(
             ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
             : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
-    if (block.type === "code" && plainNodeExample(block))
+    const runtime = block.type === "code" && plainExample(block);
+    if (runtime)
       issues.push({
         code: "code_not_runnable_when_runtime_available",
         ...location,
         patchPath: "runnable",
         message:
-          "For a self-contained Node example, set runnable to true and runtime to node-26 to enable Run and Language Intelligence.",
+          runtime === PYTHON_RUNTIME.id
+            ? `For a self-contained Python example, set runnable to true and runtime to ${runtime} to enable Run.`
+            : `For a self-contained Node example, set runnable to true and runtime to ${runtime} to enable Run and Language Intelligence.`,
       });
     const text = teachingText(block);
     if (text) {
@@ -200,7 +205,7 @@ export function lessonTeachingIssues(
           (b) =>
             b?.type === "code" &&
             !b.prediction &&
-            (b.runnable === true || plainNodeExample(b)) &&
+            (b.runnable === true || plainExample(b)) &&
             text.paragraphs.some((parts) => asksForOutput(parts, b.runnable === true)),
         )
       )
