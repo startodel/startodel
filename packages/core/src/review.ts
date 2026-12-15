@@ -12,6 +12,8 @@ export const Verdict = z.enum(["strong", "partial", "weak"]);
 export type Verdict = z.infer<typeof Verdict>;
 export const MAX_EXERCISE_ANSWER_LENGTH = 10_000;
 export const ExerciseAnswer = z.string().max(MAX_EXERCISE_ANSWER_LENGTH).regex(/\S/);
+export const MAX_EXERCISE_REVIEW_NOTE_LENGTH = 5000;
+export const ExerciseReviewNote = z.string().max(MAX_EXERCISE_REVIEW_NOTE_LENGTH).nullable();
 export const ExerciseSubmissionId = z.uuid();
 export class ExerciseSubmissionConflict extends RangeError {
   constructor() {

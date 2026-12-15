@@ -682,6 +682,49 @@ export function learningMcpTests(
       });
     });
 
+    test("review notes on verified attempts stay private and leave Check and scheduling intact", async () => {
+      const { author, reader, learner, fake, block, target, ref } = await learnerExercise();
+      fake.replies.push(incrementReport(true));
+      const saved = await learner.call("submit_exercise_attempt", {
+        ...target,
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      const queue = await reader.listPracticeQueue();
+      const name = "assess_exercise_attempt";
+      const lookup = { attemptId: saved.id };
+      const note = { ...block, ...lookup, reviewNote: "Use a descriptive name." };
+      for (const extra of [
+        { userId: author.user.id },
+        { assessment: "not-yet" },
+        { feedback: "x" },
+        { evidence: "x" },
+        { assessmentMethod: "self" },
+        { reviewNote: "x".repeat(5001) },
+      ])
+        expect(
+          await learner.client.callTool({ name, arguments: { ...note, ...extra } }),
+        ).toMatchObject({ isError: true });
+      expect(await author.call(name, note, true)).toEqual({ error: "Not found" });
+      expect(await learner.call(name, { ...note, blockId: "other" }, true)).toEqual({
+        error: "Not found",
+      });
+      for (const reviewNote of [note.reviewNote, "Keep this pure.", null]) {
+        const updated = await learner.call(name, { ...note, reviewNote });
+        expect(updated).toEqual({ ...lookup, reviewNote });
+        const entry = await learner.call("get_exercise_attempt", lookup);
+        expectLearnerResult(entry);
+        expect(entry).toEqual({ ...saved, reviewNote });
+        expect(await learner.call("list_exercise_attempts", target)).toEqual([entry]);
+        expect(await author.call("list_exercise_attempts", target)).toEqual([]);
+        expect(await author.call("get_exercise_attempt", lookup, true)).toEqual({
+          error: "Not found",
+        });
+        expect(await reader.listPracticeQueue()).toEqual(queue);
+      }
+      await reader.leaveTrack(ref.trackId);
+      expect(await learner.call(name, note, true)).toEqual({ error: "Not found" });
+    });
+
     test("learner Exercise Check shares Runner limits, keeps retries and rejects manual results", async () => {
       const { app, author, reader, owner, learner, fake, block, target, ref } =
         await learnerExercise("1");
@@ -951,6 +994,9 @@ export function learningMcpTests(
         "error",
       );
       const result = await learner.call(assess, review);
+      const reviewNote = "Give the operands descriptive names.";
+      await learner.call(assess, { ...block, attemptId: pending.id, reviewNote });
+      expect(await learner.call(submit, submission)).toMatchObject(result.attempt);
       expectLearnerResult(result);
       expect(result).toMatchObject({
         mastery: 0,
@@ -984,6 +1030,7 @@ export function learningMcpTests(
           id: pending.id,
           assessment: "not-yet",
           answer: submission.answer,
+          reviewNote,
           feedback: review.feedback,
         },
       ]);
@@ -1942,6 +1989,9 @@ export function learningMcpTests(
         ),
       ).toEqual({ error: "Not found" });
       expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([attempt]);
+      const reviewNote = "Explain why this runs synchronously.";
+      await learner.call("assess_exercise_attempt", { ...ref, attemptId: attempt.id, reviewNote });
+      expect(await learner.call("submit_exercise_attempt", submission)).toEqual(attempt);
       await data.updateLesson(lesson.id, {
         blocks: [{ ...lesson.blocks[0]!, prompt: "What runs last?" }],
       });
@@ -1973,6 +2023,16 @@ export function learningMcpTests(
           result.attempt,
         ]);
       }
+      const lookup = { attemptId: attempt.id };
+      expect(await learner.call("get_exercise_attempt", lookup)).toMatchObject({
+        reviewNote,
+        feedback: details.feedback,
+        assessment: "got-it",
+        versionStatus: "outdated",
+      });
+      expect(
+        await learner.call("assess_exercise_attempt", { ...ref, ...lookup, reviewNote: " " }),
+      ).toEqual({ ...lookup, reviewNote: null });
       expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(1);
       expect(await learner.call("get_topic", { id: topic.id })).not.toHaveProperty("practiceLevel");
       expect(await learner.call("get_progress")).toMatchObject({

@@ -2,6 +2,7 @@ import {
   BlockId,
   ExerciseAnswer,
   ExerciseHintTier,
+  ExerciseReviewNote,
   ExerciseAssessment,
   ExerciseAssessmentMethod,
   ExerciseSubmissionId,
@@ -26,7 +27,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const locale = async () => (await data.getProfile())?.preferredLanguage ?? "en";
   register(
     "list_exercise_attempts",
-    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide with name agent-workflow.",
+    "Read your Solve history newest first by lessonId or id and blockId. Optionally filter by stepId and pass track for the Reading Language. Returns submitted files or answer, assessment, feedback, private reviewNote, versionStatus and any Run Results with visible output and hidden Check titles and failure clues. See read_guide with name agent-workflow.",
     exercise,
     async ({ lessonId, id, blockId, stepId, track }) => {
       const lesson = lessonId ?? id!;
@@ -52,7 +53,7 @@ export function registerExercisePractice(register: Register, data: UserData) {
   }
   register(
     "get_exercise_attempt",
-    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with versionStatus and any Check results. Pass track for the Reading Language. See read_guide with name agent-workflow.",
+    "Read one of your saved answers by attemptId from list_exercise_attempts. Returns the same Solve history entry with private reviewNote, versionStatus and any Check results. Pass track for the Reading Language. See read_guide with name agent-workflow.",
     z.strictObject({ attemptId: id, track: trackRef.optional() }),
     async ({ attemptId, track }) => present(await data.getExerciseAttempt(attemptId), track),
     { readOnlyHint: true },
@@ -152,23 +153,36 @@ export function registerExercisePractice(register: Register, data: UserData) {
   const assessmentNote = NonemptyText.max(5000).optional();
   register(
     "assess_exercise_attempt",
-    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules practice. For executable v2 Steps use submit_exercise_attempt. See read_guide with name agent-workflow.",
-    practiceBlock.safeExtend({
-      attemptId: id,
-      assessment: ExerciseAssessment,
-      feedback: assessmentNote,
-      assessmentMethod: ExerciseAssessmentMethod.exclude(["test_execution"], {
-        error: "Only the server can record test_execution. Use self or agent_review.",
-      }).optional(),
-      evidence: assessmentNote,
-    }),
-    async ({ lessonId, id, blockId, attemptId, assessment, ...details }) => {
+    "Assess a saved explain or legacy answer as got-it or not-yet. Only legacy Exercises accept partly. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules practice. For executable v2 Steps use submit_exercise_attempt. For a private review of any attempt, supply reviewNote alone with the same identifiers (plain text up to 5,000 characters, null to clear). Returns attemptId and reviewNote without changing assessment, feedback or practice. See read_guide with name agent-workflow.",
+    practiceBlock
+      .safeExtend({
+        attemptId: id,
+        assessment: ExerciseAssessment.optional(),
+        reviewNote: ExerciseReviewNote.optional(),
+        feedback: assessmentNote,
+        assessmentMethod: ExerciseAssessmentMethod.exclude(["test_execution"], {
+          error: "Only the server can record test_execution. Use self or agent_review.",
+        }).optional(),
+        evidence: assessmentNote,
+      })
+      .refine(
+        ({ reviewNote, assessment, feedback, evidence, assessmentMethod }) =>
+          reviewNote === undefined
+            ? assessment !== undefined
+            : [assessment, feedback, evidence, assessmentMethod].every(
+                (field) => field === undefined,
+              ),
+        "Supply either assessment with optional details or reviewNote alone.",
+      ),
+    async ({ lessonId, id, blockId, attemptId, assessment, reviewNote, ...details }) => {
       const lesson = lessonId ?? id!;
+      if (reviewNote !== undefined)
+        return data.saveExerciseReviewNote(lesson, blockId, attemptId, reviewNote);
       const result = await data.assessExerciseAttempt(
         lesson,
         blockId,
         attemptId,
-        assessment,
+        assessment!,
         details,
       );
       if (result) return result;

@@ -26,6 +26,7 @@ export type ExerciseHistoryEntry = {
   createdAt: string;
   assessment: ExerciseAssessment | null;
   feedback: string | null;
+  reviewNote: string | null;
   versionStatus: ExerciseVersionStatus;
 } & (
   | { answer: string }
@@ -45,5 +46,9 @@ export interface ExerciseActions {
     step: StepState,
     input: CheckInput,
   ): Promise<ExerciseHistoryEntry | { rubric: string[] } | string>;
-  history(step: StepState): Promise<ExerciseHistoryEntry[] | undefined>;
+  review(
+    attemptId: string,
+    reviewNote: string | null,
+  ): Promise<{ reviewNote: string | null } | undefined>;
+  history(step?: StepState): Promise<ExerciseHistoryEntry[] | undefined>;
 }

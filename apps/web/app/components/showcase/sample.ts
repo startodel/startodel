@@ -408,7 +408,18 @@ export function useSampleExercisePractice(queuedInitially = false) {
       { stepId: null, queued: queuedInitially, solved: false, hintTiers: ["nudge", "concept"] },
     ],
   });
-  const history: ExerciseHistoryEntry[] = [];
+  const history: ExerciseHistoryEntry[] = [
+    {
+      ...sampleExerciseReport(true),
+      files: { "lag.js": lagSolution },
+      id: "sample",
+      createdAt: "2026-03-01T10:00:00Z",
+      assessment: "got-it",
+      versionStatus: "current",
+      feedback: null,
+      reviewNote: "The lower bound is explicit. Keep the two timestamps in the same unit.",
+    },
+  ];
   const actions: ExerciseActions = {
     async defer(_, step) {
       step.queued = true;
@@ -440,9 +451,15 @@ export function useSampleExercisePractice(queuedInitially = false) {
         assessment: pass ? "got-it" : "not-yet",
         versionStatus: "current",
         feedback: null,
+        reviewNote: null,
       };
       history.unshift(attempt);
       return attempt;
+    },
+    async review(id, reviewNote) {
+      const entry = history.find((item) => item.id === id);
+      if (entry) entry.reviewNote = reviewNote;
+      return { reviewNote };
     },
     async history() {
       return history;

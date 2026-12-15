@@ -67,11 +67,6 @@ const rubric = ref<string[]>();
 const explaining = props.task.kind === "explain";
 const limit = explaining ? MAX_EXERCISE_ANSWER_LENGTH : MAX_CODE_FILE_LENGTH;
 const error = ref<string>();
-const expanded = ref(false);
-const history = ref<ExerciseHistoryEntry[]>();
-const historyError = ref(false);
-const date = new Intl.DateTimeFormat(locale.value, { dateStyle: "medium", timeStyle: "medium" });
-
 function openFile(target: Definition) {
   const index = files.findIndex((file) => file.path === target.path);
   if (index < 0) return;
@@ -120,14 +115,6 @@ async function reveal(kind: "hint" | "solution") {
   await nextTick();
   help.value?.scrollIntoView({ block: "nearest" });
 }
-async function loadHistory() {
-  historyError.value = false;
-  history.value = await props.actions.history(props.step);
-  historyError.value = !history.value;
-}
-watch(expanded, (value) => {
-  if (value) void loadHistory();
-});
 function submission(edits: Record<string, string>, assessment?: "got-it" | "not-yet"): CheckInput {
   if (explaining) return assessment ? { answer: edits.answer!, assessment } : { rubric: true };
   if (text) return { prediction: edits.answer! };
@@ -151,7 +138,6 @@ async function check(assessment?: "got-it" | "not-yet") {
     else {
       rubric.value = undefined;
       result.value = response;
-      if (expanded.value) void loadHistory();
     }
   }
   await nextTick();
@@ -318,40 +304,7 @@ async function check(assessment?: "got-it" | "not-yet") {
         :checks="task.checks"
       />
     </div>
-    <UiCollapsible v-model:open="expanded" icon="clock" :title="$t('exercisePractice.history')">
-      <div class="s-stack">
-        <UiButton v-if="historyError" @click="loadHistory">{{ $t("common.retry") }}</UiButton>
-        <UiPending v-else-if="!history" />
-        <p v-else-if="!history.length">{{ $t("exercisePractice.empty") }}</p>
-        <article class="s-stack" v-for="entry in history" :key="entry.id">
-          <time class="s-label" :datetime="entry.createdAt">{{
-            date.format(new Date(entry.createdAt))
-          }}</time>
-          <p v-if="entry.versionStatus !== 'current'">{{ $t("exerciseWorkbench.outdated") }}</p>
-          <template v-if="'files' in entry">
-            <UiCodeViewer
-              v-for="(code, path) in entry.files"
-              :key="path"
-              :code="code"
-              :title="path"
-              :language="path.split('.').at(-1)"
-            />
-          </template>
-          <p v-else>{{ entry.answer }}</p>
-          <UiTestRunner v-if="'runResults' in entry" :report="entry" />
-          <UiBadge
-            v-else-if="entry.assessment"
-            :icon="entry.assessment === 'got-it' ? 'check' : 'pad'"
-            >{{
-              entry.assessment === "got-it"
-                ? $t("practiceQueue.solved")
-                : $t("practiceQueue.unsolved")
-            }}</UiBadge
-          >
-          <p v-if="entry.feedback">{{ entry.feedback }}</p>
-        </article>
-      </div>
-    </UiCollapsible>
+    <UiExerciseHistory :actions="actions" :step="step" :latest="result" />
   </form>
 </template>
 <style scoped>

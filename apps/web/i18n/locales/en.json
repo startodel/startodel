@@ -1074,6 +1074,11 @@
     "output": "Program output"
   },
   "exercisePractice": {
+    "note": "Review note",
+    "addNote": "Add review note",
+    "editNote": "Edit review note",
+    "clearNote": "Save an empty note to remove it.",
+    "noteError": "Could not save your note. Try again.",
     "solve": "Solve",
     "later": "Later",
     "queued": "In Practice Queue",

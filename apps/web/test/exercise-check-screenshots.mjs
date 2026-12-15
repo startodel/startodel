@@ -73,7 +73,10 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
       await body.evaluate((el, state) => {
         const form = el.querySelector("form");
         el.scrollTop = 0;
-        if (state !== "open" && el.clientWidth < 500)
+        if (state === "history") {
+          const history = el.querySelector(".s-history__entry").closest(".s-collapsible");
+          el.scrollTop = history.getBoundingClientRect().top - el.getBoundingClientRect().top - 10;
+        } else if (state !== "open" && el.clientWidth < 500)
           el.scrollTop = form.getBoundingClientRect().top - el.getBoundingClientRect().top - 10;
       }, state);
       await page.mouse.move(0, 0);
@@ -125,5 +128,13 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
     assert.doesNotMatch(await dialog.innerText(), /private-|SECRET|solutionViewed/);
     await capture(pass ? "passing" : "failing");
   }
+  await button(en.exercisePractice.history).click();
+  const entry = dialog.locator(".s-history__entry").first();
+  await entry.getByRole("button", { name: en.exercisePractice.addNote }).click();
+  const note = "The function is pure. A name like nextInteger would make its purpose clearer.";
+  await entry.getByLabel(en.exercisePractice.note).fill(note);
+  await entry.getByRole("button", { name: en.common.save }).click();
+  await entry.getByText(note).waitFor();
+  await capture("history");
   assert.equal(runner.requests.length, 2);
 }

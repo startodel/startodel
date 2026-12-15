@@ -13,6 +13,7 @@ import {
   type RunRequest,
   type RunResult,
   ExerciseAnswer,
+  ExerciseReviewNote,
   ExerciseAssessment,
   ExerciseSubmissionId,
   ExerciseSubmissionConflict,
@@ -91,7 +92,11 @@ export async function recentExerciseAttempts(db: Connection, userId: string) {
   return rows.map(withVersion);
 }
 
-const historyColumns = { ...attemptWithBlock, report: exerciseAttempts.report };
+const historyColumns = {
+  ...attemptWithBlock,
+  report: exerciseAttempts.report,
+  reviewNote: exerciseAttempts.reviewNote,
+};
 async function savedSubmission(connection: Connection, userId: string, submissionId: string) {
   const [saved] = await connection
     .select(historyColumns)
@@ -266,6 +271,33 @@ export function exercisesForUser(db: Connection, userId: string) {
     async getExerciseAttempt(attemptId: string) {
       const [attempt] = await history(eq(exerciseAttempts.id, attemptId));
       return attempt;
+    },
+    saveExerciseReviewNote(
+      lessonId: string,
+      blockId: string,
+      attemptId: string,
+      note: string | null,
+    ) {
+      const reviewNote = ExerciseReviewNote.parse(note)?.trim() || null;
+      return db.transaction(async (tx) => {
+        const target = and(
+          ownedId(exerciseAttempts, userId, attemptId),
+          eq(exerciseAttempts.lessonId, lessonId),
+          eq(exerciseAttempts.blockId, blockId),
+        );
+        // Check ownership before locking the Lesson can create a learner Topic.
+        const [attempt] = await tx
+          .select({ id: exerciseAttempts.id })
+          .from(exerciseAttempts)
+          .where(target);
+        if (!attempt || !(await lockLessonTopic(tx, userId, lessonId))) return;
+        const [saved] = await tx
+          .update(exerciseAttempts)
+          .set({ reviewNote })
+          .where(target)
+          .returning({ attemptId: exerciseAttempts.id, reviewNote: exerciseAttempts.reviewNote });
+        return saved;
+      });
     },
     deferExercise(lessonId: string, blockId: string, stepId?: string) {
       return db.transaction(async (tx) => {
@@ -457,7 +489,7 @@ export function exercisesForUser(db: Connection, userId: string) {
               throw new RangeError("submissionId already used for a different Lesson or Block.");
             if (saved.report || saved.stepId !== (stepId ?? null))
               throw new ExerciseSubmissionConflict();
-            const { report: _report, ...attempt } = saved;
+            const { report: _report, reviewNote: _reviewNote, ...attempt } = saved;
             return saved.readableLessonId ? withVersion(attempt) : undefined;
           }
         }

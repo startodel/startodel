@@ -35,6 +35,41 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       await db.$client.end();
     }
   });
+  test("a rejected review note creates no learner Topic in an untouched Enrollment", async () => {
+    const { lesson, track } = fixture;
+    await learner.enrollTrack(members[0]!.handle, track.slug);
+    const other = (await author.saveExerciseAttempt(lesson.id, "pause", "Wait.", track.id))!;
+    expect(
+      await learner.saveExerciseReviewNote(lesson.id, "pause", other.id, "No."),
+    ).toBeUndefined();
+    const { rows } = await db.$client.query("select id from topics where user_id=$1", [
+      members[1]!.id,
+    ]);
+    expect(rows).toEqual([]);
+  });
+
+  test("a private review note invalidates an exclusive reset preview and leaves with the attempt", async () => {
+    const { lesson, track } = fixture;
+    await learner.enrollTrack(members[0]!.handle, track.slug);
+    const attempt = (await learner.saveExerciseAttempt(lesson.id, "pause", "Wait.", track.id))!;
+    const before = await preview(learner);
+    const note = "Name the stream event.";
+    expect(
+      await author.saveExerciseReviewNote(lesson.id, "pause", attempt.id, note),
+    ).toBeUndefined();
+    await learner.saveExerciseReviewNote(lesson.id, "pause", attempt.id, note);
+    expect(await learner.getExerciseAttempt(attempt.id)).toMatchObject({
+      reviewNote: note,
+      assessment: null,
+    });
+    expect(await learner.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    const after = await preview(learner);
+    expect(after.impact).toEqual(before.impact);
+    expect(await commit(before.snapshot, learner)).toBeUndefined();
+    expect(await commit(after.snapshot, learner)).toMatchObject({ id: track.id });
+    expect(await learner.getExerciseAttempt(attempt.id)).toBeUndefined();
+  });
+
   test("private solution markers are scoped to a learner and included silently in an exclusive reset", async () => {
     const { lesson, track } = fixture;
     const block = Block.parse({
