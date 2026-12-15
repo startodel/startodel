@@ -54,6 +54,23 @@ const runDirections = [
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
 
+// Match direct questions and instructions, avoiding statements about a program's output.
+const outputQuestions = [
+  /^(?:(?:predict|guess)\s+)?what\s+(?:prints|will be printed|(?:will|does)\s+(?:(?:this|the)\s+)?(?:(?:following\s+)?(?:program|code|example|snippet)\s+)?(?:print|log|output))\b/i,
+  /^(?:predict|guess)\s+(?:the\s+)?(?:output|print order|order of (?:the )?(?:lines|messages|logs))\b/i,
+  /^write down the order(?:\s+of\s+(?:the\s+)?(?:lines|messages|logs)\b|\s+before\b|\s*$)/i,
+  /^(?:(?:угадай|предскажи)(?:те)?,?\s+)?что\s+(?:выведет(?:ся)?|напечатает(?:ся)?)(?!\p{L})/iu,
+  /^(?:угадай|предскажи)(?:те)?(?:\s+(?:вывод|результат|порядок)(?!\p{L})|\s*$)/iu,
+  /^(?:до запуска\s+)?запиши(?:те)?\s+порядок(?:\s+(?:вывода|строк|сообщений)(?!\p{L})|\s*$)/iu,
+];
+
+function asksForOutput(parts: Token[]) {
+  return proseText(parts)
+    .trim()
+    .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
+    .some((part) => outputQuestions.some((pattern) => pattern.test(part)));
+}
+
 function proseText(parts: Token[]) {
   return parts.map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " ")).join("");
 }
@@ -113,7 +130,9 @@ export function lessonTeachingIssues(
         ...location,
         patchPath: "starterCode",
         message:
-          "Show the program in starterCode or in a Code Block immediately before this Exercise.",
+          block.kind === "predict"
+            ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
+            : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
     if (
       block.type === "code" &&
@@ -129,6 +148,19 @@ export function lessonTeachingIssues(
       });
     const text = teachingText(block);
     if (text) {
+      if (
+        text.path === "markdown" &&
+        [blocks[index - 1], blocks[index + 1]].some(
+          (b) => b?.type === "code" && b.runnable === true && !b.prediction,
+        ) &&
+        text.paragraphs.some(asksForOutput)
+      )
+        issues.push({
+          code: "prediction_in_prose",
+          ...location,
+          patchPath: text.path,
+          message: "Move the output question to prediction on the adjacent runnable Code Block.",
+        });
       if (block.type === "theory" && blocks[index - 1]?.type === "code") {
         const markers = text.paragraphs
           .map(proseText)

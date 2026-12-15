@@ -1,4 +1,9 @@
-import { CODE_GROUP_FILES, MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
+import {
+  CODE_GROUP_FILES,
+  MAX_CODE_FILE_LENGTH,
+  MAX_CODE_GROUP_LENGTH,
+  MAX_PREDICTION_LENGTH,
+} from "./lesson-limits.ts";
 import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
@@ -265,6 +270,9 @@ const codePath = z
 // Check integers together with the file bounds so errors identify the authored file and note.
 const lineNumber = z.number().meta({ type: "integer", minimum: 1 });
 const noteText = NonemptyText.max(500);
+const prediction = NonemptyText.max(MAX_PREDICTION_LENGTH)
+  .optional()
+  .describe("One plain-text question about the output before Run. Runnable Blocks only.");
 const codeNote = z.union([
   z.strictObject({ line: lineNumber, text: noteText }),
   z.strictObject({ from: lineNumber, to: lineNumber, text: noteText }),
@@ -388,6 +396,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .literal(NODE_RUNTIME.id)
           .optional()
           .describe("Required only when runnable is true."),
+        prediction,
         expectedOutput: z
           .string()
           .max(MAX_EXPECTED_OUTPUT_BYTES)
@@ -414,12 +423,14 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
             path: ["runtime"],
             message: "Supply runtime exactly when runnable is true",
           });
-        if (!block.runnable && block.expectedOutput !== undefined)
-          ctx.addIssue({
-            code: "custom",
-            path: ["expectedOutput"],
-            message: "Supply expectedOutput only when runnable is true",
-          });
+        if (!block.runnable)
+          for (const field of ["prediction", "expectedOutput"] as const)
+            if (block[field] !== undefined)
+              ctx.addIssue({
+                code: "custom",
+                path: [field],
+                message: `Supply ${field} only when runnable is true`,
+              });
         if (block.runnable && !nodeEntryPath(block.language))
           ctx.addIssue({
             code: "custom",
@@ -586,6 +597,7 @@ export const BlockUpdatePayload = z.union(
         type: z.literal("code"),
         id: id.optional(),
         title: shortTitle,
+        prediction,
         explanation: markdown.optional(),
       })
       .check(noteErrors)

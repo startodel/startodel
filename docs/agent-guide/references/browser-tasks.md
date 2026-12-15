@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The snippet runs in a browser console. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
+This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The runnable example isolates the same message order in Node.js. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
 
 ```json
 [
@@ -11,21 +11,12 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "markdown": "You’re debugging a button that logs two messages on each click. One comes from a timer set for zero milliseconds. The other comes from the last line of the click handler. You can isolate the timing without wiring up a button. Each message has a different label so you can trace it back to the line that printed it."
   },
   {
-    "type": "exercise",
-    "kind": "predict",
-    "id": "one-task",
-    "title": "Predict the order",
-    "prompt": "Put the two messages in the order you expect. Can a zero-delay timer interrupt the handler?",
-    "language": "js",
-    "starterCode": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
-    "solution": "The handler prints `sync` before the timer can call `report` and print `timer`."
-  },
-  {
     "type": "code",
     "runnable": true,
     "runtime": "node-26",
     "id": "order",
     "title": "timers.js",
+    "prediction": "In what order will timer and sync appear?",
     "language": "js",
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
     "explanation": "Node.js and the browser give the same order for these two messages.",

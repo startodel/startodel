@@ -144,6 +144,21 @@ test("the outline uses authored titles, Markdown headings or compact opening tex
   ).toBe("setTimeout(fn)");
   expect(
     blockOutlineTitle(
+      {
+        type: "code",
+        id: "c",
+        language: "js",
+        code: "setTimeout(fn)",
+        runnable: true,
+        runtime: "node-26",
+        prediction: "What prints first?",
+        explanation: "The timer prints last.",
+      },
+      t,
+    ),
+  ).toBe("What prints first?");
+  expect(
+    blockOutlineTitle(
       { type: "exercise", id: "e", prompt: "Measure the **lag**. Then compare." },
       t,
     ),

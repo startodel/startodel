@@ -629,6 +629,8 @@
     "end": "No dependent Topics yet."
   },
   "run": {
+    "prediction": "Your prediction",
+    "skip": "Skip and just run",
     "line": "Line {line}",
     "lines": "Lines {from} to {to}",
     "editCopy": "Edit copy",

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Runnable Code Blocks, Code Block groups, [line notes in #342](https://github.com/startodel/startodel/issues/342) and [Expected Output in #341](https://github.com/startodel/startodel/issues/341) have landed. Prediction in [#343](https://github.com/startodel/startodel/issues/343) is pending.
+Accepted. Runnable Code Blocks, Code Block groups, [Expected Output in #341](https://github.com/startodel/startodel/issues/341), [line notes in #342](https://github.com/startodel/startodel/issues/342) and [Prediction in #343](https://github.com/startodel/startodel/issues/343) have landed.
 
 ## Context
 
@@ -30,9 +30,11 @@ A Content Audit still checks whether the trace connects every unfamiliar operati
 
 ### Predict the output
 
-The [think prompt in #202](https://github.com/startodel/startodel/issues/202) becomes an optional `prediction` field on a runnable Code Block. Show the program and ask the learner to commit a short text prediction. Free text avoids suggesting the output order through answer choices. Run executes that exact program, shows actual output beside the prediction and reveals the lead and notes in the same Block. Then allow edits and reruns. Reading can continue at any time.
+The [think prompt in #202](https://github.com/startodel/startodel/issues/202) becomes an optional `prediction` field on a runnable Code Block. Store one nonblank plain-text question of up to 500 characters per example or group. Show it above the program. Free text avoids suggesting the output order through answer choices. **Run** commits the learner's text and executes the current copy, including any edits made before Run. **Skip and just run** runs the same copy without a Prediction. Reading can continue at any time.
 
-This prediction is unscored. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
+When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. **Reset** and **Reset all** restore code and keep the Prediction. Guests and readers without an available Runner see the question, program, lead and notes immediately without a form.
+
+The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The app never sends it to the server, compares it with output or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
 
 ### Author validation
 
@@ -44,7 +46,7 @@ Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 - `code_not_runnable_when_runtime_available` flags a supported example left plain.
 - `code_retold_in_following_theory` flags a line-by-line retelling in a Theory Block immediately after a Code Block. Look for repeated markers such as “Line N” or “Строка N”.
 - `run_instruction_in_prose` flags directions such as “save to a file”, “run locally”, “copy this”, “сохрани”, “запусти у себя” or “скопируй”.
-- `prediction_in_prose` flags an output prediction question in prose without an interactive `prediction` on the example.
+- `prediction_in_prose` flags an output question in Theory or a Callout immediately before or after a runnable Code Block without `prediction`.
 
 ## Example
 
@@ -54,7 +56,7 @@ Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
 ## Consequences
 
-Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. A group has one Block ID and one Block Hash. Hash all authored fields, including file order, paths, source, notes and entry, excluding the Block ID. [Translations](0026-multilingual-tracks.md) supply only the title, lead, prediction prompt and note text. Inherit file structure, entry, anchors, code, language, `runnable`, `runtime` and `expectedOutput` from the original. Match notes by file path, position and anchor. If the recorded original Block Hash differs, use the original annotations.
+Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. A group has one Block ID and one Block Hash. Hash all authored fields, including file order, paths, source, notes and entry, excluding the Block ID. [Translations](0026-multilingual-tracks.md) supply only the title, lead, prediction prompt and note text. Inherit file structure, entry, anchors, code, language, `runnable`, `runtime` and `expectedOutput` from the original. Match notes by file path, position and anchor. If the recorded original Block Hash differs, use the original Prediction prompt, lead and Code Notes.
 
 Count a group as one Code Block. Count its title, lead, prompt and all files' notes once in `textChars` and `charCount`. Sum source across files in `codeChars`. Paths and entry add no prose. Extend `UiCodeBlock`, its showcase specimen and the MCP Tool descriptions.
 

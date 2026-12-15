@@ -28,18 +28,9 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row with two entries, “ok” and “no”, separated by a comma and followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
     },
     {
-      "type": "exercise",
-      "kind": "predict",
-      "title": "Mark the cut",
-      "prompt": "The file contains the single row ok,no followed by one newline. Predict each piece printed when the reader takes three bytes at a time. Include the comma and newline in your answer.",
-      "starterCode": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
-      "language": "js",
-      "hints": ["Number the six ASCII bytes, including the newline."],
-      "solution": "The first printed piece is `\"ok,\"`. The second is `\"no\\n\"`. Each takes three bytes. The cut comes from reading the file in pieces."
-    },
-    {
       "type": "code",
       "title": "read.mjs",
+      "prediction": "Which pieces print when the reader takes three bytes at a time? Include the comma and newline.",
       "language": "js",
       "runnable": true,
       "runtime": "node-26",
@@ -200,21 +191,13 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "markdown": "You can already copy the row by sending the pieces to the destination in order. Now the copy needs capital letters, and the comma still has to separate the two entries. Use just the first piece, `ok,`, to check what the middle step does to letters and punctuation."
     },
     {
-      "type": "exercise",
-      "kind": "predict",
-      "title": "Predict the returned piece",
-      "prompt": "Write the three characters you expect to reach the copy. What happens to the comma?",
-      "language": "js",
-      "starterCode": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
-      "solution": "The program prints `OK,`. The letters change to capitals and the comma stays in place."
-    },
-    {
       "type": "code",
       "title": "upper.mjs",
+      "prediction": "Which three characters reach the copy, including punctuation?",
       "language": "js",
       "runnable": true,
       "runtime": "node-26",
-      "explanation": "Compare the letters and the comma with your prediction.",
+      "explanation": "Only the letters change when the chunk passes through the stream.",
       "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
       "notes": [
         {
@@ -309,6 +292,14 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
           "explanation": "The socket supports reading and writing in separate directions."
         }
       ]
+    },
+    {
+      "type": "exercise",
+      "kind": "explain",
+      "title": "Choose the middle step",
+      "prompt": "A teammate wants to replace the uppercase step with a socket. Explain which guarantee about the copy you would lose.",
+      "hints": ["Which role ties the output to the chunk you sent?"],
+      "solution": "The uppercase Transform returns the same chunk with capital letters. A socket can return an independent reply, so the copy might contain a receipt number instead."
     },
     {
       "type": "callout",

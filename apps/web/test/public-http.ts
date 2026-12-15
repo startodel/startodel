@@ -275,6 +275,8 @@ export function publicHttpTests(
       id: "workers",
       language: "js",
       ...runnable,
+      prediction: "What does the worker print?",
+      explanation: "The worker logs the original text.",
       entry: "main.js",
       files: [
         { path: "worker.js", code: "console.log('original')" },
@@ -289,7 +291,10 @@ export function publicHttpTests(
     await owner.updateTopic(kept.id, { language: "ru", title: "Источники" });
     await owner.updateLesson(
       lesson.id,
-      { title: "Потоки", blocks: [{ id: group.id, title: "Файлы" }] },
+      {
+        title: "Потоки",
+        blocks: [{ id: group.id, title: "Файлы", prediction: "Что выведет поток?" }],
+      },
       "ru",
     );
     await owner.updateTrack(track.id, {
@@ -326,7 +331,7 @@ export function publicHttpTests(
       enroll,
     };
   }
-  test("Session, public and shared Lessons omit Expected Output in both languages", async () => {
+  test("Session, public and shared Lessons show the Prediction but omit Expected Output", async () => {
     const { api, lesson, a, b, enroll } = await codeLesson();
     expect((await enroll(b)).ok).toBe(true);
     for (const cookie of ["", a, b]) {
@@ -335,11 +340,15 @@ export function publicHttpTests(
         expect(response.status).toBe(200);
         const body = await response.json();
         expect(body.blocks[0].entry).toBe("main.js");
+        expect(body.blocks[0].prediction).toBe(
+          locale === "ru" ? "Что выведет поток?" : "What does the worker print?",
+        );
         if (locale === "ru") expect(body.blocks[0].title).toBe("Файлы");
         expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
       }
       if (cookie) {
         const body = await (await request("/api/lessons/" + lesson.id, cookie)).json();
+        expect(body.lesson.blocks[0].prediction).toBe("What does the worker print?");
         expect(body.lesson.blocks[1].id).toBe("one");
         expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
       }
@@ -440,7 +449,15 @@ export function publicHttpTests(
     const lines = block.locator("pre code > span");
     const marker = lines.first().getByRole("button");
     const range = notes.first().getByRole("button");
+    const skip = block.getByRole("button", { name: en.run.skip });
+    await skip.waitFor();
+    expect(await notes.count()).toBe(0);
+    await skip.tap();
     await range.waitFor();
+    expect(await block.getByText(en.run.prediction).count()).toBe(0);
+    expect(await block.getByRole("button", { name: en.run.start, exact: true }).isEnabled()).toBe(
+      true,
+    );
     expect(await range.innerText()).toContain("Lines 1 to 2");
     expect(await marker.innerText()).toBe("1");
     expect(await range.innerText()).toContain("1");
@@ -490,11 +507,15 @@ export function publicHttpTests(
     const editor = block.locator(".cm-content:visible");
     const main = block.getByRole("tab", { name: /main.js.*entry/i });
     const worker = block.getByRole("tab", { name: "worker.js" });
+    const lead = block.getByText("The worker logs the original text.");
+    const answer = block.getByRole("textbox", { name: en.run.prediction });
     await page.goto(app.origin + cover);
     await block.locator(".s-code__pre").waitFor();
     expect(await block.locator(".s-program__status").count()).toBe(0);
     await page.goto(app.origin + path);
     await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
+    expect(await lead.isVisible()).toBe(true);
+    expect(await answer.count()).toBe(0);
     expect(await block.innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
     expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
@@ -503,6 +524,8 @@ export function publicHttpTests(
     await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
     await page.goto(env().origin + path);
     await block.getByText(en.run.unavailable).waitFor();
+    expect(await lead.isVisible()).toBe(true);
+    expect(await answer.count()).toBe(0);
     expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
     expect(await button("Run").count()).toBe(0);
     expect(await page.locator(".s-editor").count()).toBe(0);
@@ -526,6 +549,9 @@ export function publicHttpTests(
     await single.getByRole("button", { name: "Reset" }).click();
     expect(await single.locator(".cm-content").innerText()).toContain("const n: number");
     await edit("first()");
+    expect(await lead.count()).toBe(0);
+    expect(await button("Run").isDisabled()).toBe(true);
+    await answer.fill("first\nsecond");
     await worker.click();
     await edit("second()");
     await main.click();
@@ -537,6 +563,9 @@ export function publicHttpTests(
     await block.getByText("Worker ready").waitFor();
     expect(await block.innerText()).toContain("41 ms");
     expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(["second()", "first()"]);
+    expect(await lead.isVisible()).toBe(true);
+    const prediction = block.locator(".s-program__prediction pre");
+    expect(await prediction.textContent()).toBe("first\nsecond");
     await button("Reset").click();
     expect(await editor.innerText()).toContain(files["main.js"]);
     await worker.click();
@@ -545,9 +574,16 @@ export function publicHttpTests(
     await button("Reset all").click();
     await editor.waitFor();
     expect(await editor.innerText()).toContain("original");
+    expect(await prediction.textContent()).toBe("first\nsecond");
     await edit("local()");
+    fake.result.stdout = "New output\n";
+    await button("Run").click();
+    await block.getByText("New output").waitFor();
+    expect(await prediction.textContent()).toBe("first\nsecond");
+    expect(fake.requests.at(-1)?.files[0]?.content).toBe("local()");
     await page.reload();
     await editor.waitFor();
+    expect(await answer.inputValue()).toBe("");
     await worker.click();
     await editor.waitFor();
     expect(await editor.innerText()).toContain("original");
@@ -559,8 +595,12 @@ export function publicHttpTests(
     fake.result.status = "output_limit";
     fake.result.stdoutTruncated = true;
     fake.result.exitCode = null;
-    await button(ru.run.start).click();
+    expect(await block.getByText("Что выведет поток?").isVisible()).toBe(true);
+    expect(await button(ru.run.start).isDisabled()).toBe(true);
+    await button(ru.run.skip).click();
     await block.getByText(ru.run.outputLimit).waitFor();
+    expect(await block.getByText(ru.run.prediction).count()).toBe(0);
+    expect(await button(ru.run.start).isEnabled()).toBe(true);
     expect(await block.innerText()).toContain(ru.run.truncated);
 
     const start = single.getByRole("button", { name: ru.run.start });

@@ -550,6 +550,33 @@ async function exercise() {
           ],
           explanation: "Find the thread that prints the message.",
         },
+        {
+          type: "code",
+          id: "predict",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          prediction: "Which message prints first, ready or sum?",
+          explanation: "The main thread prints ready before handling the message.",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nconst job = new Worker('./worker.js');\njob.once('message', n => console.log('sum', n));\nconsole.log('ready');",
+              notes: [
+                { line: 2, text: "The worker starts on another thread." },
+                { line: 3, text: "The handler waits for the current work to finish." },
+                { line: 4, text: "This call runs immediately." },
+              ],
+            },
+            {
+              path: "worker.js",
+              code: "import { parentPort } from 'node:worker_threads';\nparentPort.postMessage(3 + 5);",
+              notes: [{ line: 2, text: "The worker sends the sum back." }],
+            },
+          ],
+        },
+        { type: "theory", id: "next", markdown: "Each thread runs its own JavaScript." },
       ],
     });
     for (const theme of ["light", "dark"])
@@ -571,6 +598,78 @@ async function exercise() {
           await page.evaluate(() => document.fonts.ready);
           assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
+          if (name !== "showcase") {
+            const group = name === "group";
+            const example = page.locator(
+              group ? "#lesson-block-predict" : "#specimen-code-prediction",
+            );
+            const input = example.getByRole("textbox", { name: "Your prediction", exact: true });
+            const run = example.getByRole("button", { name: "Run", exact: true });
+            const skip = example.getByRole("button", { name: "Skip and just run" });
+            const lead = example.getByText(
+              group ? /The main thread prints ready/ : /The timer waits/,
+            );
+            const notes = example.locator(".s-code__notes");
+            const capture = async (state) => {
+              assert.ok(
+                await example.evaluate((el) =>
+                  [el, ...el.querySelectorAll("pre")].every(
+                    (node) => node.scrollWidth <= node.clientWidth,
+                  ),
+                ),
+              );
+              await shot(`lesson-predict-${name}-${state}-${theme}-${width}`, { locator: example });
+            };
+            assert.equal(await input.count(), 1);
+            assert.equal(await input.getAttribute("maxlength"), "500");
+            assert.ok(await run.isDisabled());
+            assert.ok(await skip.isEnabled());
+            await input.fill("   \n");
+            assert.ok(await run.isDisabled());
+            assert.equal(await lead.count(), 0);
+            assert.equal(await notes.count(), 0);
+            if (group) {
+              assert.ok(await page.locator("#lesson-block-next").isVisible());
+              await example.getByRole("tab", { name: "worker.js" }).click();
+              assert.equal(await notes.count(), 0);
+              await example.getByRole("tab", { name: /main.js/ }).click();
+              runner.result.stdout = "ready\nsum 8\n";
+            }
+            await example.locator("pre code span[style]").first().waitFor();
+            await input.fill("");
+            await capture("before");
+            const answer = group ? "sum 8\nready" : "timer\nnow";
+            await input.fill(answer);
+            assert.ok(await run.isEnabled());
+            const request = group && page.waitForRequest("**/code/predict/run");
+            await run.press("Enter");
+            if (request) {
+              const { files } = lesson.blocks[2];
+              assert.deepEqual((await request).postDataJSON(), {
+                files: Object.fromEntries(files.map(({ path, code }) => [path, code])),
+              });
+            }
+            const output = example.locator(".s-output");
+            await output.waitFor();
+            if (group) runner.result.stdout = "Worker ready\n";
+            assert.equal(
+              await output.locator("pre").first().textContent(),
+              group ? "ready\nsum 8\n" : "now\ntimer\n",
+            );
+            assert.equal(await input.count(), 0);
+            assert.ok(await lead.isVisible());
+            assert.ok(await notes.isVisible());
+            assert.ok(await example.getByText("Your prediction", { exact: true }).isVisible());
+            const prediction = example.locator(".s-program__prediction pre");
+            assert.equal(await prediction.textContent(), answer);
+            assert.ok(await example.locator('[role="status"]:focus').count());
+            const left = await prediction.boundingBox();
+            const right = await output.boundingBox();
+            assert.ok(
+              width === 390 ? left.y + left.height <= right.y : left.x + left.width <= right.x,
+            );
+            await capture("after");
+          }
           for (const id of name === "single"
             ? ["specimen-code-notes", "specimen-code-file-notes"]
             : name === "group"

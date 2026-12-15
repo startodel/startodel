@@ -5,6 +5,7 @@ import {
   hasCodeNotes,
   MAX_CODE_FILE_LENGTH,
   MAX_CODE_GROUP_LENGTH,
+  MAX_PREDICTION_LENGTH,
   nodeEntryPath,
 } from "@startodel/core";
 import type { LessonOutput, LessonRunner } from "../../composables/useLessonRunner";
@@ -17,6 +18,7 @@ const props = withDefaults(
     title?: string;
     lineNumbers?: boolean;
     lead?: string;
+    prediction?: string;
     termProse?: TermProse;
     notes?: CodeNote[];
     files?: { path: string; code: string; notes?: CodeNote[] }[];
@@ -28,6 +30,11 @@ const props = withDefaults(
 );
 const { t } = useI18n();
 const editable = computed(() => props.runnable && typeof props.runner === "function");
+const answer = ref("");
+const revealed = ref(false);
+const predicting = computed(() => editable.value && !!props.prediction && !revealed.value);
+const needsAnswer = computed(() => predicting.value && !answer.value.trim());
+const status = useTemplateRef("status");
 const editorLanguage = computed(() => {
   const path = nodeEntryPath(props.language);
   return path ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language;
@@ -64,6 +71,7 @@ watch(
   () => [
     props.language,
     props.runnable,
+    props.prediction,
     props.entry,
     props.code,
     ...(props.files?.flatMap(({ path, code }) => [path, code]) ?? []),
@@ -72,13 +80,17 @@ watch(
     if (next.length === previous.length && next.every((value, i) => value === previous[i])) return;
     active.value = entryTab();
     editing.value = false;
+    answer.value = "";
+    revealed.value = false;
     resetAll();
     result.value = undefined;
     failure.value = undefined;
   },
 );
-async function run() {
+async function run(skip = false) {
   if (typeof props.runner !== "function" || pending.value || tooLong.value) return;
+  if (!skip && needsAnswer.value) return;
+  const trigger = document.activeElement;
   const submitted = version.value;
   pending.value = true;
   result.value = undefined;
@@ -89,8 +101,14 @@ async function run() {
   try {
     const response = await props.runner(props.blockId!, sources);
     if (submitted !== version.value) return;
+    if (skip) answer.value = "";
+    revealed.value = true;
     if (typeof response === "string") failure.value = response;
     else result.value = response;
+    if (props.prediction && document.activeElement === trigger) {
+      await nextTick();
+      status.value?.focus();
+    }
   } finally {
     pending.value = false;
   }
@@ -105,7 +123,8 @@ async function run() {
     :line-numbers="lineNumbers"
   />
   <div v-else class="s-program">
-    <UiProse v-if="lead" :markdown="lead" :term-prose="termProse" size="sm" />
+    <p v-if="prediction" class="s-read">{{ prediction }}</p>
+    <UiProse v-if="lead && !predicting" :markdown="lead" :term-prose="termProse" size="sm" />
     <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
     <UiTabs v-if="files && tabs" v-model="active" :tabs="tabs" :label="$t('run.files')">
       <template v-for="(file, i) in files" :key="i" #[String(i)]>
@@ -120,12 +139,19 @@ async function run() {
         >
           <UiCodeBar :code="copies[i]!" :language="language" />
         </UiExerciseEditor>
-        <UiCodeViewer v-else :code="file.code" :notes="file.notes" :language="language" />
+        <UiCodeViewer
+          v-else
+          :code="file.code"
+          :notes="file.notes"
+          :hide-notes="predicting"
+          :language="language"
+        />
       </template>
     </UiTabs>
     <UiCodeViewer
       v-else-if="!editable || annotated"
       :notes="notes"
+      :hide-notes="predicting"
       :code="code!"
       :language="language"
       :title="title"
@@ -146,14 +172,38 @@ async function run() {
         :title="annotated ? $t('run.copy') : title"
       />
     </UiExerciseEditor>
+    <UiField v-if="predicting" :label="$t('run.prediction')">
+      <UiTextarea
+        v-model="answer"
+        :rows="2"
+        :maxlength="MAX_PREDICTION_LENGTH"
+        :readonly="pending"
+      />
+    </UiField>
     <div v-if="editable" class="s-cluster s-program__actions">
-      <UiButton variant="primary" icon="play" :disabled="tooLong" :loading="pending" @click="run">{{
-        pending
-          ? $t("run.running")
-          : hasCodeNotes(props) && changed
-            ? $t("run.runCopy")
-            : $t("run.start")
-      }}</UiButton>
+      <UiButton
+        variant="primary"
+        icon="play"
+        :disabled="tooLong || needsAnswer"
+        :loading="pending"
+        @click="run()"
+        >{{
+          pending
+            ? $t("run.running")
+            : hasCodeNotes(props) && changed
+              ? $t("run.runCopy")
+              : $t("run.start")
+        }}</UiButton
+      >
+      <UiButton
+        v-if="predicting"
+        variant="ghost"
+        size="sm"
+        :disabled="tooLong"
+        :aria-disabled="pending"
+        @click="run(true)"
+        >{{ $t("run.skip") }}</UiButton
+      >
       <UiButton v-if="annotated" size="sm" :aria-expanded="editing" @click="editing = !editing">{{
         editing ? $t("run.hideCopy") : $t("run.editCopy")
       }}</UiButton>
@@ -161,7 +211,13 @@ async function run() {
         $t("run.resetAll")
       }}</UiButton>
     </div>
-    <div v-if="runnable && runner" role="status" class="s-program__status">
+    <div
+      v-if="runnable && runner"
+      ref="status"
+      role="status"
+      tabindex="-1"
+      class="s-program__status"
+    >
       <NuxtLinkLocale
         v-if="runner === 'guest' || failure === 'guest'"
         to="/signin"
@@ -185,7 +241,13 @@ async function run() {
               : $t("run.invalid")
         }}
       </p>
-      <UiRunOutput v-else-if="result" :result="result" />
+      <template v-else-if="result">
+        <figure v-if="answer" class="s-program__prediction">
+          <figcaption class="s-eyebrow">{{ $t("run.prediction") }}</figcaption>
+          <pre tabindex="0">{{ answer }}</pre>
+        </figure>
+        <UiRunOutput :result="result" />
+      </template>
     </div>
   </div>
 </template>
@@ -207,6 +269,28 @@ async function run() {
 }
 .s-program__actions {
   justify-content: space-between;
+}
+.s-program > .s-read {
+  overflow-wrap: anywhere;
+}
+.s-program__status:has(figure) {
+  display: grid;
+  border-radius: var(--s-radius-sm);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+  gap: var(--s-3);
+}
+.s-program__prediction {
+  padding: var(--s-3) var(--s-4);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-sm);
+}
+.s-program__prediction pre {
+  margin-top: var(--s-3);
+  max-height: 16rem;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: 400 var(--s-field-text-sm) / 1.65 var(--s-font-mono);
 }
 .s-program__status:empty {
   display: none;

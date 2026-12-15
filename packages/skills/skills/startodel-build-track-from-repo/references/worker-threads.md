@@ -1,6 +1,6 @@
 # Trace a worker message
 
-A learner expects the sum to print as soon as the worker computes it. Give both files to one runnable Code Block. The lead draws attention to message order. The Code Notes follow the work in each tab.
+A learner expects the sum to print as soon as the worker computes it. Give both files to one runnable Code Block. Ask about message order once for the group. The Code Notes follow the work in each tab.
 
 ```json
 {
@@ -9,7 +9,8 @@ A learner expects the sum to print as soon as the worker computes it. Give both 
   "language": "js",
   "runnable": true,
   "runtime": "node-26",
-  "explanation": "Compare the order of the messages on the main thread.",
+  "prediction": "Which prints first, ready or sum?",
+  "explanation": "The main thread prints ready before handling the worker’s message.",
   "entry": "worker-main.mjs",
   "files": [
     {

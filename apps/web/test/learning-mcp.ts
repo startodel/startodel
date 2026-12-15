@@ -244,6 +244,7 @@ export function learningMcpTests(
         for (const key of [
           "runnable",
           "runtime",
+          "prediction",
           "expectedOutput",
           "files",
           "entry",
@@ -274,7 +275,12 @@ export function learningMcpTests(
         topic: "workers",
         blocks: [group],
       });
-      const set = { "files[1].code": "42", runnable: true, runtime: "node-26" };
+      const set = {
+        "files[1].code": "42",
+        runnable: true,
+        runtime: "node-26",
+        prediction: "What prints?",
+      };
       const ops = [{ op: "patch", blockId: "demo", set }];
       for (const [tool, args] of [
         ["create_lesson", { topic: workers, title: "Other", blocks: [group] }],
@@ -308,13 +314,15 @@ export function learningMcpTests(
       expect((await call("get_lesson", { id })).blocks).toEqual([group]);
       expect(await call("edit_lesson_blocks", { id, ops })).toMatchObject({
         codeChars: 3,
-        charCount: 4,
-        textChars: 4,
+        charCount: 16,
+        textChars: 16,
       });
+      expect((await call("get_lesson", { id })).blocks[0].prediction).toBe("What prints?");
       const notes = [{ line: 1, text: "Translated" }];
       const translated = {
         type: "code",
         title: "Two threads",
+        prediction: "Что выведет программа?",
         files: [{ path: "main.js" }, { path: "worker.js", notes }],
       };
       await call("update_lesson_block", { id, language: "ru", blockId: "demo", block: translated });
@@ -387,6 +395,7 @@ export function learningMcpTests(
           { path: "data.js", code: "export default 42" },
           { path: "start.js", code: "import './data.js'" },
         ],
+        prediction: "What does the import print?",
         expectedOutput: "",
       };
       const insert = { id, block: group, afterBlockId: "demo" };
@@ -415,7 +424,11 @@ export function learningMcpTests(
           ],
         },
       ]);
-      const update = { id, blockId: "demo", block: example };
+      const update = {
+        id,
+        blockId: "demo",
+        block: { ...example, prediction: "Which message prints?" },
+      };
       expect(await call("update_lesson_block", { ...update, dryRun: true })).toMatchObject({
         results: [{ blockId: "demo", outputCheck: { status: "match" } }],
       });
@@ -438,6 +451,10 @@ export function learningMcpTests(
       await call("insert_lesson_block", insert);
       await call("update_lesson_block", update);
       await call("edit_lesson_blocks", { id, ops });
+      expect((await call("get_lesson", { id })).blocks).toMatchObject([
+        { prediction: "Which message prints?" },
+        { prediction: "What does the import print?" },
+      ]);
       expect(fake.requests).toHaveLength(4);
     }, 15000);
 
@@ -552,7 +569,11 @@ export function learningMcpTests(
       const track = await data.createTrack({ title: "Output", slug: fixtureIdentity("output") });
       const topic = await data.upsertTopic({ slug: "output", title: "Output", language: "en" });
       await data.attachTopics(track.id, [topic.slug]);
-      const block = { ...example, expectedOutput: "private-mark\n" };
+      const block = {
+        ...example,
+        prediction: "Which message prints?",
+        expectedOutput: "private-mark\n",
+      };
       const { id } = await author.call("create_lesson", {
         topic: topic.id,
         title: "Observe",
@@ -567,7 +588,11 @@ export function learningMcpTests(
         (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
       ).toMatchObject(block);
       const translated = { id, language: "ru" };
-      const patch = { op: "patch", blockId: block.id, set: { title: "Translated" } };
+      const patch = {
+        op: "patch",
+        blockId: block.id,
+        set: { title: "Translated", prediction: "Что выведет программа?" },
+      };
       const original = await author.call("edit_lesson_blocks", { id, ops: [patch], dryRun: true });
       expect(original.results).toMatchObject([{ outputCheck: { status: "not_verified" } }]);
       const preview = await author.call("update_lesson_block", {
@@ -613,8 +638,10 @@ export function learningMcpTests(
         await learner.call("get_track_content", { ...ref, format: "markdown" }),
       ];
       expect(reads[3].blocks[0].title).toBe("Translated");
+      expect(reads[3].blocks[0].prediction).toBe("Что выведет программа?");
       for (const read of reads) {
         const json = JSON.stringify(read);
+        expect(json).toMatch(/Which message prints\?|Что выведет программа\?/);
         expect(json).toContain("Worker ready");
         expect(json).not.toMatch(/expectedOutput|private-mark/);
       }
@@ -1586,7 +1613,6 @@ export function learningMcpTests(
       const blocks = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(example)![1]);
       expect(blocks.map((b: { type: string }) => b.type)).toEqual([
         "theory",
-        "exercise",
         "code",
         "theory",
         "callout",
@@ -1600,22 +1626,21 @@ export function learningMcpTests(
       ]);
       expect(blocks[0].markdown).not.toMatch(/predict|which.*first|\?/i);
       expect(blocks[1]).toMatchObject({
-        kind: "predict",
-        prompt: expect.stringMatching(/order you expect/),
-        starterCode: blocks[2].code,
+        runnable: true,
+        runtime: "node-26",
+        prediction: expect.stringMatching(/order.*timer.*sync/),
       });
-      expect(blocks[2]).toMatchObject({ runnable: true, runtime: "node-26" });
-      expect(blocks[2].explanation).not.toMatch(/run locally|save to a file/i);
+      expect(blocks[1].explanation).not.toMatch(/run locally|save to a file/i);
       expect(blocks.at(-2).variant).toBe("tip");
-      expect(blocks[2].title).toMatch(/\.js$/);
-      expect(blocks[2].notes[2]).toMatchObject({
+      expect(blocks[1].title).toMatch(/\.js$/);
+      expect(blocks[1].notes[2]).toMatchObject({
         line: 5,
         text: expect.stringContaining("`sync` first"),
       });
-      expect(blocks[3].markdown).toContain("**task**");
-      expect(blocks[4]).toMatchObject({ id: "latency", variant: "production" });
-      expect(blocks[4].markdown).toMatch(/Performance panel/);
-      expect(blocks[4].markdown).not.toMatch(/which message|pick an order|predict/i);
+      expect(blocks[2].markdown).toContain("**task**");
+      expect(blocks[3]).toMatchObject({ id: "latency", variant: "production" });
+      expect(blocks[3].markdown).toMatch(/Performance panel/);
+      expect(blocks[3].markdown).not.toMatch(/which message|pick an order|predict/i);
       expect(blocks.at(-1).markdown.match(/^- /gm)).toHaveLength(3);
       for (const block of blocks.filter((b: { type: string }) => b.type !== "quiz")) {
         expect(block.title).toMatch(/\S/);
@@ -2722,6 +2747,7 @@ export function learningMcpTests(
         "code_retold_in_following_theory",
         "code_not_runnable_when_runtime_available",
         "run_instruction_in_prose",
+        "prediction_in_prose",
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "predict_exercise_without_code",
@@ -2915,7 +2941,7 @@ export function learningMcpTests(
             id: "intro",
             type: "theory",
             markdown:
-              "A running total starts at zero. Each price changes that total once. To check your loop, write down the balance after each item and compare the final balance with the sum you worked out by hand before running it.",
+              "A running total starts at zero. Each price changes that total once. What will this print?",
           },
           {
             id: "sum",
@@ -2936,6 +2962,7 @@ export function learningMcpTests(
             runtime: "node-26",
             code: "console.log(8 * 1.2);",
           },
+          { id: "question", type: "theory", markdown: "What will this print?" },
         ],
       });
       const result = await call("check_track", { track: track.slug });
@@ -2960,6 +2987,13 @@ export function learningMcpTests(
           lessonId: saved.id,
           blockId: "sum",
           severity: "warning",
+        },
+        {
+          code: "prediction_in_prose",
+          lessonId: saved.id,
+          blockId: "question",
+          severity: "warning",
+          patchPath: "markdown",
         },
       ]);
     });

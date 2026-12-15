@@ -175,6 +175,10 @@ test("group source appears once per file in Markdown and respects code exclusion
       id: "worker",
       type: "code",
       language: "js",
+      runnable: true,
+      runtime: "node-26",
+      prediction: "Which message prints first?",
+      expectedOutput: "private-mark",
       entry: "main.js",
       files: [
         { path: "main.js", code: "start()", notes: [{ line: 1, text: "Start a worker." }] },
@@ -188,9 +192,10 @@ test("group source appears once per file in Markdown and respects code exclusion
   );
   for (const format of ["markdown", "json"] as const) {
     const prose = JSON.stringify(
-      projectLessonContent(lesson, group, { format, exclude: ["code"] }),
+      projectLessonContent(lesson, group, { format, exclude: ["code", "solutions"] }),
     );
-    expect(prose).not.toMatch(/start\(\)|work\(\)/);
+    expect(prose).not.toMatch(/start\(\)|work\(\)|private-mark/);
+    expect(prose).toContain("Which message prints first?");
     expect(prose).toContain("Start a worker.");
   }
 });

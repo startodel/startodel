@@ -141,6 +141,27 @@ const prompt =
         :runner="async () => ({ ...complete, stdout: 'ready\nsum 8\n' })"
       />
     </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-code-prediction"
+      label="Predict the output"
+      note="Run shows sample output alongside your prediction and reveals the notes."
+      layout="block"
+    >
+      <UiCodeBlock
+        block-id="timer"
+        title="timer.js"
+        language="js"
+        prediction="In what order will the two messages appear?"
+        lead="The timer waits for the current work to finish."
+        code="setTimeout(() => console.log('timer'), 0);&#10;console.log('now');"
+        :notes="[
+          { line: 1, text: 'A delay of zero schedules the callback for a later turn.' },
+          { line: 2, text: 'This call prints `now` before the callback can print `timer`.' },
+        ]"
+        runnable
+        :runner="async () => ({ ...complete, stdout: 'now\ntimer\n' })"
+      />
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-code-output" label="Run results" layout="stack">
       <UiRunOutput v-for="(result, index) in outputs" :key="index" :result="result" />
     </ShowcaseSpecimen>

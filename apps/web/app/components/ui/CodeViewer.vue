@@ -5,6 +5,7 @@ const props = withDefaults(
   defineProps<{
     code: string;
     notes?: CodeNote[];
+    hideNotes?: boolean;
     language?: string;
     title?: string;
     lineNumbers?: boolean;
@@ -14,8 +15,9 @@ const props = withDefaults(
 const lines = shallowRef<CodeToken[][]>();
 const { t } = useI18n();
 const prefix = useId();
+const annotated = computed(() => !!props.notes?.length);
 const annotations = computed(() =>
-  (props.notes ?? []).map((note, i) => ({
+  (props.hideNotes ? [] : (props.notes ?? [])).map((note, i) => ({
     id: `${prefix}-note-${i}`,
     number: i + 1,
     start: "line" in note ? note.line : note.from,
@@ -28,7 +30,7 @@ const annotations = computed(() =>
   })),
 );
 const source = computed(() =>
-  annotations.value.length ? displayedCode(props.code) : props.code.replace(/\n$/, ""),
+  annotated.value ? displayedCode(props.code) : props.code.replace(/\n$/, ""),
 );
 const plain = computed(() => source.value.split("\n"));
 const rows = computed(() =>
@@ -94,16 +96,16 @@ onMounted(() =>
       :class="{
         'can-scroll-left': fadeLeft,
         'can-scroll-right': fadeRight,
-        's-code__trace': annotations.length,
+        's-code__trace': annotated,
       }"
     >
       <pre
         ref="viewport"
         class="s-code__pre"
-        :class="{ 's-code__pre--numbered': lineNumbers && !annotations.length }"
+        :class="{ 's-code__pre--numbered': lineNumbers && !annotated }"
         tabindex="0"
         @scroll.passive="measureEdges"
-      ><code ref="content"><template v-if="annotations.length"><span
+      ><code ref="content"><template v-if="annotated"><span
           v-for="(row, i) in rows"
           :key="i"
           class="s-code__row"
@@ -231,6 +233,9 @@ onMounted(() =>
   align-items: start;
   padding-right: var(--s-3);
 }
+.s-code__trace:not(:has(.s-code__notes)) .s-code__row {
+  grid-template-columns: var(--s-3) auto minmax(0, 1fr);
+}
 .s-code__row::before {
   grid-area: 1 / 2;
   align-self: stretch;
@@ -306,7 +311,7 @@ onMounted(() =>
   border-color: var(--s-solid);
 }
 @container (min-width: 38rem) {
-  .s-code__trace {
+  .s-code__trace:has(.s-code__notes) {
     grid-template-columns: minmax(0, 3fr) minmax(14rem, 2fr);
   }
   .s-code__notes {
