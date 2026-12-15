@@ -4,6 +4,7 @@ import {
   predictionReport,
   RUN_LIMITS,
   exerciseRunResults,
+  exerciseValidationResults,
   type RunResult,
   type ExerciseTask,
 } from "@startodel/core";
@@ -102,6 +103,19 @@ test("all exceptions give a safe top-level error with visible diagnostics", () =
     tests: [{ status: "error" }, { status: "error" }],
   });
   expect(JSON.stringify(result)).not.toContain("SECRET");
+});
+test("a complete hidden-only error gives the author a bounded failure and the learner only a clue", () => {
+  const hiddenTask = { files: [task.files[1]!], checks: [task.checks[0]!] };
+  const message = "SECRET".repeat(500);
+  const stdout = failure("b", false, "b.js", message) + summary("b.js", 0, 1);
+  const result = { ...ok, stdout, exitCode: 1 };
+  expect(exerciseValidationResults(result, hiddenTask)).toEqual({
+    passed: false,
+    failures: [{ id: "b", visibility: "hidden", message: message.slice(0, 1024) }],
+  });
+  const learner = exerciseRunResults(result, hiddenTask);
+  expect(learner.hiddenChecks).toEqual([{ title: "Boundary", onFail: "Check zero." }]);
+  expect(JSON.stringify(learner)).not.toContain("SECRET");
 });
 test("empty, forged, missing, duplicate, inconsistent and unfinished reports cannot verify a run", () => {
   for (const text of [
