@@ -1986,7 +1986,9 @@ async function exercise() {
     await dialog.waitFor();
     assert.equal(await dialog.getByRole("status").count(), 0);
     await shot("pr11-publish-dialog");
-    assert.equal(await page.getByRole("dialog").getByRole("checkbox").count(), 0);
+    const terms = page.getByRole("dialog").getByRole("checkbox");
+    assert.equal(await terms.count(), 1);
+    await terms.check();
     assert.ok(await page.getByRole("button", { name: "Publish", exact: true }).isEnabled());
     const [published] = await Promise.all([
       page.waitForResponse(
