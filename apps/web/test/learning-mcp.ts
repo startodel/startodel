@@ -2730,6 +2730,7 @@ export function learningMcpTests(
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",
+        "references/legacy-exercise-migration",
         "references/level-pair",
         "references/reference-topic",
         "references/roadmap-skeleton",
