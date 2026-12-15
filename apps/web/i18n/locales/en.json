@@ -29,6 +29,8 @@
     }
   },
   "trackLanguage": {
+    "source": "Track source language",
+    "back": "Back to actions",
     "english": "English",
     "russian": "Russian",
     "label": "Track language",
@@ -533,6 +535,7 @@
     "activity": "Activity"
   },
   "track": {
+    "readOf": "Topics read: {n} of {total}",
     "firstLesson": "First Lesson",
     "nextLesson": "Next Lesson",
     "position": "Lesson {index} of {total}",

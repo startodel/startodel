@@ -68,21 +68,36 @@ const next = computed(() => {
   return { lesson, topic, position: siblings.indexOf(lesson) + 1, total: siblings.length };
 });
 const progress = computed(() =>
-  t("board.completedOf", { ...countArgs(completed.value), total: n(props.topics.length) }),
+  t("track.readOf", { ...countArgs(completed.value), total: n(props.topics.length) }),
 );
 const graph = ref(false);
 const about = ref(false);
 const aboutId = useId();
 const { copy } = useCopy();
 const { push: notify } = useToast();
+const actionsButton = useTemplateRef("actionsButton");
+const menuOpen = ref(false);
+const languageOpen = ref(false);
 const actions = computed(() => {
   if (props.track?.enrolled)
     return [{ id: "leave", label: t("track.leave"), icon: "arrow-left" as const }];
+  const language = props.track?.language;
   const items: MenuItem[] = [
     {
       id: "visibility",
       label: t("visibility.title"),
       icon: "globe",
+    },
+    {
+      id: "language",
+      label: t("trackLanguage.source"),
+      icon: "lesson",
+      hint:
+        language === "ru"
+          ? t("trackLanguage.russian")
+          : language === "en"
+            ? t("trackLanguage.english")
+            : language,
     },
   ];
   if (props.publicLink) {
@@ -99,6 +114,7 @@ const actions = computed(() => {
 });
 async function selectAction(id: string) {
   if (id === "leave") emit("leave");
+  else if (id === "language") languageOpen.value = true;
   else if (id === "visibility") emit("visibility");
   else if (id === "copy" && props.publicLink) {
     const url = props.publicLink.url;
@@ -108,7 +124,7 @@ async function selectAction(id: string) {
 }
 </script>
 <template>
-  <div class="s-stack" style="--s-gap: var(--s-6)">
+  <div class="s-stack s-track-workspace">
     <UiNotice v-if="loadFailed" tone="danger" :title="$t('common.error')">
       <template #actions
         ><UiButton @click="$emit('retry')">{{ $t("common.retry") }}</UiButton></template
@@ -130,11 +146,6 @@ async function selectAction(id: string) {
                 @click="about = !about"
                 >{{ $t("track.about") }}</UiButton
               >
-              <UiTrackLanguageEditor
-                v-if="!track.enrolled"
-                :language="track.language"
-                :save="saveLanguage"
-              />
               <div class="s-track-tools__actions">
                 <UiShare
                   v-if="publicLink"
@@ -143,9 +154,27 @@ async function selectAction(id: string) {
                   :url="publicLink.url"
                   :title="publicLink.title ?? track.title"
                 />
-                <UiMenu :items="actions" @select="selectAction">
-                  <UiButton size="sm" icon="more" :label="$t('track.actions')" />
+                <UiMenu
+                  v-model:open="menuOpen"
+                  :items="actions"
+                  @select="selectAction"
+                  @close-auto-focus="languageOpen && $event.preventDefault()"
+                >
+                  <UiButton
+                    ref="actionsButton"
+                    size="sm"
+                    icon="more"
+                    :label="$t('track.actions')"
+                  />
                 </UiMenu>
+                <UiTrackLanguageEditor
+                  v-if="!track.enrolled && actionsButton"
+                  v-model:open="languageOpen"
+                  :reference="actionsButton.$el"
+                  :language="track.language"
+                  :save="saveLanguage"
+                  @back="menuOpen = true"
+                />
               </div>
             </div>
           </template>
@@ -157,7 +186,10 @@ async function selectAction(id: string) {
           </p>
         </div>
       </div>
-      <UiReadingLanguage v-if="reading" v-bind="reading" />
+      <div v-if="reading && reading.languages.length > 1" class="s-track-reading">
+        <span class="s-label">{{ $t("reading.label") }}</span>
+        <UiReadingLanguage v-bind="reading" />
+      </div>
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <slot />
       <section v-if="topics.length" class="s-next-lesson">
@@ -281,6 +313,26 @@ async function selectAction(id: string) {
   </div>
 </template>
 <style scoped>
+.s-track-workspace {
+  --s-gap: var(--s-6);
+  --track-inset: var(--s-8);
+  --track-column: clamp(15rem, 32cqi, 20rem);
+}
+.s-track-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s-2) var(--s-4);
+}
+.s-track-reading > .s-cluster {
+  --s-gap: var(--s-2);
+  min-width: 0;
+}
+.s-track-reading :deep(.s-segmented) {
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
 .s-track-tools,
 .s-track-tools__actions,
 .s-track-about {
@@ -313,15 +365,15 @@ async function selectAction(id: string) {
     gap: var(--s-1);
   }
   .s-track-tools > .s-button {
-    padding-inline: var(--s-1);
+    padding-inline: 0 var(--s-2);
   }
 }
 .s-next-lesson {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(17rem, 34%);
+  grid-template-columns: minmax(0, 1fr) var(--track-column);
   align-items: center;
-  gap: var(--s-6);
-  padding: var(--s-6) var(--s-8);
+  gap: calc(2 * var(--track-inset));
+  padding: var(--s-6) var(--track-inset);
   border-radius: var(--s-radius-md);
   background: var(--s-surface);
 }
@@ -357,7 +409,17 @@ async function selectAction(id: string) {
 }
 .s-next-lesson__progress {
   min-width: 0;
-  padding-inline-start: var(--s-8);
+  position: relative;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.s-next-lesson__progress::before {
+  content: "";
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: calc(-1 * var(--track-inset));
   border-inline-start: 1px solid var(--s-line);
 }
 .s-next-lesson__reading {
@@ -368,20 +430,37 @@ async function selectAction(id: string) {
 .s-next-lesson__levels {
   margin-top: var(--s-3);
   justify-content: space-between;
+  margin-inline-end: calc((1rem - var(--s-control-sm)) / 2);
 }
 .s-next-lesson__progress .s-trackstrip {
   padding: 0;
 }
-@container s-main (max-width:44rem) {
+.s-next-lesson__progress :deep(.s-trackstrip__cells i) {
+  max-width: var(--s-12);
+}
+@container s-main (max-width: 60rem) {
+  .s-track-workspace {
+    --track-inset: var(--s-6);
+  }
+}
+@container s-main (max-width: 44rem) {
+  .s-track-workspace {
+    --track-inset: var(--s-5);
+  }
+  .s-track-reading {
+    justify-content: space-between;
+  }
   .s-next-lesson {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--s-4);
-    padding: var(--s-5);
+    padding: var(--track-inset);
   }
   .s-next-lesson__progress {
-    border-inline-start: none;
+    padding-top: var(--s-4);
     border-top: 1px solid var(--s-line);
-    padding: var(--s-4) 0 0;
+  }
+  .s-next-lesson__progress::before {
+    display: none;
   }
   .s-next-lesson__levels {
     margin-top: var(--s-1);

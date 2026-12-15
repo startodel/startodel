@@ -301,13 +301,13 @@ export function practiceHttpTests(
     const locales = [
       {
         prefix: "",
-        metric: "Topics completed: 1 of 1",
+        metric: "Topics read: 1 of 1",
         oldMetric: "Mastered (level 2+)",
         hint: en.review.levelTwoHint,
       },
       {
         prefix: "/ru",
-        metric: "Пройдено 1 из 1",
+        metric: "Прочитано тем: 1 из 1",
         oldMetric: "Освоено (уровень 2+)",
         hint: ru.review.levelTwoHint,
       },

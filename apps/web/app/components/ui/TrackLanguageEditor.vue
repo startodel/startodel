@@ -2,10 +2,13 @@
 import { TrackLanguage } from "@startodel/core";
 const props = defineProps<{
   language: TrackLanguage;
+  /** The Track actions button when the editor opens from its menu. */
+  reference?: HTMLElement;
   save: (tag: TrackLanguage) => Promise<void> | void;
 }>();
 const { t } = useI18n();
-const open = ref(false);
+const open = defineModel<boolean>("open", { default: false });
+defineEmits<{ back: [] }>();
 const choice = ref("");
 const custom = ref("");
 const saving = ref(false);
@@ -30,6 +33,7 @@ async function submit() {
   try {
     await props.save(tag.value);
     open.value = false;
+    props.reference?.focus();
   } catch {
     failed.value = true;
   } finally {
@@ -38,8 +42,8 @@ async function submit() {
 }
 </script>
 <template>
-  <UiPopover v-model:open="open" align="start">
-    <template #trigger>
+  <UiPopover v-model:open="open" :reference="reference" :align="reference ? 'end' : 'start'">
+    <template v-if="!reference" #trigger>
       <button
         class="s-language-edit"
         type="button"
@@ -49,7 +53,18 @@ async function submit() {
       </button>
     </template>
     <form class="s-stack" style="--s-gap: var(--s-3)" @submit.prevent="submit">
-      <UiField :label="$t('trackLanguage.label')">
+      <UiButton
+        v-if="reference"
+        variant="ghost"
+        size="sm"
+        icon="arrow-left"
+        @click="
+          open = false;
+          $emit('back');
+        "
+        >{{ $t("trackLanguage.back") }}</UiButton
+      >
+      <UiField :label="reference ? $t('trackLanguage.source') : $t('trackLanguage.label')">
         <UiSelect v-model="choice" size="sm" :options="options" :disabled="saving" />
       </UiField>
       <UiField

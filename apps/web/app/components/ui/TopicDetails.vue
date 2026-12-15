@@ -41,7 +41,11 @@ function topicLink(id: string): LinkTarget {
 }
 </script>
 <template>
-  <div class="s-split" style="--s-aside: 22rem">
+  <div
+    class="s-split"
+    :class="{ 's-topic-inline': inline }"
+    :style="{ '--s-aside': inline ? 'var(--track-column)' : '22rem' }"
+  >
     <section class="s-stack" style="--s-gap: var(--s-5)" aria-live="polite">
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
@@ -104,6 +108,17 @@ function topicLink(id: string): LinkTarget {
   </div>
 </template>
 <style scoped>
+.s-split.s-topic-inline {
+  gap: var(--s-5) var(--s-6);
+}
+@container s-main (min-width: 60rem) {
+  .s-topic-inline > section.s-stack {
+    display: contents;
+  }
+  .s-topic-inline > section > :is(.s-topic, .s-notice) {
+    grid-column: 1 / -1;
+  }
+}
 .path {
   display: grid;
   gap: var(--s-4);

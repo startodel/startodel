@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { forUser } from "@startodel/db";
+import { exerciseV2 } from "./exercise-v2.ts";
 import { tracks } from "@startodel/db/schema";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
@@ -77,6 +78,7 @@ export async function checkTrackWorkspace({
             type: "theory",
             markdown: "Поставьте два таймера и сравните порядок вызовов.",
           },
+          ...(i === programme.length - 1 && position === names.length - 1 ? [exerciseV2] : []),
         ],
       });
       lessons.push(lesson);
@@ -151,6 +153,29 @@ export async function checkTrackWorkspace({
     assert.equal(await main.locator(".s-tabs__tab[aria-current]").count(), 1);
     assert.equal(await page.locator(".s-topbar .s-crumbs").count(), 0);
   }
+  const focused = (locator) => locator.and(page.locator(":focus")).waitFor({ timeout: 4000 });
+  const actions = (copy) => main.getByRole("button", { name: copy.track.actions, exact: true });
+  const sourceItem = (copy) =>
+    page.getByRole("menuitem", { name: new RegExp(copy.trackLanguage.source) });
+  const editor = (copy) =>
+    page.getByRole("combobox", { name: copy.trackLanguage.source, exact: true });
+  async function sourceMenu(copy, hint) {
+    await actions(copy).focus();
+    await page.keyboard.press("Enter");
+    await focused(page.getByRole("menuitem", { name: copy.visibility.title, exact: true }));
+    await page.keyboard.press("ArrowDown");
+    await focused(sourceItem(copy));
+    await sourceItem(copy).getByText(hint, { exact: true }).waitFor({ timeout: 4000 });
+  }
+  async function openEditor(copy) {
+    await page.keyboard.press("Enter");
+    await editor(copy).waitFor({ timeout: 4000 });
+    await focused(page.getByRole("button", { name: copy.trackLanguage.back }));
+  }
+  async function untouchedPractice() {
+    const { due, upcoming } = await (await request.get(origin + "/api/practice-queue")).json();
+    assert.deepEqual([due, upcoming], [[], []]);
+  }
   if (deterministic) {
     for (const [i, code] of codes.entries()) {
       await db.$client.query("update invite_codes set code_tail=$2, created_at=$3 where id=$1", [
@@ -166,6 +191,19 @@ export async function checkTrackWorkspace({
     await active("track");
     await action.getByRole("heading", { name: lessons[6].title }).waitFor();
     await capture("overview-" + width);
+    assert.equal(await main.locator(".s-language-edit, .s-track-reading").count(), 0);
+    const left = async (selector) =>
+      Math.round((await main.locator(selector).first().boundingBox()).x);
+    assert.equal(await left(".s-next-lesson__location"), await left(".s-course__tag"));
+    if (width === 1440) {
+      const headings = main.locator(".s-topic-inline:visible .s-section__title");
+      const lessonsHeading = await headings.first().boundingBox();
+      const linksHeading = await headings.last().boundingBox();
+      assert.equal(lessonsHeading.y, linksHeading.y);
+      assert.equal(Math.round(lessonsHeading.x), await left(".s-course__title"));
+      assert.equal(Math.round(linksHeading.x), await left(".s-next-lesson__progress"));
+      assert.equal(Math.round(linksHeading.x), await left(".s-course__count"));
+    }
     const viewport = page.viewportSize();
     await page.setViewportSize({
       width,
@@ -271,6 +309,10 @@ export async function checkTrackWorkspace({
     await main.getByRole("button", { name: ru.track.backToProgramme }).click();
     assert.equal(await other.getAttribute("aria-expanded"), "true");
   }
+  await sourceMenu(ru, ru.trackLanguage.russian);
+  await openEditor(ru);
+  await page.keyboard.press("Escape");
+  await focused(actions(ru));
   for (const width of [390, 768, 1440]) {
     for (const { prefix, copy } of [
       { prefix: "/ru", copy: ru },
@@ -292,22 +334,104 @@ export async function checkTrackWorkspace({
   await active("audit", en);
   await fit();
 
+  await page.getByRole("button", { name: en.nav.expand }).click();
+  // Reading preference and source language are separate from the interface locale.
+  const translated = "Node.js: asynchronous work, event loop and streams";
+  const nextTitle = "Returning control to the event loop";
+  await author.updateTrack(track.id, { availableLanguages: ["ru", "en"] });
+  await author.updateTrack(track.id, {
+    translation: { language: "en", title: translated, description: "Schedule asynchronous work." },
+  });
+  await author.updateTopic(topics[2].id, {
+    language: "en",
+    title: "Microtasks and process.nextTick",
+  });
+  await author.updateLesson(
+    lessons[6].id,
+    {
+      title: nextTitle,
+      blocks: [{ id: "example", type: "theory", markdown: "Compare the order of two timers." }],
+    },
+    "en",
+  );
+  const reading = main.locator(".s-track-reading");
+  const topicPath = base + "?topic=" + topics[2].id + "#programme";
+  await visit(topicPath);
+  await reading.getByText("English", { exact: true }).click();
+  for (const reload of [false, true]) {
+    if (reload) await visit(topicPath);
+    await main.getByRole("heading", { name: translated }).waitFor({ timeout: 5000 });
+    await action.getByRole("heading", { name: nextTitle }).waitFor({ timeout: 5000 });
+    assert.equal(page.url(), origin + topicPath);
+    assert.equal(
+      await action.getByRole("link", { name: ru.track.continue }).getAttribute("href"),
+      "/ru/lessons/" + lessons[6].id + "?track=" + track.slug,
+    );
+  }
+  const saved = await author.getTrack(track.id);
+  assert.equal(saved.language, "ru");
+  assert.equal(saved.readingLanguage, "en");
+  await action.getByRole("link", { name: ru.track.continue }).click();
+  await page.waitForURL(origin + "/ru/lessons/" + lessons[6].id + "?track=" + track.slug);
+  await page.getByRole("heading", { name: nextTitle, exact: true }).waitFor({ timeout: 5000 });
+  await page
+    .getByRole("region")
+    .getByText("Compare the order of two timers.")
+    .waitFor({ timeout: 5000 });
+  await visit(topicPath);
+  await reading.getByText("Русский", { exact: true }).click();
+  await action.getByRole("heading", { name: lessons[6].title }).waitFor({ timeout: 5000 });
+  for (const width of [1440, 390, 768]) {
+    const copy = width === 768 ? en : ru;
+    await setup(width, copy === en ? "dark" : "light");
+    await visit(copy === en ? path : base);
+    await reading.getByText(copy.reading.label).waitFor({ timeout: 4000 });
+    await capture("bilingual-" + width);
+    await sourceMenu(copy, copy.trackLanguage.russian);
+    await capture("language-menu-" + width);
+    await openEditor(copy);
+    await capture("language-editor-" + width);
+    await page.keyboard.press("Enter");
+    await focused(page.getByRole("menuitem", { name: copy.visibility.title, exact: true }));
+    await page.keyboard.press("Escape");
+    await focused(actions(copy));
+  }
+  // A translation cannot become the source in place. A failed save leaves the editor open.
+  await sourceMenu(en, en.trackLanguage.russian);
+  await openEditor(en);
+  await page.keyboard.press("Tab");
+  await focused(editor(en));
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: en.trackLanguage.english }).click();
+  await page.getByRole("button", { name: en.trackLanguage.save }).click();
+  await page.getByText(en.trackLanguage.saveError).waitFor({ timeout: 5000 });
+  assert.equal((await author.getTrack(track.id)).language, "ru");
+  await page.keyboard.press("Escape");
+  await focused(actions(en));
   for (const { login, index, copy } of [
     { login: "analytics-reader", index: 0, copy: ru },
     { login: "invite-reader", index: 3, copy: en },
   ]) {
     await signIn(login);
-    await setup(index ? 768 : 390, index ? "dark" : "light");
     const prefix = index ? "" : "/ru";
+    await setup(1440, index ? "light" : "dark");
+    await visit(prefix + path);
+    await fit();
+    assert.equal(await main.locator(".s-track-nav__links,.s-track-reading").count(), 0);
+    await capture(index ? "learner-resume-1440" : "learner-start-1440-dark");
+    await setup(index ? 768 : 390, index ? "dark" : "light");
     await visit(prefix + path);
     await fit();
     assert.equal(
-      await main.locator(".s-track-nav__links,.s-language-edit,.s-track-summary").count(),
+      await main
+        .locator(".s-track-nav__links,.s-language-edit,.s-track-summary,.s-track-reading")
+        .count(),
       0,
     );
     await capture(index ? "learner-resume-768-dark" : "learner-start-390");
     await main.getByRole("button", { name: copy.track.actions }).click();
     await page.getByRole("menuitem", { name: copy.track.leave }).waitFor();
+    assert.equal(await sourceItem(copy).count(), 0);
     assert.equal(await page.getByRole("menuitem", { name: copy.visibility.title }).count(), 0);
     await page.keyboard.press("Escape");
     await action
@@ -320,11 +444,14 @@ export async function checkTrackWorkspace({
   }
 
   await signIn("invite-author");
+  await untouchedPractice();
   for (const lesson of lessons.slice(6)) await author.markLessonRead(lesson.id);
+  await untouchedPractice();
   for (const width of [1440, 390]) {
     await setup(width, "light");
     await visit(base);
     await action.getByRole("heading", { name: ru.dashboard.completed }).waitFor();
+    await action.getByText("Прочитано тем: 8 из 8").waitFor();
     await action.getByText(/^100\s*%$/).waitFor();
     const progress = action.getByRole("progressbar");
     assert.equal(await progress.getAttribute("aria-valuenow"), String(topics.length));
@@ -339,6 +466,19 @@ export async function checkTrackWorkspace({
       .filter({ hasText: lessons.at(-1).title })
       .waitFor();
   }
+  const defer = await request.post(
+    origin + "/api/lessons/" + lessons.at(-1).id + "/exercise/increment/practice",
+    {
+      headers: { origin },
+      data: { action: "later", stepId: "first" },
+    },
+  );
+  assert.equal(defer.status(), 200);
+  await setup(1440, "light");
+  await visit(base + "?topic=" + topics.at(-1).id);
+  await main.getByText(ru.topic.practiceLevel.replace("{level}", "0")).waitFor({ timeout: 5000 });
+  await action.getByText(/^100\s*%$/).waitFor();
+  assert.equal(await action.getByRole("link").count(), 0);
   const longTitle = track.title + " · " + "async".repeat(28);
   await author.updateTrack(track.id, { title: longTitle });
   await author.setTrackVisibility(track.id, "private", false);
@@ -356,6 +496,17 @@ export async function checkTrackWorkspace({
   await active("track", en);
   assert.equal(await tab("codes", en).count(), 0);
   await main.getByText(en.track.empty).waitFor();
+  await sourceMenu(en, en.trackLanguage.english);
+  await openEditor(en);
+  await editor(en).click();
+  await page.getByRole("option", { name: en.trackLanguage.russian }).click();
+  await page.getByRole("button", { name: en.trackLanguage.save }).click();
+  await focused(actions(en));
+  assert.equal((await author.getTrack(empty.id)).language, "ru");
+  await visit("/tracks/" + empty.slug);
+  await sourceMenu(en, en.trackLanguage.russian);
+  await page.keyboard.press("Escape");
+  await focused(actions(en));
   const draftTopic = await author.upsertTopic({ slug: "draft/no-lessons", title: "Empty Topic" });
   await author.attachTopics(empty.id, [draftTopic.slug]);
   await visit("/tracks/" + empty.slug);

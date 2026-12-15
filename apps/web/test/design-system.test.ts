@@ -803,7 +803,7 @@ test("the Track, the Topic and their specimen render the same overviews and visi
     expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
   expect(track).toContain("acceptTerms: true");
   const overview = sourceOf("components/ui/TrackOverview.vue");
-  expect(overview).toContain('"board.completedOf"');
+  expect(overview).toContain('"track.readOf"');
   expect(overview).not.toContain('"track.mastered"');
   expect(overview).toContain('t("visibility.copy")');
   expect(overview).toContain('t("visibility.open")');

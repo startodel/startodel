@@ -1176,10 +1176,14 @@ async function exercise() {
   const header = page.locator(".s-track-about");
   const lessonAction = page.locator(".s-next-lesson");
 
-  const editLanguage = (tag) =>
-    page.getByRole("button", { name: "Change Track language (" + tag + ")" });
-  await editLanguage("en").click();
-  const field = page.getByRole("combobox", { name: "Track language", exact: true });
+  async function editLanguage(hint) {
+    await page.getByRole("button", { name: en.track.actions, exact: true }).click();
+    const item = page.getByRole("menuitem", { name: new RegExp(en.trackLanguage.source) });
+    await item.getByText(hint, { exact: true }).waitFor();
+    await item.click();
+  }
+  await editLanguage(en.trackLanguage.english);
+  const field = page.getByRole("combobox", { name: en.trackLanguage.source, exact: true });
   await field.click();
   await page.getByRole("option", { name: "Other language" }).click();
   const customTag = page.getByRole("textbox", { name: "Language tag" });
@@ -1189,11 +1193,15 @@ async function exercise() {
   await customTag.fill("pt-br");
   if (cascade) await checkCascade(page, "/tracks/" + track.slug);
   await saveLanguage.click();
-  await editLanguage("pt-br").click();
+  await field.waitFor({ state: "hidden" });
+  await editLanguage("pt-br");
   await field.click();
   await page.getByRole("option", { name: "English" }).click();
   await saveLanguage.click();
-  await editLanguage("en").waitFor();
+  await field.waitFor({ state: "hidden" });
+  await editLanguage(en.trackLanguage.english);
+  await field.waitFor();
+  await page.keyboard.press("Escape");
 
   const pitch =
     "Trace the browser event loop from a timer callback through the microtask queue to the next paint. Use the performance timeline to explain why a busy page misses a frame.";

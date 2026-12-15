@@ -50,26 +50,28 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
             >
               <span class="s-course__tag s-label">{{ topic.tag }}</span>
               <span class="s-course__title">{{ topic.title }}</span>
-              <span class="s-course__count s-label">{{
-                $t("count.lessons", countArgs(topic.lessonCount))
-              }}</span>
-              <span class="s-course__state s-label" :class="'is-' + states.get(topic.id)">
-                <template v-if="states.get(topic.id) === 'complete'"
-                  ><UiIcon name="check" />{{ $t("board.mastered") }}</template
-                >
-                <template v-else-if="states.get(topic.id) === 'blocked'"
-                  ><UiIcon name="lock" />{{ $t("board.locked") }}</template
-                >
-                <template v-else
-                  ><UiIcon name="lesson" />{{
-                    topic.id === current ? $t("track.current") : $t("board.available")
-                  }}</template
-                >
+              <span class="s-course__meta">
+                <span class="s-course__count s-label">{{
+                  $t("count.lessons", countArgs(topic.lessonCount))
+                }}</span>
+                <span class="s-course__state s-label" :class="'is-' + states.get(topic.id)">
+                  <template v-if="states.get(topic.id) === 'complete'"
+                    ><UiIcon name="check" />{{ $t("board.mastered") }}</template
+                  >
+                  <template v-else-if="states.get(topic.id) === 'blocked'"
+                    ><UiIcon name="lock" />{{ $t("board.locked") }}</template
+                  >
+                  <template v-else
+                    ><UiIcon name="lesson" />{{
+                      topic.id === current ? $t("track.current") : $t("board.available")
+                    }}</template
+                  >
+                </span>
+                <UiIcon
+                  class="s-course__arrow"
+                  :name="selected === topic.id ? 'chevron-up' : 'chevron-down'"
+                />
               </span>
-              <UiIcon
-                class="s-course__arrow"
-                :name="selected === topic.id ? 'chevron-up' : 'chevron-down'"
-              />
             </button>
           </h3>
           <div :id="id + '-' + topic.id" :hidden="selected !== topic.id" class="s-course__details">
@@ -104,11 +106,11 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
 .s-course__row {
   width: 100%;
   display: grid;
-  grid-template-columns: 2.5rem minmax(0, 1fr) 8rem 8rem auto;
+  grid-template-columns: var(--s-8) minmax(0, 1fr) var(--track-column);
   align-items: center;
   gap: var(--s-4);
   text-align: left;
-  padding: var(--s-4);
+  padding: var(--s-4) var(--track-inset);
   min-height: var(--s-16);
   border-radius: var(--s-radius-md);
   scroll-margin-block: var(--s-16);
@@ -121,7 +123,13 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   overflow-wrap: anywhere;
 }
 .s-course__tag {
-  text-align: center;
+  text-align: start;
+}
+.s-course__meta {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 7rem var(--s-4);
+  align-items: center;
+  gap: var(--s-3);
 }
 .s-course__state {
   display: flex;
@@ -138,7 +146,7 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   color: var(--s-stone);
 }
 .s-course__details {
-  padding: 0 var(--s-5) var(--s-5) var(--s-16);
+  padding: 0 var(--track-inset) var(--s-6) calc(var(--track-inset) + var(--s-8) + var(--s-4));
 }
 @container s-main (max-width:44rem) {
   .s-course-head .s-cluster {
@@ -148,7 +156,10 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
   .s-course__row {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     gap: var(--s-2) var(--s-3);
-    padding: var(--s-4) var(--s-3);
+    padding: var(--s-4) var(--track-inset);
+  }
+  .s-course__meta {
+    display: contents;
   }
   .s-course__tag {
     align-self: start;
@@ -166,7 +177,7 @@ const total = computed(() => props.topics.reduce((sum, topic) => sum + topic.les
     grid-row: 1/3;
   }
   .s-course__details {
-    padding: 0 var(--s-3) var(--s-3);
+    padding: 0 var(--track-inset) var(--s-5);
   }
 }
 </style>

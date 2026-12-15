@@ -1088,7 +1088,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
     await visit(prefix + "/tracks/" + track.slug + "?topic=" + events.id);
     const header = page.locator(".s-next-lesson");
     assert.ok(
-      await header.getByText(ru ? "Пройдено 1 из 2" : "Topics completed: 1 of 2").isVisible(),
+      await header.getByText(ru ? "Прочитано тем: 1 из 2" : "Topics read: 1 of 2").isVisible(),
     );
     assert.ok(await header.getByText(ru ? /Освоено \(уровень/ : /Mastered \(level/).isHidden());
     const complete = ru ? "пройдена" : "completed";
@@ -1127,7 +1127,7 @@ export async function checkTopicCompletion({ page, owner, visit, shot }) {
   assert.ok(
     await page
       .locator(".s-next-lesson")
-      .getByText("Topics completed: 2 of 2", { exact: true })
+      .getByText("Topics read: 2 of 2", { exact: true })
       .isVisible(),
   );
 }
