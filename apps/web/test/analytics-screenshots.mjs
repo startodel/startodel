@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ru from "../i18n/locales/ru.json" with { type: "json" };
@@ -66,7 +67,7 @@ export async function checkAuthorAnalytics({
       title,
       summary: slug === "scan-cost" ? "Read a scan in a query plan." : null,
     });
-    await author.createLesson({
+    await seedExerciseLesson(db, author, {
       topicId: topic.id,
       title: lesson,
       ...(slug === "scan-cost" && {

@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { randomUUID } from "node:crypto";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
@@ -308,11 +309,11 @@ export function readingHttpTests(
     const { user } = await (await request("/api/me", cookie)).json();
     const data = forUser(env().db, user.id);
     const topic = await data.upsertTopic({ slug: "lesson-quiz-check", title: "Loops" });
-    const lesson = (await data.createLesson({
+    const lesson = await seedExerciseLesson(env().db, data, {
       topicId: topic.id,
       title: "Loop control",
       blocks: [quiz, exercise],
-    }))!;
+    });
     const path = "/api/lessons/" + lesson.id;
     const url = path + "/quiz/check";
     const view = async () => (await request(path, cookie)).json();
@@ -849,7 +850,7 @@ export function readingHttpTests(
       summary: "Как остановить цикл.",
     });
     await data.attachTopics(track.id, [topic.slug]);
-    const lesson = (await data.createLesson({
+    const lesson = await seedExerciseLesson(env().db, data, {
       topicId: topic.id,
       title: "Stop",
       blocks: [
@@ -858,7 +859,7 @@ export function readingHttpTests(
         quiz,
         exercise,
       ],
-    }))!;
+    });
     await data.updateLesson(
       lesson.id,
       {

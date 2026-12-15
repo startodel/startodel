@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { tracks } from "./tracks.mjs";
@@ -26,7 +27,7 @@ function labDatabaseUrl() {
   return value;
 }
 
-export async function publishTrack(owner, { topics, ...input }) {
+export async function publishTrack(db, owner, { topics, ...input }) {
   const existing = await owner.getTrackBySlug(input.slug);
   if (existing) {
     if (!existing.audience) await owner.updateTrack(existing.id, { audience: input.audience });
@@ -47,7 +48,7 @@ export async function publishTrack(owner, { topics, ...input }) {
       objectives,
       language: input.language,
     });
-    await owner.createLesson({ topicId: topic.id, title: lesson, blocks });
+    await seedExerciseLesson(db, owner, { topicId: topic.id, title: lesson, blocks });
   }
   await owner.attachTopics(track.id, slugs);
   await owner.addEdges(slugs.slice(1).map((to, i) => ({ from: slugs[i], to })));
@@ -91,7 +92,7 @@ export async function seedLab() {
           bio: "Contour Studio draws compact map exercises for learning to read the shape of the land.",
         });
       }
-      for (const track of tracks) await publishTrack(owner, track);
+      for (const track of tracks) await publishTrack(tx, owner, track);
       const source = tracks[0];
       const enrollment = await learner.enrollTrack(profile.handle, source.slug);
       assert(enrollment, "The lab learner needs a published source Track.");

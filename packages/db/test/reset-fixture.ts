@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "./exercise-lesson.ts";
 import { forUser, type Database } from "@startodel/db";
 import { randomUUID } from "node:crypto";
 
@@ -10,7 +11,7 @@ export async function nodeTrack(db: Database, ownerId: string) {
   });
   const topic = await author.upsertTopic({ slug: "backpressure", title: "Backpressure" });
   await author.attachTopics(track.id, [topic.slug]);
-  const lesson = (await author.createLesson({
+  const lesson = await seedExerciseLesson(db, author, {
     topicId: topic.id,
     title: "Pause a writable stream",
     blocks: [
@@ -32,7 +33,7 @@ export async function nodeTrack(db: Database, ownerId: string) {
       },
       { type: "exercise", id: "pause", prompt: "Pause the producer.", solution: "Wait for drain." },
     ],
-  }))!;
+  });
   await db.$client.query("update tracks set visibility='public' where id=$1 and user_id=$2", [
     track.id,
     ownerId,

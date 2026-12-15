@@ -1,3 +1,4 @@
+import { seedExerciseLesson, seedLessonBlocks } from "./exercise-lesson.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   LEGAL_TERMS_VERSION,
@@ -98,7 +99,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       { type: "theory", id: "text", markdown: "Then receive." },
       { ...explanation, id: "receive" },
     ];
-    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Order", blocks }))!;
+    const lesson = await seedExerciseLesson(db, alice, {
+      topicId: topic.id,
+      title: "Order",
+      blocks,
+    });
     const preview = () => alice.migrateLessonExercises(lesson.id, true);
     expect(await bob.migrateLessonExercises(lesson.id, false)).toBeUndefined();
     const skipped = [
@@ -161,11 +166,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const text = { type: "theory", id: "text", markdown: "Delivery." };
     const send = { ...explanation, id: "send", title: "Send" };
     const receive = { ...explanation, id: "receive" };
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Order",
       blocks: [send, text, receive],
-    }))!;
+    });
     const links = { unlockedBy: [lesson.id], relatedLessons: [lesson.id] };
     const first = (await alice.createTrackExercise(tracks[0]!.id, {
       body: explanation,
@@ -213,7 +218,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     });
     expect(await migrate()).toMatchObject({ conversions: [], skipped: [] });
     expect(await alice.getLesson(lesson.id)).toEqual(updated);
-    await alice.updateLesson(lesson.id, { blocks: [text, send] });
+    await seedLessonBlocks(db, lesson, [text, send]);
     expect(await migrate()).toMatchObject({
       conversions: [],
       skipped: [{ blockId: "send", reason: "already_migrated" }],
@@ -223,11 +228,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   test("migration shares prior attempts and private notes, but new attempts belong to just one Track Exercise", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const block = { ...explanation, id: "send" };
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Send",
       blocks: [block],
-    }))!;
+    });
     const answer = (await alice.saveExerciseAttempt(lesson.id, block.id, "Before either Track"))!;
     expect(answer.trackId).toBeNull();
     await alice.assessExerciseAttempt(lesson.id, block.id, answer.id, "got-it");
@@ -313,11 +318,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         },
       ],
     });
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Order",
       blocks: [{ ...block, title: "Earlier" }],
-    }))!;
+    });
     const run = async () => ({
       status: "ok" as const,
       stdout: "send\n",
@@ -856,11 +861,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
 
   test("a failed Exercise leaves Topic enrollment and Review intervals to Mastery and Verdicts", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Callbacks",
       blocks: [{ ...explanation, id: "order" }],
-    }))!;
+    });
     const fail = () =>
       alice.checkExercise(
         lesson.id,
@@ -913,11 +918,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       hints: [],
       explanation: "Increment.",
     });
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "One",
       blocks: [block],
-    }))!;
+    });
     const submissionId = randomUUID();
     const files = { "sum.js": "x".repeat(12000) };
     const execute = vi.fn(async () => {
@@ -976,8 +981,12 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       prompt: "What runs first?",
       solution: "Sync code",
     }));
-    const lesson = (await alice.createLesson({ topicId: topic.id, title: "Order", blocks }))!;
-    const other = (await alice.createLesson({ topicId: topic.id, title: "Next", blocks }))!;
+    const lesson = await seedExerciseLesson(db, alice, {
+      topicId: topic.id,
+      title: "Order",
+      blocks,
+    });
+    const other = await seedExerciseLesson(db, alice, { topicId: topic.id, title: "Next", blocks });
     const submissionId = randomUUID();
     const save = (lessonId: string, blockId: string, answer = "Sync code") =>
       alice.saveExerciseAttempt(lessonId, blockId, answer, undefined, submissionId);
@@ -1001,11 +1010,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       prompt: "What runs first?",
       solution: "Sync code",
     };
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Order",
       blocks: [block],
-    }))!;
+    });
     const submissionId = randomUUID();
     const submit = () =>
       alice.saveExerciseAttempt(lesson.id, block.id, "Sync code", undefined, submissionId);
@@ -1056,7 +1065,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const track = await alice.createTrack("Events");
     await alice.attachTopics(track.id, [topic.slug]);
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Order",
       blocks: ["first", "second"].map((id) => ({
@@ -1066,7 +1075,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         prompt: "What runs first?",
         solution: "Callback",
       })),
-    }))!;
+    });
     const save = (block: string, answer: string) =>
       alice.saveExerciseAttempt(lesson.id, block, answer, track.slug);
     const assess = (block: string, id: string, value: "got-it" | "partly" | "not-yet") =>
@@ -1842,11 +1851,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       { from: "b", to: "c" },
     ]);
     const first = (await alice.createLesson({ topicId: a!.id, title: "Read" }))!;
-    const second = (await alice.createLesson({
+    const second = await seedExerciseLesson(db, alice, {
       topicId: b!.id,
       title: "Try",
       blocks: [{ id: "ex", type: "exercise", prompt: "Predict the output", solution: "One" }],
-    }))!;
+    });
     const last = (await alice.createLesson({ topicId: c!.id, title: "Next" }))!;
     await alice.saveExerciseAttempt(second.id, "ex", "Two");
     await alice.markLessonRead(first.id);
@@ -2800,11 +2809,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       starterCode: "let score = 1",
       solution: "let score = 2",
     };
-    const lesson = (await alice.createLesson({
+    const lesson = await seedExerciseLesson(db, alice, {
       topicId: topic.id,
       title: "Size",
       blocks: [exercise],
-    }))!;
+    });
     const before = (await alice.getLesson(lesson.id))!;
     const preview = (await alice.editLessonBlocks(
       lesson.id,

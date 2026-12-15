@@ -47,7 +47,6 @@ import {
   prepareLessonBlocks,
   prepareLessonTerms,
   validateTermTranslation,
-  type LessonTerms,
   type LessonTermInputs,
   parseLessonWrite,
   TrackLanguage,
@@ -120,17 +119,27 @@ async function writeLessonPositions(tx: Transaction, userId: string, ids: readon
       .where(and(ownedId(lessons, userId, lessonId), sql`${lessons.position} <> ${position}`));
   }
 }
+
+function assertExistingExercise(block: Block, previous?: LessonBlocks) {
+  if (
+    block.type === "exercise" &&
+    !previous?.some((item) => item.type === "exercise" && item.id === block.id)
+  )
+    throw new RangeError("Cannot add an Exercise Block to a Lesson. Use create_track_exercise.");
+}
+
 function lessonFields(
   { title, summary, position, blocks, terms }: Partial<LessonInput>,
-  lessonId?: string,
-  previousTerms?: LessonTerms,
+  previous?: typeof lessons.$inferSelect,
 ) {
+  const prepared = blocks === undefined ? undefined : prepareLessonBlocks(blocks, previous?.id);
+  for (const block of prepared ?? []) assertExistingExercise(block, previous?.blocks);
   return {
     title,
     summary,
     position,
-    terms: terms === undefined ? undefined : prepareLessonTerms(terms, previousTerms),
-    blocks: blocks === undefined ? undefined : prepareLessonBlocks(blocks, lessonId),
+    terms: terms === undefined ? undefined : prepareLessonTerms(terms, previous?.terms),
+    blocks: prepared,
   };
 }
 // Serialize evidence for every Lesson of the Topic, including its first Mastery update.
@@ -513,14 +522,17 @@ function applyLessonBlockEdit(
         throw new RangeError(immutableBlockIdError(input.id, edit.blockId));
       const index = blocks.findIndex((item) => item.id === edit.blockId);
       if (index < 0) return undefined;
+      const replacement = Block.parse({ ...input, id: edit.blockId });
+      assertExistingExercise(replacement, blocks);
       const next = blocks.slice();
-      next[index] = Block.parse({ ...input, id: edit.blockId });
+      next[index] = replacement;
       return next;
     }
     case "insert": {
       if (blocks.length >= 200) throw new RangeError("A Lesson accepts at most 200 Blocks");
       const [prepared] = prepareLessonBlocks([edit.block], lessonId);
       if (!prepared) throw new RangeError("Expected a Block");
+      assertExistingExercise(prepared);
       if (blocks.some((item) => item.id === prepared.id))
         throw new RangeError("Block ids must be unique within a Lesson");
       if (edit.afterBlockId === undefined) return [prepared, ...blocks];
@@ -751,7 +763,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         const [stored] = await tx
           .update(lessons)
           .set({
-            ...lessonFields(patch, id, current.terms),
+            ...lessonFields(patch, current),
             revision: sql`${lessons.revision} + 1`,
             updatedAt: new Date(),
           })
