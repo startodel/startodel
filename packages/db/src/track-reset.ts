@@ -5,6 +5,7 @@ import type { Connection } from "./index.ts";
 import type { Transaction } from "./owned.ts";
 import {
   exerciseAttempts,
+  exerciseSolutionViews,
   grillSessions,
   lessonProgress,
   quizAttempts,
@@ -66,7 +67,7 @@ function emptyCounts() {
     questions: 0,
   };
 }
-type Category = keyof ReturnType<typeof emptyCounts>;
+type Category = keyof ReturnType<typeof emptyCounts> | "pending";
 type Conflict =
   | "shared_topic"
   | "shared_slug"
@@ -148,6 +149,8 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
     from quiz_reasks r join quizzes q on q.id=r.attempt_id where r.user_id=${userId}
   union all select 'exercises',x.id::text,x.xmin::text,case when x.created_at<l.since then l.slug end
     from exercise_attempts x join material l on l.id=x.lesson_id where x.user_id=${userId}
+  union all select 'pending',v.id::text,v.xmin::text,null
+    from exercise_solution_views v join material l on l.id=v.lesson_id where v.user_id=${userId}
   ${sql.join(
     anchorTables.map(([kind, table]) => {
       return sql`union all select ${kind},r.id::text,r.xmin::text,
@@ -166,7 +169,7 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
   const counts = emptyCounts();
   const earlier = new Set<string>();
   for (const { kind, earlier: slug } of rows) {
-    if (kind !== "topic" && kind !== "lesson") counts[kind]++;
+    if (kind !== "topic" && kind !== "lesson" && kind !== "pending") counts[kind]++;
     if (slug) earlier.add(slug);
   }
   for (const slug of earlier) conflicts.push({ reason: "earlier_progress", slug });
@@ -212,6 +215,7 @@ export function resetsForUser(db: Connection, userId: string) {
             [grillSessions, ids("grills")],
             ...anchorTables.map(([kind, table]) => [table, ids(kind)] as const),
             [exerciseAttempts, ids("exercises")],
+            [exerciseSolutionViews, ids("pending")],
             [quizAttempts, ids("lessonQuizzes", "practiceQuizzes")],
             [lessonProgress, ids("reads")],
           ] as const) {

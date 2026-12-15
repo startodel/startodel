@@ -255,9 +255,9 @@ export function publicHttpTests(
       enroll,
     };
   }
-  test("Exercise v2 renders safely in public, shared and Session Lessons and reveals one translated Step on demand", async () => {
-    const { api, page, lesson, owner, track, topic, kept, a, b, enroll, origin } =
-      await curriculum();
+  async function exerciseLesson() {
+    const setup = await curriculum();
+    const { owner, lesson, topic, kept, track } = setup;
     await owner.updateLesson(lesson.id, { blocks: [exerciseV2] });
     await owner.updateLesson(
       lesson.id,
@@ -270,6 +270,251 @@ export function publicHttpTests(
       availableLanguages: ["en", "ru"],
       translation: { language: "ru", title: "Arithmetic", description: "Add one." },
     });
+    return setup;
+  }
+  test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
+    const { lesson, owner, recipient, reader, a, b, track, enroll } = await exerciseLesson();
+    const fake = await fakeRunner();
+    onTestFinished(() => fake.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...fake.env,
+      NUXT_RUNNER_PER_MINUTE: "3",
+    });
+    onTestFinished(() => app.close());
+    const base = `/api/lessons/${lesson.id}/exercise/increment`;
+    const files = { "inc.js": "export const inc = n => n+1" };
+    const submissionId = crypto.randomUUID();
+    const input = { stepId: "first", files, submissionId };
+    const headers = {
+      accept: "application/json",
+      "content-type": "application/json",
+      "x-startodel-track": track.slug,
+      "x-startodel-locale": "ru",
+    };
+    const post = (body: unknown, cookie = b, url = base + "/check") =>
+      fetch(app.origin + url, {
+        method: "POST",
+        headers: { ...headers, cookie },
+        body: JSON.stringify(body),
+      });
+    const read = (suffix: string, cookie = b, extra = {}) =>
+      fetch(app.origin + base + suffix, { headers: { ...headers, cookie, ...extra } });
+    const safe = async (response: Response) => {
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(JSON.stringify(body)).not.toMatch(
+        /private-(?:id|case|test|solution|answer|visible|other-visible)|SECRET|solutionViewed|solution_viewed|submissionId/,
+      );
+      return body;
+    };
+    expect((await post(input, "")).status).toBe(401);
+    expect((await read("/attempts", "")).status).toBe(401);
+    expect((await post(input)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await post(input)).status).toBe(404);
+    const enrollment = await (await enroll(b)).json();
+    for (const override of [
+      { stepId: undefined },
+      { stepId: "bad" },
+      { files: {} },
+      { files: { "inc.js": "x".repeat(12001) } },
+      { serverVerified: true },
+      { assessmentMethod: "test_execution" },
+      { userId: reader.id },
+      ...[
+        "private-case.js",
+        "private-answer.js",
+        "fixture.js",
+        "inc.test.js",
+        "other.js",
+        "__proto__",
+      ].map((path) => ({ files: { ...files, [path]: "edited" } })),
+    ])
+      expect((await post({ ...input, ...override })).status).toBe(400);
+    expect(fake.requests).toHaveLength(0);
+    expect((await request(base + "/check", b, "POST", input)).status).toBe(503);
+    expect(await safe(await read("/attempts"))).toEqual([]);
+
+    const reveal = { "x-startodel-step": "first" };
+    expect((await read("/solution", b, reveal)).status).toBe(200);
+    const stdout = (hiddenFailure: boolean) =>
+      [
+        { file: "inc.test.js", type: "test:pass", data: { name: "positive" } },
+        {
+          file: "inc.test.js",
+          type: "test:summary",
+          data: { tests: 1, passed: 1, failed: 0, success: true },
+        },
+        { file: "private-case.js", type: "test:stdout", data: { message: "SECRET log" } },
+        {
+          file: "private-case.js",
+          type: hiddenFailure ? "test:fail" : "test:pass",
+          data: { name: "private-id", assertion: true, message: "SECRET assertion" },
+        },
+        {
+          file: "private-case.js",
+          type: "test:summary",
+          data: {
+            tests: 1,
+            passed: hiddenFailure ? 0 : 1,
+            failed: hiddenFailure ? 1 : 0,
+            success: !hiddenFailure,
+          },
+        },
+      ]
+        .map((row) => JSON.stringify(row))
+        .join("\n");
+    Object.assign(fake.result, { stdout: stdout(false), stderr: "SECRET stack" });
+    const pass = await safe(await post(input));
+    expect(pass).toMatchObject({
+      files,
+      stepId: "first",
+      assessment: "got-it",
+      assessmentMethod: "test_execution",
+      serverVerified: true,
+      versionStatus: "current",
+      runResults: {
+        version: 2,
+        status: "pass",
+        tests: [{ name: "Two becomes three", status: "pass", message: "", output: "" }],
+      },
+    });
+    expect(pass.hiddenChecks).toEqual([{ title: "private-other" }]);
+    expect(fake.requests[0]).toEqual({
+      runtime: "node-26",
+      version: NODE_RUNTIME.version,
+      limits: RUN_LIMITS,
+      command: "test",
+      stdin: "",
+      files: [
+        { path: "inc.js", content: files["inc.js"] },
+        { ...exerciseV2.steps[0]!.files[3] },
+        { path: "fixture.js", content: "export const input = 2" },
+        { ...exerciseV2.steps[0]!.files[0], role: "test" },
+      ],
+    });
+    expect(await safe(await post({ ...input, files: { "inc.js": "changed" } }))).toEqual(pass);
+    expect((await post({ ...input, stepId: "second" })).status).toBe(409);
+    expect(fake.requests).toHaveLength(1);
+    expect((await read("/attempts/" + pass.id, a)).status).toBe(404);
+    expect((await read("/attempts/" + pass.id, "")).status).toBe(401);
+    expect(await safe(await read("/attempts", a))).toEqual([]);
+    expect(
+      (await request(base + "/attempts/" + pass.id, b, "PATCH", { assessment: "not-yet" })).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(base + "/attempts/" + pass.id, b, "PATCH", {
+          assessment: "got-it",
+          serverVerified: true,
+        })
+      ).status,
+    ).toBe(400);
+
+    expect((await read("/solution", b, { ...reveal, "x-startodel-hint": "concept" })).status).toBe(
+      200,
+    );
+    Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
+    const fail = await safe(await post({ stepId: "first", files }));
+    expect(fail).toMatchObject({
+      assessment: "not-yet",
+      assessmentMethod: "test_execution",
+      serverVerified: true,
+      runResults: { status: "fail" },
+    });
+    expect(fail.hiddenChecks).toEqual([
+      { title: "private-other", onFail: "private-other-failure" },
+    ]);
+    expect(await safe(await read("/attempts/" + fail.id))).toEqual(fail);
+    const original = await safe(
+      await read("/attempts/" + fail.id, b, { "x-startodel-locale": "en" }),
+    );
+    expect(original.hiddenChecks).toEqual([{ title: "private-title", onFail: "private-failure" }]);
+
+    Object.assign(fake.result, {
+      stdout: JSON.stringify({
+        file: "inc.test.js",
+        type: "test:stdout",
+        data: { message: stdout(false) },
+      }),
+      exitCode: 0,
+    });
+    const error = await safe(await post({ stepId: "first", files }));
+    expect(error).toMatchObject({
+      assessment: null,
+      assessmentMethod: null,
+      serverVerified: false,
+      runResults: { status: "error", message: expect.any(String) },
+    });
+    expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
+    expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
+    const views = await env().db.$client.query(
+      "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
+      [reader.id, lesson.id],
+    );
+    expect(views.rows).toEqual([
+      { solution_viewed: true },
+      { solution_viewed: false },
+      { solution_viewed: false },
+    ]);
+    const analytics = await owner.getLearnerAnalytics(track.id, enrollment.id);
+    expect(analytics?.exercises).toHaveLength(3);
+    for (const result of [analytics, await recipient.getProgress()])
+      expect(JSON.stringify(result)).not.toMatch(/private-|SECRET|solutionViewed|solution_viewed/);
+    await owner.updateLesson(lesson.id, {
+      blocks: [
+        { type: "code", id: "run", language: "js", code: "1", runnable: true, runtime: "node-26" },
+        { type: "exercise", id: "legacy", prompt: "What is one plus one?", solution: "Two." },
+        {
+          ...exerciseV2,
+          id: "explain",
+          runtime: undefined,
+          command: undefined,
+          steps: [
+            {
+              ...exerciseV2.steps[0]!,
+              kind: "explain",
+              rubric: ["Names the operands."],
+              files: [],
+              checks: [],
+            },
+          ],
+        },
+      ],
+    });
+    for (const id of ["legacy", "explain"])
+      expect(
+        (await post({ files, stepId: "first" }, b, base.replace("increment", id) + "/check"))
+          .status,
+      ).toBe(400);
+    expect((await post({ code: "2" }, b, `/api/lessons/${lesson.id}/code/run/run`)).status).toBe(
+      429,
+    );
+    expect(await safe(await read("/attempts/" + pass.id))).toMatchObject({
+      versionStatus: "outdated",
+      files,
+    });
+    expect(await safe(await post(input))).toMatchObject({ versionStatus: "outdated", id: pass.id });
+    expect(fake.requests).toHaveLength(3);
+    const legacy = await request(base.replace("increment", "legacy") + "/attempts", b, "POST", {
+      answer: "Two.",
+    });
+    expect(legacy.status).toBe(200);
+    const saved = await legacy.json();
+    expect(
+      await (
+        await request(base.replace("increment", "legacy") + "/attempts/" + saved.id, b)
+      ).json(),
+    ).toMatchObject({ answer: "Two.", serverVerified: false });
+    await recipient.leaveTrack(track.id);
+    expect((await post(input)).status).toBe(404);
+    expect((await read("/attempts/" + pass.id)).status).toBe(404);
+  });
+
+  test("Exercise v2 renders safely in public, shared and Session Lessons and reveals one translated Step on demand", async () => {
+    const { api, page, lesson, owner, track, a, b, enroll, origin } = await exerciseLesson();
     const url = "/api/lessons/" + lesson.id;
     const reveal = url + "/exercise/increment/solution";
     const open = (cookie: string, step = "first", hint?: string) =>

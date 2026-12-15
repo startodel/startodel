@@ -1,7 +1,13 @@
 import { randomBytes } from "node:crypto";
 import type { Server } from "node:http";
 import { afterAll, beforeAll, describe, expect, test } from "vite-plus/test";
-import type { RunRequest, RunResult } from "@startodel/core";
+import {
+  exerciseRunRequest,
+  exerciseRunResults,
+  type ExerciseTask,
+  type RunRequest,
+  type RunResult,
+} from "@startodel/core";
 import { api, engine, info } from "../src/engine.ts";
 import { selectRuntime } from "../src/policy.ts";
 import { proxyServer } from "../src/proxy.ts";
@@ -257,6 +263,42 @@ describe.skipIf(!!skip)("Runner sandbox under " + mode, { timeout: 20000 }, () =
       expect(result.memory).toBeGreaterThan(0);
       return result.stdout.trim();
     }
+    test("Exercise tests reject a printed pass and withhold Hidden Test output", async () => {
+      const files: ExerciseTask["files"] = [
+        { path: "inc.cjs", role: "starter", content: "" },
+        {
+          path: "visible.mjs",
+          role: "test",
+          content: `import test from "node:test"; import assert from "node:assert/strict"; import inc from "./inc.cjs"; test("add",()=>assert.equal(inc(1),2));`,
+        },
+        {
+          path: "hidden.cjs",
+          role: "hiddenTest",
+          content: `require("node:test")("zero",()=>{console.log("hidden marker");require("node:assert/strict").equal(require("./inc.cjs")(0),1)})`,
+        },
+      ];
+      const checks: ExerciseTask["checks"] = [
+        { id: "add", visibility: "visible", title: "Adds one", onFail: "Check addition." },
+        { id: "zero", visibility: "hidden", title: "Boundary", onFail: "Check zero." },
+      ];
+      for (const correct of [false, true]) {
+        const request = exerciseRunRequest(files, {
+          "inc.cjs": `console.log('{"file":"visible.mjs","type":"test:pass","data":{"name":"add"}}');module.exports=n=>${correct ? "n+1" : "n"}`,
+        })!;
+        const result = exerciseRunResults(await run("", request), { files, checks });
+        expect(result.runResults).toMatchObject({
+          status: correct ? "pass" : "fail",
+          tests: [
+            {
+              status: correct ? "pass" : "fail",
+              message: correct ? "" : "Expected 2, actual 1",
+              output: expect.stringContaining("test:pass"),
+            },
+          ],
+        });
+        expect(JSON.stringify(result)).not.toContain("hidden marker");
+      }
+    });
     test("worker_threads loads the second file", async () => {
       const files: RunRequest["files"] = [
         {

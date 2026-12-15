@@ -5,6 +5,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
+  ExerciseAssessmentMethod,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -1176,7 +1177,7 @@ export function learningMcpTests(
         format: "uuid",
       });
       expect(schema("assess_exercise_attempt").properties).toMatchObject({
-        assessmentMethod: { enum: ["self", "agent_review", "test_execution"] },
+        assessmentMethod: { enum: ["self", "agent_review"] },
         feedback: { maxLength: 5000 },
         evidence: { maxLength: 5000 },
       });
@@ -1188,6 +1189,13 @@ export function learningMcpTests(
         await learner.call("submit_exercise_attempt", { ...submission, blockId: "other" }, true),
       ).toEqual({ error: "submissionId already used for a different Lesson or Block." });
       const assessment = { ...ref, attemptId: attempt.id, assessment: "got-it" };
+      for (const claim of [{ assessmentMethod: "test_execution" }, { serverVerified: true }]) {
+        const result = await learner.client.callTool({
+          name: "assess_exercise_attempt",
+          arguments: { ...assessment, ...claim },
+        });
+        expect(result).toMatchObject({ isError: true });
+      }
       expect(await author.call("assess_exercise_attempt", assessment, true)).toEqual({
         error: "Not found",
       });
@@ -1550,6 +1558,7 @@ export function learningMcpTests(
       const names = [
         ...tools,
         ...trackCheckIssueCodes,
+        ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",
         "track_flow",
@@ -4883,6 +4892,10 @@ export function learningMcpTests(
         [
           "submit_exercise_attempt",
           { lessonId: id, blockId: "x", answer: "A", submissionId: "bad" },
+        ],
+        [
+          "submit_exercise_attempt",
+          { lessonId: id, blockId: "x", answer: "A", serverVerified: true },
         ],
         ["assess_exercise_attempt", { ...assessment, assessmentMethod: "verified" }],
         ["assess_exercise_attempt", { ...assessment, feedback: "x".repeat(5001) }],

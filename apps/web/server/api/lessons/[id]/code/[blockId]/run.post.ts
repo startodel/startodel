@@ -2,24 +2,14 @@ import { MAX_CODE_FILE_LENGTH, TrackSlug } from "@startodel/core";
 import { defineHandler, createError, getRouterParam, readBody } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../../lib/database";
-import { codeRunRequest, RunnerError, runForSession } from "../../../../../lib/runner";
+import { runnerFiles, codeRunRequest, RunnerError, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
 const track = TrackSlug.optional();
 const source = z.string().max(MAX_CODE_FILE_LENGTH);
 const edits = z.union([
   z.strictObject({ track, code: source }),
-  // Preserve every own key, including paths such as "__proto__" skipped by z.record.
-  z.strictObject({
-    track,
-    files: z.custom<Record<string, string>>(
-      (value) =>
-        !!value &&
-        typeof value === "object" &&
-        !Array.isArray(value) &&
-        Object.values(value).every((code) => source.safeParse(code).success),
-    ),
-  }),
+  z.strictObject({ track, files: runnerFiles }),
 ]);
 
 function invalid(): never {

@@ -405,7 +405,15 @@ const exerciseTask = {
   rubric: criteria.optional(),
 };
 const exerciseStep = z.strictObject({ ...exerciseTask, id, instructions: exerciseText });
-type ExerciseTask = Omit<z.infer<typeof exerciseStep>, "id" | "instructions">;
+export type ExerciseTask = Omit<z.infer<typeof exerciseStep>, "id" | "instructions">;
+
+export function exerciseTaskForStep(block: ExerciseV2, stepId?: string) {
+  return "steps" in block
+    ? block.steps.find((step) => step.id === stepId)
+    : stepId === undefined
+      ? block
+      : undefined;
+}
 
 export function executableTask(task: ExerciseTask) {
   return (

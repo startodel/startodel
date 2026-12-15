@@ -1,3 +1,6 @@
+import type { ExerciseTask } from "./content.ts";
+import { MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
+
 export const NODE_RUNTIME = { id: "node-26", version: "26.15.0" } as const;
 
 /** Node strips erasable TypeScript syntax when the entry has a TypeScript extension. */
@@ -100,5 +103,41 @@ export function compareExpectedOutput(expected: string, result: RunResult): Outp
     status: "mismatch",
     diff: `Line ${line}, expected ${excerpt(expected)}, actual ${excerpt(stdout)}`,
     ...exit,
+  };
+}
+
+export function exerciseRunRequest(
+  authored: ExerciseTask["files"],
+  edits: Record<string, string>,
+): RunRequest | undefined {
+  const files: RunFile[] = [];
+  let starters = 0;
+  let length = 0;
+  // Run visible tests first. No Hidden Test has entered the sandbox children
+  // when the supervisor captures the visible diagnostics.
+  for (const file of authored) {
+    const { role, path } = file;
+    if (role === "solution") continue;
+    let content = file.content;
+    if (role === "starter") {
+      if (!Object.hasOwn(edits, path)) return;
+      content = edits[path]!;
+      starters++;
+    }
+    length += content.length;
+    if (content.length > MAX_CODE_FILE_LENGTH || length > MAX_CODE_GROUP_LENGTH) return;
+    if (role === "hiddenTest") continue;
+    files.push({ path, content, ...(role === "test" && { role: "test" as const }) });
+  }
+  if (starters !== Object.keys(edits).length) return;
+  for (const { role, path, content } of authored)
+    if (role === "hiddenTest") files.push({ path, content, role: "test" });
+  return {
+    runtime: NODE_RUNTIME.id,
+    version: NODE_RUNTIME.version,
+    command: "test",
+    stdin: "",
+    files,
+    limits: RUN_LIMITS,
   };
 }

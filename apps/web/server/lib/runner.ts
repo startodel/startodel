@@ -3,6 +3,7 @@ import type { RequestEvent } from "nuxt/server";
 import { z } from "zod";
 import {
   MAX_CODE_GROUP_LENGTH,
+  MAX_CODE_FILE_LENGTH,
   NODE_RUNTIME,
   RUN_LIMITS,
   nodeEntryPath,
@@ -12,6 +13,17 @@ import {
   type RunResult,
 } from "@startodel/core";
 import { requireUser } from "../utils/require-user";
+
+// Preserve every own key, including paths such as "__proto__" skipped by z.record.
+export const runnerFiles = z.custom<Record<string, string>>(
+  (value) =>
+    !!value &&
+    typeof value === "object" &&
+    !Array.isArray(value) &&
+    Object.values(value).every(
+      (code) => typeof code === "string" && code.length <= MAX_CODE_FILE_LENGTH,
+    ),
+);
 
 const result = z.object({
   status: z.enum(["ok", "error", "timeout", "memory_limit", "output_limit"]),

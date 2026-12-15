@@ -68,7 +68,7 @@ import {
 } from "./content-write.ts";
 import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
-import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   lockSubmission,
@@ -161,7 +161,7 @@ export async function earnedLessonMastery(
       readAt: effectiveReadAt(readingLessonId),
       exerciseIds: sql<
         string[]
-      >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise')`,
+      >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise' and not (block ? 'statement'))`,
       quizIds: sql<
         string[]
       >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'quiz')`,
@@ -194,8 +194,8 @@ export async function earnedLessonMastery(
       .map((a) => a.lessonId + "/" + a.blockId),
   );
   const quizzes = rows.flatMap((row) => row.quizIds.map((id) => row.id + "/" + id));
-  // Keep the Quiz rule for Topics with Quizzes. In Exercise-only Topics the
-  // latest saved answer to every current Exercise must be assessed as Got it.
+  // Only legacy Exercises participate in the no-Quiz exception. A v2 Step
+  // never supplies Mastery evidence, even if its Block id is later reused.
   let required = quizzes;
   if (!quizzes.length) {
     required = rows.flatMap((row) => row.exerciseIds.map((id) => row.id + "/" + id));
@@ -210,6 +210,7 @@ export async function earnedLessonMastery(
         .where(
           and(
             eq(exerciseAttempts.userId, userId),
+            isNull(exerciseAttempts.report),
             inArray(
               exerciseAttempts.lessonId,
               rows.map((row) => row.id),
