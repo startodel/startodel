@@ -978,7 +978,7 @@
     "level4": "internals",
     "requirements": "Mastery requirements",
     "evidence0": "Mark every Lesson as read to reach level 1.",
-    "evidence1": "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.",
+    "evidence1": "Reading every Lesson earns level 1. Only Quiz results can raise it to 2 automatically.",
     "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. Automatic advancement requires at least one Quiz.",
     "evidence3": "Explain how the Topic works in a Grill to confirm level 3.",
     "evidence4": "Walk through the internals in a Grill to confirm level 4.",

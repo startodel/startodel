@@ -968,7 +968,11 @@ export function practiceHttpTests(
         (await request("/api/practice-queue", session)).json();
       const dashboard = async (session = cookie) =>
         (await request("/api/dashboard", session)).json();
+      const pageHtml = async (path: string) =>
+        (await (await request(path, cookie)).text()).split('<script type="application/json"')[0]!;
       const before = await dashboard();
+      expect(await pageHtml("/dashboard")).not.toContain('href="/progress#practice"');
+      expect(await pageHtml("/progress")).toContain(en.practiceQueue.empty);
       expect((await request("/api/practice-queue")).status).toBe(401);
       expect((await defer("first", "later", "")).status).toBe(401);
       expect((await defer("first", "later", other.cookie)).status).toBe(404);
@@ -986,6 +990,8 @@ export function practiceHttpTests(
           })
         ).status,
       ).toBe(200);
+      expect(await pageHtml("/dashboard")).not.toContain('href="/progress#practice"');
+      expect(await pageHtml("/progress")).toContain('#lesson-block-first"');
       await setServerTime("2026-03-08T23:58:00Z");
       await defer("second", "later");
       await setServerTime("2026-03-08T23:59:00Z");
@@ -1010,14 +1016,10 @@ export function practiceHttpTests(
         dueReviewsCount: 0,
         nextStep: before.nextStep,
       });
-      const html = (await (await request("/dashboard", cookie)).text()).split(
-        '<script type="application/json"',
-      )[0]!;
+      const html = await pageHtml("/dashboard");
       expect(html).toContain('href="/progress#practice"');
       expect(html).toContain("Practice due today · 2");
-      const progress = (await (await request("/progress", cookie)).text()).split(
-        '<script type="application/json"',
-      )[0]!;
+      const progress = await pageHtml("/progress");
       expect(progress).toContain('href="/lessons/' + lesson.id + '#lesson-block-second"');
       expect(progress).not.toContain("Private solution");
       await setServerTime("2026-03-09T00:00:00Z");

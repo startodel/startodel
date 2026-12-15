@@ -25,6 +25,7 @@ const props = withDefaults(
     progressTo?: LinkTarget;
   }>(),
   {
+    duePracticeCount: 0,
     reviewsTo: "/reviews",
     progressTo: "/progress",
     queueTo: "/progress#practice",
@@ -96,7 +97,10 @@ const { boxes } = useReviewSchedule(() => props.reviews);
         ><UiButton @click="$emit('retryActivity')">{{ $t("common.retry") }}</UiButton></template
       >
     </UiNotice>
-    <div v-if="tracks?.length || activity?.length || duePracticeCount" class="s-dashboard__more">
+    <div
+      v-if="tracks?.length || activity?.length || duePracticeCount > 0"
+      class="s-dashboard__more"
+    >
       <details v-if="activity?.length">
         <summary>
           <UiIcon name="clock" :size="18" />{{ $t("progress.history")
@@ -113,7 +117,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
         <UiLeitnerRack :counts="boxes" compact />
       </details>
       <UiButton
-        v-if="duePracticeCount !== undefined"
+        v-if="duePracticeCount > 0"
         :to="queueTo"
         size="sm"
         variant="ghost"

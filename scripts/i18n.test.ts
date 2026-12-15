@@ -3,6 +3,13 @@ import { checkMessages } from "./i18n.mjs";
 import en from "../apps/web/i18n/locales/en.json";
 import ru from "../apps/web/i18n/locales/ru.json";
 
+test("Mastery 1 hints identify Quizzes as the only automatic route to level 2", () => {
+  expect(en.mastery.evidence1).toContain("Only Quiz results");
+  expect(ru.mastery.evidence1).toContain("Только результаты тестов");
+  expect(en.mastery.evidence1).not.toContain("Exercise");
+  expect(ru.mastery.evidence1).not.toContain("задач");
+});
+
 test("Mastery 2 hints give the passing score for each Quiz in both languages", () => {
   for (const hint of [en.review.levelTwoHint, en.mastery.evidence2]) {
     expect(hint).toContain("at least 80%");
