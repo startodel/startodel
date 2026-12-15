@@ -50,8 +50,8 @@
 | Confidence               | The learner’s assessment of a chosen Quiz option, reported at submit with “I'm sure” (`sure`) or “I think so” (`unsure`). An agent records only reported Confidence.                                                                             |
 | Quiz Attempt             | One submission covering every question of a Quiz, scored on first responses, with separate Re-ask results, choices or “I don’t know”, any reported Confidence, its Answer Source, score and Quiz Attempt context.                                |
 | Exercise                 | An optional task authored as a Track Exercise or a Lesson Block.                                                                                                                                                                                 |
-| Track Exercise           | An Exercise owned by one original Track, with its own position, required Lessons and related Lessons. Learner pages are planned. [ADR 0056](adr/0056-track-exercises.md)                                                                         |
-| Solved with help         | The planned outcome when a learner reveals a solution before solving a Track Exercise. It closes the Exercise without adding to the solved count.                                                                                                |
+| Track Exercise           | An Exercise owned by one original Track, with its own position, required Lessons and related Lessons. All required Lessons must be read before it opens. [ADR 0056](adr/0056-track-exercises.md)                                                 |
+| Solved with help         | The final outcome when a learner reveals a solution before solving a Track Exercise. It closes the Exercise without adding to the solved count.                                                                                                  |
 | Legacy Exercise          | An Exercise with a Markdown prompt and solution, optional starter code and hints, and no structured Statement.                                                                                                                                   |
 | Exercise v2              | An Exercise with an introduction, a Statement, a difficulty and one task or several ordered Steps serving the same goal.                                                                                                                         |
 | Exercise validation      | An author’s dry run of a Track Exercise or Exercise v2 Block. It reports findings for the starter, solution, examples and Hidden Tests without recording Exercise Attempts or changing learner progress.                                         |
@@ -139,7 +139,7 @@ The scheduler stores `dueAt` as an instant in elapsed 24-hour intervals. A Revie
 
 ## Practice Queue and Practice Level
 
-Under [ADR 0056](adr/0056-track-exercises.md), the planned move to Track Exercises retires the Practice Queue and Practice Level. The rules below still apply today.
+A Track Exercise closes as Solved when every Step has passed on the current Block Hash, or Solved with help on the first solution reveal. Neither outcome changes on later views or edits. Track Exercises never enter the Practice Queue. The scheduling rules below apply only to in-Lesson Exercises until the remaining work in [ADR 0056](adr/0056-track-exercises.md) lands.
 
 Later and Done for now make a new step due immediately and preserve existing schedules. A v2 solution view or a first assessment also schedules a step. Got it advances one box up to 4. Other assessments return the step to box 0. Solved steps stay scheduled. Pending answers and delivery retries leave the schedule unchanged. Only accessible steps on the current Block Hash contribute to Practice Level. A Topic with no queued steps has no Practice Level. Due steps include the rest of the learner’s local day. [ADR 0055](adr/0055-optional-exercise-practice.md)
 

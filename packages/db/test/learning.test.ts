@@ -127,6 +127,187 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(await alice.getTrackExercise(b.id)).toBeUndefined();
   });
 
+  async function enrolledExercise(body = explanation) {
+    const track = await alice.createTrack("Queues");
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    await alice.attachTopics(track.id, [topic.slug]);
+    const [send, receive] = await Promise.all(
+      ["Send", "Receive"].map((title) =>
+        alice.createLesson({
+          topicId: topic.id,
+          title,
+          blocks: [{ type: "theory", markdown: title }],
+        }),
+      ),
+    );
+    const exercise = (await alice.createTrackExercise(track.id, {
+      body,
+      unlockedBy: [send!.id, receive!.id],
+      relatedLessons: [send!.id],
+    }))!;
+    await alice.setTrackVisibility(track.id, "public", true);
+    await bob.enrollTrack(handle, track.slug);
+    await bob.markLessonRead(send!.id);
+    return { track, exercise, send: send!, receive: receive! };
+  }
+
+  test("Track Exercises unlock only after this learner reads every required Lesson on an accessible Track", async () => {
+    const { track, exercise, send, receive } = await enrolledExercise();
+    const other = (await alice.createTrackExercise(track.id, {
+      body: explanation,
+      unlockedBy: [send.id],
+      position: 0,
+    }))!;
+    await alice.markLessonRead(receive.id);
+    expect((await bob.getTrackGraph(track.id))?.exercises).toMatchObject([
+      { id: other.id, locked: false, remaining: [], outcome: "not-started" },
+      { id: exercise.id, locked: true, remaining: [{ id: receive.id, title: "Receive" }] },
+    ]);
+    expect(await bob.readTrackExercise(exercise.id)).toBeUndefined();
+    await bob.markLessonRead(receive.id);
+    const page = await bob.readTrackExercise(exercise.id);
+    expect(page).toMatchObject({
+      body: { statement: explanation.statement },
+      relatedLessons: [{ id: send.id, title: "Send" }],
+    });
+    expect(JSON.stringify(page)).not.toMatch(/rubric|explanation|Names both|Send before/);
+    await bob.leaveTrack(track.id);
+    expect(await bob.readTrackExercise(exercise.id)).toBeUndefined();
+  });
+
+  test("Track Exercise attempts and outcomes require the original Track and Owner", async () => {
+    const { exercise } = await enrolledExercise();
+    const other = await bob.createTrack("My own Track");
+    await expect(
+      db.$client.query(
+        "insert into exercise_attempts (user_id, track_owner_id, track_id, exercise_id, answer) values ($1,$1,$2,$3,'Answer')",
+        [owners[1], other.id, exercise.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503", constraint: "exercise_attempts_track_exercise_fk" });
+    await expect(
+      db.$client.query(
+        "insert into track_exercise_outcomes (user_id, exercise_owner_id, exercise_id, outcome) values ($1,$1,$2,'solved')",
+        [owners[1], exercise.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+
+  test("Track Exercise passes accumulate only on the current hash and the first outcome survives edits and retries", async () => {
+    const body = {
+      type: "exercise" as const,
+      introduction: explanation.introduction,
+      statement: explanation.statement,
+      difficulty: explanation.difficulty,
+      capstone: false,
+      steps: ["send", "receive"].map((id) => ({
+        id,
+        instructions: id,
+        kind: "explain" as const,
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names the event."],
+        explanation: "It happens once.",
+      })),
+    };
+    const { exercise, receive, track } = await enrolledExercise(body);
+    const execute = vi.fn();
+    const submit = (
+      stepId: string,
+      assessment?: "got-it" | "not-yet",
+      submissionId = randomUUID(),
+    ) =>
+      bob.checkTrackExercise(
+        exercise.id,
+        { stepId, submissionId, answer: stepId, assessment },
+        execute,
+      );
+    expect(await submit("send", "got-it")).toBeUndefined();
+    await bob.markLessonRead(receive.id);
+    await submit("send", "got-it");
+    await alice.updateTrackExercise(exercise.id, { body: { ...body, introduction: "Changed." } });
+    const pending = (await submit("receive"))!;
+    await bob.assessTrackExercise(exercise.id, pending.id, "got-it", {
+      assessmentMethod: "agent_review",
+    });
+    await submit("receive", "not-yet");
+    expect(await bob.readTrackExercise(exercise.id)).toMatchObject({
+      outcome: "not-started",
+      steps: [{ solved: false }, { solved: true }],
+    });
+    const delivery = randomUUID();
+    const saved = await submit("send", "got-it", delivery);
+    expect(await submit("send", "got-it", delivery)).toEqual(saved);
+    const recent = (await bob.getProgress()).recentExerciseAttempts[0];
+    expect(recent).toMatchObject({ exerciseId: exercise.id, versionStatus: "current" });
+    expect(recent).not.toHaveProperty("trackOwnerId");
+    expect(await bob.revealTrackExerciseSolution(exercise.id, "send")).toMatchObject({
+      outcome: "solved",
+    });
+    await expect(submit("send", "not-yet")).rejects.toThrow(/closed/);
+    await expect(bob.assessTrackExercise(exercise.id, pending.id, "not-yet")).rejects.toThrow(
+      /closed/,
+    );
+    await alice.updateTrackExercise(exercise.id, { body });
+    expect((await bob.getProgress()).recentExerciseAttempts[0]?.versionStatus).toBe("outdated");
+    expect((await bob.getTrackGraph(track.id))?.exercises).toMatchObject([{ outcome: "solved" }]);
+    expect(await bob.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  test("a Track Exercise reveal closes it before an in-flight Check can save, preserving earlier retries", async () => {
+    const { exercise, track, receive } = await enrolledExercise({
+      ...explanation,
+      kind: "predict",
+      rubric: undefined,
+      files: [
+        { role: "readonly", path: "main.js", content: "console.log(1)" },
+        { role: "solution", path: "answer.txt", content: "1\n" },
+      ],
+    });
+    expect(await bob.revealTrackExerciseSolution(exercise.id)).toBeUndefined();
+    await bob.markLessonRead(receive.id);
+    const result = {
+      status: "ok" as const,
+      stdout: "1\n",
+      stderr: "",
+      exitCode: 0,
+      signal: null,
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      time: { cpu: 1, wall: 1 },
+      memory: 1,
+    };
+    const run = vi.fn(async () => result);
+    const input = { prediction: "1", submissionId: randomUUID() };
+    const failed = await bob.checkTrackExercise(exercise.id, input, run);
+    expect(failed).toMatchObject({ runResults: { status: "fail" } });
+    await expect(
+      bob.checkTrackExercise(exercise.id, { prediction: "1\n" }, async () => {
+        expect(await bob.revealTrackExerciseSolution(exercise.id)).toMatchObject({
+          outcome: "solved-with-help",
+        });
+        return result;
+      }),
+    ).rejects.toThrow(/closed/);
+    expect(await bob.checkTrackExercise(exercise.id, input, run)).toEqual(failed);
+    await expect(bob.checkTrackExercise(exercise.id, { prediction: "1\n" }, run)).rejects.toThrow(
+      /closed/,
+    );
+    expect(run).toHaveBeenCalledTimes(1);
+    expect(await bob.trackExerciseHistory(exercise.id)).toEqual([failed]);
+    expect(await bob.getTrackProgress(track.id)).toMatchObject({
+      trackExercises: { total: 1, solved: 0, solvedWithHelp: 1 },
+    });
+    expect(await bob.listPracticeQueue()).toMatchObject({ due: [], upcoming: [] });
+    const reset = (await bob.previewTrackReset(track.id))!;
+    expect(reset.impact).toMatchObject({ status: "ready", counts: { exercises: 1 } });
+    await bob.resetTrackProgress(track.id, reset.snapshot, Date.now() + 10000);
+    expect((await bob.getTrackGraph(track.id))?.exercises).toMatchObject([
+      { locked: true, outcome: "not-started" },
+    ]);
+  });
+
   test("Track Exercise links survive moves within the Track and prevent broken memberships", async () => {
     const { id: trackId } = await alice.createTrack("Queues");
     const start = await alice.upsertTopic({ slug: "start", title: "Start" });

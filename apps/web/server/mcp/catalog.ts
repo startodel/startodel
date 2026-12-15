@@ -235,7 +235,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Practice Level for each Topic with queued Exercise steps, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns exercises in Track order with id, title, locked, remaining Lessons and outcome. Use read_track_exercise for an unlocked item. Also returns its canonical track.url, ordered Topics, Mastery, Practice Level for each Topic with queued Exercise steps, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
     trackLookup.safeExtend({
       language: TrackLanguage.optional(),
     }),

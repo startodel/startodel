@@ -1335,6 +1335,93 @@ export function learningMcpTests(
       });
     }, 15000);
 
+    test("Track Exercise practice requires an unlocked Enrollment and keeps Check and help private", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const { id: _blockId, ...body } = exerciseV2;
+      const saved = await call("create_track_exercise", { ...ref, body, unlockedBy: [id] });
+      const target = { exerciseId: saved.id };
+      const step = { ...target, stepId: "first" };
+      const submission = {
+        ...step,
+        files: { "inc.js": "export const inc = n => n+1" },
+        submissionId: randomUUID(),
+      };
+      const learner = await connect(undefined, app.origin);
+      const owner = forUser(environment().db, author.user.id);
+      const data = forUser(environment().db, learner.user.id);
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      async function inaccessible() {
+        for (const [name, args] of [
+          ["read_track_exercise", target],
+          ["submit_exercise_attempt", submission],
+          ["get_next_exercise_hint", step],
+          ["reveal_exercise_solution", { ...step, learnerRequested: true }],
+          ["list_exercise_attempts", target],
+        ] as const)
+          expect(await learner.call(name, args, true)).toEqual({ error: "Not found" });
+      }
+      await inaccessible();
+      await data.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      await inaccessible();
+      expect(fake.requests).toHaveLength(0);
+      expect((await learner.call("get_track_graph", ref)).exercises).toMatchObject([
+        { id: saved.id, locked: true, remaining: [{ id }] },
+      ]);
+      await data.markLessonRead(id);
+      const read = () => learner.call("read_track_exercise", target);
+      expect(JSON.stringify(await read())).not.toMatch(
+        /private-|onFail|hiddenTest|rubric|explanation/,
+      );
+      expect(await learner.call("get_next_exercise_hint", { ...step, tier: "concept" })).toEqual({
+        hint: { tier: "concept", text: "private-concept" },
+      });
+      fake.replies.push(incrementReport(false));
+      const failed = await learner.call("submit_exercise_attempt", {
+        ...step,
+        files: { "inc.js": "export const inc = n => n" },
+        submissionId: randomUUID(),
+      });
+      expect(failed.runResults.status).toBe("fail");
+      expect(JSON.stringify(failed)).not.toMatch(/SECRET|private-case|private-id|private-solution/);
+      expect(JSON.stringify(await read())).not.toMatch(/private-|SECRET|onFail/);
+      fake.replies.push(incrementReport(true));
+      const attempt = await learner.call("submit_exercise_attempt", submission);
+      expect(attempt).toMatchObject({
+        files: submission.files,
+        serverVerified: true,
+        runResults: { status: "pass" },
+      });
+      expect(JSON.stringify(attempt)).not.toMatch(
+        /SECRET|private-case|private-id|private-solution/,
+      );
+      expect(await learner.call("submit_exercise_attempt", submission)).toEqual(attempt);
+      expect(
+        (
+          await learner.call(
+            "submit_exercise_attempt",
+            { ...submission, submissionId: randomUUID() },
+            true,
+          )
+        ).error,
+      ).toMatch(/closed/);
+      expect(fake.requests).toHaveLength(2);
+      expect(await learner.call("list_exercise_attempts", target)).toEqual([attempt, failed]);
+      expect(await read()).toMatchObject({ outcome: "solved" });
+      expect(JSON.stringify(await read())).not.toMatch(/private-|SECRET/);
+      await owner.markLessonRead(id);
+      expect(await call("list_exercise_attempts", target)).toEqual([]);
+      expect(
+        await call("reveal_exercise_solution", { ...step, learnerRequested: true }),
+      ).toMatchObject({
+        outcome: "solved-with-help",
+        solution: { explanation: "private-explanation" },
+      });
+      expect((await call("submit_exercise_attempt", submission, true)).error).toMatch(/closed/);
+      expect(await read()).toMatchObject({ outcome: "solved" });
+      await data.leaveTrack(ref.trackId);
+      await inaccessible();
+    }, 15000);
+
     test("Track Exercise writes reject invalid bodies and Lesson links without changing the saved Exercise", async () => {
       const { author, call, ref, id } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;
@@ -3121,6 +3208,7 @@ export function learningMcpTests(
         "list_track_exercises",
         "list_tracks",
         "read_guide",
+        "read_track_exercise",
         "request_track_reset",
         "search_track_content",
         "validate_exercise",
@@ -3428,6 +3516,7 @@ export function learningMcpTests(
         topicId: ids["js/timers"],
         lessonId: nextLesson.id,
         tools: expect.arrayContaining([
+          "read_track_exercise",
           "list_exercise_attempts",
           "get_exercise_attempt",
           "get_next_exercise_hint",

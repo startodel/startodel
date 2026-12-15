@@ -133,3 +133,22 @@ function exerciseLanguage(info: string | undefined, code: string) {
       return "text";
   }
 }
+
+// Route complete fences through the same text-token highlighter as Exercise files.
+export function hintParts(source: string) {
+  const lines = source.split(/\r?\n/);
+  const parts: ({ markdown: string } | { code: string; language: string })[] = [];
+  let start = 0;
+  for (const token of md.parse(source, {})) {
+    if (token.type !== "fence" || token.level || !token.map) continue;
+    const [from, to] = token.map;
+    if (start < from) parts.push({ markdown: lines.slice(start, from).join("\n") });
+    parts.push({
+      code: token.content.replace(/\n$/, ""),
+      language: token.info.trim().split(/\s+/)[0] || "text",
+    });
+    start = to;
+  }
+  if (start < lines.length) parts.push({ markdown: lines.slice(start).join("\n") });
+  return parts;
+}

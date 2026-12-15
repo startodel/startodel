@@ -1047,6 +1047,20 @@
     "attempted": "Attempted, unsolved",
     "notStarted": "Not started"
   },
+  "trackExercise": {
+    "run": "Run tests",
+    "available": "Available",
+    "remaining": "Read to unlock",
+    "helped": "Solved with help",
+    "related": "Related Lessons",
+    "statement": "Statement",
+    "warning": "Revealing the solution closes the entire Exercise as solved with help. You won’t be able to submit another answer.",
+    "confirm": "Reveal and close",
+    "closed": "This Exercise is closed. You can still compare your work with the solution.",
+    "solved": "Solved {count} of {total}",
+    "withHelp": "Solved with help {count}",
+    "legacy": "In-Lesson Exercises"
+  },
   "exercisePractice": {
     "note": "Review note",
     "addNote": "Add review note",

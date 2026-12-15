@@ -1,3 +1,4 @@
+import ru from "../i18n/locales/ru.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { exerciseV2, incrementReport } from "./exercise-v2.ts";
 import en from "../i18n/locales/en.json" with { type: "json" };
@@ -196,4 +197,162 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
       assert.doesNotMatch(await summary.innerText(), /private-|SECRET|solutionViewed/);
     }
   }
+}
+
+export async function checkTrackExercisePage({
+  page,
+  owner,
+  learner,
+  visit,
+  runner,
+  shot,
+  locale = "en",
+}) {
+  const russian = locale === "ru";
+  const copy = russian ? ru : en;
+  const prefix = russian ? "/ru" : "";
+  const track = await owner.createTrack({
+    title: russian ? "Целые числа" : "Working with integers",
+    language: locale,
+  });
+  const topic = await owner.upsertTopic({
+    slug: "addition-" + locale,
+    title: russian ? "Сложение" : "Addition",
+    language: locale,
+  });
+  await owner.attachTopics(track.id, [topic.slug]);
+  const lesson = async (title) =>
+    owner.createLesson({
+      topicId: topic.id,
+      title,
+      language: locale,
+      blocks: [{ type: "theory", markdown: title }],
+    });
+  const start = await lesson(russian ? "Числовая прямая" : "The number line");
+  const next = await lesson(russian ? "Сложение чисел" : "Adding integers");
+  const hint = russian ? "Сравните соседние числа." : "Compare two neighbours.";
+  const { id: _id, ...body } = exercise;
+  body.title = russian ? "Следующее число" : "The next integer";
+  body.introduction = russian
+    ? "Счётчик пропускает шаг. Сравните вход и выход функции, чтобы найти ошибку."
+    : "A counter is stuck. Compare the input and output to find the missing step.";
+  body.statement = russian
+    ? {
+        goal: "Исправьте функцию `inc`, чтобы она возвращала следующее целое число.",
+        requirements: ["Верните число для любого целого аргумента."],
+        examples: [{ input: "2", output: "3" }],
+        constraints: ["Сохраните имя функции."],
+        estimatedMinutes: 7,
+      }
+    : { ...body.statement, goal: "Fix `inc` so it returns the next integer." };
+  body.steps = [
+    {
+      ...first,
+      instructions: russian ? "Измените файл `inc.js`." : "Edit `inc.js`.",
+      hints: [
+        { tier: "nudge", text: hint + "\n\n```js\nconst numbers = [1, 2, 3];\n```" },
+        first.hints[1],
+      ],
+      checks: russian
+        ? [
+            { ...first.checks[0], title: "Возвращает 3 при вводе 2" },
+            {
+              ...first.checks[1],
+              title: "Принимает отрицательные числа",
+              onFail: "Сдвиньтесь вправо на одно деление.",
+            },
+          ]
+        : first.checks,
+    },
+  ];
+  const open = await owner.createTrackExercise(track.id, { body, unlockedBy: [start.id] });
+  const lockedTitle = russian ? "Сумма двух чисел" : "Add two integers";
+  await owner.createTrackExercise(track.id, {
+    body: { ...body, title: lockedTitle },
+    unlockedBy: [start.id, next.id],
+  });
+  await owner.setTrackVisibility(track.id, "public", true);
+  await learner.enrollTrack(await owner.getPublicHandle(), track.slug);
+  await learner.markLessonRead(start.id);
+  const capture = async (state) => {
+    if (!shot) return;
+    await page.evaluate(() => document.fonts.ready);
+    await page.mouse.move(0, 0);
+    for (const width of [1440, 390]) {
+      // Measure with the editor at its maximum height so it cannot grow under the fixed navigation.
+      await page.setViewportSize({ width, height: 1440 });
+      const height = await page.evaluate(() => document.documentElement.scrollHeight);
+      await page.setViewportSize({ width, height });
+      await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
+      await shot(`track-exercise-${locale}-${state}-${width}`);
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.setViewportSize({ width: 1440, height: 900 });
+  };
+  const path = prefix + "/tracks/" + track.slug;
+  await visit(path);
+  const list = page.locator(".s-track-exercises");
+  await list.getByText(lockedTitle).waitFor();
+  await list.getByText(copy.board.locked, { exact: true }).waitFor();
+  assert.equal(await list.getByRole("link", { name: lockedTitle }).count(), 0);
+  assert.match(
+    await list.getByRole("link", { name: next.title }).getAttribute("href"),
+    new RegExp(next.id),
+  );
+  await capture("list");
+  await list.getByRole("link", { name: body.title }).click();
+  const editor = page.locator(".cm-content:visible");
+  const button = (name) => page.getByRole("button", { name, exact: true });
+  await editor.waitFor();
+  assert.equal(await editor.getAttribute("contenteditable"), "true");
+  assert.ok((await editor.boundingBox()).height > 250);
+  const run = button(copy.trackExercise.run);
+  await capture("initial");
+  const before = runner.requests.length;
+  runner.replies.push(incrementReport(false));
+  await run.click();
+  await page.locator(".s-runner.is-fail").waitFor();
+  assert.doesNotMatch(await page.locator("body").innerText(), /private-|SECRET/);
+  await capture("failing");
+  await button(copy.lesson.showHint).click();
+  await page.getByText(hint).waitFor();
+  await page.locator(".s-exercise-step__hint code span[style]").first().waitFor();
+  await capture("hint");
+  await button(copy.lesson.solution).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByText(copy.trackExercise.warning).waitFor();
+  await dialog.getByRole("button", { name: copy.common.cancel }).click();
+  await editor.click();
+  await page.keyboard.press("Control+a");
+  await page.keyboard.insertText("export function inc(n) {\n  return n + 1;\n}");
+  runner.replies.push(incrementReport(true));
+  await run.click();
+  await page.locator(".s-runner.is-pass").waitFor();
+  await page.locator('.cm-content[aria-readonly="true"]').waitFor();
+  assert.equal(await run.count(), 0);
+  assert.equal(runner.requests.length, before + 2);
+  assert.match(
+    runner.requests.at(-1).files.find((file) => file.path === "inc.js").content,
+    /return n \+ 1/,
+  );
+  await capture("solved");
+  await visit(prefix + "/exercises/" + open.id);
+  await page.locator('.cm-content[aria-readonly="true"]').waitFor();
+  assert.match(await editor.innerText(), /return n \+ 1/);
+  assert.equal(await run.count(), 0);
+  await capture("read-only");
+  await visit(path);
+  await list.getByText(copy.practiceQueue.solved, { exact: true }).waitFor();
+  await learner.markLessonRead(next.id);
+  await visit(path);
+  await list.getByRole("link", { name: lockedTitle }).click();
+  await button(copy.lesson.solution).click();
+  await dialog.getByRole("button", { name: copy.trackExercise.confirm }).click();
+  await page.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
+  await page.locator('.cm-content[aria-readonly="true"]').waitFor();
+  assert.equal(await run.count(), 0);
+  assert.equal(await button(copy.exercisePractice.insert).count(), 0);
+  await visit(path);
+  await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
+  await capture("outcomes");
 }

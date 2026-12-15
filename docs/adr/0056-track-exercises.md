@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. PR 1 of [#403](https://github.com/startodel/startodel/issues/403) landed the data model and MCP authoring for Track Exercises.
+Accepted. PRs 1 and 2 of [#403](https://github.com/startodel/startodel/issues/403) cover storage, MCP authoring, the learner page, Track listing and final outcomes. Only in-Lesson Exercises still use the Practice Queue.
 
 ## Context
 
@@ -62,8 +62,8 @@ Keep verification specific to each kind. [#406](https://github.com/startodel/sta
 
 ### Implementation PRs
 
-1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language. Follow up on Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits before learner access.
-2. Build the Exercise page and Track listing.
+1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language.
+2. Learners can open `/exercises/{id}` from the Track. Session and MCP share the same access checks, Exercise Attempts and final outcomes. A delivery lock protects retries. After a run, the save rechecks access and the Block Hash under the same learner and Exercise lock as solution reveals and explanation assessments. A unique outcome row survives content edits. Track Exercise content uses the original language. Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits remain follow-up work.
 3. Remove Exercises from review scheduling.
 4. Ship the Owner-run migration Tool.
 5. Retire the in-Lesson card once no Exercise Blocks remain.

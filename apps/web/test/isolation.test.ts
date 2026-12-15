@@ -1,3 +1,6 @@
+import { checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
+import { fakeRunner } from "./fake-runner";
+import { startBuiltServer } from "./built-server";
 import { trackResetHttpTests } from "./track-reset-http";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
@@ -104,6 +107,40 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     expect(cookie).toContain("HttpOnly");
     return cookie.split(";")[0];
   }
+
+  test.runIf(!!chromePath())(
+    "the Track Exercise page runs Checks, shows one hint and reopens read-only",
+    async () => {
+      const cookie = await signIn("exercise-browser");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const learner = forUser(db, user.id);
+      const author = await (await request("/api/me", await signIn("exercise-stranger"))).json();
+      const owner = forUser(db, author.user.id);
+      await learner.updateProfile({ onboardedAt: new Date() });
+      const runner = await fakeRunner();
+      const app = await startBuiltServer({
+        DATABASE_URL: url,
+        NUXT_APP_SECRET: sessionSecret,
+        ...runner.env,
+      });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+        async function visit(path: string) {
+          await page.goto(app.origin + path);
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        }
+        await checkTrackExercisePage({ page, owner, learner, runner, visit, shot: undefined });
+      } finally {
+        await browser.close();
+        await app.close();
+        runner.close();
+      }
+    },
+    45000,
+  );
 
   async function startApp(built: boolean) {
     app = fork(new URL("./serve.mjs", import.meta.url), built ? ["--built"] : [], {
@@ -1038,6 +1075,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
         "move_lesson",
         "move_lesson_block",
         "read_guide",
+        "read_track_exercise",
         "record_block_audits",
         "record_quiz_result",
         "record_review_result",

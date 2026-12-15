@@ -89,52 +89,13 @@ async function defer(action: "later" | "done-for-now") {
               </UiBadge>
             </div>
             <UiProse size="sm" :lang="lang" :markdown="exercise.introduction" />
-            <section v-if="statement.requirements.length">
-              <h3 class="s-eyebrow">{{ $t("exercisePractice.requirements") }}</h3>
-              <ul :lang="lang">
-                <li v-for="(item, i) in statement.requirements" :key="i">
-                  <UiProse size="sm" :markdown="item" />
-                </li>
-              </ul>
-            </section>
-            <section v-if="statement.examples.length">
-              <h3 class="s-eyebrow">{{ $t("exercisePractice.examples") }}</h3>
-              <dl v-for="(example, i) in statement.examples" :key="i" class="s-solve__examples">
-                <div>
-                  <dt class="s-label">{{ $t("exercisePractice.input") }}</dt>
-                  <dd>{{ example.input }}</dd>
-                </div>
-                <div>
-                  <dt class="s-label">{{ $t("exercisePractice.output") }}</dt>
-                  <dd>{{ example.output }}</dd>
-                </div>
-              </dl>
-            </section>
-            <section v-if="statement.constraints.length">
-              <h3 class="s-eyebrow">{{ $t("exercisePractice.constraints") }}</h3>
-              <ul :lang="lang">
-                <li v-for="(item, i) in statement.constraints" :key="i">
-                  <UiProse size="sm" :markdown="item" />
-                </li>
-              </ul>
-            </section>
-            <section v-if="'steps' in exercise">
-              <h3 class="s-eyebrow">{{ $t("exercisePractice.steps") }}</h3>
-              <ol class="s-cluster s-solve__steps">
-                <li v-for="(item, i) in practice.steps" :key="item.stepId!">
-                  <UiButton
-                    size="sm"
-                    :aria-pressed="selected === i"
-                    :disabled="checking || busy"
-                    :icon="item.solved ? 'check' : 'pad'"
-                    @click="selected = i"
-                  >
-                    {{ $t("practiceQueue.step", { id: $n(i + 1) }) }} ·
-                    {{ item.solved ? $t("practiceQueue.solved") : $t("practiceQueue.unsolved") }}
-                  </UiButton>
-                </li>
-              </ol>
-            </section>
+            <UiExerciseStatement
+              :statement="statement"
+              :steps="practice.steps"
+              v-model:selected="selected"
+              :busy="checking || busy"
+              :lang="lang"
+            />
           </div>
           <UiExerciseStep
             :key="selected"
@@ -205,41 +166,10 @@ async function defer(action: "later" | "done-for-now") {
   padding-bottom: var(--s-5);
   border-bottom: 1px solid var(--s-line);
 }
-.s-solve__statement h3 {
-  margin-bottom: var(--s-2);
-}
-.s-solve__statement ul {
-  padding-left: var(--s-5);
-  list-style: disc;
-}
-.s-solve__steps {
-  --s-gap: var(--s-2);
-}
-.s-solve__examples {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  border-radius: var(--s-radius-sm);
-  background: var(--s-code-bg);
-  font: 400 var(--s-text-sm) / 1.5 var(--s-font-mono);
-}
-.s-solve__examples + .s-solve__examples {
-  margin-top: var(--s-2);
-}
-.s-solve__examples dt,
-.s-solve__examples dd {
-  padding: var(--s-2) var(--s-3);
-}
-.s-solve__examples dd {
-  white-space: pre-wrap;
-  border-top: 1px solid var(--s-line);
-}
 @media (max-width: 26rem) {
   .s-solve__statement {
     --s-gap: var(--s-3);
     padding-bottom: var(--s-3);
-  }
-  .s-solve__statement h3 {
-    margin-bottom: var(--s-1);
   }
   .s-solve {
     gap: var(--s-3);

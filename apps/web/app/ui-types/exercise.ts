@@ -14,7 +14,8 @@ export type Solution = Pick<ExerciseTask, "files" | "explanation">;
 export type StepState = {
   stepId: string | null;
   solved: boolean;
-  queued: boolean;
+  queued?: boolean;
+  latest?: ExerciseHistoryEntry;
   hintTiers: HintTier[];
 };
 export type ExercisePractice = {
@@ -52,3 +53,15 @@ export interface ExerciseActions {
   ): Promise<{ reviewNote: string | null } | undefined>;
   history(step?: StepState): Promise<ExerciseHistoryEntry[] | undefined>;
 }
+
+export type TrackExerciseOutcome = "not-started" | "solved" | "solved-with-help";
+export type ExerciseLesson = { id: string; title: string };
+export type TrackExerciseSummary = {
+  id: string;
+  title: string;
+  locked: boolean;
+  outcome: TrackExerciseOutcome;
+  remaining: ExerciseLesson[];
+};
+export type StepActions = Pick<ExerciseActions, "check" | "hint" | "solution" | "history"> &
+  Partial<Pick<ExerciseActions, "review">>;

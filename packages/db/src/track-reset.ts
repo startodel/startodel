@@ -6,6 +6,7 @@ import type { Transaction } from "./owned.ts";
 import {
   exerciseAttempts,
   exerciseSolutionViews,
+  trackExerciseOutcomes,
   grillSessions,
   lessonProgress,
   practiceQueue,
@@ -69,7 +70,7 @@ function emptyCounts() {
     questions: 0,
   };
 }
-type Category = keyof ReturnType<typeof emptyCounts> | "pending";
+type Category = keyof ReturnType<typeof emptyCounts> | "pending" | "outcome";
 type Conflict =
   | "shared_topic"
   | "shared_slug"
@@ -121,7 +122,7 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
         or exists(select 1 from practice_queue p where p.user_id=${userId} and p.lesson_id=l.id)
         or exists(select 1 from exercise_attempts x where x.user_id=${userId} and x.lesson_id=l.id)))
     union select 'exercise_context',l.slug from exercise_attempts x left join material l on l.id=x.lesson_id
-      where x.user_id=${userId} and ((x.track_id=${track.id} and l.id is null)
+      where x.user_id=${userId} and x.exercise_id is null and ((x.track_id=${track.id} and l.id is null)
         or (l.id is not null and x.track_id is distinct from ${track.id}::uuid))
     union select 'grill_context',m.slug from grill_sessions s
       join grill_questions q on q.user_id=s.user_id and q.session_id=s.id
@@ -152,6 +153,10 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
     from quiz_reasks r join quizzes q on q.id=r.attempt_id where r.user_id=${userId}
   union all select 'exercises',x.id::text,x.xmin::text,case when x.created_at<l.since then l.slug end
     from exercise_attempts x join material l on l.id=x.lesson_id where x.user_id=${userId}
+  union all select 'exercises',x.id::text,x.xmin::text,null from exercise_attempts x
+    where x.user_id=${userId} and x.exercise_id is not null and x.track_id=${track.id}
+  union all select 'outcome',o.id::text,o.xmin::text,null from track_exercise_outcomes o
+    join track_exercises x on x.id=o.exercise_id where o.user_id=${userId} and x.track_id=${track.id}
   union all select 'queuedSteps',p.id::text,p.xmin::text,case when p.created_at<l.since then l.slug end
     from practice_queue p join material l on l.id=p.lesson_id where p.user_id=${userId}
   union all select 'pending',v.id::text,v.xmin::text,null
@@ -174,7 +179,8 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
   const counts = emptyCounts();
   const earlier = new Set<string>();
   for (const { kind, earlier: slug } of rows) {
-    if (kind !== "topic" && kind !== "lesson" && kind !== "pending") counts[kind]++;
+    if (kind !== "topic" && kind !== "lesson" && kind !== "pending" && kind !== "outcome")
+      counts[kind]++;
     if (slug) earlier.add(slug);
   }
   for (const slug of earlier) conflicts.push({ reason: "earlier_progress", slug });
@@ -220,6 +226,7 @@ export function resetsForUser(db: Connection, userId: string) {
             [grillSessions, ids("grills")],
             ...anchorTables.map(([kind, table]) => [table, ids(kind)] as const),
             [exerciseAttempts, ids("exercises")],
+            [trackExerciseOutcomes, ids("outcome")],
             [practiceQueue, ids("queuedSteps")],
             [exerciseSolutionViews, ids("pending")],
             [quizAttempts, ids("lessonQuizzes", "practiceQuizzes")],

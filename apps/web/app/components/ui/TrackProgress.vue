@@ -151,8 +151,30 @@ const next = computed(() => {
           </NuxtLinkLocale>
         </section>
       </div>
-      <section>
+      <section v-if="data.trackExercises?.total" class="s-stack">
         <h3 class="s-eyebrow">{{ $t("trackProgress.exercises") }}</h3>
+        <div class="s-cluster">
+          <UiBadge icon="check" tone="sage">{{
+            $t("trackExercise.solved", {
+              count: $n(data.trackExercises.solved),
+              total: $n(data.trackExercises.total),
+            })
+          }}</UiBadge>
+          <UiBadge icon="eye">{{
+            $t("trackExercise.withHelp", { count: $n(data.trackExercises.solvedWithHelp) })
+          }}</UiBadge>
+        </div>
+      </section>
+      <section
+        v-if="
+          !data.trackExercises?.total || groups.some((group) => data!.exercises[group.key].length)
+        "
+      >
+        <h3 class="s-eyebrow">
+          {{
+            data.trackExercises?.total ? $t("trackExercise.legacy") : $t("trackProgress.exercises")
+          }}
+        </h3>
         <div class="s-track-progress__groups">
           <section v-for="group in groups" :key="group.key">
             <h4>

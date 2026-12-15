@@ -48,6 +48,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "topic_translations",
       "topics",
       "track_exercise_lessons",
+      "track_exercise_outcomes",
       "track_exercise_translations",
       "track_exercises",
       "track_topics",
@@ -62,7 +63,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
 });
 
 test.skipIf(!url)(
-  "0042 through 0044 preserve Exercise Attempts, earned Mastery and scheduled Reviews",
+  "0042 through 0047 preserve Exercise Attempts, earned Mastery and scheduled Reviews",
   async () => {
     const db = createDatabase(url!);
     const dir = new URL("../migrations/", import.meta.url);
@@ -99,6 +100,9 @@ test.skipIf(!url)(
           "insert into topic_mastery(user_id,topic_id,level) select user_id,id,2 from topics",
         );
         await apply("0044_practice_queue.sql");
+        await apply("0045_exercise_review_note.sql");
+        await apply("0046_track_exercises.sql");
+        await apply("0047_track_exercise_outcomes.sql");
         const data = forUser(tx, rows[0]!.userId);
         const legacy = {
           versionStatus: "unknown",
@@ -116,7 +120,7 @@ test.skipIf(!url)(
           { ...legacy, answer: "B", assessment: "partly", assessmentMethod: "test_execution" },
         ]);
         const latest = attempts[0]!;
-        await data.assessExerciseAttempt(latest.lessonId, latest.blockId, latest.id, "got-it");
+        await data.assessExerciseAttempt(latest.lessonId!, latest.blockId!, latest.id, "got-it");
         const progress = await data.getProgress();
         expect(progress.perTopic).toMatchObject([{ level: 2 }]);
         expect(progress.perTopic[0]).not.toHaveProperty("practiceLevel");

@@ -90,6 +90,7 @@ export interface TrackProgress {
     readCount: number;
     lessonCount: number;
   }[];
+  trackExercises?: { total: number; solved: number; solvedWithHelp: number };
   exercises: Record<"solved" | "deferred" | "attempted" | "notStarted", ExerciseLink[]>;
   quizMistakes: {
     lessonId: string;

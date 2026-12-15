@@ -1,3 +1,4 @@
+import { trackExerciseList } from "./track-exercise-practice.ts";
 import { isDeepStrictEqual } from "node:util";
 import {
   checkRevision,
@@ -793,6 +794,7 @@ export function catalogForUser(db: Connection, userId: string) {
           const edges = ownerId ? await edgesFor(tx, ownerId, ids) : [];
           const { action: nextAction, topic: member } = trackNextActionWithTopic(members);
           return {
+            exercises: await trackExerciseList(tx, userId, track.id),
             nextAction,
             nextTopicId: member?.topic.id,
             nextLesson:

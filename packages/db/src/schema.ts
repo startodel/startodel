@@ -614,15 +614,31 @@ export const exerciseSolutionViews = pgTable(
   ],
 );
 
+export const trackExerciseOutcomes = pgTable(
+  "track_exercise_outcomes",
+  {
+    ...ownedColumns(),
+    exerciseOwnerId: uuid("exercise_owner_id").notNull(),
+    exerciseId: uuid("exercise_id").notNull(),
+    outcome: text("outcome").$type<"solved" | "solved-with-help">().notNull(),
+  },
+  (t) => [
+    parentKey(t.exerciseOwnerId, t.exerciseId, trackExercises),
+    unique().on(t.userId, t.exerciseId),
+    check("track_exercise_outcome", sql`${t.outcome} in ('solved','solved-with-help')`),
+  ],
+);
+
 export const exerciseAttempts = pgTable(
   "exercise_attempts",
   {
     ...ownedColumns(),
     trackOwnerId: uuid("track_owner_id"),
     trackId: uuid("track_id"),
-    lessonOwnerId: uuid("lesson_owner_id").notNull(),
-    lessonId: uuid("lesson_id").notNull(),
-    blockId: text("block_id").notNull(),
+    exerciseId: uuid("exercise_id"),
+    lessonOwnerId: uuid("lesson_owner_id"),
+    lessonId: uuid("lesson_id"),
+    blockId: text("block_id"),
     submissionId: uuid("submission_id"),
     exerciseHash: text("exercise_hash"),
     stepId: text("step_id"),
@@ -642,6 +658,19 @@ export const exerciseAttempts = pgTable(
       "exercise_attempts_track_owner",
       sql`(${t.trackId} is null) = (${t.trackOwnerId} is null)`,
     ),
+    check(
+      "exercise_attempts_target",
+      sql`(${t.exerciseId} is null and ${t.lessonOwnerId} is not null and ${t.lessonId} is not null and ${t.blockId} is not null)
+        or (${t.exerciseId} is not null and ${t.trackId} is not null and ${t.lessonOwnerId} is null and ${t.lessonId} is null and ${t.blockId} is null)`,
+    ),
+    foreignKey({
+      name: "exercise_attempts_track_exercise_fk",
+      columns: [t.trackOwnerId, t.trackId, t.exerciseId],
+      foreignColumns: [trackExercises.userId, trackExercises.trackId, trackExercises.id],
+    }).onDelete("cascade"),
+    index("exercise_attempts_track_exercise")
+      .on(t.userId, t.exerciseId)
+      .where(sql`${t.exerciseId} is not null`),
     parentKey(t.trackOwnerId, t.trackId, tracks),
     parentKey(t.lessonOwnerId, t.lessonId, lessons),
     index("exercise_attempts_latest").on(

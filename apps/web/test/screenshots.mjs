@@ -1,4 +1,4 @@
-import { checkExercisePanel } from "./exercise-check-screenshots.mjs";
+import { checkExercisePanel, checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
@@ -53,6 +53,7 @@ const flows = [
   "--progress",
   "--lesson-blocks",
   "--exercise-check",
+  "--track-exercise",
   "--code-run",
   "--editor",
   "--topic-completion",
@@ -424,6 +425,7 @@ async function exercise() {
     if (
       !onboardingOnly &&
       !name.startsWith("public-profile-") &&
+      !name.startsWith("track-exercise-") &&
       !name.startsWith("lesson-") &&
       !name.startsWith("quiz-flow-") &&
       !name.startsWith("quiz-buttons-") &&
@@ -739,6 +741,16 @@ async function exercise() {
     await owner.updateLesson(lesson.id, { blocks: lesson.blocks });
     await refresh();
     assert.equal(await editor.innerText(), "updated()");
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (flow === "--track-exercise") {
+    await signIn("reader-member");
+    const { user } = await (await request.get(origin + "/api/me")).json();
+    const learner = forUser(db, user.id);
+    await learner.updateProfile({ onboardedAt: new Date() });
+    for (const locale of ["en", "ru"])
+      await checkTrackExercisePage({ page, owner, learner, visit, runner, shot, locale });
     assert.deepEqual(errors, []);
     return;
   }
@@ -2629,7 +2641,8 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
-  if (!flow || flow === "--code-run" || flow === "--exercise-check") runner = await fakeRunner();
+  if (!flow || flow === "--code-run" || flow === "--exercise-check" || flow === "--track-exercise")
+    runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;

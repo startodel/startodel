@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { TrackExerciseSummary } from "../../ui-types/exercise";
 import { studyOrder, type TrackLanguage, type TrackNextAction } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
@@ -14,6 +15,8 @@ const props = defineProps<{
   loadFailed?: boolean;
   topics: BoardTopic[];
   programme?: ProgrammeLesson[];
+  exercises?: TrackExerciseSummary[];
+  exerciseTo?: (id: string) => LinkTarget;
   edges: BoardEdge[];
   /** The selected Topic, once it has loaded. */
   details?: TopicDetails | null;
@@ -308,6 +311,55 @@ async function selectAction(id: string) {
         <UiSkeletonList v-else />
       </UiTrackProgramme>
       <UiEmptyState v-else :title="$t('track.empty')" icon="track" />
+      <section v-if="exercises?.length" id="exercises" class="s-track-exercises s-stack">
+        <h2 class="s-subtitle">{{ $t("trackProgress.exercises") }}</h2>
+        <ol>
+          <li v-for="(exercise, index) in exercises" :key="exercise.id">
+            <span class="s-label">{{ $n(index + 1, { minimumIntegerDigits: 2 }) }}</span>
+            <div class="s-stack">
+              <h3 class="s-card-title">
+                <template v-if="exercise.locked">{{ exercise.title }}</template>
+                <NuxtLinkLocale
+                  v-else
+                  class="s-link"
+                  :to="exerciseTo?.(exercise.id) ?? '/exercises/' + exercise.id"
+                  >{{ exercise.title }}</NuxtLinkLocale
+                >
+              </h3>
+              <div v-if="exercise.locked" class="s-cluster">
+                <span class="s-label">{{ $t("trackExercise.remaining") }}</span>
+                <NuxtLinkLocale
+                  v-for="lesson in exercise.remaining"
+                  :key="lesson.id"
+                  class="s-link"
+                  :to="
+                    lessonTo?.(lesson.id) ?? {
+                      path: '/lessons/' + lesson.id,
+                      query: { track: track.slug },
+                    }
+                  "
+                  >{{ lesson.title }}</NuxtLinkLocale
+                >
+              </div>
+            </div>
+            <div class="s-cluster">
+              <UiBadge v-if="exercise.locked" icon="lock">{{ $t("board.locked") }}</UiBadge>
+              <UiBadge v-if="exercise.outcome === 'solved'" icon="check" tone="sage">{{
+                $t("practiceQueue.solved")
+              }}</UiBadge>
+              <UiBadge
+                v-else-if="exercise.outcome === 'solved-with-help'"
+                icon="eye"
+                tone="ochre"
+                >{{ $t("trackExercise.helped") }}</UiBadge
+              >
+              <UiBadge v-else-if="!exercise.locked" icon="exercise" tone="stone">{{
+                $t("trackExercise.available")
+              }}</UiBadge>
+            </div>
+          </li>
+        </ol>
+      </section>
       <UiTrackSources :sources="track.sources" />
       <slot name="summary" />
     </template>
@@ -469,6 +521,36 @@ async function selectAction(id: string) {
   .s-next-lesson__action .s-button {
     width: 100%;
     margin-top: var(--s-2);
+  }
+}
+.s-track-exercises {
+  --s-gap: var(--s-3);
+  container: exercises / inline-size;
+}
+.s-track-exercises ol {
+  list-style: none;
+  background: var(--s-raised);
+  border: 1px solid var(--s-line);
+  border-radius: var(--s-radius-md);
+}
+.s-track-exercises li {
+  --s-gap: var(--s-2);
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-3);
+  padding: var(--s-4);
+  overflow-wrap: anywhere;
+}
+.s-track-exercises li + li {
+  border-top: 1px solid var(--s-line);
+}
+@container exercises (max-width:36rem) {
+  .s-track-exercises li {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .s-track-exercises li > .s-cluster {
+    grid-column: 2;
   }
 }
 </style>

@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { isTopicComplete, type TrackVisibility, type TrackLanguage } from "@startodel/core";
 import {
+  sampleExerciseV2,
+  useSampleExercisePractice,
   sampleBoardTopics,
   sampleProgramme,
   sampleEdges,
@@ -53,6 +55,7 @@ function save() {
     open.value = false;
   }, 600);
 }
+const example = useSampleExercisePractice();
 const lessonTo = () => screenPath("lesson");
 </script>
 <template>
@@ -63,6 +66,23 @@ const lessonTo = () => screenPath("lesson");
       :lesson-to="lessonTo"
       :topic-to="() => ({ path: screenPath('track'), query: { state: 'topic' } })"
       :translation="{ status: 'missing' }"
+    />
+    <UiTrackExercise
+      v-else-if="state === 'exercise'"
+      :body="sampleExerciseV2"
+      :track="track"
+      v-bind="example.practice"
+      :actions="example.actions"
+      :related-lessons="[sampleProgramme[0]!]"
+      :outcome="
+        example.practice.steps[0]!.solved
+          ? 'solved'
+          : example.practice.steps[0]!.queued
+            ? 'solved-with-help'
+            : 'not-started'
+      "
+      :back-to="screenPath('track')"
+      :lesson-to="lessonTo"
     />
     <UiTrackNavigation
       v-else-if="state === 'audit' || state === 'codes'"
@@ -80,6 +100,23 @@ const lessonTo = () => screenPath("lesson");
       :links="sampleTrackPages"
       :topics="topics"
       :programme="sampleProgramme"
+      :exercises="[
+        {
+          id: 'lag',
+          title: sampleExerciseV2.statement.goal,
+          locked: false,
+          remaining: [],
+          outcome: 'not-started',
+        },
+        {
+          id: 'timers',
+          title: 'Compare two timers',
+          locked: true,
+          remaining: [sampleProgramme.find((lesson) => !lesson.read)!],
+          outcome: 'not-started',
+        },
+      ]"
+      :exercise-to="() => ({ path: screenPath('track'), query: { state: 'exercise' } })"
       :edges="edges"
       :details="details"
       :next-action="
