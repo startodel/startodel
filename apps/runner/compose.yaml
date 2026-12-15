@@ -13,7 +13,7 @@ services:
       RUNNER_PROXY_URL: http://runner-proxy:2375
       RUNNER_SECRET: ${RUNNER_SECRET:?Set the shared Runner secret}
       RUNNER_CONCURRENCY: ${RUNNER_CONCURRENCY:-2}
-      RUNNER_PER_MINUTE: ${RUNNER_PER_MINUTE:-10}
+      RUNNER_PER_MINUTE: ${RUNNER_PER_MINUTE:-60}
     networks: [app, engine]
 
   runner-proxy:

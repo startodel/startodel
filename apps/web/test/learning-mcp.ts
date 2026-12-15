@@ -357,13 +357,14 @@ export function learningMcpTests(
       expectedOutput: "Worker ready\n",
     };
 
-    async function runnerFixture(perMinute = "100") {
+    async function runnerFixture(perMinute = "100", authorPerMinute = "100") {
       const fake = await fakeRunner();
       onTestFinished(() => fake.close());
       const app = await startBuiltServer({
         DATABASE_URL: process.env.DATABASE_URL_TEST,
         NUXT_APP_SECRET: randomUUID(),
         NUXT_RUNNER_PER_MINUTE: perMinute,
+        NUXT_RUNNER_AUTHOR_PER_MINUTE: authorPerMinute,
         ...fake.env,
       });
       onTestFinished(() => app.close());
@@ -1296,8 +1297,8 @@ export function learningMcpTests(
         ).toEqual([]);
     }, 15000);
 
-    test("validate_exercise distinguishes unverified runs from Check failures and stops at the User limit", async () => {
-      const { fake, call } = await runnerFixture("3");
+    test("validate_exercise distinguishes unverified runs from Check failures and stops at the author budget", async () => {
+      const { fake, call } = await runnerFixture("100", "3");
       const args = { exercise: exerciseV2 };
       const offline = await connect();
       const expected = (target: string, reason: string) =>

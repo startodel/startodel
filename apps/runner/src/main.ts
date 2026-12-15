@@ -16,7 +16,7 @@ const sandbox = selectRuntime(await info(host));
 const server = runnerServer(host, sandbox, {
   secret: process.env.RUNNER_SECRET ?? "",
   concurrency: count("RUNNER_CONCURRENCY", 2),
-  perMinute: count("RUNNER_PER_MINUTE", 10),
+  perMinute: count("RUNNER_PER_MINUTE", 60),
 });
 console.info("Removed orphaned Runner containers", await sweep(host));
 server.listen(8080);

@@ -71,6 +71,7 @@ export default defineNuxtConfig({
     runnerSecret: "",
     runnerConcurrency: 2,
     runnerPerMinute: 10,
+    runnerAuthorPerMinute: 60,
     platformOwnerIds: "",
     oauth: { github: { apiURL: "https://api.github.com" } },
     // NUXT_PUBLIC_DESIGN_SHOWCASE=true serves /design outside development.

@@ -14,7 +14,7 @@ A learner copies a program into a local runtime and looks for its walkthrough in
 
 Add a boolean `runnable` to the Code Block. Omission means false. Runnable Blocks require a `runtime` ID such as `node-26` and may carry an `expectedOutput` string. When the [Runner](0053-code-runner-service.md) supports the example, make it runnable and explain it inside the Block. Omit local setup and run instructions. Configuration, shell commands and snippets awaiting a runtime can stay plain Code Blocks.
 
-The **Run** button sends the learner's editable copy through the app server. An inline output panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. Guests can read the code and explanation.
+The **Run** button sends the learner's editable copy through the app server. An inline output panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. It spends the learn budget in [ADR 0053](0053-code-runner-service.md). Guests can read the code and explanation.
 
 ### Editing
 
@@ -44,7 +44,7 @@ The authored question contributes to the Block Hash. The learner's Prediction li
 
 ### Author validation
 
-When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses. Only the original accepts `expectedOutput`, up to the Runner stdout limit of 65,536 UTF-8 bytes. The field contributes to the Block Hash and neither Lesson character count.
+When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. That run, the Block edit dry run and `check_track` output checks use purpose `author` and do not spend the learner Run and Check budget. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses. Only the original accepts `expectedOutput`, up to the Runner stdout limit of 65,536 UTF-8 bytes. The field contributes to the Block Hash and neither Lesson character count.
 
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
