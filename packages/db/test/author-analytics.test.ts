@@ -1124,6 +1124,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       {
         answer: "Uneven distribution",
         assessment: "partly",
+        serverVerified: false,
         ...assessment,
         assessedAt: result!.attempt.assessedAt!.toISOString(),
         versionStatus: "current",

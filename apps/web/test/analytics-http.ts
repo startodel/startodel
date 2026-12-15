@@ -159,6 +159,7 @@ export function analyticsHttpTests(
       {
         ...details,
         assessment: "partly",
+        serverVerified: false,
         assessedAt: result.attempt.assessedAt!.toISOString(),
         outdated: true,
         versionStatus: "outdated",

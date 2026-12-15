@@ -98,6 +98,7 @@ export function useSampleAnalytics() {
         assessment: "not-yet",
         feedback: t("analyticsSample.feedback"),
         assessmentMethod: "agent_review",
+        serverVerified: false,
         evidence: t("analyticsSample.evidence"),
         at: "2026-12-03T11:00:00Z",
         assessedAt: "2026-12-03T11:05:00Z",
