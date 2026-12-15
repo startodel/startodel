@@ -1,16 +1,8 @@
-import {
-  MAX_CODE_FILE_LENGTH,
-  MAX_CODE_GROUP_LENGTH,
-  NODE_RUNTIME,
-  RUN_LIMITS,
-  nodeEntryPath,
-  TrackSlug,
-  type RunFile,
-} from "@startodel/core";
+import { MAX_CODE_FILE_LENGTH, TrackSlug } from "@startodel/core";
 import { defineHandler, createError, getRouterParam, readBody } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../../lib/database";
-import { RunnerError, runForSession } from "../../../../../lib/runner";
+import { codeRunRequest, RunnerError, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
 const track = TrackSlug.optional();
@@ -52,36 +44,10 @@ export default defineHandler(async (event) => {
       : await data.getLesson(id),
   );
   const block = found(lesson.blocks.find((item) => item.id === blockId));
-  if (block.type !== "code" || !block.runnable || !block.runtime) invalid();
-  const entryPath = nodeEntryPath(block.language);
-  if (!entryPath) invalid();
-  let files: RunFile[];
-  if ("files" in input.data) {
-    const edits = input.data.files;
-    if (!block.files || Object.keys(edits).length !== block.files.length) invalid();
-    files = block.files.map(({ path }) => {
-      if (!Object.hasOwn(edits, path)) invalid();
-      return {
-        path,
-        content: edits[path]!,
-        ...(path === block.entry && { role: "entry" as const }),
-      };
-    });
-    if (files.reduce((sum, file) => sum + file.content.length, 0) > MAX_CODE_GROUP_LENGTH)
-      invalid();
-  } else {
-    if (block.code === undefined) invalid();
-    files = [{ path: entryPath, content: input.data.code, role: "entry" }];
-  }
+  const request = block.type === "code" && codeRunRequest(block, input.data);
+  if (!request) invalid();
   try {
-    const { memory: _memory, ...output } = await runForSession(event, {
-      runtime: block.runtime,
-      version: NODE_RUNTIME.version,
-      command: "run",
-      files,
-      stdin: "",
-      limits: RUN_LIMITS,
-    });
+    const { memory: _memory, ...output } = await runForSession(event, request);
     return output;
   } catch (error) {
     if (!(error instanceof RunnerError)) throw error;

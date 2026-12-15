@@ -87,3 +87,9 @@ Write the Topic summary as one short plain-text sentence naming the problem the 
 ## Amendment — Track Audience and Topic Objectives
 
 In `objectives`, give 3–6 distinct, verifiable outcomes the learner can demonstrate after the Topic, one plain-text action per item, without repeating the summary. Once a Track has a Lesson, `track_audience_missing` warns when the original `audience` is blank. `topic_objectives_missing` warns once for each Topic with Lessons and an empty `objectives` list. For a nonempty list, `topic_objectives_count` warns outside the recommended 3–6 items. `topic_objective_not_plain_text` warns once per Topic if an item begins with the same list or heading marker checked in summaries. These warnings are advisory, including for publishing.
+
+## Amendment — Expected Output
+
+Only the Track Owner’s MCP `check_track` call verifies [Expected Output](0054-runnable-and-annotated-code-blocks.md#author-validation). Run up to 10 original Code Blocks with `expectedOutput` in Track order, one at a time within 10 seconds total. Use the same Runner limits as **Run** and empty stdin. Compare complete stdout exactly, including the final newline. A nonzero exit alone leaves matching stdout a match.
+
+`expected_output_mismatch` is an advisory warning with Topic, Lesson and Block ids, `patchPath` set to `expectedOutput`, and a bounded `diff` showing the first differing line. `outputChecks.verified` counts both matches and mismatches. `outputChecks.notVerified` counts unavailable, incomplete and skipped runs, which produce no warning. Omit the summary when no Block opts in. The visibility preview and publishing transaction run only the existing static checks.

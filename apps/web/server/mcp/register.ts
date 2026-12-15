@@ -1,5 +1,5 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { forUser } from "@startodel/db";
+import type { mcpData } from "../lib/database";
 import {
   isUuid,
   LessonTerm,
@@ -10,7 +10,7 @@ import {
 } from "@startodel/core";
 import { z } from "zod";
 
-export type UserData = ReturnType<typeof forUser>;
+export type UserData = NonNullable<Awaited<ReturnType<typeof mcpData>>>["data"];
 export const id = z.guid();
 export const topicProgressResult = z.looseObject({
   id,

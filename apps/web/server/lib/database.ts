@@ -47,7 +47,7 @@ export async function mcpData(plaintext: string, issuer: string) {
   function bind(userId: string, credential: McpCredential) {
     const host = new URL(issuer).host.replace(/^www\./, "");
     return {
-      data: forUser(db, userId),
+      data: { ...forUser(db, userId), userId },
       credential,
       platform: ownerIds.includes(userId)
         ? platformStats(db, { ownerIds, siteHosts: [host, "www." + host] })

@@ -70,6 +70,7 @@ export type TrackCheckIssueCode =
   | "teaching_forward_reference"
   | "predict_exercise_without_code"
   | "code_without_trace"
+  | "expected_output_mismatch"
   | "code_retold_in_following_theory"
   | "code_not_runnable_when_runtime_available"
   | "run_instruction_in_prose"
@@ -96,6 +97,8 @@ export interface TrackCheckIssue {
   optionIndex?: number;
   /** Relative to blockId for a Block patch, or to the Lesson for glossary warnings. */
   patchPath?: string;
+  /** First differing stdout line, only in the Owner's MCP report. */
+  diff?: string;
   /** First occurrence of each reported term, in authored wording. */
   untaughtTerms?: UntaughtQuizTerm[];
   /** Available Language this Translation warning is about. */
@@ -209,6 +212,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "expected_output_mismatch",
   "code_retold_in_following_theory",
   "code_not_runnable_when_runtime_available",
   "run_instruction_in_prose",

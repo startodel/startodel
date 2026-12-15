@@ -255,8 +255,9 @@ export function publicHttpTests(
     };
   }
   async function codeLesson() {
-    const { owner, track, topic, kept, lesson, privateLesson, a, b } = await curriculum();
-    const runnable = { runnable: true, runtime: "node-26" };
+    const { owner, track, topic, kept, lesson, privateLesson, a, b, api, enroll } =
+      await curriculum();
+    const runnable = { runnable: true, runtime: "node-26", expectedOutput: "private-mark\n" };
     const single = {
       type: "code",
       id: "one",
@@ -309,8 +310,41 @@ export function publicHttpTests(
       ...fake.env,
     });
     onTestFinished(() => app.close());
-    return { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app };
+    return {
+      owner,
+      track,
+      lesson,
+      privateLesson,
+      a,
+      b,
+      group,
+      files,
+      single,
+      fake,
+      app,
+      api,
+      enroll,
+    };
   }
+  test("Session, public and shared Lessons omit Expected Output in both languages", async () => {
+    const { api, lesson, a, b, enroll } = await codeLesson();
+    expect((await enroll(b)).ok).toBe(true);
+    for (const cookie of ["", a, b]) {
+      for (const locale of ["en", "ru"]) {
+        const response = await request(api + "/lessons/" + lesson.id + "?locale=" + locale, cookie);
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.blocks[0].entry).toBe("main.js");
+        if (locale === "ru") expect(body.blocks[0].title).toBe("Файлы");
+        expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
+      }
+      if (cookie) {
+        const body = await (await request("/api/lessons/" + lesson.id, cookie)).json();
+        expect(body.lesson.blocks[1].id).toBe("one");
+        expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
+      }
+    }
+  });
   test("Run enforces Lesson visibility and sends only the authored file set and server limits", async () => {
     const { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app } =
       await codeLesson();

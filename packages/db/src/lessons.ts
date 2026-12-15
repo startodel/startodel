@@ -52,6 +52,7 @@ import {
   TrackLanguage,
   validateBlockTranslation,
   validateLessonTranslation,
+  withoutExpectedOutput,
   type BlockPatchSet,
   type BlockPatchReplace,
   type LessonCharChange,
@@ -470,6 +471,8 @@ type LessonEditResult = {
   index: number;
   op: LessonBlockEdit["op"];
   blockId: string;
+  /** Snapshot for the server to check after rollback, even if a later op edits it again. */
+  outputBlock?: Extract<Block, { type: "code" }>;
 } & Partial<LessonCharChange>;
 
 function editResult(
@@ -477,10 +480,12 @@ function editResult(
   op: LessonBlockEdit["op"],
   blockId: string,
   before: unknown,
-  after: unknown,
+  after: Block | undefined,
   dryRun: boolean | undefined,
 ): LessonEditResult {
-  return { index, op, blockId, ...(dryRun ? blockCharChange(before, after) : {}) };
+  const result: LessonEditResult = { index, op, blockId };
+  if (!dryRun) return result;
+  return { ...result, ...blockCharChange(before, after) };
 }
 
 function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
@@ -910,7 +915,8 @@ export function lessonsForUser(db: Connection, userId: string) {
                 throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
-              const input = op.op === "patch" ? patchBlock(before, op) : op.block;
+              const input =
+                op.op === "patch" ? patchBlock(withoutExpectedOutput(before!), op) : op.block;
               const translated = validateBlockTranslation(original, input, id);
               stored = {
                 ...stored,
@@ -950,7 +956,15 @@ export function lessonsForUser(db: Connection, userId: string) {
             const before =
               op.op === "insert" ? undefined : blocks.find((item) => item.id === blockId);
             const after = op.op === "delete" ? undefined : next.find((item) => item.id === blockId);
-            results.push(editResult(index, op.op, blockId, before, after, options?.dryRun));
+            const result = editResult(index, op.op, blockId, before, after, options?.dryRun);
+            if (
+              options?.dryRun &&
+              op.op !== "move" &&
+              after?.type === "code" &&
+              after.expectedOutput !== undefined
+            )
+              result.outputBlock = after;
+            results.push(result);
           } catch (error) {
             const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
             throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);

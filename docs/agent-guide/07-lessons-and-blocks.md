@@ -66,7 +66,7 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 
 ## Runnable Code Blocks
 
-Make an example runnable when Node.js 26 can run it on its own. Runnable Blocks and groups require a JavaScript or TypeScript `language` (`javascript`, `typescript`, `js`, `mjs`, `cjs`, `ts`, `mts` or `cts`). Use only erasable TypeScript types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Omit both run fields for a plain example. Supplying `runtime` without `runnable: true` is rejected.
+Make an example runnable when Node.js 26 can run it on its own. Runnable Blocks and groups require a JavaScript or TypeScript `language` (`javascript`, `typescript`, `js`, `mjs`, `cjs`, `ts`, `mts` or `cts`). Use only erasable TypeScript types. The Runner has no installed project dependencies. Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Only `runnable: true` accepts `runtime` and `expectedOutput`.
 
 For one file, put the source in `code`. For a Code Block group, supply 2 to 8 ordered `files`, each with `path` and `code`, and an `entry` matching one path. Omit top-level `code`. Include every input the program needs. For example, a group can pair `main.js` as the entry file with `worker.js` loaded by `new Worker('./worker.js')`. The [file reader](references/stream-roles-beginner.md) pairs a program with its CSV input.
 
@@ -78,6 +78,20 @@ For one file, put the source in `code`. For a Code Block group, supply 2 to 8 or
 - Translate only `title`, `explanation` and Code Note text. Repeat file paths and note anchors in their original order. Omit the source or repeat it exactly. Keep the entry, language and run settings. A changed Block Hash restores the original lead and notes until you refresh the Translation. Patch one note at `files[0].notes[1].text` or `notes[0].text`.
 - `code_without_trace` points to missing notes on a runnable Block or file. `code_retold_in_following_theory` flags repeated line markers in the Theory immediately after code. Move those observations to their lines.
 - Review `code_not_runnable_when_runtime_available` for plain JavaScript and TypeScript examples. Check whether each can run independently. Remove local directions from Theory and Code explanations flagged by `run_instruction_in_prose`.
+
+### Expected Output
+
+Use fixed inputs and set `expectedOutput` on a runnable example or group when its output is deterministic. Supply the entire stdout string, including spaces and newlines, up to 65,536 UTF-8 bytes. For `console.log(42)`, use `"expectedOutput": "42\n"`. Use `""` for silence. The server runs the authored files with empty stdin. Keep timestamps, random values and timing-dependent ordering out of the example unless they are the point of the Lesson. When output can vary, omit the field to skip verification.
+
+Only the Owner reads Expected Output in original Blocks. It affects the Block Hash and contributes to neither `textChars` nor `codeChars`. Patch `expectedOutput` on the original. Omit it from every Translation, which inherits the original program and Expected Output.
+
+Pass `dryRun: true` to `edit_lesson_blocks`, `insert_lesson_block` or `update_lesson_block`. For each insert, update or patch with Expected Output, read `results[i].outputCheck` after the preview rolls back. A save never runs the program.
+
+- `status: "match"` means stdout matches exactly.
+- `status: "mismatch"` includes a short `diff` with the first differing line, expected then actual. Check the final newline before changing the example. Both completed statuses include `exitCode` for a nonzero exit.
+- `status: "not_verified"` means the Runner was unavailable or the run did not complete within its limits. Retry the preview before claiming the example was checked.
+
+`check_track` checks up to 10 original Blocks with Expected Output in Track order, one at a time within 10 seconds total. `expected_output_mismatch` is an advisory warning with `lessonId`, `blockId` and `diff`. Inspect the result before fixing the example or the expectation. `outputChecks.verified` counts matches and mismatches. `outputChecks.notVerified` counts incomplete, unavailable and skipped runs, including Blocks beyond the cap. These produce no warning. Preview individual edits to check the remaining Blocks. The summary is absent when no Block opts in. Publishing and learner progress are independent of these checks.
 
 ## Comparisons and diagrams
 
@@ -94,7 +108,7 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | Type         | Required content                                                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `theory`     | `markdown`                                                                                                                                                                                                                                  |
-| `code`       | `language` and either `code` or `files` with `entry`. Optional `explanation`, `notes` beside each `code`, `runnable` and `runtime`                                                                                                          |
+| `code`       | `language` and either `code` or `files` with `entry`. Optional `explanation`, `notes` beside each `code`, `runnable`, `runtime` and `expectedOutput`                                                                                        |
 | `comparison` | `before`, `after`, `language` and `labels`, optionally a short `explanation`                                                                                                                                                                |
 | `diagram`    | `title` (120 characters), `caption` (1,000 characters) and Mermaid `source` (4,000 characters maximum)                                                                                                                                      |
 | `callout`    | `markdown` and `variant` (`gotcha`, `production` or `tip`)                                                                                                                                                                                  |
@@ -190,7 +204,7 @@ After you edit an original, call `get_translation_status`, refresh the Translati
 
 ## Read a whole Track
 
-`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. It is the same private read as `list_lessons`: Quiz answers and Exercise solutions are included, and another Owner's Track is not found.
+`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. Like `list_lessons`, it includes Quiz answers and Exercise solutions. An Enrollment grants read access to the author’s Lessons. Only the Owner receives `expectedOutput` in JSON.
 
 Each Lesson includes `textChars`, `codeChars`, `blockCount` and `codeBlockCount` for all its stored Blocks, even when `blockTypes` filters the returned Blocks. Compare these counts with the same keys in the top-level `limits` object on each page. The recommended maxima are 6000 text characters, 6000 code characters, 12 Blocks and 3 Code Blocks per Lesson.
 
@@ -200,12 +214,12 @@ For proofreading, pass `format: "markdown"` to get a `markdown` document per Les
 
 Use `exclude` with either format to omit field groups from the response.
 
-| Group         | Fields omitted                                                                      |
-| ------------- | ----------------------------------------------------------------------------------- |
-| `solutions`   | Exercise solution, Quiz correct index, explanation and option feedback              |
-| `starterCode` | Exercise starter code                                                               |
-| `code`        | Code Block source, Quiz question snippets, code Comparison sides and Diagram source |
-| `links`       | Link and Video URLs                                                                 |
+| Group         | Fields omitted                                                                          |
+| ------------- | --------------------------------------------------------------------------------------- |
+| `solutions`   | Expected Output, Exercise solution, Quiz correct index, explanation and option feedback |
+| `starterCode` | Exercise starter code                                                                   |
+| `code`        | Code Block source, Quiz question snippets, code Comparison sides and Diagram source     |
+| `links`       | Link and Video URLs                                                                     |
 
 ## Find a phrase across a Track
 

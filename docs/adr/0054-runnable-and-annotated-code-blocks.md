@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Runnable Code Blocks, Code Block groups and [line notes in #342](https://github.com/startodel/startodel/issues/342) have landed. Pending work includes `expectedOutput` in [#341](https://github.com/startodel/startodel/issues/341) and prediction in [#343](https://github.com/startodel/startodel/issues/343).
+Accepted. Runnable Code Blocks, Code Block groups, [line notes in #342](https://github.com/startodel/startodel/issues/342) and [Expected Output in #341](https://github.com/startodel/startodel/issues/341) have landed. Prediction in [#343](https://github.com/startodel/startodel/issues/343) is pending.
 
 ## Context
 
@@ -36,7 +36,7 @@ This prediction is unscored. It writes no Quiz Attempt or Exercise Attempt and c
 
 ### Author validation
 
-When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses.
+When `expectedOutput` is present, the server runs the authored program, including every file in a group, and compares complete stdout to the string exactly, including newlines. Use fixed inputs and omit the field for nondeterministic output such as timestamps or random values. Report a mismatch to the author in the Block edit dry run and as `expected_output_mismatch` in `check_track`. Omit the field and the comparison from learner responses. Only the original accepts `expectedOutput`, up to the Runner stdout limit of 65,536 UTF-8 bytes. The field contributes to the Block Hash and neither Lesson character count.
 
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 

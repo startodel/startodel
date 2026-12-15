@@ -1,4 +1,10 @@
-import { type Block, type CodeNote, type LessonTerm, hasCodeNotes } from "@startodel/core";
+import {
+  type Block,
+  type CodeNote,
+  type LessonTerm,
+  hasCodeNotes,
+  withoutExpectedOutput,
+} from "@startodel/core";
 
 export const fieldGroups = ["solutions", "starterCode", "code", "links"] as const;
 type FieldGroup = (typeof fieldGroups)[number];
@@ -175,7 +181,9 @@ export function projectLessonContent(
   flowAudit?: AuditStamp,
 ) {
   const { exclude = [] } = options;
-  const projected = blocks.map((block) => projectBlock(block, exclude));
+  const projected = blocks.map((block) =>
+    projectBlock(exclude.includes("solutions") ? withoutExpectedOutput(block) : block, exclude),
+  );
   if (options.format === "markdown") {
     const heading = "# " + lesson.title.replace(/\s+/g, " ").trim();
     return {

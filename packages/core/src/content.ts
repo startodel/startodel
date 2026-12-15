@@ -1,5 +1,5 @@
 import { CODE_GROUP_FILES, MAX_CODE_FILE_LENGTH, MAX_CODE_GROUP_LENGTH } from "./lesson-limits.ts";
-import { NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
+import { MAX_EXPECTED_OUTPUT_BYTES, NODE_RUNTIME, nodeEntryPath } from "./runner.ts";
 import { quizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 
@@ -388,6 +388,15 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .literal(NODE_RUNTIME.id)
           .optional()
           .describe("Required only when runnable is true."),
+        expectedOutput: z
+          .string()
+          .max(MAX_EXPECTED_OUTPUT_BYTES)
+          .refine(
+            (text) => utf8.encode(text).length <= MAX_EXPECTED_OUTPUT_BYTES,
+            `Expected at most ${MAX_EXPECTED_OUTPUT_BYTES} UTF-8 bytes`,
+          )
+          .optional()
+          .describe("Complete deterministic stdout including newlines. Runnable Blocks only."),
         explanation: markdown.optional().describe("One-sentence lead for the example."),
       })
       .check(noteErrors)
@@ -404,6 +413,12 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
             code: "custom",
             path: ["runtime"],
             message: "Supply runtime exactly when runnable is true",
+          });
+        if (!block.runnable && block.expectedOutput !== undefined)
+          ctx.addIssue({
+            code: "custom",
+            path: ["expectedOutput"],
+            message: "Supply expectedOutput only when runnable is true",
           });
         if (block.runnable && !nodeEntryPath(block.language))
           ctx.addIssue({
