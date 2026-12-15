@@ -2760,6 +2760,7 @@ export function learningMcpTests(
         "exercise_solution_fails_checks",
         "exercise_example_mismatch",
         "exercise_not_verified",
+        "incomplete_report",
         ...ExerciseAssessmentMethod.options,
         "not_verified",
         "track_text",
