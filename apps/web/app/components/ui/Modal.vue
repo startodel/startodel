@@ -18,8 +18,8 @@ withDefaults(
     title: string;
     /** One sentence under the title. Screen readers announce it when the dialog opens. */
     description?: string;
-    /** lg gives room to a wide figure, such as an expanded diagram. */
-    size?: "sm" | "md" | "lg" | "fullscreen";
+    /** lg gives room to a wide figure. A side panel fills the screen on phones. */
+    size?: "sm" | "md" | "lg" | "fullscreen" | "side";
     /** Render the panel in the page flow. For documentation only. */
     inline?: boolean;
   }>(),
@@ -61,7 +61,7 @@ const layer = useLayer();
             ><UiIcon name="x"
           /></DialogClose>
         </header>
-        <div class="s-modal__body">
+        <div class="s-modal__body" :tabindex="size === 'side' ? 0 : undefined">
           <DialogDescription v-if="description" class="s-modal__description">{{
             description
           }}</DialogDescription>
@@ -107,12 +107,30 @@ const layer = useLayer();
 .s-root .s-modal--lg {
   --_w: 72rem;
 }
-.s-root .s-modal--fullscreen {
+.s-root .s-modal--fullscreen,
+.s-root .s-modal--side {
   width: 100%;
   height: 100dvh;
   max-height: 100dvh;
   border: 0;
   border-radius: 0;
+}
+.s-root .s-modal--side {
+  inset: 0 0 0 auto;
+  translate: none;
+  max-width: 44rem;
+  padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
+    env(safe-area-inset-left);
+}
+.s-root .s-modal--side[data-state="open"] {
+  animation-name: s-fade-in;
+}
+.s-root .s-modal--side .s-modal__body {
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  overscroll-behavior: contain;
+  outline-offset: -3px;
 }
 .s-root .s-modal--inline {
   position: static;

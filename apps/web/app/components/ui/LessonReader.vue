@@ -265,10 +265,9 @@ useStudyOutline(() => props.study);
         <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
           <UiQuiz :name="b.id" :questions="b.questions" read-only />
         </slot>
-        <UiProse
-          v-else-if="b.type === 'exercise' && 'statement' in b"
-          :markdown="exerciseMarkdown(b)"
-        />
+        <slot v-else-if="b.type === 'exercise' && 'statement' in b" name="exercise-v2" :block="b">
+          <UiProse :markdown="exerciseMarkdown(b)" />
+        </slot>
         <slot v-else-if="b.type === 'exercise'" name="exercise" :block="b">
           <UiExercise
             :lesson-id="lessonId"

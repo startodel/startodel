@@ -13,6 +13,7 @@ import {
   unmetLessonSources,
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
+import { lessonExercisePractice } from "./practice-queue.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
@@ -1124,7 +1125,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(readableLesson(userId, id));
       if (!row) return;
       const ranked = rankedTrackTopics(db, userId).as("ranked");
-      const [memberships, siblings, graphs, opened] = await Promise.all([
+      const [memberships, siblings, graphs, opened, exercisePractice] = await Promise.all([
         db
           .select({
             id: tracks.id,
@@ -1148,12 +1149,14 @@ export function lessonsForUser(db: Connection, userId: string) {
           .orderBy(lessons.position, lessons.id),
         lessonTrackGraphs(db, userId, row.topic.id),
         topicOpened(db, userId, row.topic.id),
+        lessonExercisePractice(db, userId, row.lesson),
       ]);
       const index = siblings.findIndex((lesson) => lesson.id === row.lesson.id);
       if (index < 0) return;
       return {
         ...row,
         lesson: visibleTo(userId, row.lesson),
+        exercisePractice,
         tracks: memberships,
         graphs,
         opened,

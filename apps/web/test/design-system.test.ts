@@ -878,6 +878,20 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
 });
 
+test("the Lesson and showcase share the Exercise v2 announcement and Solve dialog", () => {
+  for (const file of [
+    "pages/lessons/[id].vue",
+    "components/showcase/screens/Lesson.vue",
+    "components/showcase/sections/Lesson.vue",
+  ])
+    expect(sourceOf(file)).toContain("<UiExerciseAnnouncement");
+  const announcement = sourceOf("components/ui/ExerciseAnnouncement.vue");
+  expect(announcement).toContain("<UiModal");
+  expect(announcement).toContain("#trigger");
+  expect(announcement).toContain("<UiProse");
+  expect(announcement).not.toMatch(/UiExerciseEditor|UiTestRunner|\$fetch/);
+});
+
 test("the Public Track and its specimen pass data to one screen and fill no slots", () => {
   for (const file of ["pages/t/[slug]/index.vue", "components/showcase/screens/PublicTrack.vue"]) {
     const view = sourceOf(file);

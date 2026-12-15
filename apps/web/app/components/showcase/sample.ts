@@ -1,5 +1,10 @@
 import { lessonEndAction } from "../../ui-types/lesson";
-import { learnerQuizQuestion, type PublicBlock, type PublicQuizQuestion } from "@startodel/core";
+import {
+  learnerQuizQuestion,
+  type PublicBlock,
+  type PublicExercise,
+  type PublicQuizQuestion,
+} from "@startodel/core";
 import type { IndexTag } from "../../composables/useIndexTag";
 import type { BoardEdge, BoardTopic } from "../../ui-types/board";
 import type { NavItem, NavTrack, NavUser } from "../../ui-types/nav";
@@ -348,6 +353,33 @@ export const sampleLessonQuestions = [
       "After the poll phase the loop enters the check phase, where immediates run, before it returns to timers.",
   },
 ];
+
+export const sampleExerciseV2: PublicExercise = {
+  type: "exercise",
+  id: "timer-lag",
+  introduction: "Practice measuring event loop lag with a timer.",
+  difficulty: "easy",
+  capstone: false,
+  kind: "write",
+  statement: {
+    goal: "Compute how late a timer fired.",
+    requirements: ["Return the delay in milliseconds."],
+    examples: [{ input: "100, 112", output: "12" }],
+    constraints: ["Return zero if the timer fired early."],
+    estimatedMinutes: 5,
+  },
+  files: [{ role: "starter", path: "lag.js", content: "export function lag(due, now) {}" }],
+  checks: [],
+};
+
+export function useSampleExercisePractice(queuedInitially = false) {
+  const queued = ref(queuedInitially);
+  function defer() {
+    queued.value = true;
+    return Promise.resolve(true);
+  }
+  return { queued, defer };
+}
 
 export const sampleLesson = {
   id: "design-timers",

@@ -24,11 +24,7 @@ const groups = computed(() =>
     { title: t("practiceQueue.upcoming"), steps: props.queue.upcoming },
   ].filter((group) => group.steps.length),
 );
-const difficulty = computed(() => ({
-  easy: t("practiceQueue.easy"),
-  medium: t("practiceQueue.medium"),
-  hard: t("practiceQueue.hard"),
-}));
+const { difficultyLabel } = useLearningLabels();
 </script>
 <template>
   <UiCard id="practice" as="section" :tag="$t('practiceQueue.title')">
@@ -62,7 +58,7 @@ const difficulty = computed(() => ({
           <p class="s-muted">{{ step.lessonTitle }}</p>
           <p class="s-label">
             {{ step.solved ? t("practiceQueue.solved") : t("practiceQueue.unsolved") }}
-            <template v-if="step.difficulty"> · {{ difficulty[step.difficulty] }}</template>
+            <template v-if="step.difficulty"> · {{ difficultyLabel(step.difficulty) }}</template>
             <template v-if="step.estimatedMinutes">
               · {{ t("lesson.minutes", { n: $n(step.estimatedMinutes) }) }}</template
             >

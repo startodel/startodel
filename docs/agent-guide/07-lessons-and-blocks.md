@@ -132,7 +132,7 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | `link`       | `title` and HTTP(S) `url`, optionally `note`                                                                                                                                                                                                |
 | `video`      | `title` and a YouTube video `url`, optionally `note`                                                                                                                                                                                        |
 | `quiz`       | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Optional fields are `explanation`, `code` with `language` and `source`, and up to three Question Variants in `variants`. |
-| `exercise`   | Use the legacy `prompt` and `solution` for new Exercises. Optional fields include `kind`, `hints`, `starterCode` and `language`. The Lesson shows Exercise v2 read-only.                                                                    |
+| `exercise`   | Use the legacy `prompt` and `solution` for new Exercises. Optional fields include `kind`, `hints`, `starterCode` and `language`. Exercise v2 appears as a card with Solve and Later.                                                        |
 
 Every distinctive term in a Quiz prompt, Question Variant or option must use wording taught in this Lesson, an earlier Lesson of the same Topic, or any Lesson of a direct or transitive prerequisite Topic in the Track. Glossary terms and aliases in those Lessons count. Question snippets supply wording only within their own Lesson. Teach a new term before asking about it. Reuse the Lesson’s own phrase and avoid near synonyms and more specific variants. If the Lesson says “network socket”, ask about a “network socket”. `check_track` flags unfamiliar spellings with `quiz_term_not_taught` and points to the wording to edit. The wording check skips route paths, standalone file names such as `main.mjs`, and inline code that does not parse as JavaScript, such as `node main.mjs`. In JavaScript examples, string literals and locally declared names need no glossary entry. Teach the APIs those examples use.
 
@@ -177,7 +177,7 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
-**Keep writing legacy Exercises until the Solve panel and Check UI are available.** The schema accepts Exercise v2 now, but the Lesson shows it read-only. Use the [legacy example](references/reference-topic.md) so learners can save answers, open hints and reveal the solution.
+**Keep writing legacy Exercises until the editor and Check UI are available.** The Exercise v2 announcement card shows the goal, introduction, difficulty and estimated minutes. Solve opens the read-only Statement, instructions, visible files and Check titles. Later queues the first unfinished Step. Use the [legacy example](references/reference-topic.md) so learners can save answers, open hints and reveal the solution.
 
 Offer optional practice on one goal in 5 to 10 minutes. Let the learner skip it, come back or ask for help without pressure. No agent is required.
 
