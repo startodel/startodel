@@ -337,8 +337,13 @@ export function publicHttpTests(
     expect((await request(base + "/check", b, "POST", input)).status).toBe(503);
     expect(await safe(await read("/attempts"))).toEqual([]);
 
+    const queue = async () => {
+      const { due, upcoming } = await safe(await request("/api/practice-queue", b));
+      return [...due, ...upcoming];
+    };
     const reveal = { "x-startodel-step": "first" };
     expect((await read("/solution", b, reveal)).status).toBe(200);
+    expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
     const stdout = (hiddenFailure: boolean) =>
       [
         { file: "inc.test.js", type: "test:pass", data: { name: "positive" } },
@@ -397,6 +402,15 @@ export function publicHttpTests(
     });
     expect(await safe(await post({ ...input, files: { "inc.js": "changed" } }))).toEqual(pass);
     expect((await post({ ...input, stepId: "second" })).status).toBe(409);
+    for (const stepId of [undefined, "missing"])
+      expect((await post({ action: "later", stepId }, b, base + "/practice")).status).toBe(404);
+    expect(
+      (await post({ action: "done-for-now", stepId: "first" }, b, base + "/practice")).status,
+    ).toBe(200);
+    const scheduled = await queue();
+    expect(scheduled).toMatchObject([{ stepId: "first", box: 1, solved: true }]);
+    const [assessed] = await recipient.exerciseHistory(lesson.id, "increment");
+    expect(Date.parse(scheduled[0].dueAt) - assessed!.assessedAt!.getTime()).toBe(86_400_000);
     expect(fake.requests).toHaveLength(1);
     expect((await read("/attempts/" + pass.id, a)).status).toBe(404);
     expect((await read("/attempts/" + pass.id, "")).status).toBe(401);
@@ -416,6 +430,7 @@ export function publicHttpTests(
     expect((await read("/solution", b, { ...reveal, "x-startodel-hint": "concept" })).status).toBe(
       200,
     );
+    expect(await queue()).toEqual(scheduled);
     Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
     const fail = await safe(await post({ stepId: "first", files }));
     expect(fail).toMatchObject({
@@ -427,6 +442,8 @@ export function publicHttpTests(
     expect(fail.hiddenChecks).toEqual([
       { title: "private-other", onFail: "private-other-failure" },
     ]);
+    const afterFail = await queue();
+    expect(afterFail).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
     expect(await safe(await read("/attempts/" + fail.id))).toEqual(fail);
     const original = await safe(
       await read("/attempts/" + fail.id, b, { "x-startodel-locale": "en" }),
@@ -448,6 +465,7 @@ export function publicHttpTests(
       serverVerified: false,
       runResults: { status: "error", message: expect.any(String) },
     });
+    expect(await queue()).toEqual(afterFail);
     expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
     expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
     const views = await env().db.$client.query(

@@ -76,6 +76,9 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "reset-other-owner",
       "reset-other-enrolled",
       "reset-web",
+      "steps",
+      "other-steps",
+      "step-calendar",
     ].map((login, i) => ({
       id: id - 2 - i,
       login,
