@@ -2,7 +2,6 @@
 import {
   ShowcasePlannedAccess,
   ShowcasePlannedAgent,
-  ShowcasePlannedCodePractice,
   ShowcasePlannedLeaderboard,
   ShowcasePlannedMedia,
   ShowcasePlannedVersions,
@@ -11,13 +10,6 @@ definePageMeta({ middleware: "design" });
 useHead({ title: "Design planned components" });
 const issues = "https://github.com/startodel/startodel/issues/";
 const sections = [
-  {
-    id: "code-practice",
-    title: "Code practice",
-    issue: 52,
-    lead: "An Exercise with an editor, a saved attempt and a test runner that reports each test.",
-    view: ShowcasePlannedCodePractice,
-  },
   {
     id: "media",
     title: "Media and files",

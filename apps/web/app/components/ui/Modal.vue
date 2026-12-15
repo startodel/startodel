@@ -118,12 +118,20 @@ const layer = useLayer();
 .s-root .s-modal--side {
   inset: 0 0 0 auto;
   translate: none;
-  max-width: 44rem;
+  max-width: 66rem;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom)
     env(safe-area-inset-left);
 }
 .s-root .s-modal--side[data-state="open"] {
   animation-name: s-fade-in;
+}
+.s-root .s-modal--side .s-modal__header {
+  max-height: 28dvh;
+  overflow-y: auto;
+  flex: none;
+}
+.s-root .s-modal--side .s-modal__close {
+  flex: none;
 }
 .s-root .s-modal--side .s-modal__body {
   flex: 1;

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import type { ExerciseActions, StepState } from "../../ui-types/exercise";
 import { lessonQuizPassed, type QuizDraft, type QuizResult } from "../../ui-types/quiz";
 import { privateTrackPath } from "../../../shared/locale";
 import { publicBlock, type QuizResponse, type ExerciseAssessment } from "@startodel/core";
@@ -276,20 +277,81 @@ const attempts = computed(() => new Map(data.value?.exerciseAttempts.map((a) => 
 const practice = computed(
   () => new Map(data.value?.exercisePractice.map((step) => [step.blockId, step])),
 );
-async function deferExercise(id: string, action: "later" | "done-for-now") {
-  const step = practice.value.get(id);
-  if (!step) return false;
-  try {
-    await $fetch(`${url}/exercise/${encodeURIComponent(id)}/practice`, {
-      method: "POST",
-      body: { action, stepId: step.stepId ?? undefined },
-    });
+function exerciseActions(id: string): ExerciseActions {
+  const base = `${url}/exercise/${encodeURIComponent(id)}` as const;
+  const stepHeaders = ({ stepId }: StepState) => ({
+    ...headers.value,
+    ...(stepId && { "x-startodel-step": stepId }),
+  });
+  const queued = (step: StepState) => {
     step.queued = true;
     void refreshDashboard();
-    return true;
-  } catch {
-    return false;
-  }
+  };
+  return {
+    async defer(action, step) {
+      try {
+        await $fetch(`${base}/practice`, {
+          method: "POST",
+          body: { action, stepId: step.stepId ?? undefined },
+        });
+        queued(step);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    async hint(step, tier) {
+      try {
+        const result = await $fetch(`${base}/solution`, {
+          headers: { ...stepHeaders(step), "x-startodel-hint": tier },
+        });
+        if ("hint" in result) return result.hint.text;
+      } catch {
+        return;
+      }
+    },
+    async solution(step) {
+      try {
+        const result = await $fetch(`${base}/solution`, { headers: stepHeaders(step) });
+        if ("solution" in result && typeof result.solution === "object") {
+          queued(step);
+          return result.solution;
+        }
+      } catch {
+        return;
+      }
+    },
+    async check(step, files) {
+      try {
+        const result = await $fetch(`${base}/check`, {
+          method: "POST",
+          headers: headers.value,
+          body: { stepId: step.stepId ?? undefined, files, submissionId: crypto.randomUUID() },
+        });
+        if (!result) return t("testRunner.error");
+        if (result.versionStatus !== "current") return t("exerciseWorkbench.outdated");
+        if (result.assessment) {
+          step.solved = result.assessment === "got-it";
+          queued(step);
+        }
+        return result;
+      } catch (error) {
+        const failure = error as { status?: number; data?: { data?: { code?: string } } };
+        if (failure.status === 429) return t("run.limited");
+        if (failure.status === 400) return t("run.invalid");
+        if (failure.data?.data?.code === "runner_busy") return t("run.busy");
+        return t("run.unavailable");
+      }
+    },
+    async history(step) {
+      try {
+        const entries = await $fetch(`${base}/attempts`, { headers: stepHeaders(step) });
+        return entries.filter((entry) => entry.stepId === step.stepId);
+      } catch {
+        return;
+      }
+    },
+  };
 }
 const saving = reactive(new Set<string>());
 const saveFailed = reactive(new Set<string>());
@@ -341,6 +403,8 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
   }
 }
 const done = (id: string) => {
+  const exercise = practice.value.get(id);
+  if (exercise) return exercise.steps.every((step) => step.solved);
   const stored = data.value?.quizAttempts.find((attempt) => attempt.blockId === id);
   const result = results.get(id) ?? stored;
   return lessonQuizPassed(result) || attempts.value.get(id)?.assessment === "got-it";
@@ -421,8 +485,10 @@ const feedback = useLessonFeedback(
       <UiExerciseAnnouncement
         :exercise="b"
         :lang="data.lesson.blockLanguages[b.id]"
-        :queued="!!practice.get(b.id)?.queued"
-        :defer="(action) => deferExercise(b.id, action)"
+        :key="practice.get(b.id)!.hash"
+        :lesson-id="lessonId"
+        :practice="practice.get(b.id)!"
+        :actions="exerciseActions(b.id)"
       />
     </template>
     <template #exercise="{ block: b }">
