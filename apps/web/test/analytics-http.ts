@@ -113,11 +113,10 @@ export function analyticsHttpTests(
       readerToken = await token(b);
     const overview = await call(ownerToken, { slug: track.slug });
     expect(overview.structuredContent).not.toHaveProperty("lessons");
+    expect(overview.structuredContent.topics[0]).not.toHaveProperty("practice");
     expect(overview.structuredContent).toMatchObject({
       counts: { learners: 1 },
-      topics: [
-        { exerciseCompletion: 1, practice: { completed: 0, total: 1, status: "not-started" } },
-      ],
+      topics: [{ exerciseCompletion: 1 }],
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
         {
@@ -174,7 +173,7 @@ export function analyticsHttpTests(
     expect(rendered).toContain(details.evidence);
     expect(rendered).toContain(en.analytics.agentReview);
     expect(rendered).toContain(en.analytics.outdated);
-    expect(rendered).toContain("Verified practice");
+    expect(rendered).not.toContain("Verified practice");
     expect(rendered).toContain(`datetime="${detail.exercises[0].assessedAt}"`);
     expect(detail.answers).toMatchObject([
       { unknown: true, correct: null, reaskCorrect: true },

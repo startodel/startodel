@@ -408,7 +408,6 @@ test("correct answers skewed inside a Lesson and across the Track are warnings",
     "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
-    "topic_without_exercise",
     "track_without_links",
     "topic_without_diagram",
   ]);
@@ -455,12 +454,7 @@ test("three of four answers warn and three of five do not", () => {
     report([
       lesson([quiz([question(0), question(0), question(0), question(1), question(2)])]),
     ]).issues.map((issue) => issue.code),
-  ).toEqual([
-    "topic_lesson_count",
-    "topic_without_exercise",
-    "track_without_links",
-    "topic_without_diagram",
-  ]);
+  ).toEqual(["topic_lesson_count", "track_without_links", "topic_without_diagram"]);
 });
 
 test("an out-of-range correctIndex is excluded from the skew count", () => {
@@ -480,7 +474,6 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
     "topic_lesson_count",
     "answer_skew_lesson",
     "answer_skew_track",
-    "topic_without_exercise",
     "track_without_links",
     "topic_without_diagram",
   ]);
@@ -511,6 +504,13 @@ test("a Lesson with Blocks and no Quiz is a warning", () => {
         topicId: topic.topicId,
         lessonId,
         message: `Lesson "When a timer runs" (${lessonId}) in event-loop has no Quiz.`,
+      },
+      {
+        code: "topic_without_quiz",
+        severity: "warning",
+        slugs: ["event-loop"],
+        topicId: topic.topicId,
+        message: expect.stringContaining("Mastery 2"),
       },
     ],
   });
@@ -622,7 +622,7 @@ test("content errors keep graph errors and do not block on warnings", () => {
     "missing_prerequisite",
     "topic_lesson_count",
     "lesson_without_quiz",
-    "topic_without_exercise",
+    "topic_without_quiz",
     "track_without_links",
     "topic_without_diagram",
     "lesson_too_short",

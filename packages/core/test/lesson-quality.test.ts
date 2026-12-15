@@ -42,7 +42,7 @@ test("teaching, practice and resource findings keep the Track publishable", () =
       message: expect.stringContaining("Language Intelligence"),
     }),
     expect.objectContaining({ code: "code_not_runnable_when_runtime_available", blockId: "flush" }),
-    expect.objectContaining({ code: "topic_without_exercise", topicId: "streams" }),
+    expect.objectContaining({ code: "topic_without_quiz", topicId: "streams" }),
     expect.objectContaining({ code: "track_without_links", slugs: [] }),
     expect.objectContaining({ code: "topic_without_diagram", topicId: "streams" }),
     expect.objectContaining({ code: "lesson_too_short", lessonId: "roles" }),
@@ -478,9 +478,7 @@ test("practice and resources can be in separate Lessons from a runnable example"
     { lessonId: "read", blockId: "last" },
   ]);
   expect(
-    result.issues.filter((i) =>
-      ["topic_without_exercise", "topic_without_diagram", "track_without_links"].includes(i.code),
-    ),
+    result.issues.filter((i) => ["topic_without_diagram", "track_without_links"].includes(i.code)),
   ).toEqual([]);
 });
 

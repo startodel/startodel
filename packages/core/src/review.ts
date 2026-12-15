@@ -23,12 +23,6 @@ export const ExerciseAssessment = z.enum(["got-it", "partly", "not-yet"]);
 export type ExerciseAssessment = z.infer<typeof ExerciseAssessment>;
 export const ExerciseAssessmentMethod = z.enum(["self", "agent_review", "test_execution"]);
 export type ExerciseAssessmentMethod = z.infer<typeof ExerciseAssessmentMethod>;
-export const VerifiedPracticeProgress = z.strictObject({
-  completed: z.int().nonnegative(),
-  total: z.int().nonnegative(),
-  status: z.enum(["none", "not-started", "partial", "verified"]),
-});
-export type VerifiedPracticeProgress = z.infer<typeof VerifiedPracticeProgress>;
 export const AnswerSource = z.enum(["ui", "mcp"]);
 export type AnswerSource = z.infer<typeof AnswerSource>;
 export const ReviewSchedule = z.object({ box: scale, dueAt: z.date() });

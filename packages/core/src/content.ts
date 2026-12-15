@@ -704,9 +704,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       requiredForPracticeCompletion: z
         .boolean()
         .optional()
-        .describe(
-          "If any Exercise in this Topic is marked true, only marked Exercises count toward verified practice. Otherwise all Exercises count. Mastery is unchanged.",
-        ),
+        .describe("Legacy field. Accepted for compatibility and ignored."),
       kind: z.enum(["write", "predict", "explain"]).optional().meta({
         default: "write",
         description:

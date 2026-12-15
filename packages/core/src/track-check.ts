@@ -90,7 +90,7 @@ export type TrackCheckIssueCode =
   | "code_not_runnable_when_runtime_available"
   | "run_instruction_in_prose"
   | "prediction_in_prose"
-  | "topic_without_exercise"
+  | "topic_without_quiz"
   | "topic_without_write_exercise"
   | "track_without_links"
   | "topic_without_diagram"
@@ -238,7 +238,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "code_not_runnable_when_runtime_available",
   "run_instruction_in_prose",
   "prediction_in_prose",
-  "topic_without_exercise",
+  "topic_without_quiz",
   "topic_without_write_exercise",
   "track_without_links",
   "topic_without_diagram",
@@ -1381,12 +1381,12 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         );
       }
     }
-    if (!blockTypes.has("exercise"))
+    if (!blockTypes.has("quiz"))
       warn(
-        "topic_without_exercise",
-        `Add an Exercise to a Lesson in Topic ${topic.slug} so the learner can practice.`,
+        "topic_without_quiz",
+        `Topic ${topic.slug} has no Quiz. Add a Quiz to allow automatic Mastery 2.`,
       );
-    else if (input.checkWriteExercise && !hasWriteExercise)
+    if (input.checkWriteExercise && blockTypes.has("exercise") && !hasWriteExercise)
       warn(
         "topic_without_write_exercise",
         `Add a write Exercise to Topic ${topic.slug} so the learner can practice writing code.`,

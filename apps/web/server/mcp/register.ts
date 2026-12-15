@@ -6,7 +6,7 @@ import {
   MasteryLevel,
   TopicSlug,
   TrackSlug,
-  VerifiedPracticeProgress,
+  PracticeLevel,
 } from "@startodel/core";
 import { z } from "zod";
 
@@ -16,7 +16,7 @@ export const topicProgressResult = z.looseObject({
   id,
   slug: TopicSlug,
   level: MasteryLevel,
-  practice: VerifiedPracticeProgress,
+  practiceLevel: PracticeLevel.optional(),
 });
 // Full reads may combine a stale Translation and fallback Terms. Keep every stable id readable.
 export const lessonResult = z.looseObject({

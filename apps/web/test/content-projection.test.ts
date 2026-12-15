@@ -148,7 +148,7 @@ test("exclusions drop the same field groups from both content formats", () => {
   ).toMatchObject({ starterCode: "start()" });
 });
 
-test("Track content includes the Exercise kind and practice requirement in JSON and Markdown", () => {
+test("Track content preserves the legacy flag in JSON and omits the requirement in Markdown", () => {
   const exercise = {
     type: "exercise" as const,
     id: "predict",
@@ -165,7 +165,7 @@ test("Track content includes the Exercise kind and practice requirement in JSON 
       ]);
       const { markdown } = projectLessonContent(lesson, blocks, { ...options, format: "markdown" });
       expect(markdown).toContain(`**Kind**: ${kind ?? "write"}`);
-      expect(markdown).toContain("**Required for practice completion**");
+      expect(markdown).not.toContain("Required for practice completion");
     }
   }
 });
