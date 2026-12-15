@@ -1,0 +1,67 @@
+# 56. Solve Track Exercises once on dedicated pages
+
+## Status
+
+Accepted. Implementation is planned in [#403](https://github.com/startodel/startodel/issues/403). Supersedes the Lesson placement, completion and scheduling rules for Exercises in [ADR 0055](0055-optional-exercise-practice.md).
+
+## Context
+
+The Lesson panel leaves little room for the editor. A problem can draw on several Lessons, and a Lesson can belong to several Tracks. Embedding the Exercise in one Lesson forces every Track to offer it at the same point. The Practice Queue brings even solved problems back. See [the page proposal](https://github.com/startodel/startodel/issues/399#issuecomment-7744083970) and [progression in #399](https://github.com/startodel/startodel/issues/399#issuecomment-7744144064).
+
+## Decision
+
+### Track Exercises
+
+Move Exercises out of Lessons. Store each **Track Exercise** in its own row under one original Track, with a stable UUID, a unique zero-based position within the Track and a JSONB body. Append by default. Reordering preserves identity. Reuse the [Exercise v2 schema](../../packages/core/src/content.ts) for the introduction, Statement, files, Checks, optional Steps, hints and solution files with their worked explanation.
+
+Both lists below reference distinct Lesson IDs within the Track. Use [composite Owner keys](0011-composite-ownership.md) and reject changes that would leave a link outside the Track.
+
+- `unlockedBy` requires at least one Lesson. Unlock when the learner has Lesson Progress marking **every** listed Lesson read. Mastery, Quiz results, Lesson numbers, Block positions and earlier Exercises have no bearing on access.
+- `relatedLessons` defaults to `unlockedBy`. Show the titles as links back to the theory. Authors can link extra reading without adding prerequisites.
+
+List Exercises in their own order on the Track. Show locked entries and the Lessons still to read. In both Session and MCP, require Track access and an unlocked Exercise for the learner to start, request help or submit work. Enforce both checks on the server. Read enrolled content through the [Enrollment reader](0044-enrollment-replaces-fork.md). Bind progress and Exercise Attempts to the authenticated learner through `forUser`.
+
+### Solving once
+
+Give each Exercise a page like the separate Quiz retake page. The introduction draws the learner into one problem, suggests an approach and shows the expected result. Follow it with the Statement and, for editable work, a full-size IDE built on [CodeMirror 6](0054-runnable-and-annotated-code-blocks.md). **Run tests** invokes the server Check with the existing [Runner](0053-code-runner-service.md) protections for Hidden Tests.
+
+Keep each Hint as `{ tier, text }`. Safe Markdown in `text` lets authors interleave explanations and fenced code without introducing nested Blocks. Offer one Hint per available tier on demand. Point out an observation in `nudge`, explain the rule in `concept` and suggest the decisive change in `near-solution`. Hints leave the outcome unchanged.
+
+Treat a single task as one Step. Until a Step passes, the learner can retry. Using the latest assessment would let a later failure undo a pass. Record the first terminal outcome per learner and Exercise ID atomically across Session and MCP.
+
+- **Solved.** Close the Exercise as soon as every Step has passed on the current Block Hash. Take the first passing server Check for each `write`, `fix` or `predict` Step and the first `got-it` assessment by the learner or their agent against the rubric for `explain`. A prediction must match stdout exactly.
+- **Solved with help.** On explicit request, reveal the solution even before a Check. Revealing any Step's solution closes the whole Exercise immediately. Count it separately so copying a revealed answer cannot earn a solve.
+
+Both outcomes are final. Learners can reopen the page read-only to compare their work with the solution. Reject further submissions and reassessments. A delivery retry returns its saved result. Edits and later solution views preserve the outcome. Give a different problem a new ID.
+
+In Track progress show **Solved** out of all Exercises and **Solved with help** separately. Counting Exercises toward Track completion would make optional work mandatory. Keep [completion and prerequisites](0035-unlock-on-completion.md), the Next Step and [Mastery](0013-mastery-auto-raise.md) independent of Exercises. Only Quizzes can raise Mastery to 2 automatically.
+
+### Authoring and content changes
+
+Provide Owner-only MCP Tools to create a Track Exercise, update its body, links or position and list Exercises in Track order. Validate the body and Lesson references on every write. Require executable Checks for `write` and `fix` so both can earn a pass. Keep the [v2 restrictions on private fields](0055-optional-exercise-practice.md#the-learners-agent).
+
+Extend [`validate_exercise`](0055-optional-exercise-practice.md#author-validation) to accept a saved Exercise ID or an inline draft. Verify starters, solutions and examples with the author budget. For `explain`, check structure and rubric only. Neither path records an Exercise Attempt. In `check_track`, check Lesson references and report the existing static v2 warnings by Exercise ID and Step without running Exercise tests.
+
+Keep the [Block Hash](0045-author-mode.md) of the original v2 body, including private fields and Step IDs. Exclude the top-level ID, position, Lesson links and Translations. This preserves the hash on extraction. Target the Block Audit by Exercise ID and require green on the current hash for the Invite Gate. Include the ordered body hashes and both Lesson lists in the [Track Flow Audit](0049-subject-audits.md) so moving an Exercise requires rechecking the sequence alone.
+
+Key [Translations](0026-multilingual-tracks.md) by Exercise ID and language. Translate learner-facing prose only. Preserve code, files, Step and Check IDs and Hint tiers. Fall back to the original on a hash mismatch.
+
+## Consequences
+
+Exercises never enter Review or repeat. Retire Later, Done for now and all scheduling, including the one-day interval after a solution view. Stop writes and delete existing Exercise entries from the Practice Queue, including those for unmigrated Blocks. Remove due Exercise counts and Practice Level. Preserve [Topic ReviewItems](0009-mastery-and-leitner-reviews.md), Practice Quizzes and earned Mastery.
+
+Keep rendering in-Lesson Exercise v2 Blocks until the original Owner migrates them through an Owner-only MCP Tool. With `dryRun: true`, preview all affected Tracks and conversions without writing. Report and skip Blocks that fail validation or have no destination Track. [Legacy Exercises](0055-optional-exercise-practice.md#legacy-exercise-migration) need conversion to v2 first.
+
+Append each eligible Exercise in source order to every Track containing the Lesson. Copy the body and Translations, set both `unlockedBy` and `relatedLessons` to the source Lesson ID alone and remove the Block in the same transaction. This preserves the task in every Track sharing the Lesson. Retries create no duplicates. No one edits Track content by hand.
+
+Preserve Exercise Attempts, hashes and private review notes. Link each learner's existing [shared history](0031-exercise-attempts-and-review-enrollment.md) by source Lesson and Block ID, including attempts without Track context. Credit only qualifying passes on the migrated hash. Keep earlier solution views private and discard pending markers because ADR 0055 allowed full credit after a reveal. New attempts belong to the Track Exercise.
+
+Keep verification specific to each kind. [#406](https://github.com/startodel/startodel/issues/406) will define further non-code tasks and verification. Identity, unlocking and progression require no editor or runtime.
+
+### Implementation PRs
+
+1. Add the data model and MCP authoring.
+2. Build the Exercise page and Track listing.
+3. Remove Exercises from review scheduling.
+4. Ship the Owner-run migration Tool.
+5. Retire the in-Lesson card once no Exercise Blocks remain.

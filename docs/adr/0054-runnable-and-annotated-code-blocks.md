@@ -6,6 +6,8 @@ Accepted. Runnable Code Blocks, Code Block groups, [Expected Output in #341](htt
 
 The TypeScript, JavaScript and Node.js tier of [Language Intelligence in #355](https://github.com/startodel/startodel/issues/355) has landed. Python syntax highlighting is available. Python Language Intelligence, schema-aware SQL, inline Runner errors for Rust, C++ and Bash, and live language servers remain pending.
 
+[ADR 0056](0056-track-exercises.md) supersedes scheduling for checked `predict` Exercises. Code Block Predictions remain unscored.
+
 ## Context
 
 A learner copies a program into a local runtime and looks for its walkthrough in the next Block. A different runtime can change the output. A separate walkthrough forces the learner to match each observation to a line by hand.

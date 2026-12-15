@@ -250,6 +250,8 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
+> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Exercises will have dedicated pages on the Track and unlock after the learner reads the required Lessons. For now, keep authoring Exercise v2 Blocks as described below.
+
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
 The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. **Later** queues the first unfinished Step. **Done for now** queues the selected Step without saving an attempt.
