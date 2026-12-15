@@ -50,6 +50,50 @@ export async function scheduleStep(
     });
 }
 
+function stepSolved(userId: string, step = sql`${queue}`) {
+  return sql<boolean>`coalesce((select a.assessment='got-it' from exercise_attempts a
+      where a.user_id=${userId} and a.lesson_id=${step}.lesson_id and a.block_id=${step}.block_id
+        and a.step_id is not distinct from ${step}.step_id and a.exercise_hash=${step}.exercise_hash
+        and a.assessment is not null order by a.created_at desc,a.id desc limit 1),false)`;
+}
+
+/** Use the readable Lesson's original Blocks, before applying the Reading Language. */
+export async function lessonExercisePractice(
+  db: Connection,
+  userId: string,
+  lesson: { id: string; blocks: Block[] },
+) {
+  const steps = lesson.blocks.flatMap((block, ordinal) => {
+    if (block.type !== "exercise" || !("statement" in block)) return [];
+    const hash = blockHash(block);
+    const ids = "steps" in block ? block.steps.map((step) => step.id) : [null];
+    return ids.map((id, position) => ({
+      ordinal,
+      position,
+      lesson_id: lesson.id,
+      block_id: block.id,
+      step_id: id,
+      exercise_hash: hash,
+    }));
+  });
+  if (!steps.length) return [];
+
+  // Assessments survive a revision replacing the queue entry. Prefer unfinished Steps
+  // in authored order, falling back to the first Step when all are solved.
+  const { rows } = await db.execute<{
+    blockId: string;
+    stepId: string | null;
+    queued: boolean;
+  }>(sql`
+    select distinct on (s.ordinal) s.block_id as "blockId", s.step_id as "stepId", q.id is not null as queued
+    from jsonb_to_recordset(${JSON.stringify(steps)}::jsonb)
+      as s(ordinal int, position int, lesson_id uuid, block_id text, step_id text, exercise_hash text)
+    left join practice_queue q on q.user_id=${userId} and q.lesson_id=s.lesson_id
+      and q.block_id=s.block_id and q.step_id is not distinct from s.step_id and q.exercise_hash=s.exercise_hash
+    order by s.ordinal, ${stepSolved(userId, sql`s`)}, s.position`);
+  return rows;
+}
+
 // Hash only the queued Block in its Original Language. Never return the Block itself.
 async function currentSteps(
   db: Connection,
@@ -67,12 +111,7 @@ async function currentSteps(
       lessonTitle: lessons.title,
       exerciseHash: queue.exerciseHash,
       block: sql<Block | null>`(select b from jsonb_array_elements(${lessons.blocks}) b where b->>'id'=${queue.blockId})`,
-      solved: filter.details
-        ? sql<boolean>`coalesce((select a.assessment='got-it' from exercise_attempts a
-      where a.user_id=${userId} and a.lesson_id=${queue.lessonId} and a.block_id=${queue.blockId}
-        and a.step_id is not distinct from ${queue.stepId} and a.exercise_hash=${queue.exerciseHash}
-        and a.assessment is not null order by a.created_at desc,a.id desc limit 1),false)`
-        : sql<boolean>`false`,
+      solved: filter.details ? stepSolved(userId) : sql<boolean>`false`,
     })
     .from(queue)
     .innerJoin(
