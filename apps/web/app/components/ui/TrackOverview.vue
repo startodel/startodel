@@ -1,10 +1,5 @@
 <script setup lang="ts">
-import {
-  studyOrder,
-  type TrackLanguage,
-  type TrackNextAction,
-  type VerifiedPracticeProgress,
-} from "@startodel/core";
+import { studyOrder, type TrackLanguage, type TrackNextAction } from "@startodel/core";
 import { topicStates, type BoardEdge, type BoardTopic } from "../../ui-types/board";
 import type { MenuItem } from "./Menu.vue";
 import type { ProgrammeLesson, LinkTarget } from "../../ui-types/nav";
@@ -15,7 +10,6 @@ import type { TrackSummary, TrackPageLinks } from "../../ui-types/track";
 const props = defineProps<{
   /** The Track. Absent while it loads. */
   track?: TrackSummary;
-  practice?: VerifiedPracticeProgress;
   links?: TrackPageLinks;
   loadFailed?: boolean;
   topics: BoardTopic[];
@@ -237,15 +231,6 @@ async function selectAction(id: string) {
             :levels="ordered.map((topic) => topic.level)"
             :completed="completed"
           />
-          <p v-if="practice?.total" class="s-label s-cluster">
-            <UiIcon :name="practice.status === 'verified' ? 'check' : 'exercise'" />
-            {{
-              $t("topic.verifiedPractice", {
-                completed: $n(practice.completed),
-                total: $n(practice.total),
-              })
-            }}
-          </p>
         </div>
       </section>
       <UiTrackProgramme
@@ -386,9 +371,6 @@ async function selectAction(id: string) {
 }
 .s-next-lesson__progress .s-trackstrip {
   padding: 0;
-}
-.s-next-lesson__progress p {
-  margin-top: var(--s-3);
 }
 @container s-main (max-width:44rem) {
   .s-next-lesson {

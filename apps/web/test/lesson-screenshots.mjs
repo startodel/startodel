@@ -853,7 +853,12 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
     const messages = language === "ru" ? ruCopy : en;
     const slug = screenshotSlug(sample.slug);
     const [question] = first.blocks.find((block) => block.id === "interval").questions;
-    const exercise = { type: "exercise", prompt: question.prompt, solution: question.explanation };
+    const exercise = {
+      id: "practice",
+      type: "exercise",
+      prompt: question.prompt,
+      solution: question.explanation,
+    };
     await publishTrack(owner, {
       ...sample,
       slug,
@@ -863,6 +868,7 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
     const [lesson] = await owner.listLessonSummaries(topic.id);
     await owner.markLessonRead(lesson.id);
     await owner.recordQuizAttempt(lesson.id, "interval", [1], "ui");
+    await owner.deferExercise(lesson.id, exercise.id);
     for (const width of [1280, 390]) {
       await page.setViewportSize({ width, height: 900 });
       await visit(prefix + "/t/" + slug + "#programme");
@@ -898,10 +904,7 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
       const button = page.getByRole("button", { name: messages.mastery.requirements });
       const hint = page.getByText(messages.mastery.evidence2, { exact: true });
       await button.waitFor();
-      await page.getByText(messages.topic.practiceIncomplete, { exact: true }).waitFor();
-      const progress = messages.topic.verifiedPractice
-        .replace("{completed}", "0")
-        .replace("{total}", "1");
+      const progress = messages.topic.practiceLevel.replace("{level}", "0");
       await page.getByText(progress, { exact: true }).waitFor();
       assert.equal(await hint.count(), 0);
       await shot(`topic-card-closed-${language}-${width}`, { fullPage: false });

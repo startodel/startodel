@@ -1,9 +1,21 @@
+import type { Token } from "markdown-it";
+import { nodeEntryPath } from "./runner.ts";
 import { newTeachingTerms } from "./quiz-terms.ts";
 import { lessonMarkdownParser } from "./lesson-terms.ts";
 import { MAX_NEW_TERMS_PER_BLOCK } from "./lesson-limits.ts";
 import type { TrackCheckIssue } from "./track-check.ts";
 
 const markdown = lessonMarkdownParser();
+
+// Match one separator after the keyword. [^=]+ consumes any additional whitespace.
+const testImport = /^(?:import\b|(?:const|let|var)\s[^=]+=\s*require\s*\()/;
+
+export function distinctiveHiddenTestLines(source: string) {
+  return source
+    .split(/[\r\n]/)
+    .map((line) => line.trim())
+    .filter((line) => line.length >= 24 && /[\p{L}\d]/u.test(line) && !testImport.test(line));
+}
 
 export function exerciseFences(source: string) {
   if (!/`{3}|~{3}/.test(source)) return [];
@@ -43,6 +55,52 @@ const forwardReferences = [
   /\b(?:we(?:['’]ll|\s+will)\s+come\s+back\s+to|more\s+on\s+this\s+later|(?:explained|covered)\s+in\s+the\s+next\s+lesson)\b/i,
 ];
 
+// Match directions, skipping descriptive uses like “workers run locally”.
+const runDirections = [
+  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
+  /^copy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
+  /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
+];
+
+// Match direct questions and instructions, avoiding statements about a program's output.
+const outputQuestions = [
+  /^(?:(?:predict|guess)\s+)?what\s+(?:prints|will be printed|(?:will|does)\s+(?:(?:this|the)\s+)?(?:(?:following\s+)?(?:program|code|example|snippet)\s+)?(?:print|log|output))\b/i,
+  /^(?:predict|guess)\s+(?:the\s+)?(?:output|print order|order of (?:the )?(?:lines|messages|logs))\b/i,
+  /^write down the order(?:\s+of\s+(?:the\s+)?(?:lines|messages|logs)\b|\s+before\b|\s*$)/i,
+  /^(?:(?:угадай|предскажи)(?:те)?,?\s+)?что\s+(?:выведет(?:ся)?|напечатает(?:ся)?)(?!\p{L})/iu,
+  /^(?:угадай|предскажи)(?:те)?(?:\s+(?:вывод|результат|порядок)(?!\p{L})|\s*$)/iu,
+  /^(?:до запуска\s+)?запиши(?:те)?\s+порядок(?:\s+(?:вывода|строк|сообщений)(?!\p{L})|\s*$)/iu,
+];
+
+function asksForOutput(parts: Token[]) {
+  return proseText(parts)
+    .trim()
+    .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
+    .some((part) => outputQuestions.some((pattern) => pattern.test(part)));
+}
+
+function proseText(parts: Token[]) {
+  return parts.map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " ")).join("");
+}
+
+function hasRunDirection(parts: Token[]) {
+  if (
+    parts.some(
+      (part, i) =>
+        part.type === "code_inline" &&
+        /^node\s+\S+/.test(part.content) &&
+        /(?:^|\s)(?:run|запусти(?:те)?)\s*$/iu.test(parts[i - 1]?.content ?? ""),
+    )
+  )
+    return true;
+  return proseText(parts)
+    .trim()
+    .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
+    .some((part) => runDirections.some((pattern) => pattern.test(part)));
+}
+
 function teachingText(block: Record<string, unknown> | undefined) {
   if (block?.type !== "theory" && block?.type !== "callout" && block?.type !== "code") return;
   const path = block.type === "code" ? "explanation" : "markdown";
@@ -76,16 +134,62 @@ export function lessonTeachingIssues(
       blockId: typeof block.id === "string" ? block.id : undefined,
       blockIndex: index,
     };
-    if (block.type === "exercise" && exerciseNeedsCode(block, index, firstCode))
+    if (
+      block.type === "exercise" &&
+      !("statement" in block) &&
+      exerciseNeedsCode(block, index, firstCode)
+    )
       issues.push({
         code: "predict_exercise_without_code",
         ...location,
         patchPath: "starterCode",
         message:
-          "Show the program in starterCode or in a Code Block immediately before this Exercise.",
+          block.kind === "predict"
+            ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
+            : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
+      });
+    if (
+      block.type === "code" &&
+      !block.runnable &&
+      typeof block.language === "string" &&
+      nodeEntryPath(block.language)
+    )
+      issues.push({
+        code: "code_not_runnable_when_runtime_available",
+        ...location,
+        patchPath: "runnable",
+        message:
+          "For a self-contained Node example, set runnable to true and runtime to node-26 to enable Run and Language Intelligence.",
       });
     const text = teachingText(block);
     if (text) {
+      if (
+        text.path === "markdown" &&
+        [blocks[index - 1], blocks[index + 1]].some(
+          (b) => b?.type === "code" && b.runnable === true && !b.prediction,
+        ) &&
+        text.paragraphs.some(asksForOutput)
+      )
+        issues.push({
+          code: "prediction_in_prose",
+          ...location,
+          patchPath: text.path,
+          message: "Move the output question to prediction on the adjacent runnable Code Block.",
+        });
+      if (block.type === "theory" && blocks[index - 1]?.type === "code") {
+        const markers = text.paragraphs
+          .map(proseText)
+          .join("\n")
+          .match(/(?<![\p{L}\p{N}_])(?:lines?|строк[аи])\s+\d+(?![\p{L}\p{N}_])/giu);
+        if (markers && markers.length >= 2)
+          issues.push({
+            code: "code_retold_in_following_theory",
+            ...location,
+            patchPath: "markdown",
+            message:
+              "Move the walkthrough into Code Notes on the preceding Code Block. Keep the idea and mental model in Theory.",
+          });
+      }
       const terms = newTeachingTerms(text.paragraphs, taught, declarations);
       if (terms.length > MAX_NEW_TERMS_PER_BLOCK)
         issues.push({
@@ -95,12 +199,17 @@ export function lessonTeachingIssues(
           message: `Introduce these new terms across separate Blocks: ${terms.join(", ")}.`,
         });
 
+      if (block.type !== "callout" && text.paragraphs.some(hasRunDirection))
+        issues.push({
+          code: "run_instruction_in_prose",
+          ...location,
+          patchPath: text.path,
+          message: "Remove local setup and run instructions. Use Run in the Code Block.",
+        });
       if (
         !(index === lastTheory && endsWithRecap) &&
         text.paragraphs.some((parts) => {
-          const prose = parts
-            .map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " "))
-            .join("");
+          const prose = proseText(parts);
           return forwardReferences.some((pattern) => pattern.test(prose));
         })
       )
@@ -112,13 +221,18 @@ export function lessonTeachingIssues(
         });
     }
     for (const word of byBlock[index]!) taught.add(word);
-    if (block.type === "code" && blocks[index + 1]?.type !== "theory")
-      issues.push({
-        code: "code_without_trace",
-        ...location,
-        message:
-          "Insert a Theory Block immediately after this Code Block to walk through the example line by line.",
-      });
+    if (block.type === "code" && block.runnable === true) {
+      const files = Array.isArray(block.files) ? block.files : undefined;
+      for (const [i, source] of (files ?? [block]).entries()) {
+        if (Array.isArray(source?.notes) && source.notes.length) continue;
+        issues.push({
+          code: "code_without_trace",
+          ...location,
+          patchPath: files ? `files[${i}].notes` : "notes",
+          message: "Add Code Notes that connect each unfamiliar operation to its effect.",
+        });
+      }
+    }
   }
   return issues;
 }

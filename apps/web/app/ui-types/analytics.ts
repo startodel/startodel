@@ -1,4 +1,3 @@
-import type { VerifiedPracticeProgress } from "@startodel/core";
 import type { LinkTarget } from "./nav";
 
 /** The headline numbers of a Track for its author. */
@@ -48,7 +47,6 @@ export interface MasteryTopic {
   /** Shares from 0 to 1. Null where the Topic has no Quiz or no Exercise. */
   quizAccuracy: number | null;
   exerciseCompletion: number | null;
-  practice: VerifiedPracticeProgress;
   to?: LinkTarget;
 }
 

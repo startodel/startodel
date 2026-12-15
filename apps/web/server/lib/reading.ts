@@ -3,6 +3,8 @@ import { publicLink } from "./public-link";
 import type { forUser } from "@startodel/db";
 import {
   blockShownLanguage,
+  exerciseTaskForStep,
+  blockHash,
   resolveReadingLanguage,
   shownLanguage,
   TranslationLanguage,
@@ -10,6 +12,7 @@ import {
   type TrackVisibility,
 } from "@startodel/core";
 import { parseCookies, type RequestEvent } from "nuxt/server";
+import { found } from "../utils/input";
 import { languageCookie } from "../../shared/locale";
 
 export type UserData = ReturnType<typeof forUser>;
@@ -364,7 +367,7 @@ export async function presentPractice(
   };
 }
 
-export async function translatedSolution(
+async function exerciseReading(
   data: UserData,
   lessonId: string,
   blockId: string,
@@ -382,5 +385,90 @@ export async function translatedSolution(
     readingLanguage,
   );
   const block = presented?.blocks.find((item) => item.id === blockId);
-  return block?.type === "exercise" ? block.solution : undefined;
+  const original = lesson.blocks.find((item) => item.id === blockId);
+  return { block, hash: original && blockHash(original) };
+}
+
+type HistoryAttempt = Awaited<ReturnType<UserData["exerciseHistory"]>>[number];
+
+export async function presentExerciseHistory(
+  event: RequestEvent,
+  data: UserData,
+  lessonId: string,
+  blockId: string,
+  attempts: HistoryAttempt[],
+) {
+  const { block, hash } = found(
+    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
+  );
+  if (!attempts.length) found(block);
+  return attempts.map((attempt) => {
+    const { report, stepId, serverVerified, assessmentMethod } = attempt;
+    const { answer, ...summary } = learnerExerciseAttempt(attempt);
+    const entry = { ...summary, stepId, serverVerified, assessmentMethod };
+    if (!report) return { ...entry, answer };
+    const files: Record<string, string> = JSON.parse(answer);
+    const { runResults, hiddenChecks } = report;
+    // Positions are stable only on a matching original Block Hash. Older
+    // attempts keep the original titles and clues saved at submission.
+    const task =
+      hash === attempt.exerciseHash && block?.type === "exercise" && "statement" in block
+        ? exerciseTaskForStep(block, stepId ?? undefined)
+        : undefined;
+    if (!task) return { ...entry, files, runResults, hiddenChecks };
+    const visible = task.checks.filter((c) => c.visibility === "visible");
+    const hidden = task.checks.filter((c) => c.visibility === "hidden");
+    return {
+      ...entry,
+      files,
+      runResults: {
+        ...runResults,
+        tests: runResults.tests.map((test, i) => ({ ...test, name: visible[i]!.title })),
+      },
+      hiddenChecks: hiddenChecks.map((check, i) => ({
+        title: hidden[i]!.title,
+        ...(check.onFail !== undefined && { onFail: hidden[i]!.onFail }),
+      })),
+    };
+  });
+}
+
+export async function translatedSolution(
+  data: UserData,
+  lessonId: string,
+  blockId: string,
+  trackRef: string | undefined,
+  uiLocale: string,
+  stepId: string | null,
+  tier: string | null,
+) {
+  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
+  const block = reading?.block;
+  if (block?.type !== "exercise") return;
+  if (!("statement" in block)) {
+    if (
+      tier !== null ||
+      stepId !== null ||
+      !(await data.latestExerciseAttempts(lessonId, blockId))[0]
+    )
+      return;
+    return { solution: block.solution };
+  }
+  const task = exerciseTaskForStep(block, stepId ?? undefined);
+  if (!task) return;
+  if (tier !== null) {
+    const hint = task.hints.find((hint) => hint.tier === tier);
+    return hint && { hint };
+  }
+  if (
+    !reading?.hash ||
+    !(await data.recordSolutionView(lessonId, blockId, stepId ?? undefined, reading.hash))
+  )
+    return;
+  return {
+    solution: {
+      files: task.files.filter((file) => file.role === "solution"),
+      explanation: task.explanation,
+    },
+  };
 }

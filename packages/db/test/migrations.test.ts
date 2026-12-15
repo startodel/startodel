@@ -18,6 +18,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "email_challenges",
       "enrollments",
       "exercise_attempts",
+      "exercise_solution_views",
       "grill_questions",
       "grill_sessions",
       "invite_codes",
@@ -31,6 +32,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "oauth_refresh_tokens",
       "oauth_requests",
       "page_visits",
+      "practice_queue",
       "profiles",
       "provider_identities",
       "quiz_attempts",
@@ -57,7 +59,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
 });
 
 test.skipIf(!url)(
-  "0042 preserves assessed and pending Exercise Attempts with unknown versions",
+  "0042 through 0044 preserve Exercise Attempts, earned Mastery and scheduled Reviews",
   async () => {
     const db = createDatabase(url!);
     const dir = new URL("../migrations/", import.meta.url);
@@ -86,25 +88,36 @@ test.skipIf(!url)(
           'select user_id as "userId", submission_id as "submissionId" from exercise_attempts',
         );
         expect(rows.map((r) => r.submissionId)).toEqual([null, null]);
+        await tx.execute(
+          "update exercise_attempts set assessment_method='test_execution' where answer='B'",
+        );
+        await apply("0043_exercise_checks.sql");
+        await tx.execute(
+          "insert into topic_mastery(user_id,topic_id,level) select user_id,id,2 from topics",
+        );
+        await apply("0044_practice_queue.sql");
         const data = forUser(tx, rows[0]!.userId);
         const legacy = {
           versionStatus: "unknown",
           exerciseHash: null,
           feedback: null,
           assessmentMethod: null,
+          serverVerified: false,
+          stepId: null,
           evidence: null,
           assessedAt: null,
         };
         const attempts = (await data.getProgress()).recentExerciseAttempts;
         expect(attempts.toSorted((a, b) => a.answer.localeCompare(b.answer))).toMatchObject([
           { ...legacy, answer: "A", assessment: null },
-          { ...legacy, answer: "B", assessment: "partly" },
+          { ...legacy, answer: "B", assessment: "partly", assessmentMethod: "test_execution" },
         ]);
         const latest = attempts[0]!;
         await data.assessExerciseAttempt(latest.lessonId, latest.blockId, latest.id, "got-it");
-        expect((await data.getProgress()).perTopic).toMatchObject([
-          { practice: { completed: 1, total: 1, status: "verified" } },
-        ]);
+        const progress = await data.getProgress();
+        expect(progress.perTopic).toMatchObject([{ level: 2 }]);
+        expect(progress.perTopic[0]).not.toHaveProperty("practiceLevel");
+        expect((await data.listReviews()).upcoming).toHaveLength(1);
         await tx.execute("drop schema exercise_upgrade cascade");
       });
     } finally {

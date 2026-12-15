@@ -1,22 +1,22 @@
 import type { McpServer } from "@modelcontextprotocol/server";
-import type { forUser } from "@startodel/db";
+import type { mcpData } from "../lib/database";
 import {
   isUuid,
   LessonTerm,
   MasteryLevel,
   TopicSlug,
   TrackSlug,
-  VerifiedPracticeProgress,
+  PracticeLevel,
 } from "@startodel/core";
 import { z } from "zod";
 
-export type UserData = ReturnType<typeof forUser>;
+export type UserData = NonNullable<Awaited<ReturnType<typeof mcpData>>>["data"];
 export const id = z.guid();
 export const topicProgressResult = z.looseObject({
   id,
   slug: TopicSlug,
   level: MasteryLevel,
-  practice: VerifiedPracticeProgress,
+  practiceLevel: PracticeLevel.optional(),
 });
 // Full reads may combine a stale Translation and fallback Terms. Keep every stable id readable.
 export const lessonResult = z.looseObject({

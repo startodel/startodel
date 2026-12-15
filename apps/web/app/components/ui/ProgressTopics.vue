@@ -44,7 +44,10 @@ const columns = computed<TableColumn<ProgressTopic>[]>(() => [
       <template #cell-title="{ row }"
         ><NuxtLinkLocale class="s-progress-topics__link" :to="row.to">{{
           row.title
-        }}</NuxtLinkLocale></template
+        }}</NuxtLinkLocale>
+        <p v-if="row.practiceLevel !== undefined" class="s-label">
+          {{ t("topic.practiceLevel", { level: $n(row.practiceLevel) }) }}
+        </p></template
       >
       <template #cell-level="{ row }"><UiMasteryRing :level="row.level" named /></template>
       <template #cell-read="{ row }"

@@ -1,6 +1,13 @@
 <script setup lang="ts">
+import { exerciseMarkdown } from "../../../shared/exercise";
+import type { LessonRunner } from "../../composables/useLessonRunner";
 import type { LessonFeedback } from "../../ui-types/comments";
-import { lessonTermOccurrences, type LessonTerms, type PublicBlock } from "@startodel/core";
+import {
+  hasCodeNotes,
+  lessonTermOccurrences,
+  type LessonTerms,
+  type PublicBlock,
+} from "@startodel/core";
 import type { PublicLanguageLink } from "../../../shared/public-language";
 import type { LinkTarget } from "../../ui-types/nav";
 import type { TranslationNotice } from "../../ui-types/reading";
@@ -10,6 +17,7 @@ import type { TranslationNotice } from "../../ui-types/reading";
  */
 const props = defineProps<{
   lessonId: string;
+  runner?: LessonRunner;
   study?: StudyOutline;
   mastery?: number;
   feedback?: LessonFeedback;
@@ -197,9 +205,23 @@ useStudyOutline(() => props.study);
         </template>
         <UiProse v-if="b.type === 'theory'" :markdown="b.markdown" :term-prose="termProse(b.id)" />
         <template v-else-if="b.type === 'code'">
-          <UiCodeBlock :title="b.title" :code="b.code" :language="b.language" />
+          <UiCodeBlock
+            :key="lessonId"
+            :block-id="b.id"
+            :title="b.title"
+            :code="b.code"
+            :language="b.language"
+            :files="b.files"
+            :notes="b.notes"
+            :prediction="b.prediction"
+            :lead="b.prediction || hasCodeNotes(b) ? b.explanation : undefined"
+            :term-prose="termProse(b.id)"
+            :entry="b.entry"
+            :runnable="b.runnable"
+            :runner="runner"
+          />
           <UiProse
-            v-if="b.explanation"
+            v-if="b.explanation && !b.prediction && !hasCodeNotes(b)"
             :markdown="b.explanation"
             :term-prose="termProse(b.id)"
             size="sm"
@@ -242,6 +264,9 @@ useStudyOutline(() => props.study);
         </template>
         <slot v-else-if="b.type === 'quiz'" name="quiz" :block="b">
           <UiQuiz :name="b.id" :questions="b.questions" read-only />
+        </slot>
+        <slot v-else-if="b.type === 'exercise' && 'statement' in b" name="exercise-v2" :block="b">
+          <UiProse :markdown="exerciseMarkdown(b)" />
         </slot>
         <slot v-else-if="b.type === 'exercise'" name="exercise" :block="b">
           <UiExercise

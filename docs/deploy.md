@@ -84,6 +84,26 @@ Once startup finishes, expect `{"ok":true,"db":"up"}`. The image healthcheck rea
 6. Open **Advanced** at `/settings/connect`, create a personal MCP Token, copy it and connect the agent to `https://<domain>/mcp` using Streamable HTTP. [MCP client setup](../README.md#connect-your-agent-in-3-steps)
 7. To redeploy on every push, install the Dokploy GitHub App on the account or organization that owns the repository and grant it access to the repository. In the application, select that GitHub provider as the source with branch `main` and turn on **Autodeploy**. Each push to `main` then builds and deploys the new commit, and startup migrations run as described below. [Dokploy auto deploy](https://docs.dokploy.com/docs/core/auto-deploy)
 
+## Runner
+
+The optional [Runner](adr/0053-code-runner-service.md) is a private service. Follow the [Runner host runbook](ops/runner-host.md) for setup, verification, deployment and rollback. Leave `NUXT_RUNNER_URL` and `NUXT_RUNNER_SECRET` empty until the pinned image passes the gVisor acceptance gate.
+
+On de2, Docker 29.9.2 picked up `runsc` on reload without a restart. Node 26.15.0 reported `4.19.0-gvisor`. In Dokploy v0.31.7, the web Application's Network setting replaces its default networks. Deploy Compose first to create `startodel-runner`, then attach the Application to both that overlay and `dokploy-network` for Traefik. With no domain, Dokploy leaves the Runner and proxy off `dokploy-network`.
+
+Run one Runner per Engine. On startup it removes all containers carrying its label after the proxy rechecks ownership. A sandbox also exits two seconds after its wall limit if the Runner disappears. All requests require `Authorization: Bearer <secret>`. The server derives `X-Runner-Subject` from the Session User. Keep both headers out of logs. The app and Runner each enforce capacity (HTTP 503) and per-User limits (429).
+
+From the app network, authenticated `GET /v1/health` checks the proxy, runtime and image. `GET /v1/runtimes` lists runtime IDs, versions and commands. `POST /v1/runs` accepts up to 512 KiB of JSON. The ceilings are 5,000 ms wall time, 3,000 ms CPU time, 256 MiB memory, 64 tasks, 64 KiB each for stdin, stdout and stderr, and 1 MiB per file on a 16 MiB tmpfs. The [source file limits](adr/0054-runnable-and-annotated-code-blocks.md#several-files-in-one-block) also apply.
+
+The supervisor reads CPU use and peak memory from the sandbox cgroup. When only current memory is available it samples every 50 ms. Without controller counters the supervisor can report only its own usage. Verify accounting on the target runtime before enabling it.
+
+The app supplies stored hidden tests as `role: "test"`. Each test file runs in a separate child with its input supplied through a pipe. The [supervisor](adr/0053-code-runner-service.md#test-report-channel) authenticates the reporter stream and returns newline-delimited JSON events, including separate program output events. Keep this raw report server-side. Tests that import a submission share a Node process with it. For confidential assertions, exercise the learner program through a child process.
+
+### Runner tests
+
+Run the [gVisor acceptance gate](ops/runner-host.md#gvisor-acceptance-gate) on the target host after every image or runtime change. The suites start temporary HTTP servers on loopback and skip if the requested Engine or runtime is unavailable. CI sets `NODE_ENV=test` and `RUNNER_TEST_ALLOW_RUNC=1` for trusted fixtures on a disposable GitHub runner. Never set the flag in deployment.
+
+The command arguments initially carry the encoded files. Clearing them does not guarantee confidentiality on every runtime. Verify under `runsc` that learner code cannot read the hidden marker through sandbox procfs.
+
 ## Migrations and rollback
 
 On startup, the container connects to PostgreSQL and takes a session-level advisory lock. Drizzle applies the pending SQL migrations shipped in the image. Other starting replicas wait for the lock, then check the same migration journal. The server starts only after migration succeeds. A failed migration exits the process so the failure is visible in the container logs.

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Extends [ADR 0023](0023-track-graph-checks.md). The Topic Lesson-count warning is an amendment below.
+Accepted. Extends [ADR 0023](0023-track-graph-checks.md). The Topic Lesson-count warning is an amendment below. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) replaces the adjacent Theory check with Code Block annotations and [ADR 0055](0055-optional-exercise-practice.md) retires the default missing Exercise warning and adds checks for Exercise v2 and Topics without Quizzes.
 
 ## Context
 
@@ -20,7 +20,7 @@ The same constants describe authoring. One Lesson teaches one concept and takes 
 
 `textChars` is the learner-facing prose in one Lesson. `codeChars` counts Code Block `code` (including comments), Exercise `starterCode` and `solution`, and Comparison `before` and `after` for code languages. The recommended maximum for each is 6,000 characters: `MAX_LESSON_TEXT_LENGTH` and `MAX_LESSON_CODE_LENGTH`. `charCount` on a Lesson summary equals `textChars`.
 
-Block titles and explanations, Exercise prompts and hints, both sides of a Comparison with `language: "text"`, diagram `source` and Markdown fences inside prose count toward `textChars`. Only Blocks of type `code` count toward the three-Code-Block limit.
+Block titles and explanations, Prediction prompts, Code Note text, Exercise prompts and hints, both sides of a Comparison with `language: "text"`, diagram `source` and Markdown fences inside prose count toward `textChars`. Only Blocks of type `code` count toward the three-Code-Block limit.
 
 `lesson_text_too_long` warns when prose exceeds 6,000 characters. `lesson_code_too_long` warns when code exceeds 6,000 characters. Either warning leaves `ok` true. `failOnWarning` rejects a dry run or write when either count grows and ends above its limit, using that warning text. A Lesson can carry a long commented example without spending the prose limit, and a long explanation still spends the prose limit.
 
@@ -68,11 +68,13 @@ The comparison uses Unicode words containing a letter. A word is distinctive whe
 
 ## Amendment — Lesson comprehensibility
 
-The 2–6 Lesson range gives each objective room for an example and practice. Check how that space is used in the original Lessons. Each warning leaves `ok` true and allows publishing. A Block issue carries its Topic, Lesson and Block ids. A field issue also carries its Block patch path. A missing Trace identifies the Code Block after which to insert the Theory Block.
+The 2–6 Lesson range gives each objective room for an example and practice. Check how that space is used in the original Lessons. Each warning leaves `ok` true and allows publishing. A Block issue carries its Topic, Lesson and Block ids. A field issue also carries its Block patch path. A Code Block group counts once. Sum source across files and count each Code Note once as prose.
 
-- `code_without_trace` flags any Code Block without an immediately following Theory Block. The walkthrough must explain every unfamiliar operation. A Content Audit checks for a missing essential step (`gaps`), an unclear explanation (`clarity`) or empty prose (`fluff`). Ask for the specific correction. Word counts cannot establish whether learners can follow a step, so `check_track` no longer emits `theory_too_short` or `code_explanation_too_short`. Older reports can still contain these codes.
+- `code_retold_in_following_theory` flags two or more line markers such as “Line 1” and “Line 2” in the prose of a Theory Block immediately after code. It recognizes English and Russian, ignores code spans and fences, and points to the Theory Block’s `markdown`. Move the trace inside the Code Block and keep the mental model in Theory.
+- `code_without_trace` flags missing or empty `notes` on a runnable example. For a group, it points to `files[i].notes` for each file without a Code Note. The walkthrough must explain every unfamiliar operation. A Content Audit checks for a missing essential step (`gaps`), an unclear explanation (`clarity`) or empty prose (`fluff`). Ask for the specific correction. Word counts cannot establish whether learners can follow a step, so `check_track` no longer emits `theory_too_short` or `code_explanation_too_short`. Older reports can still contain these codes.
 - `block_too_many_new_terms` flags more than two distinct new spellings in Theory or Callout prose or a Code explanation. Use the Quiz wording rules, folding case and simple Latin plurals. Ignore file names and the Lesson’s top-level JavaScript and TypeScript declarations, including member access on those local names. Code source supplies vocabulary for later Blocks. Only teaching prose can itself trigger the warning, since an example may need several API calls to demonstrate one idea. Earlier Blocks, earlier Lessons of the Topic and Lessons of transitive prerequisite Topics supply vocabulary. A glossary entry supplies its name and aliases after its first occurrence in the reader’s teaching prose. Exercise solutions behind the reveal action, glossary definitions and unused entries supply no teaching vocabulary for this check.
 - `teaching_forward_reference` flags a Russian or English phrase that promises a later explanation in a Theory Block, Callout or Code explanation. Report once per field. Skip the closing recap and code samples. A statement about when a callback runs is ordinary teaching text.
+- `prediction_in_prose` flags an English or Russian output question in a Theory Block or Callout immediately before or after a runnable Code Block without `prediction`. Skip inline code and fences. Point to `markdown` once per Block. Move the question to the runnable example and reveal the explanation with Run.
 - `predict_exercise_without_code` flags a `predict` Exercise or a program-based `explain` Exercise when the first Code Block comes later or the prompt points to an unseen example in English or Russian. Nonempty `starterCode`, a nonempty code fence in the prompt or any earlier Code Block in the Lesson suppresses the warning. The patch path is `starterCode`.
 - `topic_without_exercise` and `topic_without_diagram` each report once for a Topic with Lessons. `track_without_links` reports once for a Track with Lessons and no Link Block. Use the existing warning severity for Diagrams. The MCP contract exposes two severities and the publish dialog presents advisories at a single warning level.
 - `lesson_too_short` flags a nonempty Lesson below the five-minute lower bound of `LESSON_TARGET_MINUTES`. Use the reader’s `lessonEffort` estimate. It budgets 200 words per minute, one minute per Code or Comparison Block and Quiz question, and three minutes per Exercise, rounded up.
@@ -86,3 +88,9 @@ Write the Topic summary as one short plain-text sentence naming the problem the 
 ## Amendment — Track Audience and Topic Objectives
 
 In `objectives`, give 3–6 distinct, verifiable outcomes the learner can demonstrate after the Topic, one plain-text action per item, without repeating the summary. Once a Track has a Lesson, `track_audience_missing` warns when the original `audience` is blank. `topic_objectives_missing` warns once for each Topic with Lessons and an empty `objectives` list. For a nonempty list, `topic_objectives_count` warns outside the recommended 3–6 items. `topic_objective_not_plain_text` warns once per Topic if an item begins with the same list or heading marker checked in summaries. These warnings are advisory, including for publishing.
+
+## Amendment — Expected Output
+
+Only the Track Owner’s MCP `check_track` call verifies [Expected Output](0054-runnable-and-annotated-code-blocks.md#author-validation). Run up to 10 original Code Blocks with `expectedOutput` in Track order, one at a time within 10 seconds total. Use the same Runner limits as **Run** and empty stdin. Compare complete stdout exactly, including the final newline. A nonzero exit alone leaves matching stdout a match.
+
+`expected_output_mismatch` is an advisory warning with Topic, Lesson and Block ids, `patchPath` set to `expectedOutput`, and a bounded `diff` showing the first differing line. `outputChecks.verified` counts both matches and mismatches. `outputChecks.notVerified` counts unavailable, incomplete and skipped runs, which produce no warning. Omit the summary when no Block opts in. The visibility preview and publishing transaction run only the existing static checks.

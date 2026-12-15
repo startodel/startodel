@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks. [ADR 0024](0024-lesson-block-edits.md) assigns a missing Block id and adds Block-level writes.
+Accepted. [ADR 0021](0021-comparison-and-diagram-blocks.md) adds Comparison and Diagram Blocks. [ADR 0024](0024-lesson-block-edits.md) assigns a missing Block id and adds Block-level writes. [ADR 0054](0054-runnable-and-annotated-code-blocks.md) moves prediction and trace into runnable Code Blocks and [ADR 0055](0055-optional-exercise-practice.md) adds Exercise v2, makes Exercises optional per Topic and retires `requiredForPracticeCompletion`.
 
 ## Context
 
@@ -16,7 +16,7 @@ Each authored Quiz option stores its `text` and optional single-line inline `fee
 
 An Exercise uses Markdown for its `prompt`, `hints` and `solution`. The learner can reveal the solution after trying the Exercise. Put solution code in a fenced block with a language. Supply `starterCode` as raw source without a Markdown fence.
 
-An Exercise may carry the boolean `requiredForPracticeCompletion`. It belongs to the original Block, contributes to its Block Hash and stays visible when the solution is hidden. A Translation can omit the field or repeat its exact value. The reader always uses the current original value. [ADR 0031](0031-exercise-attempts-and-review-enrollment.md) defines how it selects Exercises for verified practice.
+An Exercise may carry the boolean `requiredForPracticeCompletion`. It belongs to the original Block, contributes to its Block Hash and stays visible when the solution is hidden. A Translation can omit the field or repeat its exact value. Under [ADR 0055](0055-optional-exercise-practice.md), the reader ignores this legacy field when scheduling practice or determining completion.
 
 For a `write` Exercise (the default kind) with a programming `language`, Lesson writes and dry runs warn when the solution lacks nonempty fenced code. The warning identifies the Block’s `solution` field and allows the write. It uses the same rule and message as `exercise_solution_without_code` in `check_track`. See [Block-level Lesson edits](0024-lesson-block-edits.md) and [Track content checks](0025-track-content-checks.md).
 
@@ -26,4 +26,4 @@ A Lesson can be read or replaced in one operation. Reordering preserves Block id
 
 ## Amendment — Lesson authoring contract
 
-The [six beats](../agent-guide/07-lessons-and-blocks.md#lesson-contract) are the learner’s problem, an unscored prediction on visible code, the smallest runnable example, its trace, the name for the idea and practice. Trace every Code Block immediately in a Theory Block. Its optional code explanation is a one-sentence caption. Practice ends with a practical tip and a checkable recap. Each Topic includes an Exercise and a prediction before the first trace. A `predict` or `explain` Exercise about a program shows it in read-only `starterCode` or in a Code Block directly above. These are authoring rules for the existing Block types.
+The [six beats](../agent-guide/07-lessons-and-blocks.md#lesson-contract) are the learner’s problem, an unscored prediction on visible code, the smallest runnable example, its trace, the name for the idea and practice. Trace the example inside the Code Block as specified in [ADR 0054](0054-runnable-and-annotated-code-blocks.md). Use its optional `explanation` as a one-sentence lead. Anchor Code Notes to the operations they explain. Theory names the idea and explains the mental model without retelling the lines. Practice ends with a practical tip and a checkable recap. Each Topic includes an Exercise and a prediction before the first trace. A `predict` or `explain` Exercise about a program shows it in read-only `starterCode` or in a Code Block directly above. These are authoring rules for the existing Block types.

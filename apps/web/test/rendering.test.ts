@@ -1,3 +1,6 @@
+import { exerciseV2 } from "./exercise-v2";
+import { exerciseMarkdown } from "../shared/exercise";
+import { blockOutlineTitle } from "../app/utils/lesson";
 import { h } from "vue";
 import { renderToString } from "vue/server-renderer";
 import { EditorState } from "@codemirror/state";
@@ -85,6 +88,15 @@ test("structured Exercise fields override the fenced starter and language indepe
   });
   expect(task({ starterCode: "" })).toMatchObject({ code: "", language: "python" });
   expect(task({ language: "ts" })).toMatchObject({ code: "print(1)", language: "typescript" });
+});
+
+test("Exercise starters preserve explicit Node module extensions", () => {
+  for (const language of ["mjs", "cjs", "mts", "cts"]) {
+    expect(renderExercisePrompt("Edit the file.", "Image:", { language }).language).toBe(language);
+  }
+  expect(renderExercisePrompt("Edit the file.", "Image:", { language: "node" }).language).toBe(
+    "javascript",
+  );
 });
 
 test("an Exercise without a fence starts with an empty JavaScript editor", () => {
@@ -437,4 +449,25 @@ test("hyphenated Terms and regex punctuation are literal Unicode spellings", () 
     terms,
   );
   expect([...seen]).toEqual(["0", "1", "2"]);
+});
+
+test("the Exercise v2 reader renders a read-only Statement, escaped learner files and the goal in the outline", () => {
+  const block = publicLessonBlock(exerciseV2);
+  if (block.type !== "exercise" || !("statement" in block)) throw new Error("Missing Statement");
+  const html = renderMarkdown(exerciseMarkdown(block), "Image:");
+  for (const text of [
+    "Practice addition.",
+    "Increment a number.",
+    "Return the result.",
+    "2 → 3",
+    "Use a pure function.",
+    "Correct the increment.",
+    "inc.js",
+    "inc.test.js",
+    "fixture.js",
+    "export const inc = n =&gt; n",
+  ])
+    expect(html).toContain(text);
+  expect(html).not.toContain("private-");
+  expect(blockOutlineTitle(block, (_, args) => String(args?.title))).toBe("Increment a number.");
 });

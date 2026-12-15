@@ -1,27 +1,48 @@
 <script setup lang="ts">
+import { nodeEntryPath } from "@startodel/core";
+import type { Definition } from "../../editor/intelligence";
 import type { EditorView } from "@codemirror/view";
 const props = defineProps<{
   starter: string;
   savedAnswer?: string;
   language: string;
-  lessonId: string;
-  blockId: string;
+  /** Only Exercise drafts persist. A Code Block supplies an in-memory copy. */
+  lessonId?: string;
+  blockId?: string;
+  label?: string;
+  path?: string;
+  files?: Record<string, string>;
+  destination?: Definition;
 }>();
-const emit = defineEmits<{ change: [answer: string] }>();
+const emit = defineEmits<{
+  change: [answer: string];
+  open: [target: Definition];
+  positioned: [];
+}>();
 const { t } = useI18n();
 const host = useTemplateRef("host");
 const ready = ref(false);
 const modified = ref(false);
-const key = "startodel:exercise:" + props.lessonId + ":" + props.blockId;
+const key =
+  props.lessonId && props.blockId
+    ? "startodel:exercise:" + props.lessonId + ":" + props.blockId
+    : undefined;
 let view: EditorView | undefined;
 
 onMounted(async () => {
   const { editorLanguage, mountEditor } = await import("../../utils/exercise-editor");
-  const language = await editorLanguage(props.language);
+  const path = props.path ?? nodeEntryPath(props.language);
+  const script = path && /\.[cm]?[jt]s$/.test(path);
+  const language = await editorLanguage(
+    script ? (path.endsWith("ts") ? "typescript" : "javascript") : props.language,
+  );
+  const support = script
+    ? await import("../../editor/intelligence").catch(() => undefined)
+    : undefined;
   if (!host.value) return;
   let initial = props.savedAnswer ?? props.starter;
   try {
-    if (props.savedAnswer === undefined) initial = localStorage.getItem(key) ?? initial;
+    if (key && props.savedAnswer === undefined) initial = localStorage.getItem(key) ?? initial;
   } catch {
     // Storage may be unavailable in a private browsing session.
   }
@@ -30,12 +51,23 @@ onMounted(async () => {
   view = mountEditor(
     host.value,
     initial,
-    language,
-    t("lesson.editor"),
+    [
+      language,
+      support && path
+        ? support.intelligence(
+            path,
+            { ...props.files, [path]: initial },
+            t("lesson.definition"),
+            (target) => emit("open", target),
+          )
+        : [],
+    ],
+    props.label ?? t("lesson.editor"),
     t("lesson.editorKeys"),
     (doc) => {
       emit("change", doc);
       modified.value = doc !== props.starter;
+      if (!key) return;
       try {
         if (modified.value) localStorage.setItem(key, doc);
         else localStorage.removeItem(key);
@@ -45,6 +77,11 @@ onMounted(async () => {
     },
   );
   ready.value = true;
+  if (props.destination && props.destination.path === path) {
+    view.dispatch({ selection: { anchor: props.destination.position }, scrollIntoView: true });
+    view.focus();
+    emit("positioned");
+  }
 });
 onBeforeUnmount(() => view?.destroy());
 function reset() {
@@ -56,9 +93,11 @@ function reset() {
 <template>
   <div class="s-editor">
     <div class="s-editor__bar">
-      <UiBadge variant="outline" icon="code">{{
-        language === "text" ? $t("lesson.plainText") : language
-      }}</UiBadge>
+      <slot>
+        <UiBadge variant="outline" icon="code">{{
+          language === "text" ? $t("lesson.plainText") : language
+        }}</UiBadge>
+      </slot>
       <UiButton size="sm" variant="ghost" :disabled="!modified" @click="reset">{{
         $t("lesson.reset")
       }}</UiButton>

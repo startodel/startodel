@@ -1,11 +1,14 @@
+import { exerciseV2, exerciseTranslation } from "./exercise-v2";
+import { fakeRunner } from "./fake-runner";
+import { startBuiltServer } from "./built-server";
 import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
 import { socketLesson } from "./publish-screenshots.mjs";
-import { chromePath, chromium } from "./browser";
+import { chromePath, chromium, pointAtWord } from "./browser";
 import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
-import { LEGAL_TERMS_VERSION } from "@startodel/core";
+import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
@@ -90,7 +93,12 @@ function expectIconLinks(html: string) {
 }
 
 export function publicHttpTests(
-  env: () => { db: Database; origin: string; featured: { slug: string; handle: string } },
+  env: () => {
+    db: Database;
+    origin: string;
+    sessionSecret: string;
+    featured: { slug: string; handle: string };
+  },
   request: (path: string, cookie?: string, method?: string, body?: unknown) => Promise<Response>,
   signIn: (name: string) => Promise<string>,
 ) {
@@ -247,6 +255,883 @@ export function publicHttpTests(
       enroll,
     };
   }
+  async function exerciseLesson(exercise = exerciseV2, translation = exerciseTranslation) {
+    const setup = await curriculum();
+    const { owner, lesson, topic, kept, track } = setup;
+    await owner.updateLesson(lesson.id, { blocks: [exercise] });
+    await owner.updateLesson(lesson.id, { title: "Increment", blocks: [translation] }, "ru");
+    await owner.updateTopic(topic.id, { language: "ru", title: "Addition" });
+    await owner.updateTopic(kept.id, { language: "ru", title: "Sources" });
+    await owner.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: { language: "ru", title: "Arithmetic", description: "Add one." },
+    });
+    return setup;
+  }
+  test("a Lesson shows only this learner's queued v2 Steps on the current Block Hash", async () => {
+    const { lesson, owner, track, a, b, enroll } = await exerciseLesson();
+    const { steps, ...shared } = exerciseV2;
+    const { id: _stepId, ...task } = steps[0]!;
+    const single = { ...shared, ...task, id: "single" };
+    await owner.updateLesson(lesson.id, { blocks: [exerciseV2, single] });
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await enroll(b)).ok).toBe(true);
+    const url = "/api/lessons/" + lesson.id;
+    const read = async (cookie: string) => {
+      const body = await (await request(url, cookie)).json();
+      expect(JSON.stringify(body)).not.toMatch(/solutionViewed|solution_viewed|private-/);
+      return body.exercisePractice;
+    };
+    const first = { blockId: "increment", stepId: "first", queued: false };
+    const only = { blockId: "single", stepId: null, queued: false };
+    expect(await read(b)).toEqual([first, only]);
+    for (const action of ["later", "later", "done-for-now"]) {
+      const response = await request(url + "/exercise/increment/practice", b, "POST", {
+        action,
+        stepId: "first",
+      });
+      expect(response.status).toBe(200);
+      expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+    }
+    expect(await read(a)).toEqual([first, only]);
+    expect(
+      (await request(url + "/exercise/single/practice", a, "POST", { action: "later" })).ok,
+    ).toBe(true);
+    expect(await read(a)).toEqual([first, { ...only, queued: true }]);
+    expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+    await owner.updateLesson(lesson.id, {
+      blocks: [{ ...exerciseV2, introduction: "Practice integer addition." }, single],
+    });
+    expect(await read(b)).toEqual([first, only]);
+  });
+
+  test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
+    const stepped = {
+      ...exerciseV2,
+      steps: [...exerciseV2.steps, { ...exerciseV2.steps[0]!, id: "second" }],
+    };
+    const { lesson, owner, recipient, reader, a, b, track, enroll } = await exerciseLesson(
+      stepped,
+      {
+        ...exerciseTranslation,
+        steps: [...exerciseTranslation.steps, { ...exerciseTranslation.steps[0]!, id: "second" }],
+      },
+    );
+    const fake = await fakeRunner();
+    onTestFinished(() => fake.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...fake.env,
+      NUXT_RUNNER_PER_MINUTE: "3",
+    });
+    onTestFinished(() => app.close());
+    const base = `/api/lessons/${lesson.id}/exercise/increment`;
+    const files = { "inc.js": "export const inc = n => n+1" };
+    const submissionId = crypto.randomUUID();
+    const input = { stepId: "first", files, submissionId };
+    const headers = {
+      accept: "application/json",
+      "content-type": "application/json",
+      "x-startodel-track": track.slug,
+      "x-startodel-locale": "ru",
+    };
+    const post = (body: unknown, cookie = b, url = base + "/check") =>
+      fetch(app.origin + url, {
+        method: "POST",
+        headers: { ...headers, cookie },
+        body: JSON.stringify(body),
+      });
+    const read = (suffix: string, cookie = b, extra = {}) =>
+      fetch(app.origin + base + suffix, { headers: { ...headers, cookie, ...extra } });
+    const safe = async (response: Response) => {
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(JSON.stringify(body)).not.toMatch(
+        /private-(?:id|case|test|solution|answer|visible|other-visible)|SECRET|solutionViewed|solution_viewed|submissionId/,
+      );
+      return body;
+    };
+    expect((await post(input, "")).status).toBe(401);
+    expect((await read("/attempts", "")).status).toBe(401);
+    expect((await post(input)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await post(input)).status).toBe(404);
+    const enrollment = await (await enroll(b)).json();
+    for (const override of [
+      { stepId: undefined },
+      { stepId: "bad" },
+      { files: {} },
+      { files: { "inc.js": "x".repeat(12001) } },
+      { serverVerified: true },
+      { assessmentMethod: "test_execution" },
+      { userId: reader.id },
+      ...[
+        "private-case.js",
+        "private-answer.js",
+        "fixture.js",
+        "inc.test.js",
+        "other.js",
+        "__proto__",
+      ].map((path) => ({ files: { ...files, [path]: "edited" } })),
+    ])
+      expect((await post({ ...input, ...override })).status).toBe(400);
+    expect(fake.requests).toHaveLength(0);
+    expect((await request(base + "/check", b, "POST", input)).status).toBe(503);
+    expect(await safe(await read("/attempts"))).toEqual([]);
+
+    const queue = async () => {
+      const { due, upcoming } = await safe(await request("/api/practice-queue", b));
+      return [...due, ...upcoming];
+    };
+    const practice = async () =>
+      (await safe(await request("/api/lessons/" + lesson.id, b))).exercisePractice;
+    const reveal = { "x-startodel-step": "first" };
+    expect((await read("/solution", b, reveal)).status).toBe(200);
+    expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
+    const stdout = (hiddenFailure: boolean) =>
+      [
+        { file: "inc.test.js", type: "test:pass", data: { name: "positive" } },
+        {
+          file: "inc.test.js",
+          type: "test:summary",
+          data: { tests: 1, passed: 1, failed: 0, success: true },
+        },
+        { file: "private-case.js", type: "test:stdout", data: { message: "SECRET log" } },
+        {
+          file: "private-case.js",
+          type: hiddenFailure ? "test:fail" : "test:pass",
+          data: { name: "private-id", assertion: true, message: "SECRET assertion" },
+        },
+        {
+          file: "private-case.js",
+          type: "test:summary",
+          data: {
+            tests: 1,
+            passed: hiddenFailure ? 0 : 1,
+            failed: hiddenFailure ? 1 : 0,
+            success: !hiddenFailure,
+          },
+        },
+      ]
+        .map((row) => JSON.stringify(row))
+        .join("\n");
+    Object.assign(fake.result, { stdout: stdout(false), stderr: "SECRET stack" });
+    const pass = await safe(await post(input));
+    expect(pass).toMatchObject({
+      files,
+      stepId: "first",
+      assessment: "got-it",
+      assessmentMethod: "test_execution",
+      serverVerified: true,
+      versionStatus: "current",
+      runResults: {
+        version: 2,
+        status: "pass",
+        tests: [{ name: "Two becomes three", status: "pass", message: "", output: "" }],
+      },
+    });
+    expect(pass.hiddenChecks).toEqual([{ title: "private-other" }]);
+    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    expect(fake.requests[0]).toEqual({
+      runtime: "node-26",
+      version: NODE_RUNTIME.version,
+      limits: RUN_LIMITS,
+      command: "test",
+      stdin: "",
+      files: [
+        { path: "inc.js", content: files["inc.js"] },
+        { ...exerciseV2.steps[0]!.files[3] },
+        { path: "fixture.js", content: "export const input = 2" },
+        { ...exerciseV2.steps[0]!.files[0], role: "test" },
+      ],
+    });
+    expect(await safe(await post({ ...input, files: { "inc.js": "changed" } }))).toEqual(pass);
+    expect((await post({ ...input, stepId: "second" })).status).toBe(409);
+    for (const stepId of [undefined, "missing"])
+      expect((await post({ action: "later", stepId }, b, base + "/practice")).status).toBe(404);
+    expect(
+      (await post({ action: "done-for-now", stepId: "first" }, b, base + "/practice")).status,
+    ).toBe(200);
+    const scheduled = await queue();
+    expect(scheduled).toMatchObject([{ stepId: "first", box: 1, solved: true }]);
+    const [assessed] = await recipient.exerciseHistory(lesson.id, "increment");
+    expect(Date.parse(scheduled[0].dueAt) - assessed!.assessedAt!.getTime()).toBe(86_400_000);
+    expect(fake.requests).toHaveLength(1);
+    expect((await read("/attempts/" + pass.id, a)).status).toBe(404);
+    expect((await read("/attempts/" + pass.id, "")).status).toBe(401);
+    expect(await safe(await read("/attempts", a))).toEqual([]);
+    expect(
+      (await request(base + "/attempts/" + pass.id, b, "PATCH", { assessment: "not-yet" })).status,
+    ).toBe(404);
+    expect(
+      (
+        await request(base + "/attempts/" + pass.id, b, "PATCH", {
+          assessment: "got-it",
+          serverVerified: true,
+        })
+      ).status,
+    ).toBe(400);
+
+    expect((await read("/solution", b, { ...reveal, "x-startodel-hint": "concept" })).status).toBe(
+      200,
+    );
+    expect(await queue()).toEqual(scheduled);
+    // Restoring the original Block restores its assessment even if the queue now holds a revision.
+    await owner.updateLesson(lesson.id, { blocks: [{ ...stepped, title: "Revised" }] });
+    expect(await recipient.deferExercise(lesson.id, "increment", "first")).toBe(true);
+    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    await owner.updateLesson(lesson.id, { blocks: [stepped] });
+    expect(await queue()).toEqual([]);
+    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
+    const fail = await safe(await post({ stepId: "first", files }));
+    expect(fail).toMatchObject({
+      assessment: "not-yet",
+      assessmentMethod: "test_execution",
+      serverVerified: true,
+      runResults: { status: "fail" },
+    });
+    expect(fail.hiddenChecks).toEqual([
+      { title: "private-other", onFail: "private-other-failure" },
+    ]);
+    const afterFail = await queue();
+    expect(afterFail).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
+    expect(await safe(await read("/attempts/" + fail.id))).toEqual(fail);
+    const original = await safe(
+      await read("/attempts/" + fail.id, b, { "x-startodel-locale": "en" }),
+    );
+    expect(original.hiddenChecks).toEqual([{ title: "private-title", onFail: "private-failure" }]);
+
+    Object.assign(fake.result, {
+      stdout: JSON.stringify({
+        file: "inc.test.js",
+        type: "test:stdout",
+        data: { message: stdout(false) },
+      }),
+      exitCode: 0,
+    });
+    const error = await safe(await post({ stepId: "first", files }));
+    expect(error).toMatchObject({
+      assessment: null,
+      assessmentMethod: null,
+      serverVerified: false,
+      runResults: { status: "error", message: expect.any(String) },
+    });
+    expect(await queue()).toEqual(afterFail);
+    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
+    expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
+    const views = await env().db.$client.query(
+      "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
+      [reader.id, lesson.id],
+    );
+    expect(views.rows).toEqual([
+      { solution_viewed: true },
+      { solution_viewed: false },
+      { solution_viewed: false },
+    ]);
+    const analytics = await owner.getLearnerAnalytics(track.id, enrollment.id);
+    expect(analytics?.exercises).toHaveLength(3);
+    for (const result of [analytics, await recipient.getProgress()])
+      expect(JSON.stringify(result)).not.toMatch(/private-|SECRET|solutionViewed|solution_viewed/);
+    await owner.updateLesson(lesson.id, {
+      blocks: [
+        { type: "code", id: "run", language: "js", code: "1", runnable: true, runtime: "node-26" },
+        { type: "exercise", id: "legacy", prompt: "What is one plus one?", solution: "Two." },
+        {
+          ...exerciseV2,
+          id: "explain",
+          runtime: undefined,
+          command: undefined,
+          steps: [
+            {
+              ...exerciseV2.steps[0]!,
+              kind: "explain",
+              rubric: ["Names the operands."],
+              files: [],
+              checks: [],
+            },
+          ],
+        },
+      ],
+    });
+    for (const id of ["legacy", "explain"])
+      expect(
+        (await post({ files, stepId: "first" }, b, base.replace("increment", id) + "/check"))
+          .status,
+      ).toBe(400);
+    expect((await post({ code: "2" }, b, `/api/lessons/${lesson.id}/code/run/run`)).status).toBe(
+      429,
+    );
+    expect(await safe(await read("/attempts/" + pass.id))).toMatchObject({
+      versionStatus: "outdated",
+      files,
+    });
+    expect(await safe(await post(input))).toMatchObject({ versionStatus: "outdated", id: pass.id });
+    expect(fake.requests).toHaveLength(3);
+    const legacy = await request(base.replace("increment", "legacy") + "/attempts", b, "POST", {
+      answer: "Two.",
+    });
+    expect(legacy.status).toBe(200);
+    const saved = await legacy.json();
+    expect(
+      await (
+        await request(base.replace("increment", "legacy") + "/attempts/" + saved.id, b)
+      ).json(),
+    ).toMatchObject({ answer: "Two.", serverVerified: false });
+    await recipient.leaveTrack(track.id);
+    expect((await post(input)).status).toBe(404);
+    expect((await read("/attempts/" + pass.id)).status).toBe(404);
+  });
+
+  test("Exercise v2 renders safely in public, shared and Session Lessons and reveals one translated Step on demand", async () => {
+    const { api, page, lesson, owner, track, a, b, enroll, origin } = await exerciseLesson();
+    const url = "/api/lessons/" + lesson.id;
+    const reveal = url + "/exercise/increment/solution";
+    const open = (cookie: string, step = "first", hint?: string) =>
+      fetch(origin + reveal, {
+        headers: { cookie, "x-startodel-step": step, ...(hint && { "x-startodel-hint": hint }) },
+      });
+    expect((await open(b)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await open(b)).status).toBe(404);
+    expect((await enroll(b)).ok).toBe(true);
+    for (const locale of ["en", "ru"]) {
+      const goal = locale === "en" ? "Increment a number." : "Increase by one.";
+      const headers = { "x-startodel-track": track.slug, "x-startodel-locale": locale };
+      for (const cookie of ["", a, b]) {
+        const shared = await request(api + "/lessons/" + lesson.id + "?locale=" + locale, cookie);
+        expect(shared.status).toBe(200);
+        const body = await shared.json();
+        expect(body.blocks[0].statement.goal).toBe(goal);
+        expect(JSON.stringify(body)).not.toContain("private-");
+        if (!cookie) continue;
+        const session = await fetch(origin + url, { headers: { ...headers, cookie } });
+        expect(session.status).toBe(200);
+        const read = await session.json();
+        expect(read.lesson.blocks).toEqual(body.blocks);
+        expect(JSON.stringify(read)).not.toContain("private-");
+        const response = await fetch(origin + reveal, {
+          headers: { ...headers, cookie, "x-startodel-step": "first" },
+        });
+        expect(await response.json()).toEqual({
+          solution: {
+            files: [exerciseV2.steps[0]!.files[1]],
+            explanation: locale === "ru" ? "private-translated" : "private-explanation",
+          },
+        });
+      }
+      const rendered = await requestPage(
+        (locale === "ru" ? "/ru" : "") + page + "/lessons/" + lesson.id,
+      );
+      expect(rendered.status).toBe(200);
+      const html = await rendered.text();
+      expect(html).toContain(goal);
+      expect(html).toContain("inc.test.js");
+      expect(html).not.toContain("private-");
+    }
+    expect((await open(b, "missing")).status).toBe(404);
+    expect(await (await open(b, "first", "nudge")).json()).toEqual({
+      hint: { tier: "nudge", text: "private-nudge" },
+    });
+    expect((await open(b, "first", "unknown")).status).toBe(404);
+    const revealSingle = () => fetch(origin + reveal, { headers: { cookie: b } });
+    expect((await revealSingle()).status).toBe(404);
+    const { steps, ...shared } = exerciseV2;
+    const { id: _stepId, ...task } = steps[0]!;
+    await owner.updateLesson(lesson.id, { blocks: [{ ...shared, ...task }] });
+    expect((await open(b)).status).toBe(404);
+    expect(await (await revealSingle()).json()).toEqual({
+      solution: { files: [task.files[1]], explanation: task.explanation },
+    });
+  });
+
+  async function codeLesson() {
+    const { owner, track, topic, kept, lesson, privateLesson, a, b, api, enroll } =
+      await curriculum();
+    const runnable = { runnable: true, runtime: "node-26", expectedOutput: "private-mark\n" };
+    const single = {
+      type: "code",
+      id: "one",
+      title: "value.ts",
+      language: "ts",
+      code: "const n: number = 1",
+      ...runnable,
+    };
+    const files = {
+      "main.js": "const { Worker } = require('node:worker_threads');\nnew Worker('./worker.js')",
+      "worker.js": "console.log('edited')",
+    };
+    const group = {
+      type: "code",
+      id: "workers",
+      language: "js",
+      ...runnable,
+      prediction: "What does the worker print?",
+      explanation: "The worker logs the original text.",
+      entry: "main.js",
+      files: [
+        { path: "worker.js", code: "console.log('original')" },
+        { path: "main.js", code: files["main.js"] },
+      ],
+    };
+    await owner.updateLesson(lesson.id, {
+      blocks: [group, single, { type: "code", id: "plain", language: "js", code: "1" }],
+    });
+    await owner.updateLesson(privateLesson.id, { blocks: [single] });
+    await owner.updateTopic(topic.id, { language: "ru", title: "Рабочие потоки" });
+    await owner.updateTopic(kept.id, { language: "ru", title: "Источники" });
+    await owner.updateLesson(
+      lesson.id,
+      {
+        title: "Потоки",
+        blocks: [{ id: group.id, title: "Файлы", prediction: "Что выведет поток?" }],
+      },
+      "ru",
+    );
+    await owner.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: {
+        language: "ru",
+        title: "Потоки",
+        description: "Пример работы с потоками.",
+        audience: "Для разработчиков.",
+      },
+    });
+    await owner.setTrackVisibility(track.id, "public", true);
+    const fake = await fakeRunner();
+    onTestFinished(() => fake.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...fake.env,
+    });
+    onTestFinished(() => app.close());
+    return {
+      owner,
+      track,
+      lesson,
+      privateLesson,
+      a,
+      b,
+      group,
+      files,
+      single,
+      fake,
+      app,
+      api,
+      enroll,
+    };
+  }
+  test("Session, public and shared Lessons show the Prediction but omit Expected Output", async () => {
+    const { api, lesson, a, b, enroll } = await codeLesson();
+    expect((await enroll(b)).ok).toBe(true);
+    for (const cookie of ["", a, b]) {
+      for (const locale of ["en", "ru"]) {
+        const response = await request(api + "/lessons/" + lesson.id + "?locale=" + locale, cookie);
+        expect(response.status).toBe(200);
+        const body = await response.json();
+        expect(body.blocks[0].entry).toBe("main.js");
+        expect(body.blocks[0].prediction).toBe(
+          locale === "ru" ? "Что выведет поток?" : "What does the worker print?",
+        );
+        if (locale === "ru") expect(body.blocks[0].title).toBe("Файлы");
+        expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
+      }
+      if (cookie) {
+        const body = await (await request("/api/lessons/" + lesson.id, cookie)).json();
+        expect(body.lesson.blocks[0].prediction).toBe("What does the worker print?");
+        expect(body.lesson.blocks[1].id).toBe("one");
+        expect(JSON.stringify(body)).not.toMatch(/expectedOutput|private-mark/);
+      }
+    }
+  });
+  test("Run enforces Lesson visibility and sends only the authored file set and server limits", async () => {
+    const { owner, track, lesson, privateLesson, a, b, group, files, single, fake, app } =
+      await codeLesson();
+    const path = (blockId: string, id = lesson.id) => `/api/lessons/${id}/code/${blockId}/run`;
+    const run = (cookie: string, body: unknown, route = path(group.id)) =>
+      fetch(app.origin + route, {
+        method: "POST",
+        headers: { cookie, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify(body),
+      });
+    const input = { track: track.slug, files };
+    expect((await run("", input)).status).toBe(401);
+    expect((await run(b, { code: "1" }, path(single.id, privateLesson.id))).status).toBe(404);
+    expect((await run(b, { ...input, track: track.slug + "-other" })).status).toBe(404);
+    expect((await run(b, { track: track.slug, code: "1" }, path("plain"))).status).toBe(400);
+    for (const change of [
+      { entry: "worker.js" },
+      { runtime: "node-26" },
+      { version: "latest" },
+      { limits: { wallMs: 99999 } },
+      { files: { "main.js": "1" } },
+      { files: { ...files, "a.js": "1" } },
+      { files: { "main.js": "1", "other.js": "2" } },
+      { files: { ...files, "main.js": "x".repeat(12001) } },
+    ])
+      expect((await run(b, { ...input, ...change })).status).toBe(400);
+    expect(fake.requests).toHaveLength(0);
+    const off = await request(path(group.id), b, "POST", input);
+    expect(off.status).toBe(503);
+    expect(await off.json()).toMatchObject({ data: { code: "runner_unavailable" } });
+    fake.result.exitCode = 2;
+    fake.result.stderr = "diagnostic";
+    const response = await run(b, input);
+    expect(response.status).toBe(200);
+    const { memory: _memory, ...visible } = fake.result;
+    expect(await response.json()).toEqual(visible);
+    expect(fake.requests).toEqual([
+      {
+        runtime: NODE_RUNTIME.id,
+        version: NODE_RUNTIME.version,
+        command: "run",
+        stdin: "",
+        files: [
+          { path: "worker.js", content: files["worker.js"] },
+          { path: "main.js", content: files["main.js"], role: "entry" },
+        ],
+        limits: RUN_LIMITS,
+      },
+    ]);
+    expect((await owner.getLesson(lesson.id))!.blocks[0]).toEqual(group);
+    expect((await run(a, { code: "" }, path(single.id))).status).toBe(200);
+    expect(fake.requests[1]!.files).toEqual([{ path: "main.ts", content: "", role: "entry" }]);
+    for (const [status, http, code] of [
+      [400, 400, "runner_invalid"],
+      [503, 503, "runner_busy"],
+      [429, 429, "runner_rate_limited"],
+      [502, 503, "runner_unavailable"],
+    ] as const) {
+      fake.status = status;
+      const failure = await run(b, input);
+      expect(failure.status).toBe(http);
+      expect(await failure.json()).toMatchObject({ data: { code } });
+    }
+  }, 30000);
+
+  test("Code Notes connect the authored lines and the selected file by keyboard, pointer and touch", async () => {
+    const { owner, lesson, group, track, b, app } = await codeLesson();
+    const [worker, main] = group.files;
+    const annotated = {
+      ...group,
+      explanation: "Watch the worker.",
+      files: [
+        { ...worker, notes: [{ line: 1, text: "The worker prints." }] },
+        {
+          ...main,
+          notes: [
+            { from: 1, to: 2, text: "Start a **worker**. <img src=x>" },
+            { line: 2, text: "The path selects the script." },
+          ],
+        },
+      ],
+    };
+    await owner.updateLesson(lesson.id, { blocks: [annotated] });
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
+    page.setDefaultTimeout(5000);
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
+    const block = page.locator("#lesson-block-workers");
+    const notes = block.getByRole("listitem");
+    const lines = block.locator("pre code > span");
+    const marker = lines.first().getByRole("button");
+    const range = notes.first().getByRole("button");
+    const skip = block.getByRole("button", { name: en.run.skip });
+    await skip.waitFor();
+    expect(await notes.count()).toBe(0);
+    await skip.tap();
+    await range.waitFor();
+    expect(await block.getByText(en.run.prediction).count()).toBe(0);
+    expect(await block.getByRole("button", { name: en.run.start, exact: true }).isEnabled()).toBe(
+      true,
+    );
+    expect(await range.innerText()).toContain("Lines 1 to 2");
+    expect(await marker.innerText()).toBe("1");
+    expect(await range.innerText()).toContain("1");
+    expect(await marker.getAttribute("aria-describedby")).toBe(
+      await notes.first().getAttribute("id"),
+    );
+    expect(await notes.locator("strong").innerText()).toBe("worker");
+    expect(await notes.locator("img").count()).toBe(0);
+    await range.focus();
+    expect(
+      await lines.evaluateAll((rows) => rows.map((row) => row.getAttribute("aria-describedby"))),
+    ).toEqual([
+      await notes.first().getAttribute("id"),
+      [await notes.first().getAttribute("id"), await notes.last().getAttribute("id")].join(" "),
+    ]);
+    const active = () => block.locator("pre code > span.is-active").count();
+    expect(await active()).toBe(2);
+    await notes.last().tap();
+    expect(await active()).toBe(1);
+    await marker.hover();
+    expect(await range.getAttribute("aria-pressed")).toBe("true");
+    await marker.tap();
+    expect(await active()).toBe(2);
+    await block.getByRole("button", { name: "Edit copy" }).tap();
+    const editor = block.locator(".cm-content");
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText("changed()");
+    expect(await lines.last().innerText()).toContain("new Worker");
+    expect(await editor.textContent()).toBe("changed()");
+    await block.getByRole("tab", { name: "worker.js" }).tap();
+    expect(await notes.count()).toBe(1);
+    expect(await notes.innerText()).toContain("The worker prints.");
+  }, 30000);
+
+  test.runIf(!!chromePath())(
+    "the Lesson editor understands a TypeScript group without a run",
+    async () => {
+      const { owner, lesson, track, b, app, fake, single } = await codeLesson();
+      await owner.updateLesson(lesson.id, {
+        blocks: [
+          {
+            type: "code",
+            id: "math",
+            language: "ts",
+            runtime: "node-26",
+            runnable: true,
+            entry: "main.ts",
+            files: [
+              {
+                path: "main.ts",
+                code: "import { twice } from './math.ts'\nconst total = twice(21)\nconsole.log(total.toFixed())",
+              },
+              {
+                path: "math.ts",
+                code: "/** Double the input. */\nexport function twice(n: number) { return n * 2 }",
+              },
+            ],
+          },
+          single,
+        ],
+      });
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      onTestFinished(() => browser.close());
+      const page = await browser.newPage();
+      page.setDefaultTimeout(10000);
+      const requests: string[] = [];
+      page.on("request", (request) => {
+        if (/\/(language\.worker|typescript|editor-types)-/.test(request.url()))
+          requests.push(request.url());
+      });
+      const url = app.origin + "/t/" + track.slug + "/lessons/" + lesson.id;
+      await page.goto(url);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      expect(await page.locator(".cm-editor").count()).toBe(0);
+      expect(page.workers()).toHaveLength(0);
+      expect(requests).toEqual([]);
+      const [name, value] = b.split("=");
+      await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+      await page.goto(url);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      const block = page.locator("#lesson-block-math");
+      const editor = block.locator(".cm-content:visible");
+      await editor.waitFor();
+      await editor.evaluate((el) => el.scrollIntoView({ block: "center", behavior: "instant" }));
+      await page.waitForTimeout(600);
+      expect(await editor.isVisible()).toBe(true);
+      expect(requests).toEqual([]);
+      expect(page.workers()).toHaveLength(0);
+      const line = editor.locator(".cm-line").nth(1);
+      const total = await pointAtWord(line, "total");
+      await page.mouse.move(total.x, total.y);
+      await page.locator(".cm-tooltip").filter({ hasText: "total: number" }).waitFor();
+      expect(page.workers()).toHaveLength(1);
+      expect(requests).toContain(page.workers()[0]!.url());
+      expect(requests).toContainEqual(expect.stringContaining("/typescript-"));
+      expect(requests).toContainEqual(expect.stringContaining("/editor-types-"));
+      const call = await pointAtWord(line, "twice");
+      await page.mouse.move(call.x, call.y);
+      const hover = page.locator(".cm-tooltip").filter({ hasText: "Double the input." });
+      await hover.getByRole("button", { name: "Go to definition" }).click();
+      const math = block.getByRole("tab", { name: "math.ts" });
+      expect(await math.getAttribute("aria-selected")).toBe("true");
+      const target = block.getByRole("textbox", { name: "math.ts" });
+      await target.waitFor();
+      const prefix = await target.evaluate((el) => {
+        const selection = document.getSelection()!;
+        const range = document.createRange();
+        range.selectNodeContents(el.querySelectorAll(".cm-line")[1]!);
+        range.setEnd(selection.focusNode!, selection.focusOffset);
+        return range.toString();
+      });
+      expect(prefix).toBe("export function ");
+      await page.keyboard.press("Control+End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("twice(1).toF");
+      await page.getByRole("option").filter({ hasText: "toFixed" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.keyboard.press("Shift+Home");
+      await page.keyboard.insertText("const bad: string = twice(1)");
+      await target.locator(".cm-lintRange-error").waitFor();
+      await block.locator(".cm-lint-marker-error").waitFor();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.insertText("export function twice(n: number) { return String(n * 2) }");
+      await block.getByRole("tab", { name: /main.ts/ }).click();
+      await editor.focus();
+      await editor.locator(".cm-lintRange-error").filter({ hasText: "toFixed" }).waitFor();
+      await page.keyboard.press("Control+End");
+      await page.keyboard.press("Enter");
+      await page.keyboard.type("tot");
+      const local = page.getByRole("option", { name: "total", exact: true });
+      await local.first().waitFor();
+      expect(await local.count()).toBe(1);
+      await page.keyboard.press("Escape");
+      const position = await pointAtWord(line, "twice");
+      await page.mouse.click(position.x, position.y);
+      await page.keyboard.press("F12");
+      await target.waitFor();
+      expect(await target.innerText()).toContain("return String");
+      expect(page.workers()).toHaveLength(1);
+      expect(fake.requests).toHaveLength(0);
+    },
+    30000,
+  );
+
+  test("Run in the Lesson reader keeps tab edits in memory and shows output only for a Session", async () => {
+    const { track, lesson, b, files, fake, app } = await codeLesson();
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
+    const cover = "/t/" + track.slug;
+    const path = cover + "/lessons/" + lesson.id;
+    const block = page.locator("#lesson-block-workers");
+    const single = page.locator("#lesson-block-one");
+    const button = (name: string) => block.getByRole("button", { name, exact: true });
+    const editor = block.locator(".cm-content:visible");
+    const main = block.getByRole("tab", { name: /main.js.*entry/i });
+    const worker = block.getByRole("tab", { name: "worker.js" });
+    const lead = block.getByText("The worker logs the original text.");
+    const answer = block.getByRole("textbox", { name: en.run.prediction });
+    await page.goto(app.origin + cover);
+    await block.locator(".s-code__pre").waitFor();
+    expect(await block.locator(".s-program__status").count()).toBe(0);
+    await page.goto(app.origin + path);
+    await block.getByRole("link", { name: "Sign in to run this code" }).waitFor();
+    expect(await lead.isVisible()).toBe(true);
+    expect(await answer.count()).toBe(0);
+    expect(await block.innerText()).toContain(files["main.js"]);
+    expect(await button("Run").count()).toBe(0);
+    expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
+    expect(await single.locator(".s-code__pre").innerText()).toContain("const n: number");
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(env().origin + path);
+    await block.getByText(en.run.unavailable).waitFor();
+    expect(await lead.isVisible()).toBe(true);
+    expect(await answer.count()).toBe(0);
+    expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
+    expect(await button("Run").count()).toBe(0);
+    expect(await page.locator(".s-editor").count()).toBe(0);
+    expect(fake.requests).toHaveLength(0);
+    await page.goto(app.origin + path);
+    await editor.waitFor();
+    await page
+      .context()
+      .grantPermissions(["clipboard-read", "clipboard-write"], { origin: app.origin });
+    async function edit(text: string, field = editor) {
+      await field.click();
+      await page.keyboard.press("Control+a");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.insertText(text);
+    }
+    expect(await single.locator(".s-code__title").innerText()).toBe("value.ts");
+    expect(await single.locator(".s-code__lang").innerText()).toBe("ts");
+    await edit("const n = 2", single.locator(".cm-content"));
+    await single.getByRole("button", { name: "Copy" }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("const n = 2");
+    await single.getByRole("button", { name: "Reset" }).click();
+    expect(await single.locator(".cm-content").innerText()).toContain("const n: number");
+    await edit("first()");
+    expect(await lead.count()).toBe(0);
+    expect(await button("Run").isDisabled()).toBe(true);
+    await answer.fill("first\nsecond");
+    await worker.click();
+    await edit("second()");
+    await main.click();
+    await editor.getByText("first", { exact: true }).waitFor();
+    expect(await block.locator(".s-code__lang").innerText()).toBe("js");
+    await button("Copy").click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("first()");
+    await button("Run").click();
+    await block.getByText("Worker ready").waitFor();
+    expect(await block.innerText()).toContain("41 ms");
+    expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(["second()", "first()"]);
+    expect(await lead.isVisible()).toBe(true);
+    const prediction = block.locator(".s-program__prediction pre");
+    expect(await prediction.textContent()).toBe("first\nsecond");
+    await button("Reset").click();
+    expect(await editor.innerText()).toContain(files["main.js"]);
+    await worker.click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("second()");
+    await button("Reset all").click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain("original");
+    expect(await prediction.textContent()).toBe("first\nsecond");
+    await edit("local()");
+    fake.result.stdout = "New output\n";
+    await button("Run").click();
+    await block.getByText("New output").waitFor();
+    expect(await prediction.textContent()).toBe("first\nsecond");
+    expect(fake.requests.at(-1)?.files[0]?.content).toBe("local()");
+    await page.reload();
+    await editor.waitFor();
+    expect(await answer.inputValue()).toBe("");
+    await worker.click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain("original");
+
+    await page.goto(app.origin + "/ru" + path);
+    await block.getByText("Файлы", { exact: true }).waitFor();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain(files["main.js"]);
+    fake.result.status = "output_limit";
+    fake.result.stdoutTruncated = true;
+    fake.result.exitCode = null;
+    expect(await block.getByText("Что выведет поток?").isVisible()).toBe(true);
+    expect(await button(ru.run.start).isDisabled()).toBe(true);
+    await button(ru.run.skip).click();
+    await block.getByText(ru.run.outputLimit).waitFor();
+    expect(await block.getByText(ru.run.prediction).count()).toBe(0);
+    expect(await button(ru.run.start).isEnabled()).toBe(true);
+    expect(await block.innerText()).toContain(ru.run.truncated);
+
+    const start = single.getByRole("button", { name: ru.run.start });
+    Object.assign(fake.result, {
+      status: "ok",
+      exitCode: 2,
+      stdoutTruncated: false,
+      stderr: "<b>diagnostic</b>",
+    });
+    await start.click();
+    await single.getByText("<b>diagnostic</b>", { exact: true }).waitFor();
+    expect(await single.innerText()).toContain("Код выхода 2");
+    expect(await single.innerText()).toContain(ru.run.finished);
+    for (const [status, label] of [
+      ["timeout", ru.run.timeout],
+      ["memory_limit", ru.run.memory],
+      ["error", ru.run.error],
+    ] as const) {
+      fake.result.status = status;
+      fake.result.exitCode = null;
+      await start.click();
+      await single.getByText(label, { exact: true }).waitFor();
+    }
+    fake.status = 503;
+    await start.click();
+    await single.getByText(ru.run.busy).waitFor();
+  }, 30000);
+
   test("independent curriculum fixtures can publish the same Track title and resolve their own Lessons", async () => {
     const first = await curriculum();
     const second = await curriculum("mira", "lev");

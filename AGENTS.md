@@ -52,6 +52,7 @@ Screenshots are local review artifacts. Write them under the gitignored `.screen
 - `pnpm dev` starts the web app against the lab (`DATABASE_URL`).
 - `pnpm check` validates formatting, lint rules, and types.
 - `pnpm test` runs unit tests and, with `DATABASE_URL_TEST` set, builds the app and runs the database and HTTP suites. `pnpm shots` also uses `DATABASE_URL_TEST` and needs a production build.
+- `pnpm exec vp test run apps/runner apps/web/test/runner.test.ts` runs the Runner and server client tests. The sandbox suites skip unless you set `RUNNER_TEST_ENGINE` on a dedicated test host. See [Runner deployment and tests](docs/deploy.md#runner).
 - `pnpm build` builds the web app for production.
 - `docker build -t startodel:local .` builds the production image.
 

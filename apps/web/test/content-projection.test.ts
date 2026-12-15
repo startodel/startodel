@@ -1,3 +1,4 @@
+import { exerciseV2 } from "./exercise-v2";
 import { expect, test } from "vite-plus/test";
 import type { LessonBlocks } from "@startodel/core";
 import { projectLessonContent } from "../server/mcp/content-projection";
@@ -147,7 +148,7 @@ test("exclusions drop the same field groups from both content formats", () => {
   ).toMatchObject({ starterCode: "start()" });
 });
 
-test("Track content includes the Exercise kind and practice requirement in JSON and Markdown", () => {
+test("Track content preserves the legacy flag in JSON and omits the requirement in Markdown", () => {
   const exercise = {
     type: "exercise" as const,
     id: "predict",
@@ -164,7 +165,54 @@ test("Track content includes the Exercise kind and practice requirement in JSON 
       ]);
       const { markdown } = projectLessonContent(lesson, blocks, { ...options, format: "markdown" });
       expect(markdown).toContain(`**Kind**: ${kind ?? "write"}`);
-      expect(markdown).toContain("**Required for practice completion**");
+      expect(markdown).not.toContain("Required for practice completion");
     }
+  }
+});
+
+test("group source appears once per file in Markdown and respects code exclusions", () => {
+  const group: LessonBlocks = [
+    {
+      id: "worker",
+      type: "code",
+      language: "js",
+      runnable: true,
+      runtime: "node-26",
+      prediction: "Which message prints first?",
+      expectedOutput: "private-mark",
+      entry: "main.js",
+      files: [
+        { path: "main.js", code: "start()", notes: [{ line: 1, text: "Start a worker." }] },
+        { path: "worker.js", code: "work()" },
+      ],
+    },
+  ];
+  const view = projectLessonContent(lesson, group, { format: "markdown" });
+  expect(view.markdown).toMatch(
+    /main\.js.*entry.*start\(\).*Line 1.*Start a worker.*worker\.js.*work\(\)/s,
+  );
+  for (const format of ["markdown", "json"] as const) {
+    const prose = JSON.stringify(
+      projectLessonContent(lesson, group, { format, exclude: ["code", "solutions"] }),
+    );
+    expect(prose).not.toMatch(/start\(\)|work\(\)|private-mark/);
+    expect(prose).toContain("Which message prints first?");
+    expect(prose).toContain("Start a worker.");
+  }
+});
+
+test("Exercise v2 exports carry visible files and checks without disclosing author fields", () => {
+  for (const format of ["json", "markdown"] as const) {
+    const read = projectLessonContent(lesson, [exerciseV2], { format, exclude: ["solutions"] });
+    const body = JSON.stringify(read);
+    expect(body).toContain("Correct the increment.");
+    expect(body).toContain("Increments two");
+    expect(body).toContain("inc.test.js");
+    expect(body).not.toContain("private-");
+    const omitted = projectLessonContent(lesson, [exerciseV2], {
+      format,
+      exclude: ["solutions", "code", "starterCode"],
+    });
+    expect(JSON.stringify(omitted)).not.toMatch(/inc\.js|fixture\.js|inc\.test\.js|private-/);
   }
 });

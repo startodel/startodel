@@ -1,3 +1,5 @@
+import { checkEditor } from "./editor-screenshots.mjs";
+import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
 import { checkTrackWorkspace } from "./track-workspace-screenshots.mjs";
@@ -48,6 +50,8 @@ const flows = [
   "--dashboard",
   "--progress",
   "--lesson-blocks",
+  "--code-run",
+  "--editor",
   "--topic-completion",
   "--topic-header",
   "--quiz-signals",
@@ -92,7 +96,7 @@ const port = await freePort();
 const origin = "http://127.0.0.1:" + port;
 const publicOrigin = deterministic ? "https://startodel.example" : origin;
 const mail = new Map();
-let google, github, browser, server;
+let google, github, browser, server, runner;
 function startServer(capture) {
   return startScreenshotServer({
     cwd: repo,
@@ -106,6 +110,7 @@ function startServer(capture) {
       MAIL_TRANSPORT: capture ? "capture" : "",
       NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
       SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
+      ...runner?.env,
       NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
       DATABASE_URL: dbUrl,
       NUXT_APP_SECRET: randomBytes(32).toString("hex"),
@@ -294,7 +299,7 @@ async function exercise() {
   browser = await chromium.launch({ executablePath: process.env.CHROME || undefined });
   const context = await browser.newContext({
     viewport: { width: 1280, height: 900 },
-    hasTouch: flow === "--topic-header",
+    hasTouch: flow === "--topic-header" || flow === "--editor",
     deviceScaleFactor: 1,
   });
   const request = context.request;
@@ -318,6 +323,11 @@ async function exercise() {
       : r.abort(),
   );
   await mkdir(directory, { recursive: true });
+  if (flow === "--editor") {
+    await checkEditor({ page, visit, directory });
+    assert.deepEqual(errors, []);
+    return;
+  }
   if (!flow) await checkNarrowShowcase(page, visit);
   const captureDashboard = () =>
     checkDashboard({ page, visit, signIn, request, origin, db, directory });
@@ -515,6 +525,208 @@ async function exercise() {
   }
   if (overlayOnly || (!flow && !cascade)) await captureOverlay();
   if (overlayOnly) {
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (flow === "--code-run") {
+    await owner.updateProfile({ onboardedAt: new Date() });
+    const topic = await owner.upsertTopic({ slug: "workers", title: "Worker threads" });
+    const lesson = await owner.createLesson({
+      topicId: topic.id,
+      title: "Start a worker",
+      blocks: [
+        {
+          type: "code",
+          id: "workers",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nnew Worker('./worker.js');",
+            },
+            { path: "worker.js", code: "console.log('Worker ready');" },
+          ],
+          explanation: "The worker loads its own file and prints one line.",
+        },
+        {
+          type: "code",
+          id: "annotated",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nconst file = './worker.js';\nnew Worker(file);",
+              notes: [
+                { line: 1, text: "The **Worker** constructor starts a separate thread." },
+                { from: 2, to: 3, text: "The path tells the worker to load `worker.js`." },
+              ],
+            },
+            {
+              path: "worker.js",
+              code: "console.log('Worker ready');",
+              notes: [{ line: 1, text: "The message comes from the new thread." }],
+            },
+          ],
+          explanation: "Find the thread that prints the message.",
+        },
+        {
+          type: "code",
+          id: "predict",
+          language: "js",
+          runnable: true,
+          runtime: "node-26",
+          entry: "main.js",
+          prediction: "Which message prints first, ready or sum?",
+          explanation: "The main thread prints ready before handling the message.",
+          files: [
+            {
+              path: "main.js",
+              code: "import { Worker } from 'node:worker_threads';\nconst job = new Worker('./worker.js');\njob.once('message', n => console.log('sum', n));\nconsole.log('ready');",
+              notes: [
+                { line: 2, text: "The worker starts on another thread." },
+                { line: 3, text: "The handler waits for the current work to finish." },
+                { line: 4, text: "This call runs immediately." },
+              ],
+            },
+            {
+              path: "worker.js",
+              code: "import { parentPort } from 'node:worker_threads';\nparentPort.postMessage(3 + 5);",
+              notes: [{ line: 2, text: "The worker sends the sum back." }],
+            },
+          ],
+        },
+        { type: "theory", id: "next", markdown: "Each thread runs its own JavaScript." },
+      ],
+    });
+    for (const theme of ["light", "dark"])
+      for (const width of [1440, 390]) {
+        await page.emulateMedia({ colorScheme: theme });
+        // Keep tall mobile examples clear of the sticky showcase navigation.
+        await page.setViewportSize({ width, height: 1500 });
+        for (const [name, path, selector, output = "Worker ready"] of [
+          ["single", "/design/components", "#specimen-code-run", "42"],
+          ["showcase", "/design/components", "#specimen-code-group"],
+          ["group", "/lessons/" + lesson.id, "#lesson-block-workers"],
+        ]) {
+          await visit(path);
+          const block = page.locator(selector);
+          await block.locator(".cm-content:visible").waitFor();
+          await block.getByRole("button", { name: "Run", exact: true }).click();
+          await block.getByText(output, { exact: true }).waitFor();
+          assert.equal(await block.getByRole("button", { name: "Copy" }).count(), 1);
+          await page.evaluate(() => document.fonts.ready);
+          assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
+          await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
+          if (name !== "showcase") {
+            const group = name === "group";
+            const example = page.locator(
+              group ? "#lesson-block-predict" : "#specimen-code-prediction",
+            );
+            const input = example.getByRole("textbox", { name: "Your prediction", exact: true });
+            const run = example.getByRole("button", { name: "Run", exact: true });
+            const skip = example.getByRole("button", { name: "Skip and just run" });
+            const lead = example.getByText(
+              group ? /The main thread prints ready/ : /The timer waits/,
+            );
+            const notes = example.locator(".s-code__notes");
+            const capture = async (state) => {
+              assert.ok(
+                await example.evaluate((el) =>
+                  [el, ...el.querySelectorAll("pre")].every(
+                    (node) => node.scrollWidth <= node.clientWidth,
+                  ),
+                ),
+              );
+              await shot(`lesson-predict-${name}-${state}-${theme}-${width}`, { locator: example });
+            };
+            assert.equal(await input.count(), 1);
+            assert.equal(await input.getAttribute("maxlength"), "500");
+            assert.ok(await run.isDisabled());
+            assert.ok(await skip.isEnabled());
+            await input.fill("   \n");
+            assert.ok(await run.isDisabled());
+            assert.equal(await lead.count(), 0);
+            assert.equal(await notes.count(), 0);
+            if (group) {
+              assert.ok(await page.locator("#lesson-block-next").isVisible());
+              await example.getByRole("tab", { name: "worker.js" }).click();
+              assert.equal(await notes.count(), 0);
+              await example.getByRole("tab", { name: /main.js/ }).click();
+              runner.result.stdout = "ready\nsum 8\n";
+            }
+            await example.locator("pre code span[style]").first().waitFor();
+            await input.fill("");
+            await capture("before");
+            const answer = group ? "sum 8\nready" : "timer\nnow";
+            await input.fill(answer);
+            assert.ok(await run.isEnabled());
+            const request = group && page.waitForRequest("**/code/predict/run");
+            await run.press("Enter");
+            if (request) {
+              const { files } = lesson.blocks[2];
+              assert.deepEqual((await request).postDataJSON(), {
+                files: Object.fromEntries(files.map(({ path, code }) => [path, code])),
+              });
+            }
+            const output = example.locator(".s-output");
+            await output.waitFor();
+            if (group) runner.result.stdout = "Worker ready\n";
+            assert.equal(
+              await output.locator("pre").first().textContent(),
+              group ? "ready\nsum 8\n" : "now\ntimer\n",
+            );
+            assert.equal(await input.count(), 0);
+            assert.ok(await lead.isVisible());
+            assert.ok(await notes.isVisible());
+            assert.ok(await example.getByText("Your prediction", { exact: true }).isVisible());
+            const prediction = example.locator(".s-program__prediction pre");
+            assert.equal(await prediction.textContent(), answer);
+            assert.ok(await example.locator('[role="status"]:focus').count());
+            const left = await prediction.boundingBox();
+            const right = await output.boundingBox();
+            assert.ok(
+              width === 390 ? left.y + left.height <= right.y : left.x + left.width <= right.x,
+            );
+            await capture("after");
+          }
+          for (const id of name === "single"
+            ? ["specimen-code-notes", "specimen-code-file-notes"]
+            : name === "group"
+              ? ["lesson-block-annotated"]
+              : []) {
+            const specimen = page.locator("#" + id);
+            await specimen.locator("pre code span[style]").first().waitFor();
+            await specimen.locator("li button").last().focus();
+            await page.evaluate(() => document.fonts.ready);
+            assert.ok(
+              await specimen.evaluate((el) =>
+                [el, ...el.querySelectorAll("pre, ol")].every(
+                  (node) => node.scrollWidth <= node.clientWidth,
+                ),
+              ),
+            );
+            await shot(`lesson-${id.replace("lesson-block-", "")}-${theme}-${width}`, {
+              locator: specimen,
+            });
+          }
+        }
+      }
+    const editor = page.locator("#lesson-block-workers .cm-content:visible");
+    const refresh = () => page.evaluate(() => window.useNuxtApp().callHook("app:data:refresh"));
+    await editor.click();
+    await page.keyboard.insertText("localEdit");
+    await refresh();
+    assert.match(await editor.innerText(), /localEdit/);
+    lesson.blocks[0].files[0].code = "updated()";
+    await owner.updateLesson(lesson.id, { blocks: lesson.blocks });
+    await refresh();
+    assert.equal(await editor.innerText(), "updated()");
     assert.deepEqual(errors, []);
     return;
   }
@@ -831,7 +1043,7 @@ async function exercise() {
       "Two messages from one click",
       "timers.js",
       prefix ? "Тест · 1 вопрос" : "Quiz · 1 question",
-      "The console shows sync first.",
+      "A task is one piece of work the browser runs to…",
       "When the timer is late",
       "A minimum delay",
       "Measure the delay",
@@ -2389,6 +2601,7 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
+  if (flow === "--code-run") runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;
@@ -2407,6 +2620,7 @@ try {
     await server?.stop();
     google?.close();
     github?.close();
+    runner?.close();
     if (startedFlow && flow !== "--story") {
       await db.$client.query(
         "delete from users where id in (select user_id from provider_identities where (provider='github' and subject=any($1)) or (provider='google' and subject=any($2)))",

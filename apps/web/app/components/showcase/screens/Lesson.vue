@@ -5,6 +5,8 @@ import { useSampleFlags } from "../sample-flags";
 import type { PublicBlock, QuizResponse } from "@startodel/core";
 import {
   sampleLesson,
+  sampleExerciseV2,
+  useSampleExercisePractice,
   sampleBoardTopics,
   sampleProgramme,
   sampleEdges,
@@ -24,7 +26,8 @@ const topics = sampleBoardTopics(useIndexTag());
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson") + "?state=public");
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
-const blocks: PublicBlock[] = lesson.blocks;
+const blocks: PublicBlock[] = [...lesson.blocks, sampleExerciseV2];
+const { queued, defer } = useSampleExercisePractice(props.state === "answered");
 const quiz = lesson.blocks.find((b) => b.type === "quiz") as Extract<SampleBlock, { type: "quiz" }>;
 const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
   SampleBlock,
@@ -226,6 +229,9 @@ const lock = computed(() =>
           :check="check"
           @finish="submit"
         />
+      </template>
+      <template #exercise-v2="{ block: b }">
+        <UiExerciseAnnouncement :exercise="b" :queued="queued" :defer="defer" />
       </template>
       <template #exercise="{ block: b }">
         <UiExercise

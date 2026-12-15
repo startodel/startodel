@@ -48,6 +48,9 @@ const progress = sampleProgress(progressTopics);
     >
       <UiProgressTopics :topics="[]" />
     </ShowcaseSpecimen>
+    <ShowcaseSpecimen id="specimen-practice-queue" label="Practice queue · empty" layout="block">
+      <UiPracticeQueue :queue="{ timeZone: 'UTC', due: [], upcoming: [] }" />
+    </ShowcaseSpecimen>
     <ShowcaseSpecimen id="specimen-mastery-histogram" label="Mastery histogram" layout="grid">
       <UiMasteryHistogram :counts="sampleMasteryCounts" />
       <UiMasteryHistogram :counts="[0, 0, 0, 0, 0]" label="No Topics yet" />

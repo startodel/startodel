@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MAX_EXPECTED_OUTPUT_BYTES } from "./runner.ts";
 
 const IDENT = /^[A-Za-z_][A-Za-z0-9_]*/;
 
@@ -17,12 +18,21 @@ export const BlockPatchSet = z
   );
 export type BlockPatchSet = z.infer<typeof BlockPatchSet>;
 
-export const BlockPatchReplace = z.strictObject({
-  path: z.string().min(1).max(200),
-  find: z.string().min(1).max(50_000),
-  with: z.string().max(50_000),
-  count: z.int().nonnegative().optional(),
-});
+function replacementLimit(path: string) {
+  return path === "expectedOutput" ? MAX_EXPECTED_OUTPUT_BYTES : 50_000;
+}
+
+export const BlockPatchReplace = z
+  .strictObject({
+    path: z.string().min(1).max(200),
+    find: z.string().min(1).max(MAX_EXPECTED_OUTPUT_BYTES),
+    with: z.string().max(MAX_EXPECTED_OUTPUT_BYTES),
+    count: z.int().nonnegative().optional(),
+  })
+  .refine(
+    (r) => Math.max(r.find.length, r.with.length) <= replacementLimit(r.path),
+    "Replacement exceeds the field limit",
+  );
 export type BlockPatchReplace = z.infer<typeof BlockPatchReplace>;
 
 /** Dotted names and bracket indexes, such as `markdown` or `questions[1].options[2]`. */
@@ -104,6 +114,17 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
   if (!isRecord(block)) throw new RangeError("Expected a Block");
   const next = structuredClone(block);
   for (const path of paths) updatePath(next, path, () => set[path]);
+  if (block.type === "exercise" && Array.isArray(block.steps)) {
+    const steps = next.steps;
+    if (
+      !Array.isArray(steps) ||
+      steps.length !== block.steps.length ||
+      block.steps.some((step, i) => isRecord(step) && step.id !== steps[i]?.id)
+    )
+      throw new RangeError(
+        "Exercise patches must preserve Step ids and order. Use the update op to change Steps.",
+      );
+  }
   if (block.type === "quiz" && Array.isArray(block.questions)) {
     const questions = next.questions;
     if (
@@ -143,8 +164,9 @@ export function applyBlockReplacement(block: unknown, replacement: BlockPatchRep
         `Patch path "${path}" has ${actual} occurrence${actual === 1 ? "" : "s"}, expected ${count}`,
       );
     // Bound the allocation before validating the result against its field's own limit.
-    if (current.length + actual * (value.length - find.length) > 50_000)
-      throw new RangeError(`Patch path "${path}" would exceed 50000 characters`);
+    const limit = replacementLimit(path);
+    if (current.length + actual * (value.length - find.length) > limit)
+      throw new RangeError(`Patch path "${path}" would exceed ${limit} characters`);
     return parts.join(value);
   });
   return next;

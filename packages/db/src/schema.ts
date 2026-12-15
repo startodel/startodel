@@ -8,12 +8,14 @@ import type {
   FlagKind,
   ExerciseAssessment,
   ExerciseAssessmentMethod,
+  ExerciseReport,
   ProfileLink,
   LessonBlocks,
   LessonTerms,
   LessonTranslationTerms,
   LessonTranslationBlocks,
   MasteryLevel,
+  PracticeLevel,
   ProfileQuestionnaire,
   PreferredLanguage,
   TrackLanguage,
@@ -496,6 +498,45 @@ export const lessonProgress = pgTable(
   (t) => [parentKey(t.lessonOwnerId, t.lessonId, lessons), unique().on(t.userId, t.lessonId)],
 );
 
+export const practiceQueue = pgTable(
+  "practice_queue",
+  {
+    ...ownedColumns(),
+    lessonOwnerId: uuid("lesson_owner_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id").notNull(),
+    stepId: text("step_id"),
+    exerciseHash: text("exercise_hash").notNull(),
+    box: smallint("box").$type<PracticeLevel>().notNull(),
+    dueAt: time("due_at").notNull(),
+  },
+  (t) => [
+    parentKey(t.lessonOwnerId, t.lessonId, lessons),
+    unique("practice_queue_step").on(t.userId, t.lessonId, t.blockId, t.stepId).nullsNotDistinct(),
+    check("practice_queue_box", sql`${t.box} between 0 and 4`),
+    index("practice_queue_due").on(t.userId, t.dueAt),
+  ],
+);
+
+// A pending view has no public id or counter. Consume it on the next matching save.
+export const exerciseSolutionViews = pgTable(
+  "exercise_solution_views",
+  {
+    ...ownedColumns(),
+    lessonOwnerId: uuid("lesson_owner_id").notNull(),
+    lessonId: uuid("lesson_id").notNull(),
+    blockId: text("block_id").notNull(),
+    stepId: text("step_id"),
+    exerciseHash: text("exercise_hash").notNull(),
+  },
+  (t) => [
+    parentKey(t.lessonOwnerId, t.lessonId, lessons),
+    unique("exercise_solution_views_step")
+      .on(t.userId, t.lessonId, t.blockId, t.stepId, t.exerciseHash)
+      .nullsNotDistinct(),
+  ],
+);
+
 export const exerciseAttempts = pgTable(
   "exercise_attempts",
   {
@@ -507,6 +548,10 @@ export const exerciseAttempts = pgTable(
     blockId: text("block_id").notNull(),
     submissionId: uuid("submission_id"),
     exerciseHash: text("exercise_hash"),
+    stepId: text("step_id"),
+    report: jsonb("run_results").$type<ExerciseReport>(),
+    serverVerified: boolean("server_verified").notNull().default(false),
+    solutionViewed: boolean("solution_viewed").notNull().default(false),
     answer: text("answer").notNull(),
     assessment: text("assessment").$type<ExerciseAssessment>(),
     feedback: text("feedback"),
@@ -531,7 +576,10 @@ export const exerciseAttempts = pgTable(
     uniqueIndex("exercise_attempts_owner_submission")
       .on(t.userId, t.submissionId)
       .where(sql`${t.submissionId} is not null`),
-    check("exercise_attempts_answer_length", sql`length(${t.answer}) between 1 and 10000`),
+    check(
+      "exercise_attempts_answer_length",
+      sql`${t.report} is not null or length(${t.answer}) between 1 and 10000`,
+    ),
     check("exercise_attempts_assessment", sql`${t.assessment} in ('got-it','partly','not-yet')`),
     check(
       "exercise_attempts_assessment_method",

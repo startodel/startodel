@@ -9,7 +9,7 @@ import {
   QuizSubmissionId,
   DEFAULT_GRILL_SIZE,
   MasteryLevel,
-  VerifiedPracticeProgress,
+  PracticeLevel,
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
@@ -43,7 +43,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   const sessionId = z.strictObject({ sessionId: id });
   register(
     "get_progress",
-    "Compare Mastery level with verified practice in perTopic. Both perTopic and perTrack report practice with completed, total and status. An Exercise counts as completed when its latest Attempt is assessed as got-it, even if outdated. A Topic can reach Mastery 2 with practice incomplete. Also returns Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
+    "Read Mastery and optional practiceLevel in perTopic. Practice Level is the lowest scheduled box across the Topic’s queued Exercise steps, including upcoming steps. Exercises never affect Mastery or Track completion. Also returns Mastery counts by level, completed (at least one Lesson and every Lesson read) and total Topics per Track, due review count, ten latest Quiz Attempts with per-question choices, gaps, Confidence and Re-ask results, five latest Exercise Attempts with answers, assessments, feedback, reported assessmentMethod, evidence, assessedAt and versionStatus, and open GrillSessions.",
     empty,
     () => data.getProgress(),
     { readOnlyHint: true },
@@ -53,7 +53,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
           topicId: id,
           slug: z.string(),
           level: MasteryLevel,
-          practice: VerifiedPracticeProgress,
+          practiceLevel: PracticeLevel.optional(),
         }),
       ),
       perTrack: z.array(
@@ -61,7 +61,6 @@ export function registerPractice(register: Register, data: UserData, origin: str
           trackId: id,
           completed: z.int(),
           total: z.int(),
-          practice: VerifiedPracticeProgress,
         }),
       ),
     }),
@@ -90,7 +89,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "submit_exercise_attempt",
-    "Save the learner’s answer to an Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt. Retrying a submissionId returns the stored attempt for that Lesson and Block.",
+    "Save the learner’s answer to a legacy Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt. Retrying a submissionId returns the stored attempt for that Lesson and Block. Exercise v2 Checks require a Session and run only on the server.",
     practiceBlock.safeExtend({
       answer: ExerciseAnswer,
       track: trackRef.optional(),
@@ -103,12 +102,14 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "assess_exercise_attempt",
-    "After giving feedback, assess a saved Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod as reported by the assessor. Startodel does not verify test execution. Reassessment clears omitted fields. Returns the updated attempt and Topic Mastery, even if an edit made the attempt outdated.",
+    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Executable v2 Steps reject manual assessments. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
     practiceBlock.safeExtend({
       attemptId: id,
       assessment: ExerciseAssessment,
       feedback: assessmentNote,
-      assessmentMethod: ExerciseAssessmentMethod.optional(),
+      assessmentMethod: ExerciseAssessmentMethod.exclude(["test_execution"], {
+        error: "Only the server can record test_execution. Use self or agent_review.",
+      }).optional(),
       evidence: assessmentNote,
     }),
     ({ lessonId, id, blockId, attemptId, assessment, ...details }) =>

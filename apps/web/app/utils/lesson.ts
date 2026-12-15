@@ -27,15 +27,19 @@ export function blockOutlineTitle(
         title = shortPhrase(markdownOutlinePhrase(block.markdown));
         break;
       case "exercise":
-        title = shortPhrase(markdownOutlinePhrase(block.prompt));
+        title = shortPhrase(
+          markdownOutlinePhrase("statement" in block ? block.statement.goal : block.prompt),
+        );
         break;
       case "comparison":
         title = shortPhrase(markdownOutlinePhrase(block.explanation ?? ""));
         break;
       case "code":
         title = shortPhrase(
-          markdownOutlinePhrase(block.explanation ?? "") ||
-            block.code.trim().split("\n", 1)[0] ||
+          block.prediction ||
+            markdownOutlinePhrase(block.explanation ?? "") ||
+            block.entry ||
+            block.code?.trim().split("\n", 1)[0] ||
             "",
         );
         break;

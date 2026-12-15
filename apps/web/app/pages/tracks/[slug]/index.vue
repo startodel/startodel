@@ -194,7 +194,6 @@ async function save() {
   <UiTrackOverview
     v-model:selected="selected"
     :track="track"
-    :practice="data?.practice"
     :links="ownerId ? links : undefined"
     :load-failed="!!error"
     :topics="topics"

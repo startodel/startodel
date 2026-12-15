@@ -62,7 +62,7 @@ export function analyticsHttpTests(
     });
     const details = {
       feedback: "Explain why <cost> is relative.",
-      assessmentMethod: "test_execution" as const,
+      assessmentMethod: "agent_review" as const,
       evidence: "Two sample plans had equal cost.",
     };
     const result = (await learner.assessExerciseAttempt(
@@ -113,11 +113,10 @@ export function analyticsHttpTests(
       readerToken = await token(b);
     const overview = await call(ownerToken, { slug: track.slug });
     expect(overview.structuredContent).not.toHaveProperty("lessons");
+    expect(overview.structuredContent.topics[0]).not.toHaveProperty("practice");
     expect(overview.structuredContent).toMatchObject({
       counts: { learners: 1 },
-      topics: [
-        { exerciseCompletion: 1, practice: { completed: 0, total: 1, status: "not-started" } },
-      ],
+      topics: [{ exerciseCompletion: 1 }],
       quizTotals: { dontKnowRate: 0.5, confidentWrongRate: 1 },
       questions: [
         {
@@ -172,9 +171,9 @@ export function analyticsHttpTests(
     const report = await request(`/tracks/${track.slug}/analytics?learner=${enrollment.id}`, a);
     const rendered = (await report.text()).split('<script type="application/json"')[0]!;
     expect(rendered).toContain(details.evidence);
-    expect(rendered).toContain(en.analytics.testExecution);
+    expect(rendered).toContain(en.analytics.agentReview);
     expect(rendered).toContain(en.analytics.outdated);
-    expect(rendered).toContain("Verified practice");
+    expect(rendered).not.toContain("Verified practice");
     expect(rendered).toContain(`datetime="${detail.exercises[0].assessedAt}"`);
     expect(detail.answers).toMatchObject([
       { unknown: true, correct: null, reaskCorrect: true },

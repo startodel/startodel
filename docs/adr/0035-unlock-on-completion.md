@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Revises the completion and prerequisite rules in [ADR 0013](0013-mastery-auto-raise.md).
+Accepted. Revises the completion and prerequisite rules in [ADR 0013](0013-mastery-auto-raise.md). [ADR 0055](0055-optional-exercise-practice.md) removes Exercise Attempts as evidence for Mastery and Review scheduling while preserving completion and prerequisites.
 
 ## Context
 
@@ -16,6 +16,6 @@ A Track is finished when it contains at least one Topic and every member Topic i
 
 ## Consequences
 
-The Track, Dashboard and Lesson reader compute progress from the Owner's current Lesson Progress and Mastery. Existing Owners see the new path on their next read request. Quiz Attempts and Exercise Attempts continue to provide evidence for Mastery, Review scheduling and Practice under ADRs 0013 and 0031.
+The Track, Dashboard and Lesson reader compute progress from the Owner's current Lesson Progress and Mastery. Existing Owners see the new path on their next read request. Quiz Attempts provide evidence for automatic Mastery 2 under [ADR 0013](0013-mastery-auto-raise.md). Exercise assessments update the Practice Queue independently of Mastery and Reviews under [ADR 0055](0055-optional-exercise-practice.md).
 
 The Lesson reader shows “Lesson read” and names any Topics unlocked by that read. A pending Quiz takes precedence over the Topic completion detail in this status line. The learner can continue with any score. The [Lesson reader rule](0040-active-track-next-step.md#consequences) continues to the following Lesson and offers a due Review separately.

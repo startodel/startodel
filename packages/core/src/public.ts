@@ -1,13 +1,18 @@
 import type { ProfileLink } from "./public-profile.ts";
 import type {
   Block,
+  ExerciseV2,
   LessonTerms,
   TrackLanguage,
   TrackVisibility,
   TrackSources,
 } from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
-import { compatibleQuizQuestion } from "./translation.ts";
+import {
+  applyExerciseTranslation,
+  applyCodeTranslation,
+  compatibleQuizQuestion,
+} from "./translation.ts";
 import type {
   LessonTranslationBlocks,
   TranslatedBlock,
@@ -57,12 +62,80 @@ export function publicLessonBlock(block: Block): PublicBlock {
     : publicBlock(block);
 }
 
+type SingleExercise = Extract<ExerciseV2, { kind: string }>;
+type VisibleTask = Pick<SingleExercise, "kind" | "instructions" | "files"> & {
+  checks: Omit<SingleExercise["checks"][number], "onFail">[];
+};
+export type PublicExercise = Pick<
+  ExerciseV2,
+  | "type"
+  | "id"
+  | "title"
+  | "introduction"
+  | "statement"
+  | "runtime"
+  | "command"
+  | "difficulty"
+  | "capstone"
+> &
+  (VisibleTask | { steps: (VisibleTask & { id: string })[] });
+
+/** Allowlist for Session, public, enrolled MCP, and write responses. Safe to reapply. */
+export function publicExercise(
+  block: PublicExercise,
+  exclude: readonly string[] = [],
+): PublicExercise {
+  const { type, id, title, introduction, statement, difficulty, capstone, runtime, command } =
+    block;
+  const shared = {
+    type,
+    id,
+    title,
+    introduction,
+    statement,
+    difficulty,
+    capstone,
+    runtime,
+    command,
+  };
+  function visible({ kind, instructions, files, checks }: VisibleTask) {
+    return {
+      kind,
+      instructions,
+      files: files.filter((file) =>
+        file.role === "starter"
+          ? !exclude.includes("starterCode")
+          : (file.role === "readonly" || file.role === "test") && !exclude.includes("code"),
+      ),
+      checks: checks
+        .filter((check) => check.visibility === "visible")
+        .map(({ id, title, visibility }) => ({ id, title, visibility })),
+    };
+  }
+  return "steps" in block
+    ? { ...shared, steps: block.steps.map((step) => ({ id: step.id, ...visible(step) })) }
+    : { ...shared, ...visible(block) };
+}
+
+export function withoutPrivateExercise(block: Block) {
+  return block.type === "exercise" && "statement" in block ? publicExercise(block) : block;
+}
+
 export type PublicBlock<Q extends PublicQuizQuestion = PublicQuizQuestion> =
-  | Exclude<Block, { type: "quiz" | "exercise" }>
-  | Omit<Extract<Block, { type: "exercise" }>, "solution">
+  | Exclude<Block, { type: "quiz" | "exercise" | "code" }>
+  | Omit<Extract<Block, { type: "code" }>, "expectedOutput">
+  | PublicExercise
+  | Omit<Extract<Block, { type: "exercise"; prompt: string }>, "solution">
   | (Omit<Quiz, "questions"> & {
       questions: Q[];
     });
+
+/** Strip the author check after applying Translations, which need the original Block Hash. */
+export function withoutExpectedOutput(block: Block): Block {
+  if (block.type !== "code" || block.expectedOutput === undefined) return block;
+  const { expectedOutput: _output, ...visible } = block;
+  return visible;
+}
 
 export function publicBlock(block: PublicBlock): PublicBlock {
   const { id, type, title } = block;
@@ -75,6 +148,7 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         questions: block.questions.map(publicQuizQuestion),
       };
     case "exercise":
+      if ("statement" in block) return publicExercise(block);
       return {
         type,
         id,
@@ -96,6 +170,12 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         id,
         title,
         code: block.code,
+        notes: block.notes,
+        files: block.files?.map(({ path, code, notes }) => ({ path, code, notes })),
+        entry: block.entry,
+        runnable: block.runnable,
+        runtime: block.runtime,
+        prediction: block.prediction,
         language: block.language,
         explanation: block.explanation,
       };
@@ -142,20 +222,25 @@ export function overlayPublicBlocks(
   });
 }
 
+function isAuthoredExercise(block: PublicExercise): block is ExerciseV2 {
+  return "steps" in block ? block.steps.every((step) => "hints" in step) : "hints" in block;
+}
+
 function overlayPublicBlock(
   block: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>,
   translated: TranslatedBlock,
   current: boolean,
   languages?: ReadingLanguages,
 ): PublicBlock {
+  if (block.type === "code") return applyCodeTranslation(block, translated);
+  if (block.type === "exercise" && "statement" in block) {
+    // Like Code Blocks, the SQL preview retains the original until source alignment.
+    return isAuthoredExercise(block) ? applyExerciseTranslation(block, translated) : block;
+  }
   const titled = withTitle(block, translated.title);
   switch (titled.type) {
     case "theory":
       return translated.markdown == null ? titled : { ...titled, markdown: translated.markdown };
-    case "code":
-      return translated.explanation == null
-        ? titled
-        : { ...titled, explanation: translated.explanation };
     case "comparison":
       return {
         ...(translated.explanation == null

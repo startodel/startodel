@@ -357,6 +357,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
+    UiCodeBar: "UiCodeViewer",
     UiTermsCheckbox: "UiQuestionnaire",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(
@@ -884,6 +885,20 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
   expect(exercise).not.toMatch(/:solution=|v-bind=/);
   expect(reader).toContain('<slot v-else-if="b.type === \'quiz\'" name="quiz" :block="b">');
   expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
+});
+
+test("the Lesson and showcase share the Exercise v2 announcement and Solve dialog", () => {
+  for (const file of [
+    "pages/lessons/[id].vue",
+    "components/showcase/screens/Lesson.vue",
+    "components/showcase/sections/Lesson.vue",
+  ])
+    expect(sourceOf(file)).toContain("<UiExerciseAnnouncement");
+  const announcement = sourceOf("components/ui/ExerciseAnnouncement.vue");
+  expect(announcement).toContain("<UiModal");
+  expect(announcement).toContain("#trigger");
+  expect(announcement).toContain("<UiProse");
+  expect(announcement).not.toMatch(/UiExerciseEditor|UiTestRunner|\$fetch/);
 });
 
 test("the Public Track and its specimen pass data to one screen and fill no slots", () => {

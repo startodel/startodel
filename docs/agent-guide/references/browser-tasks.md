@@ -1,6 +1,6 @@
 # Browser tasks and timers
 
-This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The snippet runs in a browser console. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
+This is the confident-learner example for intermediate JavaScript developers. For beginner pacing, read [stream roles](stream-roles-beginner.md) or [a running total](array-reduce-beginner.md). Glossary entry for `terms`: **task**, one piece of work the browser runs to completion. The runnable example isolates the same message order in Node.js. In Track Sources, cite the WHATWG HTML Living Standard’s event loop processing model (accessed 27 November 2026).
 
 ```json
 [
@@ -11,28 +11,36 @@ This is the confident-learner example for intermediate JavaScript developers. Fo
     "markdown": "You’re debugging a button that logs two messages on each click. One comes from a timer set for zero milliseconds. The other comes from the last line of the click handler. You can isolate the timing without wiring up a button. Each message has a different label so you can trace it back to the line that printed it."
   },
   {
-    "type": "exercise",
-    "kind": "predict",
-    "id": "one-task",
-    "title": "Predict the order",
-    "prompt": "Put the two messages in the order you expect. Can a zero-delay timer interrupt the handler?",
-    "language": "js",
-    "starterCode": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
-    "solution": "The handler prints `sync` before the timer can call `report` and print `timer`."
-  },
-  {
     "type": "code",
+    "runnable": true,
+    "runtime": "node-26",
     "id": "order",
     "title": "timers.js",
+    "prediction": "In what order will timer and sync appear?",
     "language": "js",
     "code": "function report() {\n  console.log('timer');\n}\nsetTimeout(report, 0);\nconsole.log('sync');",
-    "explanation": "After writing your prediction, run the snippet in the browser console."
+    "explanation": "Node.js and the browser give the same order for these two messages.",
+    "notes": [
+      {
+        "from": 1,
+        "to": 3,
+        "text": "Defining `report` prints nothing. Calling it prints `timer`."
+      },
+      {
+        "line": 4,
+        "text": "The timer receives the function to call later. Even when the delay has passed, the timer waits for the current work to finish."
+      },
+      {
+        "line": 5,
+        "text": "The console shows `sync` first. Only after this task ends can the browser call `report` and print `timer`."
+      }
+    ]
   },
   {
     "type": "theory",
     "id": "order-trace",
-    "title": "Trace the two log calls",
-    "markdown": "The console shows `sync` first. The first three lines define `report`: when called, it prints `timer`. Defining it prints nothing. The fourth line, `setTimeout(report, 0)`, asks the browser to call it later. The browser finishes its current piece of work. That includes the last line, which prints `sync`. Even if the delay has already passed, the timer waits. The browser can then call `report`, which prints `timer`. One piece of work the browser runs to completion is called a **task**."
+    "title": "One task at a time",
+    "markdown": "A **task** is one piece of work the browser runs to completion. The click handler and the timer callback belong to separate tasks. A shorter timer delay cannot interrupt the handler."
   },
   {
     "type": "callout",

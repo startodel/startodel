@@ -133,49 +133,55 @@ export function trackChecks(db: Connection, userId: string) {
     };
   }
 
-  return {
-    async checkTrack(
-      ref: CatalogKey,
-      proposedEdges?: readonly TrackGraphEdge[],
-      checkStarterTodo?: boolean,
-      checkWriteExercise?: boolean,
-    ) {
-      const loaded = await load(ref);
-      // Checks are an authoring tool: a learner never receives the author's report.
-      if (!loaded || loaded.graph.track.enrolled) return;
-      const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
-      return checkTrack({
-        topics: loaded.graph.topics.map((topic) => topic.slug),
-        edges: loaded.graph.edges.flatMap((edge) => {
-          const from = slugOf.get(edge.fromTopicId);
-          const to = slugOf.get(edge.toTopicId);
-          return from && to ? [{ from, to }] : [];
-        }),
-        proposedEdges,
-        checkStarterTodo,
-        checkWriteExercise,
-        description: loaded.graph.track.description,
-        track: loaded.graph.track,
-        topicsContent: loaded.topics.map((topic) => ({
-          slug: topic.slug,
-          topicId: topic.id,
-          summary: topic.summary,
-          objectives: topic.objectives,
-          language: topic.language,
-          revision: topic.revision,
-          translations: topic.translations,
-          lessons: topic.lessons,
+  async function checkTrackWithContent(
+    ref: CatalogKey,
+    proposedEdges?: readonly TrackGraphEdge[],
+    checkStarterTodo?: boolean,
+    checkWriteExercise?: boolean,
+  ) {
+    const loaded = await load(ref);
+    // Checks are an authoring tool: a learner never receives the author's report.
+    if (!loaded || loaded.graph.track.enrolled) return;
+    const slugOf = new Map(loaded.graph.topics.map((topic) => [topic.id, topic.slug]));
+    const report = checkTrack({
+      topics: loaded.graph.topics.map((topic) => topic.slug),
+      edges: loaded.graph.edges.flatMap((edge) => {
+        const from = slugOf.get(edge.fromTopicId);
+        const to = slugOf.get(edge.toTopicId);
+        return from && to ? [{ from, to }] : [];
+      }),
+      proposedEdges,
+      checkStarterTodo,
+      checkWriteExercise,
+      description: loaded.graph.track.description,
+      track: loaded.graph.track,
+      topicsContent: loaded.topics.map((topic) => ({
+        slug: topic.slug,
+        topicId: topic.id,
+        summary: topic.summary,
+        objectives: topic.objectives,
+        language: topic.language,
+        revision: topic.revision,
+        translations: topic.translations,
+        lessons: topic.lessons,
+      })),
+      translations: {
+        primaryLanguage: loaded.graph.track.language,
+        availableLanguages: loaded.graph.track.availableLanguages,
+        revision: loaded.graph.track.revision,
+        translations: loaded.trackRows.map(({ language, sourceRevision }) => ({
+          language,
+          sourceRevision,
         })),
-        translations: {
-          primaryLanguage: loaded.graph.track.language,
-          availableLanguages: loaded.graph.track.availableLanguages,
-          revision: loaded.graph.track.revision,
-          translations: loaded.trackRows.map(({ language, sourceRevision }) => ({
-            language,
-            sourceRevision,
-          })),
-        },
-      });
+      },
+    });
+    return { report, topics: loaded.topics };
+  }
+
+  return {
+    checkTrackWithContent,
+    async checkTrack(...args: Parameters<typeof checkTrackWithContent>) {
+      return (await checkTrackWithContent(...args))?.report;
     },
     async getTranslationStatus(ref: CatalogKey, language?: string) {
       const loaded = await load(ref);

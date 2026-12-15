@@ -61,16 +61,6 @@ const assessment = (value: string | null) =>
       />
       <UiStat :label="t('analytics.topicsComplete')" :value="n(detail.learner.topicsComplete)" />
       <UiStat
-        v-if="detail.learner.practice.total"
-        :label="t('analytics.verifiedPractice')"
-        :value="
-          t('analytics.readOf', {
-            read: n(detail.learner.practice.completed),
-            total: n(detail.learner.practice.total),
-          })
-        "
-      />
-      <UiStat
         v-if="detail.learner.mastery !== null"
         :label="t('analytics.medianMastery')"
         :value="n(detail.learner.mastery)"
@@ -85,18 +75,12 @@ const assessment = (value: string | null) =>
         { key: 'title', label: t('analytics.stepTopic') },
         { key: 'read', label: t('analytics.progress') },
         { key: 'mastery', label: t('analytics.masteryByTopic') },
-        { key: 'practice', label: t('analytics.verifiedPractice') },
       ]"
     >
       <template #cell-read="{ row }">{{
         t("analytics.readOf", { read: n(row.read), total: n(row.lessons) })
       }}</template>
       <template #cell-mastery="{ row }"><UiMasteryRing :level="row.mastery" named /></template>
-      <template #cell-practice="{ row }">{{
-        row.practice.total
-          ? t("analytics.readOf", { read: n(row.practice.completed), total: n(row.practice.total) })
-          : t("analytics.noneInTopic")
-      }}</template>
     </UiTable>
 
     <UiSectionHeading :level="3" :title="t('analytics.answers')" :count="detail.answers.length" />

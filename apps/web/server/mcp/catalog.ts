@@ -4,6 +4,8 @@ import {
   LESSON_QUIZ_QUESTION_COUNT,
   LESSON_TARGET_MINUTES,
   LessonBlockPayloads,
+  LessonBlockUpdates,
+  type LessonBlocks,
   LessonTermInputs,
   MasteryLevel,
   MAX_LESSON_BLOCKS,
@@ -17,16 +19,25 @@ import {
   TopicSlug,
   TopicObjectives,
   TrackLanguage,
-  VerifiedPracticeProgress,
+  PracticeLevel,
   lessonCharCounts,
   lessonSizeMetrics,
   lessonSizeWarnings,
+  withoutExpectedOutput,
+  withoutPrivateExercise,
   assertRequestedLanguage,
 } from "@startodel/core";
 import { z } from "zod";
 import { registerTrackContent } from "./track-content";
+import { registerExerciseValidation } from "./validate-exercise";
+import { checkTrackOutput, MAX_TRACK_OUTPUT_CHECKS, OUTPUT_CHECK_MS } from "./expected-output";
 import { lessonWarnings } from "./lesson-warnings";
-import { lessonCodeFields, registerLessonBlocks } from "./lesson-blocks";
+import {
+  exerciseWriting,
+  codeWriting,
+  lessonCodeFields,
+  registerLessonBlocks,
+} from "./lesson-blocks";
 import { privateTrackPath } from "../../shared/locale";
 import {
   authoringHint,
@@ -107,7 +118,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "list_topics",
-    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount, Mastery levels (0 if unassessed) and verified practice progress. Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
+    "Search your Topic Catalog by optional literal slug prefix. Returns Topics with lessonCount, Mastery levels (0 if unassessed) and Practice Level for queued Exercise steps. Pass language to read each Topic in that language, with translation original, up_to_date, stale or missing.",
     z.strictObject({
       prefix: z
         .string()
@@ -133,7 +144,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_topic",
-    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, verified practice progress, Lesson summaries, prerequisites and dependents. Use the member Topic ID from get_track_graph for an Enrollment. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
+    "Inspect a Topic by exactly one slug or ID. Returns its Mastery, Practice Level for queued Exercise steps, Lesson summaries, prerequisites and dependents. Use the member Topic ID from get_track_graph for an Enrollment. Pass language to read translated text, with translation original, up_to_date, stale or missing on each Topic and Lesson.",
     TopicLookup.safeExtend({ language: TrackLanguage.optional() }),
     async (ref) => {
       const details = await data.getTopicDetails(catalogKey(ref));
@@ -142,7 +153,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       const lessons = await data.presentLessonSummaries(details.lessons, ref.language);
       return {
         ...details,
-        lessons: lessons.map(lessonLink),
+        lessons: lessons.map((lesson) => lessonLink(lesson)),
         prerequisites: await data.presentTopics(details.prerequisites, ref.language),
         dependents: await data.presentTopics(details.dependents, ref.language),
         topic: topic && { ...topic, url: entityUrl(origin, "topics", topic.id) },
@@ -150,7 +161,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     },
     { readOnlyHint: true },
     z.looseObject({
-      practice: VerifiedPracticeProgress,
+      practiceLevel: PracticeLevel.optional(),
       mastery: z.looseObject({ level: MasteryLevel }),
     }),
   );
@@ -223,7 +234,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_track_graph",
-    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, verified practice progress for the Track and each Topic, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
+    "Read a Track by track (slug or UUID) or trackId (UUID). Returns its canonical track.url, ordered Topics, Mastery, Practice Level for each Topic with queued Exercise steps, Lesson and read counts, internal edges, suggested Topics and nextAction (lesson, finished or awaiting_author). nextTopicId identifies the Topic chosen for that action, if any. Completed prerequisites and prerequisites at Mastery 2 or higher unlock dependents. nextLesson mirrors the lesson action for compatibility. Pass language to read Track and Topic text in that language, with a translation status on each.",
     trackLookup.safeExtend({
       language: TrackLanguage.optional(),
     }),
@@ -261,14 +272,14 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     },
     { readOnlyHint: true },
     z.looseObject({
-      practice: VerifiedPracticeProgress,
       topics: z.array(topicProgressResult),
     }),
   );
+  registerExerciseValidation(register, data);
   const proposedEdge = z.strictObject({ from: TopicSlug, to: TopicSlug });
   register(
     "check_track",
-    `Read a Track by track (slug or UUID) or trackId (UUID). Unsupported markup or line breaks in stored Quiz prompts, option text or feedback produce quiz_invalid_text errors, including the language for a Translation. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz question issues include lessonId, blockId, zero-based questionIndex, optionIndex for a specific option, and a patchPath to use in edit_lesson_blocks. An empty Quiz points to questions. Exercise warnings identify lessonId, blockId and patchPath: exercise_empty_prompt for fewer than 10 trimmed characters in any Exercise. predict_exercise_without_code flags a predict or program-based explain Exercise that points to missing or later code. Show the program in starterCode or directly above the Exercise. Only write Exercises (the default kind) receive exercise_starter_equals_solution and, for a programming language, exercise_solution_without_code. Set checkStarterTodo true to also report exercise_starter_without_todo for write Exercises. Set checkWriteExercise to true to report topic_without_write_exercise once per Topic whose Exercises are all predict or explain. An omitted kind counts as write. Topics without Exercises receive only topic_without_exercise for missing practice. track_audience_missing and topic_objectives_missing flag absent fields when Lessons exist. topic_objectives_count flags a non-empty list outside 3–6 items. topic_objective_not_plain_text flags a leading list or heading marker. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. quiz_option_position_reference warns once per Quiz field that refers to an option by label or position, including in Translations. Content warnings are a Topic outside the recommended range of ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), an original Topic summary with a line break or leading list or heading marker (topic_summary_not_plain_text), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor and at least ${QUIZ_CORRECT_LENGTH_MIN_EXTRA} characters longer than that average, with at least one trimmed option of ${QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH} characters or more (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a question missing its own snippet when its Quiz immediately follows a Code or Comparison Block, or its prompt, Question Variant or option refers to a surrounding example or names a top-level variable (including destructured bindings), function or class declared by an earlier Code Block or Comparison side in the same Lesson in JavaScript, JSX, TypeScript or TSX (quiz_question_needs_code), and distinctive wording in a Quiz prompt, Question Variant or option that is absent from the current Lesson, earlier Lessons of its Topic and all Lessons of its direct or transitive prerequisite Topics inside the Track, including their glossaries (quiz_term_not_taught). The snippet check skips a Question Variant with its own or inherited snippet. Question snippets supply wording only in their own Lesson. The wording check skips route paths, standalone file names and inline code that does not parse as JavaScript. In parseable examples it skips string literals and locally declared names and checks the external APIs. Reuse the Lesson’s wording, teach the term first, or define it in the Lesson glossary. Further content warnings cover a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. code_without_trace flags a Code Block without an immediately following Theory Block. Use a Content Audit to check that the walkthrough explains every unfamiliar operation. Other Lesson quality warnings include block_too_many_new_terms, teaching_forward_reference, topic_without_exercise, topic_without_diagram, track_without_links and lesson_too_short. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts ${lessonCodeFields}. lesson_term_unused warns when the reader cannot mark a Term name or alias in teaching prose, including inline code spans. A partial glossary Translation also warns with translation_missing. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. A translation_stale issue with a question path identifies Quiz wording that falls back to the original until rewritten. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
+    `Read a Track by track (slug or UUID) or trackId (UUID). Unsupported markup or line breaks in stored Quiz prompts, option text or feedback produce quiz_invalid_text errors, including the language for a Translation. Optional proposedEdges are prerequisite-to-dependent slug pairs, at most 200, validated as a dry run as if added, without writing. Returns ok and issues. ok is false when any issue has severity error. Warnings leave ok true. Each issue has code, severity (error or warning), slugs, topicId and lessonId when a Topic or Lesson is the subject, and a short English message. Quiz question issues include lessonId, blockId, zero-based questionIndex, optionIndex for a specific option, and a patchPath to use in edit_lesson_blocks. An empty Quiz points to questions. Exercise warnings identify lessonId, blockId and patchPath. For Exercise v2, exercise_too_long flags a single task over 10 minutes or a Capstone without steps. exercise_multiple_goals flags chained goals or over six requirements on a single non-capstone task. exercise_no_visible_check, exercise_without_examples and exercise_hidden_test_leaks point to missing visible Checks, missing examples or copied Hidden Test lines. No Exercise runs here. Call validate_exercise separately for Runner findings on each Exercise v2 Block. Legacy warnings include exercise_empty_prompt for fewer than 10 trimmed characters. predict_exercise_without_code flags a predict or program-based explain Exercise that points to missing or later code. Show the program in starterCode or directly above the Exercise. Only write Exercises (the default kind) receive exercise_starter_equals_solution and, for a programming language, exercise_solution_without_code. Set checkStarterTodo true to also report exercise_starter_without_todo for write Exercises. Set checkWriteExercise to true to report topic_without_write_exercise once per Topic whose Exercises are all predict or explain. An omitted kind counts as write. Exercises are optional. topic_without_quiz flags each Topic with Lessons and no Quiz because automatic Mastery 2 requires Quiz evidence. track_audience_missing and topic_objectives_missing flag absent fields when Lessons exist. topic_objectives_count flags a non-empty list outside 3–6 items. topic_objective_not_plain_text flags a leading list or heading marker. Graph errors are a cycle, with its path, and a proposed TopicEdge that references a slug not on the Track. Content errors are a Topic with no Lessons, a Lesson with no Blocks, and a Quiz question with a missing or out-of-range correctIndex, fewer than 2 options, or duplicate options. Graph warnings are a TopicEdge pointing backwards against Track order, a Topic after the first with no incoming prerequisite inside the Track, and a Topic unreachable from the Track's roots. Roots are Topics in the Track with no incoming TopicEdge. quiz_option_position_reference warns once per Quiz field that refers to an option by label or position, including in Translations. Content warnings are a Topic outside the recommended range of ${TOPIC_LESSON_COUNT.min}–${TOPIC_LESSON_COUNT.max} Lessons (topic_lesson_count), an original Topic summary with a line break or leading list or heading marker (topic_summary_not_plain_text), correct answers skewed to one position in a Lesson (at least 4 answers, with three quarters at one correctIndex) or across the Track (that same rule, or more than 40% of at least 10 answers when that share also beats an even split of the widest question), a correct option longer than 1.3x the average distractor and at least ${QUIZ_CORRECT_LENGTH_MIN_EXTRA} characters longer than that average, with at least one trimmed option of ${QUIZ_LENGTH_TELL_MIN_OPTION_LENGTH} characters or more (quiz_correct_longer), a duplicate or near-duplicate Quiz question in another Lesson (quiz_duplicate_question), a question missing its own snippet when its Quiz immediately follows a Code or Comparison Block, or its prompt, Question Variant or option refers to a surrounding example or names a top-level variable (including destructured bindings), function or class declared by an earlier Code Block or Comparison side in the same Lesson in JavaScript, JSX, TypeScript or TSX (quiz_question_needs_code), and distinctive wording in a Quiz prompt, Question Variant or option that is absent from the current Lesson, earlier Lessons of its Topic and all Lessons of its direct or transitive prerequisite Topics inside the Track, including their glossaries (quiz_term_not_taught). The snippet check skips a Question Variant with its own or inherited snippet. Question snippets supply wording only in their own Lesson. The wording check skips route paths, standalone file names and inline code that does not parse as JavaScript. In parseable examples it skips string literals and locally declared names and checks the external APIs. Reuse the Lesson’s wording, teach the term first, or define it in the Lesson glossary. Further content warnings cover a Lesson with no Quiz, a Lesson over the recommended size (${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} characters of learner-facing text, ${MAX_LESSON_CODE_LENGTH} characters of code, or ${MAX_LESSON_CODE_BLOCKS} Code Blocks), and an empty or very short Track description. code_not_runnable_when_runtime_available flags plain JavaScript or TypeScript examples. Editable TypeScript and JavaScript in write Exercises and runnable Node.js examples get Language Intelligence across files. Other languages have syntax highlighting where supported. run_instruction_in_prose flags local run directions in Theory or a Code explanation. prediction_in_prose flags output questions in Theory or a Callout immediately before or after a runnable Code Block without a prediction. Move the question to that Code Block. Only the Track Owner can check expectedOutput. Run up to ${MAX_TRACK_OUTPUT_CHECKS} original examples with expectedOutput in order within ${OUTPUT_CHECK_MS / 1000} seconds. expected_output_mismatch warns with lessonId, blockId and a short expected vs actual diff. outputChecks counts verified and notVerified Blocks. Unavailable, incomplete or skipped runs add no warning. code_without_trace flags missing notes in a runnable example at notes or files[i].notes. code_retold_in_following_theory flags repeated line markers in the Theory immediately after code. Use a Content Audit to check that the walkthrough explains every unfamiliar operation. Other Lesson quality warnings include block_too_many_new_terms, teaching_forward_reference, topic_without_diagram, track_without_links and lesson_too_short. A Topic with no Lessons is an error and does not also warn about the Lesson count. lesson_text_too_long counts learner-facing prose. lesson_code_too_long counts ${lessonCodeFields}. lesson_term_unused warns when the reader cannot mark a Term name or alias in teaching prose, including inline code spans. A partial glossary Translation also warns with translation_missing. Translation warnings, for every Available Language including the Primary Language when an original differs from it, are translation_missing when the Track text, a Topic or a Lesson has no Translation, and translation_stale when that Translation is stale. A translation_stale issue with a question path identifies Quiz wording that falls back to the original until rewritten. Each carries language, and topicId or lessonId when a Topic or Lesson is the subject. They leave ok true and do not block publishing. The graph check cannot judge meaning, only structure. Call it after building or editing a Track, and again before publishing. Fix every error. Fix every warning or justify it. The app never translates, so you write each missing Translation and Stale Translation. Publishing is blocked while any issue is an error.`,
     trackLookup.safeExtend({
       checkStarterTodo: z.boolean().optional(),
       checkWriteExercise: z.boolean().optional(),
@@ -276,10 +287,9 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     }),
     async ({ trackId, track, proposedEdges, checkStarterTodo, checkWriteExercise }) => {
       const check = (key: string | { slug: string }) =>
-        data.checkTrack(key, proposedEdges, checkStarterTodo, checkWriteExercise);
-      const report = track ? await resolveTrack(track, check) : await check(trackId!);
-      if (!report) return;
-      return { ok: report.ok, issues: report.issues };
+        data.checkTrackWithContent(key, proposedEdges, checkStarterTodo, checkWriteExercise);
+      const checked = track ? await resolveTrack(track, check) : await check(trackId!);
+      if (checked) return checkTrackOutput(data.userId, checked);
     },
     { readOnlyHint: true },
   );
@@ -298,8 +308,22 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     },
     { readOnlyHint: true },
   );
-  function lessonLink<T extends { id: string }>(row: T) {
-    return { ...row, url: entityUrl(origin, "lessons", row.id) };
+  function lessonLink<
+    T extends { id: string; userId?: string; translation?: string; blocks?: LessonBlocks },
+  >(row: T, read = false) {
+    const original = !row.translation || row.translation === "original";
+    return {
+      ...row,
+      ...(row.blocks &&
+        (!read || !original || row.userId !== data.userId) && {
+          blocks: row.blocks.map((block) =>
+            withoutPrivateExercise(
+              original && row.userId === data.userId ? block : withoutExpectedOutput(block),
+            ),
+          ),
+        }),
+      url: entityUrl(origin, "lessons", row.id),
+    };
   }
   type LessonCard = NonNullable<Awaited<ReturnType<UserData["getLesson"]>>> & {
     translation?: string;
@@ -320,7 +344,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   function lessonCard(
     row: LessonCard,
     topicSlug: string,
-    options: { includeBlocks?: boolean; blockIds?: boolean; warn?: boolean },
+    options: { includeBlocks?: boolean; blockIds?: boolean; warn?: boolean; read?: boolean },
   ) {
     const warnings = options.warn ? writeWarnings(row) : [];
     const counts = lessonCharCounts(row.blocks);
@@ -344,7 +368,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
       ...(options.blockIds ? { blockIds: row.blocks.map((block) => block.id) } : {}),
     };
     if (!options.includeBlocks) return summary;
-    return { ...lessonLink(row), ...summary, blocks: row.blocks };
+    return { ...lessonLink(row, options.read), ...summary };
   }
   async function publishLesson(
     row: LessonCard & {
@@ -400,7 +424,9 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     terms: LessonTermInputs.optional(),
   });
   const lessonWriting = [
-    "Open with the learner’s problem from the previous Lesson or the Track goal. Show the smallest example and ask for an unscored prediction before explaining it. A predict or explain Exercise about a program must show it in read-only starterCode or in a Code Block directly above. Never ask about an unseen example. Put the run instruction in the one-sentence Code Block caption after the prediction. Immediately trace each Code Block line by line in theory, including all unfamiliar details (at most three per example). Name the idea, define it in prose and add it to terms with any aliases.",
+    exerciseWriting,
+    codeWriting,
+    "Open with the learner’s problem from the previous Lesson or the Track goal. Use the smallest example’s prediction field for an unscored Prediction when the output might surprise the learner. Keep output questions out of Theory and separate predict Exercises. A legacy predict or explain Exercise about a program must show it in read-only starterCode or in a Code Block directly above. Never ask about an unseen example. After the prediction, use Code Notes to explain up to three unfamiliar details per example. In Theory, name the idea, explain the mental model and add the idea to terms with any aliases.",
     `Use one scenario: ${LESSON_QUIZ_QUESTION_COUNT.min} to ${LESSON_QUIZ_QUESTION_COUNT.max} Quiz questions on what was taught, optional Exercise, one practical tip, then three checkable statements and the next Lesson.`,
     "Quiz prompts, option text and feedback use one line with only inline code, bold or italic markup. Put snippets in questions[i].code. Use { text, feedback? } options: explain each wrong choice in its feedback and the right answer in the question’s explanation. Keep authored order. Practice shuffles questions and options and keeps the option order on Re-ask. Refer to choices by content.",
     `Teach one concept in ${LESSON_TARGET_MINUTES.min}–${LESSON_TARGET_MINUTES.max} minutes within ${MAX_LESSON_BLOCKS} Blocks, ${MAX_LESSON_TEXT_LENGTH} text characters, ${MAX_LESSON_CODE_LENGTH} code characters and ${MAX_LESSON_CODE_BLOCKS} Code Blocks.`,
@@ -501,6 +527,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
     `Update by lessonId or id. Use expectedRevision to reject stale edits and dryRun to preview. Supplying blocks or terms replaces that list: retain existing ids. Use edit_lesson_blocks for a partial edit. Pass language for a Translation with original ids, structure and option order. ${lessonWriting}`,
     lessonLookup.safeExtend({
       ...lesson.partial().shape,
+      blocks: LessonBlockUpdates.optional(),
       expectedRevision,
       dryRun: z.boolean().optional(),
       language: TrackLanguage.optional(),
@@ -518,12 +545,12 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
   );
   register(
     "get_lesson",
-    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, including authored Question Variants, before teaching or editing it. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing. quizTranslationFallbacks identifies translated questions or variants that use original wording after a source mismatch, by blockId, questionIndex and optional variantIndex.",
+    "Read one full Lesson by lessonId or id. Returns the glossary (terms) and ordered Blocks, each with its stable id, including Code Block prediction prompts and authored Question Variants, before teaching or editing it. Only the Owner reading original Blocks receives full Exercise v2 data. Other reads omit hidden tests, hidden Checks, onFail, hints, rubrics and solutions. Prefer update_lesson_block, insert_lesson_block, delete_lesson_block or move_lesson_block for a small fix. Pass language to read a Translation: original structure and code, translated text where it exists, and translation original, up_to_date, stale or missing. quizTranslationFallbacks identifies translated questions or variants that use original wording after a source mismatch, by blockId, questionIndex and optional variantIndex.",
     lessonLookup.safeExtend({ language: TrackLanguage.optional() }),
     async ({ lessonId, id, language }) => {
       const row = await data.getLesson(lessonId ?? id!);
       if (!row) return;
-      return lessonLink(await data.presentLesson(row, language));
+      return lessonLink(await data.presentLesson(row, language), true);
     },
     { readOnlyHint: true },
     lessonResult,
@@ -542,7 +569,7 @@ export function registerCatalog(register: Register, data: UserData, origin: stri
         ref.language,
       );
       return presented.map((row) =>
-        lessonCard(row, parent.slug, { includeBlocks: ref.includeBlocks }),
+        lessonCard(row, parent.slug, { includeBlocks: ref.includeBlocks, read: true }),
       );
     },
     { readOnlyHint: true },

@@ -3,6 +3,13 @@ import { checkMessages } from "./i18n.mjs";
 import en from "../apps/web/i18n/locales/en.json";
 import ru from "../apps/web/i18n/locales/ru.json";
 
+test("Mastery 1 hints identify Quizzes as the only automatic route to level 2", () => {
+  expect(en.mastery.evidence1).toContain("Only Quiz results");
+  expect(ru.mastery.evidence1).toContain("Только результаты тестов");
+  expect(en.mastery.evidence1).not.toContain("Exercise");
+  expect(ru.mastery.evidence1).not.toContain("задач");
+});
+
 test("Mastery 2 hints give the passing score for each Quiz in both languages", () => {
   for (const hint of [en.review.levelTwoHint, en.mastery.evidence2]) {
     expect(hint).toContain("at least 80%");
@@ -12,8 +19,10 @@ test("Mastery 2 hints give the passing score for each Quiz in both languages", (
     expect(hint).toContain("не менее 80 %");
     expect(hint).toContain("последней попытке каждого теста");
   }
-  expect(en.mastery.evidence2).toContain("“Got it”");
-  expect(ru.mastery.evidence2).toContain("«Получилось»");
+  expect(en.mastery.evidence2).toContain("at least one Quiz");
+  expect(en.mastery.evidence2).not.toContain("Exercise");
+  expect(ru.mastery.evidence2).toContain("хотя бы один тест");
+  expect(ru.mastery.evidence2).not.toContain("задач");
 });
 
 test("reports missing, extra, empty, unknown and unused messages", () => {

@@ -2,7 +2,7 @@
 
 For developers who know basic JavaScript and are new to Node.js streams. The previous Lesson read a file in chunks with `for await`. Split the four roles into two Lessons so each example has room for a trace and each new role has its own introduction. The second Lesson changes one chunk in isolation.
 
-Use Node.js 26 and an empty working directory. Save `log.csv` with exactly the ASCII row `ok,no` and one LF newline. Save each program under its Block title. The writer creates or replaces `copy.csv`.
+The first Code Block group includes `log.csv` with the ASCII row `ok,no` and one LF newline. The writer creates `copy.csv` in its own run.
 
 Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatereadstreampath-options), [file writers](https://nodejs.org/docs/latest-v26.x/api/fs.html#fscreatewritestreampath-options), [stream roles](https://nodejs.org/docs/latest-v26.x/api/stream.html#types-of-streams) and [processing a Transform chunk](https://nodejs.org/docs/latest-v26.x/api/stream.html#transform_transformchunk-encoding-callback).
 
@@ -28,26 +28,42 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "markdown": "You saw that a stream gives you data in chunks. Your log has a single CSV row with two entries, “ok” and “no”, separated by a comma and followed by a newline. You want a second file with exactly that row. Who gives you the pieces and who takes them?"
     },
     {
-      "type": "exercise",
-      "kind": "predict",
-      "title": "Mark the cut",
-      "prompt": "The file contains the single row ok,no followed by one newline. Predict each piece printed when the reader takes three bytes at a time. Include the comma and newline in your answer.",
-      "starterCode": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
-      "language": "js",
-      "hints": ["Number the six ASCII bytes, including the newline."],
-      "solution": "The first printed piece is `\"ok,\"`. The second is `\"no\\n\"`. Each takes three bytes. The cut comes from reading the file in pieces."
-    },
-    {
       "type": "code",
       "title": "read.mjs",
+      "prediction": "Which pieces print when the reader takes three bytes at a time? Include the comma and newline.",
       "language": "js",
-      "explanation": "After marking the cut, run `node read.mjs` to check your prediction.",
-      "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}"
-    },
-    {
-      "type": "theory",
-      "title": "Trace the two pieces",
-      "markdown": "Line 1 brings in the file-opening function you used to read chunks. Line 2 points it at your log. The encoding gives you text, and the three-byte setting makes the cut visible in this tiny file. Each character here takes one byte. Line 3 waits for a piece and gives it the name `chunk` for one pass through the loop. Line 4 prints it in quotes so you can see the newline. You see `\"ok,\"` and then `\"no\\n\"`. Line 5 takes you back for another piece until the file runs out. The comma happened to land at the cut. The reader did not look for it."
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "Look for the character at the end of each piece.",
+      "entry": "read.mjs",
+      "files": [
+        {
+          "path": "read.mjs",
+          "code": "import { createReadStream } from 'node:fs';\nconst input = createReadStream('log.csv', { encoding: 'utf8', highWaterMark: 3 });\nfor await (const chunk of input) {\n  console.log(JSON.stringify(chunk));\n}",
+          "notes": [
+            {
+              "from": 1,
+              "to": 2,
+              "text": "Open `log.csv` as text. The three-byte setting makes the cut visible because each character here takes one byte."
+            },
+            {
+              "from": 3,
+              "to": 5,
+              "text": "Each pass waits for a piece, calls it `chunk` and prints it in quotes. You see `\"ok,\"` and then `\"no\\n\"`. The quotes expose the newline."
+            }
+          ]
+        },
+        {
+          "path": "log.csv",
+          "code": "ok,no\n",
+          "notes": [
+            {
+              "line": 1,
+              "text": "The comma is the third byte. Its position puts it at the end of the first piece. The newline is the sixth byte."
+            }
+          ]
+        }
+      ]
     },
     {
       "type": "theory",
@@ -58,13 +74,26 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "type": "code",
       "title": "write.mjs",
       "language": "js",
-      "explanation": "Run `node write.mjs` to create the copy.",
-      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();"
-    },
-    {
-      "type": "theory",
-      "title": "Trace the copy",
-      "markdown": "Line 1 brings in the function that opens a destination file. Line 2 chooses `copy.csv` in the folder where you run the program. Line 3 calls `write` with the first piece, so that text is queued for the file. Line 4 queues the second piece after it. The newline is part of that piece. Neither call prints anything to the console. Line 5 calls `end` to say you have finished sending pieces. The stream can finish writing what it has accepted. After the program exits, open the copy. You should see one row, `ok,no`, with a newline after it, just as in the log."
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "The writer sends both pieces to a file, so the console stays empty.",
+      "code": "import { createWriteStream } from 'node:fs';\nconst output = createWriteStream('copy.csv');\noutput.write('ok,');\noutput.write('no\\n');\noutput.end();",
+      "notes": [
+        {
+          "from": 1,
+          "to": 2,
+          "text": "Open `copy.csv` in the working directory as the destination."
+        },
+        {
+          "from": 3,
+          "to": 4,
+          "text": "Each `write` queues a piece after the previous one. The second piece includes the newline."
+        },
+        {
+          "line": 5,
+          "text": "Calling `end` tells the stream to finish the queued writes. The copy contains one row, `ok,no`, followed by a newline."
+        }
+      ]
     },
     {
       "type": "theory",
@@ -162,25 +191,35 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
       "markdown": "You can already copy the row by sending the pieces to the destination in order. Now the copy needs capital letters, and the comma still has to separate the two entries. Use just the first piece, `ok,`, to check what the middle step does to letters and punctuation."
     },
     {
-      "type": "exercise",
-      "kind": "predict",
-      "title": "Predict the returned piece",
-      "prompt": "Write the three characters you expect to reach the copy. What happens to the comma?",
-      "language": "js",
-      "starterCode": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
-      "solution": "The program prints `OK,`. The letters change to capitals and the comma stays in place."
-    },
-    {
       "type": "code",
       "title": "upper.mjs",
+      "prediction": "Which three characters reach the copy, including punctuation?",
       "language": "js",
-      "explanation": "After writing your prediction, run `node upper.mjs` and check each character.",
-      "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}"
-    },
-    {
-      "type": "theory",
-      "title": "Trace one chunk through the function",
-      "markdown": "Line 1 imports the constructor. Lines 2–3 build the middle step and give it a function to run for each incoming chunk. Node supplies the chunk, its encoding information (unused here) and a **callback**, a function you call once when that chunk is done. Line 4 turns these ASCII bytes into text and uppercases the letters. In `callback(null, output)`, the first argument means success and the second supplies the changed chunk. On failure you would call `callback(error)` instead. Lines 5–6 close the function and construction. Line 7 writes the piece and line 8 ends the input, just as in your copy. Lines 9–11 read the result, print `OK,` and finish the loop."
+      "runnable": true,
+      "runtime": "node-26",
+      "explanation": "Only the letters change when the chunk passes through the stream.",
+      "code": "import { Transform } from 'node:stream';\nconst upper = new Transform({\n  transform(chunk, encoding, callback) {\n    callback(null, String(chunk).toUpperCase());\n  }\n});\nupper.write('ok,');\nupper.end();\nfor await (const chunk of upper) {\n  console.log(String(chunk));\n}",
+      "notes": [
+        {
+          "from": 1,
+          "to": 3,
+          "text": "Create the middle step. For each incoming chunk, Node supplies the chunk, its encoding information and a **callback**, a function you call once when that chunk is done."
+        },
+        {
+          "line": 4,
+          "text": "Convert the bytes to text and uppercase the letters. In `callback(null, output)`, the first argument means success and the second supplies the changed chunk. On failure call `callback(error)`."
+        },
+        {
+          "from": 7,
+          "to": 8,
+          "text": "Write one piece and end the input."
+        },
+        {
+          "from": 9,
+          "to": 11,
+          "text": "Read the output and print `OK,`. The comma stays in place."
+        }
+      ]
     },
     {
       "type": "theory",
@@ -253,6 +292,14 @@ Track Sources: [file readers](https://nodejs.org/docs/latest-v26.x/api/fs.html#f
           "explanation": "The socket supports reading and writing in separate directions."
         }
       ]
+    },
+    {
+      "type": "exercise",
+      "kind": "explain",
+      "title": "Choose the middle step",
+      "prompt": "A teammate wants to replace the uppercase step with a socket. Explain which guarantee about the copy you would lose.",
+      "hints": ["Which role ties the output to the chunk you sent?"],
+      "solution": "The uppercase Transform returns the same chunk with capital letters. A socket can return an independent reply, so the copy might contain a receipt number instead."
     },
     {
       "type": "callout",

@@ -4,6 +4,8 @@ import type { QuizDraft, QuizResult } from "../../../ui-types/quiz";
 import {
   type SampleBlock,
   sampleLesson,
+  sampleExerciseV2,
+  useSampleExercisePractice,
   sampleLessonQuestions,
   useSampleLessonEnd,
   sampleTopicLessons,
@@ -11,6 +13,8 @@ import {
   screenPath,
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
+const { queued, defer } = useSampleExercisePractice();
+const alreadyQueued = useSampleExercisePractice(true);
 const end = useSampleLessonEnd();
 const localePath = useLocalePath();
 const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson"));
@@ -230,6 +234,24 @@ const prompt =
         :hints="exerciseHints"
         read-only
       />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-v2"
+      label="Exercise v2 · Solve and Later"
+      layout="block"
+    >
+      <UiLessonBlock :index="3" :block="sampleExerciseV2">
+        <UiExerciseAnnouncement :exercise="sampleExerciseV2" :queued="queued" :defer="defer" />
+      </UiLessonBlock>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-queued"
+      label="Exercise v2 · in Practice Queue"
+      layout="block"
+    >
+      <UiLessonBlock :index="3" :block="sampleExerciseV2">
+        <UiExerciseAnnouncement :exercise="sampleExerciseV2" queued :defer="alreadyQueued.defer" />
+      </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-exercise-editor"

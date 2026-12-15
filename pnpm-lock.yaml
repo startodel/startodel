@@ -192,6 +192,15 @@ importers:
         specifier: 1.8.0
         version: 1.8.0(@types/node@26.6.6)(@vitest/browser-preview@5.1.1)(@vitest/ui@5.1.1)(@volar/typescript@2.4.30(typescript@6.0.3))(@vue/language-core@3.3.14)(esbuild@0.28.2)(jiti@2.7.0)(playwright@1.65.1)(terser@5.51.4)(tsx@4.23.15)(typescript@6.0.3)(vite@8.3.8(@types/node@26.6.6)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.51.4)(tsx@4.23.15)(yaml@2.9.1))(vitest@5.1.1)(vue-tsc@3.3.14(typescript@6.0.3))(yaml@2.9.1)
 
+  apps/runner:
+    devDependencies:
+      '@startodel/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
+
   apps/web:
     dependencies:
       '@codemirror/autocomplete':
@@ -221,6 +230,9 @@ importers:
       '@codemirror/language':
         specifier: 6.13.1
         version: 6.13.1
+      '@codemirror/lint':
+        specifier: 6.9.8
+        version: 6.9.8
       '@codemirror/state':
         specifier: 6.7.6
         version: 6.7.6
@@ -287,6 +299,9 @@ importers:
       shiki:
         specifier: 4.6.0
         version: 4.6.0
+      typescript:
+        specifier: 6.0.3
+        version: 6.0.3
       vue:
         specifier: 3.5.46
         version: 3.5.46(typescript@6.0.3)
@@ -297,6 +312,9 @@ importers:
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
+      '@types/node':
+        specifier: 26.6.6
+        version: 26.6.6
       '@types/nodemailer':
         specifier: 8.0.2
         version: 8.0.2
@@ -306,9 +324,6 @@ importers:
       playwright:
         specifier: 1.65.1
         version: 1.65.1
-      typescript:
-        specifier: 6.0.3
-        version: 6.0.3
       vue-tsc:
         specifier: 3.3.14
         version: 3.3.14(typescript@6.0.3)

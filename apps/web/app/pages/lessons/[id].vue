@@ -26,6 +26,7 @@ const { data, error, refresh } = await useFetch(url, {
   }),
 });
 refreshWhenTimeZoneArrives(() => refresh());
+const runner = useLessonRunner(lessonId, () => !!data.value?.runnerAvailable);
 if (error.value?.statusCode === 404)
   throw createError({ statusCode: 404, message: t("common.error") });
 useHead({ title: () => data.value?.lesson.title });
@@ -260,10 +261,11 @@ async function reveal(id: string) {
   pending.add(id);
   failed.delete(id);
   try {
-    const { solution } = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
+    const result = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
       headers: headers.value,
     });
-    solutions.set(id, solution);
+    if ("solution" in result && typeof result.solution === "string")
+      solutions.set(id, result.solution);
   } catch {
     failed.add(id);
   } finally {
@@ -271,6 +273,24 @@ async function reveal(id: string) {
   }
 }
 const attempts = computed(() => new Map(data.value?.exerciseAttempts.map((a) => [a.blockId, a])));
+const practice = computed(
+  () => new Map(data.value?.exercisePractice.map((step) => [step.blockId, step])),
+);
+async function deferExercise(id: string, action: "later" | "done-for-now") {
+  const step = practice.value.get(id);
+  if (!step) return false;
+  try {
+    await $fetch(`${url}/exercise/${encodeURIComponent(id)}/practice`, {
+      method: "POST",
+      body: { action, stepId: step.stepId ?? undefined },
+    });
+    step.queued = true;
+    void refreshDashboard();
+    return true;
+  } catch {
+    return false;
+  }
+}
 const saving = reactive(new Set<string>());
 const saveFailed = reactive(new Set<string>());
 async function saveExercise(id: string, answer: string) {
@@ -313,7 +333,6 @@ async function assessExercise(id: string, assessment: ExerciseAssessment) {
     details.exerciseAttempts = details.exerciseAttempts.map((a) =>
       a.id === previous.id ? result.attempt : a,
     );
-    details.mastery = Math.max(details.mastery, result.mastery);
     await Promise.all([refresh(), refreshDashboard()]);
   } catch {
     saveFailed.add(id);
@@ -362,6 +381,7 @@ const feedback = useLessonFeedback(
     :lesson-id="data.lesson.id"
     :title="data.lesson.title"
     :crumbs="crumbs"
+    :runner="runner"
     :blocks="data.lesson.blocks"
     :terms="data.lesson.terms"
     :done="done"
@@ -396,6 +416,14 @@ const feedback = useLessonFeedback(
         @finish="(_, index) => submit(b.id, index)"
       />
       <UiButton v-if="staleQuizzes.has(b.id)" @click="refresh()">{{ $t("quiz.retry") }}</UiButton>
+    </template>
+    <template #exercise-v2="{ block: b }">
+      <UiExerciseAnnouncement
+        :exercise="b"
+        :lang="data.lesson.blockLanguages[b.id]"
+        :queued="!!practice.get(b.id)?.queued"
+        :defer="(action) => deferExercise(b.id, action)"
+      />
     </template>
     <template #exercise="{ block: b }">
       <UiExercise

@@ -18,25 +18,35 @@ For beginners who can read an array, add numbers and follow an arrow function. T
       "markdown": "You can already list the prices on a receipt. The checkout needs one number to print underneath them. Your two items cost 3 and 5 coins. Imagine scanning them one at a time. By the time you scan the second item, how can the checkout still account for the first?"
     },
     {
-      "type": "theory",
-      "title": "Think like the cashier",
-      "markdown": "Start with zero on a slip of paper and cover the second price with your hand. What amount would you write on the slip after the first item? Uncover the second price. Which two numbers would you add now to get the amount the customer owes?"
-    },
-    {
       "type": "code",
+      "runnable": true,
+      "runtime": "node-26",
       "title": "receipt.mjs",
       "language": "js",
-      "code": "const itemPrices = [3, 5];\nconst amountDue = itemPrices.reduce((soFar, price) => soFar + price, 0);\nconsole.log(amountDue);"
-    },
-    {
-      "type": "theory",
-      "title": "Trace the two additions",
-      "markdown": "Line 1 lists the prices in the order they appear on the receipt. Read line 2 from the starting amount at the far right: the zero means you have counted no coins yet. On the first visit, `soFar` is 0 and `price` is 3. Their sum, 3, becomes the amount you carry to the next visit. This time you add the price 5 to that saved 3. There are no more items, so `reduce` gives the last sum, 8, back to the caller. Line 3 prints `8`. You can check the steps on paper by crossing off one price each time you add it."
+      "prediction": "What running amount prints after each item? List the amounts in order.",
+      "code": "const itemPrices = [3, 5];\nitemPrices.reduce((soFar, price) => {\n  const total = soFar + price;\n  console.log(total);\n  return total;\n}, 0);",
+      "explanation": "Follow the amount the cashier carries between items.",
+      "notes": [
+        {
+          "line": 1,
+          "text": "The prices follow the order on the receipt."
+        },
+        {
+          "from": 2,
+          "to": 3,
+          "text": "Start with the zero on the last line. The first visit adds 3 to zero. The second adds 5 to the amount carried over, giving 8."
+        },
+        {
+          "from": 4,
+          "to": 5,
+          "text": "Each visit prints the running total and returns it as the next starting amount. The two lines show `3` and `8`."
+        }
+      ]
     },
     {
       "type": "theory",
       "title": "Name the carried value",
-      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Look at the second addition. The 5 comes from the next price on the receipt. The 3 comes from the result you wrote down after scanning the first item."
+      "markdown": "The **accumulator** is the value you carry from one item to the next. On this receipt it is the running total. Look at the second addition. The 5 comes from the next price on the receipt. The 3 comes from the total returned after the first item."
     },
     {
       "type": "quiz",

@@ -13,6 +13,7 @@ import {
   unmetLessonSources,
 } from "./catalog.ts";
 import { enrollLevelOneReviews } from "./mastery.ts";
+import { lessonExercisePractice } from "./practice-queue.ts";
 import { questionsAtRisk, countQuestionAnswers } from "./question-answers.ts";
 import { rankedTrackTopics } from "./track-order.ts";
 import {
@@ -52,6 +53,8 @@ import {
   TrackLanguage,
   validateBlockTranslation,
   validateLessonTranslation,
+  withoutExpectedOutput,
+  exerciseTranslationInput,
   type BlockPatchSet,
   type BlockPatchReplace,
   type LessonCharChange,
@@ -78,7 +81,6 @@ import {
 } from "./owned.ts";
 import {
   lessons,
-  exerciseAttempts,
   lessonProgress,
   lessonTranslations,
   quizAttempts,
@@ -157,9 +159,6 @@ export async function earnedLessonMastery(
     .select({
       id: lessons.id,
       readAt: effectiveReadAt(readingLessonId),
-      exerciseIds: sql<
-        string[]
-      >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise')`,
       quizIds: sql<
         string[]
       >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'quiz')`,
@@ -192,43 +191,11 @@ export async function earnedLessonMastery(
       .map((a) => a.lessonId + "/" + a.blockId),
   );
   const quizzes = rows.flatMap((row) => row.quizIds.map((id) => row.id + "/" + id));
-  // Keep the Quiz rule for Topics with Quizzes. In Exercise-only Topics the
-  // latest saved answer to every current Exercise must be assessed as Got it.
-  let required = quizzes;
-  if (!quizzes.length) {
-    required = rows.flatMap((row) => row.exerciseIds.map((id) => row.id + "/" + id));
-    if (required.length) {
-      const attempts = await tx
-        .selectDistinctOn([exerciseAttempts.lessonId, exerciseAttempts.blockId], {
-          lessonId: exerciseAttempts.lessonId,
-          blockId: exerciseAttempts.blockId,
-          assessment: exerciseAttempts.assessment,
-        })
-        .from(exerciseAttempts)
-        .where(
-          and(
-            eq(exerciseAttempts.userId, userId),
-            inArray(
-              exerciseAttempts.lessonId,
-              rows.map((row) => row.id),
-            ),
-          ),
-        )
-        .orderBy(
-          exerciseAttempts.lessonId,
-          exerciseAttempts.blockId,
-          desc(exerciseAttempts.createdAt),
-          desc(exerciseAttempts.id),
-        );
-      for (const attempt of attempts)
-        if (attempt.assessment === "got-it") passed.add(attempt.lessonId + "/" + attempt.blockId);
-    }
-  }
   const level = lessonMastery(
     rows.length,
     rows.filter((r) => r.readAt).length,
-    required.length,
-    required.filter((id) => passed.has(id)).length,
+    quizzes.length,
+    quizzes.filter((id) => passed.has(id)).length,
   );
   return { level, hasQuiz: quizzes.length > 0 } as const;
 }
@@ -470,6 +437,8 @@ type LessonEditResult = {
   index: number;
   op: LessonBlockEdit["op"];
   blockId: string;
+  /** Snapshot for the server to check after rollback, even if a later op edits it again. */
+  outputBlock?: Extract<Block, { type: "code" }>;
 } & Partial<LessonCharChange>;
 
 function editResult(
@@ -477,10 +446,12 @@ function editResult(
   op: LessonBlockEdit["op"],
   blockId: string,
   before: unknown,
-  after: unknown,
+  after: Block | undefined,
   dryRun: boolean | undefined,
 ): LessonEditResult {
-  return { index, op, blockId, ...(dryRun ? blockCharChange(before, after) : {}) };
+  const result: LessonEditResult = { index, op, blockId };
+  if (!dryRun) return result;
+  return { ...result, ...blockCharChange(before, after) };
 }
 
 function previewCounts(blocks: unknown, dryRun: boolean | undefined) {
@@ -910,7 +881,15 @@ export function lessonsForUser(db: Connection, userId: string) {
                 throw new RangeError(`Block id "${op.blockId}" is not in the original Lesson`);
               }
               const before = presentedBlocks.find((item) => item.id === op.blockId);
-              const input = op.op === "patch" ? patchBlock(before, op) : op.block;
+              const input =
+                op.op === "patch"
+                  ? patchBlock(
+                      before?.type === "exercise" && "statement" in before
+                        ? exerciseTranslationInput(before)
+                        : withoutExpectedOutput(before!),
+                      op,
+                    )
+                  : op.block;
               const translated = validateBlockTranslation(original, input, id);
               stored = {
                 ...stored,
@@ -950,7 +929,15 @@ export function lessonsForUser(db: Connection, userId: string) {
             const before =
               op.op === "insert" ? undefined : blocks.find((item) => item.id === blockId);
             const after = op.op === "delete" ? undefined : next.find((item) => item.id === blockId);
-            results.push(editResult(index, op.op, blockId, before, after, options?.dryRun));
+            const result = editResult(index, op.op, blockId, before, after, options?.dryRun);
+            if (
+              options?.dryRun &&
+              op.op !== "move" &&
+              after?.type === "code" &&
+              after.expectedOutput !== undefined
+            )
+              result.outputBlock = after;
+            results.push(result);
           } catch (error) {
             const detail = error instanceof Error ? error.message : "Invalid lesson block edit";
             throw new RangeError(detail.startsWith("Op ") ? detail : `Op ${index}: ${detail}`);
@@ -1138,7 +1125,7 @@ export function lessonsForUser(db: Connection, userId: string) {
         .where(readableLesson(userId, id));
       if (!row) return;
       const ranked = rankedTrackTopics(db, userId).as("ranked");
-      const [memberships, siblings, graphs, opened] = await Promise.all([
+      const [memberships, siblings, graphs, opened, exercisePractice] = await Promise.all([
         db
           .select({
             id: tracks.id,
@@ -1162,12 +1149,14 @@ export function lessonsForUser(db: Connection, userId: string) {
           .orderBy(lessons.position, lessons.id),
         lessonTrackGraphs(db, userId, row.topic.id),
         topicOpened(db, userId, row.topic.id),
+        lessonExercisePractice(db, userId, row.lesson),
       ]);
       const index = siblings.findIndex((lesson) => lesson.id === row.lesson.id);
       if (index < 0) return;
       return {
         ...row,
         lesson: visibleTo(userId, row.lesson),
+        exercisePractice,
         tracks: memberships,
         graphs,
         opened,

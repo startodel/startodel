@@ -60,7 +60,7 @@ Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page l
 ## Known limits
 
 - Lesson Exercises use `UiExerciseWorkbench` for saved attempts. The test runner remains in the planned showcase for phase 2 of #52. Both the editor and test output use the neutral `code-bg` well. Keep feedback colours on individual results.
-- `UiTestRunner` takes one `done` state and derives passed or failed from the tests.
+- `UiTestRunner` takes one `done` state and derives passed or failed from the tests. For phase 2 of #52, `UiTestRunner` displays [server results](../adr/0053-code-runner-service.md) and limits [hidden Checks](../adr/0055-optional-exercise-practice.md) to their title and failure hint.
 - `UiUpload` does not filter a dropped file by `accept`. The caller checks type and size.
 - `UiAccessGrants` and `UiLearnerTable` drop columns in a narrow container after mount, so a narrow first paint shows the wide table for a moment.
 - File sizes use decimal units.

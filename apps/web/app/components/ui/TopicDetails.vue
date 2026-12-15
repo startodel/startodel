@@ -50,7 +50,7 @@ function topicLink(id: string): LinkTarget {
         :inline="inline"
         :summary="details.topic.summary"
         :level="details.mastery.level"
-        :practice="details.practice"
+        :practice-level="details.practiceLevel"
         :tag="inline ? undefined : selected?.tag"
         :state="inline ? undefined : state"
         :lang="details.topic.lang"

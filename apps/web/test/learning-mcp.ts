@@ -1,14 +1,17 @@
+import { exerciseV2, exerciseTranslation } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
+  ExerciseAssessmentMethod,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
+  RUN_LIMITS,
   lessonCharChange,
   lessonCharCounts,
   lessonTextLength,
@@ -18,7 +21,9 @@ import legal from "../app/utils/legal.generated.json";
 import { deriveContractVersion, sections } from "../server/mcp/guide";
 import type { Database } from "@startodel/db";
 import { forUser, signInWithGitHub } from "@startodel/db";
-import { afterEach, describe, expect, test } from "vite-plus/test";
+import { afterEach, describe, expect, onTestFinished, test } from "vite-plus/test";
+import { fakeRunner } from "./fake-runner";
+import { startBuiltServer } from "./built-server";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity";
 import { createFlagSource, startFlagTrack } from "../../../packages/db/test/flag-fixtures";
 
@@ -28,8 +33,8 @@ export function learningMcpTests(
   describe("learning through Streamable HTTP", () => {
     const clients: Client[] = [];
     const owners: string[] = [];
-    async function connect(login = fixtureIdentity("learner")) {
-      const { db, origin } = environment();
+    async function connect(login = fixtureIdentity("learner"), origin = environment().origin) {
+      const { db } = environment();
       const user = await signInWithGitHub(db, {
         githubId: BigInt(-randomInt(1, 2 ** 47)),
         login,
@@ -224,6 +229,888 @@ export function learningMcpTests(
         expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
       expect((await call("update_lesson", { id, blocks })).blocks).toEqual(blocks);
       expect((await call("get_lesson", { id })).blocks).toEqual(blocks);
+    });
+
+    test("a Code Block group can be patched and translated only by its Owner", async () => {
+      const { call, client } = await connect();
+      const other = await connect();
+      const { tools } = await client.listTools();
+      for (const name of [
+        "create_lesson",
+        "update_lesson",
+        "insert_lesson_block",
+        "update_lesson_block",
+        "edit_lesson_blocks",
+      ]) {
+        const tool = tools.find((t) => t.name === name)!;
+        for (const key of [
+          "runnable",
+          "runtime",
+          "prediction",
+          "expectedOutput",
+          "files",
+          "entry",
+          "notes",
+          "line",
+          "from",
+          "to",
+        ]) {
+          expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
+          expect(tool.description).toContain(key);
+        }
+      }
+      const { workers } = await call("upsert_topics", {
+        topics: [{ slug: "workers", title: "Workers" }],
+      });
+      const group = {
+        type: "code",
+        id: "demo",
+        language: "js",
+        entry: "main.js",
+        files: [
+          { path: "main.js", code: "1" },
+          { path: "worker.js", code: "2", notes: [{ line: 1, text: "Read" }] },
+        ],
+      };
+      const { id } = await call("create_lesson", {
+        title: "Workers",
+        topic: "workers",
+        blocks: [group],
+      });
+      const set = {
+        "files[1].code": "42",
+        runnable: true,
+        runtime: "node-26",
+        prediction: "What prints?",
+      };
+      const ops = [{ op: "patch", blockId: "demo", set }];
+      for (const [tool, args] of [
+        ["create_lesson", { topic: workers, title: "Other", blocks: [group] }],
+        ["update_lesson", { id, blocks: [group] }],
+        ["insert_lesson_block", { id, block: group }],
+        ["update_lesson_block", { id, blockId: group.id, block: group }],
+        ["edit_lesson_blocks", { id, ops }],
+      ] as const)
+        expect(await other.call(tool, args, true)).toEqual({ error: "Not found" });
+      const invalid = {
+        ...group,
+        files: [group.files[0], { ...group.files[1], notes: [{ line: 2, text: "Missing" }] }],
+      };
+      for (const [name, args] of [
+        ["create_lesson", { topic: "workers", title: "Invalid", blocks: [invalid] }],
+        ["update_lesson", { id, blocks: [invalid] }],
+        ["insert_lesson_block", { id, block: invalid }],
+        ["update_lesson_block", { id, blockId: group.id, block: invalid }],
+        ["edit_lesson_blocks", { id, ops: [{ op: "update", blockId: group.id, block: invalid }] }],
+        [
+          "edit_lesson_blocks",
+          { id, ops: [{ op: "patch", blockId: group.id, set: { "files[1].notes[0].line": 2 } }] },
+        ],
+      ] as const) {
+        const response = await client.callTool({ name, arguments: args });
+        expect(response, name).toMatchObject({
+          isError: true,
+          content: [{ text: expect.stringMatching(/worker\.js.*notes\[0\].line/) }],
+        });
+      }
+      expect((await call("get_lesson", { id })).blocks).toEqual([group]);
+      expect(await call("edit_lesson_blocks", { id, ops })).toMatchObject({
+        codeChars: 3,
+        charCount: 16,
+        textChars: 16,
+      });
+      expect((await call("get_lesson", { id })).blocks[0].prediction).toBe("What prints?");
+      const notes = [{ line: 1, text: "Translated" }];
+      const translated = {
+        type: "code",
+        title: "Two threads",
+        prediction: "Что выведет программа?",
+        files: [{ path: "main.js" }, { path: "worker.js", notes }],
+      };
+      await call("update_lesson_block", { id, language: "ru", blockId: "demo", block: translated });
+      expect((await call("get_lesson", { id, language: "ru" })).blocks).toEqual([
+        {
+          ...group,
+          ...translated,
+          runnable: true,
+          runtime: "node-26",
+          files: [group.files[0], { path: "worker.js", code: "42", notes }],
+        },
+      ]);
+      expect(
+        await call(
+          "edit_lesson_blocks",
+          { id, language: "ru", ops: [{ ...ops[0], set: { "files[1].code": "3" } }] },
+          true,
+        ),
+      ).toMatchObject({ error: expect.stringContaining("cannot change files") });
+    });
+
+    const example = {
+      id: "demo",
+      type: "code",
+      language: "ts",
+      runnable: true,
+      runtime: "node-26",
+      code: 'console.log("Worker ready")',
+      expectedOutput: "Worker ready\n",
+    };
+
+    async function runnerFixture(perMinute = "100") {
+      const fake = await fakeRunner();
+      onTestFinished(() => fake.close());
+      const app = await startBuiltServer({
+        DATABASE_URL: process.env.DATABASE_URL_TEST,
+        NUXT_APP_SECRET: randomUUID(),
+        NUXT_RUNNER_PER_MINUTE: perMinute,
+        ...fake.env,
+      });
+      onTestFinished(() => app.close());
+      const author = await connect(undefined, app.origin);
+      const { call } = author;
+      const track = await call("create_track", {
+        title: "Output",
+        slug: fixtureIdentity("output"),
+      });
+      const ref = { trackId: track.id };
+      const { output } = await call("upsert_topics", {
+        topics: [{ slug: "output", title: "Output", language: "en" }],
+      });
+      await call("attach_topics_to_track", { ...ref, slugs: ["output"] });
+      const { id } = await call("create_lesson", {
+        topic: output,
+        title: "Observe",
+        blocks: [example],
+      });
+      return { fake, app, author, call, ref, id, topicId: output };
+    }
+
+    test("Expected Output dry runs check each edited program after rollback, never writes or moves", async () => {
+      const { fake, call, id } = await runnerFixture();
+      const group = {
+        type: "code",
+        language: "js",
+        entry: "start.js",
+        runnable: true,
+        runtime: "node-26",
+        files: [
+          { path: "data.js", code: "export default 42" },
+          { path: "start.js", code: "import './data.js'" },
+        ],
+        prediction: "What does the import print?",
+        expectedOutput: "",
+      };
+      const insert = { id, block: group, afterBlockId: "demo" };
+      const preview = await call("insert_lesson_block", { ...insert, dryRun: true });
+      expect(preview.results).toMatchObject([
+        {
+          index: 0,
+          op: "insert",
+          blockId: preview.blockIds[1],
+          outputCheck: {
+            status: "mismatch",
+            diff: 'Line 1, expected "", actual "Worker ready\\n"',
+          },
+        },
+      ]);
+      expect(fake.requests).toEqual([
+        {
+          runtime: "node-26",
+          version: "26.15.0",
+          command: "run",
+          stdin: "",
+          limits: RUN_LIMITS,
+          files: [
+            { path: "data.js", content: "export default 42" },
+            { path: "start.js", content: "import './data.js'", role: "entry" },
+          ],
+        },
+      ]);
+      const update = {
+        id,
+        blockId: "demo",
+        block: { ...example, prediction: "Which message prints?" },
+      };
+      expect(await call("update_lesson_block", { ...update, dryRun: true })).toMatchObject({
+        results: [{ blockId: "demo", outputCheck: { status: "match" } }],
+      });
+      expect(fake.requests[1]!.files).toEqual([
+        { path: "main.ts", content: example.code, role: "entry" },
+      ]);
+      const ops = [
+        { op: "patch", blockId: "demo", set: { expectedOutput: "Worker ready" } },
+        { op: "patch", blockId: "demo", set: { expectedOutput: "Worker ready\n" } },
+        { op: "move", blockId: "demo" },
+      ];
+      const batch = await call("edit_lesson_blocks", { id, ops, dryRun: true });
+      expect(batch.results.map((r: { outputCheck?: unknown }) => r.outputCheck)).toEqual([
+        { status: "mismatch", diff: 'Line 1, expected "Worker ready", actual "Worker ready\\n"' },
+        { status: "match" },
+        undefined,
+      ]);
+      expect(JSON.stringify(batch)).not.toContain("console.log");
+      expect((await call("get_lesson", { id })).blocks).toEqual([example]);
+      await call("insert_lesson_block", insert);
+      await call("update_lesson_block", update);
+      await call("edit_lesson_blocks", { id, ops });
+      expect((await call("get_lesson", { id })).blocks).toMatchObject([
+        { prediction: "Which message prints?" },
+        { prediction: "What does the import print?" },
+      ]);
+      expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("Expected Output dry runs distinguish incomplete runs from nonzero exits", async () => {
+      const { fake, call, id } = await runnerFixture();
+      const preview = () =>
+        call("update_lesson_block", { id, blockId: "demo", block: example, dryRun: true });
+      fake.result.exitCode = 2;
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "match", exitCode: 2 });
+      fake.result.stdout = "partial";
+      expect((await preview()).results[0].outputCheck).toMatchObject({
+        status: "mismatch",
+        exitCode: 2,
+      });
+      fake.result.status = "timeout";
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+      fake.result.status = "ok";
+      fake.status = 503;
+      expect((await preview()).results[0].outputCheck).toEqual({ status: "not_verified" });
+    }, 15000);
+
+    test("check_track verifies original Expected Output only for the Track Owner", async () => {
+      const { fake, app, author, call, ref, id, topicId } = await runnerFixture();
+      const learner = await connect(undefined, app.origin);
+      const track = await call("get_track", { id: ref.trackId });
+      expect(await learner.call("check_track", ref, true)).toEqual({ error: "Not found" });
+      const data = forUser(environment().db, author.user.id);
+      await call("update_lesson_block", {
+        id,
+        language: "ru",
+        blockId: "demo",
+        block: { type: "code", title: "Translated" },
+      });
+      await data.setTrackVisibility(ref.trackId, "public", true);
+      await forUser(environment().db, learner.user.id).enrollTrack(
+        (await data.getPublicHandle())!,
+        track.slug,
+      );
+      expect(await learner.call("check_track", { track: track.slug }, true)).toEqual({
+        error: "Not found",
+      });
+      expect(
+        await learner.call(
+          "edit_lesson_blocks",
+          {
+            id,
+            dryRun: true,
+            ops: [{ op: "patch", blockId: "demo", set: { expectedOutput: "other" } }],
+          },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(fake.requests).toHaveLength(0);
+      fake.result.stdout = "actual\n";
+      fake.result.exitCode = 3;
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.outputChecks).toEqual({ verified: 1, notVerified: 0 });
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          code: "expected_output_mismatch",
+          severity: "warning",
+          slugs: ["output"],
+          topicId,
+          lessonId: id,
+          blockId: "demo",
+          patchPath: "expectedOutput",
+          message: expect.stringMatching(/exit.*3/i),
+          diff: 'Line 1, expected "Worker ready\\n", actual "actual\\n"',
+        }),
+      );
+      expect(fake.requests).toHaveLength(1);
+      fake.status = 503;
+      const unavailable = await call("check_track", ref);
+      expect(unavailable.outputChecks).toEqual({ verified: 0, notVerified: 1 });
+      expect(JSON.stringify(unavailable)).not.toMatch(/expected_output_mismatch|not_verified/);
+      expect(fake.requests).toHaveLength(2);
+    }, 15000);
+
+    test("Expected Output checks skip nondeterministic examples and bound work per Track", async () => {
+      const { fake, call, ref, id } = await runnerFixture();
+      const { expectedOutput: _omitted, ...random } = {
+        ...example,
+        code: "console.log(Math.random())",
+      };
+      const op = { op: "update", blockId: "demo", block: random };
+      const preview = await call("edit_lesson_blocks", { id, ops: [op], dryRun: true });
+      expect(preview.results[0]).not.toHaveProperty("outputCheck");
+      await call("update_lesson_block", { id, blockId: "demo", block: random });
+      expect(await call("check_track", ref)).not.toHaveProperty("outputChecks");
+      expect(fake.requests).toHaveLength(0);
+      const programs = Array.from({ length: 12 }, (_, i) => ({
+        ...example,
+        id: "p" + i,
+        expectedOutput: i < 2 ? "" : example.expectedOutput,
+      }));
+      await call("update_lesson", { id, blocks: [random, ...programs] });
+      const report = await call("check_track", ref);
+      expect(fake.requests).toHaveLength(10);
+      expect(fake.requests.every((r) => r.files[0]?.content === example.code)).toBe(true);
+      expect(report.outputChecks).toEqual({ verified: 10, notVerified: 2 });
+      expect(
+        report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
+      ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
+    }, 15000);
+
+    function checkReport(...failures: string[]) {
+      const stdout = [
+        ["inc.test.js", "positive"],
+        ["private-case.js", "private-id"],
+      ].flatMap(([file, name]) => {
+        const failed = failures.includes(name!);
+        return [
+          { file, type: "test:stdout", data: { message: "SECRET log" } },
+          {
+            file,
+            type: failed ? "test:fail" : "test:pass",
+            data: { name, assertion: true, message: "SECRET assertion" },
+          },
+          {
+            file,
+            type: "test:summary",
+            data: { tests: 1, passed: failed ? 0 : 1, failed: failed ? 1 : 0, success: !failed },
+          },
+        ];
+      });
+      return {
+        stdout: stdout.map((row) => JSON.stringify(row)).join("\n"),
+        stderr: "SECRET stack",
+        exitCode: failures.length ? 1 : 0,
+      };
+    }
+
+    test("validate_exercise checks the original Owner's files without recording learner state", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const learner = await connect(undefined, app.origin);
+      const db = environment().db;
+      const data = forUser(db, author.user.id);
+      const { tools } = await author.client.listTools();
+      expect(tools.find((tool) => tool.name === "validate_exercise")?.description).toMatch(
+        /after writing or editing an Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
+      );
+      expect(tools.find((tool) => tool.name === "check_track")?.description).toContain(
+        "validate_exercise",
+      );
+      await call("update_lesson", { id, blocks: [exerciseV2] });
+      const track = await data.setTrackVisibility(ref.trackId, "public", true);
+      await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track!.slug);
+      const target = { lessonId: id, blockId: exerciseV2.id, stepId: "first" };
+      for (const lessonId of [id, randomUUID()]) {
+        const denied = await learner.call("validate_exercise", { ...target, lessonId }, true);
+        expect(denied).toEqual({ error: "Not found" });
+        expect(JSON.stringify(denied)).not.toContain("private-");
+      }
+      expect(fake.requests).toHaveLength(0);
+      fake.replies.push(checkReport(), checkReport("positive", "private-id"));
+      const result = await call("validate_exercise", target);
+      expect(result.findings).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            ...target,
+            code: "exercise_starter_passes_all_checks",
+            patchPath: "steps[0].files[2].content",
+          }),
+          expect.objectContaining({
+            ...target,
+            code: "exercise_solution_fails_checks",
+            patchPath: "steps[0].files[1].content",
+            checkIds: ["positive"],
+            hiddenCheckIds: ["private-id"],
+          }),
+        ]),
+      );
+      expect(JSON.stringify(result)).not.toMatch(/SECRET|private-(test|failure|visible|solution)/);
+      const files = exerciseV2.steps[0]!.files;
+      expect(fake.requests).toEqual(
+        [files[2], files[1]].map((file) =>
+          expect.objectContaining({
+            command: "test",
+            limits: RUN_LIMITS,
+            files: [
+              { path: "inc.js", content: file!.content },
+              files[3],
+              { path: "fixture.js", content: files[4]!.content },
+              { ...files[0], role: "test" },
+            ],
+          }),
+        ),
+      );
+      for (const table of ["exercise_attempts", "exercise_solution_views", "lesson_progress"])
+        expect(
+          (await db.$client.query(`select 1 from ${table} where lesson_id=$1`, [id])).rows,
+        ).toEqual([]);
+    }, 15000);
+
+    test("validate_exercise distinguishes unverified runs from Check failures and stops at the User limit", async () => {
+      const { fake, call } = await runnerFixture("3");
+      const args = { exercise: exerciseV2 };
+      const offline = await connect();
+      const expected = (target: string, reason: string) =>
+        expect.objectContaining({
+          status: "not_verified",
+          stepId: "first",
+          target,
+          reason,
+        });
+      expect((await offline.call("validate_exercise", args)).findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "runner_unavailable"),
+          expected("solution", "runner_unavailable"),
+        ]),
+      );
+      fake.replies.push({ ...checkReport(), status: "timeout" }, { stdout: "SECRET partial" });
+      const incomplete = await call("validate_exercise", args);
+      expect(incomplete.findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "timeout"),
+          expected("solution", "incomplete_report"),
+        ]),
+      );
+      expect(JSON.stringify(incomplete)).not.toMatch(/SECRET|passes_all_checks|fails_checks/);
+      fake.result.status = "error";
+      expect((await call("validate_exercise", args)).findings).toEqual(
+        expect.arrayContaining([
+          expected("starter", "error"),
+          expected("solution", "runner_rate_limited"),
+        ]),
+      );
+      expect(fake.requests).toHaveLength(3);
+    }, 15000);
+
+    test("validate_exercise pairs files in order and withholds a verdict for an incomplete solution", async () => {
+      const { fake, call } = await runnerFixture();
+      const exercise = structuredClone(exerciseV2);
+      const files = exercise.steps[0]!.files;
+      files.push({ path: "other.js", role: "starter", content: "" });
+      fake.replies.push(checkReport("positive"));
+      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
+        status: "not_verified",
+        target: "solution",
+        reason: "unpaired_files",
+      });
+      expect(fake.requests).toHaveLength(1);
+      files.push({ path: "other-answer.js", role: "solution", content: "export const one = 1" });
+      fake.replies.push(checkReport("positive"), checkReport("private-id"));
+      expect((await call("validate_exercise", { exercise })).findings[0]).toMatchObject({
+        code: "exercise_solution_fails_checks",
+        checkIds: [],
+        hiddenCheckIds: ["private-id"],
+      });
+      expect(fake.requests[2]!.files).toContainEqual({
+        path: "other.js",
+        content: "export const one = 1",
+      });
+    }, 15000);
+
+    test("validate_exercise shares check_track's static warnings and only checks the rubric for explain", async () => {
+      const { fake, call, author, id, ref } = await runnerFixture();
+      const first = structuredClone(exerciseV2.steps[0]!);
+      first.files[3]!.content += "\n" + first.files[0]!.content;
+      const second = {
+        ...first,
+        id: "second",
+        files: first.files.filter((file) => file.role !== "test"),
+        checks: first.checks.filter((check) => check.visibility === "hidden"),
+      };
+      const explain = {
+        id: "why",
+        instructions: "Explain the result.",
+        kind: "explain",
+        files: [],
+        checks: [],
+        hints: [],
+        rubric: ["Names both operands."],
+        explanation: "Add one.",
+      };
+      const exercise = {
+        ...exerciseV2,
+        statement: { ...exerciseV2.statement, examples: [] },
+        steps: [first, second, explain],
+      };
+      await call("update_lesson", { id, blocks: [exercise] });
+      const expected = [
+        { code: "exercise_without_examples", patchPath: "statement.examples" },
+        { code: "exercise_hidden_test_leaks", patchPath: "steps[0].files[3].content" },
+        { code: "exercise_no_visible_check", patchPath: "steps[1].checks" },
+      ];
+      expect((await call("check_track", ref)).issues).toEqual(
+        expect.arrayContaining(expected.map((warning) => expect.objectContaining(warning))),
+      );
+      const args = { lessonId: id, blockId: exercise.id, stepId: "why" };
+      expect((await call("validate_exercise", args)).findings).toEqual([]);
+      for (const invalid of [
+        { ...args, exercise },
+        { exercise, userId: author.user.id },
+        { exercise: { ...exercise, steps: [first, { ...explain, rubric: [] }] } },
+      ])
+        expect(
+          await author.client.callTool({ name: "validate_exercise", arguments: invalid }),
+        ).toMatchObject({ isError: true });
+      expect(fake.requests).toHaveLength(0);
+      const result = await call("validate_exercise", { exercise: { ...exercise, id: undefined } });
+      expect(result.findings.slice(0, 3)).toMatchObject([
+        expected[0],
+        { ...expected[1], stepId: "first" },
+        { ...expected[2], stepId: "second" },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("private-test");
+      expect(fake.requests).toHaveLength(4);
+    }, 15000);
+
+    test("validate_exercise compares exact solution stdout for main.js and leaves function examples unverified", async () => {
+      const { fake, call } = await runnerFixture();
+      const { steps, ...shared } = structuredClone(exerciseV2);
+      const exercise = { ...shared, ...steps[0]!, kind: "write" };
+      fake.replies.push(checkReport("private-id"), checkReport());
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { status: "not_verified", target: "example", patchPath: "statement.examples[0].output" },
+      ]);
+      expect(fake.requests).toHaveLength(2);
+      exercise.files[2]!.path = "main.js";
+      exercise.files[1]!.content = 'console.log(+require("node:fs").readFileSync(0, "utf8") + 1)';
+      exercise.statement.examples = [
+        { input: "2\n", output: "3\n" },
+        { input: "3", output: "4" },
+        { input: "4", output: "5" },
+      ];
+      fake.replies.push(
+        checkReport("positive"),
+        checkReport(),
+        { stdout: "3\n" },
+        { stdout: "4\n", stderr: "SECRET" },
+        { stdout: "SECRET", stdoutTruncated: true },
+      );
+      const result = await call("validate_exercise", { exercise });
+      expect(result.findings).toMatchObject([
+        { code: "exercise_example_mismatch", patchPath: "statement.examples[1].output" },
+        { status: "not_verified", target: "example", patchPath: "statement.examples[2].output" },
+      ]);
+      expect(JSON.stringify(result)).not.toContain("SECRET");
+      expect(fake.requests.slice(4)).toMatchObject(
+        ["2\n", "3", "4"].map((stdin) => ({
+          command: "run",
+          stdin,
+          limits: RUN_LIMITS,
+          files: [
+            { path: "main.js", role: "entry", content: exercise.files[1]!.content },
+            { path: "fixture.js", content: exercise.files[4]!.content },
+          ],
+        })),
+      );
+    }, 15000);
+
+    test("validate_exercise compares an empty prediction and the answer against the same visible run", async () => {
+      const { fake, call } = await runnerFixture();
+      const exercise = {
+        ...exerciseV2,
+        statement: { ...exerciseV2.statement, examples: [{ input: "", output: "OK\n" }] },
+        runtime: undefined,
+        command: undefined,
+        steps: undefined,
+        kind: "predict",
+        checks: [],
+        hints: [],
+        explanation: "The call prints OK.",
+        files: [
+          { path: "show.mjs", role: "readonly", content: 'console.log("OK")' },
+          { path: "answer.txt", role: "solution", content: "OK\n" },
+        ],
+      };
+      fake.result.stdout = "";
+      expect((await call("validate_exercise", { exercise })).findings).toMatchObject([
+        { code: "exercise_starter_passes_all_checks", patchPath: "files[0].content" },
+        { code: "exercise_solution_fails_checks", patchPath: "files[1].content" },
+        { code: "exercise_example_mismatch", patchPath: "statement.examples[0].output" },
+      ]);
+      expect(fake.requests).toMatchObject([
+        {
+          command: "run",
+          stdin: "",
+          files: [{ ...exercise.files[0], role: "entry" }],
+        },
+      ]);
+      fake.result.stdout = "OK\n";
+      expect((await call("validate_exercise", { exercise })).findings).toEqual([]);
+    }, 15000);
+
+    test("validate_exercise caps runs across Steps and stops after a Runner rate limit", async () => {
+      const { fake, call } = await runnerFixture();
+      const steps = Array.from({ length: 6 }, (_, i) => ({ ...exerciseV2.steps[0]!, id: "s" + i }));
+      const exercise = { ...exerciseV2, steps };
+      for (let i = 0; i < 5; i++) fake.replies.push(checkReport("positive"), checkReport());
+      const result = await call("validate_exercise", { exercise });
+      expect(result.findings).toMatchObject([
+        { stepId: "s5", status: "not_verified", target: "starter", reason: "run_limit" },
+        { stepId: "s5", status: "not_verified", target: "solution", reason: "run_limit" },
+        { status: "not_verified", target: "example", reason: "ambiguous_example" },
+      ]);
+      expect(fake.requests).toHaveLength(10);
+      fake.status = 429;
+      const limited = await call("validate_exercise", { exercise, stepId: "s5" });
+      expect(limited.findings).toMatchObject([
+        { patchPath: "steps[5].files[2].content", reason: "runner_rate_limited" },
+        { patchPath: "steps[5].files[1].content", reason: "runner_rate_limited" },
+        { target: "example", status: "not_verified" },
+      ]);
+      expect(fake.requests).toHaveLength(11);
+    }, 15000);
+
+    test("Exercise v2 private fields survive author edits but never appear in write responses, previews, search or enrolled reads", async () => {
+      const author = await connect();
+      const learner = await connect();
+      const data = forUser(environment().db, author.user.id);
+      const track = await data.createTrack({
+        title: "Functions",
+        slug: fixtureIdentity("functions"),
+        language: "en",
+      });
+      const topic = await data.upsertTopic({ slug: "addition", title: "Addition", language: "en" });
+      await data.attachTopics(track.id, [topic.slug]);
+      await data.updateTrack(track.id, { availableLanguages: ["en", "ru"] });
+      const { tools } = await author.client.listTools();
+      for (const name of [
+        "create_lesson",
+        "update_lesson",
+        "insert_lesson_block",
+        "update_lesson_block",
+        "edit_lesson_blocks",
+      ]) {
+        const tool = tools.find((t) => t.name === name)!;
+        expect(tool.description).toContain("Exercise v2");
+        for (const key of ["statement", "steps", "hiddenTest", "onFail", "capstone"])
+          expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
+      }
+      const create = {
+        topic: topic.id,
+        title: "Increment",
+        blocks: [exerciseV2],
+        includeBlocks: true,
+      };
+      const saved = await author.call("create_lesson", create);
+      const { id } = saved;
+      const ref = { trackId: track.id };
+      const blockId = exerciseV2.id;
+      const translated = { id, language: "ru" };
+      const patch = {
+        op: "patch",
+        blockId,
+        set: { "steps[0].files[1].content": "private-edited", "statement.goal": "Increment once." },
+      };
+      const edit = { id, ops: [patch], includeBlocks: true };
+      const preview = await author.call("edit_lesson_blocks", { ...edit, dryRun: true });
+      expect(preview.blocks[0].statement.goal).toBe("Increment once.");
+      expect(preview.results[0].codeCharsDelta).toBe(0);
+      expect((await author.call("get_lesson", { id })).blocks).toEqual([exerciseV2]);
+      expect(await learner.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
+      const responses = [
+        saved,
+        preview,
+        await author.call("create_lesson", { ...create, dryRun: true }),
+        await author.call("insert_lesson_block", { id, block: { ...exerciseV2, id: "second" } }),
+        await author.call("delete_lesson_block", { id, blockId: "second" }),
+        await author.call("update_lesson", { id, blocks: [exerciseV2] }),
+        await author.call("update_lesson_block", { id, blockId, block: exerciseV2 }),
+        await author.call("move_lesson", { id, includeBlocks: true }),
+        await author.call("edit_lesson_blocks", edit),
+        await author.call("update_lesson_block", {
+          ...translated,
+          blockId,
+          block: exerciseTranslation,
+        }),
+        await author.call("edit_lesson_blocks", {
+          ...translated,
+          includeBlocks: true,
+          ops: [
+            { op: "patch", blockId, set: { "steps[0].instructions": "Translate this function." } },
+          ],
+        }),
+        await author.call("get_lesson", translated),
+        await author.call("get_track_content", { ...ref, exclude: ["solutions"] }),
+        await author.call("get_track_content", { ...ref, format: "markdown" }),
+      ];
+      for (const response of responses) {
+        expect(JSON.stringify(response)).toContain("inc.test.js");
+        expect(JSON.stringify(response)).not.toContain("private-");
+      }
+      const original = (await author.call("get_lesson", { id })).blocks[0];
+      expect(original.steps[0].files[1].content).toBe("private-edited");
+      expect(
+        (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
+      ).toMatchObject(original);
+      expect(
+        (await author.call("list_lessons", { topic: topic.id, includeBlocks: true }))[0].blocks,
+      ).toEqual([original]);
+      const invalid = await author.call(
+        "edit_lesson_blocks",
+        { id, ops: [{ op: "patch", blockId, set: { "steps[0].checks[1].id": "private-id" } }] },
+        true,
+      );
+      expect(invalid.error).not.toContain("private-");
+      expect(invalid.error).toMatch(/cannot change id/);
+      const missingReference = await author.call(
+        "edit_lesson_blocks",
+        {
+          id,
+          ops: [{ op: "patch", blockId, set: { "steps[0].files[0].content": "private-unmapped" } }],
+        },
+        true,
+      );
+      expect(missingReference.error).toContain("Quote the Check id");
+      expect(missingReference.error).not.toContain("private-");
+      const rejected = await author.call(
+        "edit_lesson_blocks",
+        { ...translated, ops: [patch] },
+        true,
+      );
+      expect(rejected.error).not.toContain("private-");
+      expect(JSON.stringify(await author.call("check_track", ref))).not.toContain("private-");
+      await data.setTrackVisibility(track.id, "public", true);
+      await forUser(environment().db, learner.user.id).enrollTrack(
+        (await data.getPublicHandle())!,
+        track.slug,
+      );
+      for (const params of [{ id }, translated]) {
+        const read = await learner.call("get_lesson", params);
+        if ("language" in params)
+          expect(read.blocks[0].steps[0]).toMatchObject({
+            instructions: "Translate this function.",
+            checks: [{ title: "Two becomes three" }],
+          });
+        const list = await learner.call("list_lessons", {
+          topic: topic.id,
+          includeBlocks: true,
+          language: "language" in params ? params.language : undefined,
+        });
+        expect(list[0].blocks).toEqual(read.blocks);
+        expect(JSON.stringify([read, list])).not.toContain("private-");
+      }
+      for (const format of ["json", "markdown"]) {
+        const read = JSON.stringify(await learner.call("get_track_content", { ...ref, format }));
+        expect(read).toContain("inc.test.js");
+        expect(read).not.toContain("private-");
+      }
+      for (const { call } of [author, learner])
+        for (const language of ["en", "ru"]) {
+          expect(
+            (await call("search_track_content", { ...ref, language, query: "private-" })).matches,
+          ).toEqual([]);
+          expect(
+            (await call("search_track_content", { ...ref, language, query: "inc(2)" })).matches,
+          ).toMatchObject([{ patchPath: "steps[0].files[3].content" }]);
+        }
+      expect(
+        JSON.stringify(
+          await author.call("get_track_analytics", { id: track.id, breakdown: "lesson" }),
+        ),
+      ).not.toContain("private-");
+      expect(JSON.stringify(await learner.call("get_progress"))).not.toContain("private-");
+      expect(
+        await learner.call("update_lesson_block", { id, blockId, block: exerciseV2 }, true),
+      ).toEqual({ error: "Not found" });
+      expect(
+        await learner.call(
+          "submit_exercise_attempt",
+          { lessonId: id, blockId, answer: "claim" },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+    });
+
+    test("only the author reading original Blocks receives Expected Output", async () => {
+      const { db } = environment();
+      const author = await connect();
+      const learner = await connect();
+      const data = forUser(db, author.user.id);
+      const track = await data.createTrack({ title: "Output", slug: fixtureIdentity("output") });
+      const topic = await data.upsertTopic({ slug: "output", title: "Output", language: "en" });
+      await data.attachTopics(track.id, [topic.slug]);
+      const block = {
+        ...example,
+        prediction: "Which message prints?",
+        expectedOutput: "private-mark\n",
+      };
+      const { id } = await author.call("create_lesson", {
+        topic: topic.id,
+        title: "Observe",
+        blocks: [block],
+      });
+      const ref = { trackId: track.id };
+      expect((await author.call("get_lesson", { id })).blocks).toEqual([block]);
+      expect(await author.call("check_track", ref)).toMatchObject({
+        outputChecks: { verified: 0, notVerified: 1 },
+      });
+      expect(
+        (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
+      ).toMatchObject(block);
+      const translated = { id, language: "ru" };
+      const patch = {
+        op: "patch",
+        blockId: block.id,
+        set: { title: "Translated", prediction: "Что выведет программа?" },
+      };
+      const original = await author.call("edit_lesson_blocks", { id, ops: [patch], dryRun: true });
+      expect(original.results).toMatchObject([{ outputCheck: { status: "not_verified" } }]);
+      const preview = await author.call("update_lesson_block", {
+        ...translated,
+        blockId: block.id,
+        block: { type: "code", title: "Translated" },
+        dryRun: true,
+      });
+      expect(preview).not.toHaveProperty("results[0].outputCheck");
+      const patched = await author.call("edit_lesson_blocks", {
+        ...translated,
+        ops: [patch],
+        dryRun: true,
+      });
+      expect(patched.results[0]).not.toHaveProperty("outputCheck");
+      expect(patched.results[0]).not.toHaveProperty("outputBlock");
+      await author.call("edit_lesson_blocks", { ...translated, ops: [patch] });
+      for (const expectedOutput of [block.expectedOutput, "different"])
+        expect(
+          await author.call(
+            "edit_lesson_blocks",
+            {
+              ...translated,
+              ops: [{ ...patch, set: { expectedOutput } }],
+            },
+            true,
+          ),
+        ).toMatchObject({ error: expect.stringContaining("expectedOutput") });
+      await data.setTrackVisibility(track.id, "public", true);
+      await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track.slug);
+      const reads = [
+        await author.call("get_lesson", translated),
+        await author.call("get_track_content", { ...ref, exclude: ["solutions"] }),
+        await learner.call("get_lesson", { id }),
+        await learner.call("get_lesson", translated),
+        await learner.call("list_lessons", { topic: topic.id, includeBlocks: true }),
+        await learner.call("list_lessons", {
+          topic: topic.id,
+          includeBlocks: true,
+          language: "ru",
+        }),
+        await learner.call("get_track_content", ref),
+        await learner.call("get_track_content", { ...ref, format: "markdown" }),
+      ];
+      expect(reads[3].blocks[0].title).toBe("Translated");
+      expect(reads[3].blocks[0].prediction).toBe("Что выведет программа?");
+      for (const read of reads) {
+        const json = JSON.stringify(read);
+        expect(json).toMatch(/Which message prints\?|Что выведет программа\?/);
+        expect(json).toContain("Worker ready");
+        expect(json).not.toMatch(/expectedOutput|private-mark/);
+      }
     });
 
     test("Quiz snippets round-trip and invalid Quiz text fails at every Lesson write", async () => {
@@ -495,30 +1382,24 @@ export function learningMcpTests(
       });
     });
 
-    test("progress Tools distinguish Quiz Mastery from verified practice and expose their schemas", async () => {
+    test("progress Tools expose Practice Level only for Topics with queued steps", async () => {
       const { client, call } = await connect();
       const { tools } = await client.listTools();
       const output = (name: string) => tools.find((tool) => tool.name === name)!.outputSchema;
-      const fields = {
-        practice: {
-          required: ["completed", "total", "status"],
-          properties: {
-            completed: { type: "integer" },
-            total: { type: "integer" },
-            status: { enum: ["none", "not-started", "partial", "verified"] },
-          },
-        },
-      };
+      const fields = { practiceLevel: { enum: [0, 1, 2, 3, 4] } };
       const rows = { items: { properties: fields } };
-      expect(output("get_progress")).toMatchObject({
-        properties: { perTopic: rows, perTrack: rows },
-      });
+      expect(output("get_progress")).toMatchObject({ properties: { perTopic: rows } });
       expect(output("get_topic")).toMatchObject({ properties: fields });
       expect(output("list_topics")).toMatchObject({ properties: { items: rows } });
-      expect(output("get_track_graph")).toMatchObject({ properties: { ...fields, topics: rows } });
-      expect(output("get_track_analytics")).toMatchObject({
-        properties: { topics: rows, learners: rows, learner: { properties: fields } },
-      });
+      expect(output("get_track_graph")).toMatchObject({ properties: { topics: rows } });
+      for (const name of [
+        "get_progress",
+        "get_topic",
+        "list_topics",
+        "get_track_graph",
+        "get_track_analytics",
+      ])
+        expect(JSON.stringify(output(name))).not.toContain('"practice"');
       const track = await call("create_track", { title: "Runtime" });
       const { events, intro } = await call("upsert_topics", {
         topics: [
@@ -544,31 +1425,35 @@ export function learningMcpTests(
       });
       expect((await call("get_lesson", { id: lesson.id })).blocks[1]).toEqual(required);
       await call("record_quiz_result", { lessonId: lesson.id, blockId: "q", answers: [1] });
-      const none = { completed: 0, total: 0, status: "none" };
-      const practice = { completed: 0, total: 1, status: "not-started" };
-      const topics = [
-        { id: intro, practice: none },
-        { id: events, level: 2, practice },
-      ];
-      expect(await call("get_track_graph", { trackId: track.id })).toMatchObject({
-        practice,
-        topics,
+      expect(await call("get_topic", { id: events })).not.toHaveProperty("practiceLevel");
+      const ref = { lessonId: lesson.id, blockId: "extra" };
+      const attempt = await call("submit_exercise_attempt", { ...ref, answer: "setTimeout(fn)" });
+      await call("assess_exercise_attempt", {
+        ...ref,
+        attemptId: attempt.id,
+        assessment: "got-it",
       });
-      expect(await call("get_topic", { id: intro })).toMatchObject({ practice: none });
-      expect(await call("list_topics")).toMatchObject([
-        { id: events, practice },
-        { id: intro, practice: none },
+      const graph = await call("get_track_graph", { trackId: track.id });
+      expect(graph).not.toHaveProperty("practice");
+      expect(graph.topics).toMatchObject([
+        { id: intro },
+        { id: events, level: 2, practiceLevel: 1 },
       ]);
-      expect(await call("get_progress")).toMatchObject({
-        perTrack: [{ trackId: track.id, practice }],
-        perTopic: [
-          { topicId: events, level: 2, practice },
-          { topicId: intro, practice: none },
-        ],
-      });
+      expect(graph.topics[0]).not.toHaveProperty("practiceLevel");
+      expect(await call("get_topic", { id: events })).toMatchObject({ practiceLevel: 1 });
+      expect(await call("list_topics")).toMatchObject([
+        { id: events, practiceLevel: 1 },
+        { id: intro },
+      ]);
+      const progress = await call("get_progress");
+      expect(progress.perTrack[0]).not.toHaveProperty("practice");
+      expect(progress.perTopic).toMatchObject([
+        { topicId: events, level: 2, practiceLevel: 1 },
+        { topicId: intro },
+      ]);
     });
 
-    test("only the learner can assess their Exercise Attempts and raise Mastery in an Enrollment", async () => {
+    test("only the learner can assess their Exercise Attempts and Mastery stays unchanged in an Enrollment", async () => {
       const { db } = environment();
       const author = await connect();
       const learner = await connect();
@@ -593,7 +1478,7 @@ export function learningMcpTests(
         format: "uuid",
       });
       expect(schema("assess_exercise_attempt").properties).toMatchObject({
-        assessmentMethod: { enum: ["self", "agent_review", "test_execution"] },
+        assessmentMethod: { enum: ["self", "agent_review"] },
         feedback: { maxLength: 5000 },
         evidence: { maxLength: 5000 },
       });
@@ -605,6 +1490,13 @@ export function learningMcpTests(
         await learner.call("submit_exercise_attempt", { ...submission, blockId: "other" }, true),
       ).toEqual({ error: "submissionId already used for a different Lesson or Block." });
       const assessment = { ...ref, attemptId: attempt.id, assessment: "got-it" };
+      for (const claim of [{ assessmentMethod: "test_execution" }, { serverVerified: true }]) {
+        const result = await learner.client.callTool({
+          name: "assess_exercise_attempt",
+          arguments: { ...assessment, ...claim },
+        });
+        expect(result).toMatchObject({ isError: true });
+      }
       expect(await author.call("assess_exercise_attempt", assessment, true)).toEqual({
         error: "Not found",
       });
@@ -624,11 +1516,7 @@ export function learningMcpTests(
         assessmentMethod: "agent_review",
         evidence: "Named the step before the callback.",
       };
-      for (const [value, mastery] of [
-        ["not-yet", 1],
-        ["partly", 1],
-        ["got-it", 2],
-      ] as const) {
+      for (const value of ["not-yet", "partly", "got-it"]) {
         const result = await learner.call("assess_exercise_attempt", {
           id: lesson.id,
           blockId: ref.blockId,
@@ -645,21 +1533,18 @@ export function learningMcpTests(
             exerciseHash: attempt.exerciseHash,
             versionStatus: "outdated",
           },
-          mastery,
+          mastery: 1,
         });
         expect((await learner.call("get_progress")).recentExerciseAttempts).toEqual([
           result.attempt,
         ]);
       }
-      expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(2);
-      const verified = { completed: 1, total: 1, status: "verified" };
-      expect(await learner.call("get_topic", { id: topic.id })).toMatchObject({
-        practice: verified,
-      });
+      expect((await learner.call("get_topic", { slug: topic.slug })).mastery.level).toBe(1);
+      expect(await learner.call("get_topic", { id: topic.id })).not.toHaveProperty("practiceLevel");
       expect(await learner.call("get_progress")).toMatchObject({
-        perTrack: [{ practice: verified }],
+        perTrack: [{ completed: 1 }],
         perTopic: expect.arrayContaining([
-          expect.objectContaining({ topicId: topic.id, level: 2, practice: verified }),
+          expect.objectContaining({ topicId: topic.id, level: 1 }),
         ]),
       });
       expect((await author.call("get_progress")).recentExerciseAttempts).toEqual([]);
@@ -967,6 +1852,12 @@ export function learningMcpTests(
       const names = [
         ...tools,
         ...trackCheckIssueCodes,
+        "exercise_starter_passes_all_checks",
+        "exercise_solution_fails_checks",
+        "exercise_example_mismatch",
+        "exercise_not_verified",
+        ...ExerciseAssessmentMethod.options,
+        "not_verified",
         "track_text",
         "track_flow",
         "topic_summary",
@@ -1083,6 +1974,7 @@ export function learningMcpTests(
         "read_guide",
         "request_track_reset",
         "search_track_content",
+        "validate_exercise",
       ]);
     });
 
@@ -1097,10 +1989,10 @@ export function learningMcpTests(
         expect(description, name).toContain(uri);
         expect(description, name).toContain("read_guide with name editorial-standard");
         expect(description, name).toMatch(
-          /previous Lesson.*smallest example.*unscored prediction.*trace each Code Block.*in theory.*terms/i,
+          /previous Lesson.*smallest example.*unscored prediction.*Code Notes.*Theory.*mental model.*terms/i,
         );
         expect(description, name).toMatch(
-          /starterCode.*Code Block directly above.*after the prediction/,
+          /starterCode.*Code Block directly above.*after the prediction/i,
         );
         expect(description, name).toMatch(
           /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
@@ -1164,6 +2056,7 @@ export function learningMcpTests(
         "references/reference-topic",
         "references/roadmap-skeleton",
         "references/stream-roles-beginner",
+        "references/worker-threads",
       ];
       expect(resources.map((r) => r.uri).sort()).toEqual(
         guideIds.map((id) => "startodel://guide/" + id).sort(),
@@ -1190,7 +2083,6 @@ export function learningMcpTests(
       const blocks = JSON.parse(/```json\n([\s\S]+?)\n```/.exec(example)![1]);
       expect(blocks.map((b: { type: string }) => b.type)).toEqual([
         "theory",
-        "exercise",
         "code",
         "theory",
         "callout",
@@ -1204,17 +2096,21 @@ export function learningMcpTests(
       ]);
       expect(blocks[0].markdown).not.toMatch(/predict|which.*first|\?/i);
       expect(blocks[1]).toMatchObject({
-        kind: "predict",
-        prompt: expect.stringMatching(/order you expect/),
-        starterCode: blocks[2].code,
+        runnable: true,
+        runtime: "node-26",
+        prediction: expect.stringMatching(/order.*timer.*sync/),
       });
-      expect(blocks[2].explanation).toMatch(/after.*prediction.*run/i);
+      expect(blocks[1].explanation).not.toMatch(/run locally|save to a file/i);
       expect(blocks.at(-2).variant).toBe("tip");
-      expect(blocks[2].title).toMatch(/\.js$/);
-      expect(blocks[3].markdown).toMatch(/`sync` first/);
-      expect(blocks[4]).toMatchObject({ id: "latency", variant: "production" });
-      expect(blocks[4].markdown).toMatch(/Performance panel/);
-      expect(blocks[4].markdown).not.toMatch(/which message|pick an order|predict/i);
+      expect(blocks[1].title).toMatch(/\.js$/);
+      expect(blocks[1].notes[2]).toMatchObject({
+        line: 5,
+        text: expect.stringContaining("`sync` first"),
+      });
+      expect(blocks[2].markdown).toContain("**task**");
+      expect(blocks[3]).toMatchObject({ id: "latency", variant: "production" });
+      expect(blocks[3].markdown).toMatch(/Performance panel/);
+      expect(blocks[3].markdown).not.toMatch(/which message|pick an order|predict/i);
       expect(blocks.at(-1).markdown.match(/^- /gm)).toHaveLength(3);
       for (const block of blocks.filter((b: { type: string }) => b.type !== "quiz")) {
         expect(block.title).toMatch(/\S/);
@@ -1996,20 +2892,26 @@ export function learningMcpTests(
       const create = tools.find((tool) => tool.name === "create_lesson");
       expect(create?.inputSchema.properties?.blocks).toMatchObject({
         items: {
-          oneOf: expect.arrayContaining([
-            expect.objectContaining({
-              properties: expect.objectContaining({
-                requiredForPracticeCompletion: expect.objectContaining({ type: "boolean" }),
-                solution: expect.objectContaining({
-                  description: expect.stringMatching(/Markdown.*```js\nconsole\.log\(42\);\n```/s),
+          anyOf: expect.arrayContaining([
+            {
+              oneOf: expect.arrayContaining([
+                expect.objectContaining({
+                  properties: expect.objectContaining({
+                    requiredForPracticeCompletion: expect.objectContaining({ type: "boolean" }),
+                    solution: expect.objectContaining({
+                      description: expect.stringMatching(
+                        /Markdown.*```js\nconsole\.log\(42\);\n```/s,
+                      ),
+                    }),
+                    starterCode: expect.objectContaining({
+                      description: expect.stringMatching(
+                        /raw source without a Markdown fence.*read-only.*predict.*explain/i,
+                      ),
+                    }),
+                  }),
                 }),
-                starterCode: expect.objectContaining({
-                  description: expect.stringMatching(
-                    /raw source without a Markdown fence.*read-only.*predict.*explain/i,
-                  ),
-                }),
-              }),
-            }),
+              ]),
+            },
           ]),
         },
       });
@@ -2318,10 +3220,14 @@ export function learningMcpTests(
       expect(description).not.toMatch(/theory_too_short|code_explanation_too_short/);
       for (const code of [
         "code_without_trace",
+        "code_retold_in_following_theory",
+        "code_not_runnable_when_runtime_available",
+        "run_instruction_in_prose",
+        "prediction_in_prose",
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "predict_exercise_without_code",
-        "topic_without_exercise",
+        "topic_without_quiz",
         "topic_without_diagram",
         "track_without_links",
         "lesson_too_short",
@@ -2498,7 +3404,7 @@ export function learningMcpTests(
       );
     });
 
-    test("check_track accepts a concise walkthrough but requires it immediately after code", async () => {
+    test("check_track points to missing notes and a retelling in the next Theory", async () => {
       const { call } = await connect();
       const track = await call("create_track", { title: "Loops", slug: "loops" });
       await call("upsert_topics", { topics: [{ slug: "totals", title: "Running totals" }] });
@@ -2511,7 +3417,7 @@ export function learningMcpTests(
             id: "intro",
             type: "theory",
             markdown:
-              "A running total starts at zero. Each price changes that total once. To check your loop, write down the balance after each item and compare the final balance with the sum you worked out by hand before running it.",
+              "A running total starts at zero. Each price changes that total once. What will this print?",
           },
           {
             id: "sum",
@@ -2522,16 +3428,49 @@ export function learningMcpTests(
           {
             id: "trace",
             type: "theory",
-            markdown:
-              "Start at zero. The loop adds the two prices in order, first 3 then 5. After the loop the log prints 8.",
+            markdown: "Line 2 starts at zero. Line 4 adds the next price.",
           },
-          { id: "tax", type: "code", language: "js", code: "console.log(total * 1.2);" },
+          {
+            id: "tax",
+            type: "code",
+            language: "js",
+            runnable: true,
+            runtime: "node-26",
+            code: "console.log(8 * 1.2);",
+          },
+          { id: "question", type: "theory", markdown: "What will this print?" },
         ],
       });
       const result = await call("check_track", { track: track.slug });
       expect(result.ok).toBe(true);
       expect(result.issues.filter((issue: { blockId?: string }) => issue.blockId)).toMatchObject([
-        { code: "code_without_trace", lessonId: saved.id, blockId: "tax", severity: "warning" },
+        {
+          code: "code_without_trace",
+          lessonId: saved.id,
+          blockId: "tax",
+          severity: "warning",
+          patchPath: "notes",
+        },
+        {
+          code: "code_retold_in_following_theory",
+          lessonId: saved.id,
+          blockId: "trace",
+          severity: "warning",
+          patchPath: "markdown",
+        },
+        {
+          code: "code_not_runnable_when_runtime_available",
+          lessonId: saved.id,
+          blockId: "sum",
+          severity: "warning",
+        },
+        {
+          code: "prediction_in_prose",
+          lessonId: saved.id,
+          blockId: "question",
+          severity: "warning",
+          patchPath: "markdown",
+        },
       ]);
     });
 
@@ -2581,7 +3520,7 @@ export function learningMcpTests(
         baseline.issues,
       );
       expect(baseline.issues).toContainEqual(
-        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.intro }),
+        expect.objectContaining({ code: "topic_without_quiz", topicId: ids.intro }),
       );
     });
 
@@ -3882,7 +4821,6 @@ export function learningMcpTests(
           patchPath: "questions[1].options[0].text",
           message: expect.stringMatching(/Quiz question 2.*FIFO.*option 1/),
         }),
-        expect.objectContaining({ code: "topic_without_exercise", topicId: ids.timers }),
         expect.objectContaining({ code: "track_without_links", slugs: [] }),
         expect.objectContaining({ code: "topic_without_diagram", topicId: ids.timers }),
         expect.objectContaining({
@@ -4252,6 +5190,10 @@ export function learningMcpTests(
         [
           "submit_exercise_attempt",
           { lessonId: id, blockId: "x", answer: "A", submissionId: "bad" },
+        ],
+        [
+          "submit_exercise_attempt",
+          { lessonId: id, blockId: "x", answer: "A", serverVerified: true },
         ],
         ["assess_exercise_attempt", { ...assessment, assessmentMethod: "verified" }],
         ["assess_exercise_attempt", { ...assessment, feedback: "x".repeat(5001) }],

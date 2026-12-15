@@ -173,6 +173,7 @@ export function collectLessonVocabulary(blocks: readonly unknown[], terms: Lesso
       visitBlockFields(block, (path, value) => {
         if (
           ["markdown", "explanation", "note", "prompt", "solution"].includes(path) ||
+          path.includes("notes[") ||
           path.startsWith("hints[")
         )
           for (const text of lessonMarkdownText(value))

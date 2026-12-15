@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md).
+Accepted. Supersedes the public URL part of the "Track content language" amendment in [ADR 0016](0016-internationalisation.md). Extends [ADR 0007](0007-topic-graph-and-catalog.md), [ADR 0015](0015-public-read-layer.md), [ADR 0024](0024-lesson-block-edits.md) and [ADR 0025](0025-track-content-checks.md). [ADR 0054](0054-runnable-and-annotated-code-blocks.md) defines Translation alignment for Prediction prompts and Code Notes and [ADR 0055](0055-optional-exercise-practice.md) limits Exercise v2 Translations to learner-facing prose.
 
 ## Context
 
@@ -39,7 +39,7 @@ Translatable fields per Block type:
 | Block        | Translated                                                              | Taken from the original                                          |
 | ------------ | ----------------------------------------------------------------------- | ---------------------------------------------------------------- |
 | `theory`     | `title`, `markdown`                                                     | id, type, position                                               |
-| `code`       | `title`, `explanation`                                                  | `language`, `code`                                               |
+| `code`       | `title`, `prediction`, `explanation`, Code Note text                    | source, language, paths, file order, entry, runtime, anchors     |
 | `comparison` | `title`, `explanation`; `before` and `after` when `language` is `text`  | `labels`, `language`; code `before` and `after`                  |
 | `diagram`    | `title`, `caption`, `source` with the same nodes and edges              | diagram type; the agent keeps the shape                          |
 | `callout`    | `title`, `markdown`                                                     | `variant`                                                        |
@@ -47,6 +47,8 @@ Translatable fields per Block type:
 | `video`      | `title`, `note`                                                         | `url`                                                            |
 | `quiz`       | question `prompt`, option `text` and `feedback`, `explanation`, `title` | number of questions, number and order of options, `correctIndex` |
 | `exercise`   | `title`, `prompt`, `solution`, `hints`                                  | `starterCode`, `language`, `requiredForPracticeCompletion`       |
+
+A Code Block Translation can repeat the original program or omit its source. Match Code Notes by file path, position and anchor. Translate `prediction` only when the original has one. For a Block with a Prediction or Code Notes, record the original Block Hash. A mismatch restores the original Prediction prompt, lead and Code Notes together, even if a different edit has refreshed the Lesson Translation.
 
 Code, identifiers and established technical terms stay as in the original, also inside translated Markdown. A translated Block is keyed by the original Block id and must have the same type. A Quiz translation must keep the number of questions and the number and order of options, so a Quiz Attempt means the same thing in every language. A write that breaks these rules is rejected.
 

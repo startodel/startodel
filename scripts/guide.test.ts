@@ -134,8 +134,10 @@ test("every worked reference payload passes its content write schema", () => {
       }
       const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
       expect(lessonSizeWarnings(blocks), id).toEqual([]);
-      for (const [index, block] of blocks.entries()) {
-        if (block.type === "code") expect(blocks[index + 1]?.type, id).toBe("theory");
+      for (const block of blocks) {
+        if (block.type !== "code" || !block.runnable) continue;
+        for (const file of block.files ?? [block])
+          expect(file.notes?.length, id).toBeGreaterThan(0);
       }
       expect(blocks.at(-2), id).toMatchObject({ type: "callout", variant: "tip" });
       expect(blocks.at(-1)?.type, id).toBe("theory");
@@ -148,6 +150,10 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "teaching_forward_reference",
   "predict_exercise_without_code",
   "code_without_trace",
+  "code_retold_in_following_theory",
+  "run_instruction_in_prose",
+  "prediction_in_prose",
+  "code_not_runnable_when_runtime_available",
   "lesson_too_short",
 ]);
 
@@ -408,7 +414,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   ]);
   expect(contract).toMatch(/previous Lesson.*Track’s goal/);
   expect(contract).toMatch(/at most three things.*Trace each one/);
-  expect(contract).toMatch(/Immediately after each Code Block.*`theory` Block.*line by line/);
+  expect(contract).toMatch(/inside the Code Block.*`explanation`.*`notes`/);
   expect(contract).toMatch(
     /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
   );
@@ -436,31 +442,37 @@ test("a Lesson teaches one concept inside the recommended size", () => {
   );
 });
 
-test("the beginner receipt Lesson traces each addition before asking for the total", () => {
+test("the beginner receipt Lesson asks about the running amounts on the visible program", () => {
   const example = workflow("references/array-reduce-beginner");
   const { blocks } = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(example)![1]);
   expect(blocks.map((block: { type: string }) => block.type)).toEqual([
     "theory",
-    "theory",
     "code",
-    "theory",
     "theory",
     "quiz",
     "callout",
     "theory",
   ]);
-  expect(blocks[1].markdown).toContain("after the first item");
-  expect(blocks[3].markdown).toMatch(/Line 1.*line 2.*Line 3 prints `8`/i);
-  expect(blocks[6].variant).toBe("tip");
+  expect(blocks[1].prediction).toContain("after each item");
+  expect(blocks[1].notes).toMatchObject([
+    { line: 1 },
+    { from: 2, to: 3, text: expect.stringMatching(/3.*5.*8/) },
+    { from: 4, to: 5, text: expect.stringContaining("`8`") },
+  ]);
+  expect(blocks[2].markdown).toContain("accumulator");
+  expect(blocks[4].variant).toBe("tip");
 });
 
 test("the program is visible before a prediction and caveats match the Track Audience", () => {
   const lesson = workflow("lessons-and-blocks");
-  expect(lesson).toMatch(
-    /Before explaining.*unscored prediction.*same Block.*starterCode.*immediately above/,
-  );
-  expect(lesson).toMatch(/`theory`.*predict.*out of Quizzes and Callouts/);
-  expect(lesson).toMatch(/run instruction.*Code Block.*caption.*after the prediction/i);
+  expect(lesson).toMatch(/unscored Prediction.*`prediction`.*runnable Code Block/i);
+  expect(lesson).toContain("Skip and just run");
+  expect(lesson).toContain("prediction_in_prose");
+  expect(lesson).toMatch(/legacy `predict`.*`starterCode`.*directly above/i);
+  expect(lesson).toMatch(/runnable: true.*runtime: "node-26"/);
+  expect(lesson).toMatch(/omit local setup and run instructions/i);
+  expect(lesson).toMatch(/2 to 8.*files.*entry/);
+  expect(lesson).toMatch(/12,000.*50,000/);
   for (const id of ["platform", "rules", "lessons-and-blocks"]) {
     expect(workflow(id)).not.toMatch(/before (?:its|the) first code/i);
   }

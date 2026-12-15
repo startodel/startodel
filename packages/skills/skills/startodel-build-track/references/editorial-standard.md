@@ -33,9 +33,9 @@ Read the titles in order. Then read each closing paragraph beside the next openi
 | A timer runs after exactly 10 ms.                           | The timer becomes eligible to run after 10 ms. A busy JavaScript thread can delay its callback.                                                                      | Distinguish a timing threshold from a guarantee.                |
 | Handle backpressure correctly.                              | The second call to `write()` returned `false`. If the stream stays open and healthy, which event lets you send the next chunk?                                       | Give the reader an observation and a decision.                  |
 
-State the version, files and setup before the reader needs them. For a fragment, say where it belongs and which variables already exist. For a runnable program, show the code with the prediction question, then give the run command. Keep the answer out of the setup.
+Name the version and files when they matter. For a fragment, say where it belongs and which variables already exist. Put one nontrivial output question in `prediction` on the runnable Code Block. Keep it out of Theory and separate Exercises. Include its inputs in a Code Block group and omit local setup and run commands. Give the example a one-sentence lead. Anchor the walkthrough to the source with Code Notes. Use Theory to explain the mental model.
 
-For example, ask the learner to predict the two lines of output from this Node.js 26 program.
+For this Node.js 26 program use `"prediction": "Which return value and queue length will each write print?"`.
 
 ```js
 import { Writable } from "node:stream";
@@ -50,7 +50,7 @@ console.log(output.write(Buffer.alloc(6)), output.writableLength);
 output.end();
 ```
 
-Save as `queue.mjs` and run `node queue.mjs`.
+With `runnable: true` and `runtime: "node-26"`, **Run** shows these two lines.
 
 ```text
 true 6

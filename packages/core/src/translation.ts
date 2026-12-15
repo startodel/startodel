@@ -1,9 +1,15 @@
+import { blockHash } from "./content-audit.ts";
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { bytesToHex, utf8ToBytes } from "@noble/hashes/utils.js";
 import {
   Block,
+  CodeTranslationFields,
+  ExerciseTranslationFields,
+  type ExerciseV2,
+  hasCodeNotes,
+  type CodeNote,
   LessonBlocks,
   LessonTerms,
   TermText,
@@ -83,6 +89,10 @@ export interface TranslatedQuizQuestion {
 /** Translated fields of one Block, keyed later by the original Block id. */
 export interface TranslatedBlock {
   type: LessonBlock["type"];
+  sourceHash?: string;
+  notes?: CodeNote[];
+  files?: { path: string; notes: CodeNote[] }[];
+  prediction?: string;
   title?: string;
   markdown?: string;
   explanation?: string;
@@ -94,6 +104,7 @@ export interface TranslatedBlock {
   prompt?: string;
   solution?: string;
   hints?: string[];
+  exercise?: z.infer<typeof ExerciseTranslationFields>;
   questions?: TranslatedQuizQuestion[];
 }
 
@@ -318,7 +329,7 @@ export function resolveAvailableLanguages(
 
 const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: [],
-  code: ["language", "code"],
+  code: ["language", "code", "entry", "runnable", "runtime"],
   comparison: ["labels", "language"],
   diagram: [],
   callout: ["variant"],
@@ -330,7 +341,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: ["title", "markdown"],
-  code: ["title", "explanation"],
+  code: ["title", "prediction", "explanation", "notes", "files"],
   comparison: ["title", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
   callout: ["title", "markdown"],
@@ -357,8 +368,83 @@ function asRecord(input: unknown, label: string): Record<string, unknown> {
   return input as Record<string, unknown>;
 }
 
-function same(left: unknown, right: unknown) {
-  return Object.is(left, right) || JSON.stringify(left) === JSON.stringify(right);
+type CodeBlock = Extract<LessonBlock, { type: "code" }>;
+
+function sameAnchor(a: CodeNote, b: CodeNote) {
+  return "line" in a
+    ? "line" in b && a.line === b.line
+    : "from" in b && a.from === b.from && a.to === b.to;
+}
+
+function codeTranslation(
+  original: CodeBlock,
+  input: Record<string, unknown>,
+  translated: TranslatedBlock,
+) {
+  const parsed = CodeTranslationFields.safeParse({ notes: input.notes, files: input.files });
+  if (!parsed.success)
+    throw new RangeError(
+      `Translation cannot change files or notes on Block ${original.id}: ${parsed.error.message}`,
+    );
+  const { notes, files } = parsed.data;
+  function checkNotes(source: CodeNote[] | undefined, target: CodeNote[], path: string) {
+    if (source?.length !== target.length)
+      throw new RangeError(`Translation cannot change ${path}notes count on Block ${original.id}`);
+    for (const [i, note] of target.entries())
+      if (!sameAnchor(source[i]!, note))
+        throw new RangeError(
+          `Translation cannot change ${path}notes[${i}] anchor on Block ${original.id}`,
+        );
+  }
+  if (notes) {
+    checkNotes(original.notes, notes, "");
+    translated.notes = notes;
+  }
+  if (files) {
+    if (files.length !== original.files?.length)
+      throw new RangeError(`Translation cannot change files on Block ${original.id}`);
+    for (const [i, file] of files.entries()) {
+      const source = original.files[i]!;
+      if (file.path !== source.path || (file.code !== undefined && file.code !== source.code))
+        throw new RangeError(`Translation cannot change files[${i}] on Block ${original.id}`);
+      if (file.notes) {
+        checkNotes(source.notes, file.notes, source.path + " ");
+        (translated.files ??= []).push({ path: source.path, notes: file.notes });
+      }
+    }
+  }
+  if (input.prediction !== undefined && original.prediction === undefined)
+    throw new RangeError(`Translation cannot add a prediction on Block ${original.id}`);
+  if (original.prediction || hasCodeNotes(original)) translated.sourceHash = blockHash(original);
+}
+
+export function applyCodeTranslation(original: CodeBlock, translated: TranslatedBlock): CodeBlock {
+  const titled =
+    translated.title === undefined ? original : { ...original, title: translated.title };
+  if (translated.sourceHash && translated.sourceHash !== blockHash(original)) return titled;
+  const result = {
+    ...titled,
+    ...(translated.explanation !== undefined && { explanation: translated.explanation }),
+    ...(translated.sourceHash &&
+      translated.prediction !== undefined && { prediction: translated.prediction }),
+  };
+  if (!translated.sourceHash) return result;
+  function overlay<T extends { notes?: CodeNote[] }>(file: T, notes?: CodeNote[]) {
+    if (
+      !notes ||
+      notes.length !== file.notes?.length ||
+      !file.notes.every((n, i) => sameAnchor(n, notes[i]!))
+    )
+      return file;
+    return { ...file, notes: file.notes.map((note, i) => ({ ...note, text: notes[i]!.text })) };
+  }
+  if (!result.files) return overlay(result, translated.notes);
+  return {
+    ...result,
+    files: result.files.map((file) =>
+      overlay(file, translated.files?.find((f) => f.path === file.path)?.notes),
+    ),
+  };
 }
 
 function requireText(value: unknown, label: string) {
@@ -410,7 +496,7 @@ function quizQuestions(
         question.code,
         `questions[${index}] on Block ${original.id}`,
       );
-    if ("correctIndex" in record && !same(record.correctIndex, question.correctIndex)) {
+    if ("correctIndex" in record && record.correctIndex !== question.correctIndex) {
       throw new RangeError(`Translation cannot change correctIndex in question ${index + 1}`);
     }
     const inputOptions = "options" in record ? record.options : question.options;
@@ -465,6 +551,7 @@ function quizQuestions(
 function assignText(translated: TranslatedBlock, key: string, value: unknown) {
   switch (key) {
     case "title":
+    case "prediction":
     case "markdown":
     case "explanation":
     case "before":
@@ -484,14 +571,129 @@ function assignText(translated: TranslatedBlock, key: string, value: unknown) {
   }
 }
 
-function translatedFields(original: LessonBlock, input: Record<string, unknown>): TranslatedBlock {
-  const { structural, text } = keysFor(original);
-  const allowed = new Set(["id", "type", ...structural, ...text]);
-  for (const key of Object.keys(input)) {
-    if (!allowed.has(key)) {
-      throw new RangeError(`Translation cannot include ${key} on Block ${original.id}`);
-    }
+type Task = Extract<ExerciseV2, { kind: string }>;
+type TaskText = NonNullable<NonNullable<TranslatedBlock["exercise"]>["steps"]>[number];
+
+/** Start a Translation patch from the presented prose, never the authored files. */
+export function exerciseTranslationInput(block: ExerciseV2) {
+  const {
+    type,
+    id,
+    title,
+    introduction,
+    statement: { goal, requirements, examples, constraints },
+  } = block;
+  const shared = {
+    type,
+    id,
+    title,
+    introduction,
+    statement: { goal, requirements, examples, constraints },
+  };
+  function prose({
+    instructions,
+    checks,
+    hints,
+    explanation,
+    rubric,
+  }: Pick<Task, "instructions" | "checks" | "hints" | "explanation" | "rubric">) {
+    return {
+      instructions,
+      checks: checks.map(({ id, title, onFail }) => ({ id, title, onFail })),
+      hints,
+      explanation,
+      rubric,
+    };
   }
+  return "steps" in block
+    ? { ...shared, steps: block.steps.map((step) => ({ id: step.id, ...prose(step) })) }
+    : { ...shared, ...prose(block) };
+}
+
+function exerciseTranslation(
+  original: ExerciseV2,
+  { type: _type, id: _id, ...input }: Record<string, unknown>,
+): TranslatedBlock {
+  const parsed = ExerciseTranslationFields.safeParse(input);
+  if (!parsed.success)
+    throw new RangeError("Translate only Exercise prose. Omit files, settings and structure.");
+  const text = parsed.data;
+  function align(matches: boolean, field: string) {
+    if (!matches)
+      throw new RangeError(`Translation must preserve ${field} on Block ${original.id}`);
+  }
+  for (const key of ["requirements", "examples", "constraints"] as const) {
+    const value = text.statement?.[key];
+    if (value) align(value.length === original.statement[key].length, `statement.${key} count`);
+  }
+  function task(
+    source: Pick<Task, "instructions" | "checks" | "hints" | "rubric">,
+    target: Omit<TaskText, "id">,
+  ) {
+    if (target.instructions !== undefined) align(source.instructions !== undefined, "instructions");
+    if (target.checks)
+      align(
+        target.checks.length === source.checks.length &&
+          target.checks.every((c, i) => c.id === source.checks[i]!.id),
+        "Check ids and order",
+      );
+    if (target.hints)
+      align(
+        target.hints.length === source.hints.length &&
+          target.hints.every((h, i) => h.tier === source.hints[i]!.tier),
+        "Hint tiers",
+      );
+    if (target.rubric) align(target.rubric.length === source.rubric?.length, "rubric count");
+  }
+  if ("steps" in original) {
+    align(
+      !text.instructions && !text.checks && !text.hints && !text.explanation && !text.rubric,
+      "Step fields",
+    );
+    if (text.steps) {
+      align(
+        text.steps.length === original.steps.length &&
+          text.steps.every((s, i) => s.id === original.steps[i]!.id),
+        "Step ids and order",
+      );
+      text.steps.forEach((s, i) => task(original.steps[i]!, s));
+    }
+  } else {
+    align(!text.steps, "single task");
+    task(original, text);
+  }
+  return { type: "exercise", sourceHash: blockHash(original), exercise: text };
+}
+
+export function applyExerciseTranslation(
+  original: ExerciseV2,
+  translated: TranslatedBlock,
+): ExerciseV2 {
+  const text = translated.exercise;
+  if (!text || translated.sourceHash !== blockHash(original)) return original;
+  const shared = {
+    ...original,
+    ...(text.title !== undefined && { title: text.title }),
+    introduction: text.introduction ?? original.introduction,
+    statement: { ...original.statement, ...text.statement },
+  };
+  function overlay<T extends Pick<Task, "checks">>(
+    source: T,
+    { checks, ...prose }: Omit<TaskText, "id">,
+  ): T {
+    return {
+      ...source,
+      ...prose,
+      checks: source.checks.map((check, i) => ({ ...check, ...checks?.[i] })),
+    };
+  }
+  const { title: _title, introduction: _intro, statement: _statement, steps, ...task } = text;
+  if ("steps" in shared)
+    return { ...shared, steps: shared.steps.map((step, i) => overlay(step, steps?.[i] ?? {})) };
+  return overlay(shared, task);
+}
+
+function translatedFields(original: LessonBlock, input: Record<string, unknown>): TranslatedBlock {
   if ("type" in input && input.type !== original.type) {
     const received = typeof input.type === "string" ? input.type : "unknown";
     throw new RangeError(`Block ${original.id} is a ${original.type} Block, not ${received}`);
@@ -502,16 +704,26 @@ function translatedFields(original: LessonBlock, input: Record<string, unknown>)
     }
     throw new RangeError(immutableBlockIdError(input.id, original.id));
   }
+  if (original.type === "exercise" && "statement" in original)
+    return exerciseTranslation(original, input);
+  const { structural, text } = keysFor(original);
+  const allowed = new Set(["id", "type", ...structural, ...text]);
+  for (const key of Object.keys(input)) {
+    if (!allowed.has(key)) {
+      throw new RangeError(`Translation cannot include ${key} on Block ${original.id}`);
+    }
+  }
   for (const key of structural) {
     const expected =
       key === "kind" && original.type === "exercise"
         ? (original.kind ?? "write")
         : original[key as keyof LessonBlock];
-    if (key in input && !same(input[key], expected)) {
+    if (key in input && input[key] !== expected) {
       throw new RangeError(`Translation cannot change ${key} on Block ${original.id}`);
     }
   }
   const translated: TranslatedBlock = { type: original.type };
+  if (original.type === "code") codeTranslation(original, input, translated);
   for (const key of text) {
     if (!(key in input) || input[key] === undefined) continue;
     if (key === "questions") {
@@ -643,11 +855,7 @@ function applyBlockTranslation(
         ...(translated.markdown !== undefined ? { markdown: translated.markdown } : {}),
       };
     case "code":
-      return {
-        ...original,
-        ...(translated.title !== undefined ? { title: translated.title } : {}),
-        ...(translated.explanation !== undefined ? { explanation: translated.explanation } : {}),
-      };
+      return applyCodeTranslation(original, translated);
     case "comparison":
       return {
         ...original,
@@ -683,6 +891,7 @@ function applyBlockTranslation(
     case "quiz":
       return applyQuizTranslation(original, translated, current, fallbacks);
     case "exercise":
+      if ("statement" in original) return applyExerciseTranslation(original, translated);
       return {
         ...original,
         ...(translated.title !== undefined ? { title: translated.title } : {}),
@@ -760,6 +969,9 @@ export interface LessonTextTranslation {
 }
 
 const translatedTextKeys = [
+  "prediction",
+  "notes",
+  "files",
   "title",
   "markdown",
   "explanation",
@@ -774,8 +986,20 @@ const translatedTextKeys = [
   "questions",
 ] as const;
 
+function hasExerciseText(value: unknown): boolean {
+  if (typeof value === "string") return value.length > 0;
+  return (
+    !!value &&
+    typeof value === "object" &&
+    Object.entries(value).some(
+      ([key, child]) => key !== "id" && key !== "tier" && hasExerciseText(child),
+    )
+  );
+}
+
 function hasTranslatedText(blockType: string, translated: TranslatedBlock | undefined) {
   if (!translated || translated.type !== blockType) return false;
+  if (translated.exercise) return hasExerciseText(translated.exercise);
   for (const key of translatedTextKeys) {
     const value = translated[key];
     if (typeof value === "string" && value.length > 0) return true;
