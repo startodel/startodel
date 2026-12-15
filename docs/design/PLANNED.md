@@ -10,7 +10,6 @@ Read [the design concept](CONCEPT.md) and [ADR 0017](../adr/0017-design-system.m
 
 | Issue                                                   | Section          | Components                                                              |
 | ------------------------------------------------------- | ---------------- | ----------------------------------------------------------------------- |
-| [#52](https://github.com/startodel/startodel/issues/52) | Code practice    | `UiExerciseWorkbench`, `UiTestRunner`                                   |
 | [#54](https://github.com/startodel/startodel/issues/54) | Media and files  | `UiAttachment`, `UiUpload`, `UiStorageQuota`, `UiVideoFile`             |
 | [#48](https://github.com/startodel/startodel/issues/48) | Connected agent  | `UiAgentFit`                                                            |
 | [#56](https://github.com/startodel/startodel/issues/56) | Versions, export | `UiTrackVersions`, `UiTrackExport`, `UiTrackImport`                     |
@@ -21,7 +20,6 @@ Issues without an interface of their own are left out: the MCP health view of #6
 
 ## What each part does
 
-- **`UiExerciseWorkbench`** places an editor beside its results and shows whether the attempt is saved. **`UiTestRunner`** lists each test with its result and shows the tally and the runtime.
 - **`UiAttachment`**, **`UiUpload`** and **`UiStorageQuota`** cover a file through its upload, the drop zone and the Owner's storage. **`UiVideoFile`** is the plate of an uploaded video with its expired and locked states.
 - **`UiAgentIdentity`** is in Settings and the Account section of `/design/components`. It shows the Agent client and its last MCP activity for each MCP Token and Connection. **`UiAgentFit`** stays planned. Its behavioural signals depend on telemetry from [#61](https://github.com/startodel/startodel/issues/61).
 - **`UiTrackVersions`** lists published versions with their notes. **`UiTrackExport`** and **`UiTrackImport`** move a Track as a file and report validation errors by path.
@@ -34,8 +32,6 @@ These concepts are not in [the glossary](../CONTEXT.md) yet. The components use 
 
 | Concept                  | English UI                            | Russian UI                                       |
 | ------------------------ | ------------------------------------- | ------------------------------------------------ |
-| Saved attempt            | Save attempt · Saved at               | Сохранить попытку · Сохранено в                  |
-| Test result              | passed, failed, not run               | пройден, не пройден, не запущен                  |
 | Storage                  | Storage · Almost full · Full          | Хранилище · Почти заполнено · Заполнено          |
 | Track version            | Version · Current · Publish           | Версия · Текущая · Опубликовать                  |
 | Export and import        | Single file, Folder for Git           | Один файл, Папка для Git                         |
@@ -57,10 +53,10 @@ Lesson and Block Flags from #58 use `UiLessonClarity` for unclear or difficult L
 
 Author Analytics ships at `/tracks/[slug]/analytics`. The Owner’s Track page links to it from the navigation and the learner counts card. `UiLearnerCounts`, `UiLearnerFunnel`, `UiDropOffList`, `UiMasteryStats` and `UiLearnerTable` have specimens at `/design/components#analytics`. The distribution uses the same five Mastery cell pairs as the Dashboard. Compare the strip and rings at `/design#scales` or `/ru/design#scales`. The overview and learner detail share their product components with `/design/screens/analytics`.
 
+Exercise v2 ships in the Lesson reader. [#349](https://github.com/startodel/startodel/issues/349) moved `UiExerciseWorkbench` and `UiTestRunner` to the Lesson specimens in `/design/components`. Open Solve in `/design/screens/lesson` for the interactive panel. The sample Check compares the editor text with the sample solution. Session Checks use the [Runner](../adr/0053-code-runner-service.md).
+
 ## Known limits
 
-- Lesson Exercises use `UiExerciseWorkbench` for saved attempts. The test runner remains in the planned showcase for phase 2 of #52. Both the editor and test output use the neutral `code-bg` well. Keep feedback colours on individual results.
-- `UiTestRunner` takes one `done` state and derives passed or failed from the tests. For phase 2 of #52, `UiTestRunner` displays [server results](../adr/0053-code-runner-service.md) and limits [hidden Checks](../adr/0055-optional-exercise-practice.md) to their title and failure hint.
 - `UiUpload` does not filter a dropped file by `accept`. The caller checks type and size.
 - `UiAccessGrants` and `UiLearnerTable` drop columns in a narrow container after mount, so a narrow first paint shows the wide table for a moment.
 - File sizes use decimal units.

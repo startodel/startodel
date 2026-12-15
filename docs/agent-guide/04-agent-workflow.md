@@ -14,7 +14,7 @@ Use `get_profile`, `get_progress`, `list_tracks` and `get_track_graph` to find a
 
 ## Work through an Exercise
 
-The Lesson shows Exercise v2 on an announcement card. **Solve** opens the read-only task. **Later** and **Done for now** add the first unfinished Step to the Practice Queue without recording an Exercise Attempt. The learner can also keep reading. Hidden Tests stay private. Use the following save and assessment flow only for legacy Exercises.
+The Lesson shows Exercise v2 on an announcement card. **Solve** opens the Statement, Steps, files and attempt history. The learner can reveal hints and the solution at any time. **Check** sends the edited starters to the server and shows program output and Check Results. **Later** queues the first unfinished Step. **Done for now** queues the selected Step and closes the panel without recording an Exercise Attempt. The learner can also keep reading. Hidden Tests stay private. Use the following save and assessment flow only for legacy Exercises.
 
 1. Show the Exercise prompt and any starter code from `get_lesson`. Offer a hint if needed and wait for the learner’s own answer.
 2. Call `submit_exercise_attempt` with `lessonId`, the Exercise’s `blockId` and the learner’s `answer`. Include `track` (slug or UUID) when studying from a Track. Generate a UUID as `submissionId` for each new answer. Reuse it only to retry delivery. The same Lesson and Block return the stored attempt, even if the answer in the retry differs. A different Lesson or Block gives a conflict. Omitting the UUID creates a new attempt on every call. Keep the returned `id`.
