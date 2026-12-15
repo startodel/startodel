@@ -10,6 +10,7 @@ import {
   validateBlockTranslation,
   untranslatedBlockIds,
   BlockUpdatePayload,
+  TrackExerciseInput,
   blockHash,
   lessonCharCounts,
   publicLessonBlock,
@@ -56,6 +57,35 @@ const task = {
 const exercise = { ...shared, ...runtime, ...task };
 const step = { ...task, id: "implement", instructions: "Add the numbers." };
 const stepped = { ...shared, ...runtime, steps: [step, { ...step, id: "repair", kind: "fix" }] };
+
+test("a Track Exercise keeps the v2 Block Hash and requires executable write and fix tasks", () => {
+  const { id, ...body } = stepped;
+  const lesson = "abcd1234-0000-4000-8000-000000000001";
+  const input = { body, unlockedBy: [lesson] };
+  const saved = TrackExerciseInput.parse(input);
+  expect(blockHash(saved.body)).toBe(blockHash(Block.parse(stepped)));
+  const text = "Trace the operands.\n\n```js\nconsole.log(a, b)\n```";
+  const changed = { ...step, hints: [{ tier: "concept", text }] };
+  const edited = TrackExerciseInput.parse({
+    ...input,
+    body: { ...body, steps: [changed, body.steps[1]] },
+  });
+  expect(blockHash(edited.body)).not.toBe(blockHash(saved.body));
+  for (const patch of [
+    { body: { id, ...body } },
+    { unlockedBy: [] },
+    { unlockedBy: [lesson, lesson.toUpperCase()] },
+    { relatedLessons: [lesson, lesson] },
+    { position: -1 },
+  ])
+    expect(TrackExerciseInput.safeParse({ ...input, ...patch }).success).toBe(false);
+  for (const kind of ["write", "fix"]) {
+    const unchecked = { ...step, kind, files: [starter, solution], checks: [] };
+    const { id, ...draft } = { ...shared, steps: [unchecked] };
+    expect(Block.parse({ id, ...draft })).toEqual({ id, ...draft });
+    expect(TrackExerciseInput.safeParse({ ...input, body: draft }).success).toBe(false);
+  }
+});
 
 test("strict single and stepped Exercises coexist with the original Exercise contract", () => {
   const legacy = {

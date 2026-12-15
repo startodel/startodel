@@ -554,6 +554,26 @@ export { id as BlockId };
 export const ExerciseV2Input = z.union(exerciseBlocks(id.optional()));
 export type ExerciseV2Input = z.infer<typeof ExerciseV2Input>;
 
+const lessonIds = z
+  .array(z.guid().toLowerCase())
+  .refine((ids) => new Set(ids).size === ids.length, "Supply distinct Lesson ids");
+export const TrackExerciseInput = z.strictObject({
+  body: z.union(exerciseBlocks(z.never().optional())).superRefine((body, ctx) => {
+    for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
+      if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
+        ctx.addIssue({
+          code: "custom",
+          path: "steps" in body ? ["steps", i, "checks"] : ["checks"],
+          message: "Track Exercises require executable Checks for write and fix",
+        });
+    }
+  }),
+  unlockedBy: lessonIds.min(1),
+  relatedLessons: lessonIds.optional(),
+  position: z.int().nonnegative().optional(),
+});
+export type TrackExerciseInput = z.infer<typeof TrackExerciseInput>;
+
 const codeFile = z.strictObject({ path: codePath, code: sourceCode, notes: codeNotes });
 const codeFiles = z
   .array(codeFile.check(noteErrors).superRefine(validateNotes))
