@@ -1312,6 +1312,27 @@ export function learningMcpTests(
       );
     }, 15000);
 
+    test("check_track clears the Exercise Block warning only after migrate_lesson_exercises applies", async () => {
+      const { author, call, ref, id: lessonId } = await runnerFixture();
+      const theory = { id: "idea", type: "theory", markdown: "Add one." };
+      await author.seedBlocks(lessonId, [theory, exerciseV2]);
+      const warning = expect.objectContaining({
+        code: "exercise_block_not_migrated",
+        lessonId,
+        blockId: exerciseV2.id,
+      });
+      expect((await call("check_track", ref)).issues).toContainEqual(warning);
+      await call("migrate_lesson_exercises", { lessonId, dryRun: true });
+      expect((await call("check_track", ref)).issues).toContainEqual(warning);
+
+      await call("migrate_lesson_exercises", { lessonId, dryRun: false });
+      expect((await call("get_lesson", { lessonId })).blocks).toEqual([theory]);
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { hash: blockHash(exerciseV2), unlockedBy: [lessonId] },
+      ]);
+      expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
+    }, 15000);
+
     test("migrate_lesson_exercises requires the original Owner and preserves private verified history", async () => {
       const { author, owner, reader, learner, fake, block, target, ref, call } =
         await learnerExercise();
