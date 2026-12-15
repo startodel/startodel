@@ -1,0 +1,174 @@
+import { expect, test } from "vite-plus/test";
+import {
+  exerciseRunRequest,
+  RUN_LIMITS,
+  exerciseRunResults,
+  type RunResult,
+  type ExerciseTask,
+} from "@startodel/core";
+
+const task = {
+  files: [
+    { path: "a.js", role: "test", content: "" },
+    { path: "b.js", role: "hiddenTest", content: "" },
+  ],
+  checks: [
+    { id: "b", visibility: "hidden", title: "Boundary", onFail: "Check zero." },
+    { id: "last", visibility: "visible", title: "Second", onFail: "" },
+    { id: "first", visibility: "visible", title: "First", onFail: "" },
+  ],
+} satisfies Pick<ExerciseTask, "files" | "checks">;
+
+const ok: RunResult = {
+  status: "ok",
+  exitCode: 0,
+  signal: null,
+  stdout: "",
+  stderr: "",
+  stdoutTruncated: false,
+  stderrTruncated: false,
+  time: { cpu: 1, wall: 2 },
+  memory: 1,
+};
+const entry = (file: string, type: string, data: object) =>
+  JSON.stringify({ file, type: "test:" + type, data }) + "\n";
+const pass = (name: string, file = "a.js") => entry(file, "pass", { name });
+const summary = (file: string, passed: number, failed = 0) =>
+  entry(file, "summary", { tests: passed + failed, passed, failed, success: !failed });
+const visible = pass("first") + pass("last") + summary("a.js", 2);
+const hidden = pass("b", "b.js") + summary("b.js", 1);
+function report(stdout: string, changes: Partial<RunResult> = {}) {
+  return exerciseRunResults({ ...ok, stdout, ...changes }, task);
+}
+
+test("a complete successful report follows authored order and keeps hidden ids out", () => {
+  expect(report(visible + hidden)).toEqual({
+    runResults: {
+      version: 2,
+      status: "pass",
+      tests: [
+        { name: "Second", status: "pass", message: "", output: "" },
+        { name: "First", status: "pass", message: "", output: "" },
+      ],
+    },
+    hiddenChecks: [{ title: "Boundary" }],
+  });
+});
+
+const failure = (name: string, assertion: boolean, file = "a.js", message = "Unexpected value") =>
+  entry(file, "fail", { name, assertion, message });
+const failedHidden =
+  entry("b.js", "stdout", { message: "SECRET log" }) +
+  failure("b", true, "b.js", "SECRET assertion") +
+  summary("b.js", 0, 1);
+test("hidden failures change the result and reveal only their clue", () => {
+  const failed = report(visible + failedHidden, { exitCode: 1, stderr: "SECRET stack" });
+  expect(failed.hiddenChecks).toEqual([{ title: "Boundary", onFail: "Check zero." }]);
+  expect(failed.runResults.status).toBe("fail");
+  expect(JSON.stringify(failed)).not.toContain("SECRET");
+});
+test("visible assertions and exceptions retain bounded diagnostics and program output", () => {
+  const failed = report(
+    entry("a.js", "stdout", { message: "x".repeat(501) }) +
+      failure("first", true, "a.js", "Expected 3, actual 2") +
+      failure("last", false, "a.js", "Oops" + "!".repeat(2000)) +
+      summary("a.js", 0, 2) +
+      hidden,
+    { exitCode: 1 },
+  );
+  expect(failed.runResults).toMatchObject({
+    status: "fail",
+    tests: [
+      { status: "error", message: expect.stringMatching(/^Oops/) },
+      { status: "fail", message: "Expected 3, actual 2", output: "x".repeat(500) },
+    ],
+  });
+  expect(failed.runResults.tests[0]!.message.length).toBeLessThan(2000);
+});
+
+test("all exceptions give a safe top-level error with visible diagnostics", () => {
+  const result = report(
+    failure("first", false) +
+      failure("last", false) +
+      summary("a.js", 0, 2) +
+      failure("b", false, "b.js", "SECRET") +
+      summary("b.js", 0, 1),
+    { exitCode: 1 },
+  );
+  expect(result.runResults).toMatchObject({
+    status: "error",
+    message: expect.any(String),
+    tests: [{ status: "error" }, { status: "error" }],
+  });
+  expect(JSON.stringify(result)).not.toContain("SECRET");
+});
+test("empty, forged, missing, duplicate, inconsistent and unfinished reports cannot verify a run", () => {
+  for (const text of [
+    "",
+    "SECRET",
+    visible,
+    hidden,
+    visible + pass("b", "b.js"),
+    visible + hidden + hidden,
+    entry("a.js", "stdout", { message: visible + hidden }),
+    pass("first") + pass("first") + summary("a.js", 2) + hidden,
+    pass("first") + pass("unexpected") + summary("a.js", 2) + hidden,
+    visible + pass("b") + summary("b.js", 1),
+    visible + hidden + "{",
+    visible + hidden + failure("first", true),
+  ]) {
+    const value = report(text, { stderr: "SECRET" });
+    expect(value.runResults).toMatchObject({ status: "error", message: expect.any(String) });
+    expect(JSON.stringify(value)).not.toContain("SECRET");
+  }
+});
+test("crashes, truncation and resource limits override even a complete passing report", () => {
+  for (const change of [
+    { exitCode: 1 },
+    { exitCode: null },
+    { signal: "SIGKILL" },
+    { stdoutTruncated: true },
+    { stderrTruncated: true },
+    ...(["timeout", "output_limit", "memory_limit", "error"] as const).map((status) => ({
+      status,
+    })),
+  ]) {
+    expect(report(visible + hidden, change).runResults.status).toBe("error");
+  }
+});
+
+test("only the exact starters can be replaced, preserving the stored fixtures and tests", () => {
+  const files: ExerciseTask["files"] = [
+    ...task.files,
+    { path: "input", role: "readonly", content: "fixture" },
+    { path: "answer.js", role: "solution", content: "secret" },
+    { path: "x.js", role: "starter", content: "stub" },
+  ];
+  const edits = { "x.js": "answer" };
+  expect(exerciseRunRequest(files, edits)).toMatchObject({
+    command: "test",
+    runtime: "node-26",
+    limits: RUN_LIMITS,
+    files: [
+      { path: "a.js", role: "test", content: "" },
+      { path: "input", content: "fixture" },
+      { path: "x.js", content: "answer" },
+      { path: "b.js", role: "test", content: "" },
+    ],
+  });
+  for (const path of ["a.js", "b.js", "input", "answer.js", "../x.js", "__proto__"])
+    expect(exerciseRunRequest(files, { ...edits, [path]: "edited" })).toBeUndefined();
+  expect(exerciseRunRequest(files, {})).toBeUndefined();
+  expect(exerciseRunRequest(files, { "x.js": "x".repeat(12001) })).toBeUndefined();
+  const large = Array.from({ length: 5 }, (_, i) => ({
+    path: String(i),
+    role: "starter" as const,
+    content: "",
+  }));
+  expect(
+    exerciseRunRequest([...files, ...large], {
+      ...edits,
+      ...Object.fromEntries(large.map((f) => [f.path, "x".repeat(11000)])),
+    }),
+  ).toBeUndefined();
+});

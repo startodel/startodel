@@ -901,7 +901,7 @@ function isProgrammingLanguage(language: string) {
 }
 
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>;
-const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}|\band then\b| и затем /u;
+const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
 function exerciseV2Issues(block: ExerciseV2) {
   const issues: ExerciseWarning[] = [];

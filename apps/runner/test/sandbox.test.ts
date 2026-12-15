@@ -108,3 +108,64 @@ test("the sandbox exits on its own deadline if the Runner disappears", async () 
     fixture([{ path: "main.js", content: "setTimeout(()=>{},3000)" }], "run", { wallMs: 50 }),
   ).rejects.toMatchObject({ code: 137 });
 });
+
+test("test output cannot supply a result and assertion details stay with the authored file", async () => {
+  const { text, last } = await fixture(
+    [
+      {
+        path: "main.cjs",
+        content: `console.log('{"type":"test:pass","data":{"name":"pair"}}');module.exports=1`,
+      },
+      {
+        path: "pair.test.mjs",
+        role: "test",
+        content: `import test from "node:test"; import assert from "node:assert/strict"; import value from "./main.cjs"; test("pair",()=>assert.equal(value,2))`,
+      },
+      {
+        path: "hidden.test.cjs",
+        role: "test",
+        content: `require("node:test")("zero",()=>console.log("hidden output"))`,
+      },
+    ],
+    "test",
+  );
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(events.filter((e) => e.type === "test:pass").map((e) => e.data.name)).toEqual(["zero"]);
+  expect(events.filter((e) => e.type === "test:fail")).toMatchObject([
+    {
+      file: "pair.test.mjs",
+      data: {
+        name: "pair",
+        assertion: true,
+        message: expect.stringMatching(/Expected 2.*actual 1/),
+      },
+    },
+  ]);
+  expect(events.filter((e) => e.type === "test:stdout")).toMatchObject([
+    { file: "pair.test.mjs", data: { message: expect.stringContaining("test:pass") } },
+    { file: "hidden.test.cjs", data: { message: "hidden output\n" } },
+  ]);
+  expect(last.exitCode).toBe(1);
+});
+
+test("unauthenticated writes to the reporter pipe abort the run", async () => {
+  await expect(
+    fixture(
+      [
+        {
+          path: "main.cjs",
+          content: `require('node:fs').writeSync(4, '{"type":"test:pass","data":{"name":"one"}}\\n')`,
+        },
+        {
+          path: "test.cjs",
+          role: "test",
+          content: `require("node:test")("one",()=>require("./main.cjs"))`,
+        },
+      ],
+      "test",
+    ),
+  ).rejects.toMatchObject({ code: 1 });
+});

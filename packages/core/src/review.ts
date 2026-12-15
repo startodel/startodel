@@ -13,6 +13,11 @@ export type Verdict = z.infer<typeof Verdict>;
 export const MAX_EXERCISE_ANSWER_LENGTH = 10_000;
 export const ExerciseAnswer = z.string().max(MAX_EXERCISE_ANSWER_LENGTH).regex(/\S/);
 export const ExerciseSubmissionId = z.uuid();
+export class ExerciseSubmissionConflict extends RangeError {
+  constructor() {
+    super("submissionId already used for a different Lesson, Block or Step.");
+  }
+}
 export type ExerciseVersionStatus = "current" | "outdated" | "unknown";
 export const ExerciseAssessment = z.enum(["got-it", "partly", "not-yet"]);
 export type ExerciseAssessment = z.infer<typeof ExerciseAssessment>;

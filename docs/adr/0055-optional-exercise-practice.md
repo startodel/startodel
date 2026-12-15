@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Execution (#345), author validation (#346), the Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools (#350), progress changes and legacy migration remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Lesson shows the introduction, Statement, instructions, visible files and Check titles read-only. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only original Owner reads in MCP JSON include private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` (#346), the Practice Queue (#347), the Solve panel and Check UI (#348 and #349), learner Tools and review notes (#350), progress changes and legacy migration (#352) remain pending. The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -58,6 +58,8 @@ For `explain`, **Check** shows the rubric in the web UI. The learner compares th
 
 A step is solved when its latest assessed Exercise Attempt on the current Block Hash is `got-it`. An Exercise is solved when all its steps are solved.
 
+The Session API uses `/api/lessons/{id}/exercise/{blockId}`. Send `POST /check` with `files` mapping every starter path to its edited text, `stepId` for stepped Exercises and an optional `submissionId` UUID. Read `GET /attempts` with an optional `x-startodel-step` filter, or `GET /attempts/{attemptId}`. The saved result has `runResults` in the format above and a separate `hiddenChecks` list of titles and applicable clues. Apply the Reading Language to current results. Preserve original wording when the Block Hash changes.
+
 ### Practice Queue and Practice Level
 
 The **Practice Queue** schedules steps independently of ReviewItems. Keep one entry per Owner, Lesson, Block ID and optional step ID across Tracks. Start in box 0 on Later, Done for now, a solution view or the first assessment.
@@ -91,14 +93,14 @@ The MCP Tool `validate_exercise` dry-runs each executable step on the Runner. Th
 Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 
 - Report `exercise_missing_goal`, `exercise_missing_estimated_minutes`, `exercise_missing_difficulty` and `exercise_missing_checks` on incomplete v2 content. Require Checks only for executable work. Strict writes still require the fields.
-- For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for a chained goal or more than six requirements.
+- For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for multiple sentences, a semicolon joining actions or more than six requirements.
 - Report `exercise_starter_passes_all_checks`, `exercise_solution_fails_checks`, `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Keep prompt and fenced solution checks on legacy Exercises. Retire the default `topic_without_exercise` warning. Authors can still request `checkWriteExercise`.
 
 ## Consequences
 
 **Existing Topics without Quizzes lose the automatic path from Mastery 1 to 2.** Even if every Exercise is assessed as Got it, reading earns at most level 1. A higher Mastery level requires an external assessment with evidence through `set_mastery`, as for levels 3 and 4, or adding and passing Quizzes. Preserve earned Mastery and existing Review schedules. Add a `topic_without_quiz` warning in `check_track` for each Topic with Lessons and no Quiz.
 
-For v2, store a private `solutionViewed` flag in the Exercise Attempt metadata. Set it for views through either the web UI or MCP. If the learner opens the solution before submitting, attach the flag to the next attempt for that step and Block Hash. Use it only to schedule earlier practice. Never expose it in the UI, MCP responses or analytics.
+For v2, store a private `solutionViewed` flag in the Exercise Attempt metadata. Set it for views through either the web UI or MCP. If the learner opens the solution before submitting, attach the flag to the next attempt for that step and Block Hash. Keep one pending marker per learner, Lesson, Block, Step and original Block Hash. A reveal and the next save serialize on the learner’s Topic. The save consumes the marker in the Attempt transaction. Include pending rows in the signed exclusive reset snapshot and deletion without counting them in the preview. Use the flag only to schedule earlier practice. Never expose it in the UI, MCP responses or analytics.
 
 Preserve the [Exercise Attempt](0031-exercise-attempts-and-review-enrollment.md), its Original Language Block Hash (`exerciseHash`) and `versionStatus` (`current`, `outdated` or `unknown`). Extend the `submissionId` retry check to require the same Lesson, Block and `stepId` when present. A different step is a conflict. Legacy Exercises still render `prompt`, `solution`, `starterCode`, `hints` and `kind`. They retain self-assessment and unlock the solution on first save. Accept and ignore `requiredForPracticeCompletion` until a separate agent-assisted migration removes it.
 

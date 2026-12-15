@@ -375,11 +375,9 @@ test("a single goal in the target range passes, larger tasks get advisory locati
         statement: { ...shared.statement, estimatedMinutes: capstone ? 20 : 11 },
       }),
     ).toMatchObject([{ code: "exercise_too_long", patchPath: "statement.estimatedMinutes" }]);
-  for (const goal of [
-    "Add numbers and then sort them.",
-    "Add values. Sort results.",
-    "Add values; sort results.",
-  ])
+  for (const goal of ["Add numbers and then sort them.", "Сложи и затем отсортируй."])
+    expect(warnings({ ...exercise, statement: { ...shared.statement, goal } })).toEqual([]);
+  for (const goal of ["Add values. Sort results.", "Add values; sort results."])
     expect(warnings({ ...exercise, statement: { ...shared.statement, goal } })).toMatchObject([
       { code: "exercise_multiple_goals", patchPath: "statement.goal" },
     ]);

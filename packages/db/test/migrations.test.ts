@@ -18,6 +18,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
       "email_challenges",
       "enrollments",
       "exercise_attempts",
+      "exercise_solution_views",
       "grill_questions",
       "grill_sessions",
       "invite_codes",
@@ -57,7 +58,7 @@ test.skipIf(!url)("the migrations create all learning, account and traffic table
 });
 
 test.skipIf(!url)(
-  "0042 preserves assessed and pending Exercise Attempts with unknown versions",
+  "0042 and 0043 preserve assessed and pending Exercise Attempts without verifying claims",
   async () => {
     const db = createDatabase(url!);
     const dir = new URL("../migrations/", import.meta.url);
@@ -86,19 +87,25 @@ test.skipIf(!url)(
           'select user_id as "userId", submission_id as "submissionId" from exercise_attempts',
         );
         expect(rows.map((r) => r.submissionId)).toEqual([null, null]);
+        await tx.execute(
+          "update exercise_attempts set assessment_method='test_execution' where answer='B'",
+        );
+        await apply("0043_exercise_checks.sql");
         const data = forUser(tx, rows[0]!.userId);
         const legacy = {
           versionStatus: "unknown",
           exerciseHash: null,
           feedback: null,
           assessmentMethod: null,
+          serverVerified: false,
+          stepId: null,
           evidence: null,
           assessedAt: null,
         };
         const attempts = (await data.getProgress()).recentExerciseAttempts;
         expect(attempts.toSorted((a, b) => a.answer.localeCompare(b.answer))).toMatchObject([
           { ...legacy, answer: "A", assessment: null },
-          { ...legacy, answer: "B", assessment: "partly" },
+          { ...legacy, answer: "B", assessment: "partly", assessmentMethod: "test_execution" },
         ]);
         const latest = attempts[0]!;
         await data.assessExerciseAttempt(latest.lessonId, latest.blockId, latest.id, "got-it");

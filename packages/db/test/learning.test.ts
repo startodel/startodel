@@ -5,6 +5,7 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   blockHash,
+  Block,
   satisfiesPrerequisite,
   isTopicComplete,
   lessonCharChange,
@@ -365,6 +366,104 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       total: 2,
       status: "partial",
     });
+  });
+
+  test("a Check delivery runs once outside the write transaction and keeps the submitted Block Hash", async () => {
+    const topic = await alice.upsertTopic({ slug: "addition", title: "Addition" });
+    const block = Block.parse({
+      id: "sum",
+      type: "exercise",
+      introduction: "Practice addition.",
+      difficulty: "easy",
+      capstone: false,
+      statement: {
+        goal: "Add one.",
+        requirements: [],
+        examples: [],
+        constraints: [],
+        estimatedMinutes: 5,
+      },
+      kind: "write",
+      runtime: "node-26",
+      command: "test",
+      checks: [{ id: "one", title: "Adds one", visibility: "visible", onFail: "Check the sign." }],
+      files: [
+        { path: "sum.js", role: "starter", content: "" },
+        { path: "test.js", role: "test", content: "test('one',check)" },
+        { path: "answer.js", role: "solution", content: "n+1" },
+      ],
+      hints: [],
+      explanation: "Increment.",
+    });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "One",
+      blocks: [block],
+    }))!;
+    const submissionId = randomUUID();
+    const files = { "sum.js": "x".repeat(12000) };
+    const execute = vi.fn(async () => {
+      await alice.updateLesson(lesson.id, { blocks: [{ ...block, title: "Changed" }] });
+      return {
+        status: "ok" as const,
+        exitCode: 0,
+        signal: null,
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        time: { wall: 10, cpu: 1 },
+        memory: 1,
+        stderr: "",
+        stdout:
+          '{"file":"test.js","type":"test:pass","data":{"name":"one"}}\n{"file":"test.js","type":"test:summary","data":{"tests":1,"passed":1,"failed":0,"success":true}}\n',
+      };
+    });
+    const check = (reader = alice) =>
+      reader.checkExercise(lesson.id, block.id, { files, submissionId }, execute);
+    expect(await check(bob)).toBeUndefined();
+    const [saved, retry] = await Promise.all([check(), check()]);
+    expect(saved).toMatchObject({
+      answer: JSON.stringify(files),
+      assessment: "got-it",
+      serverVerified: true,
+      versionStatus: "outdated",
+      exerciseHash: blockHash(block),
+    });
+    expect(retry).toEqual(saved);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const progress = await alice.getProgress();
+    expect(progress.recentExerciseAttempts[0]).not.toHaveProperty("report");
+    expect(progress.perTopic[0]?.practice.status).toBe("none");
+    expect((await alice.markLessonRead(lesson.id))?.mastery).toBe(1);
+    // A retry and an attempt on a different revision both leave the marker intact.
+    const changed = (await alice.getLesson(lesson.id))!.blocks[0]!;
+    expect(await alice.recordSolutionView(lesson.id, block.id, undefined, blockHash(changed))).toBe(
+      true,
+    );
+    await check();
+    await alice.updateLesson(lesson.id, { blocks: [block] });
+    const submit = () => alice.checkExercise(lesson.id, block.id, { files }, execute);
+    await submit();
+    await Promise.all([submit(), submit()]);
+    const { rows } = await db.$client.query(
+      "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
+      [owners[0], lesson.id],
+    );
+    expect(rows.map((r) => r.solution_viewed)).toEqual([false, false, true, false]);
+    await alice.updateLesson(lesson.id, {
+      blocks: [{ type: "exercise", id: block.id, prompt: "Now?", solution: "Later." }],
+    });
+    expect(
+      await alice.assessExerciseAttempt(lesson.id, block.id, saved!.id, "not-yet"),
+    ).toBeUndefined();
+    await expect(
+      alice.saveExerciseAttempt(lesson.id, block.id, "legacy", undefined, submissionId),
+    ).rejects.toThrow(/submissionId/);
+    const legacy = (await alice.saveExerciseAttempt(lesson.id, block.id, "legacy"))!;
+    await expect(
+      alice.assessExerciseAttempt(lesson.id, block.id, legacy.id, "got-it", {
+        assessmentMethod: "test_execution",
+      }),
+    ).rejects.toThrow(/server/);
   });
 
   test("concurrent Exercise deliveries save one answer per Owner and submission ID", async () => {

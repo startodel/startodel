@@ -302,6 +302,13 @@
       "when": 1797167500241,
       "tag": "0042_exercise_assessment_evidence",
       "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1797305999049,
+      "tag": "0043_exercise_checks",
+      "breakpoints": true
     }
   ]
 }

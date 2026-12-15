@@ -1,3 +1,4 @@
+import { Block, blockHash } from "@startodel/core";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -34,6 +35,55 @@ describe.skipIf(!url)("exclusive Track progress", () => {
       await db.$client.end();
     }
   });
+  test("private solution markers are scoped to a learner and included silently in an exclusive reset", async () => {
+    const { lesson, track } = fixture;
+    const block = Block.parse({
+      id: "ex",
+      type: "exercise",
+      introduction: "Practice.",
+      difficulty: "easy",
+      capstone: false,
+      statement: {
+        goal: "Explain drain.",
+        requirements: [],
+        examples: [],
+        constraints: [],
+        estimatedMinutes: 5,
+      },
+      kind: "explain",
+      files: [],
+      checks: [],
+      hints: [],
+      explanation: "Wait.",
+      rubric: ["Names drain."],
+    });
+    await author.updateLesson(lesson.id, { blocks: [block] });
+    const view = (data: typeof author) =>
+      data.recordSolutionView(lesson.id, block.id, undefined, blockHash(block));
+    expect(await view(learner)).toBeUndefined();
+    await learner.enrollTrack(members[0]!.handle, track.slug);
+    await learner.markLessonRead(lesson.id);
+    const before = await preview(learner);
+    expect(await view(learner)).toBe(true);
+    await view(learner);
+    await view(author);
+    const after = await preview(learner);
+    expect(after.impact).toEqual(before.impact);
+    expect(await commit(before.snapshot, learner)).toBeUndefined();
+    expect(await commit(after.snapshot, learner)).toMatchObject({ id: track.id });
+    const views = await db.$client.query(
+      "select user_id from exercise_solution_views where lesson_id=$1",
+      [lesson.id],
+    );
+    expect(views.rows).toEqual([{ user_id: members[0]!.id }]);
+    await expect(
+      db.$client.query(
+        "insert into exercise_solution_views(user_id,lesson_owner_id,lesson_id,block_id,exercise_hash) values ($1,$1,$2,'ex','hash')",
+        [members[1]!.id, lesson.id],
+      ),
+    ).rejects.toMatchObject({ code: "23503" });
+  });
+
   test("clears personal results, pending judgments and Practice while preserving the author and Enrollment", async () => {
     const { track, topic, lesson } = fixture;
     expect(await preview(learner)).toBeUndefined();
