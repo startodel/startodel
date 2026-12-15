@@ -16,7 +16,7 @@ Do not require the Onboarding Questionnaire. Remove `/onboarding` and `/onboardi
 
 A User who signs in from a Track start link goes to that Track. A User with no Track sees two paths on the dashboard, inside the app layout: connect an agent at `/settings/connect`, or open a ready-made Public Track. The language switcher stays in the app shell and on focus pages.
 
-When provider sign-in starts, store the language of that page when the Referer is a same-origin Startodel page (`/`, `/ru`, or a known route under either). A cross-origin Referer, an unknown path, or a value that is not a URL does not set the cookie. The callback still honors a cookie it already received. Browser language headers have no effect.
+When provider sign-in starts, store the language of that page when the Referer is a page on the configured public origin (`/`, `/ru`, or a known route under either). That comparison uses the public callback origin, so an https Referer still matches when the proxy presents the request as http. A Referer from another origin, an unknown path, or a value that is not a URL does not set the cookie. The callback still honors a cookie it already received. Browser language headers have no effect.
 
 `/api/me` does not report `onboarded`. The column stays for the signup funnel and for `get_guide` state. It is not a gate.
 

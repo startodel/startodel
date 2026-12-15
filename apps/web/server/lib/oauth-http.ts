@@ -2,7 +2,6 @@ import { publicOAuthCallback } from "../../shared/oauth-callback";
 import {
   defineHandler,
   getCookie,
-  getRequestURL,
   setCookie,
   useRuntimeConfig,
   type RequestEvent,
@@ -61,7 +60,9 @@ export function localeOfPage(pathname: string): UiLocale | undefined {
 
 /**
  * Remember the sign-in page's language for the provider callback.
- * A cross-origin Referer, an unknown path, or a value that is not a URL leaves the cookie
+ * The Referer must use the configured public origin. A proxy can present this
+ * request as http while that origin is https.
+ * A foreign origin, an unknown path, or a value that is not a URL leaves the cookie
  * alone, so an existing preference on the callback still wins.
  */
 export function rememberSignInLocale(event: RequestEvent): UiLocale | undefined {
@@ -73,7 +74,7 @@ export function rememberSignInLocale(event: RequestEvent): UiLocale | undefined 
   } catch {
     return;
   }
-  if (from.origin !== getRequestURL(event).origin) return;
+  if (from.origin !== publicOrigin(event)) return;
   const locale = localeOfPage(from.pathname);
   if (!locale) return;
   setCookie(event, languageCookie, locale, {
