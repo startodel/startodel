@@ -14,11 +14,24 @@ withDefaults(
 defineEmits<{ logout: [] }>();
 const collapsed = defineModel<boolean>("collapsed", { default: false });
 const outline = useRailOutline();
+// The programme remounts when its Track changes. Hand focus to the new title once it exists.
+const rail = useTemplateRef("rail");
+const focusTrack = ref<string>();
+watch(
+  [focusTrack, () => outline?.value?.slug],
+  ([target, slug]) => {
+    if (!target || target !== slug) return;
+    focusTrack.value = undefined;
+    if (document.activeElement === document.body)
+      rail.value?.querySelector<HTMLElement>(".s-programme__track")?.focus({ preventScroll: true });
+  },
+  { flush: "post" },
+);
 const { t } = useI18n();
 const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.collapse")));
 </script>
 <template>
-  <aside class="s-rail" :class="{ 's-rail--collapsed': collapsed }">
+  <aside ref="rail" class="s-rail" :class="{ 's-rail--collapsed': collapsed }">
     <div class="s-rail__icons">
       <NuxtLinkLocale :to="home" class="s-rail__home" :aria-label="$t('nav.home')"
         ><UiLogo variant="tile" :size="30"
@@ -59,6 +72,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
       :current-track="currentTrack"
       :review="items.find((item) => item.id === 'reviews')"
       :key="outline?.slug"
+      @select-track="focusTrack = $event"
     />
   </aside>
 </template>

@@ -2,7 +2,7 @@
 import { programmeTopics, type NavItem, type NavTrack } from "../../ui-types/nav";
 
 const props = defineProps<{ tracks: NavTrack[]; currentTrack?: string; review?: NavItem }>();
-defineEmits<{ navigate: [] }>();
+const emit = defineEmits<{ navigate: []; selectTrack: [slug: string] }>();
 const { language, options, filtered } = useTrackLanguageFilter(() => props.tracks, false);
 const outline = useRailOutline();
 const view = ref("programme");
@@ -50,10 +50,31 @@ function clearSearch() {
   field.value?.focus();
 }
 
+// Preserve the point the reader was browsing only for a round trip through the switcher.
+let position: { path: string; top: number } | undefined;
+watch(view, (next) => {
+  if (next === "tracks" && list.value)
+    position = { path: route.fullPath, top: list.value.scrollTop };
+});
+function selectTrack(slug: string) {
+  position = undefined;
+  view.value = "programme";
+  emit("selectTrack", slug);
+  emit("navigate");
+}
+
 // Reveal within the panel only. A Track page keeps its own scroll position and focus.
 function revealCurrent() {
   const box = list.value;
   if (!box) return;
+  if (view.value === "programme" && position) {
+    const { path, top } = position;
+    position = undefined;
+    if (path === route.fullPath) {
+      box.scrollTop = top;
+      return;
+    }
+  }
   if (view.value === "programme" && search.value.trim()) {
     box.scrollTop = 0;
     return;
@@ -221,10 +242,7 @@ watch(
             :aria-current="item.id === selected ? (outline ? 'location' : 'page') : undefined"
             :title="item.title"
             :aria-label="$t('nav.readingProgress', { title: item.title, percent: item.percent })"
-            @click="
-              view = 'programme';
-              $emit('navigate');
-            "
+            @click.exact="selectTrack(item.id)"
           >
             <span class="s-rail__label s-clamp-2">{{ item.title }}</span>
             <UiProgress
