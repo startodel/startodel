@@ -120,8 +120,22 @@ const practiceBlocks = [
   {
     type: "exercise",
     id: "try",
-    prompt: "Predict the order of the callbacks.",
-    solution: "The timer runs last.",
+    introduction: "Callback order.",
+    statement: {
+      goal: "Explain the timer order.",
+      requirements: [],
+      examples: [],
+      constraints: [],
+      estimatedMinutes: 5,
+    },
+    difficulty: "easy",
+    capstone: false,
+    kind: "explain",
+    files: [],
+    checks: [],
+    hints: [],
+    rubric: ["Names the last callback."],
+    explanation: "The timer runs last.",
   },
   {
     type: "diagram",
@@ -480,13 +494,7 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
 });
 
 test("a Lesson with Blocks and no Quiz is a warning", () => {
-  const result = report([
-    lesson([
-      ...practiceBlocks,
-      theory(),
-      { type: "exercise", id: "explain", prompt: "Explain the timer order." },
-    ]),
-  ]);
+  const result = report([lesson([...practiceBlocks, theory()])]);
   expect(result).toEqual({
     ok: true,
     issues: [
@@ -1464,11 +1472,15 @@ test("only write Exercises need an unfinished starter and a fenced programming s
       .issues.map((issue) => issue.code)
       .filter((code) => code.startsWith("exercise_"));
   for (const kind of ["predict", "explain"]) {
-    expect(warnings({ kind })).toEqual([]);
-    expect(warnings({ kind, prompt: "?" })).toEqual(["exercise_empty_prompt"]);
+    expect(warnings({ kind })).toEqual(["exercise_legacy_format"]);
+    expect(warnings({ kind, prompt: "?" })).toEqual([
+      "exercise_legacy_format",
+      "exercise_empty_prompt",
+    ]);
   }
   for (const fields of [{ kind: "write" }, {}])
     expect(warnings(fields)).toEqual([
+      "exercise_legacy_format",
       "exercise_solution_without_code",
       "exercise_starter_equals_solution",
       "exercise_starter_without_todo",
@@ -1513,6 +1525,10 @@ test("Exercise warnings locate short prompts, copied solutions and missing fence
   expect(checked.ok).toBe(true);
   const warnings = checked.issues.filter((issue) => issue.code.startsWith("exercise_"));
   expect(warnings.map(({ code, blockId, patchPath }) => [code, blockId, patchPath])).toEqual([
+    ["exercise_legacy_format", "plain", "prompt"],
+    ["exercise_legacy_format", "fenced", "prompt"],
+    ["exercise_legacy_format", "prose", "prompt"],
+    ["exercise_legacy_format", "distinct", "prompt"],
     ["exercise_empty_prompt", "plain", "prompt"],
     ["exercise_solution_without_code", "plain", "solution"],
     ["exercise_starter_equals_solution", "plain", "starterCode"],

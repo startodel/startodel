@@ -65,6 +65,7 @@ export type TrackCheckIssueCode =
   | "quiz_duplicate_question"
   | "quiz_term_not_taught"
   | "quiz_question_needs_code"
+  | "exercise_legacy_format"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
   | "exercise_starter_equals_solution"
@@ -113,6 +114,8 @@ export interface TrackCheckIssue {
   optionIndex?: number;
   /** Relative to blockId for a Block patch, or to the Lesson for glossary warnings. */
   patchPath?: string;
+  /** Presence of the ignored field on a legacy Exercise, including an explicit false. */
+  hasRequiredForPracticeCompletion?: boolean;
   /** First differing stdout line, only in the Owner's MCP report. */
   diff?: string;
   /** First occurrence of each reported term, in authored wording. */
@@ -214,6 +217,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_duplicate_question",
   "quiz_term_not_taught",
   "quiz_question_needs_code",
+  "exercise_legacy_format",
   "exercise_empty_prompt",
   "exercise_solution_without_code",
   "exercise_starter_equals_solution",
@@ -905,7 +909,8 @@ function isProgrammingLanguage(language: string) {
   return programmingLanguages.has(language);
 }
 
-type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">>;
+type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">> &
+  Pick<TrackCheckIssue, "hasRequiredForPracticeCompletion">;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
 export function exerciseV2Issues(block: ExerciseV2Input) {
@@ -981,7 +986,14 @@ export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?
     const parsed = ReadableBlock.safeParse(block);
     return parsed.success && "statement" in parsed.data ? exerciseV2Issues(parsed.data) : [];
   }
-  const issues: ExerciseWarning[] = [];
+  const issues: ExerciseWarning[] = [
+    {
+      code: "exercise_legacy_format",
+      patchPath: "prompt",
+      hasRequiredForPracticeCompletion: "requiredForPracticeCompletion" in block,
+      message: "This Exercise uses the legacy format. Review it for migration to Exercise v2.",
+    },
+  ];
   const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
   if (prompt.length < MIN_EXERCISE_PROMPT_LENGTH)
     issues.push({

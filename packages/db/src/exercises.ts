@@ -254,7 +254,7 @@ export function exercisesForUser(db: Connection, userId: string) {
         .from(lessons)
         .where(ownedId(lessons, userId, lessonId));
       const block = lesson?.blocks.find((b) => b.id === blockId);
-      if (block?.type === "exercise" && "statement" in block) return block;
+      if (block?.type === "exercise") return block;
     },
     exerciseHistory(
       lessonId: string,

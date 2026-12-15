@@ -48,6 +48,20 @@ test("the guide or Tool description documents every current check_track issue co
   ).toEqual([]);
 });
 
+test("the Track report and Lesson guide lead authors to the read-only migration draft", () => {
+  const descriptions = new Map<string, string>();
+  registerCatalog((name, description) => descriptions.set(name, description), {} as UserData, "");
+  const guide = workflow("lessons-and-blocks");
+  for (const text of [descriptions.get("check_track"), guide]) {
+    expect(text).toContain("exercise_legacy_format");
+    expect(text).toContain("hasRequiredForPracticeCompletion");
+    expect(text).toContain("draft_exercise_migration");
+  }
+  const tool = descriptions.get("draft_exercise_migration");
+  expect(tool).toMatch(/lessonId.*blockId.*draft.*notes.*validate_exercise/);
+  expect(tool).toContain("read_guide with name lessons-and-blocks");
+});
+
 test("the Lesson workflow links to every worked reference as an MCP resource", () => {
   const lesson = guide.find((section) => section.id === "lessons-and-blocks")!;
   const references = guide.filter((document) => document.id.startsWith("references/"));
