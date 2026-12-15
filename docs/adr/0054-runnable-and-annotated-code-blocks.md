@@ -16,7 +16,13 @@ A learner copies a program into a local runtime and looks for its walkthrough in
 
 Add a boolean `runnable` to the Code Block. Omission means false. Runnable Blocks require a `runtime` ID and may carry an `expectedOutput` string. Select `node-26` (Node.js 26.15.0) for JavaScript or erasable TypeScript. Select `python-3.15` (CPython 3.15.3) for `python` or `py`. Run a single Python file as `main.py` and require a `.py` entry in a Python group. When the [Runner](0053-code-runner-service.md) supports the example, make it runnable and explain it inside the Block. Omit local setup and run instructions. Configuration, shell commands and snippets awaiting a runtime can stay plain Code Blocks.
 
-The **Run** button sends the learner's editable copy through the app server. An inline output panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. It spends the learn budget in [ADR 0053](0053-code-runner-service.md). Guests can read the code and explanation.
+### Lesson reader
+
+[Open a Code Block in place](https://github.com/startodel/startodel/issues/400). Show the Prediction prompt or, without a Prediction, the Code Block lead above a compact, copyable preview of the authored source. Preview the entry file for a group. **Open** moves focus into the panel. **Close** returns focus to the same button. Closing preserves the learner’s work in memory and shows the original preview again.
+
+Keep file tabs, highlighted code, the editable copy, Code Notes and results inside the panel. Reserve space when it opens and scroll overflow within it so running the example or toggling Code Notes keeps the surrounding Lesson in place. Quiz and Exercise snippets remain directly visible.
+
+**Run** sends the learner’s editable copy and optional stdin through the app server. Stdin defaults to empty and accepts up to 65,536 UTF-8 bytes. It belongs to the Run request and leaves the stored Block and author validation unchanged. The panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. It spends the learn budget in [ADR 0053](0053-code-runner-service.md). Guests can read the code and explanation.
 
 ### Editing
 
@@ -40,7 +46,7 @@ A Content Audit still checks whether the trace connects every unfamiliar operati
 
 The [think prompt in #202](https://github.com/startodel/startodel/issues/202) becomes an optional `prediction` field on a runnable Code Block. Store one nonblank plain-text question of up to 500 characters per example or group. Show it above the program. Free text avoids suggesting the output order through answer choices. **Run** commits the learner's text and executes the current copy, including any edits made before Run. **Skip and just run** runs the same copy without a Prediction. Reading can continue at any time.
 
-When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. **Reset** and **Reset all** restore code and keep the Prediction. Guests and readers without an available Runner see the question, program, lead and notes immediately without a form.
+When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. **Reset** and **Reset all** restore code and keep the Prediction. Guests and readers without an available Runner see the lead and Code Notes on **Open**, without a form.
 
 The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The app never sends it to the server, compares it with output or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
 

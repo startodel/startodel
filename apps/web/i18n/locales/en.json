@@ -662,6 +662,10 @@
     "end": "No dependent Topics yet."
   },
   "run": {
+    "notes": "Notes",
+    "stdin": "Standard input (stdin)",
+    "output": "Output will appear here.",
+    "open": "Open",
     "prediction": "Your prediction",
     "skip": "Skip and just run",
     "line": "Line {line}",

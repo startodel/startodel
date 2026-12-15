@@ -283,7 +283,7 @@ const prompt =
         :key="save"
         :save="save"
       >
-        <template #editor><UiCodeBlock language="javascript" :code="sampleStarter" /></template>
+        <template #editor><UiCodeViewer language="javascript" :code="sampleStarter" /></template>
       </UiExerciseWorkbench>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

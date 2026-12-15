@@ -57,7 +57,7 @@ const total = computed(() => props.hints?.length ?? 0);
         <UiIcon name="exercise" :size="12" />{{ $t("lesson.yourTurn") }}
       </p>
       <div v-if="task.before" class="s-prose" v-html="task.before" />
-      <UiCodeBlock
+      <UiCodeViewer
         v-if="(readOnly || !codeAnswer) && task.code"
         :language="task.language"
         :code="task.code"

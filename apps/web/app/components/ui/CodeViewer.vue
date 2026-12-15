@@ -16,8 +16,9 @@ const lines = shallowRef<CodeToken[][]>();
 const { t } = useI18n();
 const prefix = useId();
 const annotated = computed(() => !!props.notes?.length);
+const showNotes = ref(true);
 const annotations = computed(() =>
-  (props.hideNotes ? [] : (props.notes ?? [])).map((note, i) => ({
+  (props.hideNotes || !showNotes.value ? [] : (props.notes ?? [])).map((note, i) => ({
     id: `${prefix}-note-${i}`,
     number: i + 1,
     start: "line" in note ? note.line : note.from,
@@ -88,8 +89,19 @@ onMounted(() =>
   <figure class="s-code">
     <figcaption>
       <UiCodeBar :code="code" :language="language" :title="title" />
+      <UiButton
+        v-if="annotated && !hideNotes"
+        variant="ghost"
+        size="sm"
+        :icon-right="showNotes ? 'chevron-up' : 'chevron-down'"
+        :aria-expanded="showNotes"
+        :aria-controls="prefix"
+        @click="showNotes = !showNotes"
+        >{{ $t("run.notes") }}</UiButton
+      >
     </figcaption>
     <div
+      :id="prefix"
       class="s-code__viewport"
       :class="{
         'can-scroll-left': fadeLeft,
@@ -164,6 +176,8 @@ onMounted(() =>
   overflow: hidden;
 }
 .s-code > figcaption {
+  display: flex;
+  align-items: center;
   padding: 0 var(--s-2) 0 var(--s-3);
   background: var(--s-surface);
   border-bottom: 1px solid var(--s-line);
