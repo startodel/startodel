@@ -565,11 +565,18 @@ export function learningMcpTests(
     }, 15000);
 
     function checkReport(...failures: string[]) {
-      const stdout = [
-        ["inc.test.js", "positive"],
-        ["private-case.js", "private-id"],
-      ].flatMap(([file, name]) => {
-        const failed = failures.includes(name!);
+      return runnerReport(
+        [
+          ["inc.test.js", "positive"],
+          ["private-case.js", "private-id"],
+        ],
+        failures,
+      );
+    }
+
+    function runnerReport(tests: [string, string][], failures: string[] = []) {
+      const stdout = tests.flatMap(([file, name]) => {
+        const failed = failures.includes(name);
         return [
           { file, type: "test:stdout", data: { message: "SECRET log" } },
           {
@@ -1132,6 +1139,99 @@ export function learningMcpTests(
       expect(await reader.exerciseHistory(id, legacy.id)).toEqual(history);
       expect(await owner.exerciseHistory(id, legacy.id)).toEqual([]);
       expect(fake.requests).toHaveLength(0);
+    }, 15000);
+
+    test("migrating the guide's legacy Exercise in place preserves learner history", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const { body } = await call("read_guide", { name: "legacy-exercise-migration" });
+      const examples = [...body.matchAll(/^```json\n([\s\S]*?)\n```$/gm)].map(([, json]) =>
+        JSON.parse(json),
+      );
+      expect(examples).toHaveLength(2);
+      const [legacy, final] = examples;
+      const [starter, , visibleTest, hiddenTest] = final.files;
+      const { db } = environment();
+      const owner = forUser(db, author.user.id);
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(db, learner.user.id);
+      const target = { lessonId: id, blockId: legacy.id };
+      const translated = { lessonId: id, language: "ru" };
+      await call("update_lesson", { id, blocks: [legacy] });
+      await owner.updateTrack(ref.trackId, { availableLanguages: ["en", "ru"] });
+      await call("update_lesson", {
+        ...translated,
+        blocks: [{ ...legacy, title: "Translated legacy title", prompt: "Translated prompt." }],
+      });
+      expect((await call("get_lesson", translated)).blocks[0].title).toBe(
+        "Translated legacy title",
+      );
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      const attempt = await learner.call("submit_exercise_attempt", {
+        ...target,
+        answer: "send('ready')",
+      });
+      expect(attempt.versionStatus).toBe("current");
+
+      const warning = expect.objectContaining({ ...target, code: "exercise_legacy_format" });
+      expect((await call("check_track", ref)).issues).toContainEqual(warning);
+      const original = await call("get_lesson", { id });
+      expect(original.blocks).toEqual([legacy]);
+      const { draft } = await call("draft_exercise_migration", target);
+      const exercise = {
+        ...draft,
+        introduction: final.introduction,
+        statement: { ...draft.statement, estimatedMinutes: final.statement.estimatedMinutes },
+        difficulty: final.difficulty,
+        files: [...draft.files, visibleTest, hiddenTest],
+        checks: final.checks,
+      };
+      expect(exercise).toEqual(final);
+      const tests: [string, string][] = [
+        [visibleTest.path, "deferred"],
+        [hiddenTest.path, "order"],
+      ];
+      fake.replies.push(runnerReport(tests, ["deferred", "order"]), runnerReport(tests), {
+        stdout: "returned\nready\n",
+      });
+      expect((await call("validate_exercise", { exercise })).findings).toEqual([]);
+      expect(fake.requests.map((request) => request.command)).toEqual(["test", "test", "run"]);
+      await call("update_lesson_block", {
+        ...target,
+        block: exercise,
+        expectedRevision: original.revision,
+      });
+      expect((await call("get_lesson", { id })).blocks).toEqual([final]);
+      expect(await learner.call("list_exercise_attempts", target)).toMatchObject([
+        { id: attempt.id, versionStatus: "outdated" },
+      ]);
+      const [visible] = (await learner.call("get_lesson", { id })).blocks;
+      expect(visible).toMatchObject({ id: legacy.id, kind: "write", statement: final.statement });
+      expect(visible.files).toEqual([starter, visibleTest]);
+      expect(visible.checks).toEqual([
+        { id: "deferred", title: final.checks[0].title, visibility: "visible" },
+      ]);
+      expect(visible).not.toHaveProperty("solution");
+      expect(visible).not.toHaveProperty("prompt");
+
+      const status = await call("get_translation_status", { ...ref, language: "ru" });
+      expect(status.lessons[0].languages).toMatchObject([
+        { status: "stale", untranslatedBlockIds: [] },
+      ]);
+      expect(await call("get_lesson", translated)).toMatchObject({
+        translation: "stale",
+        blocks: [{ title: final.title, statement: final.statement }],
+      });
+      const statement = { goal: "Translated goal." };
+      await call("update_lesson", {
+        ...translated,
+        blocks: [{ type: "exercise", id: legacy.id, statement }],
+      });
+      expect(await learner.call("get_lesson", translated)).toMatchObject({
+        translation: "up_to_date",
+        blocks: [{ statement }],
+      });
+      expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
     }, 15000);
 
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
@@ -2730,6 +2830,7 @@ export function learningMcpTests(
         "references/browser-tasks",
         "references/array-reduce-beginner",
         "references/editorial-standard",
+        "references/legacy-exercise-migration",
         "references/level-pair",
         "references/reference-topic",
         "references/roadmap-skeleton",

@@ -278,13 +278,29 @@ Before publishing, check every new or edited v2 Block with `validate_exercise`. 
 
 ## Legacy Exercises
 
+### Migrate one legacy Exercise to Exercise v2
+
+Work as the original Owner. See the [Node.js migration example](references/legacy-exercise-migration.md) for the original Block, the draft review and the completed Block.
+
+1. Run `check_track` with `track` (slug or UUID). Pick an `exercise_legacy_format` warning from `issues` and record its `lessonId` and `blockId`. Its `patchPath` is `prompt`. `hasRequiredForPracticeCompletion` reports whether the ignored `requiredForPracticeCompletion` field is present, even when false. Leave it out of the new Block.
+2. Call `get_lesson` with `lessonId` and no `language`. Find the Block by id and keep the Lesson’s `revision`. Call `draft_exercise_migration` with `lessonId` and `blockId`. It returns `draft` and `notes` without saving or running anything.
+3. Compare the draft with the original prompt, starter, hints and solution. Split the prompt into `goal`, `requirements`, `examples` and any `constraints` inside `statement`. Recover omitted details and check final newlines. Name the concept in `introduction` and explain the solution in `explanation`. Replace every TODO object with a value of the expected type.
+4. Keep the task’s `kind`.
+   - For `write` (the default), supply an editable `starter`, a `solution` and visible `test` files with matching visible Checks. Use each Check id as its test name.
+   - For `predict`, show one `readonly` program and put exact stdout in the solution file. Use `checks: []`.
+   - For `explain`, supply a nonempty `rubric` and a model answer. Use `checks: []`.
+5. Aim for 5 to 10 minutes in `statement.estimatedMinutes`. Choose `difficulty` from `easy`, `medium` or `hard`. Split longer work into Steps. Mark a Capstone with `capstone: true`, required above 15 minutes. Order hints from `nudge` through `concept` to `near-solution`.
+6. Pass the whole completed Block inline as `exercise` to `validate_exercise`. Omit `lessonId` and `blockId`. Resolve each finding and repeat until `findings` is empty. A `not_verified` result still needs investigation.
+7. Save the original with `lessonId` and the Lesson’s `revision` as `expectedRevision`.
+   - **Same task.** Keep the id. Call `update_lesson_block` with `blockId` and the completed `block`. Earlier Exercise Attempts stay linked. The new Block Hash changes their `versionStatus` to `outdated`. Attempts without a hash stay `unknown`.
+   - **Meaningfully different task.** Use one atomic `edit_lesson_blocks` call with two ordered `ops`. First `delete` the old `blockId`, then `insert` the new `block` with a fresh id. Set `afterBlockId` to the preceding Block’s id or omit it for the first position. This works even at the 200-Block limit.
+8. Call `get_translation_status` with `track`. The Lesson’s existing Translations become stale. With the same id, the legacy text stays stored but lacks the v2 fields and matching Block Hash. Readers see the original v2 Block even when `untranslatedBlockIds` omits its id.
+9. Review each whole Lesson Translation. Translate the v2 prose under the current Block id, keeping Step and Check ids and Hint tiers in order. Omit files and settings. Call `update_lesson` with `lessonId`, `language` and the full translated `blocks` list. This replaces the list. To refresh just one Block, use `update_lesson_block` with `language`. Verify the wording with `get_lesson` and `language`.
+10. Run `check_track` again. Confirm the `exercise_legacy_format` warning for that `lessonId` and `blockId` is gone and review any remaining issues, including Stale Translation warnings.
+
+### Maintain a legacy Exercise
+
 When maintaining an existing legacy `write` Exercise (the default kind), prefer explicit `starterCode` and `language`. Without a starter the editor can lift the first fenced example from the prompt. Without a language it can infer one from the fence or starter. A legacy `predict` or `explain` Exercise about a program must show it in `starterCode` (read-only inside the Exercise) or in a Code Block directly above. Never ask about unseen code. Avoid “in the example”, “in the next example” and equivalent phrases in other languages.
-
-Run `check_track` to find each legacy Exercise. Each `exercise_legacy_format` warning gives `lessonId`, `blockId` and `patchPath` (`prompt`). `hasRequiredForPracticeCompletion` is true even when the stored value is false. Omit `requiredForPracticeCompletion` from new content. Practice and completion ignore it.
-
-As the original Owner, read the Block with `get_lesson` and call `draft_exercise_migration` with `lessonId` and `blockId`. It returns `draft` and `notes` without saving or running anything. Compare the draft with the original, replace every `{ "TODO": "..." }` object and add visible tests and matching Checks for `write`. Verify exact stdout for `predict` or supply a rubric for `explain`. Pass the completed Block as `exercise` to `validate_exercise` before editing.
-
-For the same task, keep the id with `update_lesson_block`. Earlier hashed Exercise Attempts stay linked and show `versionStatus` of `outdated` after the Block Hash changes. For a meaningfully different task, use `edit_lesson_blocks` to insert a fresh id and delete the old Block together.
 
 Write the `prompt`, each hint in `hints`, and the `solution` in Markdown. The learner can reveal the solution after trying the Exercise. Supply `starterCode` as raw source without a Markdown fence, for example `// TODO: print 42`. Put solution code in a language-tagged fence as shown here.
 
