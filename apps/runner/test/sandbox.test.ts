@@ -391,8 +391,8 @@ class State(unittest.TestCase):
         with open("input.txt", "r+") as data:
             self.assertEqual(data.read(), "original")
             data.write("changed")
-        os.write(1, b"out-${name}")
-        os.write(2, b"err-${name}")`,
+        os.write(1, b"stdout-${name}")
+        os.write(2, b"stderr-${name}")`,
     });
   }
   const { text, last } = await fixture(files, "test", {}, "python-3.15");
@@ -406,12 +406,13 @@ class State(unittest.TestCase):
     expect(file).toContainEqual(
       expect.objectContaining({ type: "test:pass", data: { name: `test_${name}` } }),
     );
-    expect(
-      file
-        .filter((event) => event.data.message)
+    for (const stream of ["stdout", "stderr"]) {
+      const output = file
+        .filter((event) => event.type === "test:" + stream)
         .map((event) => event.data.message)
-        .sort(),
-    ).toEqual(name === "private" ? [] : [`err-${name}`, `out-${name}`]);
+        .join("");
+      expect(output).toBe(name === "private" ? "" : `${stream}-${name}`);
+    }
   }
 });
 
