@@ -693,6 +693,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
           language: "python",
           runtime: "python-3.15",
           runnable: true,
+          mode: "predict-output",
           prediction: ru
             ? "Что выведет программа, если ввести 21?"
             : "What prints if you enter 21?",
@@ -711,11 +712,29 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
         {
           id: "next",
           type: "theory",
-          markdown: ru ? "Попробуйте ввести другое число." : "Try another number.",
+          markdown: ru ? "Как результат зависит от `n`?" : "How does the result depend on `n`?",
         },
       ],
     });
-    for (const width of [1440, 390]) {
+    const [program, followUp] = lesson.blocks;
+    for (const [mode, width] of [
+      ["predict-output", 1440],
+      ["predict-output", 390],
+      ["run-only", 1440],
+      ["edit-code", 1440],
+    ]) {
+      const predict = mode === "predict-output";
+      if (!predict) {
+        const example = { ...program, mode, prediction: undefined };
+        if (mode === "run-only") {
+          example.code = "n = 21\nprint(n * 2)";
+          example.notes = [
+            { line: 1, text: ru ? "Число 21 хранится в `n`." : "`n` holds the number 21." },
+            program.notes[1],
+          ];
+        }
+        await owner.updateLesson(lesson.id, { blocks: [example, followUp] });
+      }
       await page.setViewportSize({ width, height: width === 390 ? 1440 : 1200 });
       await visit((ru ? "/ru" : "") + "/lessons/" + lesson.id);
       const block = page.locator("#lesson-block-double");
@@ -727,21 +746,27 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
       await block.locator("pre span[style]").first().waitFor();
       await page.evaluate(() => document.fonts.ready);
       assert.equal(await button(run.start).count(), 0);
-      await capture("collapsed");
+      if (predict) await capture("collapsed");
       await button(run.open).click();
       await block.locator("pre span[style]").first().waitFor();
-      await block.getByLabel(run.prediction).fill("42");
-      await block.getByLabel(run.stdin).fill("21");
-      await capture("before");
       const next = page.locator("#lesson-block-next");
       const before = await next.boundingBox();
+      if (predict) await block.getByLabel(run.prediction).fill("42");
+      else assert.equal(await block.getByLabel(run.prediction).count(), 0);
+      if (mode === "edit-code") {
+        await button(run.editCopy).click();
+        await block.locator(".cm-content").waitFor();
+      } else assert.equal(await button(run.editCopy).count(), 0);
+      if (mode === "run-only") assert.equal(await block.getByRole("textbox").count(), 0);
+      else await block.getByLabel(run.stdin).fill("21");
+      await capture(predict ? "before" : mode);
       runner.replies.push({ stdout: "42\n" });
       await button(run.start).click();
       await block.locator(".s-output").getByText("42", { exact: true }).waitFor();
-      assert.equal(runner.requests.at(-1).stdin, "21");
+      assert.equal(runner.requests.at(-1).stdin, mode === "run-only" ? "" : "21");
       assert.equal((await next.boundingBox()).y, before.y);
       assert.ok(await block.locator(".s-code__notes").isVisible());
-      await capture("after");
+      if (predict) await capture("after");
       await button(run.notes).click();
       assert.equal(await block.locator(".s-code__notes").count(), 0);
       assert.equal((await next.boundingBox()).y, before.y);

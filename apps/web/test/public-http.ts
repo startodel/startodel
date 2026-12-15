@@ -1434,6 +1434,31 @@ export function publicHttpTests(
     expect(fake.requests[0]?.files[0]?.content).toBe(code);
   }, 30000);
 
+  test("run-only runs the authored group without inputs, editing or a conflicting Prediction", async () => {
+    const { owner, lesson, group, track, b, app, fake } = await codeLesson();
+    await owner.updateLesson(lesson.id, {
+      blocks: [{ ...group, mode: "run-only" }],
+    });
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const [name, value] = b.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(app.origin + "/t/" + track.slug + "/lessons/" + lesson.id);
+    const block = page.locator("#lesson-block-workers");
+    expect(await page.getByText(group.prediction).count()).toBe(0);
+    await openCode(block);
+    expect(await block.getByRole("textbox").count()).toBe(0);
+    expect(await block.getByRole("button", { name: /Edit copy|Reset|Skip/ }).count()).toBe(0);
+    await block.getByRole("button", { name: en.run.start, exact: true }).click();
+    await block.getByText("Worker ready").waitFor();
+    expect(fake.requests[0]?.stdin).toBe("");
+    expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(
+      group.files.map((file) => file.code),
+    );
+  }, 30000);
+
   test("Code Notes connect the authored lines and the selected file by keyboard, pointer and touch", async () => {
     const { owner, lesson, group, track, b, app } = await codeLesson();
     const [worker, main] = group.files;
@@ -1451,7 +1476,12 @@ export function publicHttpTests(
         },
       ],
     };
-    await owner.updateLesson(lesson.id, { blocks: [annotated] });
+    await owner.updateLesson(lesson.id, {
+      blocks: [
+        { ...annotated, mode: "predict-output" },
+        { ...annotated, id: "edit", mode: "edit-code" },
+      ],
+    });
     const browser = await chromium.launch({ executablePath: chromePath() });
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -1497,16 +1527,22 @@ export function publicHttpTests(
     expect(await range.getAttribute("aria-pressed")).toBe("true");
     await marker.tap();
     expect(await active()).toBe(2);
-    await block.getByRole("button", { name: "Edit copy" }).tap();
-    const editor = block.locator(".cm-content");
+    expect(await block.getByRole("button", { name: "Edit copy" }).count()).toBe(0);
+    const editable = page.locator("#lesson-block-edit");
+    await openCode(editable);
+    expect(await editable.getByText(group.prediction).count()).toBe(0);
+    expect(await editable.getByLabel(en.run.prediction).count()).toBe(0);
+    await editable.getByRole("button", { name: "Edit copy" }).tap();
+    const editor = editable.locator(".cm-content");
     await editor.click();
     await page.keyboard.press("Control+a");
     await page.keyboard.insertText("changed()");
-    expect(await lines.last().innerText()).toContain("new Worker");
+    expect(await editable.locator("pre code > span").last().innerText()).toContain("new Worker");
     expect(await editor.textContent()).toBe("changed()");
-    await block.getByRole("tab", { name: "worker.js" }).tap();
-    expect(await notes.count()).toBe(1);
-    expect(await notes.innerText()).toContain("The worker prints.");
+    await editable.getByRole("tab", { name: "worker.js" }).tap();
+    const workerNotes = editable.getByRole("listitem");
+    expect(await workerNotes.count()).toBe(1);
+    expect(await workerNotes.innerText()).toContain("The worker prints.");
   }, 30000);
 
   test.runIf(!!chromePath())(
@@ -1621,7 +1657,15 @@ export function publicHttpTests(
   );
 
   test("Run in the Lesson reader keeps tab edits in memory and shows output only for a Session", async () => {
-    const { track, lesson, b, files, fake, app } = await codeLesson();
+    const fixture = await codeLesson();
+    const { track, lesson, b, group, files, fake, app } = fixture;
+    await fixture.owner.updateLesson(lesson.id, {
+      blocks: [
+        group,
+        fixture.single,
+        { ...group, id: "edit", mode: "edit-code", prediction: undefined },
+      ],
+    });
     const browser = await chromium.launch({ executablePath: chromePath() });
     onTestFinished(() => browser.close());
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
@@ -1630,10 +1674,12 @@ export function publicHttpTests(
     const path = cover + "/lessons/" + lesson.id;
     const block = page.locator("#lesson-block-workers");
     const single = page.locator("#lesson-block-one");
-    const button = (name: string) => block.getByRole("button", { name, exact: true });
-    const editor = block.locator(".cm-content:visible");
-    const main = block.getByRole("tab", { name: /main.js.*entry/i });
-    const worker = block.getByRole("tab", { name: "worker.js" });
+    const editable = page.locator("#lesson-block-edit");
+    const button = (name: string, example = block) =>
+      example.getByRole("button", { name, exact: true });
+    const editor = editable.locator(".cm-content:visible");
+    const main = editable.getByRole("tab", { name: /main.js.*entry/i });
+    const worker = editable.getByRole("tab", { name: "worker.js" });
     const lead = block.getByText("The worker logs the original text.");
     const answer = block.getByRole("textbox", { name: en.run.prediction });
     await page.goto(app.origin + cover);
@@ -1662,6 +1708,7 @@ export function publicHttpTests(
     await page.goto(app.origin + path);
     await openCode(block);
     await openCode(single);
+    await openCode(editable);
     await editor.waitFor();
     await page
       .context()
@@ -1679,49 +1726,67 @@ export function publicHttpTests(
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("const n = 2");
     await single.getByRole("button", { name: "Reset" }).click();
     expect(await single.locator(".cm-content").innerText()).toContain("const n: number");
-    await edit("first()");
+    expect(await block.locator(".cm-content").count()).toBe(0);
     expect(await lead.count()).toBe(0);
     expect(await button("Run").isDisabled()).toBe(true);
     await answer.fill("first\nsecond");
-    await block.getByLabel(en.run.stdin).fill("сыр\n123\n");
-    await worker.click();
-    await edit("second()");
-    await main.click();
-    await editor.getByText("first", { exact: true }).waitFor();
-    expect(await block.locator(".s-code__lang").innerText()).toBe("js");
-    await button("Copy").click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("first()");
+    await block.getByLabel(en.run.stdin).fill("21");
     await button("Run").click();
     await block.getByText("Worker ready").waitFor();
     expect(await block.innerText()).toContain("41 ms");
-    expect(fake.requests[0]?.stdin).toBe("сыр\n123\n");
-    expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(["second()", "first()"]);
+    expect(fake.requests[0]?.stdin).toBe("21");
+    expect(fake.requests[0]?.files.map((file) => file.content)).toEqual(
+      group.files.map((file) => file.code),
+    );
     expect(await lead.isVisible()).toBe(true);
     const prediction = block.locator(".s-program__prediction pre");
     expect(await prediction.textContent()).toBe("first\nsecond");
     await button(en.ui.close).press("Space");
     expect(await block.locator("pre").innerText()).toContain(files["main.js"]);
     await openCode(block);
-    await editor.waitFor();
-    expect(await editor.innerText()).toBe("first()");
     expect(await prediction.textContent()).toBe("first\nsecond");
-    await button("Reset").click();
-    expect(await editor.innerText()).toContain(files["main.js"]);
-    await worker.click();
-    await editor.waitFor();
-    expect(await editor.innerText()).toBe("second()");
-    await button("Reset all").click();
-    await editor.waitFor();
-    expect(await editor.innerText()).toContain("original");
-    expect(await prediction.textContent()).toBe("first\nsecond");
-    await edit("local()");
     fake.result.stdout = "New output\n";
     await button("Run").click();
     await block.getByText("New output").waitFor();
     expect(await prediction.textContent()).toBe("first\nsecond");
+
+    await edit("first()");
+    await editable.getByLabel(en.run.stdin).fill("сыр\n123\n");
+    await worker.click();
+    await edit("second()");
+    await main.click();
+    await editor.getByText("first", { exact: true }).waitFor();
+    expect(await editable.locator(".s-code__lang").innerText()).toBe("js");
+    await button("Copy", editable).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe("first()");
+    await button("Run", editable).click();
+    await editable.getByText("New output").waitFor();
+    expect(fake.requests.at(-1)?.stdin).toBe("сыр\n123\n");
+    expect(fake.requests.at(-1)?.files.map((file) => file.content)).toEqual([
+      "second()",
+      "first()",
+    ]);
+    await button(en.ui.close, editable).press("Space");
+    expect(await editable.locator("pre").innerText()).toContain(files["main.js"]);
+    await openCode(editable);
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("first()");
+    await button("Reset", editable).click();
+    expect(await editor.innerText()).toContain(files["main.js"]);
+    await worker.click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toBe("second()");
+    await button("Reset all", editable).click();
+    await editor.waitFor();
+    expect(await editor.innerText()).toContain("original");
+    await edit("local()");
+    fake.result.stdout = "Local output\n";
+    await button("Run", editable).click();
+    await editable.getByText("Local output").waitFor();
     expect(fake.requests.at(-1)?.files[0]?.content).toBe("local()");
     await page.reload();
     await openCode(block);
+    await openCode(editable);
     await editor.waitFor();
     expect(await answer.inputValue()).toBe("");
     await worker.click();
@@ -1732,8 +1797,7 @@ export function publicHttpTests(
     await openCode(block, ru.run.open);
     await openCode(single, ru.run.open);
     await block.getByText("Файлы", { exact: true }).waitFor();
-    await editor.waitFor();
-    expect(await editor.innerText()).toContain(files["main.js"]);
+    expect(await block.locator(".s-code__pre").innerText()).toContain(files["main.js"]);
     fake.result.status = "output_limit";
     fake.result.stdoutTruncated = true;
     fake.result.exitCode = null;

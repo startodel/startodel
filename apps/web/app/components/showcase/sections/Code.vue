@@ -100,6 +100,7 @@ const prompt =
         language="ts"
         code="const n: number = 6;&#10;console.log(n * 7);"
         runnable
+        mode="edit-code"
         :runner="async () => ({ ...complete, stdout: '42\n' })"
       />
     </ShowcaseSpecimen>
@@ -178,6 +179,7 @@ const prompt =
         :files="annotatedFiles"
         entry="worker-main.mjs"
         runnable
+        mode="run-only"
         :runner="async () => ({ ...complete, stdout: 'ready\nsum 8\n' })"
       />
     </ShowcaseSpecimen>
@@ -191,6 +193,7 @@ const prompt =
         block-id="timer"
         title="timer.js"
         language="js"
+        mode="predict-output"
         prediction="In what order will the two messages appear?"
         lead="The timer waits for the current work to finish."
         code="setTimeout(() => console.log('timer'), 0);&#10;console.log('now');"

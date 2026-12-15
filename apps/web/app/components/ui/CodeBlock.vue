@@ -2,6 +2,7 @@
 import type { Definition } from "../../editor/intelligence";
 import type { TermProse } from "../../utils/markdown";
 import {
+  type CodeBlockMode,
   type CodeNote,
   hasCodeNotes,
   MAX_CODE_FILE_LENGTH,
@@ -18,6 +19,7 @@ const props = withDefaults(
     title?: string;
     lineNumbers?: boolean;
     lead?: string;
+    mode?: CodeBlockMode;
     prediction?: string;
     termProse?: TermProse;
     notes?: CodeNote[];
@@ -41,11 +43,14 @@ async function toggle(event: MouseEvent) {
   await nextTick();
   panel.value?.focus({ preventScroll: true });
 }
-const editable = computed(() => props.runnable && typeof props.runner === "function");
+const canRun = computed(() => props.runnable && typeof props.runner === "function");
+const effectiveMode = computed(() => effectiveCodeMode(props));
+const editable = computed(() => canRun.value && effectiveMode.value === "edit-code");
+const prompt = computed(() => effectiveMode.value === "predict-output" && props.prediction);
 const answer = ref("");
 const stdin = ref("");
 const revealed = ref(false);
-const predicting = computed(() => editable.value && !!props.prediction && !revealed.value);
+const predicting = computed(() => canRun.value && !!prompt.value && !revealed.value);
 const needsAnswer = computed(() => predicting.value && !answer.value.trim());
 const status = useTemplateRef("status");
 const tabs = computed(() =>
@@ -94,6 +99,7 @@ watch(
   () => [
     props.language,
     props.runnable,
+    props.mode,
     props.prediction,
     props.entry,
     props.code,
@@ -135,7 +141,7 @@ async function run(skip = false) {
     if (!panel.value || !status.value) return;
     // Reveal output without scrolling the surrounding Lesson.
     panel.value.scrollTop = status.value.offsetTop;
-    if (props.prediction) status.value.focus({ preventScroll: true });
+    if (prompt.value) status.value.focus({ preventScroll: true });
   } finally {
     pending.value = false;
   }
@@ -145,7 +151,7 @@ async function run(skip = false) {
   <div class="s-program">
     <strong v-if="files && title" class="s-program__title">{{ title }}</strong>
     <div class="s-program__intro">
-      <p v-if="prediction" class="s-read">{{ prediction }}</p>
+      <p v-if="prompt" class="s-read">{{ prompt }}</p>
       <UiProse v-else-if="lead" :markdown="lead" :term-prose="termProse" size="sm" />
       <UiButton
         size="sm"
@@ -173,12 +179,12 @@ async function run(skip = false) {
       :aria-label="title ?? $t('block.code')"
       tabindex="-1"
       class="s-program__panel"
-      :class="{ 'is-runnable': editable, 'has-notes': hasCodeNotes(props) }"
+      :class="{ 'is-runnable': canRun, 'has-notes': hasCodeNotes(props) }"
       :hidden="!open"
     >
       <template v-if="open">
         <UiProse
-          v-if="prediction && lead && !predicting"
+          v-if="prompt && lead && !predicting"
           :markdown="lead"
           :term-prose="termProse"
           size="sm"
@@ -239,7 +245,7 @@ async function run(skip = false) {
             :title="annotated ? $t('run.copy') : title"
           />
         </UiExerciseEditor>
-        <div v-if="editable" class="s-columns s-program__inputs">
+        <div v-if="canRun && effectiveMode !== 'run-only'" class="s-columns s-program__inputs">
           <UiField v-if="predicting" :label="$t('run.prediction')">
             <UiTextarea
               v-model="answer"
@@ -253,7 +259,7 @@ async function run(skip = false) {
             <UiTextarea v-model="stdin" class="s-program__answer" :rows="2" :readonly="pending" />
           </UiField>
         </div>
-        <div v-if="editable" class="s-cluster s-program__actions">
+        <div v-if="canRun" class="s-cluster s-program__actions">
           <UiButton
             variant="primary"
             icon="play"
@@ -279,16 +285,21 @@ async function run(skip = false) {
             >{{ $t("run.skip") }}</UiButton
           >
           <UiButton
-            v-if="annotated"
+            v-if="editable && annotated"
             class="s-program__edit"
             size="sm"
             :aria-expanded="editing"
             @click="editing = !editing"
             >{{ editing ? $t("run.hideCopy") : $t("run.editCopy") }}</UiButton
           >
-          <UiButton v-if="files" variant="ghost" size="sm" :disabled="!changed" @click="resetAll">{{
-            $t("run.resetAll")
-          }}</UiButton>
+          <UiButton
+            v-if="editable && files"
+            variant="ghost"
+            size="sm"
+            :disabled="!changed"
+            @click="resetAll"
+            >{{ $t("run.resetAll") }}</UiButton
+          >
         </div>
         <div
           v-if="runnable && runner"
