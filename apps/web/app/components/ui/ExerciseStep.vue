@@ -22,7 +22,9 @@ const props = defineProps<{
 }>();
 const checking = defineModel<boolean>("checking", { required: true });
 const { t, locale } = useI18n();
+const { user } = useUserSession();
 const { starters, text, original, edits, changed } = useExerciseDraft(
+  user.value?.id,
   props.lessonId,
   props.blockId,
   props.hash,
