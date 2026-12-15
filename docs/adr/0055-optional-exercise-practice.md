@@ -126,6 +126,15 @@ Only `validate_exercise` reports `exercise_starter_passes_all_checks` and `exerc
 - For an Exercise without steps, warn with `exercise_too_long` above the 10-minute target or for a Capstone. Strict writes already require a Capstone above 15 minutes. For a non-capstone without steps, warn with `exercise_multiple_goals` for multiple sentences, a semicolon joining actions or more than six requirements.
 - Report `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Legacy Exercises retain prompt and fenced solution checks. The default `topic_without_exercise` warning has been retired. Authors can still request `checkWriteExercise`.
 
+### Legacy Exercise migration
+
+Keep one task and its original kind. An omitted `kind` means `write`. Never infer `fix`.
+
+- For `write`, move `starterCode` to an editable starter and the answer to a solution file. Authors supply visible tests and matching Checks.
+- For `predict`, show the program read-only and use exact stdout as the solution. For `explain`, keep any program read-only, retain the model answer in the solution and explanation, and have the author write a rubric. Both kinds use `checks: []`.
+
+Keep the Block id when the task stays the same. [Updating the Block](0024-lesson-block-edits.md) keeps Exercise Attempts linked, but the new Block Hash makes earlier hashed attempts `outdated` in `versionStatus`. Attempts without a hash stay `unknown`. When the task changes meaningfully, insert a new Block with a fresh id and delete the old one in the same `edit_lesson_blocks` call.
+
 ## Consequences
 
 **Existing Topics without Quizzes lose the automatic path from Mastery 1 to 2.** Even if every Exercise is assessed as Got it, reading earns at most level 1. A higher Mastery level requires an external assessment with evidence through `set_mastery`, as for levels 3 and 4, or adding and passing Quizzes. Preserve earned Mastery and existing Review schedules. `check_track` reports `topic_without_quiz` for each Topic with Lessons and no Quiz.
