@@ -12,6 +12,7 @@ import {
   blockHash,
   compareExpectedOutput,
   type RunResult,
+  lessonEffort,
   lessonSizeMetrics,
   lessonTextLength,
   publicLessonBlock,
@@ -25,6 +26,44 @@ const files = [
   { path: "main.js", code: "import value from './lib/value.js'" },
 ];
 const group = { type: "code", id: "sample", language: "js", files, entry: "main.js", ...run };
+
+test("one nonblank Prediction of up to 500 characters belongs to a runnable example", () => {
+  for (const program of [{ ...single, ...run }, group]) {
+    const input = { ...program, prediction: "x".repeat(500) };
+    expect(BlockInput.parse(input)).toEqual(input);
+    expect(Block.parse(input)).toEqual(input);
+    for (const prediction of ["", " \n ", "x".repeat(501), { prompt: "What prints?" }])
+      expect(BlockInput.safeParse({ ...program, prediction }).success).toBe(false);
+    for (const runnable of [undefined, false])
+      expect(
+        Block.safeParse({ ...input, runnable, runtime: undefined }).error?.issues[0]?.path,
+      ).toEqual(["prediction"]);
+  }
+});
+
+test("patching a Prediction changes the Block Hash and counts the question once as prose", () => {
+  const original = Block.parse({ ...group, title: "Sum", explanation: "Two files" });
+  const block = Block.parse(applyBlockPatch(original, { prediction: "What prints?" }));
+  expect(blockHash(block)).not.toBe(blockHash(original));
+  expect(lessonSizeMetrics([block])).toEqual({
+    blocks: 1,
+    codeBlocks: 1,
+    textChars: 24,
+    codeChars: 51,
+  });
+  expect(lessonTextLength([block])).toBe(24);
+  const intro = { type: "theory", markdown: "word ".repeat(196) };
+  expect(lessonEffort([intro, block])).toEqual({ minutes: 2, questions: 0, exercises: 0 });
+  const edited = Block.parse(
+    applyBlockReplacement(block, {
+      path: "prediction",
+      find: "What",
+      with: "Which value",
+    }),
+  );
+  expect(blockHash(edited)).not.toBe(blockHash(block));
+  expect(lessonEffort([intro, edited]).minutes).toBe(3);
+});
 
 test("Expected Output preserves complete stdout only on runnable Blocks within the byte limit", () => {
   for (const program of [{ ...single, ...run }, group]) {
@@ -182,6 +221,29 @@ test("translations and public readers keep the original files, entry and runtime
     { runtime: "other" },
   ])
     expect(() => validateBlockTranslation(block, change)).toThrow(/Translation cannot change/);
+});
+
+test("both readers use the translated Prediction only for its original program, even without notes", () => {
+  const prompt = { type: "code", prediction: "Что выведет программа?" };
+  const input = BlockUpdatePayload.parse(prompt);
+  for (const program of [{ ...single, ...run }, group]) {
+    const visible = { ...program, prediction: "What prints?" };
+    const block = Block.parse({ ...visible, expectedOutput: "42\n" });
+    if (block.type !== "code") throw new Error("Expected a Code Block");
+    const overlay = validateBlockTranslation(block, input);
+    expect(overlay).toEqual({ ...prompt, sourceHash: blockHash(block) });
+    const overlays = { sample: overlay };
+    expect(untranslatedBlockIds([block], overlays, "up_to_date")).toEqual([]);
+    expect(applyLessonTranslation([block], overlays)).toEqual([{ ...block, ...prompt }]);
+    expect(overlayPublicBlocks([block], overlays)).toEqual([{ ...visible, ...prompt }]);
+    const changed = { ...block, prediction: "What prints first?" };
+    expect(applyLessonTranslation([changed], overlays, true)).toEqual([changed]);
+    expect(overlayPublicBlocks([changed], overlays, true)[0]).toMatchObject({
+      prediction: "What prints first?",
+    });
+    expect(() => validateBlockTranslation(Block.parse(program), input)).toThrow(/prediction/);
+    expect(() => validateBlockTranslation(block, { prediction: " " })).toThrow();
+  }
 });
 
 test("Translations inherit Expected Output for hashing but cannot supply it or show it to learners", () => {

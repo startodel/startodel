@@ -202,6 +202,68 @@ const predict = {
   prompt: "What will print first?",
 };
 const sample = { type: "code", id: "sample", language: "js", code: "console.log(1);" };
+const runnableSample = { ...sample, runnable: true, runtime: "node-26" };
+
+test("prediction_in_prose only flags questions beside runnable Code Blocks", () => {
+  const prompt = "What will this print?";
+  const { issues } = report(
+    lesson([theory("question", prompt), sample], "plain"),
+    lesson([theory("question", prompt), runnableSample], "runnable"),
+  );
+  expect(issues.filter((i) => i.code === "prediction_in_prose")).toMatchObject([
+    { lessonId: "runnable", blockId: "question" },
+  ]);
+});
+
+test.each([
+  "What will this print?",
+  "What does the program log?",
+  "What will be printed?",
+  "What prints first: ready or sum?",
+  "Before running it, **predict the output**.",
+  "Guess the order of the messages.",
+  "Write down the order.",
+  "Write down the order before running the example.",
+  "Что выведет программа?",
+  "Что напечатает этот код?",
+  "Угадай, что выведется первым.",
+  "Предскажи что выведет код.",
+  "Предскажите вывод.",
+  "До запуска запиши порядок строк.",
+])("an output question in prose points to the prose beside the example: %s", (prompt) => {
+  const { ok, issues } = report(
+    lesson([
+      theory("before", prompt),
+      runnableSample,
+      { type: "callout", id: "after", markdown: prompt },
+    ]),
+  );
+  expect(ok).toBe(true);
+  expect(issues.filter((i) => i.code === "prediction_in_prose")).toMatchObject([
+    { blockId: "before", patchPath: "markdown", severity: "warning", lessonId: "roles" },
+    { blockId: "after", patchPath: "markdown", severity: "warning", lessonId: "roles" },
+  ]);
+});
+
+test("prediction_in_prose skips unrelated prose, quoted code and examples with a Prediction", () => {
+  const prompt = "What will this print?";
+  const { issues } = report(
+    lesson([
+      theory("distant", prompt),
+      theory("concept", "Predict the cost. Guess the type. Write down the order of installation."),
+      runnableSample,
+      theory("literal", "`What will this print?`\n\n```txt\nПредскажи вывод.\n```"),
+      { ...runnableSample, id: "other" },
+      theory("explain", "This explains what will print. Угадай число. Запиши порядок действий."),
+      { ...runnableSample, id: "statement" },
+      theory("statement-text", "Уже известно, что выведет программа. What outputs are supported?"),
+      theory("covered", prompt),
+      { ...runnableSample, id: "covered-code", prediction: prompt },
+      { ...predict, prompt },
+    ]),
+  );
+  expect(issues.filter((i) => i.code === "prediction_in_prose")).toEqual([]);
+});
 
 test("a prediction before the first Code Block warns without blocking publication", () => {
   const { ok, issues } = report(lesson([{ ...predict, starterCode: "  " }, sample]));
@@ -213,6 +275,7 @@ test("a prediction before the first Code Block warns without blocking publicatio
       lessonId: "roles",
       blockId: "guess",
       patchPath: "starterCode",
+      message: expect.stringContaining("prediction"),
     },
   ]);
 });

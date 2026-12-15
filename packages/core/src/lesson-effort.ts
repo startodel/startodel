@@ -49,7 +49,8 @@ export function lessonEffort(blocks: readonly unknown[]): LessonEffort {
       case "comparison":
       case "code":
         visitBlockFields(block, (path, text) => {
-          if (path === "explanation" || path.includes("notes[")) count(text);
+          if (path === "prediction" || path === "explanation" || path.includes("notes["))
+            count(text);
         });
         practice += 1;
         break;

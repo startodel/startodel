@@ -90,6 +90,7 @@ export interface TranslatedBlock {
   sourceHash?: string;
   notes?: CodeNote[];
   files?: { path: string; notes: CodeNote[] }[];
+  prediction?: string;
   title?: string;
   markdown?: string;
   explanation?: string;
@@ -337,7 +338,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
 
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: ["title", "markdown"],
-  code: ["title", "explanation", "notes", "files"],
+  code: ["title", "prediction", "explanation", "notes", "files"],
   comparison: ["title", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
   callout: ["title", "markdown"],
@@ -409,17 +410,21 @@ function codeTranslation(
       }
     }
   }
-  if (hasCodeNotes(original)) translated.sourceHash = blockHash(original);
+  if (input.prediction !== undefined && original.prediction === undefined)
+    throw new RangeError(`Translation cannot add a prediction on Block ${original.id}`);
+  if (original.prediction || hasCodeNotes(original)) translated.sourceHash = blockHash(original);
 }
 
 export function applyCodeTranslation(original: CodeBlock, translated: TranslatedBlock): CodeBlock {
   const titled =
     translated.title === undefined ? original : { ...original, title: translated.title };
   if (translated.sourceHash && translated.sourceHash !== blockHash(original)) return titled;
-  const result =
-    translated.explanation === undefined
-      ? titled
-      : { ...titled, explanation: translated.explanation };
+  const result = {
+    ...titled,
+    ...(translated.explanation !== undefined && { explanation: translated.explanation }),
+    ...(translated.sourceHash &&
+      translated.prediction !== undefined && { prediction: translated.prediction }),
+  };
   if (!translated.sourceHash) return result;
   function overlay<T extends { notes?: CodeNote[] }>(file: T, notes?: CodeNote[]) {
     if (
@@ -543,6 +548,7 @@ function quizQuestions(
 function assignText(translated: TranslatedBlock, key: string, value: unknown) {
   switch (key) {
     case "title":
+    case "prediction":
     case "markdown":
     case "explanation":
     case "before":
@@ -835,6 +841,7 @@ export interface LessonTextTranslation {
 }
 
 const translatedTextKeys = [
+  "prediction",
   "notes",
   "files",
   "title",

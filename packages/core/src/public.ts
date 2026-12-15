@@ -109,6 +109,7 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         entry: block.entry,
         runnable: block.runnable,
         runtime: block.runtime,
+        prediction: block.prediction,
         language: block.language,
         explanation: block.explanation,
       };

@@ -152,6 +152,7 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "code_without_trace",
   "code_retold_in_following_theory",
   "run_instruction_in_prose",
+  "prediction_in_prose",
   "code_not_runnable_when_runtime_available",
   "lesson_too_short",
 ]);
@@ -441,11 +442,10 @@ test("a Lesson teaches one concept inside the recommended size", () => {
   );
 });
 
-test("the beginner receipt Lesson traces each addition before asking for the total", () => {
+test("the beginner receipt Lesson asks about the running amounts on the visible program", () => {
   const example = workflow("references/array-reduce-beginner");
   const { blocks } = JSON.parse(/```json\n([\s\S]*?)\n```/.exec(example)![1]);
   expect(blocks.map((block: { type: string }) => block.type)).toEqual([
-    "theory",
     "theory",
     "code",
     "theory",
@@ -453,22 +453,22 @@ test("the beginner receipt Lesson traces each addition before asking for the tot
     "callout",
     "theory",
   ]);
-  expect(blocks[1].markdown).toContain("after the first item");
-  expect(blocks[2].notes).toMatchObject([
+  expect(blocks[1].prediction).toContain("after each item");
+  expect(blocks[1].notes).toMatchObject([
     { line: 1 },
-    { line: 2, text: expect.stringMatching(/3.*5.*8/) },
-    { line: 3, text: expect.stringContaining("`8`") },
+    { from: 2, to: 3, text: expect.stringMatching(/3.*5.*8/) },
+    { from: 4, to: 5, text: expect.stringContaining("`8`") },
   ]);
-  expect(blocks[3].markdown).toContain("accumulator");
-  expect(blocks[5].variant).toBe("tip");
+  expect(blocks[2].markdown).toContain("accumulator");
+  expect(blocks[4].variant).toBe("tip");
 });
 
 test("the program is visible before a prediction and caveats match the Track Audience", () => {
   const lesson = workflow("lessons-and-blocks");
-  expect(lesson).toMatch(
-    /Before explaining.*unscored prediction.*same Block.*starterCode.*immediately above/,
-  );
-  expect(lesson).toMatch(/`theory`.*predict.*out of Quizzes and Callouts/);
+  expect(lesson).toMatch(/unscored Prediction.*`prediction`.*runnable Code Block/i);
+  expect(lesson).toContain("Skip and just run");
+  expect(lesson).toContain("prediction_in_prose");
+  expect(lesson).toMatch(/legacy `predict`.*`starterCode`.*directly above/i);
   expect(lesson).toMatch(/runnable: true.*runtime: "node-26"/);
   expect(lesson).toMatch(/omit local setup and run instructions/i);
   expect(lesson).toMatch(/2 to 8.*files.*entry/);

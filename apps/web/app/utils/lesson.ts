@@ -34,7 +34,8 @@ export function blockOutlineTitle(
         break;
       case "code":
         title = shortPhrase(
-          markdownOutlinePhrase(block.explanation ?? "") ||
+          block.prediction ||
+            markdownOutlinePhrase(block.explanation ?? "") ||
             block.entry ||
             block.code?.trim().split("\n", 1)[0] ||
             "",

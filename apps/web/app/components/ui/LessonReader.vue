@@ -212,14 +212,15 @@ useStudyOutline(() => props.study);
             :language="b.language"
             :files="b.files"
             :notes="b.notes"
-            :lead="hasCodeNotes(b) ? b.explanation : undefined"
+            :prediction="b.prediction"
+            :lead="b.prediction || hasCodeNotes(b) ? b.explanation : undefined"
             :term-prose="termProse(b.id)"
             :entry="b.entry"
             :runnable="b.runnable"
             :runner="runner"
           />
           <UiProse
-            v-if="b.explanation && !hasCodeNotes(b)"
+            v-if="b.explanation && !b.prediction && !hasCodeNotes(b)"
             :markdown="b.explanation"
             :term-prose="termProse(b.id)"
             size="sm"

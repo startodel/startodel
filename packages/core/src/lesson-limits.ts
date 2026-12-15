@@ -15,6 +15,9 @@ export const CODE_GROUP_FILES = { min: 2, max: 8 } as const;
 export const MAX_CODE_FILE_LENGTH = 12_000;
 export const MAX_CODE_GROUP_LENGTH = 50_000;
 
+/** Maximum characters in the authored question or the learner’s local Prediction. */
+export const MAX_PREDICTION_LENGTH = 500;
+
 /** Soft maximum Blocks in one Lesson. The schema still accepts 200. */
 export const MAX_LESSON_BLOCKS = 12;
 
@@ -99,6 +102,7 @@ export function visitBlockFields(
       field("markdown", row.markdown);
       break;
     case "code":
+      field("prediction", row.prediction);
       field("explanation", row.explanation);
       source(row);
       if (Array.isArray(row.files))
