@@ -131,7 +131,7 @@ async function checkTallDiagram(page) {
 
 async function checkExercisePractice({ page, visit, shot, lesson, next, cascade }) {
   const card = page.locator("#lesson-block-increment");
-  const dialog = page.getByRole("dialog");
+  const dialog = page.getByRole("dialog", { name: en.block.exercise, exact: true });
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
   const solve = button(card, en.exercisePractice.solve);
   const later = button(card, en.exercisePractice.later);
@@ -239,20 +239,21 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   await card.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
   const before = await scroll();
   const start = button(card, ru.exercisePractice.solve);
+  const sheet = page.getByRole("dialog", { name: ru.block.exercise, exact: true });
   await start.click();
   assert.ok(
-    await dialog.locator(".s-modal__body").evaluate((el) => {
+    await sheet.locator(".s-modal__body").evaluate((el) => {
       el.scrollTop = el.scrollHeight;
       return el.scrollTop > 0;
     }),
   );
-  const done = button(dialog, ru.exercisePractice.done);
+  const done = button(sheet, ru.exercisePractice.done);
   await page.route("**/exercise/increment/practice", (route) => route.abort(), { times: 1 });
   await done.click();
-  await dialog.getByText(ru.exercisePractice.error).waitFor();
+  await sheet.getByText(ru.exercisePractice.error).waitFor();
   await practice(next.id, done, { action: "done-for-now" });
   await card.getByText(ru.exercisePractice.queued).waitFor();
-  await dialog.waitFor({ state: "hidden" });
+  await sheet.waitFor({ state: "hidden" });
   await card.locator("button:focus").waitFor();
   assert.ok(await start.evaluate((el) => el === document.activeElement));
   assert.equal(await scroll(), before);
