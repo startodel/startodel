@@ -942,29 +942,34 @@ export function practiceHttpTests(
   }, 30_000);
 
   test("a Review scheduled later today is due", async () => {
-    const { cookie, data, id } = await owner("afternoon");
-    const topic = await data.upsertTopic({ slug: "jsx", title: "JSX and components" });
-    await data.recordReviewResult(topic.id, "partial", "Recall from memory");
-    await env().db.$client.query(
-      "update review_items set due_at=now() + interval '1 hour' where user_id=$1 and topic_id=$2",
-      [id, topic.id],
-    );
-    expect(await (await request("/api/reviews", cookie)).json()).toMatchObject({
-      due: [{ title: "JSX and components" }],
-      upcoming: [],
-    });
-    expect(
-      (await request("/api/reviews", cookie + "; startodel_timezone=Europe/Berlin")).status,
-    ).toBe(200);
-    expect((await request("/api/reviews", cookie + "; startodel_timezone=Not/A_Zone")).status).toBe(
-      200,
-    );
-    await data.updateProfile({ onboardedAt: new Date() });
-    const html = (await (await request("/reviews", cookie)).text()).split(
-      '<script type="application/json"',
-    )[0]!;
-    expect(html).toContain("JSX and components");
-    expect(html).not.toContain(en.review.done);
+    try {
+      await setServerTime("2026-03-08T23:30:00Z");
+      const { cookie, data, id } = await owner("afternoon");
+      const topic = await data.upsertTopic({ slug: "jsx", title: "JSX and components" });
+      await data.recordReviewResult(topic.id, "partial", "Recall from memory");
+      await env().db.$client.query(
+        "update review_items set due_at='2026-03-08T23:59:00Z' where user_id=$1 and topic_id=$2",
+        [id, topic.id],
+      );
+      expect(await (await request("/api/reviews", cookie)).json()).toMatchObject({
+        due: [{ title: "JSX and components" }],
+        upcoming: [],
+      });
+      expect(
+        (await request("/api/reviews", cookie + "; startodel_timezone=Europe/Berlin")).status,
+      ).toBe(200);
+      expect((await request("/api/reviews", cookie + "; startodel_timezone=Not/A_Zone")).status).toBe(
+        200,
+      );
+      await data.updateProfile({ onboardedAt: new Date() });
+      const html = (await (await request("/reviews", cookie)).text()).split(
+        '<script type="application/json"',
+      )[0]!;
+      expect(html).toContain("JSX and components");
+      expect(html).not.toContain(en.review.done);
+    } finally {
+      await setServerTime(null);
+    }
   });
   test("Practice checks a single answer without writing and validates Re-asks on final submission", async () => {
     const { data, cookie } = await owner("practice-reask");
