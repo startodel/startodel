@@ -345,7 +345,7 @@ export function resolveAvailableLanguages(
 
 const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: [],
-  code: ["language", "code", "entry", "runnable", "runtime"],
+  code: ["language", "code", "entry", "runnable", "runtime", "mode"],
   comparison: ["labels", "language"],
   diagram: [],
   callout: ["variant"],

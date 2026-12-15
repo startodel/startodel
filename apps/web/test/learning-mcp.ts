@@ -250,6 +250,7 @@ export function learningMcpTests(
         for (const key of [
           "runnable",
           "runtime",
+          "mode",
           "prediction",
           "expectedOutput",
           "files",
@@ -285,6 +286,7 @@ export function learningMcpTests(
         "files[1].code": "42",
         runnable: true,
         runtime: "node-26",
+        mode: "predict-output",
         prediction: "What prints?",
       };
       const ops = [{ op: "patch", blockId: "demo", set }];
@@ -338,6 +340,7 @@ export function learningMcpTests(
           ...translated,
           runnable: true,
           runtime: "node-26",
+          mode: "predict-output",
           files: [group.files[0], { path: "worker.js", code: "42", notes }],
         },
       ]);
@@ -402,6 +405,7 @@ export function learningMcpTests(
           { path: "data.js", code: "export default 42" },
           { path: "start.js", code: "import './data.js'" },
         ],
+        mode: "predict-output",
         prediction: "What does the import print?",
         expectedOutput: "",
       };
@@ -434,7 +438,7 @@ export function learningMcpTests(
       const update = {
         id,
         blockId: "demo",
-        block: { ...example, prediction: "Which message prints?" },
+        block: { ...example, mode: "predict-output", prediction: "Which message prints?" },
       };
       expect(await call("update_lesson_block", { ...update, dryRun: true })).toMatchObject({
         results: [{ blockId: "demo", outputCheck: { status: "match" } }],
@@ -459,8 +463,8 @@ export function learningMcpTests(
       await call("update_lesson_block", update);
       await call("edit_lesson_blocks", { id, ops });
       expect((await call("get_lesson", { id })).blocks).toMatchObject([
-        { prediction: "Which message prints?" },
-        { prediction: "What does the import print?" },
+        { mode: "predict-output", prediction: "Which message prints?" },
+        { mode: "predict-output", prediction: "What does the import print?" },
       ]);
       expect(fake.requests).toHaveLength(4);
     }, 15000);
@@ -4188,6 +4192,8 @@ export function learningMcpTests(
         "code_not_runnable_when_runtime_available",
         "run_instruction_in_prose",
         "prediction_in_prose",
+        "predict_output_without_prediction",
+        "prediction_mode_conflict",
         "block_too_many_new_terms",
         "teaching_forward_reference",
         "predict_exercise_without_code",

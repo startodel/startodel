@@ -15,6 +15,7 @@ This existing Lesson includes a legacy `explain` Exercise. For new practice use 
   {
     "type": "code",
     "runnable": true,
+    "mode": "predict-output",
     "runtime": "node-26",
     "id": "order",
     "title": "timers.js",

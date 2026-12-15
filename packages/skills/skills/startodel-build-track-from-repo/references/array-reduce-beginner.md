@@ -20,6 +20,7 @@ For beginners who can read an array, add numbers and follow an arrow function. T
     {
       "type": "code",
       "runnable": true,
+      "mode": "predict-output",
       "runtime": "node-26",
       "title": "receipt.mjs",
       "expectedOutput": "3\n8\n",

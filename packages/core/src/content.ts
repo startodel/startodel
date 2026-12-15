@@ -270,6 +270,8 @@ const codePath = z
 // Check integers together with the file bounds so errors identify the authored file and note.
 const lineNumber = z.number().meta({ type: "integer", minimum: 1 });
 const noteText = NonemptyText.max(500);
+const codeBlockMode = z.enum(["predict-output", "run-only", "edit-code"]);
+export type CodeBlockMode = z.infer<typeof codeBlockMode>;
 const prediction = NonemptyText.max(MAX_PREDICTION_LENGTH)
   .optional()
   .describe("One plain-text question about the output before Run. Runnable Blocks only.");
@@ -601,6 +603,9 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
           .optional()
           .describe("Enable Run for this example. Defaults to false."),
         runtime: runtimeId.optional().describe("Required only when runnable is true."),
+        mode: codeBlockMode
+          .optional()
+          .describe("Runnable Blocks only. Supply prediction for predict-output."),
         prediction,
         expectedOutput: z
           .string()
@@ -629,7 +634,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
             message: "Supply runtime exactly when runnable is true",
           });
         if (!block.runnable)
-          for (const field of ["prediction", "expectedOutput"] as const)
+          for (const field of ["mode", "prediction", "expectedOutput"] as const)
             if (block[field] !== undefined)
               ctx.addIssue({
                 code: "custom",

@@ -114,6 +114,8 @@ function startServer(capture) {
       NODE_ENV: capture ? (cascade ? "development" : "test") : "production",
       SCREENSHOT_SEED: deterministic ? (process.env.SCREENSHOT_SEED ?? "1") : undefined,
       ...runner?.env,
+      // The Code Block walkthrough makes 16 runs against the loopback fixture.
+      NUXT_RUNNER_PER_MINUTE: "20",
       NUXT_PUBLIC_DESIGN_SHOWCASE: "true",
       DATABASE_URL: dbUrl,
       NUXT_APP_SECRET: randomBytes(32).toString("hex"),

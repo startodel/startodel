@@ -8,6 +8,7 @@
 ```json
 {
   "type": "code", "language": "js", "runnable": true, "runtime": "node-26",
+  "mode": "predict-output",
   "prediction": "What prints first, ready or sum?", "expectedOutput": "ready\nsum 8\n",
   "explanation": "The main thread prints ready before handling the worker’s message.",
   "entry": "worker-main.mjs",

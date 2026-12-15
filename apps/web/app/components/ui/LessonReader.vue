@@ -208,6 +208,7 @@ useStudyOutline(() => props.study);
           :language="b.language"
           :files="b.files"
           :notes="b.notes"
+          :mode="b.mode"
           :prediction="b.prediction"
           :lead="b.explanation"
           :term-prose="termProse(b.id)"

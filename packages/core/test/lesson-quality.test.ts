@@ -205,6 +205,27 @@ const predict = {
 const sample = { type: "code", id: "sample", language: "js", code: "console.log(1);" };
 const runnableSample = { ...sample, runnable: true, runtime: "node-26" };
 
+test("check_track warns only when an explicit mode and Prediction disagree", () => {
+  const example = { ...runnableSample, notes: [{ line: 1, text: "Print one." }] };
+  const prediction = "What prints?";
+  const { ok, issues } = report(
+    lesson([
+      { ...example, id: "missing", mode: "predict-output" },
+      { ...example, id: "fixed", mode: "run-only", prediction },
+      { ...example, id: "editable", mode: "edit-code", prediction },
+      { ...example, id: "predict", mode: "predict-output", prediction },
+      { ...example, id: "old-predict", prediction },
+      example,
+    ]),
+  );
+  expect(ok).toBe(true);
+  expect(issues.filter((issue) => issue.blockId)).toMatchObject([
+    { blockId: "missing", code: "predict_output_without_prediction", patchPath: "prediction" },
+    { blockId: "fixed", code: "prediction_mode_conflict", patchPath: "mode" },
+    { blockId: "editable", code: "prediction_mode_conflict", patchPath: "mode" },
+  ]);
+});
+
 test("a standalone output question only warns beside a runnable Code Block", () => {
   const prompt = "What will this print?";
   const { issues } = report(

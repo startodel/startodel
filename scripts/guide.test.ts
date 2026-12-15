@@ -186,6 +186,8 @@ const lessonQualityCodes = new Set<TrackCheckIssueCode>([
   "code_retold_in_following_theory",
   "run_instruction_in_prose",
   "prediction_in_prose",
+  "predict_output_without_prediction",
+  "prediction_mode_conflict",
   "code_not_runnable_when_runtime_available",
   "lesson_too_short",
 ]);

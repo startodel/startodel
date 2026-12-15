@@ -89,6 +89,7 @@ function blockMarkdown(block: Block | ReturnType<typeof projectBlock>) {
       parts.push(block.markdown);
       break;
     case "code": {
+      if (block.mode) parts.push(`**Mode** ${block.mode}`);
       if (block.prediction) parts.push(`**Prediction** ${block.prediction}`);
       const annotated = hasCodeNotes(block);
       if (annotated) parts.push(block.explanation);

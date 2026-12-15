@@ -9,6 +9,7 @@ This runnable Python Code Block shows which endpoint `range` leaves out.
   "type": "code",
   "language": "python",
   "runnable": true,
+  "mode": "predict-output",
   "runtime": "python-3.15",
   "code": "squares = [n * n for n in range(4)]\nprint(squares)",
   "prediction": "Which square appears last?",

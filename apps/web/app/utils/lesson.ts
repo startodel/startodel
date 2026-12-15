@@ -1,4 +1,4 @@
-import { lessonEffort, type PublicBlock } from "@startodel/core";
+import { lessonEffort, type CodeBlockMode, type PublicBlock } from "@startodel/core";
 import type { LinkTarget } from "../ui-types/nav";
 import { markdownOutlinePhrase } from "./markdown";
 
@@ -12,6 +12,10 @@ function shortPhrase(text: string) {
   if (chars.length <= 52) return chars.join("");
   const start = chars.slice(0, 51).join("");
   return (start.replace(/\s+\S*$/u, "") || start) + "…";
+}
+
+export function effectiveCodeMode(block: { mode?: CodeBlockMode; prediction?: string }) {
+  return block.mode ?? (block.prediction ? "predict-output" : "edit-code");
 }
 
 export function blockOutlineTitle(
@@ -36,7 +40,7 @@ export function blockOutlineTitle(
         break;
       case "code":
         title = shortPhrase(
-          block.prediction ||
+          (effectiveCodeMode(block) === "predict-output" && block.prediction) ||
             markdownOutlinePhrase(block.explanation ?? "") ||
             block.entry ||
             block.code?.trim().split("\n", 1)[0] ||
