@@ -114,6 +114,17 @@ export function applyBlockPatch(block: unknown, set: BlockPatchSet): unknown {
   if (!isRecord(block)) throw new RangeError("Expected a Block");
   const next = structuredClone(block);
   for (const path of paths) updatePath(next, path, () => set[path]);
+  if (block.type === "exercise" && Array.isArray(block.steps)) {
+    const steps = next.steps;
+    if (
+      !Array.isArray(steps) ||
+      steps.length !== block.steps.length ||
+      block.steps.some((step, i) => isRecord(step) && step.id !== steps[i]?.id)
+    )
+      throw new RangeError(
+        "Exercise patches must preserve Step ids and order. Use the update op to change Steps.",
+      );
+  }
   if (block.type === "quiz" && Array.isArray(block.questions)) {
     const questions = next.questions;
     if (

@@ -1,3 +1,4 @@
+import { exerciseV2, exerciseTranslation } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { randomInt, randomUUID } from "node:crypto";
@@ -560,6 +561,167 @@ export function learningMcpTests(
         report.issues.filter((i: { code: string }) => i.code === "expected_output_mismatch"),
       ).toMatchObject([{ blockId: "p0" }, { blockId: "p1" }]);
     }, 15000);
+
+    test("Exercise v2 private fields survive author edits but never appear in write responses, previews, search or enrolled reads", async () => {
+      const author = await connect();
+      const learner = await connect();
+      const data = forUser(environment().db, author.user.id);
+      const track = await data.createTrack({
+        title: "Functions",
+        slug: fixtureIdentity("functions"),
+        language: "en",
+      });
+      const topic = await data.upsertTopic({ slug: "addition", title: "Addition", language: "en" });
+      await data.attachTopics(track.id, [topic.slug]);
+      await data.updateTrack(track.id, { availableLanguages: ["en", "ru"] });
+      const { tools } = await author.client.listTools();
+      for (const name of [
+        "create_lesson",
+        "update_lesson",
+        "insert_lesson_block",
+        "update_lesson_block",
+        "edit_lesson_blocks",
+      ]) {
+        const tool = tools.find((t) => t.name === name)!;
+        expect(tool.description).toContain("Exercise v2");
+        for (const key of ["statement", "steps", "hiddenTest", "onFail", "capstone"])
+          expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
+      }
+      const create = {
+        topic: topic.id,
+        title: "Increment",
+        blocks: [exerciseV2],
+        includeBlocks: true,
+      };
+      const saved = await author.call("create_lesson", create);
+      const { id } = saved;
+      const ref = { trackId: track.id };
+      const blockId = exerciseV2.id;
+      const translated = { id, language: "ru" };
+      const patch = {
+        op: "patch",
+        blockId,
+        set: { "steps[0].files[1].content": "private-edited", "statement.goal": "Increment once." },
+      };
+      const edit = { id, ops: [patch], includeBlocks: true };
+      const preview = await author.call("edit_lesson_blocks", { ...edit, dryRun: true });
+      expect(preview.blocks[0].statement.goal).toBe("Increment once.");
+      expect(preview.results[0].codeCharsDelta).toBe(0);
+      expect((await author.call("get_lesson", { id })).blocks).toEqual([exerciseV2]);
+      expect(await learner.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
+      const responses = [
+        saved,
+        preview,
+        await author.call("create_lesson", { ...create, dryRun: true }),
+        await author.call("insert_lesson_block", { id, block: { ...exerciseV2, id: "second" } }),
+        await author.call("delete_lesson_block", { id, blockId: "second" }),
+        await author.call("update_lesson", { id, blocks: [exerciseV2] }),
+        await author.call("update_lesson_block", { id, blockId, block: exerciseV2 }),
+        await author.call("move_lesson", { id, includeBlocks: true }),
+        await author.call("edit_lesson_blocks", edit),
+        await author.call("update_lesson_block", {
+          ...translated,
+          blockId,
+          block: exerciseTranslation,
+        }),
+        await author.call("edit_lesson_blocks", {
+          ...translated,
+          includeBlocks: true,
+          ops: [
+            { op: "patch", blockId, set: { "steps[0].instructions": "Translate this function." } },
+          ],
+        }),
+        await author.call("get_lesson", translated),
+        await author.call("get_track_content", { ...ref, exclude: ["solutions"] }),
+        await author.call("get_track_content", { ...ref, format: "markdown" }),
+      ];
+      for (const response of responses) {
+        expect(JSON.stringify(response)).toContain("inc.test.js");
+        expect(JSON.stringify(response)).not.toContain("private-");
+      }
+      const original = (await author.call("get_lesson", { id })).blocks[0];
+      expect(original.steps[0].files[1].content).toBe("private-edited");
+      expect(
+        (await author.call("get_track_content", ref)).topics[0].lessons[0].blocks[0],
+      ).toMatchObject(original);
+      expect(
+        (await author.call("list_lessons", { topic: topic.id, includeBlocks: true }))[0].blocks,
+      ).toEqual([original]);
+      const invalid = await author.call(
+        "edit_lesson_blocks",
+        { id, ops: [{ op: "patch", blockId, set: { "steps[0].checks[1].id": "private-id" } }] },
+        true,
+      );
+      expect(invalid.error).not.toContain("private-");
+      expect(invalid.error).toMatch(/cannot change id/);
+      const missingReference = await author.call(
+        "edit_lesson_blocks",
+        {
+          id,
+          ops: [{ op: "patch", blockId, set: { "steps[0].files[0].content": "private-unmapped" } }],
+        },
+        true,
+      );
+      expect(missingReference.error).toContain("Quote the Check id");
+      expect(missingReference.error).not.toContain("private-");
+      const rejected = await author.call(
+        "edit_lesson_blocks",
+        { ...translated, ops: [patch] },
+        true,
+      );
+      expect(rejected.error).not.toContain("private-");
+      expect(JSON.stringify(await author.call("check_track", ref))).not.toContain("private-");
+      await data.setTrackVisibility(track.id, "public", true);
+      await forUser(environment().db, learner.user.id).enrollTrack(
+        (await data.getPublicHandle())!,
+        track.slug,
+      );
+      for (const params of [{ id }, translated]) {
+        const read = await learner.call("get_lesson", params);
+        if ("language" in params)
+          expect(read.blocks[0].steps[0]).toMatchObject({
+            instructions: "Translate this function.",
+            checks: [{ title: "Two becomes three" }],
+          });
+        const list = await learner.call("list_lessons", {
+          topic: topic.id,
+          includeBlocks: true,
+          language: "language" in params ? params.language : undefined,
+        });
+        expect(list[0].blocks).toEqual(read.blocks);
+        expect(JSON.stringify([read, list])).not.toContain("private-");
+      }
+      for (const format of ["json", "markdown"]) {
+        const read = JSON.stringify(await learner.call("get_track_content", { ...ref, format }));
+        expect(read).toContain("inc.test.js");
+        expect(read).not.toContain("private-");
+      }
+      for (const { call } of [author, learner])
+        for (const language of ["en", "ru"]) {
+          expect(
+            (await call("search_track_content", { ...ref, language, query: "private-" })).matches,
+          ).toEqual([]);
+          expect(
+            (await call("search_track_content", { ...ref, language, query: "inc(2)" })).matches,
+          ).toMatchObject([{ patchPath: "steps[0].files[3].content" }]);
+        }
+      expect(
+        JSON.stringify(
+          await author.call("get_track_analytics", { id: track.id, breakdown: "lesson" }),
+        ),
+      ).not.toContain("private-");
+      expect(JSON.stringify(await learner.call("get_progress"))).not.toContain("private-");
+      expect(
+        await learner.call("update_lesson_block", { id, blockId, block: exerciseV2 }, true),
+      ).toEqual({ error: "Not found" });
+      expect(
+        await learner.call(
+          "submit_exercise_attempt",
+          { lessonId: id, blockId, answer: "claim" },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+    });
 
     test("only the author reading original Blocks receives Expected Output", async () => {
       const { db } = environment();
@@ -2422,20 +2584,26 @@ export function learningMcpTests(
       const create = tools.find((tool) => tool.name === "create_lesson");
       expect(create?.inputSchema.properties?.blocks).toMatchObject({
         items: {
-          oneOf: expect.arrayContaining([
-            expect.objectContaining({
-              properties: expect.objectContaining({
-                requiredForPracticeCompletion: expect.objectContaining({ type: "boolean" }),
-                solution: expect.objectContaining({
-                  description: expect.stringMatching(/Markdown.*```js\nconsole\.log\(42\);\n```/s),
+          anyOf: expect.arrayContaining([
+            {
+              oneOf: expect.arrayContaining([
+                expect.objectContaining({
+                  properties: expect.objectContaining({
+                    requiredForPracticeCompletion: expect.objectContaining({ type: "boolean" }),
+                    solution: expect.objectContaining({
+                      description: expect.stringMatching(
+                        /Markdown.*```js\nconsole\.log\(42\);\n```/s,
+                      ),
+                    }),
+                    starterCode: expect.objectContaining({
+                      description: expect.stringMatching(
+                        /raw source without a Markdown fence.*read-only.*predict.*explain/i,
+                      ),
+                    }),
+                  }),
                 }),
-                starterCode: expect.objectContaining({
-                  description: expect.stringMatching(
-                    /raw source without a Markdown fence.*read-only.*predict.*explain/i,
-                  ),
-                }),
-              }),
-            }),
+              ]),
+            },
           ]),
         },
       });

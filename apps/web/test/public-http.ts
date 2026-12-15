@@ -1,3 +1,4 @@
+import { exerciseV2, exerciseTranslation } from "./exercise-v2";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
@@ -254,6 +255,81 @@ export function publicHttpTests(
       enroll,
     };
   }
+  test("Exercise v2 renders safely in public, shared and Session Lessons and reveals one translated Step on demand", async () => {
+    const { api, page, lesson, owner, track, topic, kept, a, b, enroll, origin } =
+      await curriculum();
+    await owner.updateLesson(lesson.id, { blocks: [exerciseV2] });
+    await owner.updateLesson(
+      lesson.id,
+      { title: "Increment", blocks: [exerciseTranslation] },
+      "ru",
+    );
+    await owner.updateTopic(topic.id, { language: "ru", title: "Addition" });
+    await owner.updateTopic(kept.id, { language: "ru", title: "Sources" });
+    await owner.updateTrack(track.id, {
+      availableLanguages: ["en", "ru"],
+      translation: { language: "ru", title: "Arithmetic", description: "Add one." },
+    });
+    const url = "/api/lessons/" + lesson.id;
+    const reveal = url + "/exercise/increment/solution";
+    const open = (cookie: string, step = "first", hint?: string) =>
+      fetch(origin + reveal, {
+        headers: { cookie, "x-startodel-step": step, ...(hint && { "x-startodel-hint": hint }) },
+      });
+    expect((await open(b)).status).toBe(404);
+    await owner.setTrackVisibility(track.id, "public", true);
+    expect((await open(b)).status).toBe(404);
+    expect((await enroll(b)).ok).toBe(true);
+    for (const locale of ["en", "ru"]) {
+      const goal = locale === "en" ? "Increment a number." : "Increase by one.";
+      const headers = { "x-startodel-track": track.slug, "x-startodel-locale": locale };
+      for (const cookie of ["", a, b]) {
+        const shared = await request(api + "/lessons/" + lesson.id + "?locale=" + locale, cookie);
+        expect(shared.status).toBe(200);
+        const body = await shared.json();
+        expect(body.blocks[0].statement.goal).toBe(goal);
+        expect(JSON.stringify(body)).not.toContain("private-");
+        if (!cookie) continue;
+        const session = await fetch(origin + url, { headers: { ...headers, cookie } });
+        expect(session.status).toBe(200);
+        const read = await session.json();
+        expect(read.lesson.blocks).toEqual(body.blocks);
+        expect(JSON.stringify(read)).not.toContain("private-");
+        const response = await fetch(origin + reveal, {
+          headers: { ...headers, cookie, "x-startodel-step": "first" },
+        });
+        expect(await response.json()).toEqual({
+          solution: {
+            files: [exerciseV2.steps[0]!.files[1]],
+            explanation: locale === "ru" ? "private-translated" : "private-explanation",
+          },
+        });
+      }
+      const rendered = await requestPage(
+        (locale === "ru" ? "/ru" : "") + page + "/lessons/" + lesson.id,
+      );
+      expect(rendered.status).toBe(200);
+      const html = await rendered.text();
+      expect(html).toContain(goal);
+      expect(html).toContain("inc.test.js");
+      expect(html).not.toContain("private-");
+    }
+    expect((await open(b, "missing")).status).toBe(404);
+    expect(await (await open(b, "first", "nudge")).json()).toEqual({
+      hint: { tier: "nudge", text: "private-nudge" },
+    });
+    expect((await open(b, "first", "unknown")).status).toBe(404);
+    const revealSingle = () => fetch(origin + reveal, { headers: { cookie: b } });
+    expect((await revealSingle()).status).toBe(404);
+    const { steps, ...shared } = exerciseV2;
+    const { id: _stepId, ...task } = steps[0]!;
+    await owner.updateLesson(lesson.id, { blocks: [{ ...shared, ...task }] });
+    expect((await open(b)).status).toBe(404);
+    expect(await (await revealSingle()).json()).toEqual({
+      solution: { files: [task.files[1]], explanation: task.explanation },
+    });
+  });
+
   async function codeLesson() {
     const { owner, track, topic, kept, lesson, privateLesson, a, b, api, enroll } =
       await curriculum();

@@ -71,6 +71,12 @@ export function lessonWarnings(lesson: { summary?: string | null; blocks: Lesson
         }
         break;
       case "exercise": {
+        if ("statement" in block) {
+          visitBlockFields(block, (path, text, group) => {
+            if (group === "text") check(field(path), text);
+          });
+          break;
+        }
         check(field("prompt"), block.prompt);
         block.hints?.forEach((hint, i) => check(field(`hints[${i}]`), hint));
         check(field("solution"), block.solution);

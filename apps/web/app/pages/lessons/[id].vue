@@ -261,10 +261,11 @@ async function reveal(id: string) {
   pending.add(id);
   failed.delete(id);
   try {
-    const { solution } = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
+    const result = await $fetch(`${url}/exercise/${encodeURIComponent(id)}/solution`, {
       headers: headers.value,
     });
-    solutions.set(id, solution);
+    if ("solution" in result && typeof result.solution === "string")
+      solutions.set(id, result.solution);
   } catch {
     failed.add(id);
   } finally {

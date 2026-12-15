@@ -1,3 +1,4 @@
+import { exerciseV2 } from "./exercise-v2.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
@@ -188,6 +189,7 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         "| " + Array(18).fill("Invoice").join(" | ") + " |",
       ].join("\n"),
     },
+    exerciseV2,
     { id: "source", type: "link", title: "Queue reference", url: "https://example.test/queue" },
   ];
   const previous = await owner.createLesson({
@@ -241,7 +243,21 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
         await checkReadingSurfaces(page);
+        const exercise = page.locator("#lesson-block-increment");
+        assert.match(await exercise.innerText(), /Increment a number[.]/);
+        assert.doesNotMatch(await exercise.innerText(), /private-/);
+        // Leave room for both sticky bars around the full Block in the crop.
+        if (width === 390) await page.setViewportSize({ width, height: 1100 });
+        await shot(`lesson-exercise-v2-${reader}-${locale}-${width}`, { locator: exercise });
         if (width === 390) {
+          await page.setViewportSize({ width, height: 900 });
+          const test = exercise.locator("pre").filter({ hasText: "test('positive'" });
+          assert.ok(
+            await test.evaluate((el) => {
+              el.scrollLeft = el.scrollWidth;
+              return el.scrollLeft > 0;
+            }),
+          );
           await checkBlockIndex(page, shot, locale, reader);
           const footer = page.locator("footer.lesson__end");
           const buttons =

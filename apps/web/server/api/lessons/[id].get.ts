@@ -64,7 +64,7 @@ export default defineHandler(async (event) => {
       return original && quiz ? [reviewForAttempt(original, quiz, attempt)] : [];
     }),
     solutionBlockIds: page.lesson.blocks.flatMap((block) =>
-      block.type === "exercise" && block.solution ? [block.id] : [],
+      block.type === "exercise" && ("statement" in block || block.solution) ? [block.id] : [],
     ),
     lesson: { ...page.lesson, blocks: page.lesson.blocks.map(publicLessonBlock) },
   };

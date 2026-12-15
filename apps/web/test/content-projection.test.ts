@@ -1,3 +1,4 @@
+import { exerciseV2 } from "./exercise-v2";
 import { expect, test } from "vite-plus/test";
 import type { LessonBlocks } from "@startodel/core";
 import { projectLessonContent } from "../server/mcp/content-projection";
@@ -197,5 +198,21 @@ test("group source appears once per file in Markdown and respects code exclusion
     expect(prose).not.toMatch(/start\(\)|work\(\)|private-mark/);
     expect(prose).toContain("Which message prints first?");
     expect(prose).toContain("Start a worker.");
+  }
+});
+
+test("Exercise v2 exports carry visible files and checks without disclosing author fields", () => {
+  for (const format of ["json", "markdown"] as const) {
+    const read = projectLessonContent(lesson, [exerciseV2], { format, exclude: ["solutions"] });
+    const body = JSON.stringify(read);
+    expect(body).toContain("Correct the increment.");
+    expect(body).toContain("Increments two");
+    expect(body).toContain("inc.test.js");
+    expect(body).not.toContain("private-");
+    const omitted = projectLessonContent(lesson, [exerciseV2], {
+      format,
+      exclude: ["solutions", "code", "starterCode"],
+    });
+    expect(JSON.stringify(omitted)).not.toMatch(/inc\.js|fixture\.js|inc\.test\.js|private-/);
   }
 });

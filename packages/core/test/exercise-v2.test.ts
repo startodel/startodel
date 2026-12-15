@@ -1,0 +1,469 @@
+import { expect, test } from "vite-plus/test";
+import { distinctiveHiddenTestLines } from "../src/lesson-quality.ts";
+import {
+  Block,
+  BlockInput,
+  BlockPatchSet,
+  checkTrack,
+  applyLessonTranslation,
+  overlayPublicBlocks,
+  validateBlockTranslation,
+  untranslatedBlockIds,
+  BlockUpdatePayload,
+  blockHash,
+  lessonCharCounts,
+  publicLessonBlock,
+  publicBlock,
+  visitBlockFields,
+  applyBlockPatch,
+} from "@startodel/core";
+
+const shared = {
+  type: "exercise",
+  id: "sum",
+  introduction: "Practice addition.",
+  statement: {
+    goal: "Return the sum.",
+    requirements: ["Accept two numbers."],
+    examples: [{ input: "1, 2", output: "3" }],
+    constraints: ["No mutation."],
+    estimatedMinutes: 7,
+  },
+  difficulty: "easy",
+  capstone: false,
+};
+const runtime = { runtime: "node-26", command: "test" };
+const starter = { path: "sum.js", role: "starter", content: "export function sum(a,b) {}" };
+const solution = {
+  path: "answer.js",
+  role: "solution",
+  content: "export const sum = (a,b) => a+b",
+};
+const visible = { path: "sum.test.js", role: "test", content: "test('pair', checkPair)" };
+const check = {
+  id: "pair",
+  title: "Adds a pair",
+  visibility: "visible",
+  onFail: "Check both inputs.",
+};
+const task = {
+  kind: "write",
+  files: [starter, visible, solution],
+  checks: [check],
+  hints: [{ tier: "nudge", text: "Which operator?" }],
+  explanation: "Use addition.",
+};
+const exercise = { ...shared, ...runtime, ...task };
+const step = { ...task, id: "implement", instructions: "Add the numbers." };
+const stepped = { ...shared, ...runtime, steps: [step, { ...step, id: "repair", kind: "fix" }] };
+
+test("strict single and stepped Exercises coexist with the original Exercise contract", () => {
+  const legacy = {
+    type: "exercise",
+    id: "sum",
+    prompt: "Return the sum.",
+    hints: ["Add."],
+    starterCode: "a, b",
+    solution: "a + b",
+  };
+  expect(Block.parse(legacy)).toEqual(legacy);
+  expect(blockHash(Block.parse(legacy))).toBe(
+    "d622abc976b5e0ed79fdcb1d33e9a052cb5463395e8a6a2e33772a85297bbd49",
+  );
+  expect(lessonCharCounts([legacy])).toEqual({ textChars: 19, codeChars: 9 });
+  for (const input of [exercise, stepped]) {
+    expect(BlockInput.parse(input)).toEqual(input);
+    expect(Block.parse(input)).toEqual(input);
+    expect(Block.safeParse({ ...input, ...legacy }).success).toBe(false);
+  }
+});
+
+test("authored paths, ids, hint order and time budgets are bounded per Exercise or Step", () => {
+  for (const change of [
+    { kind: "fill" },
+    { kind: "parsons" },
+    { difficulty: "extreme" },
+    { difficulty: undefined },
+    { capstone: undefined },
+    { score: 1 },
+    { stars: 3 },
+    { rating: 1 },
+    { tier: "gold" },
+    { introduction: " " },
+    { explanation: "" },
+    { statement: { ...shared.statement, goal: " " } },
+    ...[0, 1.5, 16, 121].map((estimatedMinutes) => ({
+      statement: { ...shared.statement, estimatedMinutes },
+    })),
+    { checks: [check, check] },
+    { checks: [{ ...check, id: "bad id" }] },
+    { hints: [{ tier: "concept", text: "A" }, ...task.hints] },
+    { hints: [...task.hints, ...task.hints] },
+    { files: [...task.files, starter] },
+    { files: [...task.files, { ...starter, path: "sum.js/a" }] },
+    ...["../x", "a//b", "./x", "C:/x", "a\\b", "/x", "x".repeat(256)].map((path) => ({
+      files: [...task.files, { ...starter, path }],
+    })),
+    { files: [...task.files, { ...starter, path: "extra", content: "x".repeat(12001) }] },
+    ...[5, 9].map((n) => ({
+      files: [
+        ...task.files,
+        ...Array.from({ length: n }, (_, i) => ({
+          ...starter,
+          path: String(i),
+          content: "x".repeat(n === 5 ? 12000 : 1),
+        })),
+      ],
+    })),
+  ])
+    expect(
+      BlockInput.safeParse({ ...exercise, ...change }).success,
+      JSON.stringify(change).slice(0, 100),
+    ).toBe(false);
+  for (const steps of [
+    [],
+    [step, step],
+    [{ ...step, instructions: " " }],
+    Array.from({ length: 9 }, (_, i) => ({ ...step, id: String(i) })),
+  ])
+    expect(Block.safeParse({ ...stepped, steps }).success).toBe(false);
+  for (const estimatedMinutes of [15, 16, 120])
+    expect(
+      Block.safeParse({
+        ...exercise,
+        capstone: estimatedMinutes > 15,
+        statement: { ...shared.statement, estimatedMinutes },
+      }).success,
+    ).toBe(true);
+});
+
+test("executable Steps pair Check visibility with test files and share one test runtime", () => {
+  const hidden = { ...visible, role: "hiddenTest" };
+  for (const change of [
+    { runtime: undefined },
+    { runtime: "other" },
+    { command: "run" },
+    { command: undefined },
+    { checks: [] },
+    { checks: [{ ...check, id: "pair2" }] },
+    { files: [starter, visible, solution, { ...hidden, path: "secret", content: " " }] },
+    { files: [starter, solution] },
+    { files: [visible, solution] },
+    { files: [starter, visible] },
+    { files: [starter, hidden, solution] },
+    { checks: [{ ...check, visibility: "hidden" }] },
+    { files: [starter, visible, hidden, solution] },
+  ])
+    expect(Block.safeParse({ ...exercise, ...change }).success, JSON.stringify(change)).toBe(false);
+  expect(Block.safeParse({ ...stepped, runtime: undefined }).success).toBe(false);
+  expect(
+    Block.safeParse({ ...shared, ...task, files: [starter, solution], checks: [] }).success,
+  ).toBe(true);
+});
+
+test("predict shows a program and has an answer, explain has a rubric", () => {
+  const predict = {
+    ...shared,
+    ...task,
+    kind: "predict",
+    files: [{ ...visible, role: "readonly" }, solution],
+    checks: [],
+  };
+  const explain = { ...predict, kind: "explain", files: [], rubric: ["Names the operation."] };
+  for (const input of [predict, { ...predict, files: [visible, solution] }, explain])
+    expect(Block.parse(input)).toEqual(input);
+  for (const input of [
+    { ...predict, files: [solution] },
+    { ...predict, files: [visible] },
+    { ...predict, files: [visible, { ...solution, content: " " }] },
+    { ...explain, rubric: [] },
+    { ...explain, rubric: undefined },
+  ])
+    expect(Block.safeParse(input).success).toBe(false);
+});
+
+test("visible text and code alone reach the reader, counters and search, preserving authored patch indexes", () => {
+  const block = Block.parse({
+    ...exercise,
+    files: [
+      { path: "private.js", role: "hiddenTest", content: "test('private', checkPrivate)" },
+      solution,
+      starter,
+      visible,
+    ],
+    checks: [{ ...check, id: "private", visibility: "hidden", title: "private title" }, check],
+  });
+  const shown = publicLessonBlock(block);
+  expect(shown).toEqual({
+    ...shared,
+    ...runtime,
+    kind: "write",
+    files: [starter, visible],
+    checks: [{ id: "pair", title: "Adds a pair", visibility: "visible" }],
+  });
+  expect(publicBlock(shown)).toEqual(shown);
+  const fields: Record<string, string> = {};
+  visitBlockFields(block, (key, value) => (fields[key] = value));
+  expect(fields).toEqual({
+    introduction: "Practice addition.",
+    "statement.goal": "Return the sum.",
+    "statement.requirements[0]": "Accept two numbers.",
+    "statement.examples[0].input": "1, 2",
+    "statement.examples[0].output": "3",
+    "statement.constraints[0]": "No mutation.",
+    "checks[1].title": "Adds a pair",
+    "files[2].content": starter.content,
+    "files[3].content": visible.content,
+  });
+  expect(lessonCharCounts([block])).toEqual({ textChars: 80, codeChars: 50 });
+  expect(lessonCharCounts([shown])).toEqual(lessonCharCounts([block]));
+});
+
+test("one original Block Hash covers the entire Exercise, including each Step and private fields", () => {
+  const original = Block.parse(stepped);
+  for (const steps of [stepped.steps.toReversed(), [{ ...step, id: "first" }, stepped.steps[1]]]) {
+    expect(blockHash(Block.parse({ ...stepped, steps }))).not.toBe(blockHash(original));
+    expect(() => applyBlockPatch(original, BlockPatchSet.parse({ steps }))).toThrow(/Step ids/);
+  }
+  expect(() =>
+    applyBlockPatch(original, BlockPatchSet.parse({ "steps[0]": { ...step, id: "other" } })),
+  ).toThrow(/Step ids/);
+  for (const set of [
+    { difficulty: "medium" },
+    { capstone: true },
+    { "statement.estimatedMinutes": 8 },
+    { "steps[0].files[2].content": "new solution" },
+    { "steps[1].checks[0].onFail": "Another clue." },
+    { "steps[0].hints[0].text": "Try it." },
+  ])
+    expect(blockHash(Block.parse(applyBlockPatch(original, BlockPatchSet.parse(set))))).not.toBe(
+      blockHash(original),
+    );
+});
+
+test("Translations supply only aligned Exercise prose and fall back after any authored change", () => {
+  const original = Block.parse(stepped);
+  const input = {
+    type: "exercise",
+    introduction: "Introduction",
+    statement: {
+      goal: "Add two numbers.",
+      requirements: ["Two operands."],
+      examples: [{ input: "one, two", output: "three" }],
+      constraints: ["Pure."],
+    },
+    steps: stepped.steps.map(({ id }) => ({
+      id,
+      instructions: "Implement addition.",
+      checks: [{ id: "pair", title: "Pair", onFail: "Consider the operands." }],
+      hints: [{ tier: "nudge", text: "A clue." }],
+      explanation: "Add both.",
+    })),
+  };
+  expect(BlockUpdatePayload.parse(input)).toEqual(input);
+  const overlay = validateBlockTranslation(original, input);
+  const translations = { sum: overlay };
+  expect(overlay.sourceHash).toBe(blockHash(original));
+  expect(JSON.stringify(overlay)).not.toMatch(/files|export function|runtime|estimatedMinutes/);
+  expect(untranslatedBlockIds([original], translations, "up_to_date")).toEqual([]);
+  const idsOnly = validateBlockTranslation(original, {
+    statement: {},
+    steps: stepped.steps.map(({ id }) => ({ id })),
+  });
+  expect(untranslatedBlockIds([original], { sum: idsOnly }, "up_to_date")).toEqual(["sum"]);
+  const [shown] = applyLessonTranslation([original], translations);
+  expect(shown).toMatchObject(input);
+  expect(shown).toMatchObject({
+    steps: [{ files: task.files }, { files: task.files }],
+    ...runtime,
+  });
+  expect(blockHash(original)).toBe(overlay.sourceHash);
+  if (original.type !== "exercise" || !("statement" in original)) throw new Error("Expected v2");
+  expect(overlayPublicBlocks([original], translations)).toEqual([publicLessonBlock(shown!)]);
+  const edited = { ...original, difficulty: "hard" as const };
+  expect(applyLessonTranslation([edited], translations, true)).toEqual([edited]);
+  expect(overlayPublicBlocks([edited], translations, true)).toEqual([publicLessonBlock(edited)]);
+  for (const change of [
+    { files: [] },
+    { runtime: "node-26" },
+    { capstone: false },
+    { difficulty: "easy" },
+    { statement: { estimatedMinutes: 7 } },
+    { statement: { examples: [] } },
+    { statement: { requirements: [] } },
+    { statement: { constraints: ["a", "b"] } },
+    { steps: input.steps.toReversed() },
+    { steps: input.steps.slice(1) },
+    { instructions: "wrong level" },
+    ...[
+      { files: task.files },
+      { kind: "write" },
+      { checks: [] },
+      { checks: [{ ...input.steps[0]!.checks[0], id: "wrong" }] },
+      { hints: [] },
+      { hints: [{ tier: "concept", text: "Other." }] },
+    ].map((change) => ({ steps: [{ ...input.steps[0], ...change }, input.steps[1]] })),
+  ])
+    expect(() => validateBlockTranslation(original, { ...input, ...change })).toThrow();
+  const explain = Block.parse({
+    ...shared,
+    ...task,
+    kind: "explain",
+    files: [],
+    checks: [],
+    rubric: ["Names operands."],
+  });
+  const text = validateBlockTranslation(explain, { rubric: ["Identifies inputs."] });
+  expect(applyLessonTranslation([explain], { sum: text })[0]).toMatchObject({
+    rubric: ["Identifies inputs."],
+  });
+  expect(() => validateBlockTranslation(explain, { rubric: [] })).toThrow();
+});
+
+function warnings(block: unknown) {
+  const report = checkTrack({
+    topics: ["math"],
+    edges: [],
+    topicsContent: [
+      {
+        topicId: "topic",
+        slug: "math",
+        lessons: [{ id: "lesson", title: "Math", blocks: [block] }],
+      },
+    ],
+  });
+  expect(report.ok).toBe(true);
+  const issues = report.issues.filter(
+    (i) => i.code.startsWith("exercise_") || i.code === "predict_exercise_without_code",
+  );
+  for (const issue of issues)
+    expect(issue).toMatchObject({
+      severity: "warning",
+      lessonId: "lesson",
+      topicId: "topic",
+      blockId: "sum",
+      patchPath: expect.any(String),
+    });
+  return issues;
+}
+test("a single goal in the target range passes, larger tasks get advisory locations", () => {
+  for (const block of [
+    exercise,
+    stepped,
+    { ...stepped, capstone: true, statement: { ...shared.statement, estimatedMinutes: 25 } },
+    {
+      ...exercise,
+      statement: { ...shared.statement, goal: "Add integers and decimals.", estimatedMinutes: 10 },
+    },
+    {
+      ...shared,
+      kind: "explain",
+      files: [],
+      checks: [],
+      hints: [],
+      rubric: ["Names operands."],
+      explanation: "Two numbers.",
+      statement: { ...shared.statement, examples: [] },
+    },
+  ])
+    expect(warnings(block)).toEqual([]);
+  for (const capstone of [true, false])
+    expect(
+      warnings({
+        ...exercise,
+        capstone,
+        statement: { ...shared.statement, estimatedMinutes: capstone ? 20 : 11 },
+      }),
+    ).toMatchObject([{ code: "exercise_too_long", patchPath: "statement.estimatedMinutes" }]);
+  for (const goal of [
+    "Add numbers and then sort them.",
+    "Add values. Sort results.",
+    "Add values; sort results.",
+  ])
+    expect(warnings({ ...exercise, statement: { ...shared.statement, goal } })).toMatchObject([
+      { code: "exercise_multiple_goals", patchPath: "statement.goal" },
+    ]);
+  expect(
+    warnings({
+      ...exercise,
+      statement: { ...shared.statement, requirements: Array(7).fill("An action.") },
+    }),
+  ).toMatchObject([{ code: "exercise_multiple_goals", patchPath: "statement.requirements" }]);
+});
+
+test("Hidden Test filtering handles long runs of whitespace", { timeout: 1000 }, () => {
+  const spaces = "let " + " ".repeat(50_000);
+  // Exercise the filter beyond the file limit. A trailing name keeps trim() from removing the spaces.
+  expect(distinctiveHiddenTestLines(spaces)).toEqual([]);
+  expect(distinctiveHiddenTestLines(spaces + "x")).toEqual([spaces + "x"]);
+  const withHiddenLine = (line: string) => ({
+    ...exercise,
+    files: [
+      ...task.files,
+      { path: "hidden.js", role: "hiddenTest", content: line + "\ntest('extra', checkExtra)" },
+    ],
+    checks: [check, { ...check, id: "extra", visibility: "hidden" }],
+  });
+  expect(warnings(withHiddenLine(spaces))).toEqual([]);
+  expect(warnings(Block.parse(withHiddenLine(spaces.slice(0, 11_900) + "x")))).toEqual([]);
+});
+
+test("hidden tests flag only distinctive copied lines and never quote them", () => {
+  const boilerplate = [
+    "import { strict as assert } from 'node:assert';",
+    "const { test } = require('node:test');",
+    "let   assert = require ('node:assert');",
+    "var\tutils = require('./utils.js');",
+    "",
+    "}",
+    "return 1;",
+  ].join("\n");
+  const line = "assert.equal(sum(82017, 137), 82154);";
+  const secret = {
+    ...step,
+    files: [
+      starter,
+      solution,
+      {
+        path: "private.js",
+        role: "hiddenTest",
+        content: boilerplate + "\ntest('pair', () => {\n  " + line + "\n})",
+      },
+    ],
+    checks: [{ ...check, visibility: "hidden" }],
+  };
+  const input = {
+    ...stepped,
+    statement: { ...shared.statement, examples: [] },
+    steps: [secret, { ...step, id: "second", instructions: boilerplate }],
+  };
+  expect(warnings(input)).toMatchObject([
+    { code: "exercise_no_visible_check", patchPath: "steps[0].checks" },
+    { code: "exercise_without_examples", patchPath: "statement.examples" },
+  ]);
+  const leaks = warnings({
+    ...input,
+    introduction: "Avoid " + line,
+    steps: [
+      { ...secret, hints: [{ tier: "nudge", text: line }] },
+      {
+        ...step,
+        id: "second",
+        files: [starter, { ...visible, content: visible.content + "\n" + line }, solution],
+        checks: [{ ...check, onFail: line }],
+      },
+    ],
+  });
+  expect(JSON.stringify(leaks)).not.toContain("82017");
+  expect(
+    leaks
+      .filter((i) => i.code === "exercise_hidden_test_leaks")
+      .map((i) => i.patchPath)
+      .sort((a, b) => a!.localeCompare(b!)),
+  ).toEqual([
+    "introduction",
+    "steps[0].hints[0].text",
+    "steps[1].checks[0].onFail",
+    "steps[1].files[1].content",
+  ]);
+});
