@@ -351,6 +351,7 @@ function validatePaths(files: { path: string }[], ctx: z.RefinementCtx) {
 }
 
 const hintTiers = ["nudge", "concept", "near-solution"] as const;
+export const ExerciseHintTier = z.enum(hintTiers);
 const exerciseText = NonemptyText.max(5000);
 const criteria = z.array(exerciseText).max(20);
 const statement = z.strictObject({
@@ -392,7 +393,7 @@ const exerciseTask = {
     .max(20)
     .refine(uniqueIds, "Check ids must be unique within a task or Step"),
   hints: z
-    .array(z.strictObject({ tier: z.enum(hintTiers), text: exerciseText }))
+    .array(z.strictObject({ tier: ExerciseHintTier, text: exerciseText }))
     .max(3)
     .refine(
       (hints) =>

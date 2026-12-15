@@ -1,6 +1,7 @@
 import {
   BlockId,
   ExerciseAnswer,
+  ExerciseHintTier,
   ExerciseAssessment,
   ExerciseAssessmentMethod,
   ExerciseSubmissionId,
@@ -8,9 +9,13 @@ import {
   MAX_CODE_FILE_LENGTH,
 } from "@startodel/core";
 import { z } from "zod";
-import { translatedExerciseHistory } from "../lib/reading";
+import { perMinute } from "../lib/rate-limit";
+import { translatedExerciseHistory, translatedSolution } from "../lib/reading";
 import { runnerFiles, RunnerError, runForUser } from "../lib/runner";
 import { id, lessonLookup, trackRef, type Register, type UserData } from "./register";
+
+// Shared across MCP requests and credentials. Never retain the Exercise or tier.
+const allowHelp = perMinute(30);
 
 export function registerExercisePractice(register: Register, data: UserData) {
   const practiceBlock = lessonLookup.safeExtend({ blockId: BlockId });
@@ -51,6 +56,35 @@ export function registerExercisePractice(register: Register, data: UserData) {
     z.strictObject({ attemptId: id, track: trackRef.optional() }),
     async ({ attemptId, track }) => present(await data.getExerciseAttempt(attemptId), track),
     { readOnlyHint: true },
+  );
+  async function help(
+    { lessonId, id, blockId, track, stepId }: z.infer<typeof exercise>,
+    request: { kind: "hint"; tier?: string } | { kind: "solution" },
+  ) {
+    if (!allowHelp(data.userId))
+      throw new RangeError("Exercise help rate limit exceeded. Try again in a minute.");
+    return translatedSolution(
+      data,
+      lessonId ?? id!,
+      blockId,
+      track,
+      await locale(),
+      stepId ?? null,
+      request,
+    );
+  }
+  register(
+    "get_next_exercise_hint",
+    "Offer one Exercise v2 hint before the solution by default. Supply lessonId or id, blockId, stepId for stepped Exercises and optionally track. Omit tier for the first available hint or pass nudge, concept or near-solution in order. Returns hint with tier and text in the Reading Language. No hint history is kept. See read_guide agent-workflow.",
+    exercise.safeExtend({ tier: ExerciseHintTier.optional() }),
+    ({ tier, ...target }) => help(target, { kind: "hint", tier }),
+    { readOnlyHint: true },
+  );
+  register(
+    "reveal_exercise_solution",
+    "When the learner asks, show the full Exercise v2 solution immediately, even before a hint or Check. Pass learnerRequested true, lessonId or id, blockId, stepId for stepped Exercises and optionally track. Returns solution files and explanation in the Reading Language. Brings practice forward without changing solved status. See read_guide agent-workflow.",
+    exercise.safeExtend({ learnerRequested: z.literal(true) }),
+    (target) => help(target, { kind: "solution" }),
   );
   register(
     "submit_exercise_attempt",

@@ -7,6 +7,7 @@ export default defineHandler(async (event) => {
   const data = await userData(event);
   const lessonId = rowId(event);
   const blockId = getRouterParam(event, "blockId")!;
+  const tier = event.req.headers.get("x-startodel-hint");
   return found(
     await translatedSolution(
       data,
@@ -15,7 +16,7 @@ export default defineHandler(async (event) => {
       requestTrackRef(event),
       requestUiLocale(event),
       event.req.headers.get("x-startodel-step"),
-      event.req.headers.get("x-startodel-hint"),
+      tier === null ? { kind: "solution", allowLegacy: true } : { kind: "hint", tier },
     ),
   );
 });

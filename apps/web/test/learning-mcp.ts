@@ -811,6 +811,102 @@ export function learningMcpTests(
         });
     });
 
+    test("learner Exercise hints are stateless and share a per-User limit with reveals", async () => {
+      const { learner, author, target } = await learnerExercise();
+      const hint = "get_next_exercise_hint";
+      const reveal = "reveal_exercise_solution";
+      const request = { ...target, learnerRequested: true };
+      for (const [tier, text] of [
+        ["near-solution", "private-three"],
+        ["nudge", "private-one"],
+        ["concept", "private-two"],
+      ]) {
+        const response = await learner.call(hint, { ...target, tier });
+        expect(response).toEqual({ hint: { tier, text } });
+        expectLearnerResult(response);
+      }
+      const first = { hint: { tier: "nudge", text: "private-one" } };
+      expect(await learner.call(hint, target)).toEqual(first);
+      for (const learnerRequested of [undefined, false]) {
+        expect(
+          await learner.client.callTool({
+            name: reveal,
+            arguments: { ...target, learnerRequested },
+          }),
+        ).toMatchObject({ isError: true });
+      }
+      for (let i = 4; i < 30; i++) expect(await learner.call(hint, target)).toEqual(first);
+      for (const [name, args] of [
+        [hint, target],
+        [reveal, request],
+      ] as const)
+        expect((await learner.call(name, args, true)).error).toMatch(/rate limit/i);
+      expect(await author.call(hint, target)).toEqual({
+        hint: { tier: "nudge", text: "private-nudge" },
+      });
+      for (const table of ["exercise_solution_views", "exercise_attempts", "practice_queue"])
+        expect(
+          (
+            await environment().db.$client.query("select 1 from " + table + " where lesson_id=$1", [
+              target.lessonId,
+            ])
+          ).rows,
+        ).toEqual([]);
+    }, 15000);
+
+    test("learner Exercise solution is immediate and private and only shortens the next practice interval", async () => {
+      const { learner, author, reader, fake, target, ref } = await learnerExercise();
+      const reveal = "reveal_exercise_solution";
+      const request = { ...target, learnerRequested: true };
+      const pending = async () =>
+        (
+          await environment().db.$client.query(
+            "select user_id, step_id from exercise_solution_views where lesson_id=$1",
+            [target.lessonId],
+          )
+        ).rows;
+      const solution = await learner.call(reveal, request);
+      expect(solution).toEqual({
+        solution: { files: [exerciseV2.steps[0]!.files[1]], explanation: "private-translated" },
+      });
+      expectLearnerResult(solution);
+      expect(await learner.call(reveal, request)).toEqual(solution);
+      expect(await pending()).toEqual([{ user_id: learner.user.id, step_id: "first" }]);
+      expect(await learner.call("list_exercise_attempts", target)).toEqual([]);
+      expect((await reader.listPracticeQueue()).upcoming).toMatchObject([
+        { stepId: "first", box: 0, solved: false },
+      ]);
+      const input = { ...target, files: { "inc.js": "n => n+1" } };
+      fake.replies.push(incrementReport(true), incrementReport(true));
+      for (const [box, days] of [
+        [1, 1],
+        [2, 7],
+      ] as const) {
+        const attempt = await learner.call("submit_exercise_attempt", input);
+        expectLearnerResult(attempt);
+        expect(attempt.assessment).toBe("got-it");
+        expect(await pending()).toEqual([]);
+        expect(await learner.call("get_exercise_attempt", { attemptId: attempt.id })).toEqual(
+          attempt,
+        );
+        const progress = await learner.call("get_progress");
+        expectLearnerResult(progress);
+        const [step] = (await reader.listPracticeQueue()).upcoming;
+        expect(step).toMatchObject({ box, solved: true });
+        expect(
+          step!.dueAt.getTime() - Date.parse(progress.recentExerciseAttempts[0].assessedAt),
+        ).toBe(days * 86400000);
+      }
+      expectLearnerResult(await learner.call("list_exercise_attempts", target));
+      expect(await author.call("list_exercise_attempts", target)).toEqual([]);
+      await reader.leaveTrack(ref.trackId);
+      expect(await learner.call(reveal, request, true)).toEqual({ error: "Not found" });
+      expect(await learner.call("get_next_exercise_hint", target, true)).toEqual({
+        error: "Not found",
+      });
+      expect(await pending()).toEqual([]);
+    });
+
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const learner = await connect(undefined, app.origin);

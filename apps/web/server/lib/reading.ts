@@ -489,14 +489,15 @@ export async function translatedSolution(
   trackRef: string | undefined,
   uiLocale: string,
   stepId: string | null,
-  tier: string | null,
+  request: { kind: "hint"; tier?: string } | { kind: "solution"; allowLegacy?: boolean },
 ) {
   const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
   const block = reading?.block;
   if (block?.type !== "exercise") return;
   if (!("statement" in block)) {
     if (
-      tier !== null ||
+      request.kind !== "solution" ||
+      !request.allowLegacy ||
       stepId !== null ||
       !(await data.latestExerciseAttempts(lessonId, blockId))[0]
     )
@@ -505,8 +506,11 @@ export async function translatedSolution(
   }
   const task = exerciseTaskForStep(block, stepId ?? undefined);
   if (!task) return;
-  if (tier !== null) {
-    const hint = task.hints.find((hint) => hint.tier === tier);
+  if (request.kind === "hint") {
+    const hint =
+      request.tier === undefined
+        ? task.hints[0]
+        : task.hints.find((hint) => hint.tier === request.tier);
     return hint && { hint };
   }
   if (
