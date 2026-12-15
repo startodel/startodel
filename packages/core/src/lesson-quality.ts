@@ -57,9 +57,11 @@ const forwardReferences = [
 
 // Match directions, skipping descriptive uses like “workers run locally”.
 const runDirections = [
-  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet|computation)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
   /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
-  /^copy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /^copy\s+this(?=\s+(?:code|snippet|example|program|file|into\s+(?:your\s+)?node|(?:in)?to\s+a\s+file)\b|\s*(?:[.!:,]|$))/i,
+  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:node\s+)?[\w./-]+\.[cm]?[jt]s(?=[\s;]|$)/i,
+  /^сохрани(?:те)?\s+(?:(?:этот\s+)?модуль\s+как|вычисление\s+в\s+(?:отдельном\s+)?файле)(?!\p{L})/iu,
   /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
@@ -74,15 +76,49 @@ const outputQuestions = [
   /^(?:до запуска\s+)?запиши(?:те)?\s+порядок(?:\s+(?:вывода|строк|сообщений)(?!\p{L})|\s*$)/iu,
 ];
 
-function asksForOutput(parts: Token[]) {
-  return proseText(parts)
-    .trim()
-    .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
-    .some((part) => outputQuestions.some((pattern) => pattern.test(part)));
+// A plain example may be a fragment. Require an explicit prediction and a run to compare it with.
+const deferredPredictions = [
+  {
+    prompt:
+      /(?:^|[.!?:,] ?)(?:predict (?:the )?|write(?: down)? (?:the )?expected )(?:output|print order|order(?=[.,;:]| and | of (?:the )?(?:lines|messages|logs)\b))\b/i,
+    compare:
+      /\b(?:after running(?: it| the (?:code|program))?,? compare|compare(?: it)?(?: with the result)? after running|run(?: it| the (?:code|program))? and compare)\b/i,
+  },
+  {
+    prompt:
+      /(?:^|[.!?:,] ?)(?:перед запуском |до запуска )?(?:предскажи(?:те)?|запиши(?:те)? ожидаемый) (?:вывод|порядок(?=[.,;:]| и | (?:[\p{L}\d]+ )?(?:вывода|строк|сообщений)))(?!\p{L})/iu,
+    compare:
+      /(?<!\p{L})(?:после запуска,? сравни(?:те)?|сравни(?:те)?(?: его)? после запуска|запусти(?:те)?(?: код| программу)? и сравни(?:те)?)(?!\p{L})/iu,
+  },
+];
+
+function asksForOutput(parts: Token[], runnable: boolean) {
+  const text = proseText(parts).trim().replace(/\s+/g, " ");
+  if (
+    runnable &&
+    text
+      .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
+      .some((part) => outputQuestions.some((pattern) => pattern.test(part)))
+  )
+    return true;
+  return deferredPredictions.some(({ prompt, compare }) => {
+    const request = prompt.exec(text);
+    return request && compare.test(text.slice(request.index + request[0].length));
+  });
 }
 
-function proseText(parts: Token[]) {
-  return parts.map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " ")).join("");
+function plainNodeExample(block: Record<string, unknown>) {
+  return !block.runnable && typeof block.language === "string" && nodeEntryPath(block.language);
+}
+
+function proseText(parts: Token[], includeInline?: RegExp) {
+  return parts
+    .map((t) => {
+      if (t.type === "text" || (t.type === "code_inline" && includeInline?.test(t.content)))
+        return t.content;
+      return t.nesting ? "" : " ";
+    })
+    .join("");
 }
 
 function hasRunDirection(parts: Token[]) {
@@ -95,9 +131,9 @@ function hasRunDirection(parts: Token[]) {
     )
   )
     return true;
-  return proseText(parts)
+  return proseText(parts, /^[\w./-]+\.[cm]?[jt]s$/i)
     .trim()
-    .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
+    .split(/(?:\.(?!\w)|[!?:,]|\b(?:then|and|please)\b)\s*/i)
     .some((part) => runDirections.some((pattern) => pattern.test(part)));
 }
 
@@ -148,12 +184,7 @@ export function lessonTeachingIssues(
             ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
             : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
-    if (
-      block.type === "code" &&
-      !block.runnable &&
-      typeof block.language === "string" &&
-      nodeEntryPath(block.language)
-    )
+    if (block.type === "code" && plainNodeExample(block))
       issues.push({
         code: "code_not_runnable_when_runtime_available",
         ...location,
@@ -166,19 +197,22 @@ export function lessonTeachingIssues(
       if (
         text.path === "markdown" &&
         [blocks[index - 1], blocks[index + 1]].some(
-          (b) => b?.type === "code" && b.runnable === true && !b.prediction,
-        ) &&
-        text.paragraphs.some(asksForOutput)
+          (b) =>
+            b?.type === "code" &&
+            !b.prediction &&
+            (b.runnable === true || plainNodeExample(b)) &&
+            text.paragraphs.some((parts) => asksForOutput(parts, b.runnable === true)),
+        )
       )
         issues.push({
           code: "prediction_in_prose",
           ...location,
           patchPath: text.path,
-          message: "Move the output question to prediction on the adjacent runnable Code Block.",
+          message: "Use prediction on a runnable Code Block for this output question.",
         });
       if (block.type === "theory" && blocks[index - 1]?.type === "code") {
         const markers = text.paragraphs
-          .map(proseText)
+          .map((parts) => proseText(parts))
           .join("\n")
           .match(/(?<![\p{L}\p{N}_])(?:lines?|строк[аи])\s+\d+(?![\p{L}\p{N}_])/giu);
         if (markers && markers.length >= 2)
