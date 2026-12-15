@@ -29,6 +29,8 @@
     }
   },
   "trackLanguage": {
+    "source": "Track source language",
+    "back": "Back to actions",
     "english": "English",
     "russian": "Russian",
     "label": "Track language",
@@ -533,6 +535,17 @@
     "activity": "Activity"
   },
   "track": {
+    "readOf": "Topics read: {n} of {total}",
+    "firstLesson": "First Lesson",
+    "nextLesson": "Next Lesson",
+    "position": "Lesson {index} of {total}",
+    "programme": "Programme",
+    "about": "About",
+    "backToProgramme": "Back to programme",
+    "authorSummary": "Author summary",
+    "current": "Current",
+    "levels": "Mastery by Topic",
+    "levelsHint": "Each cell shows the Mastery level of one Topic in programme order.",
     "startLearning": "Start",
     "continue": "Continue",
     "actions": "Track actions",
@@ -1834,7 +1847,7 @@
   },
   "trackPages": {
     "label": "Track pages",
-    "track": "Track",
+    "track": "Overview",
     "audit": "Audit",
     "analytics": "Analytics",
     "codes": "Codes"

@@ -75,6 +75,10 @@ function ready(store: VueFlowStore) {
   instance.value = store;
   fit(0);
 }
+// Reserve both margins and the gap between the minimap and the zoom controls on phones.
+const minimapWidth = computed(() =>
+  Math.min(168, (instance.value?.dimensions.value.width ?? 0) - controls.width - 3 * pad),
+);
 /** The minimap earns its corner only while part of the board is out of view. */
 const partial = computed(() => {
   const store = instance.value;
@@ -132,13 +136,13 @@ const zoom = computed(() => Math.round((instance.value?.viewport.value.zoom ?? 1
       />
     </Panel>
     <MiniMap
-      v-if="minimap && partial"
+      v-if="minimap && partial && minimapWidth >= 64"
       class="s-canvas__minimap"
       position="bottom-right"
       pannable
       zoomable
-      :width="168"
-      :height="104"
+      :width="minimapWidth"
+      :height="Math.round((minimapWidth * 104) / 168)"
       :node-border-radius="6"
       :node-class-name="
         (node) => 'is-' + node.data.state + (node.data.selected ? ' is-selected' : '')

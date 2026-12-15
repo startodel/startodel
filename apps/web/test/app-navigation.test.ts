@@ -8,7 +8,6 @@ const items = [
   { id: "grills", to: "/grills", label: "Grills" },
   { id: "settings", to: "/settings", label: "Settings" },
 ];
-const tracks = [{ id: "queues", title: "Message queues" }];
 
 describe.each([
   ["en", ""],
@@ -22,7 +21,7 @@ describe.each([
     ["/settings", "settings", "Settings"],
     ["/reviews/redelivery/practice", "reviews", "Reviews"],
   ])("%s selects the %s section", (path, current, label) => {
-    expect(appNavigation(prefix + path, items, tracks)).toEqual({
+    expect(appNavigation(prefix + path, items)).toEqual({
       current,
       currentTrack: undefined,
       crumbs: [{ label }],
@@ -30,25 +29,28 @@ describe.each([
   });
 
   test("a Grill session links back to the Grills list", () => {
-    expect(appNavigation(prefix + "/grills/recall", items, tracks)).toEqual({
+    expect(appNavigation(prefix + "/grills/recall", items)).toEqual({
       current: "grills",
       currentTrack: undefined,
       crumbs: [{ label: "Grills", to: "/grills" }],
     });
   });
 
-  test("a Track selects its rail entry and uses its catalog title", () => {
-    expect(appNavigation(prefix + "/tracks/queues", items, tracks)).toEqual({
-      current: undefined,
-      currentTrack: "queues",
-      crumbs: [{ label: "Dashboard", to: "/dashboard" }, { label: "Message queues" }],
-    });
-  });
+  test.each(["", "/audit", "/analytics", "/codes"])(
+    "a Track selects its rail entry without repeating its title on %s",
+    (suffix) => {
+      expect(appNavigation(prefix + "/tracks/queues" + suffix, items)).toEqual({
+        current: undefined,
+        currentTrack: "queues",
+        crumbs: [],
+      });
+    },
+  );
 
   test.each(["/", "/topics/redelivery", "/lessons/guarantees", "/reviews-archive"])(
     "%s clears the selection and breadcrumbs",
     (path) => {
-      expect(appNavigation(prefix + path, items, tracks)).toEqual({
+      expect(appNavigation(prefix + path, items)).toEqual({
         current: undefined,
         currentTrack: undefined,
         crumbs: [],
@@ -58,7 +60,7 @@ describe.each([
 });
 
 test("a legacy English dashboard URL still selects the dashboard", () => {
-  expect(appNavigation("/en/dashboard", items, tracks)).toEqual({
+  expect(appNavigation("/en/dashboard", items)).toEqual({
     current: "dashboard",
     currentTrack: undefined,
     crumbs: [{ label: "Dashboard" }],

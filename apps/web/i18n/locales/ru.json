@@ -29,6 +29,8 @@
     }
   },
   "trackLanguage": {
+    "source": "Язык оригинала трека",
+    "back": "К действиям",
     "english": "Английский",
     "russian": "Русский",
     "label": "Язык трека",
@@ -533,6 +535,17 @@
     "activity": "Активность"
   },
   "track": {
+    "readOf": "Прочитано тем: {n} из {total}",
+    "firstLesson": "Первый урок",
+    "nextLesson": "Следующий урок",
+    "position": "Урок {index} из {total}",
+    "programme": "Программа",
+    "about": "О треке",
+    "backToProgramme": "К программе",
+    "authorSummary": "Сводка для автора",
+    "current": "Сейчас",
+    "levels": "Уровни освоения",
+    "levelsHint": "Каждая ячейка показывает уровень освоения одной темы в порядке программы.",
     "startLearning": "Начать",
     "continue": "Продолжить",
     "actions": "Действия с треком",
@@ -1834,7 +1847,7 @@
   },
   "trackPages": {
     "label": "Страницы трека",
-    "track": "Трек",
+    "track": "Обзор",
     "audit": "Аудит",
     "analytics": "Аналитика",
     "codes": "Коды"

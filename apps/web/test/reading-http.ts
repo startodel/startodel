@@ -1114,7 +1114,7 @@ export function readingHttpTests(
     expect([200, 302]).toContain(switching.status);
     const followed = await page("/tracks/" + track.slug);
     expect(followed).toContain("Loops");
-    const header = followed.match(/<header class="s-page-header"[^>]*>[\s\S]*?<\/header>/)?.[0];
+    const header = followed.match(/<div[^>]*class="s-track-about"[^>]*>[\s\S]*?<\/div>/)?.[0];
     expect(header).toMatch(
       /<p\b[^>]*\slang="en"[^>]*>\s*(?:<!--\[-->)?How loops stop\. Trace the exit\.(?:<!--\]-->)?\s*<\/p>/,
     );

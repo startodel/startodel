@@ -391,6 +391,8 @@ export function enrollmentHttpTests(
         expect(await page.getByRole("link", { name: en.invite.title, exact: true }).count()).toBe(
           0,
         );
+        const summary = page.locator(".s-track-summary summary");
+        await summary.click();
         await page
           .getByRole("link", { name: en.audit.title, exact: true })
           .getByText(en.audit.inviteReady)
@@ -435,6 +437,7 @@ export function enrollmentHttpTests(
         ).toBe(0);
         await page.goto(workspace);
         await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        await summary.click();
         const card = (name: string) => page.getByRole("link", { name, exact: true });
         const count = (name: string, label: string) =>
           card(name).getByText(label, { exact: true }).locator("..").locator("dd").innerText();
@@ -481,6 +484,7 @@ export function enrollmentHttpTests(
         await page.getByText(en.invite.revoked, { exact: true }).waitFor();
         expect(await learner.data.getTrack(track.id)).toBeUndefined();
         await nav.getByRole("link", { name: en.trackPages.track, exact: true }).click();
+        await summary.click();
         expect(await count(en.invite.title, en.invite.revokedCount)).toBe("1");
         expect(await count(en.invite.title, en.invite.redeemedCount)).toBe("0");
       } finally {

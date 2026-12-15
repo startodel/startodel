@@ -18,7 +18,7 @@ const selected = computed(() => {
 });
 </script>
 <template>
-  <ShowcaseApp :crumbs="[{ label: $t('analytics.title') }]">
+  <ShowcaseApp current-track="node">
     <UiTrackNavigation :links="sampleTrackPages" page="analytics" :track-title="sampleTrack.title">
       <UiLearnerAnalytics v-if="state === 'learner'" :detail="selected" :back-to="path" />
       <UiAuthorAnalytics

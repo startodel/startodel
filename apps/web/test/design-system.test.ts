@@ -353,6 +353,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     UiTabBar: "UiAppShell",
     // The client-only canvas behind the board view.
     UiTrackCanvas: "UiTrackBoard",
+    UiTrackProgramme: "UiTrackOverview",
     UiTrackTrace: "UiTrackMap",
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
@@ -803,12 +804,20 @@ test("the Track, the Topic and their specimen render the same overviews and visi
     expect(view).not.toMatch(/<UiPageHeader|<UiTrackBoard|<UiTopicDetails|<UiModal|<style/);
   expect(track).toContain("acceptTerms: true");
   const overview = sourceOf("components/ui/TrackOverview.vue");
-  expect(overview).toContain('"board.completedOf"');
+  expect(overview).toContain('"track.readOf"');
   expect(overview).not.toContain('"track.mastered"');
   expect(overview).toContain('t("visibility.copy")');
   expect(overview).toContain('t("visibility.open")');
   expect(overview).not.toMatch(/publicLink\.url\s*\}\}/);
-  for (const tag of ["UiPageHeader", "UiTrackBoard", "UiTopicDetails", "UiTrackSources"])
+  for (const tag of [
+    "UiTrackNavigation",
+    "UiTrackProgramme",
+    "UiProgress",
+    "UiTrackStrip",
+    "UiTrackBoard",
+    "UiTopicDetails",
+    "UiTrackSources",
+  ])
     expect(overview).toContain("<" + tag);
   for (const kind of ["lesson", "finished", "awaiting_author"])
     expect(overview).toContain("nextAction?.kind === '" + kind + "'");

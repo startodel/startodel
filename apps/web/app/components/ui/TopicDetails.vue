@@ -9,6 +9,9 @@ const props = defineProps<{
   translation?: TranslationNotice;
   /** On the standalone page the Topic card carries the page heading. */
   page?: boolean;
+  /** The programme row already names this Topic and carries its state. */
+  inline?: boolean;
+  nextLesson?: string;
   track?: string;
   board?: BoardTopic[];
   selected?: BoardTopic;
@@ -38,17 +41,22 @@ function topicLink(id: string): LinkTarget {
 }
 </script>
 <template>
-  <div class="s-split" style="--s-aside: 22rem">
+  <div
+    class="s-split"
+    :class="{ 's-topic-inline': inline }"
+    :style="{ '--s-aside': inline ? 'var(--track-column)' : '22rem' }"
+  >
     <section class="s-stack" style="--s-gap: var(--s-5)" aria-live="polite">
       <UiTranslationBanner v-if="translation" v-bind="translation" />
       <UiTopicCard
         :title="details.topic.title"
         :page="page"
+        :inline="inline"
         :summary="details.topic.summary"
         :level="details.mastery.level"
         :practice-level="details.practiceLevel"
-        :tag="selected?.tag"
-        :state="state"
+        :tag="inline ? undefined : selected?.tag"
+        :state="inline ? undefined : state"
         :lang="details.topic.lang"
         :lessons="{ read: lessons.filter((l) => l.read).length, total: lessons.length }"
       >
@@ -58,7 +66,7 @@ function topicLink(id: string): LinkTarget {
       </UiTopicCard>
       <section v-if="lessons.length" class="s-stack" style="--s-gap: var(--s-3)">
         <UiSectionHeading :title="$t('topic.lessons')" :count="lessons.length" />
-        <UiLessonList :lessons="lessons" />
+        <UiLessonList :lessons="lessons" :current="nextLesson" />
       </section>
       <UiEmptyState v-else :title="$t('topic.empty')" icon="lesson" compact />
     </section>
@@ -100,6 +108,17 @@ function topicLink(id: string): LinkTarget {
   </div>
 </template>
 <style scoped>
+.s-split.s-topic-inline {
+  gap: var(--s-5) var(--s-6);
+}
+@container s-main (min-width: 60rem) {
+  .s-topic-inline > section.s-stack {
+    display: contents;
+  }
+  .s-topic-inline > section > :is(.s-topic, .s-notice) {
+    grid-column: 1 / -1;
+  }
+}
 .path {
   display: grid;
   gap: var(--s-4);

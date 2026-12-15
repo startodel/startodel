@@ -6,6 +6,7 @@ import type { TopicState } from "../../ui-types/board";
 defineProps<{
   title: string;
   page?: boolean;
+  inline?: boolean;
   tag?: string;
   /** The Topic Slug. */
   slug?: string;
@@ -26,7 +27,10 @@ defineProps<{
 const { topicWord } = useStateWords();
 </script>
 <template>
-  <article class="s-topic" :class="[state && 'is-' + state, { 's-topic--link': to }]">
+  <article
+    class="s-topic"
+    :class="[state && 'is-' + state, { 's-topic--link': to, 's-topic--inline': inline }]"
+  >
     <p v-if="tag || state || after?.length" class="s-topic__meta">
       <span v-if="tag" class="s-topic__tag">{{ tag }}</span>
       <span v-if="state" class="s-topic__state"
@@ -37,7 +41,7 @@ const { topicWord } = useStateWords();
       }}</span>
     </p>
     <UiPageHeader v-if="page" :kicker="$t('progress.topic')" :title="title" :lang="lang" />
-    <h3 v-else class="s-topic__title" :lang="lang">
+    <h3 v-else-if="!inline" class="s-topic__title" :lang="lang">
       <NuxtLinkLocale v-if="to" class="s-topic__link" :to="to">{{ title }}</NuxtLinkLocale>
       <template v-else>{{ title }}</template>
     </h3>
@@ -83,6 +87,15 @@ const { topicWord } = useStateWords();
   background: var(--s-raised);
   color: var(--s-ink);
   text-decoration: none;
+}
+.s-topic.s-topic--inline {
+  padding: 0;
+  border: 0;
+}
+.s-topic--inline .s-topic__foot {
+  border: 0;
+  padding-top: 0;
+  margin-top: 0;
 }
 .s-topic--link {
   position: relative;

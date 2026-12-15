@@ -74,33 +74,45 @@ const cards = computed(() => {
 });
 </script>
 <template>
-  <div class="s-columns">
-    <UiCard v-for="card in cards" :key="card.title" :to="card.to" :aria-label="card.title">
-      <template #header>
-        <UiIcon :name="card.icon" />
-        <h2 class="s-track-summary__title">{{ card.title }}</h2>
-        <UiIcon name="arrow-right" :size="14" />
-      </template>
-      <dl v-if="card.stat" class="s-track-summary__facts">
-        <UiStat v-bind="card.stat" />
-        <div v-for="[label, value] in card.facts" :key="label" class="s-track-summary__row">
-          <dt>{{ label }}</dt>
-          <dd>{{ n(value) }}</dd>
-        </div>
-      </dl>
-      <p v-else>{{ t("common.error") }}</p>
-      <UiBadge
-        v-if="card.ready !== undefined"
-        class="s-track-summary__badge"
-        :icon="card.ready ? 'check' : 'clock'"
-        :tone="card.ready ? 'sage' : 'ochre'"
-      >
-        {{ card.ready ? t("audit.inviteReady") : t("audit.inviteNotReady") }}
-      </UiBadge>
-    </UiCard>
-  </div>
+  <details class="s-track-summary">
+    <summary class="s-label">{{ t("track.authorSummary") }}</summary>
+    <div class="s-columns">
+      <UiCard v-for="card in cards" :key="card.title" :to="card.to" :aria-label="card.title">
+        <template #header>
+          <UiIcon :name="card.icon" />
+          <h2 class="s-track-summary__title">{{ card.title }}</h2>
+          <UiIcon name="arrow-right" :size="14" />
+        </template>
+        <dl v-if="card.stat" class="s-track-summary__facts">
+          <div class="s-track-summary__row">
+            <dt>{{ card.stat.label }}</dt>
+            <dd>{{ card.stat.value }}</dd>
+          </div>
+          <div v-for="[label, value] in card.facts" :key="label" class="s-track-summary__row">
+            <dt>{{ label }}</dt>
+            <dd>{{ n(value) }}</dd>
+          </div>
+        </dl>
+        <p v-else>{{ t("common.error") }}</p>
+        <UiBadge
+          v-if="card.ready !== undefined"
+          class="s-track-summary__badge"
+          :icon="card.ready ? 'check' : 'clock'"
+          :tone="card.ready ? 'sage' : 'ochre'"
+        >
+          {{ card.ready ? t("audit.inviteReady") : t("audit.inviteNotReady") }}
+        </UiBadge>
+      </UiCard>
+    </div>
+  </details>
 </template>
 <style scoped>
+.s-track-summary > summary {
+  cursor: pointer;
+  padding-block: var(--s-4);
+  color: var(--s-stone);
+  border-top: 1px solid var(--s-line);
+}
 .s-track-summary__title {
   flex: 1;
   font-size: var(--s-text-md);
@@ -109,9 +121,6 @@ const cards = computed(() => {
 .s-track-summary__facts {
   display: grid;
   gap: var(--s-1);
-}
-.s-track-summary__facts > .s-stat {
-  margin-bottom: var(--s-3);
 }
 .s-track-summary__row {
   display: flex;

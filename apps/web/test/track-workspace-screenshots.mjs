@@ -1,0 +1,540 @@
+import assert from "node:assert/strict";
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import { forUser } from "@startodel/db";
+import { exerciseV2 } from "./exercise-v2.ts";
+import { tracks } from "@startodel/db/schema";
+import en from "../i18n/locales/en.json" with { type: "json" };
+import ru from "../i18n/locales/ru.json" with { type: "json" };
+
+const programme = [
+  ["Как Node.js обрабатывает запросы", "Ввод и вывод без блокировки", "Пул потоков libuv"],
+  [
+    "Фазы event loop и таймеры",
+    "Очередь таймеров",
+    "Когда срабатывает setImmediate",
+    "Выход из процесса",
+  ],
+  [
+    "Микрозадачи и process.nextTick",
+    "Очередь микрозадач",
+    "Как вернуть управление event loop",
+    "Обработка по частям",
+  ],
+  ["Цепочки Promise", "Результат вызова then", "Очистка ресурсов в finally"],
+  ["Параллельные запросы с async/await", "Порядок запуска операций", "Ограничение числа запросов"],
+  ["Отмена операций и тайм-ауты", "Сигнал отмены", "Очистка таймера"],
+  ["Чтение и запись потоков", "Границы порций данных", "Скорость записи и backpressure"],
+  ["Преобразование данных в pipeline", "Обработка ошибок", "Выгрузка отчёта в CSV"],
+];
+
+export async function checkTrackWorkspace({
+  db,
+  page,
+  signIn,
+  visit,
+  request,
+  origin,
+  directory,
+  deterministic,
+}) {
+  await mkdir(directory, { recursive: true });
+  async function account(login) {
+    await signIn(login);
+    const me = await (await request.get(origin + "/api/me")).json();
+    const own = forUser(db, me.user.id);
+    await own.updateProfile({ onboardedAt: new Date() });
+    return { own, me };
+  }
+  const { own: author, me } = await account("invite-author");
+  const [track] = await db
+    .insert(tracks)
+    .values({
+      userId: me.user.id,
+      title: "Node.js: асинхронность, event loop и потоки",
+      slug: deterministic ? "nodejs-backend-event-loop-streams" : "nodejs-" + crypto.randomUUID(),
+      description:
+        "Как планировать асинхронную работу, находить задержки и обрабатывать большие файлы по частям.",
+      language: "ru",
+      availableLanguages: ["ru"],
+      visibility: "invite",
+      sources: { docs: ["https://example.org/nodejs/streams"] },
+    })
+    .returning();
+  const topics = [];
+  const lessons = [];
+  for (const [i, [title, ...names]] of programme.entries()) {
+    const topic = await author.upsertTopic({ slug: "nodejs/topic-" + i, title, language: "ru" });
+    topics.push(topic);
+    for (const [position, name] of names.entries()) {
+      const lesson = await author.createLesson({
+        topicId: topic.id,
+        title: name,
+        position,
+        language: "ru",
+        blocks: [
+          {
+            id: "example",
+            type: "theory",
+            markdown: "Поставьте два таймера и сравните порядок вызовов.",
+          },
+          ...(i === programme.length - 1 && position === names.length - 1 ? [exerciseV2] : []),
+        ],
+      });
+      lessons.push(lesson);
+      if (i < 2 || (i === 2 && !position)) await author.markLessonRead(lesson.id);
+    }
+    if (i < 3) await author.setMastery(topic.id, [3, 2, 1][i]);
+  }
+  await author.attachTopics(
+    track.id,
+    topics.map((t) => t.slug),
+  );
+  await author.addEdges(
+    [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 4],
+      [4, 5],
+      [2, 6],
+      [6, 7],
+      [5, 7],
+    ].map(([a, b]) => ({ from: topics[a].slug, to: topics[b].slug })),
+  );
+  const codes = await author.issueInviteCodes(track.id, { count: 3, label: "Бэкенд · декабрь" });
+  const { own: reader } = await account("invite-reader");
+  const enrollment = await reader.enrollTrack(me.handle, track.slug, codes[0].code);
+  for (const lesson of lessons.slice(0, 3)) await reader.markLessonRead(lesson.id);
+  const { own: starter } = await account("analytics-reader");
+  await starter.enrollTrack(me.handle, track.slug, codes[1].code);
+  await signIn("invite-author");
+  const path = "/tracks/" + track.slug;
+  const base = "/ru" + path;
+  const main = page.getByRole("main");
+  const action = main.locator(".s-next-lesson");
+  const row = main.locator('.s-course__row[aria-current="step"]');
+  const tab = (name, copy = ru) =>
+    main
+      .getByRole("navigation", { name: copy.trackPages.label })
+      .getByRole("link", { name: copy.trackPages[name], exact: true });
+
+  async function fit() {
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+      page.url(),
+    );
+    assert.deepEqual(
+      await main
+        .locator("h1, .s-tabs__list, .s-course__row, .s-next-lesson, .s-table")
+        .evaluateAll((els) =>
+          els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+        ),
+      [],
+      page.url(),
+    );
+  }
+  async function checkProgrammeHeading(width) {
+    const header = main.locator(".s-course-head");
+    if (width === 390) {
+      const title = await header.getByRole("heading").boundingBox();
+      const count = await header.locator(".s-label").boundingBox();
+      assert.ok(count.y >= title.y + title.height && count.x === title.x);
+      assert.ok((await header.getByRole("button").boundingBox()).height >= 44);
+      return;
+    }
+    const [title, count] = await header.locator("h2, .s-label").evaluateAll((items) =>
+      items.map((item) => {
+        // An empty inline block places its bottom edge on the text baseline.
+        const marker = document.createElement("span");
+        marker.style.display = "inline-block";
+        item.prepend(marker);
+        const baseline = marker.getBoundingClientRect().bottom;
+        marker.remove();
+        return baseline;
+      }),
+    );
+    assert.ok(Math.abs(title - count) < 1, `Programme baselines at ${width}px: ${title}, ${count}`);
+  }
+  async function capture(name, offset = 0) {
+    await fit();
+    await page.mouse.move(1, 1);
+    await page.evaluate((y) => scrollTo({ top: y, behavior: "instant" }), offset);
+    await page.screenshot({
+      path: join(directory, "Track-" + name + ".png"),
+      animations: "disabled",
+    });
+  }
+  async function setup(width, theme) {
+    await page.setViewportSize({ width, height: width === 390 ? 844 : 1000 });
+    await page.context().addCookies([{ name: "startodel-theme", value: theme, url: origin }]);
+  }
+  async function active(name, copy = ru) {
+    await tab(name, copy).and(page.locator('[aria-current="page"]')).waitFor();
+    assert.equal(await main.locator(".s-tabs__tab[aria-current]").count(), 1);
+    assert.equal(await page.locator(".s-topbar .s-crumbs").count(), 0);
+  }
+  const focused = (locator) => locator.and(page.locator(":focus")).waitFor({ timeout: 4000 });
+  const actions = (copy) => main.getByRole("button", { name: copy.track.actions, exact: true });
+  const sourceItem = (copy) =>
+    page.getByRole("menuitem", { name: new RegExp(copy.trackLanguage.source) });
+  const editor = (copy) =>
+    page.getByRole("combobox", { name: copy.trackLanguage.source, exact: true });
+  async function sourceMenu(copy, hint) {
+    await actions(copy).focus();
+    await page.keyboard.press("Enter");
+    await focused(page.getByRole("menuitem", { name: copy.visibility.title, exact: true }));
+    await page.keyboard.press("ArrowDown");
+    await focused(sourceItem(copy));
+    await sourceItem(copy).getByText(hint, { exact: true }).waitFor({ timeout: 4000 });
+  }
+  async function openEditor(copy) {
+    await page.keyboard.press("Enter");
+    await editor(copy).waitFor({ timeout: 4000 });
+    await focused(page.getByRole("button", { name: copy.trackLanguage.back }));
+  }
+  async function untouchedPractice() {
+    const { due, upcoming } = await (await request.get(origin + "/api/practice-queue")).json();
+    assert.deepEqual([due, upcoming], [[], []]);
+  }
+  if (deterministic) {
+    for (const [i, code] of codes.entries()) {
+      await db.$client.query("update invite_codes set code_tail=$2, created_at=$3 where id=$1", [
+        code.id,
+        ["051c", "27e0", "0a1c"][i],
+        new Date(Date.UTC(2026, 11, 1, 10, [2, 0, 1][i])),
+      ]);
+    }
+  }
+  for (const width of [1440, 390]) {
+    await setup(width, "light");
+    await visit(base);
+    await active("track");
+    await action.getByRole("heading", { name: lessons[6].title }).waitFor();
+    await capture("overview-" + width);
+    await checkProgrammeHeading(width);
+    assert.equal(await main.locator(".s-language-edit, .s-track-reading").count(), 0);
+    const left = async (selector) =>
+      Math.round((await main.locator(selector).first().boundingBox()).x);
+    assert.equal(await left(".s-next-lesson__location"), await left(".s-course__tag"));
+    if (width === 1440) {
+      const headings = main.locator(".s-topic-inline:visible .s-section__title");
+      const lessonsHeading = await headings.first().boundingBox();
+      const linksHeading = await headings.last().boundingBox();
+      assert.equal(lessonsHeading.y, linksHeading.y);
+      assert.equal(Math.round(lessonsHeading.x), await left(".s-course__title"));
+      assert.equal(Math.round(linksHeading.x), await left(".s-next-lesson__progress"));
+      assert.equal(Math.round(linksHeading.x), await left(".s-course__count"));
+    }
+    const viewport = page.viewportSize();
+    await page.setViewportSize({
+      width,
+      height: await page.evaluate(() => document.documentElement.scrollHeight),
+    });
+    await capture("programme-" + width);
+    await page.setViewportSize(viewport);
+    const y = (await tab("track").boundingBox()).y;
+    if (width === 390) {
+      const top = page.locator(".s-topbar");
+      assert.ok(await top.getByRole("link", { name: ru.nav.home }).isVisible());
+      assert.ok(await top.getByRole("button", { name: ru.nav.account }).isVisible());
+      await top.getByRole("button", { name: ru.nav.tracks }).click();
+      await page.getByRole("dialog").getByRole("link", { name: track.title }).waitFor();
+      await page.keyboard.press("Escape");
+    }
+    // Navigate with the router, including keyboard focus and query-only learner changes.
+    await tab("track").focus();
+    await page.keyboard.press("Tab");
+    assert.ok(
+      await tab("audit").evaluate(
+        (el) => el.matches(":focus-visible") && getComputedStyle(el).outlineStyle !== "none",
+      ),
+    );
+    await page.keyboard.press("Enter");
+    await active("audit");
+    assert.equal((await tab("audit").boundingBox()).y, y);
+    await capture("audit-" + width);
+    await tab("analytics").click();
+    await active("analytics");
+    await capture("analytics-" + width);
+    const learner = main
+      .locator(".s-learner-table")
+      .getByRole("link", { name: "@" + (await reader.getPublicHandle()), exact: true });
+    await learner.click();
+    const back = main.getByRole("link", { name: ru.analytics.cohort });
+    await back.waitFor();
+    assert.equal(new URL(page.url()).searchParams.get("learner"), enrollment.id);
+    await active("analytics");
+    await capture("detail-" + width);
+    await back.click();
+    await learner.waitFor();
+    assert.equal(new URL(page.url()).searchParams.has("learner"), false);
+    await tab("codes").click();
+    await active("codes");
+    await capture("codes-" + width);
+    await tab("track").click();
+    await active("track");
+    await row.and(page.locator('[aria-expanded="true"]')).waitFor();
+    assert.ok(await main.getByRole("link", { name: new RegExp(lessons[6].title) }).isVisible());
+    await row.press("Space");
+    assert.equal(await row.getAttribute("aria-expanded"), "false");
+    await row.press("Enter");
+    await main.locator(".s-lessons__row").first().waitFor();
+    const other = main.locator(".s-course__row").first();
+    await other.click();
+    await page.waitForURL((url) => url.searchParams.get("topic") === topics[0].id);
+    await action.getByRole("heading", { name: lessons[6].title }).waitFor();
+    if (width === 1440) {
+      // Collapsing the row leaves its explicit ?topic= URL in place. A repeated rail link
+      // must reopen it even though the router has no new address to visit.
+      const rail = page.locator(".s-programme:visible");
+      const link = rail.locator(".s-rail__topic").filter({ hasText: topics[0].title });
+      const address = page.url();
+      const historyLength = await page.evaluate(() => history.length);
+      assert.equal(await link.evaluate((a) => a.href), address);
+      await other.click();
+      assert.equal(await other.getAttribute("aria-expanded"), "false");
+      assert.equal(page.url(), address);
+      await link.click();
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor({ timeout: 5000 });
+      await main.locator(".s-lessons__row").filter({ hasText: lessons[0].title }).waitFor();
+      assert.equal(page.url(), address);
+      assert.equal(await page.evaluate(() => history.length), historyLength);
+      const search = rail.getByRole("searchbox");
+      await other.press("Space");
+      assert.equal(await other.getAttribute("aria-expanded"), "false");
+      await search.fill(lessons[0].title);
+      const match = rail.locator(".s-rail__lesson").filter({ hasText: lessons[0].title });
+      assert.equal(
+        await match.getAttribute("href"),
+        "/ru/lessons/" + lessons[0].id + "?track=" + track.slug,
+      );
+      await link.press("Enter");
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor({ timeout: 5000 });
+      await search.fill("");
+    }
+    await main.getByRole("button", { name: ru.track.graph }).click();
+    await main.locator(".vue-flow__node").first().waitFor();
+    assert.ok(
+      (await main.locator(".s-board").boundingBox()).width >= width - (width === 1440 ? 410 : 36),
+    );
+    const minimap = await main.locator(".s-canvas__minimap").boundingBox();
+    const controls = await main.locator(".s-zoom-controls").boundingBox();
+    assert.ok(
+      controls.x + controls.width < minimap.x,
+      "The minimap leaves every zoom control accessible",
+    );
+    const offset = await main
+      .locator(".s-course-head")
+      .evaluate((el) => scrollY + el.getBoundingClientRect().top - (innerWidth === 390 ? 56 : 24));
+    await capture("graph-" + width, offset);
+    await checkProgrammeHeading(width);
+    await main.getByRole("button", { name: ru.track.backToProgramme }).click();
+    assert.equal(await other.getAttribute("aria-expanded"), "true");
+  }
+  await sourceMenu(ru, ru.trackLanguage.russian);
+  await openEditor(ru);
+  await page.keyboard.press("Escape");
+  await focused(actions(ru));
+  for (const width of [390, 768, 1440]) {
+    for (const { prefix, copy } of [
+      { prefix: "/ru", copy: ru },
+      { prefix: "", copy: en },
+    ]) {
+      for (const theme of ["dark", "light"]) {
+        await setup(width, theme);
+        await visit(prefix + path);
+        await active("track", copy);
+        await fit();
+        await checkProgrammeHeading(width);
+        if (prefix && theme === "dark") await capture("overview-" + width + "-dark");
+      }
+    }
+  }
+  await page.getByRole("button", { name: en.nav.collapse }).click();
+  await page.locator(".s-shell__frame.is-collapsed").waitFor();
+  await capture("collapsed-1440");
+  await tab("audit", en).click();
+  await active("audit", en);
+  await fit();
+
+  await page.getByRole("button", { name: en.nav.expand }).click();
+  // Reading preference and source language are separate from the interface locale.
+  const translated = "Node.js: asynchronous work, event loop and streams";
+  const nextTitle = "Returning control to the event loop";
+  await author.updateTrack(track.id, { availableLanguages: ["ru", "en"] });
+  await author.updateTrack(track.id, {
+    translation: { language: "en", title: translated, description: "Schedule asynchronous work." },
+  });
+  await author.updateTopic(topics[2].id, {
+    language: "en",
+    title: "Microtasks and process.nextTick",
+  });
+  await author.updateLesson(
+    lessons[6].id,
+    {
+      title: nextTitle,
+      blocks: [{ id: "example", type: "theory", markdown: "Compare the order of two timers." }],
+    },
+    "en",
+  );
+  const reading = main.locator(".s-track-reading");
+  const topicPath = base + "?topic=" + topics[2].id + "#programme";
+  await visit(topicPath);
+  await reading.getByText("English", { exact: true }).click();
+  for (const reload of [false, true]) {
+    if (reload) await visit(topicPath);
+    await main.getByRole("heading", { name: translated }).waitFor({ timeout: 5000 });
+    await action.getByRole("heading", { name: nextTitle }).waitFor({ timeout: 5000 });
+    assert.equal(page.url(), origin + topicPath);
+    assert.equal(
+      await action.getByRole("link", { name: ru.track.continue }).getAttribute("href"),
+      "/ru/lessons/" + lessons[6].id + "?track=" + track.slug,
+    );
+  }
+  const saved = await author.getTrack(track.id);
+  assert.equal(saved.language, "ru");
+  assert.equal(saved.readingLanguage, "en");
+  await action.getByRole("link", { name: ru.track.continue }).click();
+  await page.waitForURL(origin + "/ru/lessons/" + lessons[6].id + "?track=" + track.slug);
+  await page.getByRole("heading", { name: nextTitle, exact: true }).waitFor({ timeout: 5000 });
+  await page
+    .getByRole("region")
+    .getByText("Compare the order of two timers.")
+    .waitFor({ timeout: 5000 });
+  await visit(topicPath);
+  await reading.getByText("Русский", { exact: true }).click();
+  await action.getByRole("heading", { name: lessons[6].title }).waitFor({ timeout: 5000 });
+  for (const width of [1440, 390, 768]) {
+    const copy = width === 768 ? en : ru;
+    await setup(width, copy === en ? "dark" : "light");
+    await visit(copy === en ? path : base);
+    await reading.getByText(copy.reading.label).waitFor({ timeout: 4000 });
+    await capture("bilingual-" + width);
+    await sourceMenu(copy, copy.trackLanguage.russian);
+    await capture("language-menu-" + width);
+    await openEditor(copy);
+    await capture("language-editor-" + width);
+    await page.keyboard.press("Enter");
+    await focused(page.getByRole("menuitem", { name: copy.visibility.title, exact: true }));
+    await page.keyboard.press("Escape");
+    await focused(actions(copy));
+  }
+  // A translation cannot become the source in place. A failed save leaves the editor open.
+  await sourceMenu(en, en.trackLanguage.russian);
+  await openEditor(en);
+  await page.keyboard.press("Tab");
+  await focused(editor(en));
+  await page.keyboard.press("Enter");
+  await page.getByRole("option", { name: en.trackLanguage.english }).click();
+  await page.getByRole("button", { name: en.trackLanguage.save }).click();
+  await page.getByText(en.trackLanguage.saveError).waitFor({ timeout: 5000 });
+  assert.equal((await author.getTrack(track.id)).language, "ru");
+  await page.keyboard.press("Escape");
+  await focused(actions(en));
+  for (const { login, index, copy } of [
+    { login: "analytics-reader", index: 0, copy: ru },
+    { login: "invite-reader", index: 3, copy: en },
+  ]) {
+    await signIn(login);
+    const prefix = index ? "" : "/ru";
+    await setup(1440, index ? "light" : "dark");
+    await visit(prefix + path);
+    await fit();
+    assert.equal(await main.locator(".s-track-nav__links,.s-track-reading").count(), 0);
+    await capture(index ? "learner-resume-1440" : "learner-start-1440-dark");
+    await setup(index ? 768 : 390, index ? "dark" : "light");
+    await visit(prefix + path);
+    await fit();
+    assert.equal(
+      await main
+        .locator(".s-track-nav__links,.s-language-edit,.s-track-summary,.s-track-reading")
+        .count(),
+      0,
+    );
+    await capture(index ? "learner-resume-768-dark" : "learner-start-390");
+    await main.getByRole("button", { name: copy.track.actions }).click();
+    await page.getByRole("menuitem", { name: copy.track.leave }).waitFor();
+    assert.equal(await sourceItem(copy).count(), 0);
+    assert.equal(await page.getByRole("menuitem", { name: copy.visibility.title }).count(), 0);
+    await page.keyboard.press("Escape");
+    await action
+      .getByRole("link", { name: index ? copy.track.continue : copy.track.startLearning })
+      .click();
+    await page.waitForURL(
+      origin + prefix + "/lessons/" + lessons[index].id + "?track=" + track.slug,
+    );
+    await page.getByRole("heading", { name: lessons[index].title, exact: true }).waitFor();
+  }
+
+  await signIn("invite-author");
+  await untouchedPractice();
+  for (const lesson of lessons.slice(6)) await author.markLessonRead(lesson.id);
+  await untouchedPractice();
+  for (const width of [1440, 390]) {
+    await setup(width, "light");
+    await visit(base);
+    await action.getByRole("heading", { name: ru.dashboard.completed }).waitFor();
+    await action.getByText("Прочитано тем: 8 из 8").waitFor();
+    await action.getByText(/^100\s*%$/).waitFor();
+    const progress = action.getByRole("progressbar");
+    assert.equal(await progress.getAttribute("aria-valuenow"), String(topics.length));
+    assert.equal(await progress.getAttribute("aria-valuemax"), String(topics.length));
+    assert.equal(await action.locator("a, .s-button--primary").count(), 0);
+    assert.equal(await main.locator(".s-course__state.is-complete").count(), topics.length);
+    await capture("finished-" + width);
+    const last = main.locator(".s-course__row").last();
+    await last.press("Enter");
+    await main
+      .locator(".s-lessons__row")
+      .filter({ hasText: lessons.at(-1).title })
+      .waitFor();
+  }
+  const defer = await request.post(
+    origin + "/api/lessons/" + lessons.at(-1).id + "/exercise/increment/practice",
+    {
+      headers: { origin },
+      data: { action: "later", stepId: "first" },
+    },
+  );
+  assert.equal(defer.status(), 200);
+  await setup(1440, "light");
+  await visit(base + "?topic=" + topics.at(-1).id);
+  await main.getByText(ru.topic.practiceLevel.replace("{level}", "0")).waitFor({ timeout: 5000 });
+  await action.getByText(/^100\s*%$/).waitFor();
+  assert.equal(await action.getByRole("link").count(), 0);
+  const longTitle = track.title + " · " + "async".repeat(28);
+  await author.updateTrack(track.id, { title: longTitle });
+  await author.setTrackVisibility(track.id, "private", false);
+  for (const width of [390, 768, 1440]) {
+    await setup(width, "light");
+    await visit(base);
+    await main.getByRole("heading", { name: longTitle }).waitFor();
+    await fit();
+    await tab("codes").click();
+    await active("codes");
+    await fit();
+  }
+  const empty = await author.createTrack("Draft without invitations");
+  await visit("/tracks/" + empty.slug);
+  await active("track", en);
+  assert.equal(await tab("codes", en).count(), 0);
+  await main.getByText(en.track.empty).waitFor();
+  await sourceMenu(en, en.trackLanguage.english);
+  await openEditor(en);
+  await editor(en).click();
+  await page.getByRole("option", { name: en.trackLanguage.russian }).click();
+  await page.getByRole("button", { name: en.trackLanguage.save }).click();
+  await focused(actions(en));
+  assert.equal((await author.getTrack(empty.id)).language, "ru");
+  await visit("/tracks/" + empty.slug);
+  await sourceMenu(en, en.trackLanguage.russian);
+  await page.keyboard.press("Escape");
+  await focused(actions(en));
+  const draftTopic = await author.upsertTopic({ slug: "draft/no-lessons", title: "Empty Topic" });
+  await author.attachTopics(empty.id, [draftTopic.slug]);
+  await visit("/tracks/" + empty.slug);
+  await action.getByText(en.track.awaitingAuthor).waitFor();
+  assert.equal(await action.getByRole("link").count(), 0);
+}

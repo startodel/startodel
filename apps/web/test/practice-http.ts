@@ -28,7 +28,10 @@ function expectShellNavigation(html: string, href: string, label: string, parent
   expect(links.filter((link) => link.includes('aria-current="page"'))).toEqual(current);
 
   const topBar = html.match(/<header\b[^>]*class="s-topbar"[^>]*>([\s\S]*?)<\/header>/)?.[1];
-  if (parentCrumb) {
+  if (href.startsWith("/tracks/")) {
+    expect(topBar).not.toContain("s-crumbs");
+    expect(html.match(/<h1[^>]*>(.*?)<\/h1>/)?.[1]).toContain(label);
+  } else if (parentCrumb) {
     const link = topBar?.match(/<a\b[^>]*class="s-crumbs__link"[^>]*>([^<]*)<\/a>/);
     expect(link?.[0]).toContain('href="' + href + '"');
     expect(link?.[1]).toBe(label);
@@ -204,7 +207,8 @@ export function practiceHttpTests(
     expectShellNavigation(board, "/tracks/" + track.slug, track.title);
     expect(board).toContain('href="' + lessonPath + '"');
     expect(board).toContain('href="/tracks/' + track.slug + "?topic=" + prerequisite.id + '"');
-    expect(board).toContain('class="s-board');
+    expect(board).toContain('class="s-course"');
+    expect(board).not.toContain('class="s-board');
     for (const prefix of ["", "/ru"]) {
       for (const path of ["/dashboard", "/progress"]) {
         const html = await page(path, prefix);
@@ -297,13 +301,13 @@ export function practiceHttpTests(
     const locales = [
       {
         prefix: "",
-        metric: "Topics completed: 1 of 1",
+        metric: "Topics read: 1 of 1",
         oldMetric: "Mastered (level 2+)",
         hint: en.review.levelTwoHint,
       },
       {
         prefix: "/ru",
-        metric: "Пройдено 1 из 1",
+        metric: "Прочитано тем: 1 из 1",
         oldMetric: "Освоено (уровень 2+)",
         hint: ru.review.levelTwoHint,
       },
@@ -315,7 +319,9 @@ export function practiceHttpTests(
     }
     for (const { prefix, metric, oldMetric, hint } of locales) {
       const trackPage = await html(prefix + "/tracks/" + track.slug);
-      const header = trackPage.match(/<header class="s-page-header"[^>]*>[\s\S]*?<\/header>/)?.[0];
+      const header = trackPage.match(
+        /<section class="s-next-lesson"[^>]*>[\s\S]*?<\/section>/,
+      )?.[0];
       expect(header).toContain(metric);
       expect(header).not.toContain(oldMetric);
       for (const path of ["/dashboard", "/reviews", practice])

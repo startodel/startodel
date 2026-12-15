@@ -3,6 +3,7 @@ import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import { capturePublishQuizWording } from "./publish-screenshots.mjs";
+import { checkTrackWorkspace } from "./track-workspace-screenshots.mjs";
 import { checkAuthorAnalytics } from "./analytics-screenshots.mjs";
 import { checkEasyStart } from "./easy-start-screenshots.mjs";
 import { checkStory } from "./story-screenshots.mjs";
@@ -58,6 +59,7 @@ const flows = [
   "--quiz-signals",
   "--lesson-flags",
   "--author-analytics",
+  "--track-workspace",
   "--overlay",
 ];
 const selected = flows.filter((flow) => flags.has(flow));
@@ -361,6 +363,22 @@ async function exercise() {
       directory,
       cascade,
     });
+    return;
+  }
+  const captureWorkspace = () =>
+    checkTrackWorkspace({
+      db,
+      page,
+      signIn,
+      visit,
+      request,
+      origin,
+      directory: resolve(directory, "track-workspace"),
+      deterministic,
+    });
+  if (flow === "--track-workspace") {
+    await captureWorkspace();
+    assert.deepEqual(errors, []);
     return;
   }
   const captureAnalytics = () =>
@@ -1162,12 +1180,17 @@ async function exercise() {
   await sources.waitFor();
   assert.equal(await sources.getByRole("link").count(), 5);
   assert.equal(await sources.getByRole("button").count(), 0);
-  const header = page.locator(".s-page-header");
+  const header = page.locator(".s-track-about");
+  const lessonAction = page.locator(".s-next-lesson");
 
-  const editLanguage = (tag) =>
-    page.getByRole("button", { name: "Change Track language (" + tag + ")" });
-  await editLanguage("en").click();
-  const field = page.getByRole("combobox", { name: "Track language", exact: true });
+  async function editLanguage(hint) {
+    await page.getByRole("button", { name: en.track.actions, exact: true }).click();
+    const item = page.getByRole("menuitem", { name: new RegExp(en.trackLanguage.source) });
+    await item.getByText(hint, { exact: true }).waitFor();
+    await item.click();
+  }
+  await editLanguage(en.trackLanguage.english);
+  const field = page.getByRole("combobox", { name: en.trackLanguage.source, exact: true });
   await field.click();
   await page.getByRole("option", { name: "Other language" }).click();
   const customTag = page.getByRole("textbox", { name: "Language tag" });
@@ -1177,11 +1200,15 @@ async function exercise() {
   await customTag.fill("pt-br");
   if (cascade) await checkCascade(page, "/tracks/" + track.slug);
   await saveLanguage.click();
-  await editLanguage("pt-br").click();
+  await field.waitFor({ state: "hidden" });
+  await editLanguage("pt-br");
   await field.click();
   await page.getByRole("option", { name: "English" }).click();
   await saveLanguage.click();
-  await editLanguage("en").waitFor();
+  await field.waitFor({ state: "hidden" });
+  await editLanguage(en.trackLanguage.english);
+  await field.waitFor();
+  await page.keyboard.press("Escape");
 
   const pitch =
     "Trace the browser event loop from a timer callback through the microtask queue to the next paint. Use the performance timeline to explain why a busy page misses a frame.";
@@ -1196,15 +1223,17 @@ async function exercise() {
     await visit(prefix + "/tracks/" + track.slug);
     await page.setViewportSize({ width: 390, height: 900 });
     await page.evaluate(() => document.fonts.ready);
-    const start = header.getByRole("link", { name: prefix ? "Начать" : "Start" });
+    const start = lessonAction.getByRole("link", { name: prefix ? "Начать" : "Start" });
     assert.equal(
       await start.getAttribute("href"),
       prefix + "/lessons/" + lesson.id + "?track=" + track.slug,
     );
-    const actions = header.getByRole("button", {
+    const actions = page.getByRole("button", {
       name: prefix ? "Действия с треком" : "Track actions",
     });
     assert.ok(await actions.isVisible());
+    const about = page.getByRole("button", { name: (prefix ? ru : en).track.about, exact: true });
+    await about.click();
     const lead = header.getByRole("paragraph").filter({ hasText: pitch });
     assert.equal(await lead.innerText(), pitch);
     assert.ok(await lead.evaluate((el) => el.scrollHeight <= el.clientHeight));
@@ -1218,11 +1247,13 @@ async function exercise() {
         .count(),
       0,
     );
+    await about.click();
     await shot("track-header-" + locale + "-390", { fullPage: false });
     await page.setViewportSize({ width: 1440, height: 900 });
     const board = page.locator(".s-board");
     const title = prefix ? "Карта тем" : "Topic map";
-    assert.equal(await board.locator(".s-board__lead").textContent(), title);
+    await page.getByRole("button", { name: title }).click();
+    await board.waitFor();
     const parts = board.locator(".s-part");
     const blocked = parts.filter({ hasText: "Rendering opportunities" });
     await blocked.waitFor();
@@ -1243,12 +1274,10 @@ async function exercise() {
         ? "Пройдено 0 из 4 · 3 доступны · 1 закрыта"
         : "Topics completed: 0 of 4 · 3 available · 1 locked",
     );
-    const toggle = board.locator(".s-segmented__option");
-    await toggle.filter({ hasText: prefix ? "Список" : "List" }).click();
-    await board.locator(".s-tracklist").waitFor();
-    await checkTopicSurfaces(board.locator(".s-tracklist__row"));
-    assert.equal(await board.locator(".s-board__lead").textContent(), title);
-    await toggle.filter({ hasText: prefix ? "Схема" : "Board" }).click();
+    await page.getByRole("button", { name: (prefix ? ru : en).track.backToProgramme }).click();
+    await page.locator(".s-course").waitFor();
+    assert.equal(await page.locator(".s-course__row").count(), 4);
+    await page.getByRole("button", { name: title }).click();
     await shot("track-header-" + locale + "-1440", { fullPage: false });
   }
   async function checkTrackSources() {
@@ -1301,7 +1330,7 @@ async function exercise() {
     enriched = true;
     await route.fulfill({ response, json });
   });
-  await header.getByRole("link", { name: "Start" }).click();
+  await lessonAction.getByRole("link", { name: "Start" }).click();
   const timersQuiz = page.locator("#lesson-block-timers");
   await timersQuiz.waitFor();
   assert.ok(enriched);
@@ -1395,10 +1424,10 @@ async function exercise() {
   });
   await visit("/tracks/" + track.slug);
   assert.equal(
-    await header.getByRole("link", { name: "Continue", exact: true }).getAttribute("href"),
+    await lessonAction.getByRole("link", { name: "Continue", exact: true }).getAttribute("href"),
     "/lessons/" + nextLesson.id + "?track=" + track.slug,
   );
-  await page.locator(".s-tracklist__row").filter({ hasText: "Tasks and timers" }).click();
+  await page.locator(".s-course__row").filter({ hasText: "Tasks and timers" }).click();
   await page.locator("main").getByRole("link", { name: lesson.title }).waitFor();
   assert(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -1887,8 +1916,8 @@ async function exercise() {
     assert.equal(await trackLink.getAttribute("href"), "/ru/tracks/" + track.slug);
     await shot("pr12-ru-dashboard");
     await trackLink.click();
-    await page.locator(".s-canvas .s-trace").first().waitFor();
-    await header.getByRole("button", { name: "Действия с треком" }).waitFor();
+    await page.locator(".s-course__row").first().waitFor();
+    await page.getByRole("button", { name: "Действия с треком" }).waitFor();
     await shot("pr12-ru-track");
     await visit("/ru/reviews");
     await page.getByRole("link", { name: by.tasks.title, exact: true }).waitFor();
@@ -1940,7 +1969,7 @@ async function exercise() {
   if (!cascade && !pr12) {
     await page.setViewportSize({ width: 1440, height: 900 });
     await visit("/tracks/" + track.slug);
-    const actions = header.getByRole("button", { name: "Track actions" });
+    const actions = page.getByRole("button", { name: "Track actions" });
     await actions.click();
     const [preview] = await Promise.all([
       page.waitForResponse(
@@ -2064,7 +2093,8 @@ async function exercise() {
     await shot("started-track");
     await signIn("bob");
     await visit("/tracks/" + track.slug);
-    await page.locator(".s-canvas .s-trace").first().waitFor();
+    await page.locator(".s-course__row").first().waitFor();
+    await page.getByRole("button", { name: en.track.about, exact: true }).click();
     await shot("pr11-track-visibility");
   }
   await owner.setTrackVisibility(track.id, "public", true);
@@ -2557,6 +2587,7 @@ async function exercise() {
   if (!flow && !cascade) {
     await captureAnalytics();
     await captureDashboard();
+    await captureWorkspace();
   }
   assert.deepEqual(errors, []);
 }
