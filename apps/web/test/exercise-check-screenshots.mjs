@@ -279,10 +279,10 @@ export async function checkTrackExercisePage({
     await page.evaluate(() => document.fonts.ready);
     await page.mouse.move(0, 0);
     for (const width of [1440, 390]) {
-      await page.setViewportSize({ width, height: 900 });
-      // Keep the fixed navigation outside the captured content on tall pages.
+      // Measure with the editor at its maximum height so it cannot grow under the fixed navigation.
+      await page.setViewportSize({ width, height: 1440 });
       const height = await page.evaluate(() => document.documentElement.scrollHeight);
-      await page.setViewportSize({ width, height: height + 80 });
+      await page.setViewportSize({ width, height });
       await page.evaluate(() => scrollTo({ top: 0, behavior: "instant" }));
       await shot(`track-exercise-${locale}-${state}-${width}`);
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
