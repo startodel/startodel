@@ -8,6 +8,7 @@ import {
   exerciseSolutionViews,
   grillSessions,
   lessonProgress,
+  practiceQueue,
   quizAttempts,
   reviewItems,
   reviewResults,
@@ -59,6 +60,7 @@ function emptyCounts() {
     practiceQuizzes: 0,
     reasks: 0,
     exercises: 0,
+    queuedSteps: 0,
     mastery: 0,
     unlocks: 0,
     scheduledReviews: 0,
@@ -116,6 +118,7 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
       where t.slug=m.slug and t.id<>m.id and (t.user_id=${userId}
         or exists(select 1 from lesson_progress p where p.user_id=${userId} and p.lesson_id=l.id)
         or exists(select 1 from quiz_attempts q where q.user_id=${userId} and q.lesson_id=l.id)
+        or exists(select 1 from practice_queue p where p.user_id=${userId} and p.lesson_id=l.id)
         or exists(select 1 from exercise_attempts x where x.user_id=${userId} and x.lesson_id=l.id)))
     union select 'exercise_context',l.slug from exercise_attempts x left join material l on l.id=x.lesson_id
       where x.user_id=${userId} and ((x.track_id=${track.id} and l.id is null)
@@ -149,6 +152,8 @@ async function inspect(tx: Transaction, userId: string, trackId: string) {
     from quiz_reasks r join quizzes q on q.id=r.attempt_id where r.user_id=${userId}
   union all select 'exercises',x.id::text,x.xmin::text,case when x.created_at<l.since then l.slug end
     from exercise_attempts x join material l on l.id=x.lesson_id where x.user_id=${userId}
+  union all select 'queuedSteps',p.id::text,p.xmin::text,case when p.created_at<l.since then l.slug end
+    from practice_queue p join material l on l.id=p.lesson_id where p.user_id=${userId}
   union all select 'pending',v.id::text,v.xmin::text,null
     from exercise_solution_views v join material l on l.id=v.lesson_id where v.user_id=${userId}
   ${sql.join(
@@ -215,6 +220,7 @@ export function resetsForUser(db: Connection, userId: string) {
             [grillSessions, ids("grills")],
             ...anchorTables.map(([kind, table]) => [table, ids(kind)] as const),
             [exerciseAttempts, ids("exercises")],
+            [practiceQueue, ids("queuedSteps")],
             [exerciseSolutionViews, ids("pending")],
             [quizAttempts, ids("lessonQuizzes", "practiceQuizzes")],
             [lessonProgress, ids("reads")],

@@ -13,7 +13,8 @@ import { trackWrites } from "./track-writes.ts";
 import { practiceForUser } from "./practice.ts";
 import { progressForUser } from "./progress.ts";
 import { grillsForUser } from "./grills.ts";
-import { exercisesForUser, practiceByTopic } from "./exercises.ts";
+import { exercisesForUser } from "./exercises.ts";
+import { listPracticeQueue, practiceByTopic } from "./practice-queue.ts";
 import { lessonsForUser } from "./lessons.ts";
 import { masteryForUser } from "./mastery.ts";
 import { publicProfileSettings } from "./public-profile-settings.ts";
@@ -144,12 +145,13 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
       return {
         topic,
         mastery: assessment ?? { level: 0 as const, evidence: null },
-        practice: practice(topic.id),
+        ...practice(topic.id),
         lessons: summaries,
         ...related,
       };
     },
     ...exercisesForUser(db, userId),
+    listPracticeQueue: () => listPracticeQueue(db, userId, zone),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),
     ...grillsForUser(db, userId, zone),

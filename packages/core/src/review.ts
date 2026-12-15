@@ -34,6 +34,10 @@ export type AnswerSource = z.infer<typeof AnswerSource>;
 export const ReviewSchedule = z.object({ box: scale, dueAt: z.date() });
 export type ReviewSchedule = z.infer<typeof ReviewSchedule>;
 
+function afterDays(now: Date, days: number) {
+  return new Date(now.getTime() + days * 86_400_000);
+}
+
 export function scheduleReview(
   previous: { box: number } | null,
   result: Verdict,
@@ -48,7 +52,30 @@ export function scheduleReview(
     practiceMastery === 1 && result !== "strong"
       ? LEVEL_ONE_PRACTICE_RETRY_DAYS
       : REVIEW_INTERVAL_DAYS[box];
-  return { box, dueAt: new Date(now.getTime() + days * 86_400_000) };
+  return { box, dueAt: afterDays(now, days) };
+}
+
+export const PracticeLevel = scale;
+export type PracticeLevel = z.infer<typeof PracticeLevel>;
+export type PracticeEvent =
+  | "defer"
+  | "solution"
+  | { assessment: ExerciseAssessment; solutionViewed?: boolean };
+
+export function schedulePractice(
+  previous: ReviewSchedule | null,
+  event: PracticeEvent,
+  now: Date,
+): ReviewSchedule {
+  if (event === "defer") return previous ?? { box: 0, dueAt: now };
+  if (event === "solution") {
+    const dueAt = afterDays(now, REVIEW_INTERVAL_DAYS[0]);
+    return previous && previous.dueAt <= dueAt ? previous : { box: previous?.box ?? 0, dueAt };
+  }
+  const next = scheduleReview(previous, event.assessment === "got-it" ? "strong" : "weak", now);
+  return event.solutionViewed
+    ? { box: next.box, dueAt: afterDays(now, REVIEW_INTERVAL_DAYS[0]) }
+    : next;
 }
 
 export const QUIZ_PASS_NUMERATOR = 4;
@@ -64,14 +91,9 @@ export function quizAttemptPassed(correct: number, total: number): boolean {
   );
 }
 
-/** The highest level supported by the Topic's current reading and practice evidence. */
-export function lessonMastery(
-  lessons: number,
-  read: number,
-  practiceBlocks: number,
-  passed: number,
-) {
-  if (practiceBlocks > 0 && passed === practiceBlocks) return 2;
+/** The highest level supported by the Topic's current reading and Quiz evidence. */
+export function lessonMastery(lessons: number, read: number, quizzes: number, passed: number) {
+  if (quizzes > 0 && passed === quizzes) return 2;
   if (lessons > 0 && read === lessons) return 1;
   return 0;
 }

@@ -21,6 +21,7 @@
       "exercises": "Exercise attempts",
       "mastery": "Topic Mastery records",
       "unlocks": "Topics opened early",
+      "queuedSteps": "Scheduled Exercise steps",
       "scheduledReviews": "Scheduled reviews",
       "reviewResults": "Review results",
       "grills": "Grill sessions",

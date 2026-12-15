@@ -8,6 +8,7 @@ import {
   quizAttemptPassed,
   resolveTimeZone,
   scheduleReview,
+  schedulePractice,
   startOfCalendarDay,
 } from "@startodel/core";
 
@@ -171,4 +172,48 @@ test("extreme offsets still split days at the learner's midnight", () => {
   expect(calendarDay(instant, "Pacific/Niue")).toBe("2026-12-04");
   expect(isReviewDue(new Date("2026-12-04T14:00:00Z"), instant, "Pacific/Kiritimati")).toBe(true);
   expect(isReviewDue(new Date("2026-12-05T11:00:00Z"), instant, "Pacific/Niue")).toBe(false);
+});
+
+test("Later and Done for now defer a new step immediately and preserve the schedule", () => {
+  const now = new Date("2026-03-08T23:59:59Z");
+  expect(schedulePractice(null, "defer", now)).toEqual({ box: 0, dueAt: now });
+  const upcoming = { box: 2 as const, dueAt: new Date("2026-03-12T00:00:00Z") };
+  expect(schedulePractice(upcoming, "defer", now)).toEqual(upcoming);
+});
+
+test("Exercise assessments advance up to box 4 or restart from the assessment instant", () => {
+  const now = new Date("2026-01-01T23:59:00Z");
+  let step = schedulePractice(null, { assessment: "got-it" }, now);
+  expect(step).toEqual({ box: 1, dueAt: new Date("2026-01-04T23:59:00Z") });
+  for (const [box, date] of [
+    [2, "01-08"],
+    [3, "01-17"],
+    [4, "02-05"],
+    [4, "02-05"],
+  ] as const) {
+    step = schedulePractice(step, { assessment: "got-it" }, now);
+    expect(step).toEqual({ box, dueAt: new Date(`2026-${date}T23:59:00Z`) });
+  }
+  for (const assessment of ["partly", "not-yet"] as const) {
+    expect(schedulePractice(step, { assessment }, now)).toEqual({
+      box: 0,
+      dueAt: new Date("2026-01-02T23:59:00Z"),
+    });
+  }
+});
+
+test("a solution preserves earlier dates and shortens the interval without changing the box advance", () => {
+  const now = new Date("2026-03-08T00:01:00Z");
+  const tomorrow = new Date("2026-03-09T00:01:00Z");
+  const earlier = { box: 2 as const, dueAt: new Date("2026-03-08T00:00:00Z") };
+  expect(schedulePractice(null, "solution", now)).toEqual({ box: 0, dueAt: tomorrow });
+  expect(schedulePractice(earlier, "solution", now)).toEqual(earlier);
+  expect(schedulePractice({ box: 2, dueAt: new Date("2026-04-01") }, "solution", now)).toEqual({
+    box: 2,
+    dueAt: tomorrow,
+  });
+  expect(schedulePractice(earlier, { assessment: "got-it", solutionViewed: true }, now)).toEqual({
+    box: 3,
+    dueAt: tomorrow,
+  });
 });

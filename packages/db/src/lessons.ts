@@ -68,7 +68,7 @@ import {
 } from "./content-write.ts";
 import { readingForUser } from "./reading.ts";
 import { lessonReading, presentLessons, saveLessonTranslation } from "./translations.ts";
-import { and, desc, eq, inArray, isNull, max, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, max, sql } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   lockSubmission,
@@ -80,7 +80,6 @@ import {
 } from "./owned.ts";
 import {
   lessons,
-  exerciseAttempts,
   lessonProgress,
   lessonTranslations,
   quizAttempts,
@@ -159,9 +158,6 @@ export async function earnedLessonMastery(
     .select({
       id: lessons.id,
       readAt: effectiveReadAt(readingLessonId),
-      exerciseIds: sql<
-        string[]
-      >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'exercise' and not (block ? 'statement'))`,
       quizIds: sql<
         string[]
       >`array(select block->>'id' from jsonb_array_elements(${lessons.blocks}) block where block->>'type' = 'quiz')`,
@@ -194,44 +190,11 @@ export async function earnedLessonMastery(
       .map((a) => a.lessonId + "/" + a.blockId),
   );
   const quizzes = rows.flatMap((row) => row.quizIds.map((id) => row.id + "/" + id));
-  // Only legacy Exercises participate in the no-Quiz exception. A v2 Step
-  // never supplies Mastery evidence, even if its Block id is later reused.
-  let required = quizzes;
-  if (!quizzes.length) {
-    required = rows.flatMap((row) => row.exerciseIds.map((id) => row.id + "/" + id));
-    if (required.length) {
-      const attempts = await tx
-        .selectDistinctOn([exerciseAttempts.lessonId, exerciseAttempts.blockId], {
-          lessonId: exerciseAttempts.lessonId,
-          blockId: exerciseAttempts.blockId,
-          assessment: exerciseAttempts.assessment,
-        })
-        .from(exerciseAttempts)
-        .where(
-          and(
-            eq(exerciseAttempts.userId, userId),
-            isNull(exerciseAttempts.report),
-            inArray(
-              exerciseAttempts.lessonId,
-              rows.map((row) => row.id),
-            ),
-          ),
-        )
-        .orderBy(
-          exerciseAttempts.lessonId,
-          exerciseAttempts.blockId,
-          desc(exerciseAttempts.createdAt),
-          desc(exerciseAttempts.id),
-        );
-      for (const attempt of attempts)
-        if (attempt.assessment === "got-it") passed.add(attempt.lessonId + "/" + attempt.blockId);
-    }
-  }
   const level = lessonMastery(
     rows.length,
     rows.filter((r) => r.readAt).length,
-    required.length,
-    required.filter((id) => passed.has(id)).length,
+    quizzes.length,
+    quizzes.filter((id) => passed.has(id)).length,
   );
   return { level, hasQuiz: quizzes.length > 0 } as const;
 }

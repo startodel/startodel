@@ -6,7 +6,7 @@ import {
   type ContentWriteOptions,
 } from "./content-write.ts";
 import { trackTopicOrder } from "./track-order.ts";
-import { practiceByTopic } from "./exercises.ts";
+import { practiceByTopic } from "./practice-queue.ts";
 import {
   readableTrack,
   workspaceTrack,
@@ -514,7 +514,7 @@ export function catalogForUser(db: Connection, userId: string) {
         userId,
         rows.map((row) => row.id),
       );
-      return rows.map((row) => ({ ...row, practice: practice(row.id) }));
+      return rows.map((row) => ({ ...row, ...practice(row.id) }));
     },
     async relatedTopics(id: string) {
       const rows = await db
@@ -803,10 +803,9 @@ export function catalogForUser(db: Connection, userId: string) {
               .filter((t) => !t.blocked && !isTopicComplete(t))
               .map((m) => visibleTo(userId, m.topic)),
             track,
-            practice: practice(...ids),
             topics: members.map(({ topic, position, level, readCount, lessonCount, blocked }) => ({
               ...visibleTo(userId, topic),
-              practice: practice(topic.id),
+              ...practice(topic.id),
               position,
               level,
               readCount,
