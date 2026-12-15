@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ExerciseTask } from "./content.ts";
-import type { RunResult } from "./runner.ts";
+import { compareExpectedOutput, type RunResult } from "./runner.ts";
 
 type Status = "pass" | "fail" | "error";
 type CheckResult = { name: string; status: Status; message: string; output: string };
@@ -132,5 +132,37 @@ export function exerciseRunResults(
       ? { version: 2, status: "error", message: "All tests encountered errors.", tests }
       : { version: 2, status: passed ? "pass" : "fail", tests },
     hiddenChecks: hidden,
+  };
+}
+
+/** One comparison against complete stdout from the visible program. */
+export function predictionReport(
+  goal: string,
+  prediction: string,
+  result: RunResult,
+): ExerciseReport {
+  const compared = compareExpectedOutput(prediction, result);
+  if (result.exitCode !== 0 || compared.status === "not_verified") {
+    return {
+      runResults: {
+        version: 2,
+        status: "error",
+        tests: [],
+        message: "The program did not produce complete output.",
+      },
+      hiddenChecks: [],
+    };
+  }
+  const status = compared.status === "match" ? "pass" : "fail";
+  const output = excerpt(result.stdout);
+  const message =
+    compared.status === "match"
+      ? ""
+      : result.stdout.length + prediction.length > 200
+        ? compared.diff
+        : `Expected ${JSON.stringify(output)}, actual ${JSON.stringify(excerpt(prediction))}`;
+  return {
+    runResults: { version: 2, status, tests: [{ name: goal, status, message, output }] },
+    hiddenChecks: [],
   };
 }

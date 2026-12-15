@@ -5,6 +5,8 @@ import type { EditorView } from "@codemirror/view";
 const props = defineProps<{
   starter: string;
   savedAnswer?: string;
+  readOnly?: boolean;
+  hideReset?: boolean;
   language: string;
   /** Only Exercise drafts persist. A Code Block supplies an in-memory copy. */
   lessonId?: string;
@@ -75,6 +77,7 @@ onMounted(async () => {
         // Editing still works in memory.
       }
     },
+    props.readOnly,
   );
   ready.value = true;
   if (props.destination && props.destination.path === path) {
@@ -98,9 +101,14 @@ function reset() {
           language === "text" ? $t("lesson.plainText") : language
         }}</UiBadge>
       </slot>
-      <UiButton size="sm" variant="ghost" :disabled="!modified" @click="reset">{{
-        $t("lesson.reset")
-      }}</UiButton>
+      <UiButton
+        v-if="!readOnly && !hideReset"
+        size="sm"
+        variant="ghost"
+        :disabled="!modified"
+        @click="reset"
+        >{{ $t("lesson.reset") }}</UiButton
+      >
     </div>
     <pre v-if="!ready" class="s-editor__fallback">{{ savedAnswer ?? starter }}</pre>
     <div ref="host" />

@@ -1,16 +1,30 @@
-import { ExerciseSubmissionId, ExerciseSubmissionConflict } from "@startodel/core";
+import {
+  ExerciseAnswer,
+  MAX_CODE_FILE_LENGTH,
+  ExerciseSubmissionId,
+  ExerciseSubmissionConflict,
+} from "@startodel/core";
 import { defineHandler, getRouterParam, createError, readBody } from "nuxt/server";
 import { z } from "zod";
 import { userData } from "../../../../../lib/database";
-import { presentExerciseHistory, requestTrackRef } from "../../../../../lib/reading";
+import {
+  explanationRubric,
+  presentExerciseHistory,
+  requestTrackRef,
+} from "../../../../../lib/reading";
 import { RunnerError, runnerFiles, runForSession } from "../../../../../lib/runner";
 import { found, rowId } from "../../../../../utils/input";
 
-const submission = z.strictObject({
-  files: runnerFiles,
+const target = {
   stepId: z.string().min(1).max(64).optional(),
   submissionId: ExerciseSubmissionId.optional(),
-});
+};
+const submission = z.union([
+  z.strictObject({ ...target, files: runnerFiles }),
+  z.strictObject({ ...target, prediction: z.string().max(MAX_CODE_FILE_LENGTH) }),
+  z.strictObject({ ...target, rubric: z.literal(true) }),
+  z.strictObject({ ...target, answer: ExerciseAnswer, assessment: z.enum(["got-it", "not-yet"]) }),
+]);
 
 export default defineHandler(async (event) => {
   const data = await userData(event);
@@ -20,9 +34,13 @@ export default defineHandler(async (event) => {
   if (!input.success)
     throw createError({
       status: 400,
-      message: "Expected starter files and optional stepId and submissionId.",
+      message: "Invalid Exercise Check submission.",
     });
   try {
+    if ("rubric" in input.data)
+      return {
+        rubric: found(await explanationRubric(event, data, lessonId, blockId, input.data.stepId)),
+      };
     const attempt = found(
       await data.checkExercise(
         lessonId,
@@ -31,7 +49,7 @@ export default defineHandler(async (event) => {
         (request) => runForSession(event, request),
       ),
     );
-    return (await presentExerciseHistory(event, data, lessonId, blockId, [attempt]))[0];
+    return found((await presentExerciseHistory(event, data, lessonId, blockId, [attempt]))[0]);
   } catch (error) {
     if (error instanceof RunnerError)
       throw createError({

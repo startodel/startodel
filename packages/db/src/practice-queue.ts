@@ -5,6 +5,7 @@ import {
   schedulePractice,
   startOfNextLocalDay,
   type Block,
+  type ExerciseTask,
   type PracticeEvent,
   type PracticeLevel,
 } from "@startodel/core";
@@ -66,8 +67,9 @@ export async function lessonExercisePractice(
   const steps = lesson.blocks.flatMap((block, ordinal) => {
     if (block.type !== "exercise" || !("statement" in block)) return [];
     const hash = blockHash(block);
-    const ids = "steps" in block ? block.steps.map((step) => step.id) : [null];
-    return ids.map((id, position) => ({
+    const tasks = "steps" in block ? block.steps : [{ ...block, id: null }];
+    return tasks.map(({ id, hints }, position) => ({
+      hint_tiers: hints.map((h) => h.tier),
       ordinal,
       position,
       lesson_id: lesson.id,
@@ -84,14 +86,35 @@ export async function lessonExercisePractice(
     blockId: string;
     stepId: string | null;
     queued: boolean;
+    solved: boolean;
+    hash: string;
+    hintTiers: ExerciseTask["hints"][number]["tier"][];
   }>(sql`
-    select distinct on (s.ordinal) s.block_id as "blockId", s.step_id as "stepId", q.id is not null as queued
+    select s.block_id as "blockId", s.step_id as "stepId", q.id is not null as queued,
+      s.exercise_hash as hash, s.hint_tiers as "hintTiers", ${stepSolved(userId, sql`s`)} as solved
     from jsonb_to_recordset(${JSON.stringify(steps)}::jsonb)
-      as s(ordinal int, position int, lesson_id uuid, block_id text, step_id text, exercise_hash text)
+      as s(ordinal int, position int, lesson_id uuid, block_id text, step_id text, exercise_hash text, hint_tiers jsonb)
     left join practice_queue q on q.user_id=${userId} and q.lesson_id=s.lesson_id
       and q.block_id=s.block_id and q.step_id is not distinct from s.step_id and q.exercise_hash=s.exercise_hash
-    order by s.ordinal, ${stepSolved(userId, sql`s`)}, s.position`);
-  return rows;
+    order by s.ordinal, s.position`);
+  return Array.from(
+    Map.groupBy(rows, (row) => row.blockId),
+    ([blockId, group]) => {
+      const { hash, stepId, queued } = group.find((step) => !step.solved) ?? group[0]!;
+      return {
+        blockId,
+        hash,
+        stepId,
+        queued,
+        steps: group.map(({ stepId, queued, solved, hintTiers }) => ({
+          stepId,
+          queued,
+          solved,
+          hintTiers,
+        })),
+      };
+    },
+  );
 }
 
 // Hash only the queued Block in its Original Language. Never return the Block itself.

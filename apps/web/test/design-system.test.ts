@@ -357,6 +357,7 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiCodeBar: "UiCodeViewer",
+    UiExerciseStep: "UiExerciseAnnouncement",
     UiTermsCheckbox: "UiQuestionnaire",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(
@@ -889,7 +890,12 @@ test("the Lesson and showcase share the Exercise v2 announcement and Solve dialo
   expect(announcement).toContain("<UiModal");
   expect(announcement).toContain("#trigger");
   expect(announcement).toContain("<UiProse");
-  expect(announcement).not.toMatch(/UiExerciseEditor|UiTestRunner|\$fetch/);
+  expect(announcement).toContain("<UiExerciseStep");
+  expect(announcement).not.toMatch(/exerciseMarkdown|\$fetch/);
+  const step = sourceOf("components/ui/ExerciseStep.vue");
+  expect(step).toContain("<UiExerciseEditor");
+  expect(step).toContain("<UiTestRunner");
+  expect(step).not.toContain("$fetch");
 });
 
 test("the Public Track and its specimen pass data to one screen and fill no slots", () => {

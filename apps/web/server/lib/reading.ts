@@ -389,6 +389,20 @@ async function exerciseReading(
   return { block, hash: original && blockHash(original) };
 }
 
+export async function explanationRubric(
+  event: RequestEvent,
+  data: UserData,
+  lessonId: string,
+  blockId: string,
+  stepId?: string,
+) {
+  const { block } = found(
+    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
+  );
+  if (block?.type !== "exercise" || !("statement" in block)) return;
+  return exerciseTaskForStep(block, stepId)?.rubric;
+}
+
 type HistoryAttempt = Awaited<ReturnType<UserData["exerciseHistory"]>>[number];
 
 export async function presentExerciseHistory(
@@ -407,7 +421,7 @@ export async function presentExerciseHistory(
     const { answer, ...summary } = learnerExerciseAttempt(attempt);
     const entry = { ...summary, stepId, serverVerified, assessmentMethod };
     if (!report) return { ...entry, answer };
-    const files: Record<string, string> = JSON.parse(answer);
+    const files: Record<string, string> | string = JSON.parse(answer);
     const { runResults, hiddenChecks } = report;
     // Positions are stable only on a matching original Block Hash. Older
     // attempts keep the original titles and clues saved at submission.
@@ -415,6 +429,22 @@ export async function presentExerciseHistory(
       hash === attempt.exerciseHash && block?.type === "exercise" && "statement" in block
         ? exerciseTaskForStep(block, stepId ?? undefined)
         : undefined;
+    // Predictions store a JSON string and one stdout comparison. Code stores a path map.
+    if (typeof files === "string") {
+      const currentGoal =
+        task?.kind === "predict" && block && "statement" in block
+          ? block.statement.goal
+          : undefined;
+      return {
+        ...entry,
+        answer: files,
+        hiddenChecks,
+        runResults: {
+          ...runResults,
+          tests: runResults.tests.map((test) => ({ ...test, name: currentGoal ?? test.name })),
+        },
+      };
+    }
     if (!task) return { ...entry, files, runResults, hiddenChecks };
     const visible = task.checks.filter((c) => c.visibility === "visible");
     const hidden = task.checks.filter((c) => c.visibility === "hidden");

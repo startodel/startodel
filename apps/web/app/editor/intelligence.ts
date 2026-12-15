@@ -27,7 +27,9 @@ export function intelligence(
   const slot = new Compartment();
   function activate(_event: Event, view: EditorView) {
     const project = openProject(path, files);
-    view.dispatch({ effects: slot.reconfigure(features(project, path, label, open)) });
+    // A modal only accepts focus and pointer events inside its own layer.
+    const dialog = view.dom.closest<HTMLElement>('[role="dialog"]');
+    view.dispatch({ effects: slot.reconfigure(features(project, path, label, open, dialog)) });
   }
   return [
     // Reserve the gutter so the word under the pointer stays put on first hover.
@@ -48,6 +50,7 @@ function features(
   path: string,
   label: string,
   open: (target: Definition) => void,
+  dialog: HTMLElement | null,
 ) {
   function jump(view: EditorView, target: Definition) {
     if (target.path !== path) return open(target);
@@ -107,14 +110,14 @@ function features(
     autocompletion({ override: [complete] }),
     tooltips({
       // Keep absolute tooltips (including iOS) out of clipped editor containers.
-      parent: document.getElementById(LAYER_ID) ?? undefined,
+      parent: dialog ?? document.getElementById(LAYER_ID) ?? undefined,
       tooltipSpace() {
         const screen = window.visualViewport;
         const top = screen?.offsetTop ?? 0;
         const left = screen?.offsetLeft ?? 0;
         return {
           top,
-          left: left + 8,
+          left: Math.max(left, dialog?.getBoundingClientRect().left ?? 0) + 8,
           right: left + (screen?.width ?? innerWidth) - 8,
           bottom: top + (screen?.height ?? innerHeight),
         };

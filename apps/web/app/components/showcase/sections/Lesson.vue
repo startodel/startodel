@@ -5,6 +5,7 @@ import {
   type SampleBlock,
   sampleLesson,
   sampleExerciseV2,
+  sampleExerciseReport,
   useSampleExercisePractice,
   sampleLessonQuestions,
   useSampleLessonEnd,
@@ -13,7 +14,7 @@ import {
   screenPath,
 } from "../sample";
 import { sampleLessonIndex, sampleStarter } from "../sample-specimens";
-const { queued, defer } = useSampleExercisePractice();
+const exercisePractice = useSampleExercisePractice();
 const alreadyQueued = useSampleExercisePractice(true);
 const end = useSampleLessonEnd();
 const localePath = useLocalePath();
@@ -241,7 +242,7 @@ const prompt =
       layout="block"
     >
       <UiLessonBlock :index="3" :block="sampleExerciseV2">
-        <UiExerciseAnnouncement :exercise="sampleExerciseV2" :queued="queued" :defer="defer" />
+        <UiExerciseAnnouncement :exercise="sampleExerciseV2" v-bind="exercisePractice" />
       </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
@@ -250,8 +251,33 @@ const prompt =
       layout="block"
     >
       <UiLessonBlock :index="3" :block="sampleExerciseV2">
-        <UiExerciseAnnouncement :exercise="sampleExerciseV2" queued :defer="alreadyQueued.defer" />
+        <UiExerciseAnnouncement :exercise="sampleExerciseV2" v-bind="alreadyQueued" />
       </UiLessonBlock>
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-check"
+      label="Check · waiting, visible and hidden results, incomplete report"
+      layout="grid"
+    >
+      <UiTestRunner running />
+      <UiTestRunner :report="sampleExerciseReport(false)" />
+      <UiTestRunner :report="sampleExerciseReport(true)" />
+      <UiTestRunner
+        :report="{ runResults: { version: 2, status: 'error', tests: [] }, hiddenChecks: [] }"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-exercise-workbench"
+      label="Exercise workbench · saved attempts"
+      layout="grid"
+    >
+      <UiExerciseWorkbench
+        v-for="save in ['unsaved', 'saving', 'saved'] as const"
+        :key="save"
+        :save="save"
+      >
+        <template #editor><UiCodeBlock language="javascript" :code="sampleStarter" /></template>
+      </UiExerciseWorkbench>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-exercise-editor"

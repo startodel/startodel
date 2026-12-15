@@ -27,7 +27,7 @@ const publicUrl = usePublicOrigin().value + useLocalePath()(screenPath("lesson")
 const translated = computed(() => props.state === "stale");
 const untranslated = computed(() => props.state === "untranslated");
 const blocks: PublicBlock[] = [...lesson.blocks, sampleExerciseV2];
-const { queued, defer } = useSampleExercisePractice(props.state === "answered");
+const exercisePractice = useSampleExercisePractice(props.state === "answered");
 const quiz = lesson.blocks.find((b) => b.type === "quiz") as Extract<SampleBlock, { type: "quiz" }>;
 const exercise = lesson.blocks.find((b) => b.type === "exercise") as Extract<
   SampleBlock,
@@ -231,7 +231,7 @@ const lock = computed(() =>
         />
       </template>
       <template #exercise-v2="{ block: b }">
-        <UiExerciseAnnouncement :exercise="b" :queued="queued" :defer="defer" />
+        <UiExerciseAnnouncement :exercise="b" v-bind="exercisePractice" />
       </template>
       <template #exercise="{ block: b }">
         <UiExercise

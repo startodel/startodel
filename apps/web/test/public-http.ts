@@ -1,4 +1,4 @@
-import { exerciseV2, exerciseTranslation } from "./exercise-v2";
+import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
@@ -8,7 +8,13 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
-import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
+import {
+  type ExerciseV2,
+  blockHash,
+  LEGAL_TERMS_VERSION,
+  NODE_RUNTIME,
+  RUN_LIMITS,
+} from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
@@ -284,25 +290,25 @@ export function publicHttpTests(
     };
     const first = { blockId: "increment", stepId: "first", queued: false };
     const only = { blockId: "single", stepId: null, queued: false };
-    expect(await read(b)).toEqual([first, only]);
+    expect(await read(b)).toMatchObject([first, only]);
     for (const action of ["later", "later", "done-for-now"]) {
       const response = await request(url + "/exercise/increment/practice", b, "POST", {
         action,
         stepId: "first",
       });
       expect(response.status).toBe(200);
-      expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+      expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
     }
-    expect(await read(a)).toEqual([first, only]);
+    expect(await read(a)).toMatchObject([first, only]);
     expect(
       (await request(url + "/exercise/single/practice", a, "POST", { action: "later" })).ok,
     ).toBe(true);
-    expect(await read(a)).toEqual([first, { ...only, queued: true }]);
-    expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+    expect(await read(a)).toMatchObject([first, { ...only, queued: true }]);
+    expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
     await owner.updateLesson(lesson.id, {
       blocks: [{ ...exerciseV2, introduction: "Practice integer addition." }, single],
     });
-    expect(await read(b)).toEqual([first, only]);
+    expect(await read(b)).toMatchObject([first, only]);
   });
 
   test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
@@ -384,10 +390,14 @@ export function publicHttpTests(
       const { due, upcoming } = await safe(await request("/api/practice-queue", b));
       return [...due, ...upcoming];
     };
-    const practice = async () =>
-      (await safe(await request("/api/lessons/" + lesson.id, b))).exercisePractice;
+    const practice = async (cookie = b) =>
+      (await safe(await request("/api/lessons/" + lesson.id, cookie))).exercisePractice;
     const reveal = { "x-startodel-step": "first" };
-    expect((await read("/solution", b, reveal)).status).toBe(200);
+    const solution = await read("/solution", b, reveal);
+    expect(solution.status).toBe(200);
+    expect(await solution.text()).not.toMatch(
+      /hiddenTest|private-(?:id|case|test)|solutionViewed|solution_viewed/,
+    );
     expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
     const stdout = (hiddenFailure: boolean) =>
       [
@@ -432,7 +442,20 @@ export function publicHttpTests(
       },
     });
     expect(pass.hiddenChecks).toEqual([{ title: "private-other" }]);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "second", queued: false },
+    ]);
+    const first = {
+      stepId: "first",
+      solved: true,
+      queued: true,
+      hintTiers: ["nudge", "concept", "near-solution"],
+    };
+    const second = { ...first, stepId: "second", solved: false, queued: false };
+    expect(await practice()).toMatchObject([{ hash: blockHash(stepped), steps: [first, second] }]);
+    expect(await practice(a)).toMatchObject([
+      { hash: blockHash(stepped), steps: [{ ...first, solved: false, queued: false }, second] },
+    ]);
     expect(fake.requests[0]).toEqual({
       runtime: "node-26",
       version: NODE_RUNTIME.version,
@@ -480,10 +503,14 @@ export function publicHttpTests(
     // Restoring the original Block restores its assessment even if the queue now holds a revision.
     await owner.updateLesson(lesson.id, { blocks: [{ ...stepped, title: "Revised" }] });
     expect(await recipient.deferExercise(lesson.id, "increment", "first")).toBe(true);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "first", queued: true },
+    ]);
     await owner.updateLesson(lesson.id, { blocks: [stepped] });
     expect(await queue()).toEqual([]);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "second", queued: false },
+    ]);
     Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
     const fail = await safe(await post({ stepId: "first", files }));
     expect(fail).toMatchObject({
@@ -519,7 +546,9 @@ export function publicHttpTests(
       runResults: { status: "error", message: expect.any(String) },
     });
     expect(await queue()).toEqual(afterFail);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "first", queued: true },
+    ]);
     expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
     expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
     const views = await env().db.$client.query(
@@ -646,6 +675,245 @@ export function publicHttpTests(
       solution: { files: [task.files[1]], explanation: task.explanation },
     });
   });
+
+  test("Solve keeps Step drafts local, reveals help before Check and shows only Session results", async () => {
+    const { owner, lesson, a } = await curriculum();
+    const [task] = exerciseV2.steps;
+    const block = {
+      ...exerciseV2,
+      steps: [
+        task!,
+        {
+          ...task!,
+          id: "second",
+          instructions: "Check another increment.",
+          hints: [task!.hints[1]!],
+        },
+      ],
+    };
+    await owner.updateLesson(lesson.id, { blocks: [block] });
+    await owner.updateProfile({ onboardedAt: new Date() });
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...runner.env,
+    });
+    onTestFinished(() => app.close());
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+    page.setDefaultTimeout(5000);
+    const [name, value] = a.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    const direct: string[] = [];
+    page.on("request", (r) => {
+      if (r.url().includes("/v1/runs")) direct.push(r.url());
+    });
+    const dialog = page.getByRole("dialog", { name: block.statement.goal });
+    const button = (name: string) => dialog.getByRole("button", { name, exact: true });
+    const editor = dialog.locator(".cm-content");
+    const open = async () => {
+      await page.goto(app.origin + "/lessons/" + lesson.id);
+      await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+      await page.getByRole("button", { name: en.exercisePractice.solve, exact: true }).click();
+      await editor.waitFor();
+    };
+    const step = (index: number) =>
+      dialog.getByRole("button", { name: new RegExp("Step " + index) });
+    const base = app.origin + "/api/lessons/" + lesson.id + "/exercise/increment";
+    const history = async () => (await page.request.get(base + "/attempts")).json();
+    await open();
+    expect(await dialog.getByRole("tab").count()).toBe(3);
+    await dialog.getByRole("tab", { name: /inc.test.js/ }).click();
+    expect(await editor.getAttribute("contenteditable")).toBe("false");
+    await dialog.getByRole("tab", { name: /fixture.js/ }).click();
+    expect(await editor.getAttribute("contenteditable")).toBe("false");
+    await dialog.getByRole("tab", { name: /inc.js/ }).click();
+    await editor.click();
+    await page.keyboard.press("Control+a");
+    await page.keyboard.insertText(
+      'import { input } from "./fixture.js";\nconst draft = 42 + input;',
+    );
+    const word = await pointAtWord(editor.locator(".cm-line").last(), "input");
+    await page.mouse.move(word.x, word.y);
+    const tooltip = page.locator(".cm-tooltip").filter({ hasText: "input: 2" });
+    await tooltip.getByRole("button", { name: en.lesson.definition }).click();
+    await editor.getByText(/export const input/).waitFor();
+    expect(await editor.getAttribute("contenteditable")).toBe("false");
+    await step(2).click();
+    expect(await editor.innerText()).toBe(task!.files[2]!.content);
+    await button(en.lesson.showHint).click();
+    await dialog.getByText("private-concept").waitFor();
+    await button(en.exercisePractice.done).click();
+    await dialog.waitFor({ state: "hidden" });
+    expect(await history()).toEqual([]);
+    expect(
+      (await (await page.request.get(app.origin + "/api/practice-queue")).json()).due,
+    ).toMatchObject([{ stepId: "second", solved: false }]);
+    await open();
+    expect(await editor.innerText()).toContain("const draft = 42");
+    await button(en.lesson.reset).click();
+    await editor.getByText(/export const inc/).waitFor();
+    expect(await editor.innerText()).toBe(task!.files[2]!.content);
+    await button(en.lesson.showHint).click();
+    await dialog.getByText("private-nudge").waitFor();
+    expect(await dialog.innerText()).not.toContain("private-concept");
+    await button("Show next hint").click();
+    await dialog.getByText("private-concept").waitFor();
+    await button(en.lesson.solution).click();
+    await dialog.getByText("private-explanation").waitFor();
+    expect(await history()).toEqual([]);
+    expect(runner.requests).toHaveLength(0);
+    await button("Insert into editor").click();
+    await editor.getByText(/private-solution/).waitFor();
+    const check = async (pass: boolean) => {
+      runner.replies.push(incrementReport(pass));
+      const response = page.waitForResponse(base + "/check");
+      await button("Check").press("Enter");
+      const result = await response;
+      expect(result.status()).toBe(200);
+      expect(await result.text()).not.toMatch(
+        /SECRET|hiddenTest|private-(?:case|test|id)|solutionViewed/,
+      );
+      await dialog
+        .locator(".s-runner")
+        .getByText(pass ? "Solved" : "Not solved yet", { exact: true })
+        .waitFor();
+    };
+    await check(true);
+    expect(await step(1).innerText()).toContain("Solved");
+    expect(await dialog.innerText()).not.toMatch(/solved with|solutionViewed|private-failure/i);
+    expect(await history()).toMatchObject([
+      { stepId: "first", assessment: "got-it", files: { "inc.js": task!.files[1]!.content } },
+    ]);
+    await step(2).click();
+    await check(false);
+    const report = await dialog.locator(".s-runner").innerText();
+    expect(report).toMatch(/Expected\s*3\s*Actual\s*2/i);
+    for (const text of ["Increments two", "inc(2) = 2", "private-title", "private-failure"])
+      expect(report).toContain(text);
+    expect(report).not.toMatch(/SECRET|private-(?:case|id|test)/);
+    expect(direct).toEqual([]);
+    expect(runner.requests).toHaveLength(2);
+    await open();
+    expect(await step(1).innerText()).toContain("Solved");
+    expect(await step(2).getAttribute("aria-pressed")).toBe("true");
+    await button("Attempt history").click();
+    await dialog.getByText("private-failure").waitFor();
+    await owner.updateLesson(lesson.id, {
+      blocks: [{ ...block, introduction: "New instructions." }],
+    });
+    await open();
+    expect(await editor.innerText()).toBe(task!.files[2]!.content);
+    expect(await step(1).innerText()).toContain("Not solved yet");
+    expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toMatch(
+      /private-|SECRET|const draft/,
+    );
+  }, 30000);
+
+  test("Session Check compares predictions on the Runner and restricts self-assessment to explanations", async () => {
+    const { owner, lesson, a, b } = await curriculum();
+    const { steps, ...shared } = exerciseV2;
+    const exercise = {
+      ...shared,
+      steps: [
+        steps[0]!,
+        {
+          id: "output",
+          kind: "predict",
+          instructions: "Predict stdout.",
+          hints: [],
+          checks: [],
+          files: [
+            { role: "readonly", path: "main.js", content: "console.log(3)" },
+            { role: "solution", path: "output.txt", content: "3\n" },
+          ],
+          explanation: "The program prints 3 and a newline.",
+        },
+        {
+          id: "reason",
+          kind: "explain",
+          instructions: "Explain the addition.",
+          hints: [],
+          checks: [],
+          files: [],
+          rubric: ["Names both operands."],
+          explanation: "Add one to two.",
+        },
+      ],
+    } satisfies ExerciseV2;
+    await owner.updateLesson(lesson.id, { blocks: [exercise] });
+    await owner.updateProfile({ onboardedAt: new Date() });
+    const runner = await fakeRunner();
+    onTestFinished(() => runner.close());
+    const app = await startBuiltServer({
+      DATABASE_URL: process.env.DATABASE_URL_TEST,
+      NUXT_APP_SECRET: env().sessionSecret,
+      ...runner.env,
+    });
+    onTestFinished(() => app.close());
+    const base = "/api/lessons/" + lesson.id + "/exercise/increment";
+    const self = { answer: "Two and one.", assessment: "got-it" };
+    for (const body of [
+      { stepId: "reason", rubric: true },
+      { stepId: "reason", ...self },
+      { stepId: "output", prediction: "3\n" },
+    ])
+      expect((await request(base + "/check", b, "POST", body)).status).toBe(404);
+    for (const stepId of ["first", "output"])
+      expect((await request(base + "/check", a, "POST", { stepId, ...self })).status).toBe(400);
+    const read = await (await request("/api/lessons/" + lesson.id, a)).text();
+    expect(read).not.toMatch(/Names both operands|private-|solutionViewed/);
+    const browser = await chromium.launch({ executablePath: chromePath() });
+    onTestFinished(() => browser.close());
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    const [name, value] = a.split("=");
+    await page.context().addCookies([{ name: name!, value: value!, url: app.origin }]);
+    await page.goto(app.origin + "/lessons/" + lesson.id);
+    await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+    await page.getByRole("button", { name: en.exercisePractice.solve, exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    const check = () =>
+      dialog.getByRole("button", { name: en.exercisePractice.check, exact: true }).click();
+    await dialog.getByRole("button", { name: /Step 2/ }).click();
+    await dialog.getByRole("button", { name: en.lesson.solution }).click();
+    await dialog.getByRole("button", { name: en.exercisePractice.insert }).click();
+    expect(await dialog.getByRole("textbox").last().inputValue()).toBe("3\n");
+    runner.replies.push({ stdout: "3\n" });
+    await check();
+    await dialog.getByRole("button", { name: /Step 2.*Solved/ }).waitFor();
+    await dialog.getByRole("button", { name: /Step 3/ }).click();
+    await dialog.getByRole("textbox").fill("Two and one.");
+    await check();
+    await dialog.getByText("Names both operands.").waitFor();
+    await dialog.getByRole("button", { name: en.practiceQueue.solved, exact: true }).click();
+    await dialog.getByRole("button", { name: /Step 3.*Solved/ }).waitFor();
+    expect(runner.requests).toMatchObject([
+      { command: "run", files: [{ path: "main.js", role: "entry" }] },
+    ]);
+    const history = await (await request(base + "/attempts", a)).json();
+    expect(history).toMatchObject([
+      {
+        stepId: "reason",
+        answer: "Two and one.",
+        assessment: "got-it",
+        assessmentMethod: "self",
+        serverVerified: false,
+      },
+      {
+        stepId: "output",
+        answer: "3\n",
+        assessment: "got-it",
+        assessmentMethod: "test_execution",
+        serverVerified: true,
+        runResults: { status: "pass" },
+      },
+    ]);
+    expect(JSON.stringify(history)).not.toMatch(/solutionViewed|private-/);
+  }, 30000);
 
   async function codeLesson() {
     const { owner, track, topic, kept, lesson, privateLesson, a, b, api, enroll } =

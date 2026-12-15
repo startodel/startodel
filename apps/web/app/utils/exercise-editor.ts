@@ -56,6 +56,7 @@ export function mountEditor(
   label: string,
   keyboardHelp: string,
   onEdit: (value: string) => void,
+  readOnly = false,
 ) {
   return new EditorView({
     parent,
@@ -66,6 +67,13 @@ export function mountEditor(
       lineNumbers(),
       EditorView.lineWrapping,
       EditorState.tabSize.of(2),
+      readOnly
+        ? [
+            EditorState.readOnly.of(true),
+            EditorView.editable.of(false),
+            EditorView.contentAttributes.of({ tabindex: "0", "aria-readonly": "true" }),
+          ]
+        : [],
       indentOnInput(),
       closeBrackets(),
       history(),

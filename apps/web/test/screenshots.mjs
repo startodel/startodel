@@ -1,3 +1,4 @@
+import { checkExercisePanel } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
@@ -49,6 +50,7 @@ const flows = [
   "--dashboard",
   "--progress",
   "--lesson-blocks",
+  "--exercise-check",
   "--code-run",
   "--editor",
   "--topic-completion",
@@ -709,6 +711,11 @@ async function exercise() {
     await owner.updateLesson(lesson.id, { blocks: lesson.blocks });
     await refresh();
     assert.equal(await editor.innerText(), "updated()");
+    assert.deepEqual(errors, []);
+    return;
+  }
+  if (flow === "--exercise-check") {
+    await checkExercisePanel({ page, owner, visit, shot, runner, cascade });
     assert.deepEqual(errors, []);
     return;
   }
@@ -2578,7 +2585,7 @@ try {
   }
   github = await localGitHub(deterministic);
   google = await localGoogle(github.email, deterministic);
-  if (flow === "--code-run") runner = await fakeRunner();
+  if (flow === "--code-run" || flow === "--exercise-check") runner = await fakeRunner();
   server = startServer(true);
   await server.ready();
   startedFlow = true;

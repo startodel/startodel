@@ -1,3 +1,9 @@
+import type {
+  ExerciseActions,
+  ExercisePractice,
+  ExerciseHistoryEntry,
+} from "../../ui-types/exercise";
+import type { ExerciseReport } from "@startodel/core";
 import { lessonEndAction } from "../../ui-types/lesson";
 import {
   learnerQuizQuestion,
@@ -368,17 +374,81 @@ export const sampleExerciseV2: PublicExercise = {
     constraints: ["Return zero if the timer fired early."],
     estimatedMinutes: 5,
   },
-  files: [{ role: "starter", path: "lag.js", content: "export function lag(due, now) {}" }],
-  checks: [],
+  files: [
+    { role: "starter", path: "lag.js", content: "export function lag(due, now) {\n  return 0;\n}" },
+    { role: "test", path: "lag.test.js", content: "assert.equal(lag(100, 112), 12);" },
+  ],
+  checks: [{ id: "late", title: "Measures a late timer", visibility: "visible" }],
 };
 
+const lagSolution = "export function lag(due, now) {\n  return Math.max(0, now - due);\n}";
+export function sampleExerciseReport(pass: boolean): ExerciseReport {
+  return {
+    runResults: {
+      version: 2,
+      status: pass ? "pass" : "fail",
+      tests: [
+        {
+          name: "Measures a late timer",
+          status: pass ? "pass" : "fail",
+          message: pass ? "" : "Expected 12, actual 0",
+          output: pass ? "12 ms" : "0 ms",
+        },
+      ],
+    },
+    hiddenChecks: [
+      { title: "Handles an early timer", ...(!pass && { onFail: "Consider the lower bound." }) },
+    ],
+  };
+}
 export function useSampleExercisePractice(queuedInitially = false) {
-  const queued = ref(queuedInitially);
-  function defer() {
-    queued.value = true;
-    return Promise.resolve(true);
-  }
-  return { queued, defer };
+  const practice = reactive<ExercisePractice>({
+    hash: "timers",
+    steps: [
+      { stepId: null, queued: queuedInitially, solved: false, hintTiers: ["nudge", "concept"] },
+    ],
+  });
+  const history: ExerciseHistoryEntry[] = [];
+  const actions: ExerciseActions = {
+    async defer(_, step) {
+      step.queued = true;
+      return true;
+    },
+    async hint(_, tier) {
+      return tier === "nudge"
+        ? "Compare the two timestamps."
+        : "Use `Math.max` to exclude negative delays.";
+    },
+    async solution(step) {
+      step.queued = true;
+      return {
+        files: [{ path: "answer.js", role: "solution", content: lagSolution }],
+        explanation: "Subtract the scheduled time and keep the result at or above zero.",
+      };
+    },
+    async check(step, input) {
+      if (!("files" in input)) throw new Error("The timer example expects a file.");
+      const { files } = input;
+      const pass = files["lag.js"] === lagSolution;
+      step.solved = pass;
+      step.queued = true;
+      const attempt: ExerciseHistoryEntry = {
+        ...sampleExerciseReport(pass),
+        files,
+        id: crypto.randomUUID(),
+        createdAt: new Date().toISOString(),
+        assessment: pass ? "got-it" : "not-yet",
+        versionStatus: "current",
+        feedback: null,
+      };
+      history.unshift(attempt);
+      return attempt;
+    },
+    async history() {
+      return history;
+    },
+  };
+  return { practice, actions, lessonId: queuedInitially ? "design-queued" : "design-timers" };
 }
 
 export const sampleLesson = {

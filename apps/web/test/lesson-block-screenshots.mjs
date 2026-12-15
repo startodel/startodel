@@ -131,7 +131,7 @@ async function checkTallDiagram(page) {
 
 async function checkExercisePractice({ page, visit, shot, lesson, next, cascade }) {
   const card = page.locator("#lesson-block-increment");
-  const dialog = page.getByRole("dialog", { name: en.block.exercise, exact: true });
+  const dialog = page.getByRole("dialog", { name: exerciseV2.statement.goal, exact: true });
   const button = (parent, name) => parent.getByRole("button", { name, exact: true });
   const solve = button(card, en.exercisePractice.solve);
   const later = button(card, en.exercisePractice.later);
@@ -185,11 +185,11 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
       await shot(`lesson-exercise-panel-${theme}-${width}`, { fullPage: false });
       if (cascade && theme === "light") await checkCascade(page, "/lessons/" + lesson.id, [width]);
       if (width === 390) {
-        const test = dialog.locator("pre").filter({ hasText: "test('positive'" });
-        assert.ok(
-          await test.evaluate((el) => el.scrollWidth <= el.clientWidth),
-          "the file wraps in the sheet",
-        );
+        await dialog.getByRole("tab", { name: "inc.test.js" }).click();
+        const test = dialog.locator(".cm-content");
+        await test.waitFor();
+        assert.equal(await test.getAttribute("contenteditable"), "false");
+        assert.match(await test.innerText(), /test\('positive'/);
         for (const target of [
           button(dialog, en.ui.close),
           button(dialog, en.exercisePractice.done),
@@ -239,7 +239,7 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   await card.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
   const before = await scroll();
   const start = button(card, ru.exercisePractice.solve);
-  const sheet = page.getByRole("dialog", { name: ru.block.exercise, exact: true });
+  const sheet = page.getByRole("dialog", { name: exerciseV2.statement.goal, exact: true });
   await start.click();
   assert.ok(
     await sheet.locator(".s-modal__body").evaluate((el) => {
@@ -263,9 +263,19 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   const details = await read.json();
   assert.equal(details.readAt, null);
   assert.deepEqual(details.exerciseAttempts, []);
-  assert.deepEqual(details.exercisePractice, [
-    { blockId: "increment", stepId: null, queued: true },
+  assert.deepEqual(details.exercisePractice[0].steps, [
+    { stepId: null, solved: false, queued: true, hintTiers: ["nudge", "concept", "near-solution"] },
   ]);
+  assert.deepEqual(
+    await (
+      await page
+        .context()
+        .request.get(
+          new URL("/api/lessons/" + next.id + "/exercise/increment/attempts", page.url()).href,
+        )
+    ).json(),
+    [],
+  );
 }
 
 export async function checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic }) {

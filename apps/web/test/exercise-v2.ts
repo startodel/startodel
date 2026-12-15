@@ -84,3 +84,31 @@ export const exerciseTranslation = {
     },
   ],
 };
+
+export function incrementReport(pass: boolean) {
+  function suite(file: string, name: string, output: string, message: string) {
+    return [
+      { file, type: "test:stdout", data: { message: output } },
+      { file, type: pass ? "test:pass" : "test:fail", data: { name, assertion: true, message } },
+      {
+        file,
+        type: "test:summary",
+        data: { tests: 1, passed: pass ? 1 : 0, failed: pass ? 0 : 1, success: pass },
+      },
+    ];
+  }
+  return {
+    stdout: [
+      ...suite(
+        "inc.test.js",
+        "positive",
+        pass ? "inc(2) = 3" : "inc(2) = 2",
+        "Expected 3, actual 2",
+      ),
+      ...suite("private-case.js", "private-id", "SECRET output", "SECRET assertion"),
+    ]
+      .map((event) => JSON.stringify(event))
+      .join("\n"),
+    exitCode: pass ? 0 : 1,
+  };
+}
