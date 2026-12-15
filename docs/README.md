@@ -61,3 +61,4 @@
 - [ADR 0053. Code runner service](adr/0053-code-runner-service.md)
 - [ADR 0054. Runnable and annotated Code Blocks](adr/0054-runnable-and-annotated-code-blocks.md)
 - [ADR 0055. Optional Exercise practice and Exercise v2](adr/0055-optional-exercise-practice.md)
+- [ADR 0056. Solve Track Exercises once on dedicated pages](adr/0056-track-exercises.md)

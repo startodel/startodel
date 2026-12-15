@@ -14,6 +14,8 @@ Use `get_profile`, `get_progress`, `list_tracks` and `get_track_graph` to find a
 
 ## Work through an Exercise
 
+> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Track Exercises will close once solved or once the learner reveals the solution. The Lesson workflow and Practice Queue below still apply today.
+
 Use `get_lesson` with `lessonId` to read the Statement, Steps, starter files, read-only files, visible tests and visible Checks. When teaching from an original Lesson the learner owns, keep the author-only fields private. The learner can use **Solve** in the Lesson, skip the Exercise, choose **Later** or close an unfinished Step with **Done for now**.
 
 Use the Exercise’s `blockId` with the same `lessonId`. For a stepped Exercise, include the selected `stepId` for help and submissions. Omit it for a single task. Pass `track` (slug or UUID) when studying from a Track. The Tools use the Track’s Reading Language with the learner’s preferred UI language as a fallback when available.

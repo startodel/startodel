@@ -9,6 +9,8 @@ skillDescription: Review due Topics through a Practice Quiz or agent-led practic
 
 When planning a Review for one Track, call `get_progress` with `track` (slug or UUID). Use `nextStep`, `dueReviews` and `quizMistakes` to choose a Topic and a question. Check Lesson counts and Practice Level in `perTopic`. Offer `dueExerciseSteps` separately. The `exercises` groups distinguish solved, deferred, attempted but unsolved and not started. A deferred Exercise has a queued Step without an assessment on the current Block Hash.
 
+> **Planned in [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).** Startodel will stop scheduling Exercises and retire the Practice Queue and Practice Level. The current workflow still applies today.
+
 When the Next Step recommends a Review, open its `topicId` with `get_topic`. Use `list_due_reviews` when the learner wants to choose another due Topic. Use `get_profile` to calibrate practice. For an agent-led Review, record the Verdict with `record_review_result`. Use `set_mastery` for a change in demonstrated depth.
 
 A complete Topic at Mastery level 1 becomes due immediately if it has Quiz questions. Practice records a Quiz Attempt for each Quiz. Mastery rises to 2 when each Quiz has at least 80% correct on its latest Attempt. The Practice Verdict uses the combined first responses. A perfect score earns strong. A partial or weak Verdict schedules a retry in 24 hours if Mastery is still 1.
