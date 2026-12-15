@@ -52,7 +52,7 @@ Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 - `code_not_runnable_when_runtime_available` flags a supported example left plain.
 - `code_retold_in_following_theory` flags a line-by-line retelling in a Theory Block immediately after a Code Block. Look for repeated markers such as “Line N” or “Строка N”.
 - `run_instruction_in_prose` flags directions such as “save to a file”, “run locally”, “copy this”, “сохрани”, “запусти у себя” or “скопируй”.
-- `prediction_in_prose` flags an output question in Theory or a Callout immediately before or after a runnable Code Block without `prediction`.
+- `prediction_in_prose` flags an output question in Theory or a Callout immediately before or after a runnable Code Block without `prediction`. Beside a plain example in a supported language, require an explicit request to predict output and compare it after running.
 
 ## Example
 

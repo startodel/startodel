@@ -76,11 +76,39 @@ const outputQuestions = [
   /^(?:до запуска\s+)?запиши(?:те)?\s+порядок(?:\s+(?:вывода|строк|сообщений)(?!\p{L})|\s*$)/iu,
 ];
 
-function asksForOutput(parts: Token[]) {
-  return proseText(parts)
-    .trim()
-    .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
-    .some((part) => outputQuestions.some((pattern) => pattern.test(part)));
+// A plain example may be a fragment. Require an explicit prediction and a run to compare it with.
+const deferredPredictions = [
+  {
+    prompt:
+      /(?:^|[.!?:,]\s*)(?:predict (?:the )?(?:output|print order)|write(?: down)? (?:the )?expected (?:output|(?:print )?order))\b/i,
+    compare:
+      /\b(?:after running(?: it| the (?:code|program))?,? compare|compare(?: it)? after running|run(?: it| the (?:code|program))? and compare)\b/i,
+  },
+  {
+    prompt:
+      /(?:^|[.!?:,]\s*)(?:предскажи(?:те)? (?:вывод|порядок (?:вывода|строк|сообщений))|запиши(?:те)? ожидаемый (?:порядок|вывод))(?!\p{L})/iu,
+    compare:
+      /(?<!\p{L})(?:после запуска,? сравни(?:те)?|сравни(?:те)?(?: его)? после запуска|запусти(?:те)?(?: код| программу)? и сравни(?:те)?)(?!\p{L})/iu,
+  },
+];
+
+function asksForOutput(parts: Token[], runnable: boolean) {
+  const text = proseText(parts).trim().replace(/\s+/g, " ");
+  if (
+    runnable &&
+    text
+      .split(/(?:[.!?:]|,(?=\s*(?:predict|guess|write down|угадай|предскажи|запиши)))\s*/iu)
+      .some((part) => outputQuestions.some((pattern) => pattern.test(part)))
+  )
+    return true;
+  return deferredPredictions.some(({ prompt, compare }) => {
+    const request = prompt.exec(text);
+    return request && compare.test(text.slice(request.index + request[0].length));
+  });
+}
+
+function plainNodeExample(block: Record<string, unknown>) {
+  return !block.runnable && typeof block.language === "string" && nodeEntryPath(block.language);
 }
 
 function proseText(parts: Token[], includeInline?: RegExp) {
@@ -156,12 +184,7 @@ export function lessonTeachingIssues(
             ? "Introduce examples with prediction on a runnable Code Block. For a legacy predict Exercise, show the program in starterCode or directly above."
             : "Show the program in starterCode or in a Code Block immediately before this Exercise.",
       });
-    if (
-      block.type === "code" &&
-      !block.runnable &&
-      typeof block.language === "string" &&
-      nodeEntryPath(block.language)
-    )
+    if (block.type === "code" && plainNodeExample(block))
       issues.push({
         code: "code_not_runnable_when_runtime_available",
         ...location,
@@ -174,15 +197,18 @@ export function lessonTeachingIssues(
       if (
         text.path === "markdown" &&
         [blocks[index - 1], blocks[index + 1]].some(
-          (b) => b?.type === "code" && b.runnable === true && !b.prediction,
-        ) &&
-        text.paragraphs.some(asksForOutput)
+          (b) =>
+            b?.type === "code" &&
+            !b.prediction &&
+            (b.runnable === true || plainNodeExample(b)) &&
+            text.paragraphs.some((parts) => asksForOutput(parts, b.runnable === true)),
+        )
       )
         issues.push({
           code: "prediction_in_prose",
           ...location,
           patchPath: text.path,
-          message: "Move the output question to prediction on the adjacent runnable Code Block.",
+          message: "Use prediction on a runnable Code Block for this output question.",
         });
       if (block.type === "theory" && blocks[index - 1]?.type === "code") {
         const markers = text.paragraphs

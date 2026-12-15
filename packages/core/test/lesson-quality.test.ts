@@ -205,7 +205,7 @@ const predict = {
 const sample = { type: "code", id: "sample", language: "js", code: "console.log(1);" };
 const runnableSample = { ...sample, runnable: true, runtime: "node-26" };
 
-test("prediction_in_prose only flags questions beside runnable Code Blocks", () => {
+test("a standalone output question only warns beside a runnable Code Block", () => {
   const prompt = "What will this print?";
   const { issues } = report(
     lesson([theory("question", prompt), sample], "plain"),
@@ -214,6 +214,52 @@ test("prediction_in_prose only flags questions beside runnable Code Blocks", () 
   expect(issues.filter((i) => i.code === "prediction_in_prose")).toMatchObject([
     { lessonId: "runnable", blockId: "question" },
   ]);
+});
+
+test.each([
+  "Write down the expected order and compare it after running the code.",
+  "Write the expected output. After running the program, compare it with your answer.",
+  "Predict the output. After running, compare it with your prediction.",
+  "Predict the output, then run it and compare.",
+  "Запиши ожидаемый порядок двух строк. После запуска сравни его с фактическим выводом.",
+  "Запиши ожидаемый вывод и сравни его после запуска.",
+  "Предскажи вывод, затем запусти код и сравни.",
+])(
+  "prediction_in_prose catches a deferred output comparison beside a Node example: %s",
+  (prompt) => {
+    const question = theory("question", prompt);
+    const { ok, issues } = report(
+      lesson([question, sample], "plain"),
+      lesson([{ ...sample, language: "ts" }, question], "typescript"),
+      lesson([question, runnableSample], "runnable"),
+      lesson([question, { ...runnableSample, prediction: "What prints?" }], "covered"),
+      lesson([question, { ...sample, language: "python" }], "unsupported"),
+      lesson([question, theory("gap", "Read the code."), sample], "distant"),
+      lesson([theory("literal", "`" + prompt + "`"), sample], "inline"),
+    );
+    expect(ok).toBe(true);
+    expect(issues.filter((i) => i.code === "prediction_in_prose")).toMatchObject([
+      { lessonId: "plain", blockId: "question", patchPath: "markdown" },
+      { lessonId: "typescript", blockId: "question", patchPath: "markdown" },
+      { lessonId: "runnable", blockId: "question", patchPath: "markdown" },
+    ]);
+  },
+);
+
+test("plain examples need both an output prediction and a comparison after running", () => {
+  for (const prompt of [
+    "Write down the expected output.",
+    "Compare the expected output after running the program.",
+    "Predict the cost, then run it and compare.",
+    "Write the output to a file. After running the program, compare the files.",
+    "After running the code, compare the results. Predict the output of the next example.",
+    "Запиши порядок действий. После запуска сравни его с планом.",
+    "Запиши вывод в файл и сравни его после запуска.",
+    "Запиши ожидаемый вывод и сравни его с документацией.",
+  ])
+    expect(
+      report(lesson([theory("question", prompt), sample])).issues.map((i) => i.code),
+    ).not.toContain("prediction_in_prose");
 });
 
 test.each([
