@@ -84,23 +84,7 @@ Select a runtime by ID only. The server chooses the version and image. The Runne
 
 Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Only `runnable: true` accepts `runtime`, `prediction` and `expectedOutput`.
 
-This runnable Python Code Block shows which endpoint `range` leaves out.
-
-```json
-{
-  "type": "code",
-  "language": "python",
-  "runnable": true,
-  "runtime": "python-3.15",
-  "code": "squares = [n * n for n in range(4)]\nprint(squares)",
-  "prediction": "Which square appears last?",
-  "expectedOutput": "[0, 1, 4, 9]\n",
-  "notes": [
-    { "line": 1, "text": "`range(4)` stops before 4, so the last multiplication is `3 * 3`." },
-    { "line": 2, "text": "`print` displays the four squares in order." }
-  ]
-}
-```
+See [Python examples](references/python.md) for a runnable Code Block with a Prediction and a complete Exercise with a visible Check.
 
 For one file, put the source in `code`. For workers, modules or input files, use one Code Block group. Supply 2 to 8 ordered `files`, each with `path` and `code`, and one `entry` matching exactly one path. Omit top-level `code` and `notes`. Include every input the program needs, as in the [file reader](references/stream-roles-beginner.md).
 
@@ -219,20 +203,9 @@ Use `type: "exercise"` with a structured `statement`. Omit legacy `prompt` and `
 
 **Node.js.** Quote each Check id as the test name. Import `test` from `node:test` and assertions from `node:assert/strict`. Import the starter by relative path. See the [timer Exercise](references/level-pair.md) for a complete example.
 
-**Python.** Name starters with the `.py` extension. Name each visible or hidden test file `test_<name>.py`, using letters A to Z, digits or underscores for the name. Write one `unittest.TestCase` method per Check. The complete method name, including `test_`, is the Check id. Omit `unittest.main()`. The Runner loads each suite in isolated mode with the working directory off its import path. Use `subprocess` to run the learner’s file. For a function, run the import and call in a child with `[sys.executable, "-c", "from calc import add; print(add(1, 2))"]`. Keep the comparison in the test process.
+**Python.** Name starters with the `.py` extension. Name each visible or hidden test file `test_<name>.py`, using ASCII letters, digits or underscores for the name. Write one `unittest.TestCase` method per Check. The complete method name, including `test_`, is the Check id. Omit `unittest.main()`. The Runner loads each suite in isolated mode with the working directory off its import path. Use `subprocess` to run the learner’s file. For a function, run the import and call in a child with `[sys.executable, "-c", "from calc import add; print(add(1, 2))"]`. Keep the comparison in the test process.
 
-For example, pair the Check id `test_increment` with this `test_main.py` for a program that increments an integer read from stdin.
-
-```python
-import subprocess
-import sys
-import unittest
-
-class Increment(unittest.TestCase):
-    def test_increment(self):
-        output = subprocess.check_output([sys.executable, "main.py"], input="2\n", text=True)
-        self.assertEqual(output, "3\n")
-```
+See [the Python Exercise](references/python.md) for the `test_increment` Check and its matching `test_main.py`.
 
 Each test file runs in its own process with a fresh copy of the program. Use one named test per Check and include every Check exactly once. Avoid extra, skipped or pending tests. Use separate files when Checks need distinct output. The visible results show Check titles, assertion differences or error diagnostics and up to 500 characters of program output per file. For a hidden Check the learner receives only its title and, on failure, its `onFail` clue. Hidden failures affect the overall result. An incomplete report or errors in every Check leave the attempt unassessed. A completed pass or fail records a server assessment with `test_execution`. Agents cannot submit that method.
 
