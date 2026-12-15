@@ -119,7 +119,7 @@ test("a Code Block has a single source or an ordered group, with an explicit run
     expect(BlockInput.safeParse(invalid).success).toBe(false);
 });
 
-test("only JavaScript and TypeScript can run as a single file or a group", () => {
+test("Node accepts only JavaScript and TypeScript as a single file or a group", () => {
   for (const block of [{ ...single, ...run }, group]) {
     for (const language of ["javascript", "TypeScript", "mjs", "cts"])
       expect(BlockInput.safeParse({ ...block, language }).success).toBe(true);
@@ -455,4 +455,33 @@ test("both readers inherit source and anchors and fall back to original annotati
   expect(() =>
     validateBlockTranslation(one, { notes: [{ line: 2, text: "Read" }, notes[1]] }),
   ).toThrow(/notes\[0\]/);
+});
+
+test("Python examples match the language, runtime id and .py entry", () => {
+  const block = {
+    ...single,
+    language: "python",
+    code: "print(42)",
+    runnable: true,
+    runtime: "python-3.15",
+  };
+  const group = {
+    ...block,
+    language: "py",
+    code: undefined,
+    entry: "lib/main.py",
+    files: [
+      { path: "lib/main.py", code: "print(42)" },
+      { path: "data.txt", code: "42" },
+    ],
+  };
+  expect(Block.parse(block)).toEqual(block);
+  expect(BlockInput.parse(group)).toEqual(group);
+  for (const invalid of [
+    { ...block, runtime: "python:3.15" },
+    { ...block, image: "python" },
+    { ...block, language: "js" },
+    { ...group, entry: "data.txt" },
+  ])
+    expect(BlockInput.safeParse(invalid).success).toBe(false);
 });

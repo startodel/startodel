@@ -1592,6 +1592,8 @@
     "timeouts": "Timeouts"
   },
   "showcase": {
+    "pythonExample": "Runnable Python example",
+    "sampleOutput": "Run shows sample output for the original code.",
     "colour": "Colour",
     "colourLead": "Each swatch shows light on the left and dark on the right. Both values come from one light-dark() declaration.",
     "colourGroups": {

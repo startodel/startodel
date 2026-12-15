@@ -141,7 +141,7 @@ jobs:
         run: docker logs startodel
 
   runner:
-    name: Runner integration and Node compatibility (runc only)
+    name: Runner integration for Node and Python (runc only)
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -151,12 +151,15 @@ jobs:
           node-version-file: .nvmrc
       - uses: pnpm/action-setup@v6
       - run: pnpm install --frozen-lockfile
-      - name: Pre-pull the pinned sandbox image
-        run: docker pull node:26.15.0-bookworm-slim@sha256:4a5807762790d6e489c993634938788d597859e636be4c5219f4f3690119ba2f
+      - name: Pre-pull both pinned sandbox images
+        run: |
+          source ops/runner/images.sh
+          docker pull "$node_image"
+          docker pull "$python_image"
       - name: Build the Runner image
         run: docker build -t startodel-runner:ci apps/runner
       - name: Runner image imports its contract without workspace packages
-        run: docker run --rm startodel-runner:ci node -e "import('./src/contract.ts')"
+        run: docker run --rm startodel-runner:ci node -e "Promise.all([import('./src/contract.ts'), import('./src/policy.ts')])"
       - name: Validate Runner Compose configuration
         run: docker compose -f apps/runner/compose.yaml config --quiet
         env:

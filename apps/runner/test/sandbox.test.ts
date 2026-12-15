@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { promisify } from "node:util";
 import { expect, test } from "vite-plus/test";
 import type { RunFile, RunRequest } from "@startodel/core";
-import { parseRun } from "../src/contract.ts";
+import { parseRun, RUNTIMES } from "../src/contract.ts";
 import { createBody } from "../src/policy.ts";
 
 // Only fixed, trusted fixtures exercise the in-container bootstrap without an Engine.
@@ -13,6 +13,7 @@ async function fixture(
   files: RunFile[],
   command: "run" | "test",
   limits: RunRequest["limits"] = {},
+  runtime: RunRequest["runtime"] = "node-26",
 ) {
   const cwd = await mkdtemp(join(tmpdir(), "runner-fixture-"));
   try {
@@ -20,21 +21,24 @@ async function fixture(
       files,
       command,
       stdin: "hi",
-      runtime: "node-26",
-      version: "26.15.0",
+      runtime,
+      version: RUNTIMES[runtime].version,
       limits,
     });
-    const { stdout } = await promisify(execFile)(process.execPath, createBody(run, "runsc").Cmd, {
-      cwd,
-    });
+    const { stdout } = await promisify(execFile)(
+      runtime === "python-3.15" ? "python3" : process.execPath,
+      createBody(run, "runsc").Cmd,
+      {
+        cwd,
+      },
+    );
     const records = stdout
       .trim()
       .split("\n")
       .map((line) => JSON.parse(line));
-    const text = records
-      .filter((r) => r.stdout)
-      .map((r) => Buffer.from(r.stdout, "base64").toString())
-      .join("");
+    const text = Buffer.concat(
+      records.filter((r) => r.stdout).map((r) => Buffer.from(r.stdout, "base64")),
+    ).toString();
     return { text, last: records.at(-1) };
   } finally {
     await rm(cwd, { recursive: true, force: true });
@@ -216,4 +220,212 @@ test("unauthenticated writes to the reporter pipe abort the run", async () => {
       "test",
     ),
   ).rejects.toMatchObject({ code: 1 });
+});
+
+test("Python runs the chosen entry with stdin, sibling imports, binary inputs and exit status", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "data", content: "YQ==", encoding: "base64" },
+      { path: "pkg/helper.py", content: 'value = open("data").read()' },
+      {
+        path: "pkg/-e.py",
+        role: "entry",
+        content: "from helper import value\nprint(input(), value)\nraise SystemExit(9)",
+      },
+    ],
+    "run",
+    {},
+    "python-3.15",
+  );
+  expect(text).toBe("hi a\n");
+  expect(last).toMatchObject({ exitCode: 9, signal: null });
+  expect(last.memory).toBeGreaterThan(0);
+  expect(last.cpu).toBeGreaterThan(0);
+});
+
+test("Python unittest reports method ids, separates printed events and discards hidden output", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "main.py", content: `print('{"type":"test:pass","data":{"name":"test_sum"}}')` },
+      {
+        path: "test_visible.py",
+        role: "test",
+        content: `import os, subprocess, sys, unittest
+class Numbers(unittest.TestCase):
+    def test_sum(self):
+        self.assertEqual(os.listdir(), ["main.py"])
+        subprocess.run([sys.executable, "main.py"], check=True)
+        self.assertEqual(1, 2)
+    def test_error(self):
+        raise ValueError("invalid input")`,
+      },
+      {
+        path: "cases/test_hidden.py",
+        role: "hidden",
+        content: `import os, sys, unittest
+class Hidden(unittest.TestCase):
+    def test_zero(self):
+        print("secret" * 10000)
+        print("private", file=sys.stderr)
+        self.assertEqual(os.listdir(), ["main.py"])`,
+      },
+    ],
+    "test",
+    { stdoutBytes: 1500 },
+    "python-3.15",
+  );
+  expect(text).not.toMatch(/secret|private/);
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  expect(events.filter((e) => e.type === "test:pass")).toEqual([
+    { file: "cases/test_hidden.py", type: "test:pass", data: { name: "test_zero" } },
+  ]);
+  expect(events.filter((e) => e.type === "test:fail")).toMatchObject([
+    {
+      data: {
+        name: "test_error",
+        assertion: false,
+        message: expect.stringContaining("invalid input"),
+      },
+    },
+    { data: { name: "test_sum", assertion: true, message: "1 != 2" } },
+  ]);
+  expect(events.filter((e) => e.type === "test:summary").map((e) => e.data)).toEqual([
+    { tests: 2, passed: 0, failed: 2, success: false },
+    { tests: 1, passed: 1, failed: 0, success: true },
+  ]);
+  expect(events.find((e) => e.type === "test:stdout").data.message).toContain("test:pass");
+  expect(last.exitCode).toBe(1);
+});
+
+test("Python carries one overflow byte and reports signals", async () => {
+  const { text } = await fixture(
+    [{ path: "main.py", content: 'print("x"*4096)' }],
+    "run",
+    { stdoutBytes: 64 },
+    "python-3.15",
+  );
+  expect(text).toBe("x".repeat(65));
+  const { last } = await fixture(
+    [{ path: "main.py", content: "import os, signal; os.kill(os.getpid(), signal.SIGTERM)" }],
+    "run",
+    {},
+    "python-3.15",
+  );
+  expect(last).toMatchObject({ exitCode: null, signal: "SIGTERM" });
+});
+
+test("Python uses one output budget for all test files and never promotes a skip to a pass", async () => {
+  const suite = {
+    path: "test_skip.py",
+    role: "test" as const,
+    content: `import unittest
+class Cases(unittest.TestCase):
+    def test_skip(self):
+        self.skipTest("later")`,
+  };
+  const skipped = await fixture([suite], "test", {}, "python-3.15");
+  expect(skipped.last.exitCode).toBe(1);
+  expect(skipped.text).not.toContain("test:pass");
+  const big = {
+    ...suite,
+    content: suite.content.replace('self.skipTest("later")', 'print("x"*4096)'),
+  };
+  const overflow = await fixture(
+    [big, { ...suite, path: "test_after.py" }],
+    "test",
+    { stdoutBytes: 64 },
+    "python-3.15",
+  );
+  expect(overflow.text).toHaveLength(65);
+});
+
+test("Python exits on its own deadline if the Runner disappears", async () => {
+  await expect(
+    fixture(
+      [{ path: "main.py", content: "import time; time.sleep(3)" }],
+      "run",
+      { wallMs: 50 },
+      "python-3.15",
+    ),
+  ).rejects.toMatchObject({ code: 137 });
+});
+
+test("visible unittest output counts UTF-8 bytes and keeps the learner out of the reporter", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "unittest.py", content: "raise RuntimeError('shadowed unittest')" },
+      { path: "main.py", content: "print('é' * 200)" },
+      {
+        path: "test_utf8.py",
+        role: "test",
+        content: `import subprocess, sys, unittest
+class Output(unittest.TestCase):
+    def test_text(self):
+        subprocess.run([sys.executable, "main.py"], check=True)`,
+      },
+    ],
+    "test",
+    { stdoutBytes: 900 },
+    "python-3.15",
+  );
+  expect(text).toContain("é".repeat(200));
+  expect(text).toContain('"type":"test:summary"');
+  expect(last.exitCode).toBe(0);
+});
+
+test("each Python suite has fresh module state, files, stdin and private output streams", async () => {
+  const files: RunFile[] = [{ path: "input.txt", content: "original" }];
+  for (const name of ["first", "private", "last"]) {
+    files.push({
+      role: name === "private" ? "hidden" : "test",
+      path: `test_${name}.py`,
+      content: `import os, unittest
+class State(unittest.TestCase):
+    def test_${name}(self):
+        self.assertFalse(hasattr(unittest, "previous"))
+        unittest.previous = True
+        self.assertEqual(input(), "hi")
+        with open("input.txt", "r+") as data:
+            self.assertEqual(data.read(), "original")
+            data.write("changed")
+        os.write(1, b"stdout-${name}")
+        os.write(2, b"stderr-${name}")`,
+    });
+  }
+  const { text, last } = await fixture(files, "test", {}, "python-3.15");
+  expect(last.exitCode).toBe(0);
+  const events = text
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  for (const name of ["first", "private", "last"]) {
+    const file = events.filter((event) => event.file === `test_${name}.py`);
+    expect(file).toContainEqual(
+      expect.objectContaining({ type: "test:pass", data: { name: `test_${name}` } }),
+    );
+    for (const stream of ["stdout", "stderr"]) {
+      const output = file
+        .filter((event) => event.type === "test:" + stream)
+        .map((event) => event.data.message)
+        .join("");
+      expect(output).toBe(name === "private" ? "" : `${stream}-${name}`);
+    }
+  }
+});
+
+test("Python stops at an abnormal suite exit and preserves its status", async () => {
+  const { text, last } = await fixture(
+    [
+      { path: "test_abort.py", role: "test", content: "raise SystemExit(7)" },
+      { path: "test_later.py", role: "test", content: "print('unexpected')" },
+    ],
+    "test",
+    {},
+    "python-3.15",
+  );
+  expect(last.exitCode).toBe(7);
+  expect(text).toBe("");
 });

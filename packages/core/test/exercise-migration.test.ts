@@ -216,7 +216,7 @@ test("an input label alone cannot supply a goal", () => {
   expect(draft.statement.goal).toHaveProperty("TODO");
 });
 
-test("code outside the Node runtime needs review before choosing executable paths", () => {
+test("Python drafts keep the source and propose the Python runtime and executable paths", () => {
   const { draft, notes } = draftExerciseMigration({
     ...legacy,
     language: "python",
@@ -224,6 +224,13 @@ test("code outside the Node runtime needs review before choosing executable path
     solution: "print(2 * int(input()))",
   });
   expect(draft.files.map((file) => file.content)).toEqual(["pass", "print(2 * int(input()))"]);
+  expect(draft.runtime).toBe("python-3.15");
+  expect(draft.files.map((file) => file.path)).toEqual(["main.py", "solution.py"]);
+  expect(notes.join(" ")).toContain("python-3.15");
+});
+
+test("unsupported languages need review before choosing executable paths", () => {
+  const { draft, notes } = draftExerciseMigration({ ...legacy, language: "rust" });
   expect(invalidPaths(draft)).toEqual(expect.arrayContaining(["files.0.path", "files.1.path"]));
-  expect(notes.join(" ")).toContain("python");
+  expect(notes.join(" ")).toContain("rust");
 });

@@ -1,6 +1,6 @@
 import { expect, test } from "vite-plus/test";
 import { parseRun } from "../src/contract.ts";
-import { createBody, permittedCreate, image, selectRuntime } from "../src/policy.ts";
+import { createBody, permittedCreate, selectRuntime } from "../src/policy.ts";
 
 const run = parseRun({
   runtime: "node-26",
@@ -36,7 +36,7 @@ test("only the pinned sandbox policy can reach create", () => {
   });
   expect(permittedCreate(body, "runsc")).toBe(true);
   for (const override of [
-    { Image: image.split("@")[0] },
+    { Image: body.Image.split("@")[0] },
     { User: "0" },
     { Cmd: ["sh"] },
     { Entrypoint: ["sh"] },
@@ -91,4 +91,34 @@ test("runc requires an explicit test environment and never rescues production", 
   ).toThrow();
   expect(selectRuntime(info, { NODE_ENV: "test", RUNNER_TEST_ALLOW_RUNC: "1" })).toBe("runc");
   expect(selectRuntime({ Runtimes: { runsc: {} } }, {})).toBe("runsc");
+});
+
+test("the proxy binds each request to its own pinned image and bootstrap with identical limits", () => {
+  const node = createBody(run, "runsc");
+  const python = createBody(
+    parseRun({
+      ...run,
+      runtime: "python-3.15",
+      version: "3.15.3",
+      files: [{ path: "main.py", content: "" }],
+    }),
+    "runsc",
+  );
+  expect(python.Image).toMatch(/^python:3\.15\.3-slim-bookworm@sha256:[a-f0-9]{64}$/);
+  expect(python.Entrypoint).toEqual(["/usr/local/bin/python3"]);
+  expect(python.HostConfig).toEqual(node.HostConfig);
+  for (const [body, other] of [
+    [node, python],
+    [python, node],
+  ]) {
+    expect(permittedCreate(body, "runsc")).toBe(true);
+    for (const override of [
+      { Image: other.Image },
+      { Entrypoint: other.Entrypoint },
+      { Cmd: other.Cmd },
+      { Image: body.Image.split("@")[0] },
+      { HostConfig: { ...body.HostConfig, NetworkMode: "host" } },
+    ])
+      expect(permittedCreate({ ...body, ...override }, "runsc")).toBe(false);
+  }
 });

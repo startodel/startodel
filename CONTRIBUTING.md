@@ -26,6 +26,8 @@ Write a literal at sign as `{'@'}`, for example `name{'@'}example.com`. While st
 
 On a machine without sudo, do not run `scripts/agent-setup.sh`. Use Node.js 26.15.0 from `.nvmrc` and pnpm via Corepack. Use PostgreSQL 18 or newer. Set `DATABASE_URL` to a scratch development database and `DATABASE_URL_TEST` to a separate test database. Run `pnpm db:migrate` for the lab. Install Chromium with `pnpm --filter @startodel/web exec playwright install chromium` and ask the machine owner for any missing system libraries. To use an existing installation, set `CHROME` to the absolute path of its executable.
 
+The Runner bootstrap tests in `pnpm test` use `python3` (CPython 3.10 or newer on Linux) for fixed fixtures. The Runner image itself needs only Node.js. The Python sandbox uses a separate pinned image.
+
 `pnpm db:migrate` runs `packages/db/migrate.mjs`. On failure it prints the database error message, code and detail. It does not print the connection string.
 
 ## Development lab

@@ -507,3 +507,39 @@ test("hidden tests flag only distinctive copied lines and never quote them", () 
     "steps[2].rubric[0]",
   ]);
 });
+
+test("Python Checks name unittest methods in the matching visible or hidden test file", () => {
+  const files = [
+    { ...starter, path: "main.py", content: "" },
+    { ...solution, path: "answer.py", content: "print(3)" },
+    {
+      ...visible,
+      path: "checks/test_sum.py",
+      content:
+        "import unittest\nclass Sum(unittest.TestCase):\n    def test_pair(self):\n        self.assertEqual(1 + 2, 3)",
+    },
+  ];
+  const block = {
+    ...exercise,
+    runtime: "python-3.15",
+    files,
+    checks: [{ ...check, id: "test_pair" }],
+  };
+  expect(BlockInput.parse(block)).toEqual(block);
+  expect(
+    Block.parse({
+      ...stepped,
+      runtime: block.runtime,
+      steps: [{ ...step, files, checks: block.checks }],
+    }),
+  ).toBeDefined();
+  for (const change of [
+    { files: [files[0], files[1], { ...files[2], path: "suite.py" }] },
+    { files: [files[0], files[1], { ...files[2], role: "hiddenTest" }] },
+    { checks: [{ ...check, id: "test_pa" }] },
+    { checks: [{ ...check, id: "pair" }] },
+    { command: "run" },
+    { image: "python" },
+  ])
+    expect(Block.safeParse({ ...block, ...change }).success).toBe(false);
+});

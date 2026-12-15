@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { expect, test } from "vite-plus/test";
 import {
   CODE_GROUP_FILES,
@@ -5,16 +6,32 @@ import {
   MAX_CODE_GROUP_LENGTH,
   NODE_RUNTIME,
   RUN_LIMITS,
+  RUNTIMES,
 } from "@startodel/core";
-import { maxFileLength, maxGroupLength, maxima, parseRun } from "../src/contract.ts";
+import {
+  RUNTIMES as localRuntimes,
+  maxFileLength,
+  maxGroupLength,
+  maxima,
+  parseRun,
+} from "../src/contract.ts";
 
 const file = { path: "main.js", content: "console.log(42)" };
 const input = { runtime: NODE_RUNTIME.id, version: NODE_RUNTIME.version, stdin: "", files: [file] };
 
-test("local limits stay equal to the core contract", () => {
+test("local runtimes and limits stay equal to the core contract", () => {
+  expect(localRuntimes).toEqual(RUNTIMES);
   expect(maxima).toEqual(RUN_LIMITS);
   expect(maxFileLength).toBe(MAX_CODE_FILE_LENGTH);
   expect(maxGroupLength).toBe(MAX_CODE_GROUP_LENGTH);
+});
+
+test("host and CI pull the exact sandbox images and the Runner builds on the Node pin", () => {
+  const script = readFileSync(new URL("../../../ops/runner/images.sh", import.meta.url), "utf8");
+  for (const { image } of Object.values(RUNTIMES)) expect(script).toContain("'" + image + "'");
+  expect(readFileSync(new URL("../Dockerfile", import.meta.url), "utf8").split("\n")[0]).toBe(
+    "FROM " + NODE_RUNTIME.image,
+  );
 });
 
 test("a single file defaults to run and each requested limit can only tighten the ceiling", () => {
@@ -100,4 +117,27 @@ test("rejects unknown fields, runtimes, commands and malformed content", () => {
     ].map((f) => ({ files: [{ ...file, ...f }] })),
   ])
     expect(() => parseRun({ ...input, ...override })).toThrow();
+});
+
+test("Python accepts only its pinned version, entries and explicit unittest files", () => {
+  const request = {
+    runtime: "python-3.15",
+    version: "3.15.3",
+    stdin: "",
+    files: [{ path: "main.py", content: "print(42)" }],
+    limits: { memoryBytes: 2 ** 30, pids: 12 },
+  };
+  expect(parseRun(request).limits).toEqual({ ...RUN_LIMITS, pids: 12 });
+  const suite = { path: "cases/test_sum.py", role: "test", content: "import unittest" };
+  const tests = { ...request, command: "test", files: [...request.files, suite] };
+  expect(parseRun(tests).files).toEqual(tests.files);
+  for (const change of [
+    { version: input.version },
+    { runtime: "constructor" },
+    { runtime: "node-26" },
+    { image: "python:latest" },
+    { files: [file] },
+    { command: "test", files: [{ ...suite, path: "cases/other.py" }] },
+  ])
+    expect(() => parseRun({ ...request, ...change })).toThrow();
 });

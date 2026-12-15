@@ -104,6 +104,21 @@ const prompt =
       />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
+      id="specimen-code-python"
+      :label="$t('showcase.pythonExample')"
+      :note="$t('showcase.sampleOutput')"
+      layout="block"
+    >
+      <UiCodeBlock
+        block-id="squares"
+        title="main.py"
+        language="python"
+        code="squares = [n * n for n in range(4)]&#10;print(squares)"
+        runnable
+        :runner="async () => ({ ...complete, stdout: '[0, 1, 4, 9]\n' })"
+      />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-code-group"
       label="Code Block group"
       note="Run shows a sample result for both files."

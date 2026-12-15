@@ -146,7 +146,7 @@ test("only the exact starters can be replaced, preserving the stored fixtures an
     { path: "x.js", role: "starter", content: "stub" },
   ];
   const edits = { "x.js": "answer" };
-  expect(exerciseRunRequest(files, edits)).toMatchObject({
+  expect(exerciseRunRequest(files, edits, "node-26")).toMatchObject({
     command: "test",
     runtime: "node-26",
     limits: RUN_LIMITS,
@@ -158,19 +158,23 @@ test("only the exact starters can be replaced, preserving the stored fixtures an
     ],
   });
   for (const path of ["a.js", "b.js", "input", "answer.js", "../x.js", "__proto__"])
-    expect(exerciseRunRequest(files, { ...edits, [path]: "edited" })).toBeUndefined();
-  expect(exerciseRunRequest(files, {})).toBeUndefined();
-  expect(exerciseRunRequest(files, { "x.js": "x".repeat(12001) })).toBeUndefined();
+    expect(exerciseRunRequest(files, { ...edits, [path]: "edited" }, "node-26")).toBeUndefined();
+  expect(exerciseRunRequest(files, {}, "node-26")).toBeUndefined();
+  expect(exerciseRunRequest(files, { "x.js": "x".repeat(12001) }, "node-26")).toBeUndefined();
   const large = Array.from({ length: 5 }, (_, i) => ({
     path: String(i),
     role: "starter" as const,
     content: "",
   }));
   expect(
-    exerciseRunRequest([...files, ...large], {
-      ...edits,
-      ...Object.fromEntries(large.map((f) => [f.path, "x".repeat(11000)])),
-    }),
+    exerciseRunRequest(
+      [...files, ...large],
+      {
+        ...edits,
+        ...Object.fromEntries(large.map((f) => [f.path, "x".repeat(11000)])),
+      },
+      "node-26",
+    ),
   ).toBeUndefined();
 });
 
@@ -194,4 +198,23 @@ test("prediction Checks compare exact stdout and leave incomplete runs unassesse
       tests: [],
     });
   }
+});
+
+test("Exercise test requests carry the authored Python runtime and version", () => {
+  const files: ExerciseTask["files"] = [
+    { path: "answer.py", role: "solution", content: "secret" },
+    { path: "main.py", role: "starter", content: "pass" },
+    { path: "test_main.py", role: "test", content: "import unittest" },
+  ];
+  expect(exerciseRunRequest(files, { "main.py": "print(2)" }, "python-3.15")).toEqual({
+    command: "test",
+    runtime: "python-3.15",
+    version: "3.15.3",
+    stdin: "",
+    limits: RUN_LIMITS,
+    files: [
+      { path: "main.py", content: "print(2)" },
+      { path: "test_main.py", role: "test", content: "import unittest" },
+    ],
+  });
 });

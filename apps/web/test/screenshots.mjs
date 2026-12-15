@@ -613,6 +613,7 @@ async function exercise() {
         await page.setViewportSize({ width, height: 1500 });
         for (const [name, path, selector, output = "Worker ready"] of [
           ["single", "/design/components", "#specimen-code-run", "42"],
+          ["python", "/design/components", "#specimen-code-python", "[0, 1, 4, 9]"],
           ["showcase", "/design/components", "#specimen-code-group"],
           ["group", "/lessons/" + lesson.id, "#lesson-block-workers"],
         ]) {
@@ -625,7 +626,9 @@ async function exercise() {
           await page.evaluate(() => document.fonts.ready);
           assert.ok(await block.evaluate((el) => el.scrollWidth <= el.clientWidth));
           await shot(`lesson-run-${name}-${theme}-${width}`, { locator: block });
-          if (name !== "showcase") {
+          if (name === "python") {
+            await block.locator(".cm-content span").filter({ hasText: /^for$/ }).waitFor();
+          } else if (name !== "showcase") {
             const group = name === "group";
             const example = page.locator(
               group ? "#lesson-block-predict" : "#specimen-code-prediction",

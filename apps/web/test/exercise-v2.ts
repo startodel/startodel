@@ -112,3 +112,34 @@ export function incrementReport(pass: boolean) {
     exitCode: pass ? 0 : 1,
   };
 }
+
+export const pythonExercise = {
+  ...exerciseV2,
+  runtime: "python-3.15",
+  statement: {
+    ...exerciseV2.statement,
+    examples: [{ input: "2\n", output: "3\n" }],
+    constraints: [],
+  },
+  steps: [
+    {
+      ...exerciseV2.steps[0]!,
+      files: [
+        { path: "main.py", role: "starter", content: "print(input())" },
+        { path: "solution.py", role: "solution", content: "print(int(input()) + 1)" },
+        {
+          path: "test_main.py",
+          role: "test",
+          content: `import subprocess, sys, unittest
+class Increment(unittest.TestCase):
+    def test_two(self):
+        value = subprocess.check_output([sys.executable, "main.py"], input="2", text=True)
+        self.assertEqual(value.strip(), "3")`,
+        },
+      ],
+      checks: [
+        { id: "test_two", visibility: "visible", title: "Adds one", onFail: "Try adding one." },
+      ],
+    },
+  ],
+} satisfies ExerciseV2;

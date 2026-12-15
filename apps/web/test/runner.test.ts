@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 import { expect, test, vi } from "vite-plus/test";
-import { createRunnerClient, type RunPurpose } from "../server/lib/runner";
-import type { RunRequest, RunResult } from "@startodel/core";
+import { codeRunRequest, createRunnerClient, type RunPurpose } from "../server/lib/runner";
+import { RUN_LIMITS, type RunRequest, type RunResult } from "@startodel/core";
 
 const request: RunRequest = {
   runtime: "node-26",
@@ -126,3 +126,36 @@ test.each(["runnerConcurrency", "runnerPerMinute", "runnerAuthorPerMinute"] as c
     }
   },
 );
+
+test("Run uses the Python runtime for edits to a single file or group", () => {
+  const block = {
+    type: "code",
+    id: "sum",
+    language: "py",
+    runtime: "python-3.15",
+    runnable: true,
+  } as const;
+  const python = { runtime: block.runtime, version: "3.15.3", command: "run", stdin: "" };
+  expect(codeRunRequest({ ...block, code: "pass" }, { code: "print(2)" })).toEqual({
+    ...python,
+    limits: RUN_LIMITS,
+    files: [{ path: "main.py", role: "entry", content: "print(2)" }],
+  });
+  const files = [
+    { path: "add.py", code: "value = 1" },
+    { path: "sum.py", code: "import add" },
+  ];
+  expect(
+    codeRunRequest(
+      { ...block, files, entry: "sum.py" },
+      { files: { "add.py": "value = 2", "sum.py": "import add" } },
+    ),
+  ).toEqual({
+    ...python,
+    limits: RUN_LIMITS,
+    files: [
+      { path: "add.py", content: "value = 2" },
+      { path: "sum.py", role: "entry", content: "import add" },
+    ],
+  });
+});
