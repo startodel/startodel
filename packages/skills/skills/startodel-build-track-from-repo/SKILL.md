@@ -224,7 +224,7 @@ The announcement card shows the goal, introduction, difficulty and estimated min
 
 Learners can open one Hint tier at a time or reveal the whole solution before any Check. Pair each solution file with a starter in authored order. **Insert into editor** copies those files into the starters. A passing **Check** solves the Step as usual. The panel shows program output, visible Check Results and the learner’s attempt history.
 
-Offer optional practice on one goal in 5 to 10 minutes. Let the learner skip it, come back or ask for help without pressure. No agent is required.
+Offer optional practice on one goal in 5 to 10 minutes. Let the learner skip it, come back or ask for help without pressure. No agent is required. For [learner practice](startodel://guide/agent-workflow), use `submit_exercise_attempt` to run the learner’s work. Reserve `validate_exercise` for the author’s dry runs.
 
 A v2 Block has `type: "exercise"` and a `statement`. It omits the legacy `prompt` and `solution` strings.
 

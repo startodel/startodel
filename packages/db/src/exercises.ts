@@ -20,7 +20,7 @@ import {
   type ExerciseAssessmentMethod,
   type ExerciseVersionStatus,
 } from "@startodel/core";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.ts";
 import type { Connection, Database } from "./index.ts";
@@ -207,6 +207,41 @@ async function checkAnswer(
 }
 
 export function exercisesForUser(db: Connection, userId: string) {
+  // The Topic lock serializes reveals with both Check and pending explanations.
+  async function consumeSolutionView(
+    tx: Transaction,
+    lessonId: string,
+    blockId: string,
+    stepId: string | undefined,
+    exerciseHash: string,
+  ) {
+    const [view] = await tx
+      .delete(exerciseSolutionViews)
+      .where(
+        and(
+          eq(exerciseSolutionViews.userId, userId),
+          eq(exerciseSolutionViews.lessonId, lessonId),
+          eq(exerciseSolutionViews.blockId, blockId),
+          eq(exerciseSolutionViews.exerciseHash, exerciseHash),
+          stepId === undefined
+            ? isNull(exerciseSolutionViews.stepId)
+            : eq(exerciseSolutionViews.stepId, stepId),
+        ),
+      )
+      .returning({ id: exerciseSolutionViews.id });
+    return !!view;
+  }
+
+  async function history(filter: SQL, ...more: (SQL | undefined)[]) {
+    const rows = await db
+      .select(historyColumns)
+      .from(exerciseAttempts)
+      .innerJoin(lessons, attemptLesson(userId))
+      .where(and(eq(exerciseAttempts.userId, userId), filter, ...more))
+      .orderBy(...newest);
+    return rows.map(withVersion);
+  }
+
   return {
     async ownedExercise(lessonId: string, blockId: string) {
       const [lesson] = await db
@@ -216,28 +251,21 @@ export function exercisesForUser(db: Connection, userId: string) {
       const block = lesson?.blocks.find((b) => b.id === blockId);
       if (block?.type === "exercise" && "statement" in block) return block;
     },
-    async exerciseHistory(
+    exerciseHistory(
       lessonId: string,
       blockId: string,
       filters: { stepId?: string; attemptId?: string } = {},
     ) {
-      const rows = await db
-        .select(historyColumns)
-        .from(exerciseAttempts)
-        .innerJoin(lessons, attemptLesson(userId))
-        .where(
-          and(
-            eq(exerciseAttempts.userId, userId),
-            eq(exerciseAttempts.lessonId, lessonId),
-            eq(exerciseAttempts.blockId, blockId),
-            filters.stepId === undefined ? undefined : eq(exerciseAttempts.stepId, filters.stepId),
-            filters.attemptId === undefined
-              ? undefined
-              : eq(exerciseAttempts.id, filters.attemptId),
-          ),
-        )
-        .orderBy(...newest);
-      return rows.map(withVersion);
+      return history(
+        eq(exerciseAttempts.lessonId, lessonId),
+        eq(exerciseAttempts.blockId, blockId),
+        filters.stepId === undefined ? undefined : eq(exerciseAttempts.stepId, filters.stepId),
+        filters.attemptId === undefined ? undefined : eq(exerciseAttempts.id, filters.attemptId),
+      );
+    },
+    async getExerciseAttempt(attemptId: string) {
+      const [attempt] = await history(eq(exerciseAttempts.id, attemptId));
+      return attempt;
     },
     deferExercise(lessonId: string, blockId: string, stepId?: string) {
       return db.transaction(async (tx) => {
@@ -303,11 +331,13 @@ export function exercisesForUser(db: Connection, userId: string) {
         if (submissionId) {
           const saved = await savedSubmission(connection, userId, submissionId);
           if (saved) {
+            // An explanation can be reassessed after delivery. Its method is mutable.
+            const savedTextAnswer = saved.report === null;
             if (
               saved.lessonId !== lessonId.toLowerCase() ||
               saved.blockId !== blockId ||
               saved.stepId !== (stepId ?? null) ||
-              (!saved.report && !("answer" in input && saved.assessmentMethod === "self"))
+              savedTextAnswer !== "answer" in input
             )
               throw new ExerciseSubmissionConflict();
             return saved.readableLessonId ? withVersion(saved) : undefined;
@@ -346,20 +376,13 @@ export function exercisesForUser(db: Connection, userId: string) {
               track.id
           )
             return;
-          const [view] = await tx
-            .delete(exerciseSolutionViews)
-            .where(
-              and(
-                eq(exerciseSolutionViews.userId, userId),
-                eq(exerciseSolutionViews.lessonId, lessonId),
-                eq(exerciseSolutionViews.blockId, blockId),
-                eq(exerciseSolutionViews.exerciseHash, exerciseHash),
-                stepId === undefined
-                  ? isNull(exerciseSolutionViews.stepId)
-                  : eq(exerciseSolutionViews.stepId, stepId),
-              ),
-            )
-            .returning({ id: exerciseSolutionViews.id });
+          const solutionViewed = await consumeSolutionView(
+            tx,
+            lessonId,
+            blockId,
+            stepId,
+            exerciseHash,
+          );
           const now = new Date();
           const [attempt] = await tx
             .insert(exerciseAttempts)
@@ -371,7 +394,7 @@ export function exercisesForUser(db: Connection, userId: string) {
               exerciseHash,
               answer,
               report,
-              solutionViewed: !!view,
+              solutionViewed,
               serverVerified: !!report && !!assessment,
               ...(assessment && {
                 assessment,
@@ -392,7 +415,7 @@ export function exercisesForUser(db: Connection, userId: string) {
               tx,
               userId,
               { lessonId, blockId, stepId, exerciseHash },
-              { assessment: result.assessment, solutionViewed: !!view },
+              { assessment: result.assessment, solutionViewed },
               now,
             );
           return result;
@@ -421,6 +444,7 @@ export function exercisesForUser(db: Connection, userId: string) {
       answer: string,
       trackRef?: string,
       submissionId?: string,
+      stepId?: string,
     ) {
       ExerciseAnswer.parse(answer);
       return db.transaction(async (tx) => {
@@ -431,22 +455,31 @@ export function exercisesForUser(db: Connection, userId: string) {
           if (saved) {
             if (saved.lessonId !== lessonId.toLowerCase() || saved.blockId !== blockId)
               throw new RangeError("submissionId already used for a different Lesson or Block.");
-            if (saved.report) throw new ExerciseSubmissionConflict();
-            const { report: _report, ...legacy } = saved;
-            return saved.readableLessonId ? withVersion(legacy) : undefined;
+            if (saved.report || saved.stepId !== (stepId ?? null))
+              throw new ExerciseSubmissionConflict();
+            const { report: _report, ...attempt } = saved;
+            return saved.readableLessonId ? withVersion(attempt) : undefined;
           }
         }
         const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
-        if (!exercise || "statement" in exercise.block) return;
+        if (!exercise) return;
+        const { block } = exercise;
+        const v2 = "statement" in block;
+        if (v2 ? exerciseTaskForStep(block, stepId)?.kind !== "explain" : stepId !== undefined)
+          return;
         const track = await readingForUser(tx, userId).trackForTopic(exercise.topicId, trackRef);
         if (trackRef && track?.slug !== trackRef && track?.id !== trackRef.toLowerCase()) return;
+        const exerciseHash = blockHash(block);
         const [attempt] = await tx
           .insert(exerciseAttempts)
           .values({
             ...attemptContext(tx, userId, lessonId, track?.id),
             blockId,
+            stepId,
             submissionId,
-            exerciseHash: blockHash(exercise.block),
+            exerciseHash,
+            solutionViewed:
+              v2 && (await consumeSolutionView(tx, lessonId, blockId, stepId, exerciseHash)),
             answer,
           })
           .returning(exerciseAttemptColumns);
@@ -472,7 +505,30 @@ export function exercisesForUser(db: Connection, userId: string) {
         throw new RangeError("Only the server can record test_execution.");
       return db.transaction(async (tx) => {
         const exercise = await exerciseTopic(tx, userId, lessonId, blockId);
-        if (!exercise || "statement" in exercise.block) return;
+        if (!exercise) return;
+        const manualAttempt = and(
+          ownedId(exerciseAttempts, userId, attemptId),
+          isNull(exerciseAttempts.report),
+          eq(exerciseAttempts.lessonId, lessonId),
+          eq(exerciseAttempts.blockId, blockId),
+        );
+        let solutionViewed = false;
+        if ("statement" in exercise.block) {
+          const [saved] = await tx
+            .select({
+              stepId: exerciseAttempts.stepId,
+              solutionViewed: exerciseAttempts.solutionViewed,
+            })
+            .from(exerciseAttempts)
+            .where(manualAttempt);
+          if (
+            !saved ||
+            exerciseTaskForStep(exercise.block, saved.stepId ?? undefined)?.kind !== "explain" ||
+            assessment === "partly"
+          )
+            return;
+          solutionViewed = saved.solutionViewed;
+        }
         const now = new Date();
         const [attempt] = await tx
           .update(exerciseAttempts)
@@ -484,14 +540,7 @@ export function exercisesForUser(db: Connection, userId: string) {
             assessedAt: now,
             updatedAt: now,
           })
-          .where(
-            and(
-              ownedId(exerciseAttempts, userId, attemptId),
-              isNull(exerciseAttempts.report),
-              eq(exerciseAttempts.lessonId, lessonId),
-              eq(exerciseAttempts.blockId, blockId),
-            ),
-          )
+          .where(manualAttempt)
           .returning(exerciseAttemptColumns);
         if (!attempt) return;
         const versionStatus = exerciseVersion(attempt.exerciseHash, exercise.block);
@@ -499,8 +548,8 @@ export function exercisesForUser(db: Connection, userId: string) {
           await scheduleStep(
             tx,
             userId,
-            { lessonId, blockId, exerciseHash: attempt.exerciseHash },
-            { assessment },
+            { lessonId, blockId, stepId: attempt.stepId, exerciseHash: attempt.exerciseHash },
+            { assessment, solutionViewed },
             now,
           );
         return {

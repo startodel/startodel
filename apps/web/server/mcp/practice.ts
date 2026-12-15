@@ -1,9 +1,4 @@
 import {
-  ExerciseAnswer,
-  ExerciseAssessment,
-  ExerciseAssessmentMethod,
-  ExerciseSubmissionId,
-  NonemptyText,
   QuizReasks,
   QuizAnswers,
   QuizSubmissionId,
@@ -13,6 +8,7 @@ import {
   Verdict,
 } from "@startodel/core";
 import { z } from "zod";
+import { registerExercisePractice } from "./exercises";
 import {
   entityUrl,
   empty,
@@ -22,7 +18,6 @@ import {
   resolveTopic,
   title,
   topicRef,
-  trackRef,
   type Register,
   type UserData,
 } from "./register";
@@ -38,7 +33,6 @@ function grillTitleWarnings(value: string) {
 
 export function registerPractice(register: Register, data: UserData, origin: string) {
   const practiceBlock = lessonLookup.safeExtend({ blockId: z.string().min(1).max(64) });
-  const assessmentNote = NonemptyText.max(5000).optional();
   const questionId = z.strictObject({ questionId: id });
   const sessionId = z.strictObject({ sessionId: id });
   register(
@@ -87,34 +81,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
     ({ lessonId, id, blockId, answers, reasks, submissionId }) =>
       data.recordQuizAttempt(lessonId ?? id!, blockId, answers, "mcp", reasks, { submissionId }),
   );
-  register(
-    "submit_exercise_attempt",
-    "Save the learner’s answer to a legacy Exercise by lessonId or id and blockId. Pass track (slug or UUID) when studying from a Track. Returns the saved Exercise Attempt with its id for assess_exercise_attempt. Retrying a submissionId returns the stored attempt for that Lesson and Block. Exercise v2 Checks require a Session and run only on the server.",
-    practiceBlock.safeExtend({
-      answer: ExerciseAnswer,
-      track: trackRef.optional(),
-      submissionId: ExerciseSubmissionId.optional().describe(
-        "Generate one UUID per Exercise Attempt and reuse it on delivery retries.",
-      ),
-    }),
-    ({ lessonId, id, blockId, answer, track, submissionId }) =>
-      data.saveExerciseAttempt(lessonId ?? id!, blockId, answer, track, submissionId),
-  );
-  register(
-    "assess_exercise_attempt",
-    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Every Exercise v2 Block is rejected until #350. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
-    practiceBlock.safeExtend({
-      attemptId: id,
-      assessment: ExerciseAssessment,
-      feedback: assessmentNote,
-      assessmentMethod: ExerciseAssessmentMethod.exclude(["test_execution"], {
-        error: "Only the server can record test_execution. Use self or agent_review.",
-      }).optional(),
-      evidence: assessmentNote,
-    }),
-    ({ lessonId, id, blockId, attemptId, assessment, ...details }) =>
-      data.assessExerciseAttempt(lessonId ?? id!, blockId, attemptId, assessment, details),
-  );
+  registerExercisePractice(register, data);
   register(
     "mark_lesson_read",
     "Mark a Lesson by lessonId or id as read when the learner confirms. Returns Lesson Progress with the read time and resulting Topic Mastery.",

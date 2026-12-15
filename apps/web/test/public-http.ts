@@ -1,4 +1,5 @@
 import { exerciseV2, exerciseTranslation, incrementReport } from "./exercise-v2";
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { fakeRunner } from "./fake-runner";
 import { startBuiltServer } from "./built-server";
 import { auditTrackGreen } from "../../../packages/db/test/audit-fixture";
@@ -399,6 +400,27 @@ export function publicHttpTests(
       /hiddenTest|private-(?:id|case|test)|solutionViewed|solution_viewed/,
     );
     expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
+
+    // Compare the Solve panel's responses to the learner's MCP Token, even with
+    // the author's Session cookie on every Tool call.
+    await recipient.updateProfile({ preferredLanguage: "ru" });
+    const { token } = await recipient.mcpTokens.create("Solve");
+    const client = new Client({ name: "learner", version: "1" });
+    onTestFinished(() => client.close());
+    await client.connect(
+      new StreamableHTTPClientTransport(new URL("/mcp", app.origin), {
+        requestInit: { headers: { authorization: "Bearer " + token, cookie: a } },
+      }),
+    );
+    const call = async (name: string, args: Record<string, unknown>) =>
+      (await client.callTool({ name, arguments: args })).structuredContent;
+    const target = { lessonId: lesson.id, blockId: "increment", stepId: "first" };
+    expect(await call("get_next_exercise_hint", { ...target, tier: "concept" })).toEqual(
+      await (await read("/solution", b, { ...reveal, "x-startodel-hint": "concept" })).json(),
+    );
+    expect(await call("reveal_exercise_solution", { ...target, learnerRequested: true })).toEqual(
+      await (await read("/solution", b, reveal)).json(),
+    );
     const stdout = (hiddenFailure: boolean) =>
       [
         { file: "inc.test.js", type: "test:pass", data: { name: "positive" } },
@@ -551,6 +573,12 @@ export function publicHttpTests(
     ]);
     expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
     expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
+    expect(await call("list_exercise_attempts", target)).toEqual({ items: [error, fail, pass] });
+    expect(await call("get_exercise_attempt", { attemptId: fail.id })).toEqual(fail);
+    expect(await call("submit_exercise_attempt", { ...target, ...input })).toEqual(pass);
+    expect(await call("submit_exercise_attempt", { ...target, files })).toEqual({
+      error: "Runner rate limit exceeded",
+    });
     const views = await env().db.$client.query(
       "select solution_viewed from exercise_attempts where user_id=$1 and lesson_id=$2 order by created_at,id",
       [reader.id, lesson.id],

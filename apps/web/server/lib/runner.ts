@@ -12,6 +12,7 @@ import {
   type RunRequest,
   type RunResult,
 } from "@startodel/core";
+import { perMinute } from "./rate-limit";
 import { requireUser } from "../utils/require-user";
 
 // Preserve every own key, including paths such as "__proto__" skipped by z.record.
@@ -73,22 +74,14 @@ export function createRunnerClient(config: Config, send: typeof fetch = fetch) {
     if (!Number.isSafeInteger(config[key]) || config[key] < 1)
       throw new Error(key + " must be a positive integer");
   }
-  const windows = new Map<string, { until: number; count: number }>();
+  const allow = perMinute(config.runnerPerMinute);
   let active = 0;
   return async (userId: string, request: RunRequest, signal?: AbortSignal): Promise<RunResult> => {
     if (!runnerConfigured(config))
       throw new RunnerError(503, "runner_unavailable", "Runner not configured");
     const subject = createHmac("sha256", runnerSecret).update(userId).digest("hex");
-    const now = Date.now();
-    for (const [key, window] of windows) {
-      if (window.until > now) break;
-      windows.delete(key);
-    }
-    const window = windows.get(subject) ?? { until: now + 60000, count: 0 };
-    if (window.count >= config.runnerPerMinute) throw failure(429);
     if (active >= config.runnerConcurrency) throw failure(503);
-    window.count++;
-    windows.set(subject, window);
+    if (!allow(subject)) throw failure(429);
     active++;
     try {
       const response = await send(runnerUrl + "/v1/runs", {

@@ -390,15 +390,17 @@ async function exerciseReading(
 }
 
 export async function explanationRubric(
-  event: RequestEvent,
   data: UserData,
   lessonId: string,
   blockId: string,
+  trackRef: string | undefined,
+  uiLocale: string,
   stepId?: string,
+  exerciseHash?: string | null,
 ) {
-  const { block } = found(
-    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
-  );
+  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
+  if (exerciseHash !== undefined && exerciseHash !== reading?.hash) return;
+  const block = reading?.block;
   if (block?.type !== "exercise" || !("statement" in block)) return;
   return exerciseTaskForStep(block, stepId)?.rubric;
 }
@@ -412,10 +414,29 @@ export async function presentExerciseHistory(
   blockId: string,
   attempts: HistoryAttempt[],
 ) {
-  const { block, hash } = found(
-    await exerciseReading(data, lessonId, blockId, requestTrackRef(event), requestUiLocale(event)),
+  return found(
+    await translatedExerciseHistory(
+      data,
+      lessonId,
+      blockId,
+      attempts,
+      requestTrackRef(event),
+      requestUiLocale(event),
+    ),
   );
-  if (!attempts.length) found(block);
+}
+
+export async function translatedExerciseHistory(
+  data: UserData,
+  lessonId: string,
+  blockId: string,
+  attempts: HistoryAttempt[],
+  trackRef: string | undefined,
+  uiLocale: string,
+) {
+  const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
+  if (!reading || (!attempts.length && !reading.block)) return;
+  const { block, hash } = reading;
   return attempts.map((attempt) => {
     const { report, stepId, serverVerified, assessmentMethod } = attempt;
     const { answer, ...summary } = learnerExerciseAttempt(attempt);
@@ -470,14 +491,15 @@ export async function translatedSolution(
   trackRef: string | undefined,
   uiLocale: string,
   stepId: string | null,
-  tier: string | null,
+  request: { kind: "hint"; tier?: string } | { kind: "solution"; allowLegacy?: boolean },
 ) {
   const reading = await exerciseReading(data, lessonId, blockId, trackRef, uiLocale);
   const block = reading?.block;
   if (block?.type !== "exercise") return;
   if (!("statement" in block)) {
     if (
-      tier !== null ||
+      request.kind !== "solution" ||
+      !request.allowLegacy ||
       stepId !== null ||
       !(await data.latestExerciseAttempts(lessonId, blockId))[0]
     )
@@ -486,8 +508,11 @@ export async function translatedSolution(
   }
   const task = exerciseTaskForStep(block, stepId ?? undefined);
   if (!task) return;
-  if (tier !== null) {
-    const hint = task.hints.find((hint) => hint.tier === tier);
+  if (request.kind === "hint") {
+    const hint =
+      request.tier === undefined
+        ? task.hints[0]
+        : task.hints.find((hint) => hint.tier === request.tier);
     return hint && { hint };
   }
   if (
