@@ -107,24 +107,10 @@ const screens: ScreenInfo[] = [
     note: "A 1920×1080 plate for a stream: the pitch, the current goal and Done, Now, Next.",
   },
   {
-    id: "onboarding",
-    title: "Onboarding",
-    group: "Getting started",
-    route: "/onboarding",
-    note: "The Onboarding Questionnaire as one form: goals, what the learner knows and their grade.",
-    states: [
-      { id: "empty", label: "Empty" },
-      { id: "filled", label: "Filled" },
-      { id: "start-track", label: "Start Track" },
-      { id: "errors", label: "Errors" },
-      { id: "edit", label: "Editing from Settings" },
-    ],
-  },
-  {
     id: "connect",
     title: "Connect an agent",
     group: "Getting started",
-    route: "/onboarding/connect, /settings/connect",
+    route: "/settings/connect",
     note: "The client picker, the steps for ChatGPT, Claude, Grok Bot or another agent, and a connected list that can add another.",
     states: [
       { id: "chatgpt", label: "ChatGPT" },

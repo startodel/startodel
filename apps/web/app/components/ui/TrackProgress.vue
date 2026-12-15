@@ -37,8 +37,6 @@ const next = computed(() => {
       return { label: t("next.review", 1), title: step.title, to: step.href };
     case "grill":
       return { label: t("next.continue"), title: step.title, to: "/grills/" + step.id };
-    case "onboarding":
-      return { label: t("next.complete"), to: "/onboarding" };
     case "awaiting_author":
       return { title: t("track.awaitingExplanation") };
     default:

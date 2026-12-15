@@ -365,8 +365,13 @@ const prompt =
       note="The dashboard of a learner with no Track: before an agent is connected, and after"
       layout="stack"
     >
-      <UiFirstTrack :connected="false" :prompt="prompt" :connect-to="screenPath('connect')" />
-      <UiFirstTrack connected :prompt="prompt" />
+      <UiFirstTrack
+        :connected="false"
+        :prompt="prompt"
+        :connect-to="screenPath('connect')"
+        :browse-to="screenPath('public-track')"
+      />
+      <UiFirstTrack connected :prompt="prompt" :browse-to="screenPath('public-track')" />
     </ShowcaseSpecimen>
   </ShowcaseSection>
 </template>

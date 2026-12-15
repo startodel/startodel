@@ -7,6 +7,7 @@ export async function localGoogle(email: (login: string) => string, deterministi
   const prefix = deterministic ? "screenshot" : randomUUID();
   const profiles = {
     traffic: { email: email("google-traffic"), email_verified: true },
+    locale: { email: email("google-locale"), email_verified: true },
     learner: { email: email("google-learner"), email_verified: true },
     existing: { email: email("google-email"), email_verified: true },
     conflict: { email: email("google-email"), email_verified: true },

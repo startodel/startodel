@@ -15,7 +15,7 @@
 | Daily-unique Visitor     | A browser identity counted once per UTC day on one host.                                                                                                                                                                                    |
 | Signup Source            | The landing path, external referrer host and campaign fields from the new User’s earliest matching Page Visit on their signup day.                                                                                                          |
 | Profile                  | The Owner's learning goals, background and optional preferred UI language.                                                                                                                                                                  |
-| Onboarding Questionnaire | The three required Profile answers are stack, goals and grade (junior, middle, senior or lead, stored as experience). Submission records the completion time.                                                                               |
+| Onboarding Questionnaire | Retired. Stack, goals and grade (junior, middle, senior or lead, stored as experience) may still be stored, with `onboardedAt` as the old completion time. The app does not ask for or require them. [ADR 0056](adr/0056-optional-home-start.md) |
 | Topic                    | A concept or skill in one Owner's Topic Catalog.                                                                                                                                                                                            |
 | Topic Catalog            | All of one Owner's Topics, shared across their Tracks.                                                                                                                                                                                      |
 | Topic Slug               | A unique name within a Topic Catalog, such as `react/use-transition`. Each slash-separated segment contains lowercase letters and digits, optionally joined by hyphens. The whole name fits in 120 characters.                              |
@@ -86,7 +86,7 @@
 | Practice Level           | The lowest box of a Topic’s current steps in the learner’s Practice Queue, including upcoming steps. It describes spacing independently of Mastery.                                                                                         |
 | Practice Quiz            | A review of a Topic’s Quiz questions, one at a time with feedback and delayed Re-asks. First responses determine the Verdict. All correct earns strong. Gaps alone or with only correct choices earn partial.                               |
 | Active Track             | The Owner's most recently studied Track whose Track Graph offers an unread Lesson or has the action `awaiting_author`. Both authored Tracks and Enrollments qualify.                                                                        |
-| Next Step                | The learner’s action shared by the dashboard and `get_guide` in learn mode. Onboarding, the first Track and an open GrillSession take priority. Next, review or continue the active Track. Author mode suggests work on the selected Track. |
+| Next Step                | The learner’s action shared by the dashboard and `get_guide` in learn mode. The first Track and an open GrillSession take priority. Next, review or continue the active Track. Author mode suggests work on the selected Track.                  |
 | Activity                 | A dated observation of a Lesson read, Quiz Attempt, Grill answer or judgment, review result or Mastery assessment. Progress shows the latest 30 observations.                                                                               |
 | Public Track             | A Track its Owner has published for anyone to read, including the Lessons of every member Topic.                                                                                                                                            |
 | Track Slug               | A lowercase, hyphen-separated URL name unique among one Owner’s Tracks. It is also globally unique among Public and Invite Tracks. Changing the title preserves it.                                                                         |
@@ -205,7 +205,7 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Available Languages      | доступные языки                                                               |
 | Reading Language         | язык чтения                                                                   |
 | Profile                  | профиль                                                                       |
-| Onboarding Questionnaire | анкета при настройке профиля                                                  |
+| Onboarding Questionnaire | прежняя анкета профиля (больше не спрашивается)                               |
 | Connection               | подключение                                                                   |
 | OAuth Client             | OAuth-клиент                                                                  |
 | Agent client             | клиент агента                                                                 |

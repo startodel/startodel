@@ -18,6 +18,7 @@ withDefaults(
     <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
     <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
     <div class="s-topbar__actions">
+      <UiLanguageSwitcher />
       <!-- Vue also renders this fallback for empty forwarded or conditional actions. -->
       <slot>
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />

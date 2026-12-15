@@ -69,6 +69,7 @@ export async function localGitHub(stableIds = false, accounts?: FixtureUser[]) {
       "invite-ui-reader",
       "settings",
       "traffic",
+      "locale",
       "practice-reader",
       "agenda",
       "reset-owner",

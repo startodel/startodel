@@ -1,10 +1,17 @@
 import { publicOAuthCallback } from "../../shared/oauth-callback";
-import { defineHandler, getCookie, useRuntimeConfig, type RequestEvent } from "nuxt/server";
+import {
+  defineHandler,
+  getCookie,
+  getRequestURL,
+  setCookie,
+  useRuntimeConfig,
+  type RequestEvent,
+} from "nuxt/server";
 import { z } from "zod";
 import { authenticateOAuthClient } from "@startodel/db";
 import { database } from "./pool";
 import { OAuthError, parameters } from "./oauth-policy";
-import { languageCookie, localizedPath } from "../../shared/locale";
+import { languageCookie, localizedPath, pageLocale, type UiLocale } from "../../shared/locale";
 
 export function publicOrigin(event: RequestEvent) {
   const callback = publicOAuthCallback(useRuntimeConfig().oauth);
@@ -17,8 +24,31 @@ export function publicOrigin(event: RequestEvent) {
     throw new Error("Configure a public OAuth callback URL");
   return url.origin;
 }
-export function localized(event: RequestEvent, path: string) {
-  return localizedPath(path, getCookie(event, languageCookie) === "ru" ? "ru" : "en");
+/**
+ * Remember the sign-in page's language for the provider callback.
+ * A start request without a same-origin Referer leaves the cookie alone, so an existing
+ * preference on the callback still wins and the OAuth state cookie stays first.
+ */
+export function rememberSignInLocale(event: RequestEvent): UiLocale | undefined {
+  const referer = event.req.headers.get("referer");
+  if (!referer) return;
+  try {
+    const from = new URL(referer);
+    if (from.origin !== getRequestURL(event).origin) return;
+    const locale = pageLocale(from.pathname);
+    setCookie(event, languageCookie, locale, {
+      path: "/",
+      sameSite: "lax",
+      maxAge: 60 * 60 * 24 * 365,
+    });
+    return locale;
+  } catch {
+    return;
+  }
+}
+
+export function localized(event: RequestEvent, path: string, locale?: UiLocale) {
+  return localizedPath(path, locale ?? (getCookie(event, languageCookie) === "ru" ? "ru" : "en"));
 }
 export function consentPath(id: string) {
   return "/consent?request=" + encodeURIComponent(id);

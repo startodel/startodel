@@ -1,6 +1,6 @@
 import { activeConnections, pollsForAnotherAgent } from "../utils/connect-agents";
 
-export function useConnectAgent(view: "onboarding" | "settings") {
+export function useConnectAgent() {
   const { t } = useI18n();
   const { data: tokens, refresh, status } = useFetch("/api/mcp-tokens");
   const endpoint = useMe().value?.mcpUrl;
@@ -17,14 +17,11 @@ export function useConnectAgent(view: "onboarding" | "settings") {
   // Settings already lists the Owner's agents. Confirm only connections made during this visit.
   const existing = shallowRef<Set<string>>();
   const key = (agent: { via: string; id: string }) => agent.via + ":" + agent.id;
-  if (view === "settings") {
-    watchEffect(() => {
-      if (!existing.value && connections.value && tokens.value)
-        existing.value = new Set(allAgents.value.map(key));
-    });
-  }
+  watchEffect(() => {
+    if (!existing.value && connections.value && tokens.value)
+      existing.value = new Set(allAgents.value.map(key));
+  });
   const agents = computed(() => {
-    if (view === "onboarding") return allAgents.value;
     const before = existing.value;
     return before ? allAgents.value.filter((agent) => !before.has(key(agent))) : [];
   });

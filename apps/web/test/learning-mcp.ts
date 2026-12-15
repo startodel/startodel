@@ -3087,21 +3087,21 @@ export function learningMcpTests(
         }
         return guide;
       }
-      await step("first-steps");
+      await step("build-track-technology");
       await call("update_profile", {
         stack: ["TypeScript"],
         yearsOfExperience: 0,
         experience: "junior",
       });
-      await step("first-steps");
+      await step("build-track-technology");
       expect(
         await call("update_profile", {
           goals: ["Explain timers"],
           notes: "Short sessions",
         }),
       ).toMatchObject({ stack: ["TypeScript"], onboardedAt: null });
-      expect(await call("update_profile", { markOnboarded: true }, true)).toEqual({
-        error: "Ask the learner to finish onboarding in the Startodel app.",
+      expect(await call("update_profile", { markOnboarded: true })).toMatchObject({
+        onboardedAt: null,
       });
       await finishOnboarding(user.id);
       expect(await call("update_profile", { markOnboarded: true })).toMatchObject({

@@ -8,6 +8,8 @@ const props = withDefaults(
   defineProps<{
     /** menu fits a top bar or a footer. inline shows every language and fits settings. */
     variant?: "menu" | "inline";
+    /** Icon only, for the narrow navigation rail. */
+    compact?: boolean;
     /** Visible Languages of a public page. When set, these replace the interface languages. */
     languages?: { code: string; to: string; locale: "en" | "ru" }[];
     /** The language this page is reading, when `languages` is set. */
@@ -73,9 +75,14 @@ function remember(code: string) {
     "
     @select="remember"
   >
-    <button type="button" class="s-lang__trigger" :aria-label="$t('nav.language') + ': ' + locale">
-      <UiIcon name="globe" :size="14" /><span>{{ locale }}</span>
-      <UiIcon name="chevron-down" :size="12" />
+    <button
+      type="button"
+      class="s-lang__trigger"
+      :class="{ 's-lang__trigger--compact': compact }"
+      :aria-label="$t('nav.language') + ': ' + locale"
+    >
+      <UiIcon name="globe" :size="compact ? 20 : 14" /><span v-if="!compact">{{ locale }}</span>
+      <UiIcon v-if="!compact" name="chevron-down" :size="12" />
     </button>
   </UiMenu>
 </template>
@@ -123,5 +130,12 @@ function remember(code: string) {
 .s-root .s-lang__trigger[data-state="open"] {
   background: var(--s-hover);
   color: var(--s-ink);
+}
+.s-root .s-lang__trigger--compact {
+  display: grid;
+  place-items: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  padding: 0;
 }
 </style>

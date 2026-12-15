@@ -7,9 +7,8 @@ import {
   languageCookie,
   privateTrackPath,
 } from "../../shared/locale";
-const connectionSettings = /^\/settings(?:\/connect)?\/?$/;
 
-export default defineNuxtRouteMiddleware(async (to, from) => {
+export default defineNuxtRouteMiddleware(async (to) => {
   const path = basePath(to.path);
   if (/^\/api(?:\/|$)/i.test(path)) return;
   if (!to.matched.length) {
@@ -78,20 +77,7 @@ export default defineNuxtRouteMiddleware(async (to, from) => {
     return navigateTo(target("/"), { external: true, redirectCode: 302 });
   }
   if (path === "/consent" || path === "/flags") return;
-  const account = await fetchMe();
-  me.value = account;
+  me.value = await fetchMe();
   if (kind || to.meta.trackAuthorPage) return;
-  // An OAuth Client can connect before onboarding. Its Owner can manage connections in Settings.
-  if (!account.onboarded && connectionSettings.test(path)) {
-    // Keep the current Settings visit open after the Owner disconnects the last app.
-    if (import.meta.client && connectionSettings.test(basePath(from.path))) return;
-    const connections = await useRequestFetch()("/api/connections");
-    if (connections.length) return;
-  }
-  if (
-    !account.onboarded &&
-    !["/onboarding", "/onboarding/connect"].includes(path.replace(/\/$/, ""))
-  )
-    return navigateTo(target("/onboarding"));
   if (/^\/login\/?$/.test(path)) return redirectEntry("/dashboard");
 });

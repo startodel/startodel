@@ -74,7 +74,7 @@ async function removeAccess(via: "oauth" | "token", id: string) {
 const logout = useLogout();
 </script>
 <template>
-  <UiSettings :user="me?.user" :profile="me?.profile" edit-to="/onboarding" @logout="logout">
+  <UiSettings @logout="logout">
     <template #connections>
       <UiNotice v-if="connectionsError" tone="danger" :title="$t('settings.connectionsError')">
         <template #actions

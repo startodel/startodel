@@ -57,20 +57,16 @@ export function createToolServer(
   const register = registerTools(server, cachedVersion ? undefined : catalog);
   register(
     "get_profile",
-    "Read your Profile and Onboarding Questionnaire before planning a Track. Includes your GitHub login and preferred UI language (ru, en or null). For the Owner’s learning, use it to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. For a Track written for others, use its audience field. Teach in the requested technology.",
+    "Read the Profile before planning a Track. Includes the GitHub login, preferred UI language (ru, en or null) and any stored questionnaire answers. For the Owner’s learning, use it to choose the starting Topic, depth, pace, prerequisites, project examples and learning language. For a Track written for others, use its audience field. Teach in the requested technology.",
     empty,
     () => data.getProfileWithLogin(),
     { readOnlyHint: true },
   );
   register(
     "update_profile",
-    "Save confirmed questionnaire answers. Set preferredLanguage to ru or en, or null to clear it. Supplied lists replace their contents. Only the learner can complete first onboarding in the app. Returns the updated Profile.",
+    "Save confirmed Profile fields. Set preferredLanguage to ru or en, or null to clear it. Supplied lists replace their contents. Stored questionnaire answers stay readable and are not required. Returns the updated Profile.",
     ProfilePatch.omit({ onboardedAt: true }).extend({ markOnboarded: z.boolean().optional() }),
-    async ({ markOnboarded, ...patch }) => {
-      if (markOnboarded && !(await data.getProfile())?.onboardedAt)
-        throw new RangeError("Ask the learner to finish onboarding in the Startodel app.");
-      return data.updateProfile(patch);
-    },
+    async ({ markOnboarded: _retired, ...patch }) => data.updateProfile(patch),
   );
   type Track = Awaited<ReturnType<UserData["createTrack"]>> & {
     translation?: string;

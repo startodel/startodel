@@ -112,7 +112,6 @@ const families = {
   "mastery.evidence": masteryLevels,
   "verdict.": ["strong", "partial", "weak"],
   "callout.": ["gotcha", "production", "tip"],
-  "grade.": ["junior", "middle", "senior", "lead"],
   "block.": [
     "theory",
     "code",

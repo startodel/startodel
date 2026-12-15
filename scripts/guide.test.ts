@@ -269,15 +269,16 @@ function workflow(id: string) {
   return section.body;
 }
 
-test("first steps direct the learner to finish legal consent in the app", () => {
+test("first steps do not gate the learner on a questionnaire", () => {
   const onboarding = workflow("first-steps");
-  expect(onboarding).toContain("finish the questionnaire in the app");
-  expect(onboarding).toContain("separately consent to personal data processing");
+  expect(onboarding).toContain("does not gate the learner on a questionnaire");
+  expect(onboarding).toContain("ready-made Public Track");
+  expect(onboarding).toContain("accepted when a Track is published");
 });
 
 test("personalization sets depth and pace while preserving the requested technology and foundations", () => {
   const rules = workflow("rules");
-  expect(rules).toMatch(/`get_profile`.*Onboarding Questionnaire.*already know/i);
+  expect(rules).toMatch(/`get_profile`.*stored Profile fields.*already know/i);
   for (const detail of [
     "stack",
     "experience",

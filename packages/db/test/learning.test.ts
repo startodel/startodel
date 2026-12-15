@@ -183,7 +183,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     ]);
   });
 
-  test("unfinished onboarding and an open Grill leave the following Lesson first", async () => {
+  test("an open Grill comes before the following Lesson on the dashboard", async () => {
     const track = await alice.createTrack("Events");
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     await alice.attachTopics(track.id, [topic.slug]);
@@ -192,14 +192,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       lessons.push((await alice.createLesson({ topicId: topic.id, title }))!);
     const [, current, next] = lessons;
     await alice.startGrill({ trackId: track.id, title: "Recall" });
-    for (const kind of ["onboarding", "grill"]) {
-      expect((await alice.getNextStepState(track.id)).nextStep.kind).toBe(kind);
-      expect(await footer(current!.id, track.id)).toMatchObject({
-        nextStep: { kind: "study", lessonId: next!.id },
-        secondaryReview: null,
-      });
-      await alice.updateProfile({ onboardedAt: new Date() });
-    }
+    expect((await alice.getNextStepState(track.id)).nextStep.kind).toBe("grill");
+    expect(await footer(current!.id, track.id)).toMatchObject({
+      nextStep: { kind: "study", lessonId: next!.id },
+      secondaryReview: null,
+    });
   });
 
   test("standalone navigation stays within the Topic, including its due Review", async () => {

@@ -25,16 +25,6 @@ export async function checkSignIn({
   };
   try {
     await signIn("email-link");
-    const saved = await context.request.put(origin + "/api/profile/questionnaire", {
-      data: {
-        acceptTerms: true,
-        acceptPrivacy: true,
-        experience: "middle",
-        stack: ["SQL"],
-        goals: ["Learn SQL"],
-      },
-    });
-    assert.equal(saved.status(), 200);
     for (const locale of ["en", "ru"]) {
       const prefix = locale === "ru" ? "/ru" : "";
       const settings = prefix + "/settings";
@@ -114,7 +104,7 @@ export async function checkSignIn({
           assert.equal(await code.inputValue(), "");
           await code.fill(digits);
         }
-        await page.waitForURL(origin + prefix + "/onboarding");
+        await page.waitForURL(origin + prefix + "/dashboard");
       }
     }
   } finally {

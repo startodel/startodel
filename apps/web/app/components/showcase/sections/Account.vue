@@ -53,20 +53,6 @@ function remove(id: string) {
       </div>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
-      id="specimen-profile-summary"
-      label="Profile summary"
-      note="Who the Owner is and what the agent knows about them, with the way to the questionnaire"
-      layout="block"
-    >
-      <UiProfileSummary
-        name="Alice Petrova"
-        login="alice"
-        :stack="['TypeScript', 'Node.js', 'PostgreSQL']"
-        experience="senior"
-        :edit-to="{ hash: '#account' }"
-      />
-    </ShowcaseSpecimen>
-    <ShowcaseSpecimen
       id="specimen-agent-identity"
       label="UiAgentIdentity"
       note="The client as it names itself in MCP initialize and its most recent activity"

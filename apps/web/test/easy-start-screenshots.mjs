@@ -103,47 +103,22 @@ export async function checkEasyStart({
             });
           }
         }
-        // A non-Track destination still offers the full questionnaire.
-        await visit("/onboarding?returnTo=%2Fsettings");
-        await page.getByRole("heading", { name: messages.onboarding.goal, exact: true }).waitFor();
-        await measure();
-        async function accept() {
-          await page.getByRole("checkbox", { name: new RegExp(messages.legal.terms, "i") }).check();
-          await page
-            .getByRole("checkbox", { name: new RegExp(messages.legal.privacy, "i") })
-            .check();
-        }
-        await accept();
-        await page.getByRole("button", { name: messages.onboarding.forward, exact: true }).click();
-        for (const label of [
-          messages.onboarding.needGoal,
-          messages.onboarding.needStack,
-          messages.onboarding.needGrade,
-        ])
-          await page.getByRole("link", { name: label }).waitFor();
+        await visit("/dashboard");
+        await page.getByRole("heading", { name: messages.homeStart.title, exact: true }).waitFor();
+        await page.getByRole("link", { name: messages.homeStart.browse, exact: true }).waitFor();
+        await capture("home-start");
 
         await visit("/t/" + slug + "?start=1");
-        await page
-          .getByRole("heading", { name: messages.public.startTrack, exact: true })
-          .waitFor();
-        await capture("start");
-        const optional = page.getByRole("button", { name: messages.onboarding.optionalQuestions });
-        await optional.press("Enter");
-        await capture("start-expanded");
-        if (width === 1280)
-          await page.getByText(messages.skill.typescript, { exact: true }).click();
-        await optional.press("Enter");
-        await accept();
-        await page.getByRole("button", { name: messages.public.startTrack, exact: true }).click();
         await page.waitForURL((url) => url.pathname.startsWith(prefix + "/lessons/"));
         await page
           .getByRole("heading", { name: messages.home.photo.lesson, exact: true })
           .waitFor();
         assert.equal(new URL(page.url()).searchParams.get("track"), slug);
         const account = await (await device.request.get(origin + "/api/me")).json();
-        assert.deepEqual(account.profile.stack, width === 1280 ? [messages.skill.typescript] : []);
+        assert.deepEqual(account.profile.stack, []);
         assert.deepEqual(account.profile.goals, []);
         assert.equal(account.profile.experience, null);
+        assert.equal(account.profile.onboardedAt, null);
         await capture("first-lesson");
 
         await visit("/dashboard");
@@ -153,9 +128,8 @@ export async function checkEasyStart({
         await page.getByRole("heading", { name: messages.agent.connect, exact: true }).waitFor();
         await measure();
         await visit("/settings");
-        await page.getByRole("link", { name: messages.settings.edit, exact: true }).click();
-        await page.getByRole("button", { name: messages.onboarding.save, exact: true }).waitFor();
-        await capture("settings-questionnaire");
+        await page.getByRole("button", { name: messages.nav.language }).first().waitFor();
+        await capture("settings");
         assert.deepEqual(errors, []);
       } finally {
         await device.close();

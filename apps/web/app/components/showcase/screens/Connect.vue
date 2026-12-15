@@ -37,30 +37,18 @@ function create() {
       @dismiss="issued = false"
     />
   </ShowcaseApp>
-  <UiFocusLayout v-else :home="screenPath('landing')">
-    <template #actions>
-      <UiButton variant="ghost" size="sm" :to="screenPath('dashboard')">{{
-        $t("agent.skip")
-      }}</UiButton>
-    </template>
-    <div class="s-stack" style="--s-gap: var(--s-8)">
-      <UiFocusHeader
-        :kicker="$t('onboarding.step', { n: 2, total: 2 })"
-        :title="$t('agent.connect')"
-        :lead="$t('agent.access')"
-      />
-      <UiConnectAgent
-        v-model:client="client"
-        v-model:adding="adding"
-        :endpoint="sampleMcpUrl"
-        :agents="agents"
-        :prompt="$t('next.buildPrompt', { goals: $t('onboarding.internals') })"
-        :next="screenPath('dashboard')"
-        :issued="issued ? { token: sampleToken } : undefined"
-        :token-busy="busy"
-        @token="create"
-        @dismiss="issued = false"
-      />
-    </div>
-  </UiFocusLayout>
+  <ShowcaseApp v-else current="settings" :crumbs="[{ label: $t('dashboard.connect') }]">
+    <UiConnectAgent
+      v-model:client="client"
+      v-model:adding="adding"
+      :endpoint="sampleMcpUrl"
+      :agents="agents"
+      :prompt="$t('next.buildPrompt', { goals: $t('onboarding.internals') })"
+      :next="screenPath('dashboard')"
+      :issued="issued ? { token: sampleToken } : undefined"
+      :token-busy="busy"
+      @token="create"
+      @dismiss="issued = false"
+    />
+  </ShowcaseApp>
 </template>

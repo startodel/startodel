@@ -1,7 +1,7 @@
 ---
 title: Privacy Policy
-version: 2026-12-11
-updated: 2026-12-11
+version: 2026-12-15
+updated: 2026-12-15
 ---
 
 ## Operator
@@ -12,7 +12,7 @@ Individual Entrepreneur Nikolai Nikolaevich Kosarev, INN 110111889708, OGRNIP 31
 
 - For GitHub or Google sign-in: the provider account identifier, name, avatar URL and email address if provided.
 - For email sign-in: your address and records of one-time codes and sign-in links. We store digests to verify the codes and links.
-- Your Profile and Onboarding Questionnaire answers.
+- Your Profile. Answers from the former onboarding questionnaire stay stored when you gave them.
 - Tracks, Topics, Lessons and sources you create, your answers, progress and review history.
 - Data you choose to show on your Public Profile.
 - Acceptance records: the document, version, time and source of the record.
@@ -29,7 +29,7 @@ When you create an account, we save the landing path, referrer host and campaign
 
 ## Purposes and legal bases
 
-We process personal data with your consent when you create your account and complete onboarding. You give separate consent to personal data processing in the questionnaire. Other bases are performance of our agreement with you and legal obligations. Where the law applicable to you allows it, we also rely on the operator's legitimate interest in security and enforcement.
+We process personal data to provide the account you open by signing in. If you completed the former onboarding questionnaire, the separate consent to personal data processing stays on record. New accounts are not asked for that questionnaire. Other bases are performance of our agreement with you and legal obligations. Where the law applicable to you allows it, we also rely on the operator's legitimate interest in security and enforcement.
 
 We use the data to provide your account and the service, show your public work, schedule reviews, secure the service and prevent abuse, handle complaints and legal requests, and prove your acceptance of the terms.
 

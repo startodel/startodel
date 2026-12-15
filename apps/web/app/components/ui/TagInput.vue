@@ -28,7 +28,7 @@ function onKey(event: KeyboardEvent) {
     :id="id"
     v-model="draft"
     icon="plus"
-    :placeholder="placeholder ?? $t('onboarding.custom')"
+    :placeholder="placeholder ?? $t('ui.ownOption')"
     :invalid="invalid"
     @keydown="onKey"
     @blur="add"

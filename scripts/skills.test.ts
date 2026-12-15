@@ -6,7 +6,7 @@ import guide from "../apps/web/server/mcp/guide.generated.json";
 
 const source = "docs/agent-guide";
 const workflows = {
-  "startodel-onboarding": ["Complete the Onboarding Questionnaire"],
+  "startodel-onboarding": ["Start without a questionnaire"],
   "startodel-build-track": ["Design and verify a Track", "Write a Lesson with Blocks"],
   "startodel-build-track-from-repo": [
     "Build a Track from a repository",

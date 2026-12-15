@@ -34,11 +34,10 @@ async function issue(request, origin, name) {
 export async function checkConnectAnother({ page, visit, request, origin, directory, cascade }) {
   const laptop = await issue(request, origin, "Laptop");
   await initialize(request, origin, laptop.token, "Grok Bot", "1.4.2");
-  await visit("/ru/onboarding/connect");
-  await page.getByRole("button", { name: ru.agent.another, exact: true }).waitFor();
-  await page.getByText("1.4.2", { exact: true }).waitFor();
-  await page.getByText(ru.agent.connected, { exact: true }).waitFor();
-  assert.equal(await page.getByRole("radio", { name: ru.agent.grokHint }).count(), 0);
+  await visit("/ru/settings/connect");
+  await page.getByRole("heading", { name: ru.dashboard.connect, exact: true }).waitFor();
+  await page.getByRole("radio", { name: ru.agent.claudeHint }).waitFor();
+  assert.equal(await page.getByText("1.4.2", { exact: true }).count(), 0);
 
   const shot = async (name) => {
     if (cascade || !directory) return;
@@ -55,7 +54,6 @@ export async function checkConnectAnother({ page, visit, request, origin, direct
   };
 
   await shot("connect-another-connected");
-  await page.getByRole("button", { name: ru.agent.another, exact: true }).click();
   for (const hint of [
     ru.agent.chatgptHint,
     ru.agent.claudeHint,
@@ -63,7 +61,6 @@ export async function checkConnectAnother({ page, visit, request, origin, direct
     ru.agent.otherHint,
   ])
     await page.getByRole("radio", { name: hint }).waitFor();
-  await page.getByText("1.4.2", { exact: true }).waitFor();
   await page.getByText(ru.agent.claudeAllow).waitFor();
   await shot("connect-another-picker");
 
@@ -76,7 +73,7 @@ export async function checkConnectAnother({ page, visit, request, origin, direct
   await initialize(request, origin, desk.token, "Codex", "0.3.1");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByText("0.3.1", { exact: true }).waitFor();
-  await page.getByText("1.4.2", { exact: true }).waitFor();
+  assert.equal(await page.getByText("1.4.2", { exact: true }).count(), 0);
 
   await page.getByRole("radio", { name: ru.agent.otherHint }).click();
   await page.getByText(ru.agent.otherAdd).waitFor();

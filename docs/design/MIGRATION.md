@@ -43,12 +43,12 @@ For the browser and test database setup, see [Browser screenshots](../../CONTRIB
 
 The layouts each render `UiRoot` once. It hosts the theme, toasts and overlay layer `#s-layer`. `overlay` is the capture plate and has no chrome. See [ADR 0022](../adr/0022-stream-overlay-layout.md).
 
-| Layout    | Built from      | Mock                                                 | Data it needs                                                                                                 |
-| --------- | --------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `app`     | `UiAppShell`    | `components/showcase/App.vue`                        | The User from the Session, the Track list from `/api/tracks`, the due count from `/api/dashboard`, and logout |
-| `site`    | `UiSiteLayout`  | `components/showcase/Site.vue`                       | The Session, to choose between “Sign in” and “Dashboard”                                                      |
-| `focus`   | `UiFocusLayout` | the Sign-in, Onboarding, Connect and Consent screens | The User from the Session                                                                                     |
-| `overlay` | `UiRoot` only   | `components/showcase/screens/Overlay.vue`            | None. The pitch, goal and roadmap come from the `overlay` catalog                                             |
+| Layout    | Built from      | Mock                                      | Data it needs                                                                                                 |
+| --------- | --------------- | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `app`     | `UiAppShell`    | `components/showcase/App.vue`             | The User from the Session, the Track list from `/api/tracks`, the due count from `/api/dashboard`, and logout |
+| `site`    | `UiSiteLayout`  | `components/showcase/Site.vue`            | The Session, to choose between “Sign in” and “Dashboard”                                                      |
+| `focus`   | `UiFocusLayout` | the Sign-in and Consent screens           | The User from the Session                                                                                     |
+| `overlay` | `UiRoot` only   | `components/showcase/screens/Overlay.vue` | None. The pitch, goal and roadmap come from the `overlay` catalog                                             |
 
 Each product page selects its layout with `definePageMeta({ layout: "app" })`. `UiAppShell` sets `--s-sticky-top`, which sticky elements inside a page use as their offset.
 
@@ -100,18 +100,6 @@ The `app` layout and the `flags` showcase screen share `UiFeedbackInbox`. The Le
 
 - `app` layout · `connect` screen, “From Settings”, “Personal token created” and “New connection from Settings” states
 - Both the empty and populated Connections list link here. `UiConnectAgent` opens at the client picker, keeps Advanced available and confirms newly connected agents. The return action leads to Settings.
-
-### `/onboarding`
-
-- Step 4 · `focus` layout · `onboarding` screen
-- Shared components — `UiQuestionnaire`
-- Migration — Questionnaire controls
-
-### `/onboarding/connect`
-
-- Step 4 · `focus` layout · `connect` screen
-- Shared components — `UiConnectAgent`
-- Migration — `AgentConfig` → `UiTabs`, `UiCodeBlock`, `UiCopyField`. `AgentPrompt` → `UiAgentPrompt`.
 
 ### `/dashboard`
 
@@ -276,7 +264,7 @@ Both graphs share horizontal ports, and the legend uses the Topic icons. The app
 - `apps/web/test/cascade.mjs` reports no order-dependent declarations for the page.
 - The page looks the same in `pnpm dev` and in the production build.
 
-Onboarding is two focus pages with a `UiFocusHeader` each. `UiQuestionnaire` asks the Onboarding Questionnaire as one form of three `UiQuestion` parts in plain words: goals, what the learner already knows, and the grade as a statement about experience. Notes and years stay folded. It checks the answers, lists what is missing in `UiFormErrors` and emits them; the page saves. `UiConnectAgent` offers ChatGPT, Claude, Grok Bot or another agent, shows the MCP URL and the client's `UiSteps`, and waits for a Connection. A personal MCP Token for a CLI or automation is folded under Advanced. Once connected it lists each Connection and offers another, then shows the first prompt. `UiFocusLayout` shows the signed-in User, so the focus layout and its screens have no styles. The `onboarding` and `connect` screens render the same components with sample data.
+A learner with no Track sees `UiFirstTrack` on the dashboard: connect an agent at `/settings/connect`, or open a ready-made Public Track. `UiConnectAgent` offers ChatGPT, Claude, Grok Bot or another agent, shows the MCP URL and the client's `UiSteps`, and waits for a Connection. A personal MCP Token for a CLI or automation is folded under Advanced. The `connect` screen renders the same component with sample data. The language switcher stays in the app shell.
 
 `UiConsentPanel` asks one question with two answers, states what the app can do and where the browser returns, and warns that the name is the app's own claim.
 

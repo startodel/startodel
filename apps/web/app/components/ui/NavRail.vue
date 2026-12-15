@@ -73,6 +73,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         </UiTooltip>
       </nav>
       <slot name="foot" />
+      <UiLanguageSwitcher compact />
       <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
     </div>
     <div v-if="tracks?.length" :id="panelId" ref="panel" class="s-rail__panel" :inert="collapsed">

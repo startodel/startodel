@@ -1,5 +1,5 @@
 import { defineHandler, getRequestURL, sendRedirect } from "nuxt/server";
-import { basePath, localizedPath } from "../../shared/locale";
+import { basePath, localizedPath, pageLocale } from "../../shared/locale";
 
 export default defineHandler((event) => {
   const url = getRequestURL(event);
@@ -10,6 +10,8 @@ export default defineHandler((event) => {
     return sendRedirect(event, base + url.search, status);
   }
   const path = base.replace(/\/$/, "");
+  if (path === "/onboarding" || path.startsWith("/onboarding/"))
+    return sendRedirect(event, localizedPath("/dashboard", pageLocale(url.pathname)), 302);
   const alias = /^\/@([a-zA-Z0-9-]+)$/.exec(path);
   if (alias)
     return sendRedirect(

@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. Collecting Terms Acceptance and privacy consent in the Onboarding Questionnaire is superseded by [ADR 0056](0056-optional-home-start.md). Publication still records Terms Acceptance. Historical onboarding records stay.
 
 ## Context
 

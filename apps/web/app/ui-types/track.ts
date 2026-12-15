@@ -104,5 +104,5 @@ export interface TrackProgress {
     | { kind: "review"; title: string; href: string }
     | { kind: "study"; topic: { title: string; firstLessonId: string } }
     | { kind: "grill"; id: string; title: string }
-    | { kind: "onboarding" | "plan" | "awaiting_author" | "first-track" };
+    | { kind: "plan" | "awaiting_author" | "first-track" };
 }

@@ -2,7 +2,7 @@
 definePageMeta({ layout: "app" });
 const { t } = useI18n();
 useHead({ title: () => t("dashboard.connect") });
-const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent("settings");
+const { agents, endpoint, issued, busy, message, createToken } = useConnectAgent();
 </script>
 <template>
   <UiConnectAgent

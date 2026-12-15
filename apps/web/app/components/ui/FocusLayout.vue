@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import type { LinkTarget } from "../../ui-types/nav";
 /**
- * A page with one job and no navigation: sign-in, onboarding, consent. The logo leads home and
+ * A page with one job and no navigation: sign-in and consent. The logo leads home and
  * the content sits in one centred column. The bar shows who is signed in with a way out, or
  * whatever the actions slot puts there instead.
  */
@@ -22,6 +22,7 @@ defineEmits<{ logout: [] }>();
         ><UiLogo :size="22"
       /></NuxtLinkLocale>
       <div class="s-focus__actions">
+        <UiLanguageSwitcher />
         <slot name="actions">
           <template v-if="user">
             <span class="s-focus__who"

@@ -769,7 +769,7 @@ async function exercise() {
     await page.setViewportSize({ width: 1280, height: 900 });
   }
   if ((cascade && !flow) || signinOnly) {
-    await visit("/onboarding");
+    await visit("/signin");
     await checkSignIn({
       page,
       visit,
@@ -807,8 +807,8 @@ async function exercise() {
     }
     await signIn("bob");
     await page.setViewportSize({ width: 1280, height: 900 });
-    await visit("/onboarding");
-    await checkCascade(page, "/onboarding");
+    await visit("/dashboard");
+    await checkCascade(page, "/dashboard");
   }
   await checkOnboarding({
     page,

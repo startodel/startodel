@@ -702,7 +702,6 @@ export function practiceHttpTests(
       return browser;
     }
     try {
-      await step("first-steps");
       await data.updateProfile({ onboardedAt: new Date() });
       expect((await step("build-track-technology")).prompt).toContain("Public Track");
 

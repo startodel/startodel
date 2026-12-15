@@ -1,0 +1,25 @@
+# 56. Optional home start
+
+## Status
+
+Accepted. Supersedes the onboarding gate in [ADR 0040](0040-active-track-next-step.md) and the questionnaire consent step in [ADR 0030](0030-terms-acceptance-history-and-published-terms-version.md).
+
+## Context
+
+Sign-up from a Russian page could open the English Onboarding Questionnaire. Provider sign-in chose the language only from the `startodel_language` cookie. That cookie was written by a Vue watcher, which does not flush before the browser navigates to `/auth/github` or `/auth/google`. The callback then sent a new User to the unprefixed dashboard, and the session middleware sent them to `/onboarding`. The focus layout hid the language switcher once a User was signed in, and the first questionnaire stayed disabled until goals, a stack, a grade and two consents were set. A viewer could not switch language and could not finish.
+
+The questionnaire also asked what the learner wanted before they had seen the product. A person who arrived from someone else's Track was stopped on the way there.
+
+## Decision
+
+Do not require the Onboarding Questionnaire. Remove `/onboarding` and `/onboarding/connect`. Old paths redirect to the dashboard in the same locale. Keep stored Profile answers and `onboardedAt`. Do not migrate or delete them. The Next Step no longer waits on `onboardedAt`.
+
+A User who signs in from a Track start link goes to that Track. A User with no Track sees two paths on the dashboard, inside the app layout: connect an agent at `/settings/connect`, or open a ready-made Public Track. The language switcher stays in the app shell and on focus pages.
+
+When provider sign-in starts, store the language of that page. Prefer the same-origin Referer, then the language cookie. Set the language cookie on that response so the cross-site callback still opens the matching locale. Browser language headers still have no effect.
+
+Terms Acceptance stays on publication. The questionnaire no longer records it. Historical onboarding acceptance rows stay.
+
+## Consequences
+
+New accounts are not counted by the signup funnel's onboarding step, which still reads `onboarded_at`. Agents read stored Profile fields when present and do not ask the learner to complete the retired form. `markOnboarded` on `update_profile` is ignored.
