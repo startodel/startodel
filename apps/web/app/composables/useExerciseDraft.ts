@@ -1,16 +1,19 @@
+import { computed, ref, watch } from "vue";
 import type { VisibleTask } from "../ui-types/exercise";
 
-// One draft per Step. The original Block Hash stays stable across Reading Languages.
+// One draft per signed-in learner and Step. The original Block Hash stays stable across Reading Languages.
+// Drafts saved before the learner was part of the key are ignored. Without a learner id, nothing is stored.
 export function useExerciseDraft(
+  userId: string | undefined,
   lessonId: string,
   blockId: string,
   hash: string,
   stepId: string | null,
   task: VisibleTask,
 ) {
-  const prefix = `startodel:exercise-v2:${lessonId}:${blockId}:`;
-  const version = prefix + hash + ":";
-  const key = version + (stepId ?? "");
+  const prefix = userId ? `startodel:exercise-v2:${userId}:${lessonId}:${blockId}:` : undefined;
+  const version = prefix ? prefix + hash + ":" : undefined;
+  const key = version ? version + (stepId ?? "") : undefined;
   const starters = task.files.filter((file) => file.role === "starter");
   const text = task.kind === "predict" || task.kind === "explain";
   const original: Record<string, string> = text
@@ -18,12 +21,15 @@ export function useExerciseDraft(
     : Object.fromEntries(starters.map((file) => [file.path, file.content]));
   const edits = ref({ ...original });
   try {
-    for (const stored of Object.keys(localStorage)) {
-      if (stored.startsWith(prefix) && !stored.startsWith(version)) localStorage.removeItem(stored);
-    }
-    const saved = JSON.parse(localStorage.getItem(key) ?? "null");
-    for (const path of Object.keys(original)) {
-      if (typeof saved?.[path] === "string") edits.value[path] = saved[path];
+    if (prefix && version && key) {
+      for (const stored of Object.keys(localStorage)) {
+        if (stored.startsWith(prefix) && !stored.startsWith(version))
+          localStorage.removeItem(stored);
+      }
+      const saved = JSON.parse(localStorage.getItem(key) ?? "null");
+      for (const path of Object.keys(original)) {
+        if (typeof saved?.[path] === "string") edits.value[path] = saved[path];
+      }
     }
   } catch {
     // Invalid or unavailable storage leaves the editor usable in memory.
@@ -34,6 +40,7 @@ export function useExerciseDraft(
   watch(
     edits,
     () => {
+      if (!key) return;
       try {
         if (changed.value) localStorage.setItem(key, JSON.stringify(edits.value));
         else localStorage.removeItem(key);
