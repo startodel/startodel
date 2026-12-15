@@ -450,7 +450,7 @@ function warnings(block: unknown) {
       blockId: "sum",
       patchPath: expect.any(String),
     });
-  return issues;
+  return issues.filter((issue) => issue.code !== "exercise_block_not_migrated");
 }
 
 test("check_track locates each legacy Exercise and distinguishes an ignored false flag from absence", () => {

@@ -233,7 +233,7 @@ export function registerExerciseValidation(register: Register, data: UserData) {
   );
   register(
     "validate_exercise",
-    `Call validate_exercise after writing or editing an Exercise v2 Block or Track Exercise. Pass exerciseId for your Track Exercise, lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. ${writeStepWarnings} A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
+    `Call validate_exercise after creating or editing a Track Exercise or editing an existing Exercise v2 Block. Pass exerciseId for your Track Exercise, lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. ${writeStepWarnings} A failed or errored Check is expected for an unfinished starter. For exercise_solution_fails_checks, inspect failures for visible and hidden Check messages. Treat exercise_not_verified as inconclusive. Read the reason, message and any stderr before retrying. Keep these diagnostics private. Check findings by patchPath for example mismatches and Hidden Test leaks. No Exercise Attempts are saved.`,
     input,
     async ({ exerciseId, lessonId, blockId, stepId, exercise }) => {
       const block = exerciseId

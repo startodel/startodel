@@ -82,9 +82,9 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
 }
 ```
 
-## Optional practice
+## Optional Track Exercise
 
-For learners who can edit a function, change the reminder from printing a label to saving a count. The visible test checks the value before and after the timer fires.
+Pass this `body` to `create_track_exercise` with the saved Lesson id in `unlockedBy`. For learners who can edit a function, change the reminder from printing a label to saving a count. The visible test checks the value before and after the timer fires.
 
 ```json
 {

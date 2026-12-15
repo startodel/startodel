@@ -116,27 +116,8 @@ function lessonCountMessage(slug: string, count: number) {
   return `Topic ${slug} has ${count} ${noun}. The recommended range is 2–6.`;
 }
 
-const practiceBlocks = [
-  {
-    type: "exercise",
-    id: "try",
-    introduction: "Callback order.",
-    statement: {
-      goal: "Explain the timer order.",
-      requirements: [],
-      examples: [],
-      constraints: [],
-      estimatedMinutes: 5,
-    },
-    difficulty: "easy",
-    capstone: false,
-    kind: "explain",
-    files: [],
-    checks: [],
-    hints: [],
-    rubric: ["Names the last callback."],
-    explanation: "The timer runs last.",
-  },
+const referenceBlocks = [
+  theory("trace", "The current task finishes before the timer callback runs. ".repeat(90)),
   {
     type: "diagram",
     id: "flow",
@@ -156,9 +137,9 @@ const practiceBlocks = [
 /** Two Lessons inside the recommended range, with Quizzes that are not skewed. */
 function inRangeLessons() {
   return [
-    lesson([...practiceBlocks, theory(), quiz([question(0), question(1)])]),
+    lesson([...referenceBlocks, theory(), quiz([question(0), question(1)])]),
     lesson(
-      [...practiceBlocks, theory("next"), quiz([question(1), question(0)], "next")],
+      [...referenceBlocks, theory("next"), quiz([question(1), question(0)], "next")],
       "lesson-2",
       "The next turn",
     ),
@@ -278,7 +259,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     return report(
       Array.from({ length: count }, (_, index) =>
         lesson(
-          [...practiceBlocks, theory(), quiz([question(index % 3), question((index + 1) % 3)])],
+          [...referenceBlocks, theory(), quiz([question(index % 3), question((index + 1) % 3)])],
           `lesson-${index}`,
           `Part ${index}`,
         ),
@@ -302,7 +283,7 @@ test("a Topic outside the recommended Lesson count warns, and zero Lessons stays
     expect(blocked).not.toContain("event-loop");
     expect(blocked).not.toContain("recommended range");
   }
-  const ready = [...practiceBlocks, theory(), quiz([question(0), question(1)])];
+  const ready = [...referenceBlocks, theory(), quiz([question(0), question(1)])];
   const empty = checkTrack({
     topics: ["streams", "event-loop"],
     edges: [{ from: "streams", to: "event-loop" }],
@@ -494,7 +475,7 @@ test("an out-of-range correctIndex is excluded from the skew count", () => {
 });
 
 test("a Lesson with Blocks and no Quiz is a warning", () => {
-  const result = report([lesson([...practiceBlocks, theory()])]);
+  const result = report([lesson([...referenceBlocks, theory()])]);
   expect(result).toEqual({
     ok: true,
     issues: [

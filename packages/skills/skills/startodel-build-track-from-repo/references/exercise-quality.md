@@ -1,6 +1,6 @@
 # Exercise quality bar
 
-For a Track Exercise or an in-Lesson Exercise v2 Block, pick one concept from the Lesson. Give the learner a fresh reason to use it. If the Lesson rounded a journey time up to whole minutes, ask them to pack a bakery order into whole trays.
+Use `create_track_exercise` for new practice. When designing a Track Exercise or revising an existing Exercise v2 Block, pick one concept from the Lesson. Give the learner a fresh reason to use it. If the Lesson rounded a journey time up to whole minutes, ask them to pack a bakery order into whole trays.
 
 ## Self-review checklist
 
@@ -12,7 +12,7 @@ Before saving, check the draft against these questions.
 - **Hints.** Does `nudge` point to an observation, `concept` explain the approach and `near-solution` show a useful edit or code fragment? Never give the full solution before the last tier.
 - **Dry run.** Pass the body as `exercise` to `validate_exercise`. For executable work, confirm the starter fails at least one Check, the solution passes all of them and the examples match. Investigate unverified results.
 
-## Worked example
+## Worked Track Exercise body
 
 ```json
 {

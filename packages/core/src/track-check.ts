@@ -67,6 +67,7 @@ export type TrackCheckIssueCode =
   | "quiz_term_not_taught"
   | "quiz_question_needs_code"
   | "exercise_legacy_format"
+  | "exercise_block_not_migrated"
   | "exercise_invalid_lesson"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
@@ -228,6 +229,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_term_not_taught",
   "quiz_question_needs_code",
   "exercise_legacy_format",
+  "exercise_block_not_migrated",
   "exercise_empty_prompt",
   "exercise_solution_without_code",
   "exercise_starter_equals_solution",
@@ -1018,16 +1020,22 @@ export function exerciseV2Issues(block: ExerciseV2Input) {
 }
 
 export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
+  const migration =
+    "Call migrate_lesson_exercises with this lessonId and dryRun: true. Review the affected Tracks, then repeat with dryRun: false.";
   if ("statement" in block) {
     const parsed = ReadableBlock.safeParse(block);
-    return parsed.success && "statement" in parsed.data ? exerciseV2Issues(parsed.data) : [];
+    const issues: ExerciseWarning[] = [
+      { code: "exercise_block_not_migrated", patchPath: "statement.goal", message: migration },
+    ];
+    if (parsed.success && "statement" in parsed.data) issues.push(...exerciseV2Issues(parsed.data));
+    return issues;
   }
   const issues: ExerciseWarning[] = [
     {
       code: "exercise_legacy_format",
       patchPath: "prompt",
       hasRequiredForPracticeCompletion: "requiredForPracticeCompletion" in block,
-      message: "This Exercise uses the legacy format. Review it for migration to Exercise v2.",
+      message: `Convert this legacy Exercise to v2 under the same Block id first. ${migration}`,
     },
   ];
   const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
@@ -1471,7 +1479,7 @@ function contentIssues(input: TrackCheckInput): Draft[] {
     if (input.checkWriteExercise && blockTypes.has("exercise") && !hasWriteExercise)
       warn(
         "topic_without_write_exercise",
-        `Add a write Exercise to Topic ${topic.slug} so the learner can practice writing code.`,
+        `Use create_track_exercise for writing practice after Topic ${topic.slug}.`,
       );
     if (!blockTypes.has("diagram"))
       issues.push(

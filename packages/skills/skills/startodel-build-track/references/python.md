@@ -21,9 +21,9 @@ This runnable Python Code Block shows which endpoint `range` leaves out.
 }
 ```
 
-## Check a program that reads stdin
+## Track Exercise with stdin
 
-The visible Check `test_increment` matches the method in `test_main.py`. The test passes text to `main.py` in a subprocess and compares complete stdout, including the final newline. The starter echoes `2`. The solution prints `3`. Use `validate_exercise` to verify both outcomes and the Statement example.
+Pass this `body` to `create_track_exercise` with the saved Lesson id in `unlockedBy`. The visible Check `test_increment` matches the method in `test_main.py`. The test passes text to `main.py` in a subprocess and compares complete stdout, including the final newline. The starter echoes `2`. The solution prints `3`. Use `validate_exercise` to verify both outcomes and the Statement example.
 
 ```json
 {

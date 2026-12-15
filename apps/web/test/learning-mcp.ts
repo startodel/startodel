@@ -7,7 +7,8 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
-  LessonBlockInputs,
+  BlockInput,
+  TrackExerciseInput,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -1160,14 +1161,31 @@ export function learningMcpTests(
       const before = await owner.getLesson(id);
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
-      expect(report.issues).toContainEqual(
-        expect.objectContaining({
+      const migrations = report.issues.filter(({ code }: { code: string }) =>
+        ["exercise_legacy_format", "exercise_block_not_migrated"].includes(code),
+      );
+      expect(migrations).toMatchObject([
+        {
           ...target,
+          severity: "warning",
           code: "exercise_legacy_format",
           patchPath: "prompt",
           hasRequiredForPracticeCompletion: true,
-        }),
-      );
+          message: expect.stringMatching(
+            /convert.*v2.*migrate_lesson_exercises.*dryRun: true.*dryRun: false/i,
+          ),
+        },
+        {
+          lessonId: id,
+          blockId: exerciseV2.id,
+          severity: "warning",
+          code: "exercise_block_not_migrated",
+          patchPath: "statement.goal",
+          message: expect.stringMatching(
+            /migrate_lesson_exercises.*lessonId.*dryRun: true.*dryRun: false/,
+          ),
+        },
+      ]);
 
       const name = "draft_exercise_migration";
       const { draft, notes } = await call(name, target);
@@ -1287,7 +1305,11 @@ export function learningMcpTests(
         translation: "up_to_date",
         blocks: [{ statement }],
       });
-      expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
+      const { issues } = await call("check_track", ref);
+      expect(issues).not.toContainEqual(warning);
+      expect(issues).toContainEqual(
+        expect.objectContaining({ ...target, code: "exercise_block_not_migrated" }),
+      );
     }, 15000);
 
     test("migrate_lesson_exercises requires the original Owner and preserves private verified history", async () => {
@@ -1599,6 +1621,9 @@ export function learningMcpTests(
       ];
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
+      expect(report.issues).not.toContainEqual(
+        expect.objectContaining({ code: "exercise_block_not_migrated" }),
+      );
       expect(report.issues).toEqual(
         expect.arrayContaining([
           ...warnings,
@@ -1647,7 +1672,7 @@ export function learningMcpTests(
       const data = forUser(db, author.user.id);
       const { tools } = await author.client.listTools();
       expect(tools.find((tool) => tool.name === "validate_exercise")?.description).toMatch(
-        /after writing or editing an Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
+        /Track Exercise.*existing Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
       );
       expect(tools.find((tool) => tool.name === "check_track")?.description).toContain(
         "validate_exercise",
@@ -2081,7 +2106,7 @@ export function learningMcpTests(
         "edit_lesson_blocks",
       ]) {
         const tool = tools.find((t) => t.name === name)!;
-        expect(tool.description).toContain("Exercise v2");
+        expect(tool.description).toContain("create_track_exercise");
         for (const key of ["statement", "steps", "hiddenTest", "onFail", "capstone"])
           expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
       }
@@ -3233,7 +3258,7 @@ export function learningMcpTests(
           /starterCode.*Code Block directly above.*after the prediction/i,
         );
         expect(description, name).toMatch(
-          /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
+          /2 to 4 Quiz questions.*practical tip.*three checkable statements.*next Lesson/i,
         );
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
@@ -3258,7 +3283,7 @@ export function learningMcpTests(
         /Explain every unfamiliar operation and connect it to its effect/,
         /confident learners.*colleague at a whiteboard/i,
         /Keep all citations and background reading in Track Sources/,
-        /sticky Lesson contents sidebar.*major Theory, Callout and Exercise Blocks.*filename/i,
+        /sticky Lesson contents sidebar.*major Theory and Callout Blocks.*filename/i,
         /optional and accept up to 120 characters/,
         /Quiz.*question count and ignores/i,
       ])
@@ -3322,10 +3347,16 @@ export function learningMcpTests(
       const examples = [...python.matchAll(/```json\n([\s\S]+?)\n```/g)].map((match) =>
         JSON.parse(match[1]),
       );
-      expect(LessonBlockInputs.parse(examples)).toMatchObject([
-        { type: "code", runtime: "python-3.15", runnable: true },
-        { type: "exercise", runtime: "python-3.15", command: "test" },
-      ]);
+      expect(BlockInput.parse(examples[0])).toMatchObject({
+        type: "code",
+        runtime: "python-3.15",
+        runnable: true,
+      });
+      expect(TrackExerciseInput.shape.body.parse(examples[1])).toMatchObject({
+        type: "exercise",
+        runtime: "python-3.15",
+        command: "test",
+      });
       const example =
         documents[
           resources.findIndex((r) => r.uri === "startodel://guide/references/browser-tasks")
