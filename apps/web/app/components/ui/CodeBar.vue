@@ -38,6 +38,9 @@ const { state, copy } = useCopy();
   font: 500 var(--s-text-xs) / 1.45 var(--s-font-mono);
   color: var(--s-muted);
 }
+.s-code__bar:has(.is-failed) {
+  flex-wrap: wrap;
+}
 .s-code__file {
   display: flex;
   flex-wrap: wrap;
@@ -59,6 +62,8 @@ const { state, copy } = useCopy();
   align-items: center;
   gap: 0.375rem;
   justify-content: center;
+  flex: none;
+  max-width: 100%;
   min-width: 2.75rem;
   min-height: 2.75rem;
   overflow-wrap: anywhere;

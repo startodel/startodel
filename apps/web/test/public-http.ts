@@ -1213,7 +1213,13 @@ export function publicHttpTests(
           prediction: "What prints first?",
           notes: [{ from: 2, to: 4, text: "Two calls." }],
         },
-        { type: "code", id: "plain", language: "ts", code: code + "x".repeat(200) },
+        {
+          type: "code",
+          id: "plain",
+          language: "ts",
+          title: "a-long-filename-in-a-narrow-code-block.ts",
+          code: code + "x".repeat(200),
+        },
       ],
     });
     const browser = await chromium.launch({ executablePath: chromePath() });
@@ -1250,6 +1256,8 @@ export function publicHttpTests(
           };
         }),
       );
+      const copy = page.locator("#lesson-block-plain .s-code__copy");
+      expect(await copy.evaluate((el) => el.clientHeight)).toBeLessThanOrEqual(44);
       expect(rows).toHaveLength(lines.length);
       for (const [i, row] of rows.entries()) {
         expect(row.line).toBe('"' + (i + 1) + '"');

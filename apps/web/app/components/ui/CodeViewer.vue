@@ -125,7 +125,10 @@ onMounted(() =>
           @mouseleave="hovered = row.ids"
           @focus="select([note.id])"
           @click.stop="select([note.id])"
-        ><span class="s-code__marker">{{ note.number }}</span></button></span><span class="s-code__source"><template v-if="lines?.[i]"><span v-for="(token, j) in lines[i]" :key="j" :style="tokenStyle(token)">{{ token.content }}</span></template><template v-else>{{ row.text }}</template>{{ "\n" }}</span></span></template><template v-else><span
+        ><span class="s-code__marker">{{ note.number }}</span></button></span><span class="s-code__source"><template v-if="lines?.[i]"><template
+          v-for="(token, j) in lines[i]"
+          :key="j"
+        ><wbr v-if="j" /><span :style="tokenStyle(token)">{{ token.content }}</span></template></template><template v-else>{{ row.text }}</template>{{ "\n" }}</span></span></template><template v-else><span
           v-for="(line, i) in plain"
           :key="i"
           class="s-code__line"
@@ -269,6 +272,7 @@ onMounted(() =>
 }
 .s-code__gutter {
   display: grid;
+  gap: var(--s-1);
   user-select: none;
 }
 .s-code__trace button {
@@ -332,7 +336,7 @@ onMounted(() =>
 }
 @container (min-width: 38rem) {
   .s-code__trace:has(.s-code__notes) {
-    grid-template-columns: minmax(0, 3fr) minmax(14rem, 2fr);
+    grid-template-columns: minmax(0, 5fr) minmax(14rem, 3fr);
   }
   .s-code__notes {
     border-top: none;
