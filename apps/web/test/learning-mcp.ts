@@ -3516,6 +3516,7 @@ export function learningMcpTests(
         topicId: ids["js/timers"],
         lessonId: nextLesson.id,
         tools: expect.arrayContaining([
+          "read_track_exercise",
           "list_exercise_attempts",
           "get_exercise_attempt",
           "get_next_exercise_hint",
