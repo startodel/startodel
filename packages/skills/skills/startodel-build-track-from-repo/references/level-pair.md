@@ -21,6 +21,7 @@ Both columns are the Lesson **When does the reminder print?** Read one column to
 {
   "type": "code",
   "runnable": true,
+  "mode": "predict-output",
   "runtime": "node-26",
   "title": "reminder.mjs",
   "expectedOutput": "now\nreminder\n",

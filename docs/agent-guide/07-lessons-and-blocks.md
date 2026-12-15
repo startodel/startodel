@@ -17,7 +17,7 @@ Follow the [editorial standard](references/editorial-standard.md) when writing o
 Use one running scenario and address the learner as “you”. Introduce at most one new idea and one new term per Block. Avoid forward references in teaching text. Teach what the example needs now or leave it out.
 
 1. **Problem.** Open with the learner’s problem in their own terms. Pick up where the previous Lesson ended, or start from the Track’s goal in its first Lesson.
-2. **Predict.** When another result seems plausible, ask for an unscored Prediction with `prediction` on the runnable Code Block that shows the program. **Run** shows the output and reveals the explanation in the same Block.
+2. **Predict.** When another result seems plausible, ask for an unscored Prediction with `mode: "predict-output"` and `prediction` on the runnable Code Block that shows the program. **Run** shows the output and reveals the explanation in the same Block.
 3. **Smallest example.** Use a runnable Code Block whenever the Runner supports the example. Set `runnable: true` and use `runtime: "node-26"` for Node.js or `runtime: "python-3.15"` for Python. Omit local setup and run instructions. Each Code Block may use at most three things the learner has yet to learn. Trace each one.
 4. **Trace.** Put the walkthrough inside the Code Block. Describe the example in a one-sentence lead (`explanation`). Anchor Code Notes (`notes`) to the relevant lines. Explain every unfamiliar operation and connect it to its effect. For example, attach “Calling `write` queues this chunk for the file” to the call.
 5. **Name the idea.** Use Theory to name the idea and explain the mental model. Never retell the code line by line. Define the term in plain words and add it to `terms`.
@@ -71,11 +71,11 @@ Match file extensions to the language in Code Block groups and Exercise v2. For 
 - **TypeScript and JavaScript, including Node.js 26.** In an Exercise editor or the editable copy of a Runnable Code Block, Language Intelligence loads when the learner first focuses, taps or hovers over the code. It shows types, signatures, documentation, completions and diagnostics. Hover or tap an identifier to inspect it. Use **Go to definition** or F12 to follow an import across a Code Block group. Include the extension in relative imports, for example `./math.ts`. Node built-ins such as `node:fs` and `fs` have bundled types. JavaScript infers types and checks syntax by default. Add `// @ts-check` for type diagnostics.
 - **Other languages.** Expect syntax highlighting only where supported, including Python and SQL. Unsupported Exercise languages open as plain text.
 
-Editor feedback stays in the browser. Use **Run** to observe the program’s behavior. `check_track` can flag a JavaScript, TypeScript or Python example left read-only, but it does not type-check the learner’s edits.
+Editor feedback stays in the browser. Use **Run** to observe the program’s behavior. `check_track` can flag a JavaScript, TypeScript or Python example left non-runnable, but it does not type-check the learner’s edits.
 
 ## Runnable Code Blocks
 
-Every Code Block starts with a copyable preview of the authored code or the entry file of a group. The Prediction prompt introduces the preview when present. Otherwise the Code Block lead appears there. Keep the introduction short. **Open** shows the highlighted code, file tabs and Code Notes in place. With a Prediction, **Run** reveals the lead and Code Notes inside the panel.
+Every Code Block starts with a copyable preview of the authored code or the entry file of a group. The Prediction prompt introduces the preview in `predict-output` mode. Otherwise the Code Block lead appears there. Keep the introduction short. **Open** shows the highlighted code, file tabs and Code Notes in place. With a Prediction, **Run** reveals the lead and Code Notes inside the panel.
 
 Select a runtime by ID only. The server chooses the version and image. The Runner has no project dependencies or external network access.
 
@@ -84,15 +84,27 @@ Select a runtime by ID only. The server chooses the version and image. The Runne
 | `node-26`     | Node.js 26.15.0 | `javascript`, `typescript`, `js`, `mjs`, `cjs`, `ts`, `mts`, `cts` | Use the matching file extension and only erasable TypeScript types.                          |
 | `python-3.15` | CPython 3.15.3  | `python`, `py`                                                     | A single file runs as `main.py`. Choose a `.py` entry for a group. Use the standard library. |
 
-Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Only `runnable: true` accepts `runtime`, `prediction` and `expectedOutput`.
+Configuration, shell commands and fragments that need a browser or another runtime can stay plain. Only `runnable: true` accepts `runtime`, `mode`, `prediction` and `expectedOutput`.
+
+Choose `mode` explicitly for each runnable Code Block or group. The reader never infers it from prose. For a Python example that doubles a number, choose the fields that fit the learner’s task.
+
+| Mode             | When to use it                                                                                                     | Example fields                                                                                              |
+| ---------------- | ------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `predict-output` | Ask the learner to anticipate stdout before revealing the trace. Keep the code read-only and allow optional stdin. | `{"mode":"predict-output","code":"print(21 * 2)","prediction":"What number prints?"}`                       |
+| `run-only`       | Walk through a fixed example line by line. Use no stdin or Prediction.                                             | `{"mode":"run-only","code":"n = 21\nprint(n * 2)"}`                                                         |
+| `edit-code`      | Invite the learner to change the multiplier in a copy or try another input. Omit the Prediction.                   | `{"mode":"edit-code","code":"print(int(input()) * 2)","explanation":"Enter 21, then try changing 2 to 3."}` |
+
+For existing Blocks without `mode`, the reader uses `predict-output` with a `prediction` and `edit-code` otherwise. Leave the field absent to preserve the Block Hash. Translations inherit the original mode.
+
+`check_track` warns with `predict_output_without_prediction` when the prompt is missing. Add the question at `prediction`. For `prediction_mode_conflict`, switch `mode` to `predict-output` or remove the prompt hidden by `run-only` or `edit-code`.
 
 See [Python examples](references/python.md) for a runnable Code Block with a Prediction and a complete Exercise with a visible Check.
 
 For one file, put the source in `code`. For workers, modules or input files, use one Code Block group. Supply 2 to 8 ordered `files`, each with `path` and `code`, and one `entry` matching exactly one path. Omit top-level `code` and `notes`. Include every input the program needs, as in the [file reader](references/stream-roles-beginner.md).
 
 - Limit source to 12,000 characters per file and 50,000 across the group. Use unique relative paths with forward slashes. Omit drive prefixes, empty segments, `.` and `..`. A file cannot also be a directory. Allow up to 255 UTF-8 bytes per segment and 1,024 per path.
-- One **Run** starts the entry file with all files in the working directory. Running requires a Session. Learners can edit a copy, supply optional stdin and reset the selected file or the whole group. If the program needs stdin, give a sample input in the Prediction prompt or, without a Prediction, in the lead. Closing the panel keeps the edits and output. Reloading restores the original.
-- A group has one Block id and one Block Hash. All source counts toward `codeChars`. Count the title, Prediction prompt, lead and every Code Note once in `textChars` and `charCount`. The Block Hash covers the prompt, notes, their anchors and file order. Patch a file at `files[0].code`, for example. Use a whole Block update to switch source forms.
+- One **Run** starts the entry file with all files in the working directory. Running requires a Session. In `edit-code` mode learners can edit a copy and reset the selected file or the whole group. If the program needs stdin, give a sample input in the Prediction prompt or, without a Prediction, in the lead. Closing the panel keeps the edits and output. Reloading restores the original.
+- A group has one Block id and one Block Hash. All source counts toward `codeChars`. Count the title, Prediction prompt, lead and every Code Note once in `textChars` and `charCount`. The Block Hash covers the mode, prompt, notes, their anchors and file order. Patch a file at `files[0].code`, for example. Use a whole Block update to switch source forms.
 - Put an ordered `notes` array beside `code`, inside each file for a group. Use `{ line, text }` for one line or `{ from, to, text }` for an inclusive range. Count from 1 in that file and ignore a final newline. Require `from <= to`. Give each Code Note 1 to 500 characters of nonblank Markdown. Use at most 20 notes across the Block. Notes stay with the original while the learner edits a copy.
 - Translate only `title`, `prediction`, `explanation` and Code Note text. Only the original can add a Prediction. Repeat file paths and note anchors in their original order. Omit the source or repeat it exactly. Keep the entry, language and run settings. A changed Block Hash restores the original prompt, lead and notes until you refresh the Translation. Patch one note at `files[0].notes[1].text` or `notes[0].text`.
 - `code_without_trace` points to missing notes on a runnable Block or file. `code_retold_in_following_theory` flags repeated line markers in the Theory immediately after code. Move those observations to their lines.
@@ -102,9 +114,9 @@ For one file, put the source in `code`. For workers, modules or input files, use
 
 Use at most one `prediction` per runnable example, including a group. Write a short, nonblank plain-text question of up to 500 characters naming exactly what to predict. See the [worker threads example](references/worker-threads.md). Keep the answer out of the title. Explain the observed result in the lead and Code Notes. Never defer the reveal to later prose or ask the learner to run the example elsewhere.
 
-Move an introductory output question out of Theory, a Callout or a separate `predict` Exercise and into the Code Block. Patch the field at `prediction`. The advisory `prediction_in_prose` points to `markdown` immediately before or after a runnable Code Block missing this field. Beside plain JavaScript, TypeScript or Python, it also flags directions such as “Write down the expected order and compare it after running”. Make the example runnable and let **Run** show the output.
+Move an introductory output question out of Theory, a Callout or a separate `predict` Exercise and into the Code Block. Patch `mode` and `prediction` together. The advisory `prediction_in_prose` points to `markdown` immediately before or after a runnable Code Block missing this field. Beside plain JavaScript, TypeScript or Python, it also flags directions such as “Write down the expected order and compare it after running”. Make the example runnable and let **Run** show the output.
 
-The learner can edit the copy first. **Run** commits their free text and runs the current copy. **Skip and just run** runs it without an answer. Both reveal the lead and notes. The web UI shows the Prediction beside the latest output, keeps it on Reset and discards it on reload. The text stays in component state. It is never sent to the server, compared or scored. There is no Quiz Attempt, Exercise Attempt, Mastery or Review effect. Reading can always continue. Guests and readers without a Runner see the explanation when they open the panel.
+**Run** commits the learner’s free text and runs the authored program. **Skip and just run** runs it without an answer. Both reveal the lead and notes. The panel shows the Prediction beside the latest stdout so the learner can compare them. The text stays in the browser until reload and is never scored. There is no Quiz Attempt, Exercise Attempt, Mastery or Review effect. Reading can always continue. Guests and readers without a Runner see the explanation when they open the panel.
 
 ### Expected Output
 
@@ -141,7 +153,7 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | Type         | Required content                                                                                                                                                                                                                            |
 | ------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `theory`     | `markdown`                                                                                                                                                                                                                                  |
-| `code`       | `language` and either `code` or `files` with `entry`. Optional `explanation`, `notes` beside each `code`, `runnable`, `runtime`, `prediction` and `expectedOutput`                                                                          |
+| `code`       | `language` and either `code` or `files` with `entry`. Optional `explanation`, `notes` beside each `code`, `runnable`, `runtime`, `mode`, `prediction` and `expectedOutput`                                                                  |
 | `comparison` | `before`, `after`, `language` and `labels`, optionally a short `explanation`                                                                                                                                                                |
 | `diagram`    | `title` (120 characters), `caption` (1,000 characters) and Mermaid `source` (4,000 characters maximum)                                                                                                                                      |
 | `callout`    | `markdown` and `variant` (`gotcha`, `production` or `tip`)                                                                                                                                                                                  |

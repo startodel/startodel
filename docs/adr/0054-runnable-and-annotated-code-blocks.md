@@ -16,13 +16,25 @@ A learner copies a program into a local runtime and looks for its walkthrough in
 
 Add a boolean `runnable` to the Code Block. Omission means false. Runnable Blocks require a `runtime` ID and may carry an `expectedOutput` string. Select `node-26` (Node.js 26.15.0) for JavaScript or erasable TypeScript. Select `python-3.15` (CPython 3.15.3) for `python` or `py`. Run a single Python file as `main.py` and require a `.py` entry in a Python group. When the [Runner](0053-code-runner-service.md) supports the example, make it runnable and explain it inside the Block. Omit local setup and run instructions. Configuration, shell commands and snippets awaiting a runtime can stay plain Code Blocks.
 
+### Code Block modes
+
+The authoring agent [chooses a mode](https://github.com/startodel/startodel/issues/402) for each runnable example or group. Accept `mode` only with `runnable: true`. Never infer it from prose.
+
+| Mode             | Code          | Prediction                                                                   | stdin                 |
+| ---------------- | ------------- | ---------------------------------------------------------------------------- | --------------------- |
+| `predict-output` | Read-only     | Supply a `prediction` prompt. The learner compares their answer with stdout. | Optional              |
+| `run-only`       | Read-only     | None                                                                         | Empty, no input field |
+| `edit-code`      | Editable copy | None                                                                         | Optional              |
+
+An explicit mode takes precedence over a conflicting prompt. For rendering only, a runnable Block without `mode` uses `predict-output` when it has a `prediction`, otherwise `edit-code`. Keep the field absent in storage and Tool responses. The Block Hash covers authored fields, so existing hashes stay unchanged and adding a mode changes the hash.
+
 ### Lesson reader
 
-[Open a Code Block in place](https://github.com/startodel/startodel/issues/400). Show the Prediction prompt or, without a Prediction, the Code Block lead above a compact, copyable preview of the authored source. Preview the entry file for a group. **Open** moves focus into the panel. **Close** returns focus to the same button. Closing preserves the learner’s work in memory and shows the original preview again.
+[Open a Code Block in place](https://github.com/startodel/startodel/issues/400). Introduce a compact, copyable preview of the authored source with the Prediction prompt in `predict-output` mode and the Code Block lead in other modes. Preview the entry file for a group. **Open** moves focus into the panel. **Close** returns focus to the same button. Closing preserves the learner’s work in memory and shows the original preview again.
 
 Keep file tabs, highlighted code, the editable copy, Code Notes and results inside the panel. Reserve space when it opens and scroll overflow within it so running the example or toggling Code Notes keeps the surrounding Lesson in place. Quiz and Exercise snippets remain directly visible.
 
-**Run** sends the learner’s editable copy and optional stdin through the app server. Stdin defaults to empty and accepts up to 65,536 UTF-8 bytes. It belongs to the Run request and leaves the stored Block and author validation unchanged. The panel shows stdout, stderr, exit status and elapsed time. **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. It spends the learn budget in [ADR 0053](0053-code-runner-service.md). Guests can read the code and explanation.
+**Run** sends the authored code or, in `edit-code` mode, the learner’s copy through the app server. Stdin defaults to empty and accepts up to 65,536 UTF-8 bytes. It belongs to the Run request and leaves the stored Block and author validation unchanged. The panel shows stdout, stderr, exit status and elapsed time. In `edit-code` mode **Reset** restores the authored code. Edits never change the stored Block. Run requires a Session, including in Public Tracks and translated Lessons. It spends the learn budget in [ADR 0053](0053-code-runner-service.md). Guests can read the code and explanation.
 
 ### Editing
 
@@ -32,7 +44,7 @@ Keep CodeMirror 6 for editable Exercises and Runnable Code Blocks. Use the Pytho
 
 Accept exactly one source form, `code` for a single file or `files` for a multi-file Code Block group. A group has an ordered array of 2 to 8 files `{ path, code, notes? }` and an `entry` path matching exactly one file. Limit source to 12,000 characters per file and 50,000 across the group. Require unique relative paths below the working directory. Reject absolute paths, drive prefixes, backslashes, empty segments, `.` and `..` segments and file paths used as directories.
 
-Show one tab per file. Edit the selected file and retain edits across tabs. Reset restores that file, and Reset all restores the group. One Run sends every file in one request. The app maps `code` to `content` and sets `role: "entry"` on the entry file. The Runner writes all files into the sandbox working directory and starts the entry there. For example, `main.js` can call [`new Worker('./worker.js')`](https://nodejs.org/api/worker_threads.html#new-workerfilename-options) to load the second file. Prediction and output belong to the group.
+Show one tab per file. In `edit-code` mode, edit the selected file and retain edits across tabs. Reset restores that file, and Reset all restores the group. One Run sends every file in one request. The app maps `code` to `content` and sets `role: "entry"` on the entry file. The Runner writes all files into the sandbox working directory and starts the entry there. For example, `main.js` can call [`new Worker('./worker.js')`](https://nodejs.org/api/worker_threads.html#new-workerfilename-options) to load the second file. Prediction and output belong to the group.
 
 ### Trace the example
 
@@ -44,11 +56,11 @@ A Content Audit still checks whether the trace connects every unfamiliar operati
 
 ### Predict the output
 
-The [think prompt in #202](https://github.com/startodel/startodel/issues/202) becomes an optional `prediction` field on a runnable Code Block. Store one nonblank plain-text question of up to 500 characters per example or group. Show it above the program. Free text avoids suggesting the output order through answer choices. **Run** commits the learner's text and executes the current copy, including any edits made before Run. **Skip and just run** runs the same copy without a Prediction. Reading can continue at any time.
+The [think prompt in #202](https://github.com/startodel/startodel/issues/202) becomes an optional `prediction` field on a runnable Code Block. Store one nonblank plain-text question of up to 500 characters per example or group. Show it above the program. Free text avoids suggesting the output order through answer choices. **Run** commits the learner’s text and executes the authored program. **Skip and just run** runs the same program without a Prediction. Reading can continue at any time.
 
-When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. **Reset** and **Reset all** restore code and keep the Prediction. Guests and readers without an available Runner see the lead and Code Notes on **Open**, without a form.
+When the first run finishes, reveal the lead and Code Notes. Show the Prediction beside the latest output, or above it on narrow screens. Omit the Prediction box after a skip. Guests and readers without an available Runner see the lead and Code Notes on **Open**, without a form.
 
-The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The app never sends it to the server, compares it with output or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
+The authored question contributes to the Block Hash. The learner's Prediction lives only in component state and disappears on reload. The learner compares it with stdout in the panel. The app never sends it to the server or scores it. It writes no Quiz Attempt or Exercise Attempt and changes neither Mastery nor Review. Scored Quiz questions keep their own standalone snippets under [ADR 0027](0027-quiz-question-code.md). Replace a `predict` Exercise used to introduce an example with this interaction when revising the Lesson. Use a [v2 Exercise step](0055-optional-exercise-practice.md) for a prediction the learner wants checked and scheduled. Legacy Exercises keep working until migrated.
 
 ### Author validation
 
@@ -62,17 +74,19 @@ Extend the advisory [`check_track` warnings](0025-track-content-checks.md).
 - `code_not_runnable_when_runtime_available` flags a supported example left plain.
 - `code_retold_in_following_theory` flags a line-by-line retelling in a Theory Block immediately after a Code Block. Look for repeated markers such as “Line N” or “Строка N”.
 - `run_instruction_in_prose` flags directions such as “save to a file”, “run locally”, “copy this”, “сохрани”, “запусти у себя” or “скопируй”.
+- `predict_output_without_prediction` points to a missing `prediction` prompt in `predict-output` mode.
+- `prediction_mode_conflict` points to `mode` when `run-only` or `edit-code` hides a supplied `prediction`.
 - `prediction_in_prose` flags an output question in Theory or a Callout immediately before or after a runnable Code Block without `prediction`. Beside a plain example in a supported language, require an explicit request to predict output and compare it after running.
 
 ## Example
 
 **Before.** In the [Node.js Track Lesson](https://startodel.com/ru/lessons/01a22d45-042d-7118-b2d7-67bb5946db35?track=nodejs-backend-event-loop-streams), Theory Block B02 asks whether the result can print before the synchronous `console.log('ready')`. It asks the learner to write down the order and compare it after running. Code Block B03 shows `calc-worker.mjs`, followed by instructions to save the computation separately. B05 shows `worker-main.mjs`, followed by instructions to run it from that folder. Theory Block B06 walks through each line and leaves the learner to investigate how handlers for `error` and `exit` can invoke the callback twice.
 
-**After.** One runnable Code Block has tabs for `calc-worker.mjs` and `worker-main.mjs` (entry). The learner answers “What prints first: ready or sum?” Run shows the actual output beside the prediction, with `ready` before `sum`. Notes on the relevant lines of each file replace B06's walkthrough. The Exercise card asks the learner to invoke the callback exactly once even if the worker emits both `error` and `exit`. It shows medium difficulty, 7 minutes, **Solve** and **Later**.
+**After.** One runnable Code Block in `predict-output` mode has tabs for `calc-worker.mjs` and `worker-main.mjs` (entry). The learner answers “What prints first: ready or sum?” Run shows the actual output beside the prediction, with `ready` before `sum`. Notes on the relevant lines of each file replace B06's walkthrough. The Exercise card asks the learner to invoke the callback exactly once even if the worker emits both `error` and `exit`. It shows medium difficulty, 7 minutes, **Solve** and **Later**.
 
 ## Consequences
 
-Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. A group has one Block ID and one Block Hash. Hash all authored fields, including file order, paths, source, notes and entry, excluding the Block ID. [Translations](0026-multilingual-tracks.md) supply only the title, lead, prediction prompt and note text. Inherit file structure, entry, anchors, code, language, `runnable`, `runtime` and `expectedOutput` from the original. Match notes by file path, position and anchor. If the recorded original Block Hash differs, use the original Prediction prompt, lead and Code Notes.
+Extend the strict Zod schemas in [content.ts](../../packages/core/src/content.ts) and validate every write. A group has one Block ID and one Block Hash. Hash all authored fields, including file order, paths, source, notes and entry, excluding the Block ID. [Translations](0026-multilingual-tracks.md) supply only the title, lead, prediction prompt and note text. Inherit file structure, entry, anchors, code, language, `runnable`, `runtime`, `mode` and `expectedOutput` from the original. Match notes by file path, position and anchor. If the recorded original Block Hash differs, use the original Prediction prompt, lead and Code Notes.
 
 Count a group as one Code Block. Count its title, lead, prompt and all files' notes once in `textChars` and `charCount`. Sum source across files in `codeChars`. Paths and entry add no prose. Extend `UiCodeBlock`, its showcase specimen and the MCP Tool descriptions.
 
