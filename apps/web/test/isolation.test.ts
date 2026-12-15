@@ -207,7 +207,7 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     async (provider) => {
       const start = await fetch(origin + "/auth/" + provider, {
         redirect: "manual",
-        headers: { referer: origin + "/ru/signin", accept: "text/html" },
+        headers: { referer: publicOrigin + "/ru/signin", accept: "text/html" },
       });
       const language = start.headers
         .getSetCookie()
@@ -243,11 +243,32 @@ describe.skipIf(!url)("HTTP authentication and Owner isolation", () => {
     },
   );
 
+  test("provider sign-in stores the public-origin language when the proxy request is http", async () => {
+    expect(new URL(origin).protocol).toBe("http:");
+    expect(new URL(publicOrigin).protocol).toBe("https:");
+    const start = await fetch(origin + "/auth/github", {
+      redirect: "manual",
+      headers: { referer: publicOrigin + "/ru/signin", accept: "text/html" },
+    });
+    expect(start.status).toBe(302);
+    expect(
+      start.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
+    ).toMatch(/^startodel_language=ru;/);
+    const foreign = await fetch(origin + "/auth/github", {
+      redirect: "manual",
+      headers: { referer: "https://evil.example/ru/signin", accept: "text/html" },
+    });
+    expect(foreign.status).toBe(302);
+    expect(
+      foreign.headers.getSetCookie().find((value) => value.startsWith("startodel_language=")),
+    ).toBeUndefined();
+  });
+
   test("provider sign-in does not store a language from a Referer that is not this site's page", async () => {
     for (const referer of [
       "https://evil.example/ru/signin",
-      origin + "/no-such-page",
-      origin + "/ru/no-such-page",
+      publicOrigin + "/no-such-page",
+      publicOrigin + "/ru/no-such-page",
       "not a url",
     ]) {
       const start = await fetch(origin + "/auth/github", {
