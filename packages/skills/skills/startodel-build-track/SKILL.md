@@ -268,6 +268,10 @@ When maintaining an existing legacy `write` Exercise (the default kind), prefer 
 
 Run `check_track` to find each legacy Exercise. Each `exercise_legacy_format` warning gives `lessonId`, `blockId` and `patchPath` (`prompt`). `hasRequiredForPracticeCompletion` is true even when the stored value is false. Omit `requiredForPracticeCompletion` from new content. Practice and completion ignore it.
 
+As the original Owner, read the Block with `get_lesson` and call `draft_exercise_migration` with `lessonId` and `blockId`. It returns `draft` and `notes` without saving or running anything. Compare the draft with the original, replace every `{ "TODO": "..." }` object and add visible tests and matching Checks for `write`. Verify exact stdout for `predict` or supply a rubric for `explain`. Pass the completed Block as `exercise` to `validate_exercise` before editing.
+
+For the same task, keep the id with `update_lesson_block`. Earlier hashed Exercise Attempts stay linked and show `versionStatus` of `outdated` after the Block Hash changes. For a meaningfully different task, use `edit_lesson_blocks` to insert a fresh id and delete the old Block together.
+
 Write the `prompt`, each hint in `hints`, and the `solution` in Markdown. The learner can reveal the solution after trying the Exercise. Supply `starterCode` as raw source without a Markdown fence, for example `// TODO: print 42`. Put solution code in a language-tagged fence as shown here.
 
 ````markdown

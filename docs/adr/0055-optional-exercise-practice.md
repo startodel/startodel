@@ -4,7 +4,7 @@
 
 Accepted. The [Exercise v2 schema, projections and static warnings in #344](https://github.com/startodel/startodel/issues/344) have landed. The Session solution route accepts `x-startodel-step` for a Step and `x-startodel-hint` for one Hint tier instead of the solution. Only the original Owner reading original Exercise v2 Blocks as MCP JSON receives their private fields. Server Check, verified Exercise Attempts, Session history and private solution views landed in [#345](https://github.com/startodel/startodel/issues/345). Author validation with `validate_exercise` landed in [#346](https://github.com/startodel/startodel/issues/346). The Practice Queue, Practice Level and Quiz-only automatic Mastery 2 landed in [#347](https://github.com/startodel/startodel/issues/347). The Lesson announcement card, initial Solve panel, Later and Done for now landed in [#348](https://github.com/startodel/startodel/issues/348). [#349](https://github.com/startodel/startodel/issues/349) added the structured Solve panel, file editor, hint ladder, reference solution, Insert into editor, Check results and attempt history to the web UI.
 
-The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The agent-assisted legacy migration is pending in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
+The [learner Tools](#the-learners-agent) for history, Check, explanation assessment, hints and solution reveal shipped in [#350 part 1](https://github.com/startodel/startodel/issues/350). Private review notes and the Track progress summary shipped in #350 part 2 through both MCP and the web UI. The report and read-only migration draft support the author-led migration in [#352](https://github.com/startodel/startodel/issues/352). The [glossary](../CONTEXT.md) and [agent guide](../agent-guide/README.md) describe current behavior.
 
 ## Context
 
@@ -127,6 +127,8 @@ Only `validate_exercise` reports `exercise_starter_passes_all_checks` and `exerc
 - Report `exercise_no_visible_check`, `exercise_without_examples` and `exercise_hidden_test_leaks`. Legacy Exercises retain prompt and fenced solution checks. The default `topic_without_exercise` warning has been retired. Authors can still request `checkWriteExercise`.
 
 ### Legacy Exercise migration
+
+The original Owner can call `draft_exercise_migration` with `lessonId` and `blockId` from the Track report. A foreign Lesson, including an Enrollment, and a missing or ineligible Block all return the same not-found result. The Tool returns a proposed `draft` and `notes` without running code or changing stored data. Use TODO objects for missing fields so strict validation rejects them even where any nonempty text would pass. The author completes the draft, calls `validate_exercise` inline and uses the existing Block Tools to save the reviewed edit.
 
 Keep one task and its original kind. An omitted `kind` means `write`. Never infer `fix`.
 

@@ -12,6 +12,7 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   RUN_LIMITS,
+  blockHash,
   lessonCharChange,
   lessonCharCounts,
   lessonTextLength,
@@ -1070,6 +1071,68 @@ export function learningMcpTests(
       });
       expect(fake.requests).toHaveLength(0);
     });
+
+    test("draft_exercise_migration reads only the original Owner's legacy Block and preserves attempts", async () => {
+      const { fake, app, author, call, ref, id } = await runnerFixture();
+      const other = await connect(undefined, app.origin);
+      const learner = await connect(undefined, app.origin);
+      const { db } = environment();
+      const owner = forUser(db, author.user.id);
+      const reader = forUser(db, learner.user.id);
+      const legacy = {
+        type: "exercise" as const,
+        id: "why",
+        kind: "explain" as const,
+        prompt: "Explain the increase.",
+        solution: "Private model answer.",
+        requiredForPracticeCompletion: false,
+      };
+      await call("update_lesson", { id, blocks: [legacy, exerciseV2] });
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      const target = { lessonId: id, blockId: legacy.id };
+      await learner.call("submit_exercise_attempt", { ...target, answer: "Add one." });
+      const history = await reader.exerciseHistory(id, legacy.id);
+      expect(history).toMatchObject([
+        { versionStatus: "current", exerciseHash: blockHash(legacy) },
+      ]);
+      const before = await owner.getLesson(id);
+      const report = await call("check_track", ref);
+      expect(report.ok).toBe(true);
+      expect(report.issues).toContainEqual(
+        expect.objectContaining({
+          ...target,
+          code: "exercise_legacy_format",
+          patchPath: "prompt",
+          hasRequiredForPracticeCompletion: true,
+        }),
+      );
+
+      const name = "draft_exercise_migration";
+      const { draft, notes } = await call(name, target);
+      expect(draft).toMatchObject({ id: legacy.id, kind: "explain", explanation: legacy.solution });
+      expect(draft).not.toHaveProperty("requiredForPracticeCompletion");
+      expect(notes.join(" ")).toContain("rubric");
+      for (const client of [other, learner])
+        expect(await client.call(name, target, true)).toEqual({ error: "Not found" });
+      for (const change of [
+        { lessonId: randomUUID() },
+        { blockId: "missing" },
+        { blockId: exerciseV2.id },
+      ])
+        expect(await call(name, { ...target, ...change }, true)).toEqual({ error: "Not found" });
+      expect(await call("validate_exercise", target, true)).toEqual({ error: "Not found" });
+      expect(
+        await author.client.callTool({ name, arguments: { ...target, userId: other.user.id } }),
+      ).toMatchObject({ isError: true });
+
+      const after = await owner.getLesson(id);
+      expect(after).toEqual(before);
+      expect(blockHash(after!.blocks[0]!)).toBe(blockHash(legacy));
+      expect(await reader.exerciseHistory(id, legacy.id)).toEqual(history);
+      expect(await owner.exerciseHistory(id, legacy.id)).toEqual([]);
+      expect(fake.requests).toHaveLength(0);
+    }, 15000);
 
     test("validate_exercise checks the original Owner's files without recording learner state", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
@@ -2561,6 +2624,7 @@ export function learningMcpTests(
           .sort(),
       ).toEqual([
         "check_track",
+        "draft_exercise_migration",
         "get_exercise_attempt",
         "get_grill",
         "get_grill_candidates",

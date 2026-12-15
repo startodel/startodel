@@ -3,6 +3,7 @@ import {
   BlockId,
   ExerciseV2Input,
   compareExpectedOutput,
+  draftExerciseMigration,
   executableTask,
   exerciseRunRequest,
   exerciseRunResults,
@@ -204,12 +205,22 @@ async function validateTask(task: ExerciseTask, prefix: string, examples: Exampl
 
 export function registerExerciseValidation(register: Register, data: UserData) {
   register(
+    "draft_exercise_migration",
+    "Pass lessonId and blockId for a legacy Exercise in your own original Lesson. Returns a proposed Exercise v2 draft and notes. Replace every TODO object and pass the completed Block as exercise to validate_exercise. This read-only Tool never saves or runs the draft. See read_guide with name lessons-and-blocks.",
+    z.strictObject({ lessonId: id, blockId: BlockId }),
+    async ({ lessonId, blockId }) => {
+      const block = await data.ownedExercise(lessonId, blockId);
+      if (block && "prompt" in block) return draftExerciseMigration(block);
+    },
+    { readOnlyHint: true },
+  );
+  register(
     "validate_exercise",
     "Call validate_exercise after writing or editing an Exercise v2 Block. Pass lessonId and blockId for your original Lesson, or exercise with the inline Block for a dry run. Supply stepId to check one Step. Verify that the starter fails, the solution passes, examples match stdout and learner-visible text does not copy Hidden Tests. Inspect findings by patchPath. Treat not_verified as inconclusive. No Exercise Attempts are saved.",
     input,
     async ({ lessonId, blockId, stepId, exercise }) => {
       const block = exercise ?? (await data.ownedExercise(lessonId!, blockId!));
-      if (!block) return;
+      if (!block || !("statement" in block)) return;
       const tasks =
         "steps" in block
           ? block.steps.map((task, i) => ({ task, stepId: task.id, prefix: `steps[${i}].` }))
