@@ -15,6 +15,12 @@ export const ExerciseAnswer = z.string().max(MAX_EXERCISE_ANSWER_LENGTH).regex(/
 export const MAX_EXERCISE_REVIEW_NOTE_LENGTH = 5000;
 export const ExerciseReviewNote = z.string().max(MAX_EXERCISE_REVIEW_NOTE_LENGTH).nullable();
 export const ExerciseSubmissionId = z.uuid();
+export class ExerciseClosed extends RangeError {
+  constructor() {
+    super("This Exercise is closed. Reopen it read-only.");
+  }
+}
+
 export class ExerciseSubmissionConflict extends RangeError {
   constructor() {
     super("submissionId already used for a different Lesson, Block or Step.");

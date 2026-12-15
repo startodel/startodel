@@ -1,3 +1,4 @@
+import { trackExercisesForLearner } from "./track-exercise-practice.ts";
 import { trackExercisesForOwner } from "./track-exercises.ts";
 import { resetsForUser } from "./track-reset.ts";
 import { sharedTrackReader } from "./public.ts";
@@ -25,7 +26,7 @@ import { translationsForUser } from "./translations.ts";
 import { trackChecks } from "./track-check.ts";
 import { tokensForUser } from "./mcp-tokens.ts";
 import { connectionsForUser } from "./oauth.ts";
-import { and, eq, ne, getTableColumns } from "drizzle-orm";
+import { and, eq, isNull, ne, getTableColumns } from "drizzle-orm";
 import type { Connection } from "./index.ts";
 import {
   exerciseAttempts,
@@ -151,6 +152,7 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
     },
     ...exercisesForUser(db, userId),
     ...trackExercisesForOwner(db, userId),
+    ...trackExercisesForLearner(db, userId),
     listPracticeQueue: () => listPracticeQueue(db, userId, zone),
     ...practiceForUser(db, userId, zone),
     ...progressForUser(db, userId, zone),
@@ -209,7 +211,11 @@ export function forUser(db: Connection, userId: string, timeZone = DEFAULT_TIME_
           .update(exerciseAttempts)
           .set({ trackOwnerId: null, trackId: null })
           .where(
-            and(eq(exerciseAttempts.trackOwnerId, userId), eq(exerciseAttempts.trackId, track.id)),
+            and(
+              isNull(exerciseAttempts.exerciseId),
+              eq(exerciseAttempts.trackOwnerId, userId),
+              eq(exerciseAttempts.trackId, track.id),
+            ),
           );
         await tx.delete(tracks).where(ownTrack(track.id));
         return track;

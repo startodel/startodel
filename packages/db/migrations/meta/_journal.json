@@ -330,6 +330,13 @@
       "when": 1797359470413,
       "tag": "0046_track_exercises",
       "breakpoints": true
+    },
+    {
+      "idx": 47,
+      "version": "7",
+      "when": 1797364077809,
+      "tag": "0047_track_exercise_outcomes",
+      "breakpoints": true
     }
   ]
 }

@@ -1,4 +1,10 @@
-import { lessonOwner, readableLesson, readableTopic, readableTrack } from "./enrollment.ts";
+import {
+  enrolledTrack,
+  lessonOwner,
+  readableLesson,
+  readableTopic,
+  readableTrack,
+} from "./enrollment.ts";
 import {
   blockHash,
   exerciseRunRequest,
@@ -9,6 +15,7 @@ import {
   programRunRequest,
   predictionReport,
   type ExerciseV2,
+  type ExerciseV2Input,
   type ExerciseTask,
   type RunRequest,
   type RunResult,
@@ -21,7 +28,7 @@ import {
   type ExerciseAssessmentMethod,
   type ExerciseVersionStatus,
 } from "@startodel/core";
-import { and, desc, eq, isNull, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, isNull, or, sql, type SQL } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "./schema.ts";
 import type { Connection, Database } from "./index.ts";
@@ -36,7 +43,13 @@ import {
   type Transaction,
 } from "./owned.ts";
 import { readingForUser } from "./reading.ts";
-import { exerciseAttempts, exerciseSolutionViews, lessons, tracks } from "./schema.ts";
+import {
+  exerciseAttempts,
+  exerciseSolutionViews,
+  lessons,
+  trackExercises,
+  tracks,
+} from "./schema.ts";
 
 const newest = [desc(exerciseAttempts.createdAt), desc(exerciseAttempts.id)];
 
@@ -52,7 +65,10 @@ async function exerciseTopic(tx: Transaction, userId: string, lessonId: string, 
   if (block?.type === "exercise") return { ...topic, block };
 }
 
-export function exerciseVersion(hash: string | null, block: Block | null): ExerciseVersionStatus {
+export function exerciseVersion(
+  hash: string | null,
+  block: Block | ExerciseV2Input | null,
+): ExerciseVersionStatus {
   if (hash === null) return "unknown";
   return block?.type === "exercise" && blockHash(block) === hash ? "current" : "outdated";
 }
@@ -83,13 +99,25 @@ function withVersion<
 
 export async function recentExerciseAttempts(db: Connection, userId: string) {
   const rows = await db
-    .select(attemptWithBlock)
+    .select({ ...attemptWithBlock, body: trackExercises.body })
     .from(exerciseAttempts)
     .leftJoin(lessons, attemptLesson(userId))
+    .leftJoin(
+      trackExercises,
+      and(
+        eq(trackExercises.id, exerciseAttempts.exerciseId),
+        or(eq(trackExercises.userId, userId), enrolledTrack(userId, trackExercises.trackId)),
+      ),
+    )
     .where(eq(exerciseAttempts.userId, userId))
     .orderBy(...newest)
     .limit(5);
-  return rows.map(withVersion);
+  return rows.map(({ body, ...row }) => {
+    if (!row.exerciseId) return withVersion(row);
+    const { trackOwnerId: _owner, ...attempt } = withVersion(row);
+    if (body) attempt.versionStatus = exerciseVersion(row.exerciseHash, body);
+    return attempt;
+  });
 }
 
 const historyColumns = {
@@ -131,7 +159,7 @@ function attemptContext(
 
 // A transaction lock cannot span execution. Pin one pool session for this UUID
 // and use it for all queries so concurrent retries never need a second client.
-async function deliver<T>(
+export async function deliver<T>(
   db: Connection & Partial<Pick<Database, "$client">>,
   userId: string,
   submissionId: string | undefined,
@@ -155,18 +183,38 @@ async function deliver<T>(
   }
 }
 
-type CheckInput = {
+type Submission = {
   submissionId?: string;
   stepId?: string;
-  trackRef?: string;
-} & (
-  | { files: Record<string, string> }
-  | { prediction: string }
-  | { answer: string; assessment: "got-it" | "not-yet" }
-);
+};
+type ExecutableAnswer = { files: Record<string, string> } | { prediction: string };
+type CheckInput = Submission & { trackRef?: string } & (
+    | ExecutableAnswer
+    | { answer: string; assessment: "got-it" | "not-yet" }
+  );
+export type TrackCheckInput = Submission &
+  (ExecutableAnswer | { answer: string; assessment?: "got-it" | "not-yet" });
 
-async function checkAnswer(
-  input: CheckInput,
+export async function checkAnswer(
+  input: TrackCheckInput,
+  task: ExerciseTask,
+  block: ExerciseV2,
+  execute: (request: RunRequest) => Promise<RunResult>,
+) {
+  const { answer, report, assessment: self } = await runAnswer(input, task, block, execute);
+  const status = report?.runResults.status;
+  const assessment = self ?? (status === "pass" ? "got-it" : status === "fail" ? "not-yet" : null);
+  return {
+    answer,
+    report,
+    assessment,
+    serverVerified: !!report && !!assessment,
+    assessmentMethod: self ? "self" : assessment ? "test_execution" : null,
+  } as const;
+}
+
+async function runAnswer(
+  input: TrackCheckInput,
   task: ExerciseTask,
   block: ExerciseV2,
   execute: (request: RunRequest) => Promise<RunResult>,
@@ -386,10 +434,7 @@ export function exercisesForUser(db: Connection, userId: string) {
         );
         if (trackRef && track?.slug !== trackRef && track?.id !== trackRef.toLowerCase()) return;
         const exerciseHash = blockHash(block);
-        const { answer, report, assessment: self } = await checkAnswer(input, task, block, execute);
-        const status = report?.runResults.status;
-        const assessment =
-          self ?? (status === "pass" ? "got-it" : status === "fail" ? "not-yet" : null);
+        const checked = await checkAnswer(input, task, block, execute);
         return connection.transaction(async (tx) => {
           const topic = await lockLessonTopic(tx, userId, lessonId);
           if (!topic || topic.topicId !== lesson.topicId) return;
@@ -415,15 +460,9 @@ export function exercisesForUser(db: Connection, userId: string) {
               stepId,
               submissionId,
               exerciseHash,
-              answer,
-              report,
               solutionViewed,
-              serverVerified: !!report && !!assessment,
-              ...(assessment && {
-                assessment,
-                assessmentMethod: self ? ("self" as const) : ("test_execution" as const),
-                assessedAt: now,
-              }),
+              ...checked,
+              assessedAt: checked.assessment ? now : null,
             })
             .returning({ id: exerciseAttempts.id });
           const [saved] = await tx

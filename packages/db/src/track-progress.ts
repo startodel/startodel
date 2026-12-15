@@ -1,3 +1,4 @@
+import { trackExerciseList } from "./track-exercise-practice.ts";
 import { isTopicComplete, matchesQuiz, type Block } from "@startodel/core";
 import { and, inArray, sql } from "drizzle-orm";
 import { trackStudyTopics } from "./catalog.ts";
@@ -143,7 +144,13 @@ export async function trackProgressSummary(
     perTopic.map((row) => row.slug),
   );
   const { nextStep } = await learningNextStep(tx, userId, 1, before, track.id);
+  const practiceTasks = await trackExerciseList(tx, userId, track.id);
   return {
+    trackExercises: {
+      total: practiceTasks.length,
+      solved: practiceTasks.filter((row) => row.outcome === "solved").length,
+      solvedWithHelp: practiceTasks.filter((row) => row.outcome === "solved-with-help").length,
+    },
     perTrack: [
       {
         trackId: track.id,
