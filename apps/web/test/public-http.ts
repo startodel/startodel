@@ -8,7 +8,7 @@ import en from "../i18n/locales/en.json";
 import ru from "../i18n/locales/ru.json";
 import { readFile } from "node:fs/promises";
 import { brandIconCacheControl, serverIconSizes } from "../shared/server-icons";
-import { LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
+import { blockHash, LEGAL_TERMS_VERSION, NODE_RUNTIME, RUN_LIMITS } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, onTestFinished, test } from "vite-plus/test";
 import legal from "../app/utils/legal.generated.json";
@@ -284,25 +284,25 @@ export function publicHttpTests(
     };
     const first = { blockId: "increment", stepId: "first", queued: false };
     const only = { blockId: "single", stepId: null, queued: false };
-    expect(await read(b)).toEqual([first, only]);
+    expect(await read(b)).toMatchObject([first, only]);
     for (const action of ["later", "later", "done-for-now"]) {
       const response = await request(url + "/exercise/increment/practice", b, "POST", {
         action,
         stepId: "first",
       });
       expect(response.status).toBe(200);
-      expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+      expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
     }
-    expect(await read(a)).toEqual([first, only]);
+    expect(await read(a)).toMatchObject([first, only]);
     expect(
       (await request(url + "/exercise/single/practice", a, "POST", { action: "later" })).ok,
     ).toBe(true);
-    expect(await read(a)).toEqual([first, { ...only, queued: true }]);
-    expect(await read(b)).toEqual([{ ...first, queued: true }, only]);
+    expect(await read(a)).toMatchObject([first, { ...only, queued: true }]);
+    expect(await read(b)).toMatchObject([{ ...first, queued: true }, only]);
     await owner.updateLesson(lesson.id, {
       blocks: [{ ...exerciseV2, introduction: "Practice integer addition." }, single],
     });
-    expect(await read(b)).toEqual([first, only]);
+    expect(await read(b)).toMatchObject([first, only]);
   });
 
   test("Session Check records verified results once and history shows only the learner's translated evidence", async () => {
@@ -384,10 +384,14 @@ export function publicHttpTests(
       const { due, upcoming } = await safe(await request("/api/practice-queue", b));
       return [...due, ...upcoming];
     };
-    const practice = async () =>
-      (await safe(await request("/api/lessons/" + lesson.id, b))).exercisePractice;
+    const practice = async (cookie = b) =>
+      (await safe(await request("/api/lessons/" + lesson.id, cookie))).exercisePractice;
     const reveal = { "x-startodel-step": "first" };
-    expect((await read("/solution", b, reveal)).status).toBe(200);
+    const solution = await read("/solution", b, reveal);
+    expect(solution.status).toBe(200);
+    expect(await solution.text()).not.toMatch(
+      /hiddenTest|private-(?:id|case|test)|solutionViewed|solution_viewed/,
+    );
     expect(await queue()).toMatchObject([{ stepId: "first", box: 0, solved: false }]);
     const stdout = (hiddenFailure: boolean) =>
       [
@@ -432,7 +436,20 @@ export function publicHttpTests(
       },
     });
     expect(pass.hiddenChecks).toEqual([{ title: "private-other" }]);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "second", queued: false },
+    ]);
+    const first = {
+      stepId: "first",
+      solved: true,
+      queued: true,
+      hintTiers: ["nudge", "concept", "near-solution"],
+    };
+    const second = { ...first, stepId: "second", solved: false, queued: false };
+    expect(await practice()).toMatchObject([{ hash: blockHash(stepped), steps: [first, second] }]);
+    expect(await practice(a)).toMatchObject([
+      { hash: blockHash(stepped), steps: [{ ...first, solved: false, queued: false }, second] },
+    ]);
     expect(fake.requests[0]).toEqual({
       runtime: "node-26",
       version: NODE_RUNTIME.version,
@@ -480,10 +497,14 @@ export function publicHttpTests(
     // Restoring the original Block restores its assessment even if the queue now holds a revision.
     await owner.updateLesson(lesson.id, { blocks: [{ ...stepped, title: "Revised" }] });
     expect(await recipient.deferExercise(lesson.id, "increment", "first")).toBe(true);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "first", queued: true },
+    ]);
     await owner.updateLesson(lesson.id, { blocks: [stepped] });
     expect(await queue()).toEqual([]);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "second", queued: false }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "second", queued: false },
+    ]);
     Object.assign(fake.result, { stdout: stdout(true), exitCode: 1 });
     const fail = await safe(await post({ stepId: "first", files }));
     expect(fail).toMatchObject({
@@ -519,7 +540,9 @@ export function publicHttpTests(
       runResults: { status: "error", message: expect.any(String) },
     });
     expect(await queue()).toEqual(afterFail);
-    expect(await practice()).toEqual([{ blockId: "increment", stepId: "first", queued: true }]);
+    expect(await practice()).toMatchObject([
+      { blockId: "increment", stepId: "first", queued: true },
+    ]);
     expect(await safe(await read("/attempts", b, reveal))).toEqual([error, fail, pass]);
     expect(await safe(await read("/attempts", b, { "x-startodel-step": "another" }))).toEqual([]);
     const views = await env().db.$client.query(
