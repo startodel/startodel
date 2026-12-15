@@ -988,6 +988,29 @@ export function learningMcpTests(
         },
       ]);
       expectLearnerResult(history);
+      // A retry of a Session Check must keep a later assessment made through MCP.
+      const selfId = randomUUID();
+      const sessionCheck = () =>
+        reader.checkExercise(
+          block.lessonId,
+          block.blockId,
+          {
+            stepId: reason.id,
+            answer: "Two plus one.",
+            assessment: "not-yet",
+            submissionId: selfId,
+          },
+          async () => {
+            throw new Error("An explanation cannot use the Runner");
+          },
+        );
+      const original = await sessionCheck();
+      await learner.call(assess, { ...review, attemptId: original!.id });
+      expect(await sessionCheck()).toMatchObject({
+        id: original!.id,
+        assessment: "got-it",
+        assessmentMethod: "agent_review",
+      });
       const cleared = await learner.call(assess, {
         ...block,
         attemptId: pending.id,

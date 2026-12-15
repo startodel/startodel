@@ -331,11 +331,13 @@ export function exercisesForUser(db: Connection, userId: string) {
         if (submissionId) {
           const saved = await savedSubmission(connection, userId, submissionId);
           if (saved) {
+            // An explanation can be reassessed after delivery. Its method is mutable.
+            const savedTextAnswer = saved.report === null;
             if (
               saved.lessonId !== lessonId.toLowerCase() ||
               saved.blockId !== blockId ||
               saved.stepId !== (stepId ?? null) ||
-              (!saved.report && !("answer" in input && saved.assessmentMethod === "self"))
+              savedTextAnswer !== "answer" in input
             )
               throw new ExerciseSubmissionConflict();
             return saved.readableLessonId ? withVersion(saved) : undefined;
