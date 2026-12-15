@@ -288,6 +288,8 @@ export async function checkTrackWorkspace({
     if (width === 1440) {
       // Collapsing the row leaves its explicit ?topic= URL in place. A repeated rail link
       // must reopen it even though the router has no new address to visit.
+      await visit(base + "?topic=" + topics[0].id + "&extra=kept#programme");
+      await other.and(page.locator('[aria-expanded="true"]')).waitFor();
       const rail = page.locator(".s-programme:visible");
       const link = rail.locator(".s-rail__topic").filter({ hasText: topics[0].title });
       const address = page.url();
@@ -337,6 +339,137 @@ export async function checkTrackWorkspace({
   await openEditor(ru);
   await page.keyboard.press("Escape");
   await focused(actions(ru));
+  const second = await author.createTrack({ title: "React 19 с нуля", language: "ru" });
+  const component = await author.upsertTopic({
+    slug: "react/components",
+    title: "Компоненты",
+    language: "ru",
+  });
+  const first = await author.createLesson({
+    topicId: component.id,
+    title: "Свойства компонента",
+    language: "ru",
+  });
+  await author.attachTopics(second.id, [component.slug]);
+  async function checkSidebar(width, theme) {
+    const opener = page.getByRole("button", { name: ru.nav.tracks, exact: true });
+    if (width < 1440) await opener.press("Enter");
+    const rail = page.locator(".s-programme:visible");
+    const address = page.url();
+    const historyLength = await page.evaluate(() => history.length);
+    const search = rail.getByRole("searchbox");
+    await search.waitFor();
+    const fits = async () => {
+      assert.deepEqual(
+        await rail
+          .locator("a,button,ol,ul")
+          .evaluateAll((els) =>
+            els.filter((el) => el.scrollWidth > el.clientWidth + 1).map((el) => el.className),
+          ),
+        [],
+      );
+    };
+    await fits();
+    await capture("sidebar-programme-" + width + "-" + theme);
+    const toggle = rail.getByRole("button", { name: new RegExp(topics[0].title) });
+    await toggle.press("Space");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(
+      await rail.locator(".s-rail__topic[aria-current]").getAttribute("title"),
+      topics[2].title,
+    );
+    await search.fill("missing lesson");
+    await rail.getByText(ru.nav.noMatches).waitFor();
+    await rail.getByRole("button", { name: ru.nav.clearSearch }).press("Enter");
+    await focused(search);
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    const all = rail.getByRole("button", { name: ru.nav.allTracks });
+    await all.press("Enter");
+    await focused(all);
+    const selected = rail.locator(".s-rail__item--track[aria-current]");
+    assert.equal(await selected.getAttribute("href"), base);
+    const another = rail.getByRole("link", { name: new RegExp(second.title) });
+    assert.equal(await another.getAttribute("href"), "/ru/tracks/" + second.slug);
+    await fits();
+    await capture("sidebar-tracks-" + width + "-" + theme);
+    await page.keyboard.press("ArrowLeft");
+    await focused(rail.getByRole("button", { name: ru.track.programme, exact: true }));
+    await page.keyboard.press("Space");
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    assert.equal(page.url(), address);
+    assert.equal(await page.evaluate(() => history.length), historyLength);
+    if (width < 1440) {
+      await page.keyboard.press("Escape");
+      await focused(opener);
+    }
+  }
+  for (const width of [1440, 390]) {
+    const drawer = width === 390;
+    const opener = page.getByRole("button", { name: ru.nav.tracks, exact: true });
+    const rail = page.locator(".s-programme:visible");
+    const all = rail.getByRole("button", { name: ru.nav.allTracks });
+    const list = rail.locator("ol.s-programme__list");
+    const title = rail.locator(".s-programme__track");
+    const selected = rail.locator(".s-rail__item--track[aria-current]");
+    const another = rail.getByRole("link", { name: new RegExp(second.title) });
+    const secondPath = "/ru/tracks/" + second.slug;
+    await page.setViewportSize({ width, height: 480 });
+    const deep = base + "?topic=" + topics[0].id + "&extra=kept#programme";
+    await visit(deep);
+    if (drawer) await opener.press("Enter");
+    await list.hover();
+    const historyLength = await page.evaluate(() => history.length);
+    await page.mouse.wheel(0, 1500);
+    await page.waitForFunction(
+      (el) => el.scrollTop > 0 && el.scrollTop + el.clientHeight >= el.scrollHeight - 1,
+      await list.elementHandle(),
+    );
+    const position = await list.evaluate((el) => el.scrollTop);
+    await all.press("Enter");
+    await selected.waitFor();
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("Space");
+    assert.equal(await list.evaluate((el) => el.scrollTop), position);
+    assert.equal(page.url(), origin + deep);
+    assert.equal(await page.evaluate(() => history.length), historyLength);
+
+    await visit(base);
+    if (drawer) await opener.press("Enter");
+    await all.press("Enter");
+    if (!drawer) {
+      const [popup] = await Promise.all([
+        page.context().waitForEvent("page", { timeout: 5000 }),
+        another.click({ modifiers: ["ControlOrMeta"] }),
+      ]);
+      await popup.waitForURL(origin + secondPath);
+      await popup.close();
+      assert.equal(page.url(), origin + base);
+      assert.ok(await selected.isVisible());
+    }
+    for (const [link, target, topic, next] of [
+      [selected, track, topics[2], lessons[6]],
+      [another, second, component, first],
+    ]) {
+      if (target === second) await all.press("Enter");
+      await link.press("Enter");
+      await page.waitForURL(origin + "/ru/tracks/" + target.slug);
+      await main.getByRole("heading", { name: target.title, exact: true }).waitFor();
+      await action.getByRole("heading", { name: next.title }).waitFor();
+      if (drawer) {
+        await page.getByRole("dialog").waitFor({ state: "hidden" });
+        await focused(opener);
+        await opener.press("Enter");
+      } else {
+        await focused(title);
+      }
+      assert.equal(await title.getAttribute("title"), target.title);
+      assert.equal(
+        await rail.locator(".s-rail__topic[aria-current]").getAttribute("title"),
+        topic.title,
+      );
+    }
+    if (drawer) await page.keyboard.press("Escape");
+  }
   for (const width of [390, 768, 1440]) {
     for (const { prefix, copy } of [
       { prefix: "/ru", copy: ru },
@@ -349,6 +482,7 @@ export async function checkTrackWorkspace({
         await fit();
         await checkProgrammeHeading(width);
         if (prefix && theme === "dark") await capture("overview-" + width + "-dark");
+        if (prefix) await checkSidebar(width, theme);
       }
     }
   }
