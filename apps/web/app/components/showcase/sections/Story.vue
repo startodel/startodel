@@ -16,7 +16,7 @@ const boxes = computed(() => (live.value ? [1, 2, 0, 1, 0] : [0, 2, 0, 1, 0]));
 const earned = [
   "",
   "Read every Lesson",
-  "Pass every Quiz or, without Quizzes, earn Got it on every Exercise",
+  "Pass every Quiz in a Topic with at least one Quiz",
   "Explain the Topic",
   "Describe how it works internally",
 ];

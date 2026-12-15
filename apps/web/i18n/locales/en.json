@@ -150,6 +150,20 @@
     "textCopied": "Text copied",
     "copyFailed": "Could not copy. Select and copy it here:"
   },
+  "practiceQueue": {
+    "title": "Practice queue",
+    "link": "Practice due today · {count}",
+    "due": "Ready to practise",
+    "upcoming": "Upcoming",
+    "empty": "Exercises you choose to practise will appear here.",
+    "load": "Could not load the practice queue.",
+    "step": "Step {id}",
+    "solved": "Solved",
+    "unsolved": "Not solved yet",
+    "easy": "Easy",
+    "medium": "Medium",
+    "hard": "Hard"
+  },
   "dashboard": {
     "load": "Could not load your Tracks.",
     "tracks": "My Tracks",
@@ -623,8 +637,7 @@
     "prerequisites": "Prerequisites",
     "dependents": "Dependents",
     "lessonsRead": "{read} of {total} read",
-    "verifiedPractice": "Verified practice {completed}/{total}",
-    "practiceIncomplete": "Mastery earned, practice incomplete.",
+    "practiceLevel": "Practice level {level}",
     "path": "Signal path",
     "entry": "No prerequisites.",
     "end": "No dependent Topics yet."
@@ -966,7 +979,7 @@
     "requirements": "Mastery requirements",
     "evidence0": "Mark every Lesson as read to reach level 1.",
     "evidence1": "Reading every Lesson earns level 1. Quiz or Exercise results can raise it to 2.",
-    "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. If the Topic has no Quizzes, choose “Got it” on your latest attempt at each Exercise.",
+    "evidence2": "To reach level 2, score at least 80% on your latest attempt at each Lesson Quiz in this Topic. Automatic advancement requires at least one Quiz.",
     "evidence3": "Explain how the Topic works in a Grill to confirm level 3.",
     "evidence4": "Walk through the internals in a Grill to confirm level 4.",
     "scale": "Mastery levels"
@@ -1407,7 +1420,6 @@
     "median": "Median",
     "quizAccuracy": "Quiz accuracy",
     "exercisesAttempted": "Exercises attempted",
-    "verifiedPractice": "Verified practice",
     "noneInTopic": "No data",
     "cohort": "Learners of the Track",
     "learner": "Learner",
@@ -1625,7 +1637,7 @@
       "track": "The event loop",
       "start": "No evidence yet.",
       "read": "All Lessons in the Topic are read.",
-      "apply": "Pass every Quiz or, in a Topic without Quizzes, earn Got it on every Exercise.",
+      "apply": "Pass every Quiz in a Topic with at least one Quiz.",
       "explain": "Explain how the Topic works.",
       "internals": "Describe the underlying mechanisms.",
       "full": "Full circle",

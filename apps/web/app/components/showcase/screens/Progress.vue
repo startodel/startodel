@@ -59,6 +59,7 @@ const data = computed<ProgressData>(() => {
       ...topic,
       id: String(i + 1),
       ordinal: i + 1,
+      practiceLevel: i === 1 ? 1 : undefined,
       lessons: 1,
       read: Number(topic.level > 0),
       nextReview: topic.level > 1 ? date(i % 7) : null,
@@ -122,6 +123,39 @@ const navTracks = computed(() =>
 </script>
 <template>
   <ShowcaseApp current="progress" :crumbs="[{ label: $t('nav.progress') }]" :tracks="navTracks">
-    <UiProgressOverview :data="data" />
+    <UiProgressOverview :data="data">
+      <template #practice>
+        <UiPracticeQueue
+          :queue="{
+            timeZone: 'UTC',
+            due: [
+              {
+                lessonId: '1',
+                blockId: 'call',
+                stepId: '1',
+                title: t('progressSample.stack'),
+                lessonTitle: t('progressSample.eventLoop'),
+                solved: true,
+                dueAt: date(0),
+                estimatedMinutes: 5,
+                difficulty: 'easy',
+              },
+            ],
+            upcoming: [
+              {
+                lessonId: '2',
+                blockId: 'timer',
+                stepId: null,
+                title: t('progressSample.timers'),
+                lessonTitle: t('progressSample.runtime'),
+                solved: false,
+                dueAt: date(2),
+              },
+            ],
+          }"
+          :lesson-to="() => screenPath('lesson')"
+        />
+      </template>
+    </UiProgressOverview>
   </ShowcaseApp>
 </template>

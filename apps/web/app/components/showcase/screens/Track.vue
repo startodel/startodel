@@ -87,7 +87,6 @@ const lessonTo = () => screenPath("lesson");
       v-else
       v-model:selected="selected"
       :track="track"
-      :practice="state === 'awaiting' ? undefined : { completed: 1, total: 2, status: 'partial' }"
       :links="sampleTrackPages"
       :topics="topics"
       :programme="sampleProgramme"

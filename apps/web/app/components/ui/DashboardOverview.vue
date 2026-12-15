@@ -8,6 +8,8 @@ const props = withDefaults(
   defineProps<{
     tracks?: TrackRow[];
     dueCount?: number;
+    duePracticeCount?: number;
+    queueTo?: LinkTarget;
     loadFailed?: boolean;
     firstTrack?: { connected: boolean; prompt: string; connectTo?: LinkTarget };
     reading?: { trackId: string; topicIds?: string[]; to?: LinkTarget };
@@ -25,6 +27,7 @@ const props = withDefaults(
   {
     reviewsTo: "/reviews",
     progressTo: "/progress",
+    queueTo: "/progress#practice",
   },
 );
 defineEmits<{ retry: []; retryActivity: []; retryReviews: []; dismissAgentPrompt: [] }>();
@@ -93,7 +96,7 @@ const { boxes } = useReviewSchedule(() => props.reviews);
         ><UiButton @click="$emit('retryActivity')">{{ $t("common.retry") }}</UiButton></template
       >
     </UiNotice>
-    <div v-if="tracks?.length || activity?.length" class="s-dashboard__more">
+    <div v-if="tracks?.length || activity?.length || duePracticeCount" class="s-dashboard__more">
       <details v-if="activity?.length">
         <summary>
           <UiIcon name="clock" :size="18" />{{ $t("progress.history")
@@ -109,6 +112,16 @@ const { boxes } = useReviewSchedule(() => props.reviews);
         <p class="s-muted">{{ $t("review.intervalsHint") }}</p>
         <UiLeitnerRack :counts="boxes" compact />
       </details>
+      <UiButton
+        v-if="duePracticeCount !== undefined"
+        :to="queueTo"
+        size="sm"
+        variant="ghost"
+        icon="exercise"
+        icon-right="arrow-right"
+      >
+        {{ $t("practiceQueue.link", { count: $n(duePracticeCount) }) }}
+      </UiButton>
       <UiButton
         :to="progressTo"
         size="sm"
@@ -219,6 +232,17 @@ const { boxes } = useReviewSchedule(() => props.reviews);
   }
   .s-dashboard__reviews .s-button {
     font-size: var(--s-text-xs);
+  }
+}
+@container s-main (40rem < width <= 55rem) {
+  .s-dashboard__more {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--s-2);
+  }
+  .s-dashboard__more .s-button {
+    margin-inline-start: 0;
+    justify-self: start;
   }
 }
 @container s-main (max-width: 40rem) {

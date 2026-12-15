@@ -12,8 +12,10 @@ test("Mastery 2 hints give the passing score for each Quiz in both languages", (
     expect(hint).toContain("не менее 80 %");
     expect(hint).toContain("последней попытке каждого теста");
   }
-  expect(en.mastery.evidence2).toContain("“Got it”");
-  expect(ru.mastery.evidence2).toContain("«Получилось»");
+  expect(en.mastery.evidence2).toContain("at least one Quiz");
+  expect(en.mastery.evidence2).not.toContain("Exercise");
+  expect(ru.mastery.evidence2).toContain("хотя бы один тест");
+  expect(ru.mastery.evidence2).not.toContain("задач");
 });
 
 test("reports missing, extra, empty, unknown and unused messages", () => {
