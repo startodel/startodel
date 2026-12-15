@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { checkExercisePanel, checkTrackExercisePage } from "./exercise-check-screenshots.mjs";
 import { checkEditor } from "./editor-screenshots.mjs";
 import { fakeRunner } from "./fake-runner.ts";
@@ -457,7 +458,7 @@ async function exercise() {
     return;
   }
   if (flow === "--topic-header") {
-    await checkTopicHeader({ page, owner, visit, shot, screenshotSlug, cascade });
+    await checkTopicHeader({ db, page, owner, visit, shot, screenshotSlug, cascade });
     assert.deepEqual(errors, []);
     return;
   }
@@ -755,13 +756,13 @@ async function exercise() {
     return;
   }
   if (flow === "--exercise-check") {
-    await checkExercisePanel({ page, owner, visit, shot, runner, cascade });
+    await checkExercisePanel({ db, page, owner, visit, shot, runner, cascade });
     assert.deepEqual(errors, []);
     return;
   }
   if (flow === "--lesson-blocks") {
     await owner.updateProfile({ onboardedAt: new Date() });
-    await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
+    await checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic });
     assert.deepEqual(errors, []);
     return;
   }
@@ -808,6 +809,7 @@ async function exercise() {
   }
   if ((cascade && !flow) || progressOnly) {
     await checkProgress({
+      db,
       page,
       visit,
       directory:
@@ -942,7 +944,6 @@ async function exercise() {
     "docs",
     "talk",
     "timers",
-    "trace",
   ].map((id) => {
     const block = examples.find((example) => example.id === id);
     assert.ok(block, "Missing walkthrough Block: " + id);
@@ -968,8 +969,21 @@ async function exercise() {
       markdown: "Compare two performance.now() readings to measure how late the callback ran.",
     },
   );
-  const trace = blocks.find((block) => block.type === "exercise" && block.kind === "explain");
-  assert.ok(trace, "Missing explain Exercise in the walkthrough");
+  const trace = {
+    type: "exercise",
+    id: "trace",
+    kind: "explain",
+    title: "Move the save",
+    prompt:
+      "Where would you move the save so it records 1? Explain why the current version saves 0 and how the move changes which task reads the counter.",
+    language: "js",
+    starterCode:
+      "const snapshots = [];\nlet count = 0;\nsetTimeout(() => { count += 1; }, 0);\nsnapshots.push(count);",
+    solution:
+      "At first the save runs in the current task, while the counter is still 0. Move the save inside the timer function, just after it adds 1. Whenever the timer runs, the counter now changes before the save reads it.",
+    hints: ["Which line first has the value you want to save?"],
+  };
+  blocks.push(trace);
   const traceBlock = page.locator("#lesson-block-" + trace.id);
   const answerField = (messages) =>
     traceBlock.getByRole("textbox", { name: messages.exerciseWorkbench.answer, exact: true });
@@ -1176,7 +1190,7 @@ async function exercise() {
     ]);
   }
   // The dashboard specimen above shows a ready Topic that still needs its first Lesson.
-  const lesson = await owner.createLesson({
+  const lesson = await seedExerciseLesson(db, owner, {
     topicId: by.tasks.id,
     title: "When does a timer run?",
     summary: "Trace a timer callback through a single browser task.",
@@ -2520,7 +2534,7 @@ async function exercise() {
   await page.getByRole("heading", { name: "Network protocols", exact: true }).waitFor();
   if (!cascade && !pr12 && !process.argv.includes("--pr11")) {
     await checkCodePanel({ page, owner, visit, shot, runner });
-    await checkLessonInteractions({ page, owner, visit, shot });
+    await checkLessonInteractions({ db, page, owner, visit, shot });
     await checkTopicCompletion({ page, owner, visit, shot });
     await checkQuizSignals({ page, owner, visit, shot });
   }
@@ -2596,7 +2610,7 @@ async function exercise() {
     }
   }
   await checkSidebarProgress(page, owner, origin, shot);
-  await checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic });
+  await checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic });
   if (!flow && !cascade && !pr12 && !flags.has("--pr11")) {
     await signIn("publisher");
     const account = await (await request.get(origin + "/api/me")).json();

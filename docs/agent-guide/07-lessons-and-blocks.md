@@ -10,6 +10,8 @@ Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` 
 
 For a new Track, start Lesson writing as soon as its full roadmap and Track Sources are saved. Write Lessons for every Topic in Track order until the scoped `get_guide` or `create_lesson` reports `authoring.emptyTopics` is 0. Finish the current Topic before moving to the next. If interrupted, report the count and slugs of Topics without Lessons and give a ready-to-paste prompt to continue. On create, `language` defaults to the Topic’s original language. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, `delete_lesson`, `move_lesson`, the Block Tools, `mark_lesson_read`, `record_quiz_result`, `submit_exercise_attempt` and `assess_exercise_attempt`, either `id` or `lessonId` identifies the Lesson itself.
 
+Use `create_track_exercise` for all new Exercise practice after saving the required Lessons. In-Lesson Exercise Blocks are deprecated and read-only for new content. You can still edit, translate, move or delete an existing Block. Keep its original id in the same Lesson, including when converting a Legacy Exercise to v2. Once removed, an Exercise Block cannot be reinserted.
+
 ## Lesson contract
 
 Follow the [editorial standard](references/editorial-standard.md) when writing or revising learner text. Use a calm, direct voice. Name the actor, the condition and the observable result. Keep the same vocabulary in the explanation, practice and feedback.
@@ -21,7 +23,7 @@ Use one running scenario and address the learner as “you”. Introduce at most
 3. **Smallest example.** Use a runnable Code Block whenever the Runner supports the example. Set `runnable: true` and use `runtime: "node-26"` for Node.js or `runtime: "python-3.15"` for Python. Omit local setup and run instructions. Each Code Block may use at most three things the learner has yet to learn. Trace each one.
 4. **Trace.** Put the walkthrough inside the Code Block. Describe the example in a one-sentence lead (`explanation`). Anchor Code Notes (`notes`) to the relevant lines. Explain every unfamiliar operation and connect it to its effect. For example, attach “Calling `write` queues this chunk for the file” to the call.
 5. **Name the idea.** Use Theory to name the idea and explain the mental model. Never retell the code line by line. Define the term in plain words and add it to `terms`.
-6. **Practice.** Ask 2 to 4 Quiz questions about what this Lesson taught, using its scenario or a close one already shown. Plan any optional hinted Exercise as a separate Track Exercise after saving the Lesson. Follow the Quiz with one practical `tip` Callout with a command, debugging trick or habit to use today. Close in `theory` with three statements the learner can check and a sentence about the next Lesson.
+6. **Practice.** Ask 2 to 4 Quiz questions about what this Lesson taught, using its scenario or a close one already shown. Follow the Quiz with one practical `tip` Callout with a command, debugging trick or habit to use today. Close in `theory` with three statements the learner can check and a sentence about the next Lesson.
 
 ## Lesson Terms
 
@@ -41,7 +43,7 @@ At every level, show observable behavior first, then the one mechanism that expl
 
 ## Plan the Topic
 
-Use the Topic summary to introduce its problem or mental model. Group the 3–6 verifiable outcomes from `objectives` into Lessons, one per cluster. Check the resulting count against the recommended 2–6 Lessons. For every objective, locate its explanation, example, practice and Quiz question. Offer an Exercise where practice helps. A Topic may have no Exercises. Choose a first example worth predicting when the subject allows it. Include a small, captioned Mermaid Diagram Block of the Topic’s mental model and at least one Link Block to a primary documentation section. Its note gives the learner a task.
+Use the Topic summary to introduce its problem or mental model. Group the 3–6 verifiable outcomes from `objectives` into Lessons, one per cluster. Check the resulting count against the recommended 2–6 Lessons. For every objective, locate its explanation, example, practice and Quiz question. Offer a Track Exercise where practice helps. A Topic may have no Exercises. Choose a first example worth predicting when the subject allows it. Include a small, captioned Mermaid Diagram Block of the Topic’s mental model and at least one Link Block to a primary documentation section. Its note gives the learner a task.
 
 ## Draft and check the Lesson
 
@@ -59,8 +61,8 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 
 - [Stream roles for beginners](references/stream-roles-beginner.md) splits a crowded Lesson into two traces.
 - [A running total for beginners](references/array-reduce-beginner.md) teaches one operation from a receipt.
-- [One Lesson at two levels](references/level-pair.md) compares two traces of the same timer and includes a `fix` Exercise with a visible test and tiered hints.
-- [Browser tasks for confident learners](references/browser-tasks.md) pairs a production observation with a documentation activity and retains a legacy Exercise.
+- [One Lesson at two levels](references/level-pair.md) compares two traces of the same timer and includes a `fix` Track Exercise with a visible test and tiered hints.
+- [Browser tasks for confident learners](references/browser-tasks.md) pairs a production observation with a documentation activity.
 - [An annotated Topic](references/reference-topic.md) maps objectives to practice, a Diagram, a Link and a Capstone with Steps.
 - [Roadmap skeleton](references/roadmap-skeleton.md) groups objectives into Lessons and identifies prerequisites.
 
@@ -98,7 +100,7 @@ For existing Blocks without `mode`, the reader uses `predict-output` with a `pre
 
 `check_track` warns with `predict_output_without_prediction` when the prompt is missing. Add the question at `prediction`. For `prediction_mode_conflict`, switch `mode` to `predict-output` or remove the prompt hidden by `run-only` or `edit-code`.
 
-See [Python examples](references/python.md) for a runnable Code Block with a Prediction and a complete Exercise with a visible Check.
+See [Python examples](references/python.md) for a runnable Code Block with a Prediction and a complete Track Exercise with a visible Check.
 
 For one file, put the source in `code`. For workers, modules or input files, use one Code Block group. Supply 2 to 8 ordered `files`, each with `path` and `code`, and one `entry` matching exactly one path. Omit top-level `code` and `notes`. Include every input the program needs, as in the [file reader](references/stream-roles-beginner.md).
 
@@ -147,7 +149,7 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 ## Block checklist
 
 1. Give each Block a `type`. You may omit `id`; the write assigns one. Send an existing `id` back to keep it. An `id` is 1–64 letters, digits, underscores or hyphens and is unique in the Lesson. The schema accepts up to 200 ordered Blocks per Lesson. `get_lesson` returns every Block `id`.
-2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory, Callout and Exercise Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the Prediction prompt, then the code explanation, then the entry path for a group or the first line of code for a single file.
+2. Help learners scan the sticky Lesson contents sidebar. Set a short, descriptive `title` on major Theory and Callout Blocks. Use the filename for a Code Block when it fits, for example `timers.cjs`. These titles are optional and accept up to 120 characters. Without one, the sidebar falls back to a short phrase from the body. For code it uses the Prediction prompt, then the code explanation, then the entry path for a group or the first line of code for a single file.
 3. Give each Link and Video a title naming the resource. A Quiz can take an optional `title` of up to 120 characters, but its sidebar entry always shows the question count and ignores that `title`.
 
 | Type         | Required content                                                                                                                                                                                                                            |
@@ -160,7 +162,6 @@ Use a Diagram Block when a learner needs to trace a lifecycle, follow a request 
 | `link`       | `title` and HTTP(S) `url`, optionally `note`                                                                                                                                                                                                |
 | `video`      | `title` and a YouTube video `url`, optionally `note`                                                                                                                                                                                        |
 | `quiz`       | 1–10 `questions`, each with a `prompt`, 2–6 nonempty `options` and a zero-based `correctIndex` into those options. Optional fields are `explanation`, `code` with `language` and `source`, and up to three Question Variants in `variants`. |
-| `exercise`   | Keep existing Exercise v2 Blocks until migration. Use Track Exercises for new practice. Legacy Exercises use `prompt` and `solution`.                                                                                                       |
 
 Every distinctive term in a Quiz prompt, Question Variant or option must use wording taught in this Lesson, an earlier Lesson of the same Topic, or any Lesson of a direct or transitive prerequisite Topic in the Track. Glossary terms and aliases in those Lessons count. Question snippets supply wording only within their own Lesson. Teach a new term before asking about it. Reuse the Lesson’s own phrase and avoid near synonyms and more specific variants. If the Lesson says “network socket”, ask about a “network socket”. `check_track` flags unfamiliar spellings with `quiz_term_not_taught` and points to the wording to edit. The wording check skips route paths, standalone file names such as `main.mjs`, and inline code that does not parse as JavaScript, such as `node main.mjs`. In JavaScript examples, string literals and locally declared names need no glossary entry. Teach the APIs those examples use.
 
@@ -205,7 +206,7 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
-Before saving a Track Exercise or an in-Lesson Exercise v2 Block, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
+Before saving a Track Exercise or updating an existing in-Lesson Exercise v2 Block, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
 
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](04-agent-workflow.md), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
@@ -263,24 +264,24 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 - `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
 - `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
+## Migrate existing Exercise Blocks
+
+`check_track` reports one migration warning per Exercise Block with `lessonId`, `blockId` and `patchPath`. A v2 Block gets `exercise_block_not_migrated` at `statement.goal`. A Legacy Exercise gets `exercise_legacy_format` at `prompt` instead. Group warnings by Lesson and convert Legacy Exercises to v2 first. See the [worked migration](references/legacy-exercise-migration.md).
+
 ### Move existing Exercise v2 Blocks to Track Exercises
 
 Use `migrate_lesson_exercises` when the original Owner wants to move practice out of one Lesson. An Enrollment gives no permission to migrate. Leave the Blocks in place until the Tool moves them.
 
 1. **Preview first.** Pass `lessonId` and `dryRun: true`. Review each Block id, title and every destination Track and zero-based position in `conversions`. A shared Lesson affects all its Tracks. The preview makes no changes.
-2. Review each reason in `skipped`. For a legacy Exercise, start with `draft_exercise_migration` and follow the conversion procedure below. If validation fails, fix the reported problem. Every `write` and `fix` needs executable Checks. If there is no destination Track, check the Topic’s Track membership. If a Block id was already migrated, give a different task a fresh id.
+2. Review each reason in `skipped`. For a legacy Exercise, start with `draft_exercise_migration` and follow the conversion procedure below. If validation fails, fix the reported problem. Every `write` and `fix` needs executable Checks. If there is no destination Track, check the Topic’s Track membership. If a Block id was already migrated, check the destination with `list_track_exercises`. For a different task, use `create_track_exercise`.
 3. Check each eligible Block with `validate_exercise` before moving it. Migration checks the schema without running code. Repeat the preview after edits. When ready, pass the same `lessonId` and `dryRun: false`. This uses current content and positions. It appends eligible Exercises in Lesson order, copies v2 Translations, sets both Lesson lists to the source Lesson alone and removes the converted Blocks together. Skipped Blocks stay in place.
 4. Check the returned `exerciseId` values with `list_track_exercises` and run `check_track` on every affected Track. If delivery fails, preview again. A retry leaves converted Blocks alone.
 
 The original Block Hash and each learner’s history and private review notes carry over. Only passes on every Step at that hash earn Solved. Earlier solution views remain private and never earn Solved with help. Track Exercises currently display the original language.
 
-## Legacy Exercises
-
 ### Migrate one legacy Exercise to Exercise v2
 
-Work as the original Owner. See the [Node.js migration example](references/legacy-exercise-migration.md) for the original Block, the draft review and the completed Block.
-
-1. Run `check_track` with `track` (slug or UUID). Pick an `exercise_legacy_format` warning from `issues` and record its `lessonId` and `blockId`. Its `patchPath` is `prompt`. `hasRequiredForPracticeCompletion` reports whether the ignored `requiredForPracticeCompletion` field is present, even when false. Leave it out of the new Block.
+1. Run `check_track` with `track` (slug or UUID). Pick an `exercise_legacy_format` warning from `issues` and record its `lessonId` and `blockId`. Its `patchPath` is `prompt`. `hasRequiredForPracticeCompletion` reports whether the ignored `requiredForPracticeCompletion` field is present, even when false. Leave it out of the converted Block.
 2. Call `get_lesson` with `lessonId` and no `language`. Find the Block by id and keep the Lesson’s `revision`. Call `draft_exercise_migration` with `lessonId` and `blockId`. It returns `draft` and `notes` without saving or running anything.
 3. Compare the draft with the original prompt, starter, hints and solution. Split the prompt into `goal`, `requirements`, `examples` and any `constraints` inside `statement`. Recover omitted details and check final newlines. Name the concept in `introduction` and explain the solution in `explanation`. Replace every TODO object with a value of the expected type.
 4. Keep the task’s `kind`.
@@ -289,12 +290,10 @@ Work as the original Owner. See the [Node.js migration example](references/legac
    - For `explain`, supply a nonempty `rubric` and a model answer. Use `checks: []`.
 5. Aim for 5 to 10 minutes in `statement.estimatedMinutes`. Choose `difficulty` from `easy`, `medium` or `hard`. Split longer work into Steps. Mark a Capstone with `capstone: true`, required above 15 minutes. Order hints from `nudge` through `concept` to `near-solution`.
 6. Pass the whole completed Block inline as `exercise` to `validate_exercise`. Omit `lessonId` and `blockId`. Resolve each finding and repeat until `findings` is empty. A `not_verified` result still needs investigation.
-7. Save the original with `lessonId` and the Lesson’s `revision` as `expectedRevision`.
-   - **Same task.** Keep the id. Call `update_lesson_block` with `blockId` and the completed `block`. Earlier Exercise Attempts stay linked. The new Block Hash changes their `versionStatus` to `outdated`. Attempts without a hash stay `unknown`.
-   - **Meaningfully different task.** Use one atomic `edit_lesson_blocks` call with two ordered `ops`. First `delete` the old `blockId`, then `insert` the new `block` with a fresh id. Set `afterBlockId` to the preceding Block’s id or omit it for the first position. This works even at the 200-Block limit.
+7. Call `update_lesson_block` with `lessonId`, the original `blockId`, the completed `block` and the Lesson’s `revision` as `expectedRevision`. Earlier Exercise Attempts stay linked. The new Block Hash changes their `versionStatus` to `outdated`. Attempts without a hash stay `unknown`. For a different task, use `create_track_exercise` and leave the original task intact.
 8. Call `get_translation_status` with `track`. The Lesson’s existing Translations become stale. With the same id, the legacy text stays stored but lacks the v2 fields and matching Block Hash. Readers see the original v2 Block even when `untranslatedBlockIds` omits its id.
 9. Review each whole Lesson Translation. Translate the v2 prose under the current Block id, keeping Step and Check ids and Hint tiers in order. Omit files and settings. Call `update_lesson` with `lessonId`, `language` and the full translated `blocks` list. This replaces the list. To refresh just one Block, use `update_lesson_block` with `language`. Verify the wording with `get_lesson` and `language`.
-10. Run `check_track` again. Confirm the `exercise_legacy_format` warning for that `lessonId` and `blockId` is gone and review any remaining issues, including Stale Translation warnings.
+10. Run `check_track` again. Expect `exercise_block_not_migrated` in place of `exercise_legacy_format` for this Block. Resolve Stale Translation warnings before migrating the Lesson.
 
 ### Maintain a legacy Exercise
 
@@ -312,7 +311,7 @@ Lesson writes and dry runs report a warning on `<blockId>.solution` when a `writ
 
 For legacy Exercises, `exercise_empty_prompt` flags a prompt shorter than 10 trimmed characters. `predict_exercise_without_code` flags a prediction or program-based explanation that points to missing or later code. A nonempty `starterCode`, a prompt fence with code or any earlier Code Block satisfies the check. For `write`, `exercise_starter_equals_solution` flags a starter identical to the solution or its fenced code. Set `checkStarterTodo: true` to flag a starter without a TODO or NotImplemented marker (`exercise_starter_without_todo`).
 
-When learners should write code in each Topic, pass `checkWriteExercise: true` to `check_track`. A Topic with Exercises but no `write` task or Step gets one `topic_without_write_exercise` warning with its `topicId` and `slugs`. An Exercise without a `kind` counts as `write`. A Topic without Exercises gets no missing Exercise warning. The check is off by default and its warning leaves `ok` unchanged.
+When learners should write code in each Topic, pass `checkWriteExercise: true` to `check_track`. A Topic with in-Lesson Exercises but no in-Lesson `write` task or Step gets one `topic_without_write_exercise` warning with its `topicId` and `slugs`. An Exercise without a `kind` counts as `write`. A Topic without Exercises gets no missing Exercise warning. The check is off by default and its warning leaves `ok` unchanged.
 
 ## Translations
 

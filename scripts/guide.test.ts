@@ -50,11 +50,12 @@ test("the guide or Tool description documents every current check_track issue co
   ).toEqual([]);
 });
 
-test("the Track report and Lesson guide lead authors to the read-only migration draft", () => {
+test("the Track report and Lesson guide explain migration for both Exercise formats", () => {
   const descriptions = new Map<string, string>();
   registerCatalog((name, description) => descriptions.set(name, description), {} as UserData, "");
   const guide = workflow("lessons-and-blocks");
   for (const text of [descriptions.get("check_track"), guide]) {
+    expect(text).toContain("exercise_block_not_migrated");
     expect(text).toContain("exercise_legacy_format");
     expect(text).toContain("hasRequiredForPracticeCompletion");
     expect(text).toContain("draft_exercise_migration");
@@ -146,11 +147,10 @@ test("the editorial Quiz explains each answer and gives feedback on every miscon
   }
 });
 
-test("the Exercise quality example is a warning-free Track Exercise body and Lesson Block", () => {
+test("the Exercise quality example is a warning-free Track Exercise body", () => {
   const example = /^```json\n([\s\S]*?)\n```$/m.exec(workflow("references/exercise-quality"))?.[1];
   if (!example) throw new Error("Missing Exercise v2 example");
   const body = TrackExerciseInput.shape.body.parse(JSON.parse(example));
-  expect(BlockInput.parse(body)).toEqual(body);
   expect(exerciseV2Issues(body)).toEqual([]);
 });
 
@@ -167,6 +167,10 @@ test("every worked reference payload passes its content write schema", () => {
         TopicObjectives.min(3).max(6).parse(payload.objectives);
         continue;
       }
+      if (payload.type === "exercise" && id !== "references/legacy-exercise-migration") {
+        expect(() => TrackExerciseInput.shape.body.parse(payload), id).not.toThrow();
+        continue;
+      }
       if (payload.type) {
         expect(() => BlockInput.parse(payload), id).not.toThrow();
         continue;
@@ -176,6 +180,10 @@ test("every worked reference payload passes its content write schema", () => {
         LessonTermInputs.parse(payload.terms);
       }
       const blocks = LessonBlockInputs.parse(payload.blocks ?? payload);
+      expect(
+        blocks.some((block) => block.type === "exercise"),
+        id,
+      ).toBe(false);
       expect(lessonSizeWarnings(blocks), id).toEqual([]);
       for (const block of blocks) {
         if (block.type !== "code" || !block.runnable) continue;
@@ -462,7 +470,7 @@ test("the Lesson contract teaches the idea and example before assessing it", () 
   expect(contract).toMatch(/at most three things.*Trace each one/);
   expect(contract).toMatch(/inside the Code Block.*`explanation`.*`notes`/);
   expect(contract).toMatch(
-    /2 to 4 Quiz questions.*scenario.*optional hinted Exercise.*practical `tip`.*three statements.*next Lesson/,
+    /2 to 4 Quiz questions.*scenario.*practical `tip`.*three statements.*next Lesson/,
   );
   expect(lesson).toMatch(/Explain every unfamiliar operation and connect it to its effect/);
   expect(lesson).toMatch(/all citations and background reading in Track Sources/);
@@ -535,7 +543,7 @@ test("the program is visible before a prediction and caveats match the Track Aud
 test("authors can label major Blocks for the sticky Lesson contents sidebar", () => {
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(
-    /sticky Lesson contents sidebar.*short.*`title`.*major.*Theory, Callout and Exercise/i,
+    /sticky Lesson contents sidebar.*short.*`title`.*major.*Theory and Callout/i,
   );
   expect(lesson).toMatch(/filename.*Code Block.*timers\.cjs/i);
   expect(lesson).toMatch(/optional.*120 characters/i);

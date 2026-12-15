@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { exerciseV2 } from "./exercise-v2.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import assert from "node:assert/strict";
@@ -237,7 +238,7 @@ async function checkExercisePractice({ page, visit, shot, lesson, next, cascade 
   );
 }
 
-export async function checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic }) {
+export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
     title: "Node.js backend: the event loop, streams and asynchronous job delivery",
@@ -307,14 +308,14 @@ export async function checkLessonBlocks({ page, owner, visit, shot, cascade, det
     blocks: [{ type: "theory", markdown: "Give each invoice a message ID." }],
   });
   await owner.markLessonRead(previous.id);
-  const lesson = await owner.createLesson({
+  const lesson = await seedExerciseLesson(db, owner, {
     topicId: topic.id,
     title: "Deliver an invoice",
     blocks,
   });
   const { steps, ...shared } = exerciseV2;
   const { id: _stepId, ...task } = steps[0];
-  const next = await owner.createLesson({
+  const next = await seedExerciseLesson(db, owner, {
     topicId: topic.id,
     title: "Retry invoice delivery after a worker loses its connection to the queue",
     blocks: [

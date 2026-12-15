@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import ru from "../i18n/locales/ru.json" with { type: "json" };
 import assert from "node:assert/strict";
 import { exerciseV2, incrementReport } from "./exercise-v2.ts";
@@ -52,13 +53,13 @@ const exercise = {
   ],
 };
 
-export async function checkExercisePanel({ page, owner, visit, shot, runner, cascade }) {
+export async function checkExercisePanel({ db, page, owner, visit, shot, runner, cascade }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   const topic = await owner.upsertTopic({ slug: "arithmetic", title: "Arithmetic" });
   const track = await owner.createTrack({ title: "Working with numbers", language: "en" });
   const sequence = await owner.upsertTopic({ slug: "sequences", title: "Number sequences" });
   await owner.attachTopics(track.id, [topic.slug, sequence.slug]);
-  const lesson = await owner.createLesson({
+  const lesson = await seedExerciseLesson(db, owner, {
     topicId: topic.id,
     title: "Adding integers",
     blocks: [exercise],
@@ -141,7 +142,7 @@ export async function checkExercisePanel({ page, owner, visit, shot, runner, cas
   await entry.getByText(note).waitFor();
   await capture("history");
   assert.equal(runner.requests.length, 2);
-  const next = await owner.createLesson({
+  const next = await seedExerciseLesson(db, owner, {
     topicId: sequence.id,
     title: "Constant differences",
     blocks: [

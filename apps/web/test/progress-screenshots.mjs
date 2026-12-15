@@ -1,8 +1,9 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { checkCascade } from "./cascade.mjs";
 
-async function seed(owner, locale) {
+async function seed(db, owner, locale) {
   const ru = locale === "ru";
   const titles = ru
     ? [
@@ -44,7 +45,7 @@ async function seed(owner, locale) {
   const levels = [4, 3, 2, 1, 0, 1, 2, 0, 0, 3];
   let first;
   for (const [i, topic] of topics.entries()) {
-    const lesson = await owner.createLesson({
+    const lesson = await seedExerciseLesson(db, owner, {
       topicId: topic.id,
       title: i === 0 ? (ru ? "Как работает стек вызовов" : "How the call stack works") : titles[i],
       blocks: [
@@ -120,7 +121,7 @@ async function checkSort(page, ru) {
   assert.deepEqual(await dueOrder("desc"), undated);
 }
 
-export async function checkProgress({ page, visit, signInOwner, directory, cascade }) {
+export async function checkProgress({ db, page, visit, signInOwner, directory, cascade }) {
   if (directory) await mkdir(directory, { recursive: true });
   const frame = (selector) =>
     page.locator(selector).evaluate((el) => {
@@ -150,7 +151,7 @@ export async function checkProgress({ page, visit, signInOwner, directory, casca
       ru ? ["Нет данных", "Нет данных"] : ["No data", "No data"],
     );
     if (cascade) await checkCascade(page);
-    const lesson = await seed(owner, locale);
+    const lesson = await seed(db, owner, locale);
     for (const width of [390, 1280, 1440]) {
       await page.setViewportSize({ width, height: 900 });
       if (directory && !ru && width === 1440) {

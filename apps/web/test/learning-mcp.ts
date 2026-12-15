@@ -1,3 +1,4 @@
+import { seedExerciseLesson, seedLessonBlocks } from "../../../packages/db/test/exercise-lesson.ts";
 import { exerciseV2, exerciseTranslation, incrementReport, pythonExercise } from "./exercise-v2";
 import { readdir, readFile } from "node:fs/promises";
 import { join } from "node:path";
@@ -6,7 +7,8 @@ import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import {
   ExerciseAssessmentMethod,
-  LessonBlockInputs,
+  BlockInput,
+  TrackExerciseInput,
   MAX_LESSON_BLOCK_OPS,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
@@ -64,7 +66,9 @@ export function learningMcpTests(
         );
         return value;
       }
-      return { client, call, user };
+      const seedBlocks = (id: string, blocks: unknown[]) =>
+        seedLessonBlocks(db, { id, userId: user.id }, blocks);
+      return { client, call, user, seedBlocks };
     }
     function finishOnboarding(userId: string) {
       return forUser(environment().db, userId).updateProfile({
@@ -635,7 +639,7 @@ export function learningMcpTests(
       const owner = forUser(db, author.user.id);
       const learner = await connect(undefined, app.origin);
       const reader = forUser(db, learner.user.id);
-      await owner.updateLesson(id, { blocks: [exerciseV2] });
+      await author.seedBlocks(id, [exerciseV2]);
       await owner.updateTrack(ref.trackId, { availableLanguages: ["en", "ru"] });
       await owner.updateLesson(id, { title: "Increment", blocks: [exerciseTranslation] }, "ru");
       const track = await owner.setTrackVisibility(ref.trackId, "public", true);
@@ -1074,6 +1078,62 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(0);
     });
 
+    test("Lesson writes reject new Exercise Blocks and leave the Lesson unchanged", async () => {
+      const { call } = await connect();
+      const topic = "addition";
+      await call("upsert_topics", { topics: [{ slug: topic, title: "Addition" }] });
+      const theory = { id: "idea", type: "theory", markdown: "Add one." };
+      const input = { topic, title: "Increment", blocks: [theory] };
+      const { id, revision } = await call("create_lesson", input);
+      const legacy = { id: "old", type: "exercise", prompt: "Add one.", solution: "n + 1" };
+      for (const block of [legacy, exerciseV2]) {
+        const replacement = { ...block, id: theory.id };
+        for (const [name, args] of [
+          ["create_lesson", { ...input, blocks: [block] }],
+          ["create_lesson", { ...input, blocks: [block], dryRun: true }],
+          ["insert_lesson_block", { id, block }],
+          [
+            "edit_lesson_blocks",
+            {
+              id,
+              ops: [
+                { op: "delete", blockId: theory.id },
+                { op: "insert", block },
+              ],
+            },
+          ],
+          ["update_lesson", { id, blocks: [theory, block] }],
+          ["update_lesson", { id, blocks: [replacement] }],
+          ["update_lesson_block", { id, blockId: theory.id, block: replacement }],
+          [
+            "edit_lesson_blocks",
+            { id, ops: [{ op: "update", blockId: theory.id, block: replacement }] },
+          ],
+        ] as const) {
+          expect(await call(name, args, true)).toEqual({
+            error: expect.stringContaining("create_track_exercise"),
+          });
+        }
+      }
+      expect(await call("get_lesson", { id })).toMatchObject({ revision, blocks: [theory] });
+    });
+
+    test("deleting an existing Exercise Block prevents restoring it with the same id", async () => {
+      const { call, seedBlocks } = await connect();
+      await call("upsert_topics", { topics: [{ slug: "addition", title: "Addition" }] });
+      const { id } = await call("create_lesson", {
+        topic: "addition",
+        title: "Increment",
+        blocks: [],
+      });
+      await seedBlocks(id, [exerciseV2]);
+      await call("delete_lesson_block", { id, blockId: exerciseV2.id });
+      expect((await call("get_lesson", { id })).blocks).toEqual([]);
+      expect(await call("update_lesson", { id, blocks: [exerciseV2] }, true)).toEqual({
+        error: expect.stringContaining("create_track_exercise"),
+      });
+    });
+
     test("draft_exercise_migration reads only the original Owner's legacy Block and preserves attempts", async () => {
       const { fake, app, author, call, ref, id } = await runnerFixture();
       const other = await connect(undefined, app.origin);
@@ -1089,7 +1149,7 @@ export function learningMcpTests(
         solution: "Private model answer.",
         requiredForPracticeCompletion: false,
       };
-      await call("update_lesson", { id, blocks: [legacy, exerciseV2] });
+      await author.seedBlocks(id, [legacy, exerciseV2]);
       const track = await owner.setTrackVisibility(ref.trackId, "public", true);
       await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
       const target = { lessonId: id, blockId: legacy.id };
@@ -1101,14 +1161,31 @@ export function learningMcpTests(
       const before = await owner.getLesson(id);
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
-      expect(report.issues).toContainEqual(
-        expect.objectContaining({
+      const migrations = report.issues.filter(({ code }: { code: string }) =>
+        ["exercise_legacy_format", "exercise_block_not_migrated"].includes(code),
+      );
+      expect(migrations).toMatchObject([
+        {
           ...target,
+          severity: "warning",
           code: "exercise_legacy_format",
           patchPath: "prompt",
           hasRequiredForPracticeCompletion: true,
-        }),
-      );
+          message: expect.stringMatching(
+            /convert.*v2.*migrate_lesson_exercises.*dryRun: true.*dryRun: false/i,
+          ),
+        },
+        {
+          lessonId: id,
+          blockId: exerciseV2.id,
+          severity: "warning",
+          code: "exercise_block_not_migrated",
+          patchPath: "statement.goal",
+          message: expect.stringMatching(
+            /migrate_lesson_exercises.*lessonId.*dryRun: true.*dryRun: false/,
+          ),
+        },
+      ]);
 
       const name = "draft_exercise_migration";
       const { draft, notes } = await call(name, target);
@@ -1151,7 +1228,7 @@ export function learningMcpTests(
       const reader = forUser(db, learner.user.id);
       const target = { lessonId: id, blockId: legacy.id };
       const translated = { lessonId: id, language: "ru" };
-      await call("update_lesson", { id, blocks: [legacy] });
+      await author.seedBlocks(id, [legacy]);
       await owner.updateTrack(ref.trackId, { availableLanguages: ["en", "ru"] });
       await call("update_lesson", {
         ...translated,
@@ -1228,6 +1305,31 @@ export function learningMcpTests(
         translation: "up_to_date",
         blocks: [{ statement }],
       });
+      const { issues } = await call("check_track", ref);
+      expect(issues).not.toContainEqual(warning);
+      expect(issues).toContainEqual(
+        expect.objectContaining({ ...target, code: "exercise_block_not_migrated" }),
+      );
+    }, 15000);
+
+    test("check_track clears the Exercise Block warning only after migrate_lesson_exercises applies", async () => {
+      const { author, call, ref, id: lessonId } = await runnerFixture();
+      const theory = { id: "idea", type: "theory", markdown: "Add one." };
+      await author.seedBlocks(lessonId, [theory, exerciseV2]);
+      const warning = expect.objectContaining({
+        code: "exercise_block_not_migrated",
+        lessonId,
+        blockId: exerciseV2.id,
+      });
+      expect((await call("check_track", ref)).issues).toContainEqual(warning);
+      await call("migrate_lesson_exercises", { lessonId, dryRun: true });
+      expect((await call("check_track", ref)).issues).toContainEqual(warning);
+
+      await call("migrate_lesson_exercises", { lessonId, dryRun: false });
+      expect((await call("get_lesson", { lessonId })).blocks).toEqual([theory]);
+      expect(await call("list_track_exercises", ref)).toMatchObject([
+        { hash: blockHash(exerciseV2), unlockedBy: [lessonId] },
+      ]);
       expect((await call("check_track", ref)).issues).not.toContainEqual(warning);
     }, 15000);
 
@@ -1540,6 +1642,9 @@ export function learningMcpTests(
       ];
       const report = await call("check_track", ref);
       expect(report.ok).toBe(true);
+      expect(report.issues).not.toContainEqual(
+        expect.objectContaining({ code: "exercise_block_not_migrated" }),
+      );
       expect(report.issues).toEqual(
         expect.arrayContaining([
           ...warnings,
@@ -1588,12 +1693,12 @@ export function learningMcpTests(
       const data = forUser(db, author.user.id);
       const { tools } = await author.client.listTools();
       expect(tools.find((tool) => tool.name === "validate_exercise")?.description).toMatch(
-        /after writing or editing an Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
+        /Track Exercise.*existing Exercise v2 Block.*lessonId.*blockId.*inline.*stepId/,
       );
       expect(tools.find((tool) => tool.name === "check_track")?.description).toContain(
         "validate_exercise",
       );
-      await call("update_lesson", { id, blocks: [exerciseV2] });
+      await author.seedBlocks(id, [exerciseV2]);
       const track = await data.setTrackVisibility(ref.trackId, "public", true);
       await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track!.slug);
       const target = { lessonId: id, blockId: exerciseV2.id, stepId: "first" };
@@ -1807,7 +1912,7 @@ export function learningMcpTests(
         statement: { ...exerciseV2.statement, examples: [] },
         steps: [first, second, explain],
       };
-      await call("update_lesson", { id, blocks: [exercise] });
+      await author.seedBlocks(id, [exercise]);
       const expected = [
         { code: "exercise_without_examples", patchPath: "statement.examples" },
         {
@@ -1840,16 +1945,13 @@ export function learningMcpTests(
     }, 15000);
 
     test("Python check_track and validate_exercise use the pinned interpreter for Checks, stdin and predictions", async () => {
-      const { fake, call, id, ref } = await runnerFixture();
+      const { fake, call, id, ref, author } = await runnerFixture();
       const plain = { type: "code", id: "plain", language: "python", code: "print(3)" };
-      await call("update_lesson", {
-        id,
-        blocks: [
-          plain,
-          { ...plain, id: "demo", runnable: true, runtime: "python-3.15", expectedOutput: "3\n" },
-          pythonExercise,
-        ],
-      });
+      await author.seedBlocks(id, [
+        plain,
+        { ...plain, id: "demo", runnable: true, runtime: "python-3.15", expectedOutput: "3\n" },
+        pythonExercise,
+      ]);
       fake.replies.push({ stdout: "3\n" });
       const report = await call("check_track", ref);
       expect(report.outputChecks).toEqual({ verified: 1, notVerified: 0 });
@@ -2025,18 +2127,15 @@ export function learningMcpTests(
         "edit_lesson_blocks",
       ]) {
         const tool = tools.find((t) => t.name === name)!;
-        expect(tool.description).toContain("Exercise v2");
+        expect(tool.description).toContain("create_track_exercise");
         for (const key of ["statement", "steps", "hiddenTest", "onFail", "capstone"])
           expect(JSON.stringify(tool.inputSchema)).toContain('"' + key + '"');
       }
-      const create = {
-        topic: topic.id,
+      const { id } = await seedExerciseLesson(environment().db, data, {
+        topicId: topic.id,
         title: "Increment",
         blocks: [exerciseV2],
-        includeBlocks: true,
-      };
-      const saved = await author.call("create_lesson", create);
-      const { id } = saved;
+      });
       const ref = { trackId: track.id };
       const blockId = exerciseV2.id;
       const translated = { id, language: "ru" };
@@ -2052,10 +2151,11 @@ export function learningMcpTests(
       expect((await author.call("get_lesson", { id })).blocks).toEqual([exerciseV2]);
       expect(await learner.call("get_lesson", { id }, true)).toEqual({ error: "Not found" });
       const responses = [
-        saved,
         preview,
-        await author.call("create_lesson", { ...create, dryRun: true }),
-        await author.call("insert_lesson_block", { id, block: { ...exerciseV2, id: "second" } }),
+        await author.call("insert_lesson_block", {
+          id,
+          block: { type: "theory", markdown: "Add one.", id: "second" },
+        }),
         await author.call("delete_lesson_block", { id, blockId: "second" }),
         await author.call("update_lesson", { id, blocks: [exerciseV2] }),
         await author.call("update_lesson_block", { id, blockId, block: exerciseV2 }),
@@ -2551,7 +2651,7 @@ export function learningMcpTests(
         exerciseV2,
         ...["again", "pending", "untouched"].map((id) => ({ ...legacy, id })),
       ];
-      await owner.updateLesson(lessonId, { blocks: [...blocks, quiz] });
+      await author.seedBlocks(lessonId, [...blocks, quiz]);
       const name = "get_progress";
       const summary = () => learner.call(name, { track: track.slug });
       expect(
@@ -2623,13 +2723,13 @@ export function learningMcpTests(
       const track = await data.createTrack({ title: "Events", slug: fixtureIdentity("events") });
       const topic = await data.upsertTopic({ slug: "events", title: "Events" });
       await data.attachTopics(track.id, [topic.slug]);
-      const lesson = (await data.createLesson({
+      const lesson = await seedExerciseLesson(db, data, {
         topicId: topic.id,
         title: "Order",
         blocks: [
           { type: "exercise", id: "first", prompt: "What runs first?", solution: "Sync code" },
         ],
-      }))!;
+      });
       await data.setTrackVisibility(track.id, "public", true);
       await forUser(db, learner.user.id).enrollTrack((await data.getPublicHandle())!, track.slug);
       const ref = { lessonId: lesson.id, blockId: "first" };
@@ -3179,7 +3279,7 @@ export function learningMcpTests(
           /starterCode.*Code Block directly above.*after the prediction/i,
         );
         expect(description, name).toMatch(
-          /2 to 4 Quiz questions.*optional Exercise.*practical tip.*three checkable statements.*next Lesson/i,
+          /2 to 4 Quiz questions.*practical tip.*three checkable statements.*next Lesson/i,
         );
         expect(description, name).toMatch(
           /one line.*inline code, bold or italic.*questions\[i\].code/,
@@ -3204,7 +3304,7 @@ export function learningMcpTests(
         /Explain every unfamiliar operation and connect it to its effect/,
         /confident learners.*colleague at a whiteboard/i,
         /Keep all citations and background reading in Track Sources/,
-        /sticky Lesson contents sidebar.*major Theory, Callout and Exercise Blocks.*filename/i,
+        /sticky Lesson contents sidebar.*major Theory and Callout Blocks.*filename/i,
         /optional and accept up to 120 characters/,
         /Quiz.*question count and ignores/i,
       ])
@@ -3268,10 +3368,16 @@ export function learningMcpTests(
       const examples = [...python.matchAll(/```json\n([\s\S]+?)\n```/g)].map((match) =>
         JSON.parse(match[1]),
       );
-      expect(LessonBlockInputs.parse(examples)).toMatchObject([
-        { type: "code", runtime: "python-3.15", runnable: true },
-        { type: "exercise", runtime: "python-3.15", command: "test" },
-      ]);
+      expect(BlockInput.parse(examples[0])).toMatchObject({
+        type: "code",
+        runtime: "python-3.15",
+        runnable: true,
+      });
+      expect(TrackExerciseInput.shape.body.parse(examples[1])).toMatchObject({
+        type: "exercise",
+        runtime: "python-3.15",
+        command: "test",
+      });
       const example =
         documents[
           resources.findIndex((r) => r.uri === "startodel://guide/references/browser-tasks")
@@ -3286,7 +3392,6 @@ export function learningMcpTests(
         "video",
         "quiz",
         "quiz",
-        "exercise",
         "callout",
         "theory",
       ]);
@@ -4122,7 +4227,7 @@ export function learningMcpTests(
     });
 
     test("Lesson writes save the content and report advisory Markdown warnings", async () => {
-      const { call } = await connect();
+      const { call, seedBlocks } = await connect();
       await call("upsert_topics", { topics: [{ slug: "markup", title: "Markup" }] });
       const exercise = {
         type: "exercise",
@@ -4132,10 +4237,11 @@ export function learningMcpTests(
         starterCode: "<App />",
         language: "tsx",
       };
-      const saved = await call("create_lesson", {
-        topic: "markup",
-        title: "Markup",
-        blocks: [exercise],
+      const { id } = await call("create_lesson", { topic: "markup", title: "Markup", blocks: [] });
+      await seedBlocks(id, [exercise]);
+      const saved = await call("edit_lesson_blocks", {
+        id,
+        ops: [{ op: "update", blockId: exercise.id, block: exercise }],
       });
       expect(saved).toMatchObject({
         blockIds: ["element"],
@@ -4159,22 +4265,23 @@ export function learningMcpTests(
     });
 
     test("Exercise solution patches warn only for unfenced write solutions in a programming language", async () => {
-      const { call } = await connect();
+      const { call, seedBlocks } = await connect();
       await call("upsert_topics", { topics: [{ slug: "output", title: "Output" }] });
       const { id, revision } = await call("create_lesson", {
         topic: "output",
         title: "Print a number",
-        blocks: [
-          {
-            id: "print",
-            type: "exercise",
-            kind: "write",
-            prompt: "Print the number 42.",
-            language: "js",
-            solution: "```js\nconsole.log(6 * 7)\n```",
-          },
-        ],
+        blocks: [],
       });
+      await seedBlocks(id, [
+        {
+          id: "print",
+          type: "exercise",
+          kind: "write",
+          prompt: "Print the number 42.",
+          language: "js",
+          solution: "```js\nconsole.log(6 * 7)\n```",
+        },
+      ]);
       const preview = (set: Record<string, string>) =>
         call("edit_lesson_blocks", {
           lessonId: id,
@@ -4681,7 +4788,7 @@ export function learningMcpTests(
     });
 
     test("check_track checks for a write Exercise per Topic only on request", async () => {
-      const { call, client } = await connect();
+      const { call, client, seedBlocks } = await connect();
       const tool = (await client.listTools()).tools.find((item) => item.name === "check_track");
       expect(tool?.inputSchema.properties?.checkWriteExercise).toMatchObject({ type: "boolean" });
       expect(tool?.description).toContain("topic_without_write_exercise");
@@ -4701,8 +4808,10 @@ export function learningMcpTests(
         topics: slugs.map((slug) => ({ slug, title: slug })),
       });
       await call("attach_topics_to_track", { trackId: track.id, slugs });
-      for (const [topic, blocks] of Object.entries(lessons))
-        await call("create_lesson", { topic, title: topic, blocks });
+      for (const [topic, blocks] of Object.entries(lessons)) {
+        const { id } = await call("create_lesson", { topic, title: topic, blocks: [] });
+        await seedBlocks(id, blocks);
+      }
 
       const baseline = await call("check_track", { track: track.slug });
       expect(await call("check_track", { trackId: track.id, checkWriteExercise: false })).toEqual(
@@ -5605,7 +5714,7 @@ export function learningMcpTests(
     });
 
     test("dryRun previews Lesson limits and failOnWarning rejects crossing a limit in either mode", async () => {
-      const { call, user } = await connect();
+      const { call, user, seedBlocks } = await connect();
       const db = environment().db;
       await call("upsert_topics", {
         topics: [{ slug: "limits", title: "Limits", language: "en" }],
@@ -5625,8 +5734,9 @@ export function learningMcpTests(
       const lesson = await call("create_lesson", {
         topic: "limits",
         title: "Size",
-        blocks: [exercise, quiz],
+        blocks: [],
       });
+      await seedBlocks(lesson.id, [exercise, quiz]);
       const before = await call("get_lesson", { id: lesson.id });
       const nextSolution = "let score = 20";
       const code = { id: "c1", type: "code", language: "js", code: "const a = 1" };
@@ -6113,8 +6223,9 @@ export function learningMcpTests(
       const lesson = await b.call("create_lesson", {
         topic: "private",
         title: "Private Lesson",
-        blocks,
+        blocks: [],
       });
+      await b.seedBlocks(lesson.id, blocks);
       const submission = { blockId: "quiz", answers: [0], submissionId: randomUUID() };
       await b.call("record_quiz_result", { lessonId: lesson.id, ...submission });
       await b.call("mark_lesson_read", { lessonId: lesson.id });
@@ -6212,8 +6323,9 @@ export function learningMcpTests(
       const ownLesson = await a.call("create_lesson", {
         topic: "shared",
         title: "My Quiz",
-        blocks,
+        blocks: [],
       });
+      await a.seedBlocks(ownLesson.id, blocks);
       expect(
         await a.call("record_quiz_result", { lessonId: ownLesson.id, ...submission }),
       ).toMatchObject({
@@ -7468,7 +7580,7 @@ export function learningMcpTests(
     });
 
     test("get_track_content returns Topics in teaching order and pages by Topic", async () => {
-      const { call, client } = await connect();
+      const { call, client, seedBlocks } = await connect();
       const other = await connect();
       const description = (await client.listTools()).tools.find(
         (tool) => tool.name === "get_track_content",
@@ -7513,8 +7625,9 @@ export function learningMcpTests(
         topic: "alpha",
         title: "Order",
         summary: "Timer versus the current task.",
-        blocks: [theory, quiz, code, exercise],
+        blocks: [],
       });
+      await seedBlocks(first.id, [theory, quiz, code, exercise]);
       const second = await call("create_lesson", {
         topic: "alpha",
         title: "Follow-up",

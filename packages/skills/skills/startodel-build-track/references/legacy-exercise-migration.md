@@ -118,4 +118,8 @@ The task still asks for the same callback behavior, so keep `notify`. Pass this 
 }
 ```
 
-All three Checks fail on the empty starter and pass on the solution. Running the solution directly prints the two lines in the example. With empty `findings`, save via `update_lesson_block`, refresh any Translations and run `check_track` again. The warning for `notify` should be gone.
+All three Checks fail on the empty starter and pass on the solution. Running the solution directly prints the two lines in the example. With empty `findings`, save via `update_lesson_block`, refresh any Translations and run `check_track` again. The warning for `notify` changes to `exercise_block_not_migrated`.
+
+## Move the Exercise to its Tracks
+
+As the original Owner, call `migrate_lesson_exercises` with the source `lessonId` and `dryRun: true`. Review the preview for every Track sharing the Lesson. Repeat with the same `lessonId` and `dryRun: false`. Run `check_track` again to confirm the warning for `notify` is gone.

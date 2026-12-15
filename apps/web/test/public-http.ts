@@ -1,3 +1,4 @@
+import { seedExerciseLesson, seedLessonBlocks } from "../../../packages/db/test/exercise-lesson.ts";
 import { exerciseV2, exerciseTranslation, incrementReport, pythonExercise } from "./exercise-v2";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { fakeRunner } from "./fake-runner";
@@ -195,7 +196,7 @@ export function publicHttpTests(
       { from: topic.slug, to: kept.slug },
       { from: topic.slug, to: unrelated.slug },
     ]);
-    const lesson = (await owner.createLesson({
+    const lesson = await seedExerciseLesson(db, owner, {
       topicId: topic.id,
       title: "Урок по PostgreSQL & XML </script>",
       terms: [{ id: "xml", term: "XML", definition: "A markup language for structured data." }],
@@ -221,7 +222,7 @@ export function publicHttpTests(
           hints: ["Start small"],
         },
       ],
-    }))!;
+    });
     const sourceLesson = (await owner.createLesson({
       topicId: kept.id,
       title: "Source lesson",
@@ -265,7 +266,7 @@ export function publicHttpTests(
   async function exerciseLesson(exercise = exerciseV2, translation = exerciseTranslation) {
     const setup = await curriculum();
     const { owner, lesson, topic, kept, track } = setup;
-    await owner.updateLesson(lesson.id, { blocks: [exercise] });
+    await seedLessonBlocks(env().db, lesson, [exercise]);
     await owner.updateLesson(lesson.id, { title: "Increment", blocks: [translation] }, "ru");
     await owner.updateTopic(topic.id, { language: "ru", title: "Addition" });
     await owner.updateTopic(kept.id, { language: "ru", title: "Sources" });
@@ -605,27 +606,25 @@ export function publicHttpTests(
     expect(analytics?.exercises).toHaveLength(3);
     for (const result of [analytics, await recipient.getProgress()])
       expect(JSON.stringify(result)).not.toMatch(/private-|SECRET|solutionViewed|solution_viewed/);
-    await owner.updateLesson(lesson.id, {
-      blocks: [
-        { type: "code", id: "run", language: "js", code: "1", runnable: true, runtime: "node-26" },
-        { type: "exercise", id: "legacy", prompt: "What is one plus one?", solution: "Two." },
-        {
-          ...exerciseV2,
-          id: "explain",
-          runtime: undefined,
-          command: undefined,
-          steps: [
-            {
-              ...exerciseV2.steps[0]!,
-              kind: "explain",
-              rubric: ["Names the operands."],
-              files: [],
-              checks: [],
-            },
-          ],
-        },
-      ],
-    });
+    await seedLessonBlocks(env().db, lesson, [
+      { type: "code", id: "run", language: "js", code: "1", runnable: true, runtime: "node-26" },
+      { type: "exercise", id: "legacy", prompt: "What is one plus one?", solution: "Two." },
+      {
+        ...exerciseV2,
+        id: "explain",
+        runtime: undefined,
+        command: undefined,
+        steps: [
+          {
+            ...exerciseV2.steps[0]!,
+            kind: "explain",
+            rubric: ["Names the operands."],
+            files: [],
+            checks: [],
+          },
+        ],
+      },
+    ]);
     for (const id of ["legacy", "explain"])
       expect(
         (await post({ files, stepId: "first" }, b, base.replace("increment", id) + "/check"))
@@ -732,7 +731,7 @@ export function publicHttpTests(
         },
       ],
     };
-    await owner.updateLesson(lesson.id, { blocks: [block] });
+    await seedLessonBlocks(env().db, lesson, [block]);
     await owner.updateProfile({ onboardedAt: new Date() });
     const runner = await fakeRunner();
     onTestFinished(() => runner.close());
@@ -893,7 +892,7 @@ export function publicHttpTests(
         },
       ],
     } satisfies ExerciseV2;
-    await owner.updateLesson(lesson.id, { blocks: [exercise] });
+    await seedLessonBlocks(env().db, lesson, [exercise]);
     await owner.updateProfile({ onboardedAt: new Date() });
     const runner = await fakeRunner();
     onTestFinished(() => runner.close());
@@ -1065,7 +1064,7 @@ export function publicHttpTests(
     }
   });
   test("Session Run and Exercise Check use Python from the stored Block", async () => {
-    const { owner, lesson, a, b, fake, app } = await codeLesson();
+    const { lesson, a, b, fake, app } = await codeLesson();
     const program = {
       type: "code",
       id: "double",
@@ -1074,7 +1073,7 @@ export function publicHttpTests(
       runnable: true,
       code: "print(2)",
     };
-    await owner.updateLesson(lesson.id, { blocks: [program, pythonExercise] });
+    await seedLessonBlocks(env().db, lesson, [program, pythonExercise]);
     const post = (path: string, body: unknown, cookie = a) =>
       fetch(app.origin + "/api/lessons/" + lesson.id + path, {
         method: "POST",

@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import en from "../i18n/locales/en.json";
@@ -36,7 +37,7 @@ export function analyticsHttpTests(
       prompt: "Explain cost.",
       solution: "Estimated work.",
     };
-    await author.createLesson({
+    await seedExerciseLesson(db, author, {
       topicId: topic.id,
       title: "Costs",
       blocks: [quiz, exercise],

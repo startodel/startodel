@@ -12,7 +12,7 @@ Startodel is an open-source, personal learning platform for experienced develope
 
 - **Learn what you actually need.** A Track is built for your goals, what you already know and your grade, not for an average student.
 - **Bring your own agent.** Your agent writes Tracks and Lessons and judges your answers. Startodel stays free and does not run a model of its own.
-- **Practice, not just reading.** Lessons mix theory, code, production callouts, links, YouTube videos, Quizzes and Exercises with hints and solutions.
+- **Practice as you learn.** Lessons mix theory, code, production callouts, links, YouTube videos and Quizzes. Track Exercises offer optional practice with hints and solutions.
 - **Get grilled.** A Grill asks about 15 questions to answer in your own words. Weak Topics and due reviews come first.
 - **Remember it.** Each Topic has a Mastery level from 0 (don't know) to 4 (internals) and a Leitner review schedule. **Next step** on the dashboard tells you what to do now.
 - **Share what you built.** A Public Track has a short link at `/t/<slug>` in English or `/ru/t/<slug>` in Russian. Anyone can read it. Anyone can start an original Public Track. They study the author’s Lessons, so the author’s edits reach them at once, and keep their own progress. Starting a Track lets its author see your progress and answers in that Enrollment. Profile answers stay private.

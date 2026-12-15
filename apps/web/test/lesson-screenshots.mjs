@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ruCopy from "../i18n/locales/ru.json" with { type: "json" };
@@ -776,7 +777,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
 
 const starter = "function Counter() {\n  const count = 0;\n  return <b>{count}</b>;\n}";
 
-export async function checkLessonInteractions({ page, owner, visit, shot }) {
+export async function checkLessonInteractions({ db, page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   for (const locale of ["en", "ru"]) {
     const ru = locale === "ru";
@@ -806,7 +807,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
     const definition = ru
       ? "Построение представления компонента."
       : "Producing a view of the component.";
-    const lesson = await owner.createLesson({
+    const lesson = await seedExerciseLesson(db, owner, {
       topicId: topic.id,
       title: ru ? "Первый рендер" : "First render",
       terms: [{ id: "render", term, definition }],
@@ -1053,7 +1054,7 @@ export async function checkLessonInteractions({ page, owner, visit, shot }) {
   }
 }
 
-export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlug, cascade }) {
+export async function checkTopicHeader({ db, page, owner, visit, shot, screenshotSlug, cascade }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   for (const sample of contourTracks) {
     const {
@@ -1063,7 +1064,7 @@ export async function checkTopicHeader({ page, owner, visit, shot, screenshotSlu
     const prefix = language === "ru" ? "/ru" : "";
     const messages = language === "ru" ? ruCopy : en;
     const slug = screenshotSlug(sample.slug);
-    await publishTrack(owner, { ...sample, slug });
+    await publishTrack(db, owner, { ...sample, slug });
     const topic = await owner.getTopicBySlug(first.slug);
     const [lesson] = await owner.listLessonSummaries(topic.id);
     await owner.markLessonRead(lesson.id);

@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { CallToolResultSchema } from "@modelcontextprotocol/core";
 import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { quizAnswersMessage } from "@startodel/core";
@@ -161,7 +162,7 @@ export function practiceHttpTests(
     await data.attachTopicToTrack(track.id, prerequisite.id, 1);
     await data.addEdge(prerequisite.id, topic.id);
     await data.setMastery(prerequisite.id, 2);
-    const lesson = (await data.createLesson({
+    const lesson = await seedExerciseLesson(env().db, data, {
       topicId: topic.id,
       title: "Redelivery",
       blocks: [
@@ -187,7 +188,7 @@ export function practiceHttpTests(
           solution: "Private solution",
         },
       ],
-    }))!;
+    });
     const grill = (await data.startGrill({ title: "Delivery recall", trackId: track.id }))!;
     const question = (await data.addGrillQuestion(grill.id, {
       topicId: topic.id,
@@ -1067,7 +1068,7 @@ export function practiceHttpTests(
     await b.data.attachTopicToTrack(track.id, topic.id, 0);
     const otherTrack = await b.data.createTrack("Shared Topic");
     await b.data.attachTopicToTrack(otherTrack.id, topic.id, 0);
-    const lesson = (await b.data.createLesson({
+    const lesson = await seedExerciseLesson(env().db, b.data, {
       topicId: topic.id,
       title: "Delivery modes",
       blocks: [
@@ -1096,7 +1097,7 @@ export function practiceHttpTests(
         },
         { type: "exercise", id: "exercise", prompt: "Explain", solution: "private solution" },
       ],
-    }))!;
+    });
     const grill = (await b.data.startGrill({ title: "Private grill", trackId: track.id }))!;
     const question = (await b.data.addGrillQuestion(grill.id, {
       topicId: topic.id,

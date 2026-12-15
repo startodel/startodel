@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "./exercise-lesson.ts";
 import { auditTrackGreen } from "./audit-fixture.ts";
 import { randomUUID } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, test } from "vite-plus/test";
@@ -576,7 +577,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
   test("leaving preserves study history, and returning resumes the same Enrollment", async () => {
     const topic = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     await author.attachTopics(source.id, [topic.slug]);
-    const lesson = (await author.createLesson({
+    const lesson = await seedExerciseLesson(db, author, {
       topicId: topic.id,
       title: "Scans",
       blocks: [
@@ -593,7 +594,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
           ],
         },
       ],
-    }))!;
+    });
     const start = () => learner.enrollTrack(members[0]!.handle, source.slug);
     await expect(author.enrollTrack(members[0]!.handle, source.slug)).rejects.toThrow("own");
     const [first, again] = await Promise.all([start(), start()]);
@@ -748,11 +749,11 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     const task = { type: "exercise", prompt: "Explain the estimate", solution: "Estimated work" };
     const required = { ...task, id: "why", requiredForPracticeCompletion: true };
     const extra = { ...task, id: "extra" };
-    const lesson = (await author.createLesson({
+    const lesson = await seedExerciseLesson(db, author, {
       topicId: topic.id,
       title: "Costs",
       blocks: [required, extra],
-    }))!;
+    });
     await learner.enrollTrack(members[0]!.handle, source.slug);
     const overview = async () => (await author.getTrackAnalytics(source.id))!.topics[0];
     await learner.saveExerciseAttempt(lesson.id, extra.id, "Work");
@@ -790,7 +791,7 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     };
     const blocks = [quiz, { ...exercise, id: "a" }, { ...exercise, id: "b" }];
     const createLesson = async (topicId: string, title: string, position: number) =>
-      (await author.createLesson({ topicId, title, position, blocks }))!.id;
+      (await seedExerciseLesson(db, author, { topicId, title, position, blocks })).id;
     const last = await createLesson(joins.id, "Hash joins", 0);
     const second = await createLesson(plans.id, "Scans", 1);
     const first = await createLesson(plans.id, "Costs", 0);
@@ -1064,11 +1065,11 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
       prompt: "What can skew an estimate?",
       solution: "Skewed data.",
     };
-    const lesson = (await author.createLesson({
+    const lesson = await seedExerciseLesson(db, author, {
       topicId: topic.id,
       title: "Cardinality",
       blocks: [task],
-    }))!;
+    });
     await author.attachTopics(source.id, [topic.slug]);
     const enrollment = (await learner.enrollTrack(members[0]!.handle, source.slug))!;
     const anchor = await learner.upsertTopic({ slug: topic.slug, title: "My estimates" });

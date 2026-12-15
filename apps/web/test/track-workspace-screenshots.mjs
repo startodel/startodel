@@ -1,3 +1,4 @@
+import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
@@ -67,7 +68,7 @@ export async function checkTrackWorkspace({
     const topic = await author.upsertTopic({ slug: "nodejs/topic-" + i, title, language: "ru" });
     topics.push(topic);
     for (const [position, name] of names.entries()) {
-      const lesson = await author.createLesson({
+      const lesson = await seedExerciseLesson(db, author, {
         topicId: topic.id,
         title: name,
         position,
