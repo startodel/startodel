@@ -102,7 +102,7 @@ export function registerPractice(register: Register, data: UserData, origin: str
   );
   register(
     "assess_exercise_attempt",
-    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Executable v2 Steps reject manual assessments. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
+    "After giving feedback, assess a saved legacy Exercise Attempt as got-it, partly or not-yet. Pass its id as attemptId with the same lessonId or id and blockId. Optional fields include learner-facing feedback, concrete evidence and assessmentMethod (self or agent_review). Only a server Check can record test_execution and serverVerified. Every Exercise v2 Block is rejected until #350. Reassessment clears omitted fields. Returns the updated attempt and unchanged Topic Mastery. Only a current assessment schedules the step in the Practice Queue.",
     practiceBlock.safeExtend({
       attemptId: id,
       assessment: ExerciseAssessment,
