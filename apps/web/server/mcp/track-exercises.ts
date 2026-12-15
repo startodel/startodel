@@ -12,7 +12,7 @@ export function registerTrackExercises(register: Register, data: UserData) {
 
   register(
     "create_track_exercise",
-    "Prefer this for new practice on your own original Track. Supply the Exercise v2 body with type exercise and no Block id. Every write and fix task needs executable Checks. Supply one or more distinct Lesson ids in unlockedBy. All must belong to this Track. relatedLessons defaults to unlockedBy. Omit position to append or supply a zero-based position. Returns a summary. Call validate_exercise with the returned id as exerciseId. See read_guide with name lessons-and-blocks.",
+    "Create a Track Exercise on your original Track. Learners cannot see Track Exercises yet. Keep new practice in Exercise v2 Blocks inside Lessons until the Exercise page ships. Supply the Exercise v2 body with type exercise and no Block id. Every write and fix task needs executable Checks. Supply one or more distinct Lesson ids in unlockedBy. All must belong to this Track. relatedLessons defaults to unlockedBy. Omit position to append or supply a zero-based position. Returns a summary. Call validate_exercise with the returned id as exerciseId. See read_guide with name lessons-and-blocks.",
     TrackExerciseInput.extend({ trackId: id }),
     async ({ trackId, ...input }) => {
       const row = await data.createTrackExercise(trackId, input);

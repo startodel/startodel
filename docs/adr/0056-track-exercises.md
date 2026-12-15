@@ -2,13 +2,15 @@
 
 ## Status
 
-Accepted. Implementation is planned in [#403](https://github.com/startodel/startodel/issues/403). Supersedes the Lesson placement, completion and scheduling rules for Exercises in [ADR 0055](0055-optional-exercise-practice.md).
+Accepted. PR 1 of [#403](https://github.com/startodel/startodel/issues/403) landed the data model and MCP authoring for Track Exercises.
 
 ## Context
 
 The Lesson panel leaves little room for the editor. A problem can draw on several Lessons, and a Lesson can belong to several Tracks. Embedding the Exercise in one Lesson forces every Track to offer it at the same point. The Practice Queue brings even solved problems back. See [the page proposal](https://github.com/startodel/startodel/issues/399#issuecomment-7744083970) and [progression in #399](https://github.com/startodel/startodel/issues/399#issuecomment-7744144064).
 
 ## Decision
+
+This decision supersedes the Lesson placement, completion and scheduling rules for Exercises in [ADR 0055](0055-optional-exercise-practice.md).
 
 ### Track Exercises
 
@@ -60,7 +62,7 @@ Keep verification specific to each kind. [#406](https://github.com/startodel/sta
 
 ### Implementation PRs
 
-1. Add the data model and MCP authoring.
+1. Data model and MCP authoring landed, including Translation storage keyed by Exercise ID and language. Follow up on Translation writes and fallback, Block Audits, the Invite Gate and Track Flow Audits before learner access.
 2. Build the Exercise page and Track listing.
 3. Remove Exercises from review scheduling.
 4. Ship the Owner-run migration Tool.
