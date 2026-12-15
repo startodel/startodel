@@ -129,7 +129,7 @@ For one file, put the source in `code`. For a Code Block group, supply 2 to 8 or
 - In the [worker threads example](references/worker-threads.md), the entry file registers a handler on lines 3 to 5. Anchor the explanation of the handler there. A separate note on line 6 explains why `ready` prints first. Theory can now explain how messages pass between threads.
 - Translate only `title`, `prediction`, `explanation` and Code Note text. Only the original can add a Prediction. Repeat file paths and note anchors in their original order. Omit the source or repeat it exactly. Keep the entry, language and run settings. A changed Block Hash restores the original prompt, lead and notes until you refresh the Translation. Patch one note at `files[0].notes[1].text` or `notes[0].text`.
 - `code_without_trace` points to missing notes on a runnable Block or file. `code_retold_in_following_theory` flags repeated line markers in the Theory immediately after code. Move those observations to their lines.
-- Review `code_not_runnable_when_runtime_available` for plain JavaScript and TypeScript examples. Check whether each can run independently. Remove local directions from Theory and Code explanations flagged by `run_instruction_in_prose`.
+- Review `code_not_runnable_when_runtime_available` for plain JavaScript and TypeScript examples. Check whether each can run independently. `run_instruction_in_prose` flags local directions in Theory and Code explanations, such as “Copy this into your Node.js REPL” or “Run worker-main.mjs from the folder”. Use a runnable Code Block or group and remove the directions.
 
 ### Predict the output
 

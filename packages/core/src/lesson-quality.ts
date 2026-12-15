@@ -57,9 +57,11 @@ const forwardReferences = [
 
 // Match directions, skipping descriptive uses like “workers run locally”.
 const runDirections = [
-  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
+  /^save\s+(?:(?:this|the|your|it)\s+)?(?:(?:code|example|program|snippet|computation)\s+)?(?:to|in|as)\s+(?:(?:a|the|another|separate)\s+)*file\b/i,
   /^run\s+(?:(?:it|this|the (?:code|example|program))\s+)?locally\b/i,
-  /^copy\s+this(?=\s+(?:code|snippet|example|program|file)\b|\s*(?:[.!:,]|$))/i,
+  /^copy\s+this(?=\s+(?:code|snippet|example|program|file|into\s+(?:your\s+)?node|(?:in)?to\s+a\s+file)\b|\s*(?:[.!:,]|$))/i,
+  /^(?:run|save(?: as)?|запусти(?:те)?|сохрани(?:те)?(?: как)?)\s+(?:node\s+)?[\w./-]+\.[cm]?[jt]s\b/i,
+  /^сохрани(?:те)?\s+(?:(?:этот\s+)?модуль\s+как|вычисление\s+в\s+(?:отдельном\s+)?файле)(?!\p{L})/iu,
   /^(?:сохрани|скопируй)(?:те)?(?=\s+(?:(?:этот|этот же|весь)\s+)?(?:код|файл|пример|фрагмент|программу|в\s+(?:отдельный\s+)?файл)(?!\p{L})|\s*(?:[.!:,]|$))/iu,
   /^запусти(?:те)?\s+(?:(?:код|пример|программу)\s+)?(?:у себя|локально)(?!\p{L})/iu,
 ];
@@ -81,8 +83,14 @@ function asksForOutput(parts: Token[]) {
     .some((part) => outputQuestions.some((pattern) => pattern.test(part)));
 }
 
-function proseText(parts: Token[]) {
-  return parts.map((t) => (t.type === "text" ? t.content : t.nesting ? "" : " ")).join("");
+function proseText(parts: Token[], includeInline?: RegExp) {
+  return parts
+    .map((t) => {
+      if (t.type === "text" || (t.type === "code_inline" && includeInline?.test(t.content)))
+        return t.content;
+      return t.nesting ? "" : " ";
+    })
+    .join("");
 }
 
 function hasRunDirection(parts: Token[]) {
@@ -95,9 +103,9 @@ function hasRunDirection(parts: Token[]) {
     )
   )
     return true;
-  return proseText(parts)
+  return proseText(parts, /^[\w./-]+\.[cm]?[jt]s$/i)
     .trim()
-    .split(/(?:[.!?:,]|\b(?:then|and|please)\b)\s*/i)
+    .split(/(?:\.(?!\w)|[!?:,]|\b(?:then|and|please)\b)\s*/i)
     .some((part) => runDirections.some((pattern) => pattern.test(part)));
 }
 
@@ -178,7 +186,7 @@ export function lessonTeachingIssues(
         });
       if (block.type === "theory" && blocks[index - 1]?.type === "code") {
         const markers = text.paragraphs
-          .map(proseText)
+          .map((parts) => proseText(parts))
           .join("\n")
           .match(/(?<![\p{L}\p{N}_])(?:lines?|строк[аи])\s+\d+(?![\p{L}\p{N}_])/giu);
         if (markers && markers.length >= 2)
