@@ -3526,6 +3526,89 @@ export function learningMcpTests(
       expect(await call("delete_topic", { id: ids.before })).toEqual({ id: ids.before });
     });
 
+    test("check_track distinguishes prose examples from code examples", async () => {
+      const { call } = await connect();
+      const track = await call("create_track", { title: "Worked examples" });
+      await call("upsert_topics", { topics: [{ slug: "examples", title: "Worked examples" }] });
+      await call("attach_topics_to_track", { trackId: track.id, slugs: ["examples"] });
+
+      async function createLesson(language: string, runnable: boolean) {
+        return call("create_lesson", {
+          topic: "examples",
+          title: runnable ? "Running a timer" : "Reading a museum label",
+          blocks: [
+            {
+              id: "directions",
+              type: "theory",
+              title: "Worked example",
+              markdown: "Copy this example into a notebook.",
+            },
+            ...(runnable
+              ? [
+                  {
+                    id: "sample",
+                    type: "code",
+                    title: "Output",
+                    language: "js",
+                    code: "console.log(1)",
+                    runnable: true,
+                    runtime: "node-26",
+                  },
+                ]
+              : []),
+            {
+              id: "compare",
+              type: "comparison",
+              title: "Before and after",
+              labels: "before-after",
+              language,
+              before: runnable ? "console.log(0)" : "An official governs.",
+              after: runnable ? "console.log(1)" : "The archon governs.",
+            },
+            {
+              id: "quiz",
+              type: "quiz",
+              questions: [
+                {
+                  prompt: runnable
+                    ? "Which value does this example print?"
+                    : "Who governs in this example?",
+                  options: runnable
+                    ? [{ text: "0" }, { text: "1" }]
+                    : [{ text: "Archon" }, { text: "Citizen" }],
+                  correctIndex: runnable ? 1 : 0,
+                },
+              ],
+            },
+          ],
+        });
+      }
+      const prose = await createLesson("text", false);
+      const code = await createLesson("js", true);
+      const { issues } = await call("check_track", { trackId: track.id });
+      const codeHints = issues.filter((issue: { code: string }) =>
+        ["quiz_question_needs_code", "run_instruction_in_prose"].includes(issue.code),
+      );
+      expect(prose.id).not.toBe(code.id);
+      expect(codeHints).toHaveLength(2);
+      expect(codeHints).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            lessonId: code.id,
+            blockId: "directions",
+            code: "run_instruction_in_prose",
+            patchPath: "markdown",
+          }),
+          expect.objectContaining({
+            lessonId: code.id,
+            blockId: "quiz",
+            code: "quiz_question_needs_code",
+            patchPath: "questions[0].code",
+          }),
+        ]),
+      );
+    });
+
     test("check_track reports structure and add_edges rejects a cycle without writing it", async () => {
       const { call, client } = await connect();
       const description = (await client.listTools()).tools.find(

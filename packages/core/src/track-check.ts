@@ -11,6 +11,7 @@ import {
 } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
+import { runtimeEntry } from "./runner.ts";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
@@ -354,6 +355,14 @@ const EXAMPLE_REFERENCES = [
   /(?:^| )(?:в (?:коде|примере)|(?:этом|следующем) (?:коде|примере|фрагменте|компоненте|рендере))(?: |$)/,
 ];
 
+// After a prose Comparison, prefer that immediate context for generic references.
+const CODE_REFERENCES = [
+  /\b(?:this (?:code|component|render)|in the code|(?:code|function|call) above)\b/,
+  /(?:^| )(?:этот|следующий) (?:код|компонент)(?: |$)/,
+  /(?:^| )(?:код|компонент|функция|вызов|листинг) выше(?: |$)/,
+  /(?:^| )(?:в коде|(?:этом|следующем) (?:коде|компоненте|рендере))(?: |$)/,
+];
+
 const IDENTIFIER = /(?<![$\p{ID_Continue}])[$_\p{ID_Start}][$\p{ID_Continue}]*/gu;
 
 const typescriptParser = parser.configure({ dialect: "ts" });
@@ -369,6 +378,60 @@ const exampleParsers = new Map([
   ["jsx", parser.configure({ dialect: "jsx" })],
   ["tsx", parser.configure({ dialect: "ts jsx" })],
 ]);
+
+// A Comparison can hold prose and its language is free-form. Require a known code
+// language rather than assuming any label other than "text" means code.
+const comparisonCodeLanguages = new Set([
+  "asm",
+  "assembly",
+  "bash",
+  "c",
+  "c++",
+  "cpp",
+  "c#",
+  "cs",
+  "csharp",
+  "css",
+  "dart",
+  "elixir",
+  "go",
+  "golang",
+  "haskell",
+  "html",
+  "java",
+  "json",
+  "kotlin",
+  "lua",
+  "perl",
+  "php",
+  "powershell",
+  "ps1",
+  "r",
+  "rb",
+  "rs",
+  "ruby",
+  "rust",
+  "scala",
+  "sh",
+  "shell",
+  "sql",
+  "swift",
+  "vue",
+  "xml",
+  "yaml",
+  "yml",
+  "zsh",
+]);
+
+function isCodeLanguage(language: unknown) {
+  if (typeof language !== "string") return false;
+  const name = language.trim().toLowerCase();
+  return exampleParsers.has(name) || !!runtimeEntry(name) || comparisonCodeLanguages.has(name);
+}
+
+function isCodeExample(block: Record<string, unknown> | undefined) {
+  return block?.type === "code" || (block?.type === "comparison" && isCodeLanguage(block.language));
+}
 
 function collectExampleIdentifiers(names: Set<string>, block: Record<string, unknown>) {
   if (typeof block.language !== "string") return;
@@ -409,14 +472,16 @@ function collectExampleIdentifiers(names: Set<string>, block: Record<string, unk
   }
 }
 
-function refersToExample(text: unknown, names: ReadonlySet<string>) {
+function refersToExample(text: unknown, names: ReadonlySet<string>, allowGeneric: boolean) {
   if (typeof text !== "string") return false;
   if (names.size > 0 && text.match(IDENTIFIER)?.some((word) => names.has(word))) return true;
   const words = normalizeQuestion(text).replace(
     /\b(?:which (?:one )?of the following|(?:all|none) of the above)\b/g,
     " ",
   );
-  return EXAMPLE_REFERENCES.some((pattern) => pattern.test(words));
+  return (allowGeneric ? EXAMPLE_REFERENCES : CODE_REFERENCES).some((pattern) =>
+    pattern.test(words),
+  );
 }
 
 function hasSnippet(code: unknown) {
@@ -424,18 +489,41 @@ function hasSnippet(code: unknown) {
   return typeof source === "string" && source.trim().length > 0;
 }
 
+function hasCodeTag(code: unknown) {
+  return isCodeLanguage(asRecord(code)?.language);
+}
+
+function suppliesCode(row: unknown) {
+  const item = asRecord(row);
+  return hasCodeTag(item?.code) && hasSnippet(item?.code);
+}
+
+type CodeContext = {
+  inLesson: boolean;
+  followsCode: boolean;
+  followsProseComparison: boolean;
+  identifiers: ReadonlySet<string>;
+};
+
 function questionNeedsCode(
   question: Record<string, unknown> | undefined,
-  followsExample: boolean,
-  names: ReadonlySet<string>,
+  examples: CodeContext,
+  inQuiz: boolean,
 ) {
   if (hasSnippet(question?.code)) return false;
-  if (followsExample || refersToExample(question?.prompt, names)) return true;
-  if (optionList(question)?.some((option) => refersToExample(option, names))) return true;
+  if (examples.followsCode) return true;
+  const optedIntoCode = hasCodeTag(question?.code);
+  const refers = (text: unknown, explicit: boolean) =>
+    (explicit || examples.inLesson || inQuiz) &&
+    refersToExample(text, examples.identifiers, explicit || !examples.followsProseComparison);
+  if (refers(question?.prompt, optedIntoCode)) return true;
+  if (optionList(question)?.some((option) => refers(option, optedIntoCode))) return true;
   return (
     Array.isArray(question?.variants) &&
     question.variants.some(
-      (variant) => !hasSnippet(variant?.code) && refersToExample(variant?.prompt, names),
+      (variant) =>
+        !hasSnippet(variant?.code) &&
+        refers(variant?.prompt, optedIntoCode || hasCodeTag(variant?.code)),
     )
   );
 }
@@ -632,8 +720,7 @@ function translationIssues(input: {
 function quizIssues(
   vocabulary: ReturnType<typeof collectLessonVocabulary>,
   block: Record<string, unknown>,
-  followsExample: boolean,
-  exampleIdentifiers: ReadonlySet<string>,
+  examples: CodeContext,
   topic: TrackCheckTopic,
   lesson: TrackCheckLesson,
   topicIndex: number,
@@ -671,6 +758,11 @@ function quizIssues(
     );
     return issues;
   }
+  // An authored snippet can establish code context within its Quiz (not the whole Lesson).
+  const inQuiz = questions.some((question) => {
+    const variants = asRecord(question)?.variants;
+    return suppliesCode(question) || (Array.isArray(variants) && variants.some(suppliesCode));
+  });
   for (const [index, question] of questions.entries()) {
     const row = asRecord(question);
     const options = optionList(row);
@@ -706,7 +798,7 @@ function quizIssues(
         ),
       );
     }
-    if (questionNeedsCode(row, followsExample, exampleIdentifiers)) {
+    if (questionNeedsCode(row, examples, inQuiz)) {
       issues.push(
         draft(
           {
@@ -1232,20 +1324,25 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         }
       }
       const records = (blocks ?? []).map(asRecord);
+      const hasCodeExample = records.some(isCodeExample);
       const exampleIdentifiers = new Set<string>();
       for (const [blockIndex, record] of records.entries()) {
         if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
         if (record?.type !== "quiz") continue;
-        const previousType = records[blockIndex - 1]?.type;
-        const followsExample = previousType === "code" || previousType === "comparison";
+        const previous = records[blockIndex - 1];
+        const followsCode = isCodeExample(previous);
         issues.push(
           ...quizIssues(
             { ...vocabulary, taught },
             record,
-            followsExample,
-            exampleIdentifiers,
+            {
+              inLesson: hasCodeExample,
+              followsCode,
+              followsProseComparison: previous?.type === "comparison" && !followsCode,
+              identifiers: exampleIdentifiers,
+            },
             topic,
             lesson,
             topicIndex + 1,

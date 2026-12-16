@@ -8,13 +8,13 @@ Severity denotes impact on non-code Tracks: **high** changes the default agent w
 
 ## Model, Blocks and validation
 
-**B01 · medium.** Any preceding Comparison sets `followsExample`, even when `language: "text"`. A standalone history Quiz gets the same `quiz_question_needs_code` warning and `questions[i].code` patch path as a programming Quiz.
+**B01 · medium · fixed in [#433](https://github.com/startodel/startodel/issues/433).** Any preceding Comparison sets `followsExample`, even when `language: "text"`. A standalone history Quiz gets the same `quiz_question_needs_code` warning and `questions[i].code` patch path as a programming Quiz.
 
 Location: [packages/core/src/track-check.ts:1234–1251](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L1234-L1251), [packages/core/src/track-check.ts:416–439](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L416-L439), [packages/core/src/track-check.ts:710–717](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L710-L717).
 
 Proposed fix: `make optional`. Restrict the code-snippet inference to code-bearing examples. Keep a separate subject-neutral context warning for prose, and let a self-contained question follow a text Comparison.
 
-**B02 · medium.** References such as ‘this example’, ‘the following’ and ‘above’ (and Russian counterparts) can suggest code even with no Code or Comparison anywhere in the Lesson. Observed in a Theory-plus-Quiz museum label fixture.
+**B02 · medium · fixed in [#433](https://github.com/startodel/startodel/issues/433).** References such as ‘this example’, ‘the following’ and ‘above’ (and Russian counterparts) can suggest code even with no Code or Comparison anywhere in the Lesson. Observed in a Theory-plus-Quiz museum label fixture.
 
 Location: [packages/core/src/track-check.ts:349–357](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L349-L357), [packages/core/src/track-check.ts:416–439](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/track-check.ts#L416-L439).
 
@@ -26,7 +26,7 @@ Location: [packages/core/src/track-check.ts:359–413](https://github.com/starto
 
 Proposed fix: `leave as is`. Retain programming-specific detection for authored code. Keep it separate from contextual wording (B01–02).
 
-**B04 · medium.** The ‘remove local directions; use Run in the Code Block’ warning scans Theory without requiring any Code Block. ‘Copy this example’ and similar wording can apply to a textual or handwritten exercise. Observed on ‘Copy this example into a notebook’ in the same fixture.
+**B04 · medium · fixed in [#433](https://github.com/startodel/startodel/issues/433).** The ‘remove local directions; use Run in the Code Block’ warning scans Theory without requiring any Code Block. ‘Copy this example’ and similar wording can apply to a textual or handwritten exercise. Observed on ‘Copy this example into a notebook’ in the same fixture.
 
 Location: [packages/core/src/lesson-quality.ts:30–40](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/lesson-quality.ts#L30-L40), [packages/core/src/lesson-quality.ts:97–113](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/lesson-quality.ts#L97-L113), [packages/core/src/lesson-quality.ts:190–200](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/lesson-quality.ts#L190-L200).
 

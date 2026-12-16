@@ -832,6 +832,134 @@ test.each(["This snippet runs twice", "Этот фрагмент выполни�
   },
 );
 
+const comparison = (language: string, before: string, after: string) => ({
+  type: "comparison",
+  id: "pair",
+  language,
+  before,
+  after,
+  labels: "before-after",
+});
+const snippetFindings = (blocks: unknown[]) =>
+  report([lesson(blocks)]).issues.filter((i) => i.code === "quiz_question_needs_code");
+
+test.each([
+  {
+    language: "en",
+    prompt: "Which label describes an elected office?",
+    options: ["Archon", "Citizen"],
+    passages: ["An official governs.", "An elected archon governs."],
+    codeLanguage: "JS",
+    snippets: ["let count = 0", "let count = 1"],
+  },
+  {
+    language: "ru",
+    prompt: "Кто занимал выборную должность?",
+    options: ["Архонт", "Гражданин"],
+    passages: ["Должностное лицо управляет.", "Выборный архонт управляет."],
+    codeLanguage: "python",
+    snippets: ["count = 0", "count = 1"],
+  },
+])("B01 ($language): only a code Comparison triggers the adjacent-Quiz warning", (fixture) => {
+  const block = quiz([asked(fixture.prompt, 0, fixture.options)]);
+  const [before, after] = fixture.passages as [string, string];
+  for (const language of ["text", " TEXT ", "plaintext", "plain", "markdown", "museum-label"]) {
+    expect(snippetFindings([comparison(language, before, after), block])).toEqual([]);
+  }
+  const [codeBefore, codeAfter] = fixture.snippets as [string, string];
+  expect(snippetFindings([comparison(fixture.codeLanguage, codeBefore, codeAfter), block])).toEqual(
+    [
+      expect.objectContaining({
+        code: "quiz_question_needs_code",
+        blockId: "check",
+        patchPath: "questions[0].code",
+      }),
+    ],
+  );
+});
+
+test.each([
+  {
+    language: "en",
+    prose: "The label calls an elected official an archon.",
+    prompt: "What does this example describe?",
+    option: "The example above",
+  },
+  {
+    language: "ru",
+    prose: "Табличка называет выборное должностное лицо архонтом.",
+    prompt: "Что описывает этот пример?",
+    option: "Пример выше",
+  },
+])("B02 ($language): a contextual reference alone is not evidence of code", (fixture) => {
+  const block = quiz([
+    asked(fixture.prompt, 0, ["Archon", "Citizen"]),
+    asked("Name the official.", 0, ["Archon", fixture.option]),
+    {
+      ...asked("Name a duty.", 0, ["Governing", "Trading"]),
+      variants: [{ prompt: fixture.prompt }],
+    },
+    asked("Choose a rank.", 0, ["Archon", "All of the above"]),
+  ]);
+  const prose = theory("label", fixture.prose);
+  for (const intro of [[], [comparison("text", fixture.prose, fixture.prose)]]) {
+    const reportIssues = report([lesson([...intro, prose, block])]).issues;
+    expect(reportIssues.filter((i) => i.code === "quiz_question_needs_code")).toEqual([]);
+    expect(reportIssues).toContainEqual(
+      expect.objectContaining({ code: "quiz_option_position_reference" }),
+    );
+  }
+  const code = { type: "code", id: "sample", language: "js", code: "const title = 'Archon';" };
+  expect(snippetFindings([code, prose, block]).map((i) => i.patchPath)).toEqual([
+    "questions[0].code",
+    "questions[1].code",
+    "questions[2].code",
+  ]);
+});
+
+test.each([
+  ["en", "What does this example describe?"],
+  ["ru", "Что описывает этот пример?"],
+])(
+  "B02 (%s): only real snippets provide context for other questions in the same Quiz",
+  (_language, prompt) => {
+    const question = asked(prompt, 0, ["a", "b"]);
+    const fixture = (language: string, source: string) => [
+      quiz([{ ...question, code: { language, source } }, question]),
+      quiz([question], "another-quiz"),
+    ];
+    for (const language of ["text", "unknown-label"]) {
+      expect(snippetFindings(fixture(language, "A prose example"))).toEqual([]);
+    }
+    expect(snippetFindings(fixture("python", "  ")).map((i) => i.patchPath)).toEqual([
+      "questions[0].code",
+    ]);
+    expect(
+      snippetFindings(fixture("python", "print('a')")).map((i) => [i.blockId, i.patchPath]),
+    ).toEqual([["check", "questions[1].code"]]);
+  },
+);
+
+test.each([
+  [
+    "en",
+    "What does this example describe?",
+    "What does this code return?",
+    "What happens to combined?",
+  ],
+  ["ru", "Что описывает этот пример?", "Что вернёт этот код?", "Как изменится combined?"],
+])(
+  "B01 and B02 (%s): a prose Comparison wins over unrelated code for generic references",
+  (_language, generic, explicit, identifier) => {
+    const findings = snippetFindings([
+      { type: "code", id: "sample", language: "js", code: "const combined = 1 + 2" },
+      comparison("text", "An official governs.", "An elected archon governs."),
+      quiz([generic, explicit, identifier].map((prompt) => asked(prompt, 0, ["a", "b"]))),
+    ]);
+    expect(findings.map((i) => i.patchPath)).toEqual(["questions[1].code", "questions[2].code"]);
+  },
+);
+
 const temperaturePrompt = "Какая температура выше?";
 
 test("standalone conceptual questions can refer to their own options and numeric thresholds", () => {
