@@ -119,7 +119,9 @@ export async function renderPiece(piece: Piece, signal: AbortSignal) {
   const step = 2;
   for (const queue of parts) queue(step);
   const ahead = async (second: number): Promise<void> => {
-    await ctx.suspend(second);
+    // The browser quantizes suspend() to a render quantum. Wake a little
+    // early so even hits a few samples into the next window start on time.
+    await ctx.suspend(second - 0.05);
     // An offline context has no close(). Drain it without scheduling any new
     // voices instead of stranding the render promise on a suspended clock.
     if (signal.aborted) {

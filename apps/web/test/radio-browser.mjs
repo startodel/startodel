@@ -20,6 +20,7 @@ const instrument = () => {
     started: [],
     mixes: [],
     voices: 0,
+    lateVoices: 0,
     ended: [],
     closed: 0,
   });
@@ -68,6 +69,7 @@ const instrument = () => {
   AudioBufferSourceNode.prototype.start = function (when) {
     if (!(this.context instanceof Audio)) {
       p.voices++;
+      if (when < this.context.currentTime) p.lateVoices++;
       return old.call(this, when);
     }
     if (!buffers.has(this.buffer) && this.buffer.sampleRate === 44_100) {
@@ -326,6 +328,7 @@ async function verifyScored(origin) {
   assert(scheduled.when > 140);
   assert.equal(await page.evaluate(() => radioProbe.workers.length), 0);
   assert.equal([...seen].filter((path) => path.startsWith("/radio/")).length, 38);
+  assert.equal(await page.evaluate(() => radioProbe.lateVoices), 0);
   const meters = await page.evaluate(() => radioProbe.mixes);
   assert.equal(meters.length, 2);
   assert.equal(await page.evaluate(() => radioProbe.voices), 677 + 905);
