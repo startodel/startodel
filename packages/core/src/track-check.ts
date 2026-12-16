@@ -1,10 +1,6 @@
 import { collectLessonVocabulary, quizTermWarning, type UntaughtQuizTerm } from "./quiz-terms.ts";
 import { quizPositionIssues, quizTextIssues, translatedQuizTextIssues } from "./quiz-text.ts";
-import {
-  distinctiveHiddenTestLines,
-  exerciseFences,
-  lessonTeachingIssues,
-} from "./lesson-quality.ts";
+import { distinctiveHiddenTestLines, lessonTeachingIssues } from "./lesson-quality.ts";
 import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
@@ -15,14 +11,12 @@ import {
 } from "./content.ts";
 import type { LessonTranslationBlocks, LessonTranslationTerms } from "./translation.ts";
 import { parser } from "@lezer/javascript";
-import * as languages from "linguist-languages";
 import {
   ANSWER_SKEW_MIN_QUESTIONS,
   ANSWER_SKEW_MIN_SHARE_DENOMINATOR,
   ANSWER_SKEW_MIN_SHARE_NUMERATOR,
   LESSON_TARGET_MINUTES,
   lessonSizeMetrics,
-  visitBlockFields,
   MAX_LESSON_BLOCKS,
   MAX_LESSON_CODE_BLOCKS,
   MAX_LESSON_CODE_LENGTH,
@@ -66,14 +60,8 @@ export type TrackCheckIssueCode =
   | "quiz_duplicate_question"
   | "quiz_term_not_taught"
   | "quiz_question_needs_code"
-  | "exercise_legacy_format"
-  | "exercise_block_not_migrated"
   | "exercise_auto_migrated"
   | "exercise_invalid_lesson"
-  | "exercise_empty_prompt"
-  | "exercise_solution_without_code"
-  | "exercise_starter_equals_solution"
-  | "exercise_starter_without_todo"
   | "exercise_too_long"
   | "exercise_multiple_goals"
   | "exercise_no_visible_check"
@@ -91,7 +79,6 @@ export type TrackCheckIssueCode =
   | "code_explanation_too_short"
   | "block_too_many_new_terms"
   | "teaching_forward_reference"
-  | "predict_exercise_without_code"
   | "code_without_trace"
   | "expected_output_mismatch"
   | "code_retold_in_following_theory"
@@ -125,8 +112,6 @@ export interface TrackCheckIssue {
   optionIndex?: number;
   /** Relative to the Block, Track Exercise body or Lesson glossary. Link issues name the list. */
   patchPath?: string;
-  /** Presence of the ignored field on a legacy Exercise, including an explicit false. */
-  hasRequiredForPracticeCompletion?: boolean;
   /** First differing stdout line, only in the Owner's MCP report. */
   diff?: string;
   /** First occurrence of each reported term, in authored wording. */
@@ -229,13 +214,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_duplicate_question",
   "quiz_term_not_taught",
   "quiz_question_needs_code",
-  "exercise_legacy_format",
-  "exercise_block_not_migrated",
   "exercise_auto_migrated",
-  "exercise_empty_prompt",
-  "exercise_solution_without_code",
-  "exercise_starter_equals_solution",
-  "exercise_starter_without_todo",
   "exercise_too_long",
   "exercise_multiple_goals",
   "exercise_no_visible_check",
@@ -252,7 +231,6 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "code_explanation_too_short",
   "block_too_many_new_terms",
   "teaching_forward_reference",
-  "predict_exercise_without_code",
   "code_without_trace",
   "expected_output_mismatch",
   "code_retold_in_following_theory",
@@ -911,26 +889,9 @@ function duplicateQuestionIssues(seen: readonly SeenQuestion[]) {
   return issues;
 }
 
-const MIN_EXERCISE_PROMPT_LENGTH = 10;
 export const MIN_WRITE_CHECKS = 3;
-// A fence may use the language name, a Linguist alias, or a common file suffix.
-let programmingLanguages: Set<string> | undefined;
-function isProgrammingLanguage(language: string) {
-  if (!programmingLanguages) {
-    programmingLanguages = new Set(["sql", "jsx", "cjs", "mjs"]);
-    for (const entry of Object.values<languages.Language>(languages)) {
-      if (entry.type !== "programming") continue;
-      programmingLanguages.add(entry.name.toLowerCase());
-      for (const alias of entry.aliases ?? []) programmingLanguages.add(alias.toLowerCase());
-      if (entry.extensions?.[0])
-        programmingLanguages.add(entry.extensions[0].slice(1).toLowerCase());
-    }
-  }
-  return programmingLanguages.has(language);
-}
-
 type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "message">> &
-  Pick<TrackCheckIssue, "hasRequiredForPracticeCompletion" | "stepId">;
+  Pick<TrackCheckIssue, "stepId">;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
 export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
@@ -980,7 +941,17 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         break;
       }
   }
-  if (hidden.size) visitBlockFields(block, inspect);
+  if (hidden.size) {
+    if (block.title) inspect("title", block.title);
+    inspect("introduction", block.introduction);
+    inspect("statement.goal", statement.goal);
+    for (const key of ["requirements", "constraints"] as const)
+      statement[key].forEach((value, i) => inspect("statement." + key + "[" + i + "]", value));
+    statement.examples.forEach((example, i) => {
+      inspect("statement.examples[" + i + "].input", example.input);
+      inspect("statement.examples[" + i + "].output", example.output);
+    });
+  }
   for (const [i, task] of tasks.entries()) {
     const prefix = "steps" in block ? `steps[${i}].` : "";
     if (executableTask(task) && !task.checks.some((c) => c.visibility === "visible"))
@@ -1006,70 +977,20 @@ export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
         );
     }
     if (hidden.size) {
+      if ("instructions" in task && typeof task.instructions === "string")
+        inspect(prefix + "instructions", task.instructions);
       task.hints.forEach((hint, j) => inspect(`${prefix}hints[${j}].text`, hint.text));
       task.checks.forEach((check, j) => {
         inspect(`${prefix}checks[${j}].onFail`, check.onFail);
-        if (check.visibility === "hidden") inspect(`${prefix}checks[${j}].title`, check.title);
+        inspect(`${prefix}checks[${j}].title`, check.title);
       });
       task.files.forEach((file, j) => {
-        if (file.role === "solution") inspect(`${prefix}files[${j}].content`, file.content);
+        if (file.role !== "hiddenTest") inspect(`${prefix}files[${j}].content`, file.content);
       });
       inspect(`${prefix}explanation`, task.explanation);
       task.rubric?.forEach((item, j) => inspect(`${prefix}rubric[${j}]`, item));
     }
   }
-  return issues;
-}
-
-export function exerciseIssues(block: Record<string, unknown>, checkStarterTodo?: boolean) {
-  const migration =
-    "Call migrate_lesson_exercises with this lessonId and dryRun: true. Review the affected Tracks, then repeat with dryRun: false.";
-  if ("statement" in block) {
-    const parsed = ReadableBlock.safeParse(block);
-    const issues: ExerciseWarning[] = [
-      { code: "exercise_block_not_migrated", patchPath: "statement.goal", message: migration },
-    ];
-    if (parsed.success && "statement" in parsed.data) issues.push(...exerciseV2Issues(parsed.data));
-    return issues;
-  }
-  const issues: ExerciseWarning[] = [
-    {
-      code: "exercise_legacy_format",
-      patchPath: "prompt",
-      hasRequiredForPracticeCompletion: "requiredForPracticeCompletion" in block,
-      message: `Convert this legacy Exercise to v2 under the same Block id first. ${migration}`,
-    },
-  ];
-  const prompt = typeof block.prompt === "string" ? block.prompt.trim() : "";
-  if (prompt.length < MIN_EXERCISE_PROMPT_LENGTH)
-    issues.push({
-      code: "exercise_empty_prompt",
-      patchPath: "prompt",
-      message: `Write an Exercise prompt of at least ${MIN_EXERCISE_PROMPT_LENGTH} characters.`,
-    });
-  if ((block.kind ?? "write") !== "write") return issues;
-  const solution = typeof block.solution === "string" ? block.solution.trim() : "";
-  const fences = exerciseFences(solution);
-  const language = typeof block.language === "string" ? block.language.trim().toLowerCase() : "";
-  if (language && !fences.length && isProgrammingLanguage(language))
-    issues.push({
-      code: "exercise_solution_without_code",
-      patchPath: "solution",
-      message: `Include fenced ${language} code in the Exercise solution.`,
-    });
-  const starter = typeof block.starterCode === "string" ? block.starterCode.trim() : undefined;
-  if (starter && (starter === solution || starter === fences.join("\n")))
-    issues.push({
-      code: "exercise_starter_equals_solution",
-      patchPath: "starterCode",
-      message: "The Exercise starter already contains the solution.",
-    });
-  if (checkStarterTodo && starter !== undefined && !/\b(?:todo\b|notimplemented)/i.test(starter))
-    issues.push({
-      code: "exercise_starter_without_todo",
-      patchPath: "starterCode",
-      message: "Mark the unfinished Exercise starter with TODO or NotImplemented.",
-    });
   return issues;
 }
 
@@ -1219,7 +1140,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
       continue;
     }
     const blockTypes = new Set<string>();
-    let hasWriteExercise = false;
     const count = topic.lessons.length;
     if (count < TOPIC_LESSON_COUNT.min || count > TOPIC_LESSON_COUNT.max) {
       const noun = count === 1 ? "Lesson" : "Lessons";
@@ -1317,25 +1237,6 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         if (typeof record?.type === "string") blockTypes.add(record.type);
         if (record?.type === "code" || record?.type === "comparison")
           collectExampleIdentifiers(exampleIdentifiers, record);
-        if (record?.type === "exercise") {
-          hasWriteExercise ||= Array.isArray(record.steps)
-            ? record.steps.some((step) => asRecord(step)?.kind === "write")
-            : (record.kind ?? "write") === "write";
-          for (const warning of exerciseIssues(record, input.checkStarterTodo)) {
-            issues.push(
-              draft(
-                {
-                  ...place,
-                  blockId: typeof record.id === "string" ? record.id : undefined,
-                  severity: "warning",
-                  ...warning,
-                },
-                topicIndex + 1,
-                lessonIndex,
-              ),
-            );
-          }
-        }
         if (record?.type !== "quiz") continue;
         const previousType = records[blockIndex - 1]?.type;
         const followsExample = previousType === "code" || previousType === "comparison";
@@ -1493,11 +1394,24 @@ function contentIssues(input: TrackCheckInput): Draft[] {
         "topic_without_quiz",
         `Topic ${topic.slug} has no Quiz. Add a Quiz to allow automatic Mastery 2.`,
       );
-    if (input.checkWriteExercise && blockTypes.has("exercise") && !hasWriteExercise)
-      warn(
-        "topic_without_write_exercise",
-        `Use create_track_exercise for writing practice after Topic ${topic.slug}.`,
+    if (input.checkWriteExercise) {
+      const members = new Set(topic.lessons.map(({ id }) => id));
+      const tasks = input.exercises?.filter(({ unlockedBy }) =>
+        unlockedBy.some((id) => members.has(id)),
       );
+      if (
+        tasks?.length &&
+        !tasks.some(({ body }) =>
+          "steps" in body
+            ? body.steps.some((step) => step.kind === "write")
+            : body.kind === "write",
+        )
+      )
+        warn(
+          "topic_without_write_exercise",
+          `Use create_track_exercise for writing practice after Topic ${topic.slug}.`,
+        );
+    }
     if (!blockTypes.has("diagram"))
       issues.push(
         draft(
@@ -1602,7 +1516,6 @@ interface TrackCheckInput {
     unlockedBy: string[];
     relatedLessons: string[];
   }[];
-  checkStarterTodo?: boolean;
   checkWriteExercise?: boolean;
   /** Omit to skip Translation warnings. */
   translations?: TrackCheckTranslations;

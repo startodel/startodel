@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import { createDatabase, forUser, signInWithGitHub } from "@startodel/db";
 import { tracks } from "./tracks.mjs";
@@ -40,7 +39,8 @@ export async function publishTrack(db, owner, { topics, ...input }) {
   }
   const track = await owner.createTrack(input);
   const slugs = topics.map((topic) => topic.slug);
-  for (const { slug, title, summary, objectives, lesson, blocks } of topics) {
+  const tasks = [];
+  for (const { slug, title, summary, objectives, lesson, blocks, task } of topics) {
     const topic = await owner.upsertTopic({
       slug,
       title,
@@ -48,9 +48,33 @@ export async function publishTrack(db, owner, { topics, ...input }) {
       objectives,
       language: input.language,
     });
-    await seedExerciseLesson(db, owner, { topicId: topic.id, title: lesson, blocks });
+    const saved = await owner.createLesson({ topicId: topic.id, title: lesson, blocks });
+    if (task)
+      tasks.push({
+        unlockedBy: [saved.id],
+        body: {
+          type: "exercise",
+          kind: "explain",
+          difficulty: "easy",
+          capstone: false,
+          introduction: lesson,
+          statement: {
+            goal: task.prompt,
+            requirements: [],
+            constraints: [],
+            examples: [],
+            estimatedMinutes: 5,
+          },
+          files: [],
+          checks: [],
+          hints: [],
+          rubric: [task.solution],
+          explanation: task.solution,
+        },
+      });
   }
   await owner.attachTopics(track.id, slugs);
+  for (const input of tasks) await owner.createTrackExercise(track.id, input);
   await owner.addEdges(slugs.slice(1).map((to, i) => ({ from: slugs[i], to })));
   await owner.setTrackVisibility(track.id, "public", true);
 }

@@ -1,4 +1,4 @@
-import { seedExerciseLesson, seedLessonBlocks } from "./exercise-lesson.ts";
+import { pastAttempt, sourceExercise } from "./exercise-lesson.ts";
 import { randomInt, randomUUID } from "node:crypto";
 import {
   LEGAL_TERMS_VERSION,
@@ -6,7 +6,6 @@ import {
   MAX_LESSON_CODE_LENGTH,
   MAX_LESSON_TEXT_LENGTH,
   blockHash,
-  Block,
   satisfiesPrerequisite,
   isTopicComplete,
   lessonCharChange,
@@ -81,161 +80,62 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     explanation: "Send before receive.",
   };
 
-  test("migration previews every destination in source order without writing and explains skipped Blocks", async () => {
+  test("reset clears a learner's migrated Solve credit and source history without detaching the Exercise", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const blocks = [
-      { ...explanation, id: "send", title: "Send" },
-      { type: "exercise", id: "legacy", prompt: "What happens?", solution: "Receive." },
-      {
-        ...explanation,
-        id: "unverified",
-        kind: "write",
-        rubric: undefined,
-        files: [
-          { path: "send.js", role: "starter", content: "" },
-          { path: "answer.js", role: "solution", content: "send()" },
-        ],
-      },
-      { type: "theory", id: "text", markdown: "Then receive." },
-      { ...explanation, id: "receive" },
-    ];
-    const lesson = await seedExerciseLesson(db, alice, {
+    const lesson = (await alice.createLesson({
       topicId: topic.id,
-      title: "Order",
-      blocks,
-    });
-    const preview = () => alice.migrateLessonExercises(lesson.id, true);
-    expect(await bob.migrateLessonExercises(lesson.id, false)).toBeUndefined();
-    const skipped = [
-      { blockId: "legacy", reason: "legacy", nextTool: "draft_exercise_migration" },
-      { blockId: "unverified", reason: "validation_failed" },
-    ];
-    expect(await alice.migrateLessonExercises(lesson.id, false)).toMatchObject({
-      conversions: [],
-      skipped: [
-        { blockId: "send", reason: "no_destination_track" },
-        ...skipped,
-        { blockId: "receive", reason: "no_destination_track" },
-      ],
-    });
-    const first = await alice.createTrack("Queues");
-    const second = await alice.createTrack("Messages");
-    for (const track of [first, second]) await alice.attachTopics(track.id, [topic.slug]);
-    const existing = await alice.createTrackExercise(first.id, {
-      body: explanation,
-      unlockedBy: [lesson.id],
-    });
-    const destinations = (position: number) => [
-      { trackId: first.id, trackTitle: first.title, position: position + 1 },
-      { trackId: second.id, trackTitle: second.title, position },
-    ];
-    expect(await preview()).toMatchObject({
-      dryRun: true,
-      lessonId: lesson.id,
-      conversions: [
-        { blockId: "send", title: "Send", destinations: destinations(0) },
-        { blockId: "receive", title: "Explain the order.", destinations: destinations(1) },
-      ],
-      skipped,
-    });
-    expect(await alice.getLesson(lesson.id)).toMatchObject({ blocks: lesson.blocks, revision: 1 });
-    expect(await alice.listTrackExercises(first.id)).toEqual([existing]);
-    expect(await alice.listTrackExercises(second.id)).toEqual([]);
-
-    // A malformed stored Block must not prevent extraction of its valid neighbors.
-    const malformed = { type: "exercise", id: "broken", statement: {} };
-    await db.$client.query("update lessons set blocks=blocks || $1::jsonb where id=$2", [
-      JSON.stringify([malformed]),
-      lesson.id,
-    ]);
-    const applied = await alice.migrateLessonExercises(lesson.id, false);
-    expect(applied!.skipped).toMatchObject([
-      ...skipped,
-      { blockId: "broken", reason: "validation_failed" },
-    ]);
-    expect((await alice.getLesson(lesson.id))!.blocks).toEqual([
-      ...lesson.blocks.slice(1, 4),
-      malformed,
-    ]);
-  });
-
-  test("migration appends shared Blocks once, keeps their hashes and moves only their Translations", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events", language: "en" });
-    const tracks = [await alice.createTrack("Queues"), await alice.createTrack("Messages")];
-    for (const track of tracks) await alice.attachTopics(track.id, [topic.slug]);
-    const text = { type: "theory", id: "text", markdown: "Delivery." };
-    const send = { ...explanation, id: "send", title: "Send" };
-    const receive = { ...explanation, id: "receive" };
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "Order",
-      blocks: [send, text, receive],
-    });
-    const links = { unlockedBy: [lesson.id], relatedLessons: [lesson.id] };
-    const first = (await alice.createTrackExercise(tracks[0]!.id, {
-      body: explanation,
-      ...links,
+      title: "Send",
+      blocks: [{ type: "theory", markdown: "Sending." }],
     }))!;
-    await alice.updateLesson(
-      lesson.id,
-      {
-        blocks: [
-          { type: "exercise", id: "send", title: "Отправка" },
-          { ...text, markdown: "Доставка." },
-        ],
-      },
-      "ru",
+    const track = await alice.createTrack("Queues");
+    await alice.attachTopics(track.id, [topic.slug]);
+    await alice.setTrackVisibility(track.id, "public", true);
+    await bob.enrollTrack(handle, track.slug);
+    await bob.markLessonRead(lesson.id);
+    await pastAttempt(db, bob, lesson.id, "send", "Before migration", track.id, {
+      exerciseHash: blockHash(explanation),
+      assessment: "got-it",
+    });
+    const exercise = await sourceExercise(db, alice, track.id, lesson.id, "send", explanation);
+    await db.$client.query(
+      "insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome) values($1,$2,$3,'solved')",
+      [owners[1], owners[0], exercise.id],
     );
-    const migrate = () => alice.migrateLessonExercises(lesson.id, false);
-    const runs = await Promise.all([migrate(), migrate()]);
-    expect(runs.map((run) => run!.conversions.length).sort((a, b) => a - b)).toEqual([0, 2]);
-    for (const [i, track] of tracks.entries()) {
-      const offset = i === 0 ? 1 : 0;
-      const list = (await alice.listTrackExercises(track.id))!;
-      if (offset) expect(list[0]).toEqual(first);
-      expect(list.slice(offset)).toMatchObject([
-        {
-          ...links,
-          body: { ...explanation, title: "Send" },
-          hash: blockHash(send),
-          position: offset,
-        },
-        { ...links, body: explanation, hash: blockHash(receive), position: offset + 1 },
-      ]);
-      const translations = await db.$client.query(
-        "select language, source_hash, exercise from track_exercise_translations where exercise_id=$1",
-        [list[offset]!.id],
-      );
-      expect(translations.rows).toEqual([
-        { language: "ru", source_hash: blockHash(send), exercise: { title: "Отправка" } },
-      ]);
-    }
-    const updated = (await alice.getLesson(lesson.id))!;
-    expect(updated).toMatchObject({ blocks: [text], revision: 2 });
-    expect(await alice.presentLesson(updated, "ru")).toMatchObject({
-      translation: "up_to_date",
-      blocks: [{ ...text, markdown: "Доставка." }],
-    });
-    expect(await migrate()).toMatchObject({ conversions: [], skipped: [] });
-    expect(await alice.getLesson(lesson.id)).toEqual(updated);
-    await seedLessonBlocks(db, lesson, [text, send]);
-    expect(await migrate()).toMatchObject({
-      conversions: [],
-      skipped: [{ blockId: "send", reason: "already_migrated" }],
-    });
+    expect(await bob.readTrackExercise(exercise.id)).toMatchObject({ outcome: "solved" });
+    expect(await bob.trackExerciseHistory(exercise.id)).toHaveLength(1);
+    const reset = (await bob.previewTrackReset(track.id))!;
+    expect(reset.impact).toMatchObject({ status: "ready", counts: { exercises: 1 } });
+    await bob.resetTrackProgress(track.id, reset.snapshot, Date.now() + 10000);
+    await bob.markLessonRead(lesson.id);
+    expect(await bob.trackExerciseHistory(exercise.id)).toEqual([]);
+    expect(await bob.readTrackExercise(exercise.id)).toMatchObject({ outcome: "not-started" });
+    expect(
+      (
+        await db.$client.query(
+          "select lesson_id from track_exercise_sources where exercise_id=$1",
+          [exercise.id],
+        )
+      ).rows,
+    ).toEqual([{ lesson_id: lesson.id }]);
   });
 
   test("migration shares prior attempts and private notes, but new attempts belong to just one Track Exercise", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const block = { ...explanation, id: "send" };
-    const lesson = await seedExerciseLesson(db, alice, {
+    const lesson = (await alice.createLesson({
       topicId: topic.id,
       title: "Send",
-      blocks: [block],
-    });
-    const answer = (await alice.saveExerciseAttempt(lesson.id, block.id, "Before either Track"))!;
+      blocks: [{ type: "theory", markdown: "Sending." }],
+    }))!;
+    const answer = await pastAttempt(
+      db,
+      alice,
+      lesson.id,
+      "send",
+      "Before either Track",
+      undefined,
+      { exerciseHash: blockHash(explanation), assessment: "got-it" },
+    );
     expect(answer.trackId).toBeNull();
-    await alice.assessExerciseAttempt(lesson.id, block.id, answer.id, "got-it");
     await alice.markLessonRead(lesson.id);
     const tracks = [await alice.createTrack("Queues"), await alice.createTrack("Messages")];
     for (const track of tracks) {
@@ -244,21 +144,29 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       await bob.enrollTrack(handle, track.slug);
     }
     await bob.markLessonRead(lesson.id);
-    const saved = (await bob.saveExerciseAttempt(lesson.id, block.id, "Try again", tracks[0]!.id))!;
-    await bob.saveExerciseReviewNote(lesson.id, block.id, saved.id, "Private note");
+    const saved = await pastAttempt(db, bob, lesson.id, "send", "Try again", tracks[0]!.id, {
+      reviewNote: "Private note",
+    });
     // Both attempts predate 0048, when reveals were still recorded.
     const attempts = [answer.id, saved.id];
     await db.$client.query(
       "update exercise_attempts set solution_viewed=true where id in ($1,$2)",
       attempts,
     );
-    const result = await alice.migrateLessonExercises(lesson.id, false);
+    const ids: string[] = [];
+    for (const track of tracks) {
+      const exercise = await sourceExercise(db, alice, track.id, lesson.id, "send", explanation);
+      ids.push(exercise.id);
+      await db.$client.query(
+        "insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome) values($1,$1,$2,'solved')",
+        [owners[0], exercise.id],
+      );
+    }
     const viewed = await db.$client.query(
       "select id from exercise_attempts where id in ($1,$2) and solution_viewed",
       attempts,
     );
     expect(viewed.rowCount).toBe(2);
-    const ids = result!.conversions[0]!.destinations.map((d) => d.exerciseId!);
     for (const exerciseId of ids) {
       expect(await alice.readTrackExercise(exerciseId)).toMatchObject({ outcome: "solved" });
       expect(await alice.trackExerciseHistory(exerciseId)).toMatchObject([
@@ -286,8 +194,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const track = await alice.createTrack("Queues");
     await alice.attachTopics(track.id, [topic.slug]);
-    const block = Block.parse({
-      id: "events",
+    const block: TrackExerciseInput["body"] = {
       type: "exercise",
       introduction: explanation.introduction,
       statement: explanation.statement,
@@ -317,12 +224,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
           explanation: "Send first.",
         },
       ],
-    });
-    const lesson = await seedExerciseLesson(db, alice, {
+    };
+    const lesson = (await alice.createLesson({
       topicId: topic.id,
       title: "Order",
-      blocks: [{ ...block, title: "Earlier" }],
-    });
+      blocks: [{ type: "theory", markdown: "Ordering." }],
+    }))!;
+    const { id } = await sourceExercise(db, alice, track.id, lesson.id, "events", block);
     const run = async () => ({
       status: "ok" as const,
       stdout: "send\n",
@@ -335,21 +243,23 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       memory: 1,
     });
     const predict = { prediction: "send\n", stepId: "order" };
-    await alice.checkExercise(lesson.id, block.id, predict, run);
-    await alice.updateLesson(lesson.id, { blocks: [block] });
+    await pastAttempt(db, alice, lesson.id, "events", "old prediction", undefined, {
+      serverVerified: true,
+      stepId: "order",
+      assessment: "got-it",
+    });
     await alice.setTrackVisibility(track.id, "public", true);
     await bob.enrollTrack(handle, track.slug);
     for (const learner of [alice, bob]) {
       await learner.markLessonRead(lesson.id);
       for (const assessment of ["got-it", "not-yet"] as const)
-        await learner.checkExercise(
-          lesson.id,
-          block.id,
+        await learner.checkTrackExercise(
+          id,
           { stepId: "reason", answer: "Send first.", assessment },
           run,
         );
     }
-    await bob.checkExercise(lesson.id, block.id, predict, run);
+    await bob.checkTrackExercise(id, predict, run);
     // Historical claims without server evidence and attempts with no hash cannot earn a pass.
     await db.$client.query(
       `insert into exercise_attempts(user_id, lesson_owner_id, lesson_id, block_id, step_id,
@@ -358,13 +268,6 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
                ($1,$1,$2,'events','order',null,'old','got-it','self')`,
       [owners[0], lesson.id, blockHash(block)],
     );
-    // A Check started on the Lesson must not save there after extraction.
-    const late = await alice.checkExercise(lesson.id, block.id, predict, async () => {
-      await alice.migrateLessonExercises(lesson.id, false);
-      return run();
-    });
-    expect(late).toBeUndefined();
-    const id = (await alice.listTrackExercises(track.id))![0]!.id;
     expect(await bob.readTrackExercise(id)).toMatchObject({ outcome: "solved" });
     expect(await alice.readTrackExercise(id)).toMatchObject({
       outcome: "not-started",
@@ -857,275 +760,6 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         href: "/reviews/" + anchor.id + "/practice?track=" + track.slug,
       },
     });
-  });
-
-  test("a failed Exercise leaves Topic enrollment and Review intervals to Mastery and Verdicts", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "Callbacks",
-      blocks: [{ ...explanation, id: "order" }],
-    });
-    const fail = () =>
-      alice.checkExercise(
-        lesson.id,
-        "order",
-        {
-          answer: "Receive before send.",
-          assessment: "not-yet",
-        },
-        vi.fn(),
-      );
-    expect(await fail()).toMatchObject({ assessment: "not-yet" });
-    expect(await alice.listReviews()).toMatchObject({ due: [], upcoming: [] });
-    await alice.setMastery(topic.id, 2);
-    expect((await alice.listReviews()).upcoming).toMatchObject([{ topicId: topic.id, box: 0 }]);
-    const result = await alice.recordReviewResult(topic.id, "strong");
-    await fail();
-    expect((await alice.listReviews()).upcoming).toMatchObject([
-      {
-        topicId: topic.id,
-        box: 1,
-        dueAt: new Date(result!.lastReviewedAt!.getTime() + 3 * 86400000),
-      },
-    ]);
-  });
-
-  test("a Check delivery runs once outside the write transaction and keeps the submitted Block Hash", async () => {
-    const topic = await alice.upsertTopic({ slug: "addition", title: "Addition" });
-    const block = Block.parse({
-      id: "sum",
-      type: "exercise",
-      introduction: "Practice addition.",
-      difficulty: "easy",
-      capstone: false,
-      statement: {
-        goal: "Add one.",
-        requirements: [],
-        examples: [],
-        constraints: [],
-        estimatedMinutes: 5,
-      },
-      kind: "write",
-      runtime: "node-26",
-      command: "test",
-      checks: [{ id: "one", title: "Adds one", visibility: "visible", onFail: "Check the sign." }],
-      files: [
-        { path: "sum.js", role: "starter", content: "" },
-        { path: "test.js", role: "test", content: "test('one',check)" },
-        { path: "answer.js", role: "solution", content: "n+1" },
-      ],
-      hints: [],
-      explanation: "Increment.",
-    });
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "One",
-      blocks: [block],
-    });
-    const submissionId = randomUUID();
-    const files = { "sum.js": "x".repeat(12000) };
-    const execute = vi.fn(async () => {
-      await alice.updateLesson(lesson.id, { blocks: [{ ...block, title: "Changed" }] });
-      return {
-        status: "ok" as const,
-        exitCode: 0,
-        signal: null,
-        stdoutTruncated: false,
-        stderrTruncated: false,
-        time: { wall: 10, cpu: 1 },
-        memory: 1,
-        stderr: "",
-        stdout:
-          '{"file":"test.js","type":"test:pass","data":{"name":"one"}}\n{"file":"test.js","type":"test:summary","data":{"tests":1,"passed":1,"failed":0,"success":true}}\n',
-      };
-    });
-    const check = (reader = alice) =>
-      reader.checkExercise(lesson.id, block.id, { files, submissionId }, execute);
-    expect(await check(bob)).toBeUndefined();
-    const [saved, retry] = await Promise.all([check(), check()]);
-    expect(saved).toMatchObject({
-      answer: JSON.stringify(files),
-      assessment: "got-it",
-      serverVerified: true,
-      versionStatus: "outdated",
-      exerciseHash: blockHash(block),
-    });
-    expect(retry).toEqual(saved);
-    expect(execute).toHaveBeenCalledTimes(1);
-    const progress = await alice.getProgress();
-    expect(progress.recentExerciseAttempts[0]).not.toHaveProperty("report");
-    expect((await alice.markLessonRead(lesson.id))?.mastery).toBe(1);
-    await alice.updateLesson(lesson.id, {
-      blocks: [{ type: "exercise", id: block.id, prompt: "Now?", solution: "Later." }],
-    });
-    expect(
-      await alice.assessExerciseAttempt(lesson.id, block.id, saved!.id, "not-yet"),
-    ).toBeUndefined();
-    await expect(
-      alice.saveExerciseAttempt(lesson.id, block.id, "legacy", undefined, submissionId),
-    ).rejects.toThrow(/submissionId/);
-    const legacy = (await alice.saveExerciseAttempt(lesson.id, block.id, "legacy"))!;
-    await expect(
-      alice.assessExerciseAttempt(lesson.id, block.id, legacy.id, "got-it", {
-        assessmentMethod: "test_execution",
-      }),
-    ).rejects.toThrow(/server/);
-  });
-
-  test("concurrent Exercise deliveries save one answer per Owner and submission ID", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const blocks = ["first", "second"].map((id) => ({
-      type: "exercise",
-      id,
-      prompt: "What runs first?",
-      solution: "Sync code",
-    }));
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "Order",
-      blocks,
-    });
-    const other = await seedExerciseLesson(db, alice, { topicId: topic.id, title: "Next", blocks });
-    const submissionId = randomUUID();
-    const save = (lessonId: string, blockId: string, answer = "Sync code") =>
-      alice.saveExerciseAttempt(lessonId, blockId, answer, undefined, submissionId);
-    const [first, retry] = await Promise.all([save(lesson.id, "first"), save(lesson.id, "first")]);
-    expect(first).toMatchObject({ answer: "Sync code" });
-    expect(retry).toEqual(first);
-    expect(await save(lesson.id.toUpperCase(), "first", "Changed")).toEqual(first);
-    await expect(save(lesson.id, "second")).rejects.toThrow(/submissionId.*different/i);
-    await expect(save(other.id, "first")).rejects.toThrow(/submissionId.*different/i);
-    const { rows } = await db.$client.query("select id from exercise_attempts where user_id=$1", [
-      owners[0],
-    ]);
-    expect(rows).toEqual([{ id: first!.id }]);
-  });
-
-  test("assessing an edited Exercise preserves the submitted version and earned Mastery", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const block = {
-      type: "exercise" as const,
-      id: "ex",
-      prompt: "What runs first?",
-      solution: "Sync code",
-    };
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "Order",
-      blocks: [block],
-    });
-    const submissionId = randomUUID();
-    const submit = () =>
-      alice.saveExerciseAttempt(lesson.id, block.id, "Sync code", undefined, submissionId);
-    const attempt = (await submit())!;
-    await alice.setMastery(topic.id, 2, "Earlier evidence");
-    const exerciseHash = blockHash(block);
-    expect(attempt).toMatchObject({ exerciseHash, versionStatus: "current", assessedAt: null });
-    await alice.updateLesson(lesson.id, { blocks: [{ ...block, prompt: "What runs last?" }] });
-    const details = {
-      feedback: "You identified the first step.",
-      assessmentMethod: "agent_review" as const,
-      evidence: "Named the synchronous step.",
-    };
-    const result = (await alice.assessExerciseAttempt(
-      lesson.id,
-      block.id,
-      attempt.id,
-      "got-it",
-      details,
-    ))!;
-    expect(result).toMatchObject({
-      mastery: 2,
-      attempt: {
-        ...details,
-        exerciseHash,
-        versionStatus: "outdated",
-        assessedAt: expect.any(Date),
-      },
-    });
-    expect(await submit()).toEqual(result.attempt);
-    expect((await alice.getProgress()).recentExerciseAttempts).toEqual([result.attempt]);
-    expect(await alice.latestExerciseAttempts(lesson.id)).toEqual([result.attempt]);
-    const revised = (await alice.assessExerciseAttempt(lesson.id, block.id, attempt.id, "partly"))!;
-    expect(revised).toMatchObject({
-      mastery: 2,
-      attempt: { assessment: "partly", feedback: null, assessmentMethod: null, evidence: null },
-    });
-    expect(revised.attempt.assessedAt!.getTime()).toBeGreaterThan(
-      result.attempt.assessedAt!.getTime(),
-    );
-    await alice.updateLesson(lesson.id, { blocks: [block] });
-    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
-      { versionStatus: "current" },
-    ]);
-  });
-
-  test("Exercise attempts keep the Owner's answers without raising Mastery or enrolling Reviews", async () => {
-    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
-    const track = await alice.createTrack("Events");
-    await alice.attachTopics(track.id, [topic.slug]);
-    const lesson = await seedExerciseLesson(db, alice, {
-      topicId: topic.id,
-      title: "Order",
-      blocks: ["first", "second"].map((id) => ({
-        type: "exercise",
-        kind: "predict",
-        id,
-        prompt: "What runs first?",
-        solution: "Callback",
-      })),
-    });
-    const save = (block: string, answer: string) =>
-      alice.saveExerciseAttempt(lesson.id, block, answer, track.slug);
-    const assess = (block: string, id: string, value: "got-it" | "partly" | "not-yet") =>
-      alice.assessExerciseAttempt(lesson.id, block, id, value);
-    const first = (await save("first", "A"))!;
-    expect(first).toMatchObject({ answer: "A", assessment: null, trackId: track.id });
-    await expect(save("first", " ".repeat(20))).rejects.toThrow();
-    await expect(save("first", "x".repeat(10001))).rejects.toThrow();
-    expect(await save("missing", "A")).toBeUndefined();
-    expect(await bob.saveExerciseAttempt(lesson.id, "first", "B")).toBeUndefined();
-    expect(await bob.latestExerciseAttempts(lesson.id)).toEqual([]);
-    expect(await bob.assessExerciseAttempt(lesson.id, "first", first.id, "got-it")).toBeUndefined();
-    expect((await assess("first", first.id, "partly"))?.mastery).toBe(0);
-    const second = (await save("second", "B"))!;
-    expect((await assess("second", second.id, "got-it"))?.mastery).toBe(0);
-    const retry = (await save("first", "C"))!;
-    expect((await assess("first", retry.id, "got-it"))?.mastery).toBe(0);
-    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
-      { id: retry.id, answer: "C", assessment: "got-it" },
-      { id: second.id },
-    ]);
-    const again = (await save("first", "D"))!;
-    expect((await assess("first", again.id, "not-yet"))?.mastery).toBe(0);
-    expect((await alice.getProgress()).recentExerciseAttempts.map((a) => a.id)).toEqual([
-      again.id,
-      retry.id,
-      second.id,
-      first.id,
-    ]);
-    expect((await bob.getProgress()).recentExerciseAttempts).toEqual([]);
-    expect(await alice.listReviews()).toMatchObject({ due: [], upcoming: [] });
-    expect(await alice.markLessonRead(lesson.id)).toMatchObject({ mastery: 1 });
-    expect(await alice.getTrackGraph(track.id)).toMatchObject({ nextAction: { kind: "finished" } });
-    const foreignTrack = await bob.createTrack("Foreign");
-    for (const [userId, trackId] of [
-      [owners[1], foreignTrack.id],
-      [owners[0], foreignTrack.id],
-    ]) {
-      await expect(
-        db.$client.query(
-          "insert into exercise_attempts(user_id,track_owner_id,track_id,lesson_owner_id,lesson_id,block_id,answer) values ($1,$1,$2,$1,$3,'first','A')",
-          [userId, trackId, lesson.id],
-        ),
-      ).rejects.toMatchObject({ code: "23503" });
-    }
-    await alice.deleteTrack(track.id);
-    expect(await alice.latestExerciseAttempts(lesson.id)).toMatchObject([
-      { trackId: null },
-      { trackId: null },
-    ]);
   });
 
   test("Lesson Quiz history returns only the Owner's latest recorded score and answers per Block", async () => {
@@ -1851,13 +1485,10 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       { from: "b", to: "c" },
     ]);
     const first = (await alice.createLesson({ topicId: a!.id, title: "Read" }))!;
-    const second = await seedExerciseLesson(db, alice, {
-      topicId: b!.id,
-      title: "Try",
-      blocks: [{ id: "ex", type: "exercise", prompt: "Predict the output", solution: "One" }],
-    });
+    const second = (await alice.createLesson({ topicId: b!.id, title: "Try" }))!;
+    await sourceExercise(db, alice, track.id, second.id, "ex");
     const last = (await alice.createLesson({ topicId: c!.id, title: "Next" }))!;
-    await alice.saveExerciseAttempt(second.id, "ex", "Two");
+    await pastAttempt(db, alice, second.id, "ex", "Two");
     await alice.markLessonRead(first.id);
     expect((await alice.getTrackGraph(track.id))?.suggestedNextTopics.map((t) => t.id)).toEqual([
       b!.id,
@@ -2803,22 +2434,22 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
   test("a dry run rolls back Lesson edits and failOnWarning rejects a limit", async () => {
     const topic = await alice.upsertTopic({ slug: "limits", title: "Limits", language: "en" });
     const exercise = {
-      type: "exercise" as const,
+      type: "code" as const,
+      language: "js",
       id: "try",
-      prompt: "Change the score.",
-      starterCode: "let score = 1",
-      solution: "let score = 2",
+      title: "Change the score.",
+      code: "let score = 1",
     };
-    const lesson = await seedExerciseLesson(db, alice, {
+    const lesson = (await alice.createLesson({
       topicId: topic.id,
       title: "Size",
       blocks: [exercise],
-    });
+    }))!;
     const before = (await alice.getLesson(lesson.id))!;
     const preview = (await alice.editLessonBlocks(
       lesson.id,
       [
-        { op: "update", blockId: "try", block: { ...exercise, solution: "let score = 20" } },
+        { op: "update", blockId: "try", block: { ...exercise, code: "let score = 20" } },
         { op: "insert", block: { type: "code", id: "c1", language: "js", code: "const a = 1" } },
       ],
       undefined,
@@ -2836,7 +2467,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
         blockId: "try",
         ...lessonCharChange(
           lessonCharCounts([exercise]),
-          lessonCharCounts([{ ...exercise, solution: nextSolution }]),
+          lessonCharCounts([{ ...exercise, code: nextSolution }]),
         ),
       },
       {
@@ -2847,18 +2478,13 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
       },
     ]);
     expect(preview.textCharsBefore).toBe(lessonCharCounts([exercise]).textChars);
-    expect(preview.codeCharsBefore).toBe(exercise.starterCode.length + exercise.solution.length);
+    expect(preview.codeCharsBefore).toBe(exercise.code.length);
     expect(lessonCharCounts(preview.blocks)).toEqual({
-      textChars: lessonCharCounts([{ ...exercise, solution: nextSolution }]).textChars,
-      codeChars: exercise.starterCode.length + nextSolution.length + inserted.code.length,
+      textChars: lessonCharCounts([{ ...exercise, code: nextSolution }]).textChars,
+      codeChars: nextSolution.length + inserted.code.length,
     });
     expect(await alice.getLesson(lesson.id)).toEqual(before);
-    await alice.updateLessonBlock(
-      lesson.id,
-      "try",
-      { ...exercise, prompt: "Измените счёт." },
-      "ru",
-    );
+    await alice.updateLessonBlock(lesson.id, "try", { ...exercise, title: "Измените счёт." }, "ru");
     expect((await alice.presentLesson((await alice.getLesson(lesson.id))!, "ru")).translation).toBe(
       "up_to_date",
     );
@@ -2868,7 +2494,7 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     );
     const original = (await alice.editLessonBlocks(
       lesson.id,
-      [{ op: "update", blockId: "try", block: { ...exercise, prompt: "Changed prompt." } }],
+      [{ op: "update", blockId: "try", block: { ...exercise, title: "Changed prompt." } }],
       undefined,
       { dryRun: true },
     ))!;
@@ -2880,11 +2506,11 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     const translated = (await alice.updateLessonBlock(
       lesson.id,
       "try",
-      { ...exercise, prompt: "ПРЕВЬЮ" },
+      { ...exercise, title: "ПРЕВЬЮ" },
       "ru",
       { dryRun: true },
     ))!;
-    expect(translated.blocks[0]).toMatchObject({ prompt: "ПРЕВЬЮ", starterCode: "let score = 1" });
+    expect(translated.blocks[0]).toMatchObject({ title: "ПРЕВЬЮ", code: "let score = 1" });
     expect(
       (
         await db.$client.query(

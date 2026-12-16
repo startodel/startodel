@@ -5,14 +5,6 @@ const props = defineProps<{ data?: TrackProgress; failed?: boolean; exampleTo?: 
 defineEmits<{ load: [] }>();
 const { t } = useI18n();
 const track = computed(() => props.data?.perTrack[0]);
-const groups = computed(
-  () =>
-    [
-      { key: "solved", label: t("exercisePractice.solved"), icon: "check" },
-      { key: "attempted", label: t("trackProgress.attempted"), icon: "exercise" },
-      { key: "notStarted", label: t("trackProgress.notStarted"), icon: "pad" },
-    ] as const,
-);
 function lessonTo({ lessonId, blockId }: { lessonId: string; blockId?: string }): LinkTarget {
   return (
     props.exampleTo ?? {
@@ -145,33 +137,6 @@ const next = computed(() => {
           }}</UiBadge>
         </div>
       </section>
-      <section
-        v-if="
-          !data.trackExercises?.total || groups.some((group) => data!.exercises[group.key].length)
-        "
-      >
-        <h3 class="s-eyebrow">
-          {{
-            data.trackExercises?.total ? $t("trackExercise.legacy") : $t("trackProgress.exercises")
-          }}
-        </h3>
-        <div class="s-track-progress__groups">
-          <section v-for="group in groups" :key="group.key">
-            <h4>
-              <UiBadge :icon="group.icon"
-                >{{ group.label }} · {{ $n(data.exercises[group.key].length) }}</UiBadge
-              >
-            </h4>
-            <NuxtLinkLocale
-              v-for="item in data.exercises[group.key]"
-              :key="item.lessonId + item.blockId"
-              class="s-link"
-              :to="lessonTo(item)"
-              >{{ item.title }}</NuxtLinkLocale
-            >
-          </section>
-        </div>
-      </section>
     </div>
   </UiCollapsible>
 </template>
@@ -191,14 +156,10 @@ const next = computed(() => {
 .s-track-progress__head {
   justify-content: space-between;
 }
-.s-track-progress__lists,
-.s-track-progress__groups {
+.s-track-progress__lists {
   display: grid;
   gap: var(--s-4);
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-.s-track-progress__groups {
-  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 .s-track-progress section {
   display: grid;
@@ -214,13 +175,7 @@ const next = computed(() => {
 .s-track-progress .s-link {
   display: inline-block;
 }
-@container summary (width < 48rem) {
-  .s-track-progress__groups {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-}
 @container summary (width < 36rem) {
-  .s-track-progress__groups,
   .s-track-progress__lists {
     grid-template-columns: minmax(0, 1fr);
   }

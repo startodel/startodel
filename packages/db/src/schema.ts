@@ -21,7 +21,7 @@ import type {
   TrackLanguage,
   TrackSources,
   TrackVisibility,
-  TranslatedBlock,
+  ExerciseTranslation,
   TranslationLanguage,
   Verdict,
 } from "@startodel/core";
@@ -347,6 +347,7 @@ export const lessons = pgTable(
   (t) => [
     unique().on(t.userId, t.id),
     parentKey(t.userId, t.topicId, topics),
+    check("lessons_no_exercise_blocks", sql`not (${t.blocks} @> '[{"type":"exercise"}]'::jsonb)`),
     check("lessons_revision_check", sql`${t.revision} >= 1`),
     unique().on(t.userId, t.topicId, t.id),
   ],
@@ -510,7 +511,7 @@ export const trackExerciseTranslations = pgTable(
     exerciseId: uuid("exercise_id").notNull(),
     language: translationLanguage(),
     sourceHash: text("source_hash").notNull(),
-    exercise: jsonb("exercise").$type<NonNullable<TranslatedBlock["exercise"]>>().notNull(),
+    exercise: jsonb("exercise").$type<ExerciseTranslation>().notNull(),
     createdAt: time("created_at").defaultNow().notNull(),
     updatedAt: time("updated_at").defaultNow().notNull(),
   },
@@ -581,6 +582,10 @@ export const lessonTranslations = pgTable(
   (t) => [
     primaryKey({ columns: [t.lessonId, t.language] }),
     parentKey(t.userId, t.lessonId, lessons),
+    check(
+      "lesson_translations_no_exercise_blocks",
+      sql`not (${t.blocks} @? '$.* ? (@.type == "exercise")')`,
+    ),
     check("lesson_translations_language_check", sql`${t.language} in ('ru','en')`),
     check("lesson_translations_source_revision_check", sql`${t.sourceRevision} >= 1`),
   ],

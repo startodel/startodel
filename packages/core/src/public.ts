@@ -9,11 +9,7 @@ import type {
   TrackSources,
 } from "./content.ts";
 import type { LessonEffort } from "./lesson-effort.ts";
-import {
-  applyExerciseTranslation,
-  applyCodeTranslation,
-  compatibleQuizQuestion,
-} from "./translation.ts";
+import { applyCodeTranslation, compatibleQuizQuestion } from "./translation.ts";
 import type {
   LessonTranslationBlocks,
   TranslatedBlock,
@@ -135,15 +131,9 @@ export function publicExercise(
     : { ...shared, ...visible(block) };
 }
 
-export function withoutPrivateExercise(block: Block) {
-  return block.type === "exercise" && "statement" in block ? publicExercise(block) : block;
-}
-
 export type PublicBlock<Q extends PublicQuizQuestion = PublicQuizQuestion> =
-  | Exclude<Block, { type: "quiz" | "exercise" | "code" }>
+  | Exclude<Block, { type: "quiz" | "code" }>
   | Omit<Extract<Block, { type: "code" }>, "expectedOutput">
-  | PublicExercise
-  | Omit<Extract<Block, { type: "exercise"; prompt: string }>, "solution">
   | (Omit<Quiz, "questions"> & {
       questions: Q[];
     });
@@ -164,19 +154,6 @@ export function publicBlock(block: PublicBlock): PublicBlock {
         id,
         title,
         questions: block.questions.map(publicQuizQuestion),
-      };
-    case "exercise":
-      if ("statement" in block) return publicExercise(block);
-      return {
-        type,
-        id,
-        title,
-        kind: block.kind,
-        requiredForPracticeCompletion: block.requiredForPracticeCompletion,
-        prompt: block.prompt,
-        hints: block.hints,
-        starterCode: block.starterCode,
-        language: block.language,
       };
     case "theory":
       return { type, id, title, markdown: block.markdown };
@@ -241,10 +218,6 @@ export function overlayPublicBlocks(
   });
 }
 
-function isAuthoredExercise(block: PublicExercise): block is ExerciseV2 {
-  return "steps" in block ? block.steps.every((step) => "hints" in step) : "hints" in block;
-}
-
 function overlayPublicBlock(
   block: PublicBlock<PublicQuizQuestion & { sourceHash?: string }>,
   translated: TranslatedBlock,
@@ -252,10 +225,6 @@ function overlayPublicBlock(
   languages?: ReadingLanguages,
 ): PublicBlock {
   if (block.type === "code") return applyCodeTranslation(block, translated);
-  if (block.type === "exercise" && "statement" in block) {
-    // Like Code Blocks, the SQL preview retains the original until source alignment.
-    return isAuthoredExercise(block) ? applyExerciseTranslation(block, translated) : block;
-  }
   const titled = withTitle(block, translated.title);
   switch (titled.type) {
     case "theory":
@@ -305,12 +274,6 @@ function overlayPublicBlock(
         }),
       };
     }
-    case "exercise":
-      return {
-        ...titled,
-        ...(translated.prompt != null ? { prompt: translated.prompt } : {}),
-        ...(translated.hints != null ? { hints: translated.hints } : {}),
-      };
   }
 }
 

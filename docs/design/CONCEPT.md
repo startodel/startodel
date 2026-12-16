@@ -40,7 +40,7 @@ Use the roles in `apps/web/app/assets/design/tokens.css`. The swatches in `/desi
 | `--s-code-bg`       | #F6F5F3              | #181716           | Code and inline code                       |
 | `--s-blue`          | #365878              | #A8C9E6           | Comparison label                           |
 | `--s-gold`          | #70540F              | #E8CA85           | Quiz label                                 |
-| `--s-rose`          | #80444C              | #E9B2B6           | Exercise label                             |
+| `--s-rose`          | #80444C              | #E9B2B6           | Track Exercise Statement label             |
 | `--s-amber`         | #80451D              | #F1B884           | Callout label                              |
 | `--s-plum`          | #70466E              | #DCB4DA           | Video label                                |
 | `--s-mastery-0`     | #F6F4F0              | #1E1D1B           | Level 0 fill                               |
@@ -113,7 +113,7 @@ Every Lesson Block sits on `raised` with a `line` hairline. Colour only the icon
 | Theory and Link           | `leaf`         |
 | Diagram and Code          | `stone`        |
 | Quiz                      | `gold`         |
-| Exercise                  | `rose`         |
+| Track Exercise Statement  | `rose`         |
 | Callout, including Nuance | `amber`        |
 | Comparison                | `blue`         |
 | Video                     | `plum`         |

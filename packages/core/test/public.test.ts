@@ -8,14 +8,6 @@ const blocks: PublicBlock[] = [
     id: "q",
     questions: [{ prompt: "Pick", options: ["A", "B"] }],
   },
-  {
-    type: "exercise",
-    id: "e",
-    prompt: "Do it",
-    hints: ["Start"],
-    starterCode: "code",
-    language: "js",
-  },
 ];
 
 test("a public Translation replaces text and leaves answer keys out", () => {
@@ -33,7 +25,6 @@ test("a public Translation replaces text and leaves answer keys out", () => {
           },
         ],
       },
-      e: { type: "exercise", prompt: "Сделай", hints: ["Начни"], solution: "secret" },
       gone: { type: "theory", markdown: "Ignored." },
     },
     true,
@@ -44,6 +35,5 @@ test("a public Translation replaces text and leaves answer keys out", () => {
     id: "q",
     questions: [{ prompt: "Выбери", options: ["А", "Б"] }],
   });
-  expect(overlaid[2]).toMatchObject({ prompt: "Сделай", hints: ["Начни"], starterCode: "code" });
   expect(JSON.stringify(overlaid)).not.toContain("secret");
 });

@@ -1,5 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
-import { exerciseV2 } from "./exercise-v2.ts";
 import { fixtureIdentity } from "../../../packages/db/test/fixture-identity.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
@@ -13,7 +11,7 @@ export async function checkReadingSurfaces(page) {
     const theme = document.documentElement.dataset.theme;
     return {
       dark: theme ? theme === "dark" : matchMedia("(prefers-color-scheme: dark)").matches,
-      cards: fills(".s-block, .s-quiz:not(.s-quiz--embedded), .s-exercise, .s-video__frame"),
+      cards: fills(".s-block, .s-quiz:not(.s-quiz--embedded), .s-video__frame"),
       code: fills(".s-code"),
     };
   });
@@ -130,115 +128,7 @@ async function checkTallDiagram(page) {
   await page.keyboard.press("Escape");
 }
 
-async function checkExercisePractice({ page, visit, shot, lesson, next, cascade }) {
-  const card = page.locator("#lesson-block-increment");
-  const dialog = page.getByRole("dialog", { name: exerciseV2.statement.goal, exact: true });
-  const button = (parent, name) => parent.getByRole("button", { name, exact: true });
-  const solve = button(card, en.exercisePractice.solve);
-  const scroll = () => page.evaluate(() => window.scrollY);
-  const path = "/lessons/" + lesson.id + "#lesson-block-increment";
-  await page.context().clearCookies({ name: "startodel-theme" });
-  await visit(path);
-  await page.evaluate(() => document.fonts.ready);
-  for (const width of [1440, 390]) {
-    await page.setViewportSize({ width, height: 900 });
-    for (const theme of ["light", "dark"]) {
-      await page.emulateMedia({ colorScheme: theme });
-      await card.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-      const before = await scroll();
-      assert.ok(before > 0);
-      await shot(`lesson-exercise-card-${theme}-${width}`, { fullPage: false });
-      await solve.press("Enter");
-      await dialog.waitFor();
-      const panel = await dialog.boundingBox();
-      assert.equal(panel.x + panel.width, width);
-      assert.equal(panel.height, 900);
-      assert.equal(panel.x === 0, width === 390);
-      assert.ok(
-        await dialog.locator(".s-modal__body").evaluate((el) => el.scrollWidth <= el.clientWidth),
-      );
-      const content = await dialog.innerText();
-      for (const text of [
-        "Practice addition.",
-        "Increment a number.",
-        "Return the result.",
-        "Correct the increment.",
-        "inc.js",
-        "inc.test.js",
-        "fixture.js",
-        "Increments two",
-      ])
-        assert.ok(content.includes(text), text);
-      assert.doesNotMatch(content, /private-/);
-      await shot(`lesson-exercise-panel-${theme}-${width}`, { fullPage: false });
-      if (cascade && theme === "light") await checkCascade(page, "/lessons/" + lesson.id, [width]);
-      if (width === 390) {
-        await dialog.getByRole("tab", { name: "inc.test.js" }).click();
-        const test = dialog.locator(".cm-content");
-        await test.waitFor();
-        assert.equal(await test.getAttribute("contenteditable"), "false");
-        assert.match(await test.innerText(), /test\('positive'/);
-        for (const target of [
-          button(dialog, en.ui.close),
-          button(dialog, en.exercisePractice.check),
-        ]) {
-          const box = await target.boundingBox();
-          assert.ok(box.width >= 44 && box.height >= 44);
-        }
-      }
-      for (const key of ["Shift+Tab", "Tab", "Tab"]) {
-        await page.keyboard.press(key);
-        assert.ok(await dialog.evaluate((el) => el.contains(document.activeElement)));
-      }
-      await page.keyboard.press("Escape");
-      await dialog.waitFor({ state: "hidden" });
-      await card.locator("button:focus").waitFor();
-      assert.ok(await solve.evaluate((el) => el === document.activeElement));
-      assert.equal(await scroll(), before);
-    }
-  }
-  // Leave a fresh, single-task Exercise without marking the Lesson read.
-  await page.setViewportSize({ width: 390, height: 700 });
-  await visit("/ru/lessons/" + next.id);
-  await page.locator(".s-diagram img").evaluate((img) => img.decode());
-  await card.evaluate((el) => el.scrollIntoView({ behavior: "instant" }));
-  const before = await scroll();
-  const start = button(card, ru.exercisePractice.solve);
-  const sheet = page.getByRole("dialog", { name: exerciseV2.statement.goal, exact: true });
-  await start.click();
-  assert.ok(
-    await sheet.locator(".s-modal__body").evaluate((el) => {
-      el.scrollTop = el.scrollHeight;
-      return el.scrollTop > 0;
-    }),
-  );
-  await button(sheet, ru.ui.close).click();
-  await sheet.waitFor({ state: "hidden" });
-  await card.locator("button:focus").waitFor();
-  assert.ok(await start.evaluate((el) => el === document.activeElement));
-  assert.equal(await scroll(), before);
-  const read = await page
-    .context()
-    .request.get(new URL("/api/lessons/" + next.id, page.url()).href);
-  const details = await read.json();
-  assert.equal(details.readAt, null);
-  assert.deepEqual(details.exerciseAttempts, []);
-  assert.deepEqual(details.exercisePractice[0].steps, [
-    { stepId: null, solved: false, hintTiers: ["nudge", "concept", "near-solution"] },
-  ]);
-  assert.deepEqual(
-    await (
-      await page
-        .context()
-        .request.get(
-          new URL("/api/lessons/" + next.id + "/exercise/increment/attempts", page.url()).href,
-        )
-    ).json(),
-    [],
-  );
-}
-
-export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade, deterministic }) {
+export async function checkLessonBlocks({ page, owner, visit, shot, cascade, deterministic }) {
   const [topic] = await owner.upsertTopics([{ slug: "delivery", title: "Job delivery" }]);
   const track = await owner.createTrack({
     title: "Node.js backend: the event loop, streams and asynchronous job delivery",
@@ -299,7 +189,6 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
     },
     { id: "worker", type: "code", language: "js", code: longLine },
     { id: "short", type: "code", language: "js", code: "publish(invoice);" },
-    exerciseV2,
     { id: "source", type: "link", title: "Queue reference", url: "https://example.test/queue" },
   ];
   const previous = await owner.createLesson({
@@ -308,14 +197,12 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
     blocks: [{ type: "theory", markdown: "Give each invoice a message ID." }],
   });
   await owner.markLessonRead(previous.id);
-  const lesson = await seedExerciseLesson(db, owner, {
+  const lesson = await owner.createLesson({
     topicId: topic.id,
     title: "Deliver an invoice",
     blocks,
   });
-  const { steps, ...shared } = exerciseV2;
-  const { id: _stepId, ...task } = steps[0];
-  const next = await seedExerciseLesson(db, owner, {
+  const next = await owner.createLesson({
     topicId: topic.id,
     title: "Retry invoice delivery after a worker loses its connection to the queue",
     blocks: [
@@ -323,7 +210,6 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
         ...blocks[2],
         source: "flowchart TD\n  " + Array.from({ length: 16 }, (_, i) => "Step" + i).join(" --> "),
       },
-      { ...shared, ...task },
     ],
   });
   const translation = {
@@ -356,29 +242,9 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
         await visit(path);
         await page.evaluate(() => document.fonts.ready);
         await checkReadingSurfaces(page);
-        const exercise = page.locator("#lesson-block-increment");
-        assert.match(await exercise.innerText(), /Increment a number[.]/);
-        assert.doesNotMatch(await exercise.innerText(), /private-/);
-        if (reader === "owner") {
-          const messages = locale === "en" ? en : ru;
-          for (const text of [
-            exerciseV2.introduction,
-            messages.exercisePractice.easy,
-            messages.lesson.minutes.replace("{n}", "7"),
-            messages.exercisePractice.solve,
-          ])
-            assert.ok((await exercise.innerText()).includes(text), text);
-          assert.equal(await exercise.locator("pre").count(), 0);
-        }
-        // Leave room for both sticky bars around the full Block in the crop.
-        if (width === 390) await page.setViewportSize({ width, height: 1100 });
-        await shot(`lesson-exercise-v2-${reader}-${locale}-${width}`, { locator: exercise });
+        assert.equal(await page.locator("#lesson-block-increment").count(), 0);
         if (width === 390) {
           await page.setViewportSize({ width, height: 900 });
-          if (reader === "public") {
-            const test = exercise.locator("pre").filter({ hasText: "test('positive'" });
-            assert.ok(await test.evaluate((el) => el.scrollWidth > el.clientWidth));
-          }
           await checkBlockIndex(page, shot, locale, reader);
           const footer = page.locator("footer.lesson__end");
           const buttons =
@@ -656,7 +522,6 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
       }
     }
     if (reader === "owner") {
-      // Next and completion work without opening or queuing the Exercise.
       await visit("/lessons/" + lesson.id + "?track=" + track.slug);
       const footer = page.locator(".lesson-end");
       await footer.getByRole("button", { name: en.lesson.next, exact: true }).click();
@@ -691,7 +556,6 @@ export async function checkLessonBlocks({ db, page, owner, visit, shot, cascade,
         );
         await shot("lesson-footer-read-" + width, { locator: footer });
       }
-      await checkExercisePractice({ page, visit, shot, lesson, next, cascade });
     }
   }
   const identifier = "invoice_reference_".repeat(10);

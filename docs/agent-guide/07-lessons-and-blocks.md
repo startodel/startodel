@@ -10,7 +10,7 @@ Inspect `list_lessons` and `get_lesson` for the Topic, then use `create_lesson` 
 
 For a new Track, start Lesson writing as soon as its full roadmap and Track Sources are saved. Write Lessons for every Topic in Track order until the scoped `get_guide` or `create_lesson` reports `authoring.emptyTopics` is 0. Finish the current Topic before moving to the next. If interrupted, report the count and slugs of Topics without Lessons and give a ready-to-paste prompt to continue. On create, `language` defaults to the Topic’s original language. In `create_lesson` and `list_lessons`, `id` identifies the parent Topic. In `get_lesson`, `update_lesson`, `delete_lesson`, `move_lesson`, the Block Tools, `mark_lesson_read`, `record_quiz_result`, `submit_exercise_attempt` and `assess_exercise_attempt`, either `id` or `lessonId` identifies the Lesson itself.
 
-Use `create_track_exercise` for all new Exercise practice after saving the required Lessons. In-Lesson Exercise Blocks are deprecated and read-only for new content. You can still edit, translate, move or delete an existing Block. Keep its original id in the same Lesson, including when converting a Legacy Exercise to v2. Once removed, an Exercise Block cannot be reinserted.
+Use `create_track_exercise` for practice after saving the required Lessons. Exercises have their own identity, revision and Translation. Never insert an Exercise as a Lesson Block.
 
 ## Lesson contract
 
@@ -53,7 +53,7 @@ Use the Topic summary to introduce its problem or mental model. Group the 3–6 
 4. **Check the Callout.** For a production caveat, name the non-obvious condition and how to detect or address it. Never put prediction questions, Quiz prompts or Exercise prompts in a Callout.
 5. **Keep sources accessible.** Keep all citations and background reading in Track Sources with the version or date used. A Video Block can add a demonstration to follow. Label an inline Markdown link for an activity with the publisher and page title. Remove unlinked parenthetical titles.
 6. **Test understanding.** Write each option as `{ text, feedback? }`. Only Quizzes can raise Mastery to 2 automatically. A Topic with Lessons and no Quiz gets a `topic_without_quiz` warning in `check_track`. Reading all the Lessons completes the Topic regardless of Quiz or Exercise results. For an optional transfer Exercise, change one constraint from the worked example. Create a Track Exercise after saving the Lesson and check it with `validate_exercise`.
-7. **Check the saved Lesson.** Omit read-only `summaryHash`, `summaryAudit`, `flowHash` and `flowAudit` from Lesson writes and `hash` and `audit` from Terms and Blocks. When replacing Blocks, retain the content and stable IDs the learner still needs. `create_lesson` returns a summary with the new `id`, `blockIds`, `url` and any warnings. `update_lesson` returns the Lesson and its `url`. Write responses omit private Exercise v2 fields. If `warnings` is present, inspect the named field for tags in prose, broken backticks, missing fences in Exercise solutions, or a Lesson over the recommended Block count, text length, code length or Code Block count. A size warning does not block the save. Pass `dryRun: true` on `edit_lesson_blocks` or a single-Block Tool to preview `charCount`, `textChars`, `codeChars`, `blockCount`, `codeBlockCount` and limit warnings without saving. `charCount` equals `textChars`. `textChars` counts learner-facing prose, including a Code Block title, Prediction prompt, lead and Code Notes, Quiz text, and legacy Exercise `prompt` and `hints`. `codeChars` counts Code Block `code` (including comments), Quiz question and variant snippets, visible Exercise v2 files, legacy Exercise `starterCode` and `solution`, and Comparison `before` and `after` for code languages. A Comparison with `language: "text"`, diagram source and Markdown fences in prose count toward `textChars`. Pass `failOnWarning: true` to reject a dry run or write that crosses a limit or increases a metric already above its limit. An existing excess that stays the same or shrinks still appears in the warnings. Markdown warnings are advisory. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the saved order against the Lesson contract and the Track Audience. To correct one Block, call `update_lesson_block` with its `id` instead of sending the whole Lesson again. To change one field, such as a single Quiz option, call `edit_lesson_blocks` with a `patch` op. To change several Blocks, call `edit_lesson_blocks` once.
+7. **Check the saved Lesson.** Omit read-only `summaryHash`, `summaryAudit`, `flowHash` and `flowAudit` from Lesson writes and `hash` and `audit` from Terms and Blocks. When replacing Blocks, retain the content and stable IDs the learner still needs. `create_lesson` returns a summary with the new `id`, `blockIds`, `url` and any warnings. `update_lesson` returns the Lesson and its `url`. If `warnings` is present, inspect the named field for tags in prose, broken backticks, or a Lesson over the recommended Block count, text length, code length or Code Block count. A size warning does not block the save. Pass `dryRun: true` on `edit_lesson_blocks` or a single-Block Tool to preview `charCount`, `textChars`, `codeChars`, `blockCount`, `codeBlockCount` and limit warnings without saving. `charCount` equals `textChars`. `textChars` counts learner-facing prose, including a Code Block title, Prediction prompt, lead and Code Notes, and Quiz text. `codeChars` counts Code Block `code` (including comments), Quiz question and variant snippets, and Comparison `before` and `after` for code languages. A Comparison with `language: "text"`, diagram source and Markdown fences in prose count toward `textChars`. Pass `failOnWarning: true` to reject a dry run or write that crosses a limit or increases a metric already above its limit. An existing excess that stays the same or shrinks still appears in the warnings. Markdown warnings are advisory. Put literal tags in code and use longer backtick delimiters around code containing backticks. Read the Lesson back with `get_lesson`. Check the saved order against the Lesson contract and the Track Audience. To correct one Block, call `update_lesson_block` with its `id` instead of sending the whole Lesson again. To change one field, such as a single Quiz option, call `edit_lesson_blocks` with a `patch` op. To change several Blocks, call `edit_lesson_blocks` once.
 
 ## Worked references
 
@@ -68,7 +68,7 @@ Read each reference with `resources/read` at `startodel://guide/references/<name
 
 ## Editor support
 
-Match file extensions to the language in Code Block groups and Exercise v2. For legacy Exercises set `language`. Learners can use the editor without an agent.
+Match file extensions to the language in Code Block groups and Exercise v2. Learners can use the editor without an agent.
 
 - **TypeScript and JavaScript, including Node.js 26.** In an Exercise editor or the editable copy of a Runnable Code Block, Language Intelligence loads when the learner first focuses, taps or hovers over the code. It shows types, signatures, documentation, completions and diagnostics. Hover or tap an identifier to inspect it. Use **Go to definition** or F12 to follow an import across a Code Block group. Include the extension in relative imports, for example `./math.ts`. Node built-ins such as `node:fs` and `fs` have bundled types. JavaScript infers types and checks syntax by default. Add `// @ts-check` for type diagnostics.
 - **Other languages.** Expect syntax highlighting only where supported, including Python and SQL. Unsupported Exercise languages open as plain text.
@@ -206,13 +206,11 @@ The warning `quiz_option_position_reference` points to Quiz wording that relies 
 
 ## Exercise v2
 
-Before saving a Track Exercise or updating an existing in-Lesson Exercise v2 Block, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
+Before saving a Track Exercise, follow the [Exercise quality bar and self-review checklist](references/exercise-quality.md). Call `read_guide` with `name: "exercise-quality"` for the checklist and a worked example.
 
 Offer optional practice on one goal in 5 to 10 minutes. A learner can skip every Exercise without affecting Lesson access, completion or Mastery. Design the task so they can solve it without an agent. For [learner practice](04-agent-workflow.md), use `submit_exercise_attempt`. Reserve `validate_exercise` for the author’s dry runs.
 
-**Existing in-Lesson Blocks until migration.** The announcement card shows the goal, introduction, difficulty and estimated minutes. **Solve** opens the Statement and the first unfinished Step. Learners can select any Step, edit starters and read tests. Drafts for the signed-in learner stay in this browser until reset or a change to the original Block Hash. Closing the panel leaves the Review schedule unchanged.
-
-Learners can open one Hint tier at a time or reveal the whole solution before any Check. For `write` and `fix`, **Insert into editor** copies solution files into the starters in authored order. A passing **Check** solves the Step as usual. The panel shows program output, visible Check Results and the learner’s attempt history. Review notes belong to individual attempts. Keep them out of authored Blocks. A change to the original Block Hash starts fresh in **Track progress** while earlier attempts and notes remain in history.
+A learner can ask for one Hint at a time. Revealing any solution closes the whole Exercise as **Solved with help**.
 
 **Shared body.** Use `type: "exercise"` with a structured `statement`. Omit legacy `prompt` and `solution` strings.
 
@@ -244,9 +242,9 @@ Translate only the title, introduction, Statement prose including both example s
 - For each `write` Step, `exercise_too_few_checks` flags fewer than three Checks, counting visible and hidden Check IDs together. `exercise_no_hints` flags an empty Hint list and `exercise_single_hint_tier` flags exactly one tier. A single task counts as one Step.
 - `exercise_hidden_test_leaks` locates a copied Hidden Test line of at least 24 trimmed characters, skipping imports and punctuation. Inspect the field before publishing. The warning never quotes the line.
 
-### Validate a Track Exercise or an in-Lesson Exercise v2 Block
+### Validate a Track Exercise
 
-Before publishing, check every new or edited Track Exercise with `validate_exercise` and `exerciseId`. For an existing in-Lesson Exercise v2 Block, pass `lessonId` and `blockId`. Only the original Owner can validate a saved Exercise. To try a draft before saving it, pass the whole body as `exercise`, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It leaves Exercise execution to `validate_exercise`.
+Before publishing, check every new or edited Track Exercise with `validate_exercise` and `exerciseId`. Only the original Owner can validate a saved Exercise. To try a draft before saving it, pass the whole body as `exercise`, with or without its id. Add `stepId` to select one Step. Fix the returned `findings` at each `patchPath` and run the Tool again. Then run `check_track` for the whole Track. It leaves Exercise execution to `validate_exercise`.
 
 - For `write` and `fix`, supply one solution file per starter in the same order. The Runner uses the starter paths and the same visible tests and Hidden Tests for both runs. A starter is unfinished if any Check fails or errors in a complete report. For example, the function under test can throw `new Error('TODO')`. If you see `exercise_starter_passes_all_checks`, leave the starter unfinished or strengthen a Check.
 - If a `write` or `fix` solution produces `exercise_solution_fails_checks`, inspect `failures` in authored order. Each failed or errored Check has an `id`, `visibility` and a bounded `message`. Node assertions include expected and actual values in the message. A Hidden Test can have an empty message. The finding also lists visible `checkIds` and `hiddenCheckIds`. Keep these diagnostics private.
@@ -257,7 +255,7 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 
 ### Track Exercises for the original Owner
 
-**Use Track Exercises for new practice.** Save the Lessons first. Choose the smallest set of required Lessons that teaches the task. Add extra reading to `relatedLessons` without delaying access. Learners see locked Exercises on the Track and can open the dedicated page once they have read every required Lesson. A solve or solution reveal closes the Exercise permanently. Give a different problem a new ID. Keep existing in-Lesson Blocks in place until migration. See [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).
+**Use Track Exercises for new practice.** Save the Lessons first. Choose the smallest set of required Lessons that teaches the task. Add extra reading to `relatedLessons` without delaying access. Learners see locked Exercises on the Track and can open the dedicated page once they have read every required Lesson. A solve or solution reveal closes the Exercise permanently. Give a different problem a new ID. See [ADR 0056](https://github.com/startodel/startodel/blob/main/docs/adr/0056-track-exercises.md).
 
 - `create_track_exercise` takes `trackId`, a v2 `body` without a Block id and at least one Lesson id in `unlockedBy`. Both Lesson lists must use distinct ids from this Track. `relatedLessons` defaults to `unlockedBy`. Every `write` or `fix` Step requires executable Checks.
 - `list_track_exercises` takes `trackId` and returns summaries in Track order. Pass an `id` as `exerciseId` to `get_track_exercise` for the full private body and revision.
@@ -270,54 +268,7 @@ A warning `exercise_auto_migrated` with `exerciseId` means the platform already 
 
 To replace the body, use `update_track_exercise` with a complete ordinary v2 body and `expectedRevision`. Supply the missing labels and respect current length limits. Add executable Checks to a `write`; a `predict` needs a visible program and an `explain` needs a rubric. Keep Checks empty for the last two. A valid replacement removes the mark and restores normal assessment. Never supply `migration` yourself. Run `validate_exercise` and `check_track` afterward.
 
-## Migrate existing Exercise Blocks
-
-`check_track` reports one migration warning per Exercise Block with `lessonId`, `blockId` and `patchPath`. A v2 Block gets `exercise_block_not_migrated` at `statement.goal`. A Legacy Exercise gets `exercise_legacy_format` at `prompt` instead. Group warnings by Lesson and convert Legacy Exercises to v2 first. See the [worked migration](references/legacy-exercise-migration.md).
-
-### Move existing Exercise v2 Blocks to Track Exercises
-
-Use `migrate_lesson_exercises` when the original Owner wants to move practice out of one Lesson. An Enrollment gives no permission to migrate. Leave the Blocks in place until the Tool moves them.
-
-1. **Preview first.** Pass `lessonId` and `dryRun: true`. Review each Block id, title and every destination Track and zero-based position in `conversions`. A shared Lesson affects all its Tracks. The preview makes no changes.
-2. Review each reason in `skipped`. For a legacy Exercise, start with `draft_exercise_migration` and follow the conversion procedure below. If validation fails, fix the reported problem. Every `write` and `fix` needs executable Checks. If there is no destination Track, check the Topic’s Track membership. If a Block id was already migrated, check the destination with `list_track_exercises`. For a different task, use `create_track_exercise`.
-3. Check each eligible Block with `validate_exercise` before moving it. Migration checks the schema without running code. Repeat the preview after edits. When ready, pass the same `lessonId` and `dryRun: false`. This uses current content and positions. It appends eligible Exercises in Lesson order, copies v2 Translations, sets both Lesson lists to the source Lesson alone and removes the converted Blocks together. Skipped Blocks stay in place.
-4. Check the returned `exerciseId` values with `list_track_exercises` and run `check_track` on every affected Track. If delivery fails, preview again. A retry leaves converted Blocks alone.
-
-The original Block Hash and each learner’s history and private review notes carry over. Only passes on every Step at that hash earn Solved. Earlier solution views remain private and never earn Solved with help. Track Exercises currently display the original language.
-
-### Migrate one legacy Exercise to Exercise v2
-
-1. Run `check_track` with `track` (slug or UUID). Pick an `exercise_legacy_format` warning from `issues` and record its `lessonId` and `blockId`. Its `patchPath` is `prompt`. `hasRequiredForPracticeCompletion` reports whether the ignored `requiredForPracticeCompletion` field is present, even when false. Leave it out of the converted Block.
-2. Call `get_lesson` with `lessonId` and no `language`. Find the Block by id and keep the Lesson’s `revision`. Call `draft_exercise_migration` with `lessonId` and `blockId`. It returns `draft` and `notes` without saving or running anything.
-3. Compare the draft with the original prompt, starter, hints and solution. Split the prompt into `goal`, `requirements`, `examples` and any `constraints` inside `statement`. Recover omitted details and check final newlines. Name the concept in `introduction` and explain the solution in `explanation`. Replace every TODO object with a value of the expected type.
-4. Keep the task’s `kind`.
-   - For `write` (the default), supply an editable `starter`, a `solution` and visible `test` files with matching visible Checks. Use each Check id as its test name.
-   - For `predict`, show one `readonly` program and put exact stdout in the solution file. Use `checks: []`.
-   - For `explain`, supply a nonempty `rubric` and a model answer. Use `checks: []`.
-5. Aim for 5 to 10 minutes in `statement.estimatedMinutes`. Choose `difficulty` from `easy`, `medium` or `hard`. Split longer work into Steps. Mark a Capstone with `capstone: true`, required above 15 minutes. Order hints from `nudge` through `concept` to `near-solution`.
-6. Pass the whole completed Block inline as `exercise` to `validate_exercise`. Omit `lessonId` and `blockId`. Resolve each finding and repeat until `findings` is empty. A `not_verified` result still needs investigation.
-7. Call `update_lesson_block` with `lessonId`, the original `blockId`, the completed `block` and the Lesson’s `revision` as `expectedRevision`. Earlier Exercise Attempts stay linked. The new Block Hash changes their `versionStatus` to `outdated`. Attempts without a hash stay `unknown`. For a different task, use `create_track_exercise` and leave the original task intact.
-8. Call `get_translation_status` with `track`. The Lesson’s existing Translations become stale. With the same id, the legacy text stays stored but lacks the v2 fields and matching Block Hash. Readers see the original v2 Block even when `untranslatedBlockIds` omits its id.
-9. Review each whole Lesson Translation. Translate the v2 prose under the current Block id, keeping Step and Check ids and Hint tiers in order. Omit files and settings. Call `update_lesson` with `lessonId`, `language` and the full translated `blocks` list. This replaces the list. To refresh just one Block, use `update_lesson_block` with `language`. Verify the wording with `get_lesson` and `language`.
-10. Run `check_track` again. Expect `exercise_block_not_migrated` in place of `exercise_legacy_format` for this Block. Resolve Stale Translation warnings before migrating the Lesson.
-
-### Maintain a legacy Exercise
-
-When maintaining an existing legacy `write` Exercise (the default kind), prefer explicit `starterCode` and `language`. Without a starter the editor can lift the first fenced example from the prompt. Without a language it can infer one from the fence or starter. A legacy `predict` or `explain` Exercise about a program must show it in `starterCode` (read-only inside the Exercise) or in a Code Block directly above. Never ask about unseen code. Avoid “in the example”, “in the next example” and equivalent phrases in other languages.
-
-Write the `prompt`, each hint in `hints`, and the `solution` in Markdown. The learner can reveal the solution after trying the Exercise. Supply `starterCode` as raw source without a Markdown fence, for example `// TODO: print 42`. Put solution code in a language-tagged fence as shown here.
-
-````markdown
-```js
-console.log(42);
-```
-````
-
-Lesson writes and dry runs report a warning on `<blockId>.solution` when a `write` Exercise specifies a programming `language` and its solution lacks nonempty fenced code. The write still succeeds. The same warning appears in `check_track` as `exercise_solution_without_code`.
-
-For legacy Exercises, `exercise_empty_prompt` flags a prompt shorter than 10 trimmed characters. `predict_exercise_without_code` flags a prediction or program-based explanation that points to missing or later code. A nonempty `starterCode`, a prompt fence with code or any earlier Code Block satisfies the check. For `write`, `exercise_starter_equals_solution` flags a starter identical to the solution or its fenced code. Set `checkStarterTodo: true` to flag a starter without a TODO or NotImplemented marker (`exercise_starter_without_todo`).
-
-When learners should write code in each Topic, pass `checkWriteExercise: true` to `check_track`. A Topic with in-Lesson Exercises but no in-Lesson `write` task or Step gets one `topic_without_write_exercise` warning with its `topicId` and `slugs`. An Exercise without a `kind` counts as `write`. A Topic without Exercises gets no missing Exercise warning. The check is off by default and its warning leaves `ok` unchanged.
+When learners should write code, pass `checkWriteExercise: true` to `check_track`. A Topic whose Lessons unlock Track Exercises but no `write` task or Step receives one `topic_without_write_exercise` warning with its `topicId` and `slugs`. A Topic without Exercises gets no missing Exercise warning.
 
 ## Translations
 
@@ -327,7 +278,7 @@ Pass `language` to write a Translation. Omit it, or pass the Original Language, 
 
 With `update_lesson` and `language`, send translated `terms` as a list, using each original Term id. Translate the name, aliases and definition together. Include the spellings used in the translated prose. `get_translation_status` lists `untranslatedTermIds` for Lessons with a glossary. A missing Term falls back to its original text.
 
-Translate every learner-facing text field. Keep code, identifiers and technical terms as in the original, including inside Markdown, and leave the code `language` unchanged. Key each translated Block by its original Block id and keep its type. A Comparison Block translates `before` and `after` only when its `language` is `text`. Keep a diagram’s type and the same nodes and edges. Translate Quiz prompts, option text, option feedback and explanations. Omit `questions[i].code` in a Translation or repeat the identical object. This also applies to Question Variants. The reader always uses the current original snippet. Keep Quiz option order: the same number of questions, the same number and order of options, and the same `correctIndex`. Keep the legacy Exercise `kind` and `starterCode` from the original. A Block with no translated text shows the original.
+Translate every learner-facing text field. Keep code, identifiers and technical terms as in the original, including inside Markdown, and leave the code `language` unchanged. Key each translated Block by its original Block id and keep its type. A Comparison Block translates `before` and `after` only when its `language` is `text`. Keep a diagram’s type and the same nodes and edges. Translate Quiz prompts, option text, option feedback and explanations. Omit `questions[i].code` in a Translation or repeat the identical object. This also applies to Question Variants. The reader always uses the current original snippet. Keep Quiz option order: the same number of questions, the same number and order of options, and the same `correctIndex`. A Block with no translated text shows the original.
 
 Reordering original options or questions invalidates the Translation at each affected question position. The reader shows the whole original question there. Editing or moving a Question Variant invalidates its translated wording. Read `get_lesson` with `language` for the zero-based positions in `quizTranslationFallbacks`, or look for a Stale Translation warning from `check_track` with a Block id and question path. Reread the original and rewrite the Quiz Translation in the new order to restore it.
 
@@ -337,7 +288,7 @@ After you edit an original, call `get_translation_status`, refresh the Translati
 
 ## Order Lessons in a Topic
 
-`list_lessons` returns each Lesson in teaching order. The default is a summary: `id`, `title`, `topicSlug`, zero-based `position`, `blockCount`, `charCount`, `textChars`, `codeChars`, `updatedAt`, `readAt`, `language`, `revision` and `translation`. It does not include Blocks. Pass `includeBlocks: true` when you need the bodies. Read one full Lesson with `get_lesson`. Pass `language` to read a Translation in either mode. Both counts use the Blocks in the requested language, including any translated legacy Exercise solution. `charCount` equals `textChars`.
+`list_lessons` returns each Lesson in teaching order. The default is a summary: `id`, `title`, `topicSlug`, zero-based `position`, `blockCount`, `charCount`, `textChars`, `codeChars`, `updatedAt`, `readAt`, `language`, `revision` and `translation`. It does not include Blocks. Pass `includeBlocks: true` when you need the bodies. Read one full Lesson with `get_lesson`. Pass `language` to read a Translation in either mode. Both counts use the Blocks in the requested language. `charCount` equals `textChars`.
 
 `create_lesson` appends when `afterLessonId` is omitted or `null`. `null` does not mean the first position. Pass `afterLessonId` of a Lesson in the same Topic to insert the new Lesson immediately after it. A missing id writes nothing. The default result is a summary with `id`, `title`, `topicSlug`, `position`, `blockCount`, `charCount`, `textChars`, `codeChars`, `updatedAt`, `blockIds`, `language`, `revision`, `translation`, `url` and any warnings. `charCount` equals `textChars`. Pass `includeBlocks: true` for the full Blocks. Pass `track` (slug or UUID) to select one of the Topic’s Tracks for the `authoring` hint. Without it, the hint appears only when the Topic belongs to exactly one Track. The new `id` is in the summary, so you do not need the Blocks to continue.
 
@@ -347,22 +298,21 @@ After you edit an original, call `get_translation_status`, refresh the Translati
 
 ## Read a whole Track
 
-`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. Like `list_lessons`, it includes Quiz answers and legacy Exercise solutions. An Enrollment grants read access to the author’s Lessons. Only the Owner receives `expectedOutput` in JSON.
+`get_track_content` reads every Topic on a Track in teaching order, with each Lesson's Blocks and Terms, in one call. Use it to proofread or audit a Track instead of calling `list_lessons` once per Topic. Pass exactly one of `track` (slug or UUID) and `trackId` (UUID). It returns the Track id, slug and title, then each Topic's id, slug, title and position, then each Lesson's id, revision, updatedAt, title, position, summary when one is set, Terms and Blocks. Like `list_lessons`, it includes Quiz answers. An Enrollment grants read access to the author’s Lessons. Only the Owner receives `expectedOutput` in JSON.
 
 Each Lesson includes `textChars`, `codeChars`, `blockCount` and `codeBlockCount` for all its stored Blocks, even when `blockTypes` filters the returned Blocks. Compare these counts with the same keys in the top-level `limits` object on each page. The recommended maxima are 6000 text characters, 6000 code characters, 12 Blocks and 3 Code Blocks per Lesson.
 
 Prerequisites come before their dependents, including across page boundaries. Topic positions refer to membership order. Pass `topicSlugs` to keep only those member Topics, still in teaching order. An unknown slug is rejected. Pass `blockTypes`, for example `quiz`, to keep only those Blocks. A Lesson or Topic with nothing left is omitted. Pass `limit` (1–100) to page by Topic. When more Topics remain, the response includes `nextCursor`. Pass that Topic id as `cursor` to continue. Omit `limit` to return every selected Topic. `limit` counts Topics before the Block filter, so a page can be empty when none of those Topics have a matching Block, and `nextCursor` still moves forward.
 
-For proofreading, pass `format: "markdown"` to get a `markdown` document per Lesson. Each Block heading ends in `{#blockId}`. Code is fenced and Quiz question snippets appear in language-tagged fences between the prompt and its options. Quizzes list each option with its feedback and mark the correct option. Both formats include each legacy Exercise’s kind, defaulting to `write` when omitted. The default `json` format returns Blocks. Both formats keep whole-Lesson counters and the same Topic pages.
+For proofreading, pass `format: "markdown"` to get a `markdown` document per Lesson. Each Block heading ends in `{#blockId}`. Code is fenced and Quiz question snippets appear in language-tagged fences between the prompt and its options. Quizzes list each option with its feedback and mark the correct option. The default `json` format returns Blocks. Both formats keep whole-Lesson counters and the same Topic pages.
 
 Use `exclude` with either format to omit field groups from the response.
 
-| Group         | Fields omitted                                                                                                             |
-| ------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `solutions`   | Expected Output, private Exercise v2 fields, legacy Exercise solution, Quiz correct index, explanation and option feedback |
-| `starterCode` | Exercise starter code including v2 starter files                                                                           |
-| `code`        | Code Block source, Quiz question snippets, code Comparison sides and Diagram source                                        |
-| `links`       | Link and Video URLs                                                                                                        |
+| Group       | Fields omitted                                                                      |
+| ----------- | ----------------------------------------------------------------------------------- |
+| `solutions` | Expected Output, Quiz correct index, explanation and option feedback                |
+| `code`      | Code Block source, Quiz question snippets, code Comparison sides and Diagram source |
+| `links`     | Link and Video URLs                                                                 |
 
 ## Find a phrase across a Track
 

@@ -1,4 +1,3 @@
-import { exerciseV2 } from "./exercise-v2";
 import { expect, test } from "vite-plus/test";
 import type { LessonBlocks } from "@startodel/core";
 import { projectLessonContent } from "../server/mcp/content-projection";
@@ -65,15 +64,6 @@ const blocks: LessonBlocks = [
       },
     ],
   },
-  {
-    type: "exercise",
-    id: "try",
-    prompt: "Run the example.",
-    starterCode: "start()",
-    language: "js",
-    solution: "finish()",
-    hints: ["Use a timer."],
-  },
 ];
 
 test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => {
@@ -97,9 +87,6 @@ test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => 
     "Before prose",
     "https://example.com",
     "Feedback.",
-    "start()",
-    "finish()",
-    "Use a timer.",
     "turn (turns) — One pass of the event loop.",
   ])
     expect(document).toContain(text);
@@ -109,7 +96,7 @@ test("exclusions drop the same field groups from both content formats", () => {
   for (const format of ["json", "markdown"] as const) {
     const view = projectLessonContent(lesson, blocks, {
       format,
-      exclude: ["solutions", "starterCode", "code", "links"],
+      exclude: ["solutions", "code", "links"],
     });
     const text = JSON.stringify(view);
     for (const removed of [
@@ -118,8 +105,6 @@ test("exclusions drop the same field groups from both content formats", () => {
       "[x]",
       "console.log(42)",
       "Feedback.",
-      "finish()",
-      "start()",
       "// ```",
       "a()",
       "b()",
@@ -135,38 +120,9 @@ test("exclusions drop the same field groups from both content formats", () => {
       "A precedes B.",
       "What will this print?",
       "Beta",
-      "Use a timer.",
       "One pass of the event loop.",
     ])
       expect(text).toContain(kept);
-  }
-  expect(
-    projectLessonContent(lesson, blocks, { exclude: ["starterCode"] }).blocks?.at(-1),
-  ).toMatchObject({ solution: "finish()" });
-  expect(
-    projectLessonContent(lesson, blocks, { exclude: ["solutions"] }).blocks?.at(-1),
-  ).toMatchObject({ starterCode: "start()" });
-});
-
-test("Track content preserves the legacy flag in JSON and omits the requirement in Markdown", () => {
-  const exercise = {
-    type: "exercise" as const,
-    id: "predict",
-    prompt: "What prints first?",
-    solution: "42",
-    requiredForPracticeCompletion: true,
-  };
-  for (const kind of [undefined, "predict", "explain"] as const) {
-    const blocks = [{ ...exercise, ...(kind && { kind }) }];
-    for (const exclude of [undefined, ["solutions"] as const]) {
-      const options = { exclude: exclude ? [...exclude] : undefined };
-      expect(projectLessonContent(lesson, blocks, options).blocks).toMatchObject([
-        { kind: kind ?? "write", requiredForPracticeCompletion: true },
-      ]);
-      const { markdown } = projectLessonContent(lesson, blocks, { ...options, format: "markdown" });
-      expect(markdown).toContain(`**Kind**: ${kind ?? "write"}`);
-      expect(markdown).not.toContain("Required for practice completion");
-    }
   }
 });
 
@@ -200,21 +156,5 @@ test("group source appears once per file in Markdown and respects code exclusion
     expect(prose).toContain("predict-output");
     expect(prose).toContain("Which message prints first?");
     expect(prose).toContain("Start a worker.");
-  }
-});
-
-test("Exercise v2 exports carry visible files and checks without disclosing author fields", () => {
-  for (const format of ["json", "markdown"] as const) {
-    const read = projectLessonContent(lesson, [exerciseV2], { format, exclude: ["solutions"] });
-    const body = JSON.stringify(read);
-    expect(body).toContain("Correct the increment.");
-    expect(body).toContain("Increments two");
-    expect(body).toContain("inc.test.js");
-    expect(body).not.toContain("private-");
-    const omitted = projectLessonContent(lesson, [exerciseV2], {
-      format,
-      exclude: ["solutions", "code", "starterCode"],
-    });
-    expect(JSON.stringify(omitted)).not.toMatch(/inc\.js|fixture\.js|inc\.test\.js|private-/);
   }
 });

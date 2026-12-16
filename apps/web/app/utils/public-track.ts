@@ -31,11 +31,10 @@ export function publicBoardTopics<T extends Pick<PublicTopic, "slug" | "title">>
 
 /** Study time and practice of several Lessons together. Lessons without an estimate add nothing. */
 export function totalEffort(parts: (LessonEffort | undefined)[]): LessonEffort {
-  const total = { minutes: 0, questions: 0, exercises: 0 };
+  const total = { minutes: 0, questions: 0 };
   for (const part of parts) {
     total.minutes += part?.minutes ?? 0;
     total.questions += part?.questions ?? 0;
-    total.exercises += part?.exercises ?? 0;
   }
   return total;
 }

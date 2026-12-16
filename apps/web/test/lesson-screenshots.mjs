@@ -1,4 +1,3 @@
-import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import assert from "node:assert/strict";
 import en from "../i18n/locales/en.json" with { type: "json" };
 import ruCopy from "../i18n/locales/ru.json" with { type: "json" };
@@ -437,8 +436,8 @@ export async function checkQuizSignals({ page, owner, visit, shot }) {
     const prefix = locale === "ru" ? "/ru" : "";
     const [elevation, gradient, ascent] = track.topics;
     const interval = elevation.blocks.find((b) => b.type === "quiz").questions[0];
-    const slope = gradient.blocks.find((b) => b.type === "exercise");
-    const climb = ascent.blocks.find((b) => b.type === "exercise");
+    const slope = gradient.task,
+      climb = ascent.task;
     const variants =
       locale === "ru"
         ? [
@@ -775,9 +774,7 @@ export async function checkCodePanel({ page, owner, visit, shot, runner }) {
   }
 }
 
-const starter = "function Counter() {\n  const count = 0;\n  return <b>{count}</b>;\n}";
-
-export async function checkLessonInteractions({ db, page, owner, visit, shot }) {
+export async function checkLessonInteractions({ page, owner, visit, shot }) {
   await owner.updateProfile({ onboardedAt: new Date() });
   for (const locale of ["en", "ru"]) {
     const ru = locale === "ru";
@@ -807,7 +804,7 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
     const definition = ru
       ? "Построение представления компонента."
       : "Producing a view of the component.";
-    const lesson = await seedExerciseLesson(db, owner, {
+    const lesson = await owner.createLesson({
       topicId: topic.id,
       title: ru ? "Первый рендер" : "First render",
       terms: [{ id: "render", term, definition }],
@@ -827,17 +824,6 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
             "```",
           ].join("\n"),
         },
-        {
-          id: "counter",
-          type: "exercise",
-          prompt:
-            (ru ? "Измените начальное значение счётчика." : "Change the counter’s initial value.") +
-            "\n\n```jsx\n" +
-            starter +
-            "\n```",
-          hints: [ru ? "Найдите переменную count." : "Find the count variable."],
-          solution: "const count = 1;",
-        },
         { id: "state", type: "quiz", questions },
       ],
     });
@@ -847,12 +833,6 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
     });
     const prefix = ru ? "/ru" : "";
     const path = prefix + "/lessons/" + lesson.id + "?track=" + track.slug;
-    const exercise = page.locator(".s-exercise");
-    const editor = exercise.getByRole("textbox", {
-      name: ru ? "Редактор задачи" : "Exercise editor",
-    });
-    const reset = exercise.getByRole("button", { name: ru ? "Сбросить" : "Reset" });
-    const readBuffer = async () => (await editor.locator(".cm-line").allTextContents()).join("\n");
     const quiz = page.locator(".s-quiz");
     const footer = page.locator(".lesson__end");
     const hint = footer.getByText(messages.lesson.markHint, { exact: true });
@@ -861,13 +841,6 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
     const forwardName = messages.lesson.next;
     // An unread Lesson renders the next action as a button. It marks this Lesson read, then leaves.
     const forwardButton = footer.getByRole("button", { name: forwardName });
-
-    // Inspect the server response before hydration, including its escaping of JSX.
-    const html = await (await page.request.get(new URL(path, page.url()).href)).text();
-    assert.match(
-      html,
-      /<pre[^>]*class="s-editor__fallback"[^>]*>function Counter\(\) \{[\s\S]*?&lt;b&gt;\{count\}&lt;\/b&gt;;/,
-    );
 
     for (const width of [390, 1440]) {
       await page.setViewportSize({ width, height: 900 });
@@ -886,7 +859,6 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
           .context()
           .addCookies([{ name: "startodel-theme", value: theme, url: new URL(page.url()).origin }]);
         await visit(path);
-        await editor.waitFor();
         await page.evaluate(() => document.fonts.ready);
         assert.equal(await trigger.count(), 1);
         assert.equal(await trigger.textContent(), term);
@@ -917,35 +889,6 @@ export async function checkLessonInteractions({ db, page, owner, visit, shot }) 
           await trigger.elementHandle(),
         );
       }
-      assert.equal(await exercise.locator("pre").count(), 0);
-      assert.equal(await readBuffer(), starter);
-      assert.ok(await reset.isDisabled());
-      await capture("editor-default", exercise);
-      await editor.press("Control+Home");
-      await editor.press("ArrowDown");
-      await editor.press("End");
-      await editor.press("ArrowLeft");
-      await editor.press("Backspace");
-      await page.keyboard.insertText("1");
-      const edited = starter.replace("= 0", "= 1");
-      assert.equal(await readBuffer(), edited);
-      assert.ok(await reset.isEnabled());
-      await capture("editor-edited", exercise);
-      await visit(path);
-      await editor.waitFor();
-      assert.equal(await readBuffer(), edited);
-      await reset.click();
-      assert.equal(await readBuffer(), starter);
-      assert.ok(await reset.isDisabled());
-      assert.equal(
-        await page.evaluate(
-          (key) => localStorage.getItem(key),
-          "startodel:exercise:" + lesson.id + ":counter",
-        ),
-        null,
-      );
-      await capture("editor-reset", exercise);
-
       const gaps = [];
       for (const [i, q] of questions.entries()) {
         const group = quiz.getByRole("group", { name: `0${i + 1} ${q.prompt}` });

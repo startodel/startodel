@@ -59,15 +59,13 @@ export const tracks = [
             markdown:
               "Обе тропы поднимаются на 40 м. На плане первая проходит 200 м, вторая — 400 м. Средний уклон первой равен 40 / 200 = 20 %, второй — 10 %. При одном масштабе и сечении тесно расположенные горизонтали указывают на более крутой склон.",
           },
-          {
-            type: "exercise",
-            kind: "explain",
-            prompt:
-              "Две прямые тропы пересекают по три горизонтали поперёк склона. На какой тропе средний уклон больше, если на плане одна вдвое короче другой?",
-            solution:
-              "На короткой. При одинаковом наборе высоты вдвое меньшее горизонтальное расстояние даёт вдвое больший средний уклон.",
-          },
         ],
+        task: {
+          prompt:
+            "Две прямые тропы пересекают по три горизонтали поперёк склона. На какой тропе средний уклон больше, если на плане одна вдвое короче другой?",
+          solution:
+            "На короткой. При одинаковом наборе высоты вдвое меньшее горизонтальное расстояние даёт вдвое больший средний уклон.",
+        },
       },
       {
         slug: "ru-nabor",
@@ -79,13 +77,11 @@ export const tracks = [
             markdown:
               "Маршрут начинается на высоте 100 м, поднимается до 140 м, спускается до 120 м и заканчивается на 150 м. Перепад между стартом и финишем — 50 м. Но ноги прошли два подъёма, на 40 и на 30 м.",
           },
-          {
-            type: "exercise",
-            kind: "predict",
-            prompt: "Как изменится суммарный набор, если после финиша спуститься со 150 до 130 м?",
-            solution: "Останется 70 м. Спуск изменяет высоту финиша, но не прибавляет подъём.",
-          },
         ],
+        task: {
+          prompt: "Как изменится суммарный набор, если после финиша спуститься со 150 до 130 м?",
+          solution: "Останется 70 м. Спуск изменяет высоту финиша, но не прибавляет подъём.",
+        },
       },
     ],
   },
@@ -149,15 +145,13 @@ export const tracks = [
             markdown:
               "Both paths gain 40 m. One covers 200 m horizontally and the other 400 m. Divide rise by horizontal distance to get average gradients of 20% and 10%. On the same map, closely spaced contours indicate a steeper slope.",
           },
-          {
-            type: "exercise",
-            kind: "explain",
-            prompt:
-              "Two straight paths cross the same contours at right angles. One path is twice as long on the map. Which has the gentler average gradient?",
-            solution:
-              "The longer path spreads the same rise over twice the horizontal distance, halving the average gradient.",
-          },
         ],
+        task: {
+          prompt:
+            "Two straight paths cross the same contours at right angles. One path is twice as long on the map. Which has the gentler average gradient?",
+          solution:
+            "The longer path spreads the same rise over twice the horizontal distance, halving the average gradient.",
+        },
       },
       {
         slug: "en-ascent",
@@ -169,15 +163,13 @@ export const tracks = [
             markdown:
               "A route climbs from 100 m to 140 m, drops to 120 m and finishes at 150 m. It ends 50 m above its start. Total ascent counts each uphill leg, giving 40 m + 30 m = 70 m.",
           },
-          {
-            type: "exercise",
-            kind: "predict",
-            prompt:
-              "Extend the route with a descent from 150 m to 130 m. What is the new total ascent?",
-            solution:
-              "Still 70 m. The final descent changes the endpoint elevation without adding a climb.",
-          },
         ],
+        task: {
+          prompt:
+            "Extend the route with a descent from 150 m to 130 m. What is the new total ascent?",
+          solution:
+            "Still 70 m. The final descent changes the endpoint elevation without adding a climb.",
+        },
       },
     ],
   },

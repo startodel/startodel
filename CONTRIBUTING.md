@@ -63,8 +63,6 @@ Run `pnpm shots` from the root or `apps/web`. Use `pnpm shots --google-signin --
 
 Use `pnpm shots --editor --deterministic` to capture a TypeScript hover, completion list and diagnostic in both themes at 1440px and 390px.
 
-Use `pnpm shots --exercise-check --deterministic` to capture the Solve panel, revealed hints and failing and passing Checks at 390px and 1440px in both themes. The app talks to the loopback Runner fixture.
-
 Use `pnpm shots --code-run --deterministic` to capture a single runnable Code Block and a group in the showcase, plus annotated single-file and group specimens and a group in the Lesson reader, at 1440px and 390px in both themes. Both this flow and the full walkthrough capture the Russian and English Code Block preview, the open panel before Run and the result with Code Notes at both widths. At 1440px they also capture the open `run-only` and `edit-code` panels in both languages. They check that Run and toggling Code Notes keep the next Block in place in all three modes. The showcase supplies sample output. The Lesson sends both files to the loopback fixture in `apps/web/test/fake-runner.ts`, which returns sample output without executing the code.
 
 Use `pnpm shots --topic-header` to capture the Public Track syllabus and the opened Topic with its Mastery popover closed and open, in Russian and English at 1280px and 390px.

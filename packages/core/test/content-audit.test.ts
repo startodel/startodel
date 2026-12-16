@@ -118,13 +118,8 @@ test("Topic flow binds objectives and ordered Lesson content, independent of pre
   const topic = { title: "Plans", summary: "Read a plan", objectives: ["Compare costs"] };
   const block = { type: "theory" as const, id: "cost", markdown: "Find the cost." };
   const read = { title: "Read", summary: "Find cost", blocks: [block] };
-  const exercise = {
-    type: "exercise" as const,
-    id: "try",
-    prompt: "Compare two plans.",
-    solution: "Compare total costs.",
-  };
-  const apply = { title: "Apply", summary: null, blocks: [exercise] };
+  const task = { type: "theory" as const, id: "try", markdown: "Compare two plans." };
+  const apply = { title: "Apply", summary: null, blocks: [task] };
   const lessons = [read, apply];
   const hash = subjectHash.topicFlow(topic, lessons);
   const translated = { ...topic, translation: "Планы" };
@@ -144,7 +139,7 @@ test("Topic flow binds objectives and ordered Lesson content, independent of pre
     [{ ...read, title: "First scan" }, apply],
     [{ ...read, summary: null }, apply],
     [{ ...read, blocks: [{ ...block, markdown: "Find a scan." }] }, apply],
-    [read, { ...apply, blocks: [{ ...exercise, prompt: "Estimate cost." }] }],
+    [read, { ...apply, blocks: [{ ...task, markdown: "Estimate cost." }] }],
   ])
     expect(subjectHash.topicFlow(topic, changed)).not.toBe(hash);
 });

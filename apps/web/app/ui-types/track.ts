@@ -79,7 +79,6 @@ export interface TrackPageLinks {
   codes?: LinkTarget;
 }
 
-type ExerciseLink = { lessonId: string; blockId: string; title: string };
 export interface TrackProgress {
   perTrack: { trackSlug: string; readCount: number; lessonCount: number }[];
   perTopic: {
@@ -90,7 +89,6 @@ export interface TrackProgress {
     lessonCount: number;
   }[];
   trackExercises?: { total: number; solved: number; solvedWithHelp: number };
-  exercises: Record<"solved" | "attempted" | "notStarted", ExerciseLink[]>;
   quizMistakes: {
     lessonId: string;
     blockId: string;

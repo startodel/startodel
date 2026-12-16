@@ -527,7 +527,7 @@ function validateExercise(
     );
 }
 
-function exerciseBlocks<T extends z.ZodType>(idSchema: T) {
+function exerciseBodies<T extends z.ZodType>(idSchema: T) {
   const shared = {
     type: z.literal("exercise"),
     id: idSchema,
@@ -555,14 +555,15 @@ function exerciseBlocks<T extends z.ZodType>(idSchema: T) {
 }
 
 export { id as BlockId };
-export const ExerciseV2Input = z.union(exerciseBlocks(id.optional()));
+export const ExerciseV2Input = z.union(exerciseBodies(id.optional()));
 export type ExerciseV2Input = z.infer<typeof ExerciseV2Input>;
+export type ExerciseV2 = ExerciseV2Input & { id: string };
 
 const lessonIds = z
   .array(z.guid().toLowerCase())
   .refine((ids) => new Set(ids).size === ids.length, "Supply distinct Lesson ids");
 export const TrackExerciseInput = z.strictObject({
-  body: z.union(exerciseBlocks(z.never().optional())).superRefine((body, ctx) => {
+  body: z.union(exerciseBodies(z.never().optional())).superRefine((body, ctx) => {
     for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
       if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
         ctx.addIssue({
@@ -642,7 +643,7 @@ const codeFiles = z
   });
 
 function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, question: Q) {
-  const original = z.discriminatedUnion("type", [
+  return z.discriminatedUnion("type", [
     z.strictObject({ type: z.literal("theory"), id: idSchema, title: shortTitle, markdown }),
     z
       .strictObject({
@@ -794,58 +795,7 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       title: shortTitle,
       questions: z.array(question).min(1).max(maxQuizQuestions),
     }),
-    z.strictObject({
-      type: z.literal("exercise"),
-      requiredForPracticeCompletion: z
-        .boolean()
-        .optional()
-        .describe("Legacy field. Accepted for compatibility and ignored."),
-      kind: z.enum(["write", "predict", "explain"]).optional().meta({
-        default: "write",
-        description:
-          "Use write (default) to implement code, predict to predict output before the trace, or explain to reason about behavior.",
-      }),
-      id: idSchema,
-      title: shortTitle,
-      prompt: markdown.meta({
-        description:
-          "Markdown instructions for the learner. Never ask about an unseen or next example.",
-      }),
-      solution: markdown.meta({
-        description:
-          "Markdown revealed after the learner tries the Exercise. Put code in a language-tagged fence.\n\n```js\nconsole.log(42);\n```",
-      }),
-      starterCode: z.string().max(50_000).optional().meta({
-        description:
-          "Raw source without a Markdown fence. Shown read-only for predict and explain. Show the program here or in a Code Block directly above the Exercise.",
-      }),
-      language: z.string().min(1).max(100).optional(),
-      hints: z.array(markdown).max(20).optional().meta({
-        description: "Markdown hints shown one at a time.",
-      }),
-    }),
   ]);
-  // Strict objects distinguish v2 by statement. Report only the matching shape's
-  // issues, retaining field paths even when another branch also failed.
-  return z.union([original, ...exerciseBlocks(idSchema)]).check(
-    z.superRefine(
-      (_, ctx) => {
-        const issue = ctx.issues[0];
-        if (issue?.code !== "invalid_union" || issue.path?.length || issue.errors.length !== 3)
-          return;
-        const input = issue.input;
-        const v2 =
-          input &&
-          typeof input === "object" &&
-          "type" in input &&
-          input.type === "exercise" &&
-          "statement" in input;
-        const errors = issue.errors[v2 ? ("steps" in input ? 2 : 1) : 0]!;
-        ctx.issues.splice(0, 1, ...errors.map((error) => ({ input: undefined, ...error })));
-      },
-      { when: ({ issues }) => issues[0]?.code === "invalid_union" },
-    ),
-  );
 }
 function validateQuiz(
   block: { id?: string; type: string; questions?: unknown },
@@ -870,6 +820,7 @@ export const CodeTranslationFields = z.strictObject({
     .max(CODE_GROUP_FILES.max)
     .optional(),
 });
+export type ExerciseTranslation = z.infer<typeof ExerciseTranslationFields>;
 const translatedTask = z
   .strictObject({
     instructions: exerciseText,
@@ -879,7 +830,7 @@ const translatedTask = z
     rubric: criteria,
   })
   .partial();
-export const ExerciseTranslationFields = translatedTask.extend({
+const ExerciseTranslationFields = translatedTask.extend({
   title: shortTitle,
   introduction: exerciseText.optional(),
   statement: statement.omit({ estimatedMinutes: true }).partial().optional(),
@@ -892,13 +843,7 @@ export function blockUnionError(
 ): string | undefined {
   if (issue.code !== "invalid_union") return;
   for (const nested of issue.errors.flat()) {
-    if (
-      nested.path.includes("notes") ||
-      nested.path.some((key) =>
-        ["statement", "steps", "capstone", "checks", "rubric"].includes(String(key)),
-      )
-    )
-      return nested.message;
+    if (nested.path.includes("notes")) return nested.message;
     if (nested.code === "invalid_union") {
       const detail = blockUnionError(nested);
       if (detail) return detail;
@@ -909,9 +854,6 @@ export function blockUnionError(
 export const BlockUpdatePayload = z.union(
   [
     BlockPayload,
-    ExerciseTranslationFields.extend({ type: z.literal("exercise"), id: id.optional() }).describe(
-      "Exercise v2 Translation only. Repeat Step and Check ids and Hint tiers in order. Omit files.",
-    ),
     z
       .strictObject({
         ...CodeTranslationFields.shape,
@@ -936,7 +878,6 @@ export const Block = lessonBlock(
   authoredQuestion.safeExtend({ options: quizOptions }),
 ).superRefine(validateQuiz);
 export type Block = z.infer<typeof Block>;
-export type ExerciseV2 = Extract<Block, { type: "exercise"; statement: unknown }>;
 
 const uniqueBlockIds = "Block ids must be unique within a Lesson";
 function uniqueIds(blocks: { id?: string }[]) {

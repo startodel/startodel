@@ -137,7 +137,6 @@ export function trackChecks(db: Connection, userId: string) {
   async function checkTrackWithContent(
     ref: CatalogKey,
     proposedEdges?: readonly TrackGraphEdge[],
-    checkStarterTodo?: boolean,
     checkWriteExercise?: boolean,
   ) {
     const loaded = await load(ref);
@@ -152,7 +151,6 @@ export function trackChecks(db: Connection, userId: string) {
         return from && to ? [{ from, to }] : [];
       }),
       proposedEdges,
-      checkStarterTodo,
       checkWriteExercise,
       description: loaded.graph.track.description,
       track: loaded.graph.track,

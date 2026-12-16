@@ -362,8 +362,8 @@ test("every UI component has its own specimen, a mock screen or a host that show
     // The column of Blocks with the parts list beside it.
     UiLessonLayout: "UiLessonReader",
     UiCodeBar: "UiCodeViewer",
-    UiExerciseStep: "UiExerciseAnnouncement",
-    UiExerciseStatement: "UiExerciseAnnouncement",
+    UiExerciseStep: "UiTrackExercise",
+    UiExerciseStatement: "UiTrackExercise",
     UiTermsCheckbox: "UiTrackVisibility",
     // The cover, the chapters and the colophon of a Public Track are visible in its screen.
     ...Object.fromEntries(
@@ -532,11 +532,8 @@ test("the Lesson page binds projected Blocks and supplies feedback only from sub
   expect(session).toContain('mode="lesson"');
   expect(session).toContain("check(b.id, index, response)");
   expect(session).toContain('@finish="(_, index) => submit(b.id, index)"');
-  const exercise = page.match(/<UiExercise\b[^>]+>/)?.[0];
-  expect(exercise).toContain(':solution="solutions.get(b.id)"');
-  expect(exercise).toContain('@reveal="reveal(b.id)"');
-  for (const binding of [quiz, exercise])
-    expect(binding).not.toMatch(/v-bind=|correctIndex|explanation|b\.solution/);
+  expect(page).not.toContain("<UiExercise");
+  expect(quiz).not.toMatch(/v-bind=|correctIndex|explanation|b\.solution/);
 });
 
 test("both Track board views use the shared layout and the narrow view uses the Topic list", () => {
@@ -877,31 +874,28 @@ test("both Lesson pages and the specimen render one reader with the same Blocks"
     expect(reader).toContain("<" + component);
     expect(examples).toContain("<" + component);
   }
-  // Without the slots a Quiz and an Exercise are read-only, so a caller cannot expose answers
-  // by leaving a slot out.
+  // The missing Quiz slot must never expose an answer.
   const quiz = reader.match(/<UiQuiz\b[^>]+>/)?.[0];
   expect(quiz).toContain("read-only");
   expect(quiz).not.toMatch(/:result=|v-bind=/);
-  const exercise = reader.match(/<UiExercise\b[^>]+>/)?.[0];
-  expect(exercise).toContain("read-only");
-  expect(exercise).not.toMatch(/:solution=|v-bind=/);
+  expect(reader).not.toContain("<UiExercise");
   expect(reader).toContain('<slot v-else-if="b.type === \'quiz\'" name="quiz" :block="b">');
   expect(sourceOf("assets/design/base.css")).not.toContain(".lesson");
 });
 
-test("the Lesson and showcase share the Exercise v2 announcement and Solve dialog", () => {
+test("the dedicated Track Exercise page shares its editor with the showcase, not the Lesson", () => {
   for (const file of [
     "pages/lessons/[id].vue",
     "components/showcase/screens/Lesson.vue",
     "components/showcase/sections/Lesson.vue",
   ])
-    expect(sourceOf(file)).toContain("<UiExerciseAnnouncement");
-  const announcement = sourceOf("components/ui/ExerciseAnnouncement.vue");
-  expect(announcement).toContain("<UiModal");
-  expect(announcement).toContain("#trigger");
-  expect(announcement).toContain("<UiProse");
-  expect(announcement).toContain("<UiExerciseStep");
-  expect(announcement).not.toMatch(/exerciseMarkdown|\$fetch/);
+    expect(sourceOf(file)).not.toMatch(/<UiExercise(?:Announcement)?\b|#exercise/);
+  for (const file of ["pages/exercises/[id].vue", "components/showcase/screens/Track.vue"])
+    expect(sourceOf(file)).toContain("<UiTrackExercise");
+  const practice = sourceOf("components/ui/TrackExercise.vue");
+  expect(practice).toContain("<UiExerciseStep");
+  expect(practice).toContain("<UiExerciseStatement");
+  expect(practice).not.toContain("$fetch");
   const step = sourceOf("components/ui/ExerciseStep.vue");
   expect(step).toContain("<UiExerciseEditor");
   expect(step).toContain("<UiTestRunner");

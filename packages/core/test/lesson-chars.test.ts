@@ -28,7 +28,7 @@ const quiz = {
   ],
 };
 
-test("Lesson counts separate prose from Code, Exercise and Comparison code", () => {
+test("Lesson counts separate prose from Code and Comparison code", () => {
   const blocks = [
     {
       type: "code",
@@ -40,14 +40,6 @@ test("Lesson counts separate prose from Code, Exercise and Comparison code", () 
     },
     { type: "theory", id: "note", markdown: "Try `1`." },
     {
-      type: "exercise",
-      id: "try",
-      prompt: "Change it.",
-      starterCode: "n = 1",
-      solution: "n = 2",
-      hints: ["Add one"],
-    },
-    {
       type: "comparison",
       id: "diff",
       before: "a()",
@@ -58,7 +50,7 @@ test("Lesson counts separate prose from Code, Exercise and Comparison code", () 
     { type: "comparison", id: "words", before: "Old", after: "New", language: "text" },
   ];
   const counts = lessonCharCounts(blocks);
-  expect(counts).toEqual({ textChars: 46, codeChars: 22 });
+  expect(counts).toEqual({ textChars: 29, codeChars: 12 });
   expect(lessonTextLength(blocks)).toBe(counts.textChars);
   expect(lessonSizeWarnings(blocks)).toEqual([]);
 });
