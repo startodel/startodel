@@ -17,15 +17,27 @@ withDefaults(
       <UiLogo variant="mark" :size="22" />
     </NuxtLinkLocale>
     <div v-if="$slots.navigation" class="s-topbar__navigation"><slot name="navigation" /></div>
-    <UiBreadcrumbs v-if="crumbs?.length" :items="crumbs" class="s-topbar__crumbs" />
+    <UiBreadcrumbs
+      v-if="crumbs?.length"
+      :items="crumbs"
+      class="s-topbar__crumbs"
+      :class="{
+        's-topbar__crumbs--optional': radio && user && crumbs.length === 1 && !crumbs[0]?.to,
+      }"
+    />
     <div class="s-topbar__actions">
-      <div class="s-topbar__lang"><UiLanguageSwitcher /></div>
+      <div class="s-topbar__lang">
+        <UiLanguageSwitcher :compact="!!(radio && user && crumbs?.[0]?.to)" />
+      </div>
       <!-- Vue also renders this fallback for empty forwarded or conditional actions. -->
       <slot>
         <span v-if="(crumbs?.length ?? 0) <= 1" class="s-topbar__idle" hidden />
       </slot>
       <div v-if="user" class="s-topbar__user">
-        <UiNavAccount top-bar :user="user" :radio="radio" @logout="$emit('logout')" />
+        <div v-if="radio" class="s-topbar__radio">
+          <ClientOnly><LazyUiNavRadio top-bar /></ClientOnly>
+        </div>
+        <UiNavAccount top-bar :user="user" @logout="$emit('logout')" />
       </div>
     </div>
   </header>
@@ -80,12 +92,25 @@ withDefaults(
   .s-topbar__user {
     display: inline-flex;
   }
+  .s-topbar__radio {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+  .s-topbar__user {
+    gap: var(--s-2);
+  }
   .s-topbar__home {
     align-items: center;
     justify-content: center;
     width: var(--s-control-md);
     height: var(--s-control-md);
     margin-inline: calc((22px - var(--s-control-md)) / 2);
+  }
+}
+@container s-shell (width < 27rem) {
+  /* Current sections are already named in the tab bar. Keep back links visible. */
+  .s-topbar__crumbs--optional {
+    display: none;
   }
 }
 @container s-shell (width < 32rem) {

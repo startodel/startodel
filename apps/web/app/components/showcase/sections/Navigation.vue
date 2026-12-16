@@ -23,6 +23,7 @@ const steps = [
       label="Learning radio"
       note="A quiet, opt-in player for the learning shell."
     >
+      <LazyUiNavRadio preview />
       <LazyUiLearningRadio preview />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen

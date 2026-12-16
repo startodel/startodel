@@ -57,7 +57,7 @@
     "volume": "Volume",
     "play": "Play",
     "pause": "Pause",
-    "stop": "Stop",
+    "next": "Next track",
     "resume": "Resume",
     "style": {
       "cafe": "Quiet jazz",

@@ -28,11 +28,17 @@ type Run = {
 };
 
 const overlap = 1.2;
-export const loudness = [0, 10, 20, 35, 50, 70] as const;
+const skipFade = 0.35;
+
+function isVolume(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= 100;
+}
 
 export function createLearningRadio() {
   const phase = ref<Phase>("off");
   const volume = ref<number>(20);
+  const queued = ref(false);
+  const canSkip = computed(() => queued.value && phase.value === "playing");
   const genres = ref<Preset[]>(["pocket"]);
   let run: Run | undefined;
   let storageKey: string | undefined;
@@ -53,6 +59,7 @@ export function createLearningRadio() {
     const old = run;
     run = undefined;
     phase.value = nextPhase;
+    queued.value = false;
     if (!old) return;
     if (old.onStateChange) old.ctx.removeEventListener("statechange", old.onStateChange);
     old.worker?.terminate();
@@ -86,7 +93,7 @@ export function createLearningRadio() {
     const job: Request = {
       seed,
       preset: choosePreset(genres.value, seed, r.current?.preset ?? r.last),
-      seconds: r.compact ? 60 : ([60, 120, 180] as const)[r.number++ % 3]!,
+      seconds: r.compact || r.number++ % 2 === 0 ? 120 : 180,
       key: r.key,
     };
     r.pending = job;
@@ -104,13 +111,29 @@ export function createLearningRadio() {
     const buffer = ctx.createBuffer(2, data.left.length, sampleRate);
     buffer.copyToChannel(data.left, 0);
     buffer.copyToChannel(data.right, 1);
+    schedule(r, buffer, job.preset);
+  }
+
+  function schedule(r: Run, buffer: AudioBuffer, preset: Preset, skipping = false) {
+    const { ctx } = r;
     const source = ctx.createBufferSource();
     const gain = ctx.createGain();
     source.buffer = buffer;
     source.connect(gain).connect(r.master);
     const old = r.current;
-    const when = Math.max(ctx.currentTime + 0.075, (old?.ends ?? 0) - overlap);
-    const blend = old && old.ends >= when + 0.035;
+    const earliest = ctx.currentTime + 0.075;
+    const when =
+      skipping && old
+        ? Math.max(earliest, old.starts + 0.066)
+        : Math.max(earliest, (old?.ends ?? 0) - overlap);
+    if (skipping && old) {
+      // Hold the outgoing source at unity until the manual crossfade, not until
+      // its original end. Its ended event will advance the queue exactly once.
+      old.gain.gain.cancelScheduledValues(when);
+      old.ends = when + skipFade;
+      old.source.stop(old.ends);
+    }
+    const blend = old && old.ends > when;
     gain.gain.setValueAtTime(0, when);
     gain.gain.linearRampToValueAtTime(1, blend ? old.ends : when + 0.066);
     if (blend) {
@@ -122,13 +145,14 @@ export function createLearningRadio() {
       gain,
       starts: when,
       ends: when + buffer.duration,
-      preset: job.preset,
+      preset,
     };
     source.onended = () => {
       source.disconnect();
       gain.disconnect();
       if (r !== run || r.current !== thisTrack) return;
       r.last = thisTrack.preset;
+      queued.value = false;
       r.current = r.next;
       r.next = undefined;
       if (!r.current && phase.value !== "paused") phase.value = "preparing";
@@ -137,10 +161,29 @@ export function createLearningRadio() {
     source.start(when);
     if (old) {
       r.next = thisTrack;
+      queued.value = !skipping;
     } else {
       r.current = thisTrack;
       if (phase.value !== "paused") phase.value = "playing";
       next(r);
+    }
+  }
+
+  function skip() {
+    const r = run;
+    if (!canSkip.value || !r?.current || !r.next) return;
+    queued.value = false;
+    const { source, preset, starts } = r.next;
+    // Do not rewind a transition already audible or about to start.
+    if (starts <= r.ctx.currentTime + skipFade + 0.1) return;
+    // A scheduled BufferSource can only start once. Reuse its decoded audio
+    // on a new source; do not generate or retain a third piece.
+    const buffer = source.buffer!;
+    disconnect(r.next);
+    try {
+      schedule(r, buffer, preset, true);
+    } catch {
+      stop("error");
     }
   }
 
@@ -205,7 +248,7 @@ export function createLearningRadio() {
       const master = ctx.createGain();
       master.gain.value = 0;
       master.connect(ctx.destination);
-      // One minute on any narrow view also covers browsers without a coarse pointer.
+      // Cap narrow views at two minutes, including when a mouse is connected.
       const compact = window.matchMedia("(max-width: 39rem)").matches;
       const r: Run = {
         ctx,
@@ -250,7 +293,7 @@ export function createLearningRadio() {
     genres.value = presets.filter((item) => list.includes(item));
     if (!genres.value.length) genres.value = ["pocket"];
     const v = stored?.volume;
-    volume.value = typeof v === "number" && loudness.some((item) => item === v) ? v : 20;
+    volume.value = isVolume(v) ? v : 20;
   }
 
   function save() {
@@ -266,7 +309,7 @@ export function createLearningRadio() {
   }
 
   function setVolume(value: number) {
-    if (!loudness.some((item) => item === value)) return;
+    if (!isVolume(value) || value === volume.value) return;
     volume.value = value;
     if (run?.wantsPlayback && !run.resuming)
       run.master.gain.setTargetAtTime(value / 100, run.ctx.currentTime, 0.024);
@@ -289,19 +332,17 @@ export function createLearningRadio() {
       if (!r.compact) r.number--;
       next(r);
     } else if (
+      queued.value &&
       r.next &&
       r.next.starts > r.ctx.currentTime + 0.04 &&
       !selection.has(r.next.preset)
     ) {
       // Once the crossfade has actually started, the two sources are audible.
       // Let that join complete and apply the changed selection to the next dispatch.
+      queued.value = false;
+      r.current?.gain.gain.cancelScheduledValues(r.next.starts);
       disconnect(r.next);
       r.next = undefined;
-      if (r.current) {
-        const gain = r.current.gain.gain;
-        gain.cancelScheduledValues(r.ctx.currentTime);
-        gain.setValueAtTime(1, r.ctx.currentTime);
-      }
       if (!r.compact) r.number--;
       next(r);
     }
@@ -312,6 +353,8 @@ export function createLearningRadio() {
     genres,
     start,
     toggle,
+    canSkip,
+    skip,
     stop,
     preferences,
     setVolume,

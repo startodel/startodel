@@ -74,8 +74,12 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
         </UiTooltip>
       </nav>
       <slot name="foot" />
+      <!-- SSR of the lazy trigger also prefetches its unopened player and Worker. -->
+      <div v-if="radio && user" class="s-rail__radio">
+        <ClientOnly><LazyUiNavRadio /></ClientOnly>
+      </div>
       <UiLanguageSwitcher compact />
-      <UiNavAccount v-if="user" :user="user" :radio="radio" @logout="$emit('logout')" />
+      <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
     </div>
     <div v-if="tracks?.length" :id="panelId" ref="panel" class="s-rail__panel" :inert="collapsed">
       <UiNavProgramme
@@ -130,6 +134,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
 .s-rail__nav {
   flex: 1;
 }
+.s-rail__radio,
 .s-rail__home,
 .s-rail__item,
 .s-rail__toggle {
