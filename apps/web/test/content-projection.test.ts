@@ -92,6 +92,37 @@ test("Markdown keeps Block anchors, Quiz answers and code fences intact", () => 
     expect(document).toContain(text);
 });
 
+test("neutral passages stay visible when code is excluded; revisions keep their directions", () => {
+  const pair = {
+    type: "comparison" as const,
+    id: "pair",
+    language: "History",
+    before: "Discuss.",
+    after: "Deferred.",
+    beforeTitle: "Agenda",
+  };
+  const source = {
+    ...pair,
+    id: "snippet",
+    language: " SQL ",
+    before: "select 1",
+    after: "select 2",
+  };
+  const items = [pair, source];
+  const text = projectLessonContent(lesson, items, {
+    format: "markdown",
+    exclude: ["code"],
+  }).markdown!;
+  expect(text).toContain("**Agenda**\n\nDiscuss.\n\n**Text 2**\n\nDeferred.");
+  expect(text).not.toContain("select 1");
+  const full = projectLessonContent(lesson, [...items, ...blocks], {
+    format: "markdown",
+  }).markdown!;
+  expect(full).toContain("**Before: Agenda**");
+  expect(full).toContain("**Before**\n\nBefore prose");
+  expect(full).toContain("**Bad**");
+});
+
 test("exclusions drop the same field groups from both content formats", () => {
   for (const format of ["json", "markdown"] as const) {
     const view = projectLessonContent(lesson, blocks, {

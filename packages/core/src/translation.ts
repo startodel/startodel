@@ -1,3 +1,4 @@
+import { isCodeLanguage } from "./code-language.ts";
 import { blockHash } from "./content-audit.ts";
 import { translatedQuizTextIssues, quizWriteError } from "./quiz-text.ts";
 import { z } from "zod";
@@ -110,6 +111,8 @@ export interface TranslatedBlock {
   title?: string;
   markdown?: string;
   explanation?: string;
+  beforeTitle?: string;
+  afterTitle?: string;
   before?: string;
   after?: string;
   caption?: string;
@@ -351,7 +354,7 @@ const structuralKeys: Record<LessonBlock["type"], readonly string[]> = {
 const textKeys: Record<LessonBlock["type"], readonly string[]> = {
   theory: ["title", "markdown"],
   code: ["title", "prediction", "explanation", "notes", "files"],
-  comparison: ["title", "explanation", "before", "after"],
+  comparison: ["title", "beforeTitle", "afterTitle", "explanation", "before", "after"],
   diagram: ["title", "caption", "source"],
   callout: ["title", "markdown"],
   link: ["title", "note"],
@@ -360,10 +363,10 @@ const textKeys: Record<LessonBlock["type"], readonly string[]> = {
 };
 
 function keysFor(original: LessonBlock) {
-  if (original.type === "comparison" && original.language !== "text") {
+  if (original.type === "comparison" && isCodeLanguage(original.language)) {
     return {
       structural: ["labels", "language", "before", "after"],
-      text: ["title", "explanation"],
+      text: ["title", "beforeTitle", "afterTitle", "explanation"],
     };
   }
   return { structural: structuralKeys[original.type], text: textKeys[original.type] };
@@ -562,6 +565,8 @@ function assignText(translated: TranslatedBlock, key: string, value: unknown) {
     case "prediction":
     case "markdown":
     case "explanation":
+    case "beforeTitle":
+    case "afterTitle":
     case "before":
     case "after":
     case "caption":
@@ -737,10 +742,12 @@ function applyBlockTranslation(
         ...original,
         ...(translated.title !== undefined ? { title: translated.title } : {}),
         ...(translated.explanation !== undefined ? { explanation: translated.explanation } : {}),
-        ...(original.language === "text" && translated.before !== undefined
+        ...(translated.beforeTitle !== undefined ? { beforeTitle: translated.beforeTitle } : {}),
+        ...(translated.afterTitle !== undefined ? { afterTitle: translated.afterTitle } : {}),
+        ...(!isCodeLanguage(original.language) && translated.before !== undefined
           ? { before: translated.before }
           : {}),
-        ...(original.language === "text" && translated.after !== undefined
+        ...(!isCodeLanguage(original.language) && translated.after !== undefined
           ? { after: translated.after }
           : {}),
       };
@@ -842,6 +849,8 @@ const translatedTextKeys = [
   "title",
   "markdown",
   "explanation",
+  "beforeTitle",
+  "afterTitle",
   "before",
   "after",
   "caption",

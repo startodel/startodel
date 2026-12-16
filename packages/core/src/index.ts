@@ -76,6 +76,7 @@ export * from "./lesson-limits.ts";
 export * from "./lesson-effort.ts";
 export * from "./block-patch.ts";
 export * from "./track-check.ts";
+export { isCodeLanguage } from "./code-language.ts";
 export * from "./track-graph.ts";
 export * from "./public-profile.ts";
 export * from "./lesson-terms.ts";

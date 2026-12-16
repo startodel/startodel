@@ -228,6 +228,15 @@ export function learningMcpTests(
       const blocks = [
         { ...diagram, source: "flowchart LR\nQueue --> Handler" },
         { ...comparison, labels: "bad-good", explanation: "Subscribe once." },
+        {
+          id: "pair",
+          type: "comparison",
+          language: "text",
+          beforeTitle: "Agenda",
+          before: "Consider a repair.",
+          afterTitle: "Minutes",
+          after: "The vote was postponed.",
+        },
       ];
       for (const [tool, args] of [
         ["get_lesson", { id }],
@@ -2827,7 +2836,13 @@ export function learningMcpTests(
       expect((await call("get_guide")).learnerContext).toEqual(personal);
       expect(await call("get_profile")).toMatchObject(answers);
 
-      for (const goal of ["Study Java in the colonial period", "Learn rust prevention"]) {
+      for (const goal of [
+        "Study Java in the colonial period",
+        "Learn rust prevention",
+        "History of SQL databases",
+        "A brief history of PostgreSQL",
+        "Остров Kotlin на карте",
+      ]) {
         await call("update_profile", { goals: [goal] });
         const guide = await call("get_guide");
         expect(guide.nextSteps[0].id).toBe("first-steps");
@@ -2842,7 +2857,14 @@ export function learningMcpTests(
         expect(chapters(guide)).toContain(repo);
         expect(guide.learnerContext).toEqual({ ...personal, goals: [url] });
       }
-      for (const goal of ["Learn Node.js", "Learn Python", "React 19 с нуля"]) {
+      for (const goal of [
+        "Learn Node.js",
+        "Learn Python",
+        "React 19 с нуля",
+        "Изучить SQL",
+        "PostgreSQL 19",
+        "Kotlin programming",
+      ]) {
         await call("update_profile", { goals: [goal] });
         const guide = await call("get_guide");
         expect(guide.nextSteps[0].id).toBe("build-track-technology");
@@ -3714,7 +3736,10 @@ export function learningMcpTests(
 
     test("check_track distinguishes prose examples from code examples", async () => {
       const { call } = await connect();
-      const track = await call("create_track", { title: "Worked examples" });
+      const track = await call("create_track", {
+        title: "Worked examples",
+        sources: { docs: ["https://classics.mit.edu/Aristotle/athenian_const.3.3.html"] },
+      });
       await call("upsert_topics", { topics: [{ slug: "examples", title: "Worked examples" }] });
       await call("attach_topics_to_track", { trackId: track.id, slugs: ["examples"] });
 
@@ -3750,6 +3775,7 @@ export function learningMcpTests(
               language,
               before: runnable ? "console.log(0)" : "An official governs.",
               after: runnable ? "console.log(1)" : "The archon governs.",
+              explanation: runnable ? "Check the output." : "The second label names the official.",
             },
             {
               id: "quiz",
@@ -3770,11 +3796,17 @@ export function learningMcpTests(
         });
       }
       const prose = await createLesson("text", false);
+      const coverage = (issues: { code: string }[]) =>
+        issues
+          .map(({ code }) => code)
+          .filter((code) => ["track_without_links", "topic_without_diagram"].includes(code));
+      expect(coverage((await call("check_track", { trackId: track.id })).issues)).toEqual([]);
       const code = await createLesson("js", true);
       const { issues } = await call("check_track", { trackId: track.id });
       const codeHints = issues.filter((issue: { code: string }) =>
         ["quiz_question_needs_code", "run_instruction_in_prose"].includes(issue.code),
       );
+      expect(coverage(issues)).toEqual(["track_without_links", "topic_without_diagram"]);
       expect(prose.id).not.toBe(code.id);
       expect(codeHints).toHaveLength(2);
       expect(codeHints).toEqual(

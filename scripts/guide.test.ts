@@ -587,7 +587,9 @@ test("agents agree on Available Languages, write Translations, and refresh them 
   expect(workflow("platform")).toMatch(/only after you and the learner agree/);
   const lesson = workflow("lessons-and-blocks");
   expect(lesson).toMatch(/`untranslatedBlockIds`/);
-  expect(lesson).toMatch(/only when its `language` is `text`/);
+  expect(lesson).toMatch(/Translate Comparison side titles and both passages .* for text/);
+  expect(lesson).toMatch(/For a recognized code language keep both snippets unchanged/);
+  expect(lesson).toMatch(/omit `labels`.*`beforeTitle` and `afterTitle`/);
   expect(lesson).toMatch(/Those gaps are not warnings from `check_track`/);
 });
 

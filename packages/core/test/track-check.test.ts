@@ -1854,6 +1854,43 @@ test.each(["node main.mjs", "node sample.mjs", "main.mjs", "sample.json"])(
   },
 );
 
+test("inline labels, quoted words and notation survive without an actual JS snippet", () => {
+  const question = asked('Which `"assembly"` used `public vote` and `α → β`?', 0, [
+    "Citizens",
+    "Officials",
+  ]);
+  const snippet = { language: "typescript", source: "const x: number = 42" };
+  const warnings = (questions: unknown[], taught = "A meeting.") =>
+    report([lesson([theory("example", taught), { type: "quiz", id: "terms", questions }])])
+      .issues.filter((i) => i.code === "quiz_term_not_taught")
+      .map((i) => i.untaughtTerms?.map((t) => t.term));
+  const terms = ["assembly", "public", "vote", "α", "β"];
+  expect(warnings([asked("Read `A => B` and `let go`", 0, ["One", "Two"])], "Meeting.")).toEqual([
+    ["A", "B", "let", "go"],
+  ]);
+  expect(warnings([asked("Read `x => measure(x)`", 0, ["One", "Two"])])).toEqual([["measure"]]);
+  expect(
+    warnings([question, { ...question, code: { language: "text", source: "A record" } }]),
+  ).toEqual([terms, terms]);
+  expect(warnings([question], "The assembly held a public vote. α and β")).toEqual([]);
+  expect(warnings([{ ...question, code: snippet }])).toEqual([]);
+  expect(
+    warnings([
+      {
+        ...question,
+        code: snippet,
+        variants: [{ prompt: question.prompt, code: { language: "history", source: "A record" } }],
+      },
+    ]),
+  ).toEqual([terms]);
+  expect(
+    warnings(
+      [asked("Read `const x: string = labelName();` and `x`", 0, ["One", "Two"])],
+      "A string",
+    ),
+  ).toEqual([["labelName"]]);
+});
+
 test("an API introduced in a distractor still warns when the feedback explains it", () => {
   const block = quiz([
     {

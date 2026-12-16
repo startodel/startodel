@@ -130,7 +130,28 @@ function teachingText(block: Record<string, unknown> | undefined) {
   if (typeof source !== "string") return;
   const tokens = markdown.parse(source, {});
   const paragraphs = tokens.flatMap((t) => (t.type === "inline" && t.children ? [t.children] : []));
-  return { path, paragraphs };
+  return { path, paragraphs, tokens };
+}
+
+// An ordered trace is an alternative to drawing the steps. Do not equate any
+// paragraph, repeated filler, numbered code lines or a one-item list with a trace.
+function hasSteps(tokens: Token[]) {
+  const steps = new Set<string>();
+  let inOrder = false;
+  let step = "";
+  for (const token of tokens) {
+    if (token.type === "ordered_list_open" && token.level === 0) {
+      inOrder = true;
+      steps.clear();
+    } else if (token.type === "ordered_list_close" && token.level === 0) inOrder = false;
+    else if (inOrder && token.type === "inline") step += proseText(token.children ?? []).trim();
+    else if (inOrder && token.type === "list_item_close" && token.level === 1) {
+      if (step) steps.add(step);
+      if (steps.size >= 2) return true;
+      step = "";
+    }
+  }
+  return false;
 }
 
 type BlockWarning = Pick<TrackCheckIssue, "code" | "blockId" | "patchPath" | "message"> & {
@@ -145,6 +166,7 @@ export function lessonTeachingIssues(
   declarations: ReadonlySet<string>,
 ) {
   const issues: BlockWarning[] = [];
+  let workedSteps = false;
   const hasRunnableCode = blocks.some((b) => b?.type === "code" && b.runnable === true);
   const lastTheory = blocks.findLastIndex((b) => b?.type === "theory");
   const endsWithRecap = blocks.slice(lastTheory + 1).every((b) => b?.type === "quiz");
@@ -167,6 +189,7 @@ export function lessonTeachingIssues(
       });
     const text = teachingText(block);
     if (text) {
+      if (block.type === "theory") workedSteps ||= hasSteps(text.tokens);
       if (
         text.path === "markdown" &&
         [blocks[index - 1], blocks[index + 1]].some(
@@ -197,7 +220,12 @@ export function lessonTeachingIssues(
               "Move the walkthrough into Code Notes on the preceding Code Block. Keep the idea and mental model in Theory.",
           });
       }
-      const terms = newTeachingTerms(text.paragraphs, taught, declarations);
+      const terms = newTeachingTerms(
+        text.paragraphs,
+        taught,
+        declarations,
+        block.type === "code" ? block.language : undefined,
+      );
       if (terms.length > MAX_NEW_TERMS_PER_BLOCK)
         issues.push({
           code: "block_too_many_new_terms",
@@ -258,5 +286,5 @@ export function lessonTeachingIssues(
       }
     }
   }
-  return issues;
+  return { issues, workedSteps };
 }

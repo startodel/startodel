@@ -40,7 +40,7 @@
 | Expected Output          | The complete stdout an author expects from a runnable Code Block with empty stdin, including all newlines. Only the author can read it or request a check.                                                                                       |
 | Code Block group         | Two to eight ordered files in one Code Block, sharing one Block ID, one Block Hash and one entry file.                                                                                                                                           |
 | Entry file               | The file the Runner starts after writing all files in a Code Block group.                                                                                                                                                                        |
-| Comparison Block         | Two versions of code or text shown with before/after or bad/good labels and an optional explanation.                                                                                                                                             |
+| Comparison Block         | Two equally weighted passages, or a diff of code or revisions, with optional side titles and explanation.                                                                                                                                        |
 | Diagram Block            | A titled drawing of a flow, lifecycle or relationship with a caption that explains it in words.                                                                                                                                                  |
 | Callout Block            | Markdown highlighting a gotcha, production consideration or tip.                                                                                                                                                                                 |
 | Link Block               | A titled HTTP or HTTPS resource with an optional note.                                                                                                                                                                                           |
@@ -162,7 +162,7 @@ Each Quiz Attempt has its own row. Delivery retries with the same Owner and subm
 | Term                     | термин                                                                        |
 | Lesson                   | урок                                                                          |
 | Prediction               | прогноз                                                                       |
-| Comparison Block         | сравнение · до / после · плохо / хорошо                                       |
+| Comparison Block         | сравнение · текст 1 / текст 2 · до / после · плохо / хорошо                   |
 | Diagram Block            | схема                                                                         |
 | “I don’t know”           | Не знаю                                                                       |
 | Confidence               | Уверенность · `quiz.submitSure` / `quiz.submitUnsure`                         |

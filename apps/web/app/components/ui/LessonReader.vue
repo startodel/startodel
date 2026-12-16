@@ -221,6 +221,8 @@ useStudyOutline(() => props.study);
           :after="b.after"
           :language="b.language"
           :mode="b.labels"
+          :before-title="b.beforeTitle"
+          :after-title="b.afterTitle"
           :explanation="b.explanation"
         >
           <template v-if="b.explanation && occurrences.has(b.id)" #explanation>

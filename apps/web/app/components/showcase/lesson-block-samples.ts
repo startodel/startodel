@@ -48,13 +48,21 @@ order by position;
 
 const ru = {
   diff: {
+    pair: {
+      beforeTitle: "Повестка собрания",
+      before: "Обсудить предложение о ремонте фонтана.",
+      afterTitle: "Протокол собрания",
+      after: "Голосование по ремонту фонтана отложили до следующего заседания.",
+      explanation:
+        "В повестке есть вопрос, а в протоколе указано, что с ним произошло. Какой документ нужен, чтобы подтвердить перенос?",
+    },
     refactor: {
       before: code.sequential,
       after: code.parallel,
       beforeTitle: "по очереди",
       afterTitle: "одновременно",
       explanation:
-        "Три запроса не зависят друг от друга. Мы запускаем их сразу и с помощью `Promise.all` ждём, пока придут все три ответа.",
+        "Три запроса не зависят друг от друга. Их можно запустить одновременно и дождаться всех трёх ответов с помощью `Promise.all`.",
     },
     listener: {
       before: code.leak,
@@ -111,6 +119,14 @@ const ru = {
 
 const en: typeof ru = {
   diff: {
+    pair: {
+      beforeTitle: "Agenda",
+      before: "Discuss the proposal to repair the fountain.",
+      afterTitle: "Minutes",
+      after: "The vote on repairs to the fountain was postponed until the next meeting.",
+      explanation:
+        "The agenda names the question. The minutes record what happened to it. Which document establishes the delay?",
+    },
     refactor: {
       before: code.sequential,
       after: code.parallel,

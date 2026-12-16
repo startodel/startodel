@@ -439,6 +439,76 @@ test("terms become available in Block, Lesson and prerequisite order, including 
   ]);
 });
 
+test("inline source labels are vocabulary in Theory but not string literals in JS explanations", () => {
+  const words = '`"Demos"`, `popular vote` and `Council`.';
+  const code = { id: "js", type: "code", language: "js", code: "count();", explanation: words };
+  const { issues } = report(lesson([theory("terms", words)]), lesson([code], "js"));
+  expect(issues.filter((i) => i.code === "block_too_many_new_terms")).toMatchObject([
+    { blockId: "terms", message: expect.stringContaining("Demos, popular, vote, Council") },
+  ]);
+  expect(report(lesson([code])).issues.some((i) => i.code === "block_too_many_new_terms")).toBe(
+    false,
+  );
+});
+
+test("non-code coverage accepts worked steps or explained evidence and a document in Track Sources", () => {
+  const docs = ["https://classics.mit.edu/Aristotle/athenian_const.3.3.html"];
+  const warnings = (blocks: unknown[], sources = { docs }) =>
+    checkTrack({
+      topics: ["athens"],
+      edges: [],
+      topicsContent: [topic("athens", lesson(blocks))],
+      track: { slug: "evidence", audience: "Readers", sources },
+    })
+      .issues.filter((i) => ["topic_without_diagram", "track_without_links"].includes(i.code))
+      .map(({ code }) => code);
+  const steps = theory(
+    "steps",
+    "1. Read the proposal on the agenda.\n2. Look for its vote in the minutes.",
+  );
+  const pair = {
+    id: "records",
+    type: "comparison",
+    language: "text",
+    before: "A repair was proposed.",
+    after: "The vote was delayed.",
+    explanation: "Only the minutes establish the delay.",
+  };
+  const video = {
+    type: "video",
+    id: "example",
+    url: "https://youtu.be/abcdef12345",
+    title: "Agenda",
+    note: "Watch the clerk record the decision.",
+  };
+  for (const example of [steps, pair, video]) expect(warnings([example])).toEqual([]);
+  for (const block of [
+    theory("intro", "The meeting begins."),
+    theory("list", "1. A list with one item"),
+    theory("same", "1. Read it.\n2. Read it."),
+    theory("fence", "~~~\n1. first\n2. second\n~~~"),
+    { ...pair, explanation: undefined },
+    { ...pair, after: pair.before },
+    { ...video, note: undefined },
+    { ...video, url: "placeholder" },
+  ])
+    expect(warnings([block])).toEqual(["topic_without_diagram"]);
+  for (const sources of [
+    { docs: [] },
+    { docs: ["TBD", "mailto:test@example.org"] },
+    { docs: [], repo: "https://github.com/history/athens" },
+  ])
+    expect(warnings([steps], sources)).toEqual(["track_without_links"]);
+  const snippet = { language: "js", source: "read();" };
+  for (const example of [
+    { type: "code", id: "example", language: "python", code: "read()" },
+    { ...pair, language: "SQL" },
+    { type: "quiz", questions: [{ code: snippet }] },
+    { type: "quiz", questions: [{ variants: [{ code: snippet }] }] },
+  ])
+    expect(warnings([steps, example])).toEqual(["track_without_links", "topic_without_diagram"]);
+});
+
 test("practice and resources can be in separate Lessons from a runnable example", () => {
   const example = { type: "code", language: "js", code: "upper.end('hello')" };
   const result = report(

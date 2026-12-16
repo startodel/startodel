@@ -52,12 +52,20 @@ const narrowUnified = ref<"split" | "unified">("unified");
       </UiLessonBlock>
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
-      id="specimen-diff-prose"
-      label="Diff · prose"
-      note="A language of text compares lines in the reading voice"
+      id="specimen-text-pair"
+      label="Comparison · parallel evidence"
+      note="Two passages are equally weighted, with no additions or removals"
       layout="stack"
     >
-      <UiLessonComparison v-model:view="proseView" v-bind="diff.prose" />
+      <UiLessonComparison language="text" v-bind="diff.pair" />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
+      id="specimen-diff-prose"
+      label="Diff · prose"
+      note="An explicit revision compares lines in the reading voice"
+      layout="stack"
+    >
+      <UiLessonComparison v-model:view="proseView" mode="before-after" v-bind="diff.prose" />
     </ShowcaseSpecimen>
     <ShowcaseSpecimen
       id="specimen-diff-narrow"

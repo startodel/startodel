@@ -735,7 +735,9 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
     z.strictObject({
       type: z
         .literal("comparison")
-        .describe("Compare two versions of one snippet or passage. Use code for a single example."),
+        .describe(
+          "Compare two passages or revisions. Omit labels for equal texts. Code always uses a diff.",
+        ),
       id: idSchema,
       title: shortTitle,
       before: comparisonText,
@@ -743,7 +745,9 @@ function lessonBlock<T extends z.ZodType, Q extends z.ZodType>(idSchema: T, ques
       language: NonemptyText.max(100).describe(
         "Use text for prose or a code language for snippets.",
       ),
-      labels: z.enum(["before-after", "bad-good"]),
+      labels: z.enum(["before-after", "bad-good"]).optional(),
+      beforeTitle: shortTitle,
+      afterTitle: shortTitle,
       explanation: NonemptyText.max(1000).optional(),
     }),
     z.strictObject({

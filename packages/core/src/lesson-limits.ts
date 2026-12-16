@@ -1,3 +1,5 @@
+import { isCodeLanguage } from "./code-language.ts";
+
 /** One Lesson teaches one concept and takes about this long to study. */
 export const LESSON_TARGET_MINUTES = { min: 5, max: 10 } as const;
 
@@ -109,7 +111,9 @@ export function visitBlockFields(
         for (const [i, file] of row.files.entries()) source(asRecord(file), `files[${i}].`);
       break;
     case "comparison": {
-      const group = row.language === "text" ? "text" : "code";
+      const group = isCodeLanguage(row.language) ? "code" : "text";
+      field("beforeTitle", row.beforeTitle);
+      field("afterTitle", row.afterTitle);
       field("before", row.before, group);
       field("after", row.after, group);
       field("explanation", row.explanation);
