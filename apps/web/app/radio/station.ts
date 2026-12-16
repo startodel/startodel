@@ -22,6 +22,10 @@ type Run = {
   next?: Track;
   last?: Preset;
   pending?: Request;
+  wantsPlayback: boolean;
+  resuming: boolean;
+  operation: number;
+  onStateChange?: () => void;
 };
 
 const overlap = 1.2;
@@ -53,6 +57,7 @@ function station() {
     phase.value = nextPhase;
     nextReady.value = false;
     if (!old) return;
+    if (old.onStateChange) old.ctx.removeEventListener("statechange", old.onStateChange);
     old.worker?.terminate();
     disconnect(old.current);
     disconnect(old.next);
@@ -79,7 +84,7 @@ function station() {
   }
 
   function next(r: Run) {
-    if (r !== run || r.pending || r.next) return;
+    if (r !== run || !r.wantsPlayback || r.pending || r.next) return;
     const seed = (r.seed = (r.seed + 1) >>> 0);
     const job: Request = {
       seed,
@@ -144,6 +149,57 @@ function station() {
     }
   }
 
+  function mute(r: Run) {
+    const { currentTime } = r.ctx;
+    r.master.gain.cancelScheduledValues(currentTime);
+    r.master.gain.setValueAtTime(0, currentTime);
+  }
+
+  function pause(r: Run) {
+    r.wantsPlayback = r.resuming = false;
+    r.operation++;
+    phase.value = "paused";
+    mute(r);
+    // Browsers can try to resume their own interruption; keep the learner in control.
+    if (r.ctx.state !== "suspended") void r.ctx.suspend().catch(() => undefined);
+  }
+
+  function contextChanged(r: Run) {
+    if (r !== run) return;
+    // Some WebKit releases expose "interrupted" before type libraries do.
+    const state: string = r.ctx.state;
+    if (state === "closed") {
+      stop("error");
+    } else if (state === "running") {
+      if (!r.wantsPlayback) {
+        mute(r);
+        void r.ctx.suspend().catch(() => undefined);
+      }
+    } else if (r.wantsPlayback && (state === "interrupted" || !r.resuming)) {
+      pause(r);
+    }
+  }
+
+  async function resume(r: Run) {
+    if (r.resuming) return;
+    const operation = ++r.operation;
+    r.wantsPlayback = r.resuming = true;
+    try {
+      await r.ctx.resume();
+      if (r !== run || operation !== r.operation) return;
+      r.resuming = false;
+      if (r.ctx.state !== "running") {
+        contextChanged(r);
+        return;
+      }
+      r.master.gain.setTargetAtTime(volume.value / 100, r.ctx.currentTime, 0.024);
+      phase.value = r.current ? "playing" : "preparing";
+      next(r);
+    } catch {
+      if (r === run && operation === r.operation) stop("error");
+    }
+  }
+
   async function start() {
     if (run || !import.meta.client) return;
     let ctx: AudioContext | undefined;
@@ -152,7 +208,7 @@ function station() {
       // The gesture starts Web Audio. No processing or audio permission is needed before it.
       ctx = new AudioContext();
       const master = ctx.createGain();
-      master.gain.value = volume.value / 100;
+      master.gain.value = 0;
       master.connect(ctx.destination);
       // One minute on any narrow view also covers browsers without a coarse pointer.
       const compact = window.matchMedia("(max-width: 39rem)").matches;
@@ -162,11 +218,15 @@ function station() {
         compact,
         number: 0,
         seed: crypto.getRandomValues(new Uint32Array(1))[0]!,
+        wantsPlayback: true,
+        resuming: false,
+        operation: 0,
       };
       created = run = r;
       phase.value = "preparing";
-      await ctx.resume();
-      next(r);
+      r.onStateChange = () => contextChanged(r);
+      ctx.addEventListener("statechange", r.onStateChange);
+      await resume(r);
     } catch {
       if (created && run === created) stop("error");
       else if (!created) {
@@ -176,16 +236,11 @@ function station() {
     }
   }
 
-  async function toggle() {
+  function toggle() {
     const r = run;
-    if (!r || (phase.value !== "paused" && phase.value !== "playing")) return;
-    try {
-      if (phase.value === "paused") await r.ctx.resume();
-      else await r.ctx.suspend();
-      if (r === run) phase.value = r.ctx.state === "running" ? "playing" : "paused";
-    } catch {
-      if (r === run) stop("error");
-    }
+    if (!r) return;
+    if (phase.value === "paused") void resume(r);
+    else if (phase.value === "playing") pause(r);
   }
 
   function preferences(id?: string) {
@@ -218,7 +273,8 @@ function station() {
   function setVolume(value: number) {
     if (!loudness.some((item) => item === value)) return;
     volume.value = value;
-    if (run) run.master.gain.setTargetAtTime(value / 100, run.ctx.currentTime, 0.024);
+    if (run?.wantsPlayback && !run.resuming)
+      run.master.gain.setTargetAtTime(value / 100, run.ctx.currentTime, 0.024);
     save();
   }
 

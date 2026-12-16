@@ -222,6 +222,42 @@ try {
   await panel(phone).getByRole("button", { name: "Включить" }).click();
   await phone.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
   assert.deepEqual(await phone.evaluate(() => radioProbe.samples), [60 * 24000, 60 * 24000]);
+  // Safari's hardware interruption cannot be induced reliably from CI. Drive the real
+  // Chromium context's event path with the state Safari reports, then let its native
+  // suspend/resume and clock verify that the UI and transport agree.
+  const interrupted = () =>
+    phone.evaluate(() => {
+      const audio = radioProbe.audio[0];
+      Object.defineProperty(audio, "state", { value: "interrupted", configurable: true });
+      audio.dispatchEvent(new Event("statechange"));
+    });
+  const externalReturn = () =>
+    phone.evaluate(async () => {
+      const audio = radioProbe.audio[0];
+      Reflect.deleteProperty(audio, "state");
+      await audio.resume();
+    });
+  const resume = panel(phone).getByRole("button", { name: "Продолжить" });
+  await interrupted();
+  await resume.waitFor();
+  await externalReturn();
+  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  assert(await resume.isVisible());
+  assert.equal(await phone.evaluate(() => radioProbe.started.length), 2);
+  await resume.click();
+  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await panel(phone).getByRole("button", { name: "Пауза" }).click();
+  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  await interrupted();
+  await externalReturn();
+  await phone.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  assert(await resume.isVisible());
+  await resume.click();
+  await phone.waitForFunction(() => radioProbe.audio[0].state === "running");
+  console.log(
+    "Simulated interruption and OS return preserve explicit Resume and deliberate pause.",
+  );
+
   const genres = panel(phone).getByRole("button", { name: /Жанры/ });
   await genres.click();
   const ambient = panel(phone).getByRole("checkbox", { name: "Эмбиент" });
@@ -275,6 +311,11 @@ try {
   console.log("Same-document account switch stopped the Worker and isolated both preference keys.");
   await panel(phone).getByRole("button", { name: "Включить" }).click();
   await phone.waitForFunction(() => radioProbe.audio.length === 2);
+  await interrupted(); // The first context was closed on account switch.
+  await panel(phone).getByRole("button", { name: "Пауза" }).waitFor();
+  assert.equal(await phone.evaluate(() => radioProbe.audio[1].state), "running");
+  await phone.evaluate(() => Reflect.deleteProperty(radioProbe.audio[0], "state"));
+
   await phone.getByRole("button", { name: "Выйти", exact: true }).click();
   await phone.waitForFunction(
     () => !radioProbe.audio.length || radioProbe.audio.every((audio) => audio.state === "closed"),
