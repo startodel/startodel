@@ -7,6 +7,7 @@ withDefaults(
     tracks?: NavTrack[];
     currentTrack?: string;
     user?: NavUser;
+    radio?: boolean;
     home?: LinkTarget;
   }>(),
   { home: "/dashboard" },
@@ -74,7 +75,7 @@ const toggleLabel = computed(() => (collapsed.value ? t("nav.expand") : t("nav.c
       </nav>
       <slot name="foot" />
       <UiLanguageSwitcher compact />
-      <UiNavAccount v-if="user" :user="user" @logout="$emit('logout')" />
+      <UiNavAccount v-if="user" :user="user" :radio="radio" @logout="$emit('logout')" />
     </div>
     <div v-if="tracks?.length" :id="panelId" ref="panel" class="s-rail__panel" :inert="collapsed">
       <UiNavProgramme

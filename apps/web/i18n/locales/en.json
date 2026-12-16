@@ -51,6 +51,27 @@
     "original": "Read the original",
     "saveError": "Could not save the reading language"
   },
+  "radio": {
+    "title": "Study music",
+    "sound": "Genres",
+    "volume": "Volume",
+    "play": "Play",
+    "pause": "Pause",
+    "stop": "Stop",
+    "resume": "Resume",
+    "style": {
+      "cafe": "Quiet jazz",
+      "pocket": "Soft beats",
+      "daylight": "Light groove",
+      "ambient": "Ambient",
+      "downtempo": "Downtempo"
+    },
+    "state": {
+      "preparing": "Preparing music…",
+      "error": "Could not play audio. Please try again."
+    },
+    "shuffle": "Mix · {count}"
+  },
   "nav": {
     "programme": "Track programme",
     "searchProgramme": "Find a Topic or Lesson",

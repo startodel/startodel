@@ -1,0 +1,231 @@
+import assert from "node:assert/strict";
+import { randomBytes } from "node:crypto";
+import { mkdir } from "node:fs/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { chromePath, chromium } from "./browser.ts";
+import { localGitHub } from "./github.ts";
+import { accounts, seedLab } from "./lab/seed.mjs";
+import { freePort, githubEnv, signInFixture, startScreenshotServer } from "./screenshot-server.mjs";
+
+const instrument = () => {
+  const Audio = window.AudioContext;
+  const NativeWorker = window.Worker;
+  const p = (window.radioProbe = {
+    audio: [],
+    workers: [],
+    jobs: [],
+    samples: [],
+    started: [],
+    ended: [],
+    closed: 0,
+  });
+  window.AudioContext = class extends Audio {
+    constructor() {
+      super();
+      p.audio.push(this);
+    }
+  };
+  window.Worker = class extends NativeWorker {
+    constructor(url, options) {
+      super(url, options);
+      this.radio = String(url).includes("render.worker");
+      if (this.radio) {
+        p.workers.push(String(url));
+        this.addEventListener("message", ({ data }) => p.samples.push(data?.left?.length));
+      }
+    }
+    postMessage(data, transfer) {
+      if (this.radio) p.jobs.push(data);
+      super.postMessage(data, transfer ?? []);
+    }
+    terminate() {
+      if (this.radio) p.closed++;
+      super.terminate();
+    }
+  };
+  const old = Object.getOwnPropertyDescriptor(AudioBufferSourceNode.prototype, "start").value;
+  AudioBufferSourceNode.prototype.start = function (when) {
+    p.started.push({ when, duration: this.buffer.duration });
+    this.addEventListener("ended", () => p.ended.push(this.context.currentTime));
+    old.call(this, when);
+  };
+};
+
+await mkdir(".screenshots/radio", { recursive: true });
+const routes = await seedLab();
+const track = routes.at(-1);
+assert(track.startsWith("/ru/tracks/"));
+const port = await freePort();
+const origin = "http://127.0.0.1:" + port;
+const github = await localGitHub(true, Object.values(accounts));
+let server, browser;
+try {
+  server = startScreenshotServer({
+    cwd: process.cwd(),
+    dev: process.argv.includes("--dev"),
+    port,
+    mail: new Map(),
+    env: {
+      ...process.env,
+      NODE_ENV: process.argv.includes("--dev") ? "development" : "test",
+      SMTP_HOST: "",
+      NUXT_APP_SECRET: randomBytes(32).toString("hex"),
+      NUXT_SESSION_COOKIE: JSON.stringify({ secure: false }),
+      NUXT_PUBLIC_LEARNING_RADIO: "true",
+      ...githubEnv(github, origin),
+    },
+  });
+  await server.ready();
+  browser = await chromium.launch({ executablePath: chromePath() });
+  const strictLocal = async (context) => {
+    await context.addInitScript(instrument);
+    await context.route("**/*", (r) =>
+      new URL(r.request().url()).origin === origin ? r.continue() : r.abort(),
+    );
+  };
+  const account = (page) => page.locator("button.s-account:visible").first();
+  const panel = (page) => page.locator(".s-radio");
+  const errors = [];
+  const desktop = await browser.newContext({
+    viewport: { width: 1440, height: 900 },
+    reducedMotion: "reduce",
+  });
+  await strictLocal(desktop);
+  const guest = await desktop.newPage();
+  assert.equal((await guest.goto(origin + routes[0])).status(), 200);
+  assert.equal(await panel(guest).count(), 0);
+  assert.deepEqual(
+    await guest.evaluate(() => [radioProbe.audio.length, radioProbe.workers.length]),
+    [0, 0],
+  );
+  await guest.close();
+  await signInFixture(desktop.request, origin, accounts.learner.login);
+  await desktop.addCookies([{ name: "startodel-theme", value: "light", url: origin }]);
+  const page = await desktop.newPage();
+  page.on("pageerror", (e) => errors.push(e.message));
+  assert.equal((await page.goto(origin + track, { waitUntil: "networkidle" })).status(), 200);
+  assert.deepEqual(
+    await page.evaluate(() => [radioProbe.audio.length, radioProbe.workers.length]),
+    [0, 0],
+  );
+  const trigger = account(page);
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await panel(page).waitFor();
+  await page.getByText("Жанры", { exact: true }).last().waitFor();
+  assert.equal(await panel(page).getAttribute("data-phase"), "off");
+  await page.screenshot({
+    path: ".screenshots/radio/Study-radio-desktop-light.png",
+    animations: "disabled",
+  });
+  await panel(page).getByRole("button", { name: "Включить" }).click();
+  await page.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
+  const probe = await page.evaluate(() => ({
+    sizes: radioProbe.samples,
+    jobs: radioProbe.jobs,
+    started: radioProbe.started,
+    workers: radioProbe.workers,
+  }));
+  assert.deepEqual(probe.sizes, [60 * 24000, 120 * 24000]);
+  assert.equal(probe.workers.length, 1);
+  assert.equal(probe.jobs[1].seconds, 120);
+  assert(Math.abs(probe.started[0].when + 60 - probe.started[1].when - 1.2) < 0.0001);
+  await panel(page).getByRole("button", { name: "Пауза" }).click();
+  await page.waitForFunction(() => radioProbe.audio[0].state === "suspended");
+  const clock = await page.evaluate(() => radioProbe.audio[0].currentTime);
+  await delay(350);
+  assert.equal(await page.evaluate(() => radioProbe.audio[0].currentTime), clock);
+  await panel(page).getByRole("button", { name: "Продолжить" }).click();
+  await page.waitForFunction(() => radioProbe.audio[0].state === "running");
+  await page.keyboard.press("Escape");
+  await panel(page).waitFor({ state: "hidden" });
+  assert(await trigger.evaluate((e) => e === document.activeElement));
+  const lesson = page.locator("main a[href*='/lessons/']:visible").first();
+  const href = await lesson.getAttribute("href");
+  assert(href);
+  await lesson.click();
+  await page.waitForURL(/\/lessons\//);
+  assert.equal(await page.evaluate(() => radioProbe.audio.length), 1);
+  await account(page).click();
+  await panel(page).getByRole("button", { name: "Пауза" }).waitFor();
+  console.log("Guest, opt-in, actual 60+120s Worker, pause, Escape and Track → Lesson: pass.");
+  await page.waitForFunction(
+    () => radioProbe.ended.length === 1 && radioProbe.started.length === 3,
+    null,
+    { timeout: 75_000 },
+  );
+  assert.deepEqual(await page.evaluate(() => radioProbe.samples), [
+    60 * 24000,
+    120 * 24000,
+    180 * 24000,
+  ]);
+  await panel(page).getByRole("button", { name: "Стоп" }).click();
+  await page.waitForFunction(() => radioProbe.audio[0].state === "closed");
+  assert.equal(await page.evaluate(() => radioProbe.closed), 1);
+  await panel(page).getByRole("button", { name: "Включить" }).click();
+  await page.waitForFunction(() => radioProbe.started.length >= 4);
+  await page.reload({ waitUntil: "networkidle" });
+  assert.equal(await page.evaluate(() => radioProbe.audio.length), 0);
+  console.log(
+    "Real Web Audio transition, rolling 180s generation, teardown, no resume on reload: pass.",
+  );
+
+  const mobile = await browser.newContext({
+    viewport: { width: 390, height: 740 },
+    colorScheme: "dark",
+    hasTouch: true,
+    isMobile: true,
+    reducedMotion: "reduce",
+  });
+  await strictLocal(mobile);
+  await signInFixture(mobile.request, origin, accounts.learner.login);
+  await mobile.addCookies([{ name: "startodel-theme", value: "dark", url: origin }]);
+  const phone = await mobile.newPage();
+  phone.on("pageerror", (e) => errors.push(e.message));
+  await phone.goto(origin + href, { waitUntil: "networkidle" });
+  await account(phone).click();
+  await panel(phone).waitFor();
+  const rect = await panel(phone).boundingBox();
+  assert(rect && rect.x >= 0 && rect.x + rect.width <= 390 && rect.y + rect.height <= 740);
+  assert(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
+  await panel(phone).getByRole("combobox").click();
+  await phone.getByRole("option", { name: "10%" }).click();
+  await panel(phone).getByRole("button", { name: "Включить" }).click();
+  await phone.waitForFunction(() => radioProbe.started.length === 2, null, { timeout: 25_000 });
+  assert.deepEqual(await phone.evaluate(() => radioProbe.samples), [60 * 24000, 60 * 24000]);
+  const genres = panel(phone).getByRole("button", { name: /Жанры/ });
+  await genres.click();
+  const ambient = panel(phone).getByRole("checkbox", { name: "Эмбиент" });
+  const beats = panel(phone).getByRole("checkbox", { name: "Мягкие биты" });
+  assert(await beats.isDisabled());
+  await ambient.click();
+  await beats.click();
+  await phone.waitForFunction(
+    () => radioProbe.jobs.length === 3 && radioProbe.started.length === 3,
+  );
+  assert.deepEqual(await phone.evaluate(() => radioProbe.jobs.map((job) => job.preset)), [
+    "pocket",
+    "pocket",
+    "ambient",
+  ]);
+  assert.equal(await phone.evaluate(() => radioProbe.audio.length), 1);
+  assert(await ambient.isDisabled());
+  await genres.click();
+  await phone.screenshot({
+    path: ".screenshots/radio/Study-radio-mobile-dark.png",
+    animations: "disabled",
+  });
+  await phone.getByRole("button", { name: "Выйти", exact: true }).click();
+  await phone.waitForFunction(
+    () => !radioProbe.audio.length || radioProbe.audio[0].state === "closed",
+  );
+  await panel(phone).waitFor({ state: "hidden" });
+  assert.deepEqual(errors, []);
+  console.log(
+    "Narrow 60s guard, volume, genre and queue replacement, logout, no page errors: pass.",
+  );
+} finally {
+  await browser?.close();
+  await server?.stop();
+  github.close();
+}

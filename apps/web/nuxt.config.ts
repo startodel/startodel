@@ -75,7 +75,7 @@ export default defineNuxtConfig({
     platformOwnerIds: "",
     oauth: { github: { apiURL: "https://api.github.com" } },
     // NUXT_PUBLIC_DESIGN_SHOWCASE=true serves /design outside development.
-    public: { designShowcase: false },
+    public: { designShowcase: false, learningRadio: false },
   },
   serverHandlers: [
     "oauth-authorization-server",

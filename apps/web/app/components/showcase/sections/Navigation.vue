@@ -16,6 +16,13 @@ const steps = [
 <template>
   <ShowcaseSection id="navigation" title="Navigation" :index="6">
     <ShowcaseSpecimen
+      id="specimen-learning-radio"
+      label="Learning radio"
+      note="A quiet, opt-in player for the learning shell."
+    >
+      <UiLearningRadio preview />
+    </ShowcaseSpecimen>
+    <ShowcaseSpecimen
       id="specimen-tabs"
       label="Tabs"
       note="Arrow keys move between tabs"
