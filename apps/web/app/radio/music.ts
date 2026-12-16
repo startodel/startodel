@@ -16,6 +16,10 @@ const progressions = [
   [
     [0, 2, 5, 6, 1, 4, 0, 4],
     [0, 3, 2, 5, 1, 4, 0, 6],
+    [5, 1, 4, 0, 3, 7, 0, 4], // minor opening, borrowed iv
+    [3, 2, 5, 0, 1, 8, 4, 0], // subdominant opening, suspended V
+    [1, 4, 0, 0, 2, 5, 1, 6], // ii–V–I, secondary dominant back into ii
+    [0, 6, 1, 4, 3, 7, 0, 4], // turnaround, then a plagal answer
   ],
   [
     [0, 5, 3, 3, 0, 2, 1, 8],
@@ -147,16 +151,32 @@ type Event = {
   soft?: boolean;
 };
 
-function arrangement({ seed, preset, seconds, key: tonic }: Request) {
+// Radio jobs use consecutive seeds. Rotate each six-piece set by an even
+// offset: an odd last index can never repeat as the next set's even first.
+function cafeTheme(seed: number) {
+  const size = progressions[0].length;
+  const roll = rng(Math.floor(seed / size))();
+  return (seed + 2 * Math.floor((roll * size) / 2)) % size;
+}
+
+export function arrangement({ seed, preset, seconds, key: tonic }: Request) {
   const rand = rng(seed);
   const style = presets.indexOf(preset);
   const seededKey = roots[Math.floor(rand() * roots.length)]! % 12;
   const key = tonic ?? seededKey;
-  const ideal = [80, 90, 103, 65, 87][style]! + Math.floor(rand() * 10) - 5;
-  const last = Math.round(((seconds - 3.1) * ideal) / 240);
+  const cafe = preset === "cafe";
+  const ideal = [88, 90, 103, 65, 87][style]! + Math.floor(rand() * 10) - 5;
+  const bars = (bpm: number) => ((seconds - 3.1) * bpm) / 240;
+  const rounded = Math.round(bars(ideal));
+  // Constrain the actual tempo after fitting complete bars, not just its target.
+  const last = cafe
+    ? Math.min(Math.floor(bars(92)), Math.max(Math.ceil(bars(84)), rounded))
+    : rounded;
   const quarter = (seconds - 3.1) / (last * 4);
   const bpm = 60 / quarter;
-  const formIndex = Math.floor(rand() * 2);
+  const pattern = rand();
+  const formIndex = cafe ? cafeTheme(seed) : Math.floor(pattern * 2);
+  const compOffset = cafe ? Math.floor(pattern * comp.length) : style;
   const a =
     style === 3
       ? [0, 0, 3, 3, 5, 5, 3, 3]
@@ -202,7 +222,12 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
     if (bar >= 8 && Math.floor(bar / 8) % 3 === 2) return chords[b[bar % 8]!]!;
     return chords[a[bar % 8]!]!;
   });
-  let voicing = [54, 59, 62, 66];
+  // Leave the bottom register to the bass. Shorter chord holds give the
+  // next downbeat room without touching the common Rhodes or master gain.
+  let voicing = cafe ? [56, 61, 65, 69] : [54, 59, 62, 66];
+  const center = cafe || pocket ? 64 : 61;
+  const lowNote = cafe ? 57 : pocket ? 56 : 52;
+  const sustain = cafe ? 0.84 : pocket ? 0.82 : 1;
   let previous = 68;
   for (let bar = 0; bar <= last; bar++) {
     const position = bar * 4;
@@ -221,8 +246,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       const row = candidates.slice(i, i + 4);
       const cost =
         row.reduce((sum, n, j) => sum + Math.abs(voicing[j]! - n) ** 1.3, 0) +
-        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - (pocket ? 64 : 61)) * 1.5 +
-        Math.max(0, (pocket ? 56 : 52) - row[0]!);
+        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - center) * 1.5 +
+        Math.max(0, lowNote - row[0]!);
       if (cost < best) {
         best = cost;
         picked = row;
@@ -266,13 +291,13 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       ? ([[0, 3.85]] as const)
       : isSparse
         ? ([[0, 2.4]] as const)
-        : comp[(bar + style) % comp.length]!) {
+        : comp[(bar + compOffset) % comp.length]!) {
       voicing.forEach((note, i) =>
         add(
           keyVoice,
           note,
           position + at + i * (style === 2 ? 0.017 : 0.009),
-          pocket && !outro ? hold * 0.82 : hold,
+          outro ? hold : hold * sustain,
           (style === 2 ? 0.139 : 0.104) * (at ? 0.72 : 1),
           -0.2 + i * 0.09,
         ),
@@ -361,7 +386,7 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       add(voice, midi, position + at + lag, hold * (0.97 + rand() * 0.05), strength, 0.13, true);
     });
   }
-  return { events, key, bpm };
+  return { events, key, bpm, form };
 }
 
 function oscillator(voice: Voice, n: number) {

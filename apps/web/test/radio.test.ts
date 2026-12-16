@@ -1,9 +1,43 @@
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vite-plus/test";
-import { render } from "../app/radio/music.ts";
+import { arrangement, render } from "../app/radio/music.ts";
 import { choosePreset, presets, sampleRate } from "../app/radio/spec.ts";
 
 describe("learning radio synthesis", () => {
+  test("quiet jazz varies its opening eight bars without repeating the previous theme", () => {
+    for (const seconds of [60, 120, 180] as const) {
+      const themes = new Set<string>();
+      let previous: string | undefined;
+      for (let seed = 300; seed < 324; seed++) {
+        const { bpm, form } = arrangement({ seconds, preset: "cafe", seed, key: 7 });
+        expect(bpm).toBeGreaterThanOrEqual(84);
+        expect(bpm).toBeLessThanOrEqual(92);
+        const theme = JSON.stringify(form.slice(0, 8));
+        expect(theme).not.toBe(previous);
+        previous = theme;
+        themes.add(theme);
+        if (seed % 6 === 5) {
+          expect(themes.size).toBe(6);
+          themes.clear();
+        }
+        expect(form.slice(-3).map(([root]) => root)).toEqual([2, 7, 0]);
+      }
+    }
+  });
+
+  test("the other four arrangements keep their pre-jazz bar counts and harmony", () => {
+    for (const [preset, bars, roots] of [
+      ["pocket", 46, [0, 9, 5, 5, 0, 4, 2, 7]],
+      ["daylight", 52, [0, 0, 2, 7, 4, 9, 2, 7]],
+      ["ambient", 34, [0, 0, 5, 5, 9, 9, 5, 5]],
+      ["downtempo", 44, [0, 9, 9, 2, 5, 5, 7, 7]],
+    ] as const) {
+      const { form } = arrangement({ seconds: 120, preset, seed: 309 });
+      expect(form.length - 1).toBe(bars);
+      expect(form.slice(0, 8).map(([root]) => root)).toEqual(roots);
+    }
+  });
+
   test("renders bounded stereo PCM at 60, 120 and 180 seconds", () => {
     const hashes = new Set();
     for (const [i, seconds] of ([60, 120, 180, 60, 60] as const).entries()) {
