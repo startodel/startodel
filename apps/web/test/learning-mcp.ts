@@ -2827,7 +2827,19 @@ export function learningMcpTests(
       expect((await call("get_guide")).learnerContext).toEqual(personal);
       expect(await call("get_profile")).toMatchObject(answers);
 
-      for (const goal of ["Learn Node.js", "React 19 с нуля", "https://github.com/nodejs/node"]) {
+      for (const goal of ["Study Java in the colonial period", "Learn rust prevention"]) {
+        await call("update_profile", { goals: [goal] });
+        const guide = await call("get_guide");
+        expect(guide.nextSteps[0].id).toBe("first-steps");
+        expect(chapters(guide)).not.toContain(repo);
+        expect(guide.learnerContext).toEqual({ ...personal, goals: [goal] });
+      }
+      for (const goal of [
+        "Learn Node.js",
+        "Learn Python",
+        "React 19 с нуля",
+        "https://github.com/nodejs/node",
+      ]) {
         await call("update_profile", { goals: [goal] });
         const guide = await call("get_guide");
         expect(guide.nextSteps[0].id).toBe("build-track-technology");
@@ -2842,6 +2854,10 @@ export function learningMcpTests(
         title: "How did the Greeks react to the vote?",
         sources: { docs: ["https://example.org/assembly"] },
       });
+      const materials = await call("create_track", { title: "Learn rust prevention" });
+      const guide = await call("get_guide", { track: materials.slug });
+      expect(guide.learnerContext).toEqual({ ...personal, goals });
+      expect(chapters(guide)).not.toContain(repo);
       const runtime = await call("create_track", {
         title: "Timers",
         sources: { repo: "https://github.com/nodejs/node" },
@@ -2907,6 +2923,21 @@ export function learningMcpTests(
       });
       const subject = async () => (await call("get_guide", { track: trackId })).learnerContext;
       expect(await subject()).not.toHaveProperty("stack");
+      const comparison = { type: "comparison", labels: "before-after" };
+      await call("update_lesson", {
+        id,
+        blocks: [
+          { ...comparison, language: "JavaScript", before: "let n = 1", after: "let n = 2" },
+        ],
+      });
+      expect(await subject()).toMatchObject({ levelHint: "senior" });
+      for (const language of ["text", "Ancient Greek"]) {
+        await call("update_lesson", {
+          id,
+          blocks: [{ ...comparison, language, before: "Day", after: "Night" }],
+        });
+        expect(await subject()).not.toHaveProperty("stack");
+      }
       const stranger = await connect();
       expect(
         await forUser(environment().db, stranger.user.id).getGuideSubject(trackId),

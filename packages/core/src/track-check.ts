@@ -423,7 +423,7 @@ const comparisonCodeLanguages = new Set([
   "zsh",
 ]);
 
-function isCodeLanguage(language: unknown) {
+export function isCodeLanguage(language: unknown) {
   if (typeof language !== "string") return false;
   const name = language.trim().toLowerCase();
   return exampleParsers.has(name) || !!runtimeEntry(name) || comparisonCodeLanguages.has(name);

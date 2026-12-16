@@ -8,14 +8,14 @@ type NextStepState = Awaited<ReturnType<ReturnType<typeof forUser>["getNextStepS
 // A first Track has no content yet. Prefer a neutral guide to guessing from an
 // old stack, grade or login. Ambiguous names need a software cue or version.
 export function namesTechnology(text: string) {
+  const value = text.trim();
   return (
     /\b(?:node\.?js|javascript|typescript|react\.js|vue\.js|nuxt|sql|postgresql|golang|csharp|kotlin|rustlang)\b/iu.test(
-      text,
+      value,
     ) ||
-    /^(?:react|python|vue|java|rust|go)$/iu.test(text.trim()) ||
-    /\b(?:react|python|vue|java|rust|go)\s+(?:\d|programming\b)/iu.test(text) ||
-    /(?:^|\s)(?:learn|study|изучить|освоить)\s+(?:react|python|vue|java|rust)\b/iu.test(text) ||
-    /https:\/\/github\.com\/[\w-]+\/[\w.-]+/iu.test(text)
+    /^(?:(?:learn|study|изучить|освоить)\s+)?(?:react|python|vue|java|rust|go)$/iu.test(value) ||
+    /\b(?:react|python|vue|java|rust|go)\s+(?:\d{1,2}\b|programming\b)/iu.test(value) ||
+    /https:\/\/github\.com\/[\w-]+\/[\w.-]+/iu.test(value)
   );
 }
 
