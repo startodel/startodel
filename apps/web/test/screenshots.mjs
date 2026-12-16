@@ -1027,7 +1027,7 @@ async function exercise() {
       0,
     );
     assert.ok(
-      (await header.locator(".lesson-meta").innerText()).includes(prefix ? "8 мин" : "8 min"),
+      (await header.locator(".lesson-meta").innerText()).includes(prefix ? "5 мин" : "5 min"),
     );
     assert.equal(await header.locator(".s-mastery").count(), isPublic ? 0 : 1);
     if (isPublic) {

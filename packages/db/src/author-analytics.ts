@@ -62,18 +62,21 @@ async function topicProgress(db: Connection, base: SQL) {
         max(p.read_at) as stamp from member_lessons l left join lesson_progress p
         on p.user_id=l.user_id and p.lesson_id=l.lesson_id group by 1,2
     ), exercise_counts as (
-      select e.user_id,e.topic_id,count(*)::int as exercises,
-        count(*) filter (where exists (
-          select 1 from exercise_attempts a where a.user_id=e.user_id and
-          (a.exercise_id=e.exercise_id or (a.lesson_id=e.lesson_id and a.block_id=e.block_id
-             and (a.track_id is null or a.track_id=e.track_id)))
-        ))::int as attempted from member_sources e group by e.user_id,e.topic_id
+      -- Current Exercises are attributed to prerequisite Topics, never optional reading.
+      -- Collapse multiple prerequisites in one Topic, retries, and pre-migration attempts.
+      select m.enrollment_id,m.topic_id,count(distinct x.exercise_id)::int as exercises,
+        (count(distinct x.exercise_id) filter (where a.id is not null))::int as attempted,
+        max(a.updated_at) as stamp
+      from members m join track_exercise_lessons x
+        on x.track_id=m.track_id and x.topic_id=m.topic_id and x.kind='unlockedBy'
+      left join track_exercise_sources s on s.exercise_id=x.exercise_id and s.track_id=m.track_id
+      left join exercise_attempts a on a.user_id=m.user_id and
+        (a.exercise_id=x.exercise_id or (a.lesson_id=s.lesson_id and a.block_id=s.block_id
+          and (a.track_id is null or a.track_id=m.track_id)))
+      group by m.enrollment_id,m.topic_id
     ), events as (
       select l.enrollment_id,l.topic_id,a.created_at as stamp from member_lessons l join quiz_attempts a
         on a.user_id=l.user_id and a.lesson_id=l.lesson_id
-      union all select e.enrollment_id,e.topic_id,a.updated_at from member_sources e join exercise_attempts a
-        on a.user_id=e.user_id and (a.exercise_id=e.exercise_id or
-        (a.lesson_id=e.lesson_id and a.block_id=e.block_id and (a.track_id is null or a.track_id=e.track_id)))
       union all select m.enrollment_id,m.topic_id,r.created_at from members m join review_results r
         on r.user_id=m.user_id and r.topic_id=m.anchor_id
       union all select m.enrollment_id,m.topic_id,greatest(q.judged_at,q.answered_at) from members m
@@ -82,10 +85,10 @@ async function topicProgress(db: Connection, base: SQL) {
     ), activity as (select enrollment_id,topic_id,max(stamp) as stamp from events group by 1,2)
     select m.enrollment_id as "enrollmentId",m.topic_id as "topicId",m.title,
       coalesce(tm.level,0) as level,coalesce(l.read,0) as "readCount",coalesce(l.total,0) as "lessonCount",
-      greatest(l.stamp,a.stamp,o.created_at,case when tm.level>0 then tm.updated_at end) as "lastActiveAt",
+      greatest(l.stamp,e.stamp,a.stamp,o.created_at,case when tm.level>0 then tm.updated_at end) as "lastActiveAt",
       coalesce(e.exercises,0) as exercises,coalesce(e.attempted,0) as attempted
     from members m left join lesson_counts l using(enrollment_id,topic_id)
-    left join activity a using(enrollment_id,topic_id) left join exercise_counts e using(user_id,topic_id)
+    left join activity a using(enrollment_id,topic_id) left join exercise_counts e using(enrollment_id,topic_id)
     left join topic_mastery tm on tm.user_id=m.user_id and tm.topic_id=m.anchor_id
     left join topic_opens o on o.user_id=m.user_id and o.topic_id=m.anchor_id
     order by m.position,m.topic_id`)

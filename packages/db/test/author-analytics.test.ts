@@ -760,6 +760,59 @@ describe.skipIf(!url)("Enrollments and Author Analytics", () => {
     expect(await overview()).toMatchObject({ exerciseCompletion: 1 });
   });
 
+  test("Topic analytics counts native and migrated Exercises once, independent of Solve credit", async () => {
+    const topic = await author.upsertTopic({ slug: "cost", title: "Cost" });
+    const extra = await author.upsertTopic({ slug: "extra", title: "Extra" });
+    await author.attachTopics(source.id, [topic.slug, extra.slug]);
+    const first = (await author.createLesson({ topicId: topic.id, title: "Plan" }))!;
+    const second = (await author.createLesson({ topicId: topic.id, title: "Scan" }))!;
+    const reading = (await author.createLesson({ topicId: extra.id, title: "More" }))!;
+    const native = (await author.createTrackExercise(source.id, {
+      body: explanation,
+      unlockedBy: [first.id, second.id],
+      relatedLessons: [first.id, reading.id],
+    }))!;
+    const moved = await sourceExercise(db, author, source.id, first.id, "old");
+    await learner.enrollTrack(members[0]!.handle, source.slug);
+    await learner.markLessonRead(first.id);
+    await learner.markLessonRead(second.id);
+    const overview = async () => (await author.getTrackAnalytics(source.id))!.topics;
+    const breakdown = async () => (await author.getTrackAnalytics(source.id, "lesson"))!.lessons;
+    await pastAttempt(db, learner, first.id, "old", "Old answer", source.id, {
+      assessment: "got-it",
+      exerciseHash: null,
+      reviewNote: "private",
+    });
+    expect(await overview()).toMatchObject([
+      { exerciseCompletion: 0.5 },
+      { exerciseCompletion: null },
+    ]);
+    expect(await learner.readTrackExercise(moved.id)).toMatchObject({ outcome: "not-started" });
+    for (const answer of ["First try", "Retry"]) {
+      await learner.checkTrackExercise(native.id, { answer }, async () => {
+        throw new Error("No execution");
+      });
+    }
+    expect(await overview()).toMatchObject([
+      { exerciseCompletion: 1 },
+      { exerciseCompletion: null },
+    ]);
+    const details = await breakdown();
+    expect(details).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          lessonId: first.id,
+          exercises: expect.objectContaining({ passedLearners: 1 }),
+        }),
+        expect.objectContaining({
+          lessonId: second.id,
+          exercises: expect.objectContaining({ submittedLearners: 0 }),
+        }),
+      ]),
+    );
+    expect(JSON.stringify(details)).not.toMatch(/private|Old answer|First try|Retry/);
+  });
+
   test("Lesson breakdown follows study order and counts only the Track's Enrollment cohort", async () => {
     const plans = await author.upsertTopic({ slug: "plans", title: "Query plans" });
     const joins = await author.upsertTopic({ slug: "joins", title: "Joins" });

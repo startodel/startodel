@@ -80,6 +80,45 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     explanation: "Send before receive.",
   };
 
+  test("reset clears a learner's migrated Solve credit and source history without detaching the Exercise", async () => {
+    const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
+    const lesson = (await alice.createLesson({
+      topicId: topic.id,
+      title: "Send",
+      blocks: [{ type: "theory", markdown: "Sending." }],
+    }))!;
+    const track = await alice.createTrack("Queues");
+    await alice.attachTopics(track.id, [topic.slug]);
+    await alice.setTrackVisibility(track.id, "public", true);
+    await bob.enrollTrack(handle, track.slug);
+    await bob.markLessonRead(lesson.id);
+    await pastAttempt(db, bob, lesson.id, "send", "Before migration", track.id, {
+      exerciseHash: blockHash(explanation),
+      assessment: "got-it",
+    });
+    const exercise = await sourceExercise(db, alice, track.id, lesson.id, "send", explanation);
+    await db.$client.query(
+      "insert into track_exercise_outcomes(user_id,exercise_owner_id,exercise_id,outcome) values($1,$2,$3,'solved')",
+      [owners[1], owners[0], exercise.id],
+    );
+    expect(await bob.readTrackExercise(exercise.id)).toMatchObject({ outcome: "solved" });
+    expect(await bob.trackExerciseHistory(exercise.id)).toHaveLength(1);
+    const reset = (await bob.previewTrackReset(track.id))!;
+    expect(reset.impact).toMatchObject({ status: "ready", counts: { exercises: 1 } });
+    await bob.resetTrackProgress(track.id, reset.snapshot, Date.now() + 10000);
+    await bob.markLessonRead(lesson.id);
+    expect(await bob.trackExerciseHistory(exercise.id)).toEqual([]);
+    expect(await bob.readTrackExercise(exercise.id)).toMatchObject({ outcome: "not-started" });
+    expect(
+      (
+        await db.$client.query(
+          "select lesson_id from track_exercise_sources where exercise_id=$1",
+          [exercise.id],
+        )
+      ).rows,
+    ).toEqual([{ lesson_id: lesson.id }]);
+  });
+
   test("migration shares prior attempts and private notes, but new attempts belong to just one Track Exercise", async () => {
     const topic = await alice.upsertTopic({ slug: "events", title: "Events" });
     const lesson = (await alice.createLesson({
