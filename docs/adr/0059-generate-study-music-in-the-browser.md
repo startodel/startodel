@@ -40,13 +40,22 @@ not a tab timer. A late render fades in when ready. Next track uses the same
 decoded buffer already in the queue, rescheduling it with a 350 ms crossfade.
 It cannot start paused music or accumulate extra requests while the queue refills.
 
+Keep the key for smooth transitions, but vary more than the seed and tempo.
+Soft beats rotates eight opening themes; jazz, acoustic groove, ambient and
+downtempo each have six. Each uses four rhythmic feels with different bass
+entries. The ordering of theme, answer and quieter bridge varies by piece,
+with a common final cadence. Jazz stays between 84 and 92 BPM after fitting
+whole bars. Ambient uses a changing felt-note pattern, not a drum kit.
+Consecutive seeds in a single style avoid the same opening theme or rhythm.
+The vocabulary is finite: returns are intentional, not unique recordings.
+
 Soft House is an optional sixth preset. Its own renderer puts a gentle kick on
 each beat, separates the bass onsets from the kick, and leaves room for speech
 with short keys, sparse percussion and quiet answers instead of a lead. Four
 different eight-bar programs cycle with consecutive seeds, with distinct
 progressions, phrasing, internal sections and 106–112 BPM even if the previous
 piece fixed the key. It uses the same Worker request and queue; appending the
-preset leaves the five existing choices, renders and saved subsets unchanged.
+preset leaves existing genre choices and saved subsets intact.
 
 The station alternates two- and three-minute pieces of 24 kHz stereo PCM.
 The two persistent stereo float32 buffers (120 + 180 seconds) are 57.6 MB

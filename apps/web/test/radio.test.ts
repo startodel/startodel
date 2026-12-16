@@ -26,16 +26,53 @@ describe("learning radio synthesis", () => {
     }
   });
 
-  test("the other four arrangements keep their pre-jazz bar counts and harmony", () => {
-    for (const [preset, bars, roots] of [
-      ["pocket", 46, [0, 9, 5, 5, 0, 4, 2, 7]],
-      ["daylight", 52, [0, 0, 2, 7, 4, 9, 2, 7]],
-      ["ambient", 34, [0, 0, 5, 5, 9, 9, 5, 5]],
-      ["downtempo", 44, [0, 9, 9, 2, 5, 5, 7, 7]],
+  test("each style varies harmony, bass and rhythm in consecutive same-key pieces", () => {
+    for (const [preset, count, bars] of [
+      ["cafe", 6, 44],
+      ["pocket", 8, 46],
+      ["daylight", 6, 52],
+      ["ambient", 6, 34],
+      ["downtempo", 6, 44],
     ] as const) {
-      const { form } = arrangement({ seconds: 120, preset, seed: 309 });
-      expect(form.length - 1).toBe(bars);
-      expect(form.slice(0, 8).map(([root]) => root)).toEqual(roots);
+      // Preserve the established pace (a final tonic follows these bars).
+      expect(arrangement({ preset, seed: 309, seconds: 120 }).form.length - 1).toBe(bars);
+      for (const seconds of [120, 180] as const) {
+        const openings = new Set<string>();
+        const grooves = new Set<string>();
+        let previous: string[] = [];
+        for (let seed = 600; seed < 624; seed++) {
+          const { events, form, bpm, key } = arrangement({ preset, seed, seconds, key: 7 });
+          expect(key).toBe(7);
+          expect(form.slice(-3).map(([root]) => root)).toEqual([2, 7, 0]);
+          const signature = (start: number) => JSON.stringify(form.slice(start, start + 8));
+          const opening = signature(0);
+          openings.add(opening);
+          // Ignore the closing cadence and incomplete phrases.
+          for (let bar = 8; bar + 8 <= form.length - 3; bar += 8)
+            expect(signature(bar)).not.toEqual(signature(bar - 8));
+          if (preset === "ambient")
+            expect(events.some((e) => ["kick", "snare", "hat"].includes(e.voice))).toBe(false);
+          // Compare musical onsets in sixteenths, not PCM hashes: a new tempo,
+          // different velocities or the renderer’s microtiming don't count.
+          const onsets = (voice: string) =>
+            events
+              .filter((e) => e.voice === voice)
+              .map((e) => Math.round(((e.time - 0.038) * bpm) / 15))
+              .filter((t) => t < 128)
+              .join(",");
+          const beat = onsets(preset === "ambient" ? "felt" : "kick");
+          const bass = onsets("bass");
+          grooves.add(beat);
+          expect(beat).not.toBe("");
+          expect(bass).not.toBe("");
+          expect(opening).not.toBe(previous[0]);
+          expect(beat).not.toBe(previous[1]);
+          expect(bass).not.toBe(previous[2]);
+          previous = [opening, beat, bass];
+        }
+        expect(openings.size).toBe(count);
+        expect(grooves.size).toBe(4);
+      }
     }
   });
 
@@ -65,7 +102,7 @@ describe("learning radio synthesis", () => {
       hashes.add(createHash("sha256").update(new Uint8Array(audio.left.buffer)).digest("hex"));
     }
     expect(hashes.size).toBe(presets.length);
-  }, 20_000);
+  }, 30_000);
 
   test("shuffles only the learner’s selection, with no adjacent repeat", () => {
     const chosen = ["ambient", "pocket", "cafe"] as const;
@@ -99,6 +136,14 @@ describe("learning radio synthesis", () => {
         expect(plan.form.slice(-3)).toEqual([4, 5, 8]);
         expect(plan.form).not.toEqual(cycle[i - 1]?.form);
         const quarter = 60 / plan.bpm;
+        // The second eight bars reprise the harmony, not the arrangement:
+        // the reply rests and a full shaker pattern replaces the intro.
+        const firstTwo = (part: number) =>
+          plan.events.filter((e) => Math.floor(e.at / (32 * quarter)) === part);
+        expect(firstTwo(0).some((e) => e.voice === "reply")).toBe(true);
+        expect(firstTwo(1).some((e) => e.voice === "reply")).toBe(false);
+        const shakers = (part: number) => firstTwo(part).filter((e) => e.voice === "shaker").length;
+        expect(shakers(1)).toBeGreaterThan(shakers(0));
         const kicks = plan.events.filter((event) => event.voice === "kick");
         expect(kicks).toHaveLength(plan.form.length * 4 - 3);
         expect(kicks[1]!.at - kicks[0]!.at).toBeCloseTo(quarter, 2);
