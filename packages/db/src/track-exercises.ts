@@ -69,13 +69,20 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
         if (!current) return;
         checkRevision("Track Exercise", current, target.expectedRevision);
       }
-      const input = TrackExerciseInput.parse({
-        body: patch.body ?? current?.body,
+      // Validate placement independently. Never feed an operator body back
+      // through the author schema for an edit that does not replace it.
+      const placement = TrackExerciseInput.omit({ body: true }).parse({
         unlockedBy: patch.unlockedBy ?? current?.unlockedBy,
         relatedLessons: patch.relatedLessons ?? current?.relatedLessons,
         position: patch.position ?? current?.position,
       });
-      const { body, unlockedBy, relatedLessons = unlockedBy } = input;
+      const { unlockedBy, relatedLessons = unlockedBy } = placement;
+      const body =
+        current?.migration === "legacy" && patch.body === undefined
+          ? current.body
+          : TrackExerciseInput.shape.body.parse(
+              patch.body === undefined ? current?.body : patch.body,
+            );
       const ids = new Set([...unlockedBy, ...relatedLessons]);
       const members = await tx
         .select({ id: lessons.id, topicId: lessons.topicId })
@@ -98,7 +105,7 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
         .from(trackExercises)
         .where(inTrack(trackId));
       const from = current?.position ?? size!.total;
-      const position = input.position ?? from;
+      const position = placement.position ?? from;
       if (position >= size!.total + (current ? 0 : 1))
         throw new RangeError("Position outside the Track");
       const changes = { updatedAt: new Date(), revision: sql`${trackExercises.revision} + 1` };
@@ -121,7 +128,11 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
       const [row] = current
         ? await tx
             .update(trackExercises)
-            .set({ ...changes, body, position })
+            .set({
+              ...changes,
+              position,
+              ...(patch.body !== undefined && { body, migration: null }),
+            })
             .where(ownedId(trackExercises, userId, current.id))
             .returning()
         : await tx.insert(trackExercises).values({ userId, trackId, position, body }).returning();

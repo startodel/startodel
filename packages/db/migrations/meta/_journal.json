@@ -351,6 +351,13 @@
       "when": 1797371079226,
       "tag": "0049_track_exercise_sources",
       "breakpoints": true
+    },
+    {
+      "idx": 50,
+      "version": "7",
+      "when": 1797408859515,
+      "tag": "0050_legacy_exercise_migration",
+      "breakpoints": true
     }
   ]
 }

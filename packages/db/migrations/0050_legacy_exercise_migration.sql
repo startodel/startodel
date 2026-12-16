@@ -1,0 +1,2 @@
+ALTER TABLE "track_exercises" ADD COLUMN "migration" text;--> statement-breakpoint
+ALTER TABLE "track_exercises" ADD CONSTRAINT "track_exercises_migration" CHECK ("track_exercises"."migration" is null or "track_exercises"."migration" = 'legacy');

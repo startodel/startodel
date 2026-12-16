@@ -9,7 +9,7 @@ import { lessonEffort } from "./lesson-effort.ts";
 import {
   executableTask,
   type ExerciseV2Input,
-  type TrackExerciseInput,
+  type StoredExercise,
   ReadableBlock,
   type LessonTerms,
 } from "./content.ts";
@@ -68,6 +68,7 @@ export type TrackCheckIssueCode =
   | "quiz_question_needs_code"
   | "exercise_legacy_format"
   | "exercise_block_not_migrated"
+  | "exercise_auto_migrated"
   | "exercise_invalid_lesson"
   | "exercise_empty_prompt"
   | "exercise_solution_without_code"
@@ -230,6 +231,7 @@ const CODE_ORDER: readonly TrackCheckIssueCode[] = [
   "quiz_question_needs_code",
   "exercise_legacy_format",
   "exercise_block_not_migrated",
+  "exercise_auto_migrated",
   "exercise_empty_prompt",
   "exercise_solution_without_code",
   "exercise_starter_equals_solution",
@@ -931,7 +933,7 @@ type ExerciseWarning = Required<Pick<TrackCheckIssue, "code" | "patchPath" | "me
   Pick<TrackCheckIssue, "hasRequiredForPracticeCompletion" | "stepId">;
 const chainedGoals = /[.!?]\s+\p{Lu}|;\s*\p{L}/u;
 
-export function exerciseV2Issues(block: ExerciseV2Input) {
+export function exerciseV2Issues(block: ExerciseV2Input | StoredExercise) {
   const issues: ExerciseWarning[] = [];
   function warn(code: ExerciseWarning["code"], patchPath: string, message: string) {
     const step =
@@ -943,7 +945,7 @@ export function exerciseV2Issues(block: ExerciseV2Input) {
   const { statement, capstone } = block;
   const tasks = "steps" in block ? block.steps : [block];
   if (!("steps" in block)) {
-    if (capstone || statement.estimatedMinutes > 10)
+    if (capstone || (statement.estimatedMinutes !== undefined && statement.estimatedMinutes > 10))
       warn(
         "exercise_too_long",
         "statement.estimatedMinutes",
@@ -1121,6 +1123,21 @@ function contentIssues(input: TrackCheckInput): Draft[] {
               message: `Check ${field} on Track Exercise ${exerciseId}. Use distinct Lessons from this Track and at least one in unlockedBy.`,
             }),
           );
+      }
+      if (exercise.migration === "legacy") {
+        const write = "kind" in body && body.kind === "write";
+        issues.push(
+          draft({
+            code: "exercise_auto_migrated",
+            severity: "warning",
+            slugs: [],
+            exerciseId,
+            patchPath: write ? "checks" : "statement.goal",
+            message: write
+              ? "This Exercise was auto-migrated from a legacy Block and has no executable Checks. Add Checks so the server can assess it."
+              : "This Exercise was auto-migrated from a legacy Block. It is still assessed against the reference. Checks do not apply to this kind.",
+          }),
+        );
       }
       for (const warning of exerciseV2Issues(body))
         issues.push(draft({ ...warning, severity: "warning", slugs: [], exerciseId }));
@@ -1578,10 +1595,13 @@ interface TrackCheckInput {
   track?: { slug: string; audience: string | null };
   /** Member Topics and their Lessons. Omit to check the Track Graph only. */
   topicsContent?: readonly TrackCheckTopic[];
-  exercises?: readonly (Pick<TrackExerciseInput, "body" | "unlockedBy"> & {
+  exercises?: readonly {
     id: string;
+    body: StoredExercise;
+    migration?: "legacy" | null;
+    unlockedBy: string[];
     relatedLessons: string[];
-  })[];
+  }[];
   checkStarterTodo?: boolean;
   checkWriteExercise?: boolean;
   /** Omit to skip Translation warnings. */

@@ -7,6 +7,7 @@
     "build": "pnpm --filter @startodel/web build",
     "check": "pnpm i18n:check && pnpm legal:check && pnpm guide:check && pnpm skills:check && pnpm --filter @startodel/web typecheck && vp check",
     "test": "vp test run",
+    "db:migrate-legacy-exercises": "node packages/db/migrate-legacy-exercises.ts",
     "db:generate": "pnpm --filter @startodel/db db:generate",
     "db:migrate": "pnpm --filter @startodel/db db:migrate",
     "db:studio": "pnpm --filter @startodel/db db:studio",

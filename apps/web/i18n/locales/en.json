@@ -1030,6 +1030,7 @@
     "notStarted": "Not started"
   },
   "trackExercise": {
+    "compare": "Save and compare",
     "run": "Run tests",
     "available": "Available",
     "remaining": "Read to unlock",

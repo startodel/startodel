@@ -37,7 +37,10 @@ const actions: StepActions = {
     try {
       const result = await $fetch(`${url}/check`, {
         method: "POST",
-        body: { ...input, stepId: stepId ?? undefined, submissionId: crypto.randomUUID() },
+        body:
+          "attemptId" in input
+            ? input
+            : { ...input, stepId: stepId ?? undefined, submissionId: crypto.randomUUID() },
       });
       if ("rubric" in result) return result;
       if (result.assessment === "got-it") await refresh();

@@ -108,6 +108,8 @@ The command arguments initially carry the encoded files. Clearing them does not 
 
 ## Migrations and rollback
 
+For the separate, one-time data operation in ADR 0058, see [Move legacy Exercises](ops/migrate-legacy-exercises.md). Deploying the schema does not run that job.
+
 On startup, the container connects to PostgreSQL and takes a session-level advisory lock. Drizzle applies the pending SQL migrations shipped in the image. Other starting replicas wait for the lock, then check the same migration journal. The server starts only after migration succeeds. A failed migration exits the process so the failure is visible in the container logs.
 
 To migrate separately, export `DATABASE_URL` in the calling shell and run the image once. This command exits when migrations finish.

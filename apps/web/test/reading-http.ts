@@ -1,5 +1,6 @@
 import { seedExerciseLesson } from "../../../packages/db/test/exercise-lesson.ts";
 import { randomUUID } from "node:crypto";
+import { mapLegacyExercise } from "@startodel/core";
 import { forUser, type Database } from "@startodel/db";
 import { expect, test } from "vite-plus/test";
 import { chromePath, chromium } from "./browser";
@@ -119,6 +120,106 @@ export function readingHttpTests(
       (await post(second + "/check", { ...submission, submissionId: randomUUID() })).status,
     ).toBe(409);
   });
+
+  test.runIf(!!chromePath())(
+    "a migrated write saves a text answer before showing its reference and self-assessment",
+    async () => {
+      const cookie = await signIn("exercise-migrated");
+      const { user } = await (await request("/api/me", cookie)).json();
+      const { db, origin } = env();
+      const owner = forUser(db, user.id);
+      await owner.updateProfile({ onboardedAt: new Date() });
+      const topic = await owner.upsertTopic({ slug: "loops", title: "Loops" });
+      const track = await owner.createTrack("Stop a loop");
+      await owner.attachTopics(track.id, [topic.slug]);
+      const lesson = (await owner.createLesson({
+        topicId: topic.id,
+        title: "Stop",
+        blocks: [quiz],
+      }))!;
+      await owner.markLessonRead(lesson.id);
+      // Scope the fixture to this one exercise, never run the operator on a shared test DB.
+      const { body } = mapLegacyExercise({ ...exercise, solution: "reference-token" });
+      const saved = (await owner.createTrackExercise(track.id, {
+        unlockedBy: [lesson.id],
+        body: {
+          type: "exercise",
+          kind: "explain",
+          difficulty: "easy",
+          introduction: "Explain.",
+          statement: {
+            goal: "Explain.",
+            requirements: [],
+            constraints: [],
+            examples: [],
+            estimatedMinutes: 5,
+          },
+          files: [],
+          capstone: false,
+          hints: [],
+          checks: [],
+          rubric: ["Compare."],
+          explanation: "Explain.",
+        },
+      }))!;
+      await db.$client.query(
+        "update track_exercises set migration='legacy',body=$1 where user_id=$2 and id=$3",
+        [JSON.stringify(body), user.id, saved.id],
+      );
+      const browser = await chromium.launch({ executablePath: chromePath() });
+      try {
+        const page = await browser.newPage();
+        page.setDefaultTimeout(7500);
+        const [name, value] = cookie.split("=");
+        await page.context().addCookies([{ name: name!, value: value!, url: origin }]);
+        await page.goto(origin + "/exercises/" + saved.id);
+        await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+        const button = (name: string) => page.getByRole("button", { name, exact: true });
+        const screen = page.locator(".s-track-exercise");
+        expect(await screen.innerText()).not.toContain("reference-token");
+        expect(await screen.innerText()).not.toContain(en.exercisePractice.easy);
+        expect(await button(en.trackExercise.run).count()).toBe(0);
+        await screen.locator("textarea").fill("break");
+        await button(en.trackExercise.compare).click();
+        await button(en.exercisePractice.solved).waitFor();
+        expect(await screen.innerText()).toContain("reference-token");
+        expect((await owner.readTrackExercise(saved.id))!.outcome).toBe("not-started");
+        async function expectUnlocked() {
+          expect(await screen.innerText()).toContain("reference-token");
+          expect(await button(en.lesson.solution).count()).toBe(0);
+        }
+        async function reload() {
+          await page.reload();
+          await page.waitForFunction("window.useNuxtApp?.().isHydrating === false");
+          await expectUnlocked();
+        }
+        await button(en.exercisePractice.unsolved).click();
+        await button(en.exercisePractice.unsolved).waitFor({ state: "detached" });
+        await expectUnlocked();
+        await screen.locator("textarea").fill("break;");
+        expect(await button(en.exercisePractice.solved).count()).toBe(0);
+        await expectUnlocked();
+        await reload();
+        expect(await screen.locator("textarea").inputValue()).toBe("break;");
+        expect(await button(en.exercisePractice.solved).count()).toBe(0);
+        await button(en.trackExercise.compare).click();
+        await button(en.exercisePractice.solved).waitFor();
+        await reload();
+        await button(en.exercisePractice.solved).click();
+        await screen.getByText(en.trackExercise.closed, { exact: true }).waitFor();
+        await expectUnlocked();
+        await reload();
+        expect((await owner.readTrackExercise(saved.id))!.outcome).toBe("solved");
+        expect(await owner.trackExerciseHistory(saved.id)).toMatchObject([
+          { answer: "break;", assessment: "got-it", assessmentMethod: "self" },
+          { answer: "break", assessment: "not-yet", assessmentMethod: "self" },
+        ]);
+      } finally {
+        await browser.close();
+      }
+    },
+    20_000,
+  );
 
   test("the Lesson payload follows the selected Track before and after a read, including due Reviews", async () => {
     const cookie = await signIn("reader-next-step");

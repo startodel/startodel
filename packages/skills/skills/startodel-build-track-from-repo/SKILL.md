@@ -323,6 +323,12 @@ Before publishing, check every new or edited Track Exercise with `validate_exerc
 - `update_track_exercise` takes `exerciseId` and a replacement body, Lesson lists or zero-based `position`. Pass `expectedRevision` to guard against stale edits.
 - `validate_exercise` with `exerciseId` checks the saved Exercise without recording an Exercise Attempt.
 
+### Auto-migrated Track Exercises
+
+A warning `exercise_auto_migrated` with `exerciseId` means the platform already moved that Legacy Exercise. Do not migrate it again. Fetch it with `get_track_exercise`. While `migration` is `legacy`, all kinds take a text answer assessed against the stored reference. Difficulty and estimated minutes are absent, and the original text or files may exceed current authoring limits. Position and Lesson link edits keep the mark.
+
+To replace the body, use `update_track_exercise` with a complete ordinary v2 body and `expectedRevision`. Supply the missing labels and respect current length limits. Add executable Checks to a `write`; a `predict` needs a visible program and an `explain` needs a rubric. Keep Checks empty for the last two. A valid replacement removes the mark and restores normal assessment. Never supply `migration` yourself. Run `validate_exercise` and `check_track` afterward.
+
 ## Migrate existing Exercise Blocks
 
 `check_track` reports one migration warning per Exercise Block with `lessonId`, `blockId` and `patchPath`. A v2 Block gets `exercise_block_not_migrated` at `statement.goal`. A Legacy Exercise gets `exercise_legacy_format` at `prompt` instead. Group warnings by Lesson and convert Legacy Exercises to v2 first. See the [worked migration](references/legacy-exercise-migration.md).
