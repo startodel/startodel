@@ -1,6 +1,6 @@
 # Exercise quality bar
 
-Use `create_track_exercise` for new practice. When designing or revising a Track Exercise, pick one concept from the Lesson. Give the learner a fresh reason to use it. If the Lesson rounded a journey time up to whole minutes, ask them to pack a bakery order into whole trays.
+Use `create_track_exercise` for new practice. When designing or revising a Track Exercise, pick one concept from the Lesson. Give the learner a fresh reason to use it. For a history Lesson about a proposed repair, ask which claims a different agenda supports. For a programming Lesson that rounded a journey time up to whole minutes, ask how to pack a bakery order into whole trays.
 
 ## Self-review checklist
 
@@ -8,11 +8,12 @@ Before saving, check the draft against these questions.
 
 - **One concept.** What decision must the learner make that they cannot copy from the Lesson?
 - **Clear arc.** Does the introduction give someone a concrete problem? Can the learner see where to start, what to change and how to recognize success?
+- **Written reasoning.** For `explain`, does the rubric distinguish evidence from inference? Try the criteria on an answer that reaches the right conclusion for the wrong reason.
 - **Tests.** For `write` and `fix`, do visible Checks demonstrate the rule? Do Hidden Tests catch plausible mistakes? Cover ordinary inputs, boundaries and error paths. Test each requirement even when you already have three Checks.
-- **Hints.** Does `nudge` point to an observation, `concept` explain the approach and `near-solution` show a useful edit or code fragment? Never give the full solution before the last tier.
-- **Dry run.** Pass the body as `exercise` to `validate_exercise`. For executable work, confirm the starter fails at least one Check, the solution passes all of them and the examples match. Investigate unverified results.
+- **Hints.** Does `nudge` point to an observation, `concept` explain the approach and `near-solution` show how to start a response or suggest a useful code edit? Never give the full solution before the last tier.
+- **Dry run.** Pass the body as `exercise` to `validate_exercise`. For `explain`, check the rubric yourself. For `predict`, verify the exact output. For `write` and `fix`, confirm the starter fails at least one Check, the solution passes all of them and the examples match. Investigate unverified results.
 
-## Worked Track Exercise body
+## Worked Track Exercise body: code with visible and hidden tests
 
 ```json
 {

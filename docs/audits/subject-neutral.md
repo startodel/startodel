@@ -100,41 +100,43 @@ Proposed fix: `make optional`. Allow a neutral paired layout and author titles f
 
 ## MCP authoring and validation
 
-**M01 · high.** `create_lesson`'s compact teaching contract leads with the smallest example's `prediction` and Code Notes. Create/update and Block-edit blurbs disproportionately illustrate code and run behavior, although the schema accepts a prose Lesson.
+[#435](https://github.com/startodel/startodel/issues/435) changes guide sources and generated copies only. The findings below describe the pinned snapshot. Tool descriptions in `tools/list` come from TypeScript, not the guide build. They and the section routing are left as is to keep this change within the guide-only scope.
+
+**M01 · high · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `create_lesson`'s compact teaching contract leads with the smallest example's `prediction` and Code Notes. Create/update and Block-edit blurbs disproportionately illustrate code and run behavior, although the schema accepts a prose Lesson.
 
 Location: [apps/web/server/mcp/catalog.ts:423–426](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L423-L426), [apps/web/server/mcp/catalog.ts:519–524](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L519-L524), [apps/web/server/mcp/lesson-blocks.ts:41–49](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L41-L49), [apps/web/server/mcp/lesson-blocks.ts:163–168](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L163-L168).
 
-Proposed fix: `reword`. Lead with the subject-neutral contract; present stdout, snippets and Code Notes as an ‘if the example is code’ paragraph. Include a plain-text example.
+The Lesson contract now opens with a question and evidence. The hard-coded Lesson and Block Tool descriptions still lead with code.
 
-**M02 · high.** MCP initialization's general instructions are the first paragraph of the platform guide, including a runnable Prediction and Code Notes as the generic contract. This reaches the agent even before `read_guide`.
+**M02 · high · fixed in [#435](https://github.com/startodel/startodel/issues/435).** MCP initialization's general instructions are the first paragraph of the platform guide, including a runnable Prediction and Code Notes as the generic contract. This reaches the agent even before `read_guide`.
 
-Location: [apps/web/server/mcp/guide.ts:32–37](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L32-L37), [apps/web/server/mcp/tools.ts:47–51](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L47-L51), [docs/agent-guide/01-platform.md:9–9](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/01-platform.md#L9).
+Location: [apps/web/server/mcp/guide.ts:40](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L40), [apps/web/server/mcp/tools.ts:53](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L53), [docs/agent-guide/01-platform.md:9](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/01-platform.md#L9).
 
-Proposed fix: `reword`. Make the first paragraph describe a question, worked example and explanation for any subject, then conditionally point to the runnable contract.
+The first platform paragraph now sets a general Lesson contract for MCP initialization. A runnable example is conditional on the subject.
 
-**M03 · medium.** First-track and author-check routing select the ‘technology’ chapter; the first-track response also recommends the repository chapter generically. The visible ‘Design and verify a Track’ heading is neutral but its body is not. No subject selector is required.
+**M03 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** First-track and author-check routing select the ‘technology’ chapter; the first-track response also recommends the repository chapter generically. The visible ‘Design and verify a Track’ heading is neutral but its body is not. No subject selector is required.
 
 Location: [apps/web/server/lib/next-step.ts:17–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/lib/next-step.ts#L17-L26), [apps/web/server/mcp/guide.ts:78–92](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L78-L92), [apps/web/server/mcp/guide.ts:213–228](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L213-L228), [apps/web/server/mcp/guide.ts:266–271](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L266-L271).
 
-Proposed fix: `reword`. Make the default chapter general without changing its stable MCP identifier; show the repository chapter only when relevant to the author's goal.
+The default chapter now covers any subject under its stable id. Both chapters limit the repository workflow to a specific codebase. The first-Track response still includes that chapter unconditionally.
 
-**M04 · medium.** `get_profile` says to teach in the requested ‘technology’ and suggests project examples; the general `learnerContext` reuses legacy software signals (B11).
+**M04 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `get_profile` says to teach in the requested ‘technology’ and suggests project examples; the general `learnerContext` reuses legacy software signals (B11).
 
 Location: [apps/web/server/mcp/tools.ts:59–63](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L59-L63), [apps/web/server/mcp/guide.ts:257–287](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L257-L287).
 
-Proposed fix: `reword`. Say ‘subject’ and ‘examples from their context’, and explain which context fields are legacy and optional.
+The guide asks for goals and prior knowledge. Legacy software fields are optional context only. The static `get_profile` description and `learnerContext` mapping still expose the old software framing.
 
-**M05 · medium.** General Track-check documentation tells agents to call `validate_exercise` separately ‘for Runner findings on each Track Exercise’, lists code-only signals alongside ordinary coverage, and calls the optional write check ‘write exercise’. Output evaluation itself only runs when a qualifying Code Block exists.
+**M05 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** General Track-check documentation tells agents to call `validate_exercise` separately ‘for Runner findings on each Track Exercise’, lists code-only signals alongside ordinary coverage, and calls the optional write check ‘write exercise’. Output evaluation itself only runs when a qualifying Code Block exists.
 
 Location: [apps/web/server/mcp/catalog.ts:278–291](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/catalog.ts#L278-L291), [apps/web/server/mcp/lesson-blocks.ts:44–49](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/lesson-blocks.ts#L44-L49), [apps/web/server/mcp/expected-output.ts:27–54](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/expected-output.ts#L27-L54).
 
-Proposed fix: `reword`. Group optional output and code-writing checks, clarify that non-executable Exercises get structural validation only, and state there is nothing to run for a non-code Track.
+The Track checks chapter separates optional output and code-writing checks from general coverage. The static `check_track` description still points every Exercise to Runner findings.
 
-**M06 · medium.** `validate_exercise`'s prose concentrates on unfinished starters, passing Checks and Runner diagnostics. Code task contracts are correct, but the live description omits the `explain` no-run path that the dispatcher implements. Tool Help and the errors steer ‘predict’ to stdout, not historical reasoning.
+**M06 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `validate_exercise`'s prose concentrates on unfinished starters, passing Checks and Runner diagnostics. Code task contracts are correct, but the live description omits the `explain` no-run path that the dispatcher implements. Tool Help and the errors steer ‘predict’ to stdout, not historical reasoning.
 
 Location: [apps/web/server/mcp/validate-exercise.ts:218–259](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/validate-exercise.ts#L218-L259), [apps/web/server/mcp/track-exercises.ts:12–23](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/track-exercises.ts#L12-L23), [apps/web/server/mcp/exercises.ts:58–97](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/exercises.ts#L58-L97).
 
-Proposed fix: `reword`. Lead with the kind dispatch: `explain` checks structure/rubric, `predict` compares stdout, and `write`/ `fix` check a program. Mention ordinary non-code text submission before executable examples.
+The guide leads with written answers and rubric validation without execution. The static `validate_exercise` description still omits that branch; the executable Tool contracts remain unchanged.
 
 **M07 · low.** Code in `get_lesson`'s field list and optional `QuizCode` metadata is descriptive; `record_quiz_result` needs only choices in question order, not a program.
 
@@ -148,49 +150,53 @@ Location: [apps/web/server/mcp/expected-output.ts:27–57](https://github.com/st
 
 Proposed fix: `leave as is`. Preserve their safety, limits, and tool-specific contracts. They should not be required readings for every author.
 
-**M09 · medium.** `create_track` describes ‘versioned’ references as a GitHub repo plus documentation links, not dated primary evidence, editions, or artifacts. The repo is not required and the URL list accepts other HTTP(S) sources.
+**M09 · medium · guide updated; TypeScript left as is in [#435](https://github.com/startodel/startodel/issues/435).** `create_track` describes ‘versioned’ references as a GitHub repo plus documentation links, not dated primary evidence, editions, or artifacts. The repo is not required and the URL list accepts other HTTP(S) sources.
 
 Location: [apps/web/server/mcp/tools.ts:145–153](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L145-L153), [apps/web/server/mcp/tools.ts:163–180](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L163-L180), [packages/core/src/content.ts:38–55](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/core/src/content.ts#L38-L55).
 
-Proposed fix: `reword`. Describe `sources.docs` as readings, records, scholarly and other source links. State the software-only repository field separately; advise where to note editions and dates.
+The guide shows how to cite readings and editions with `sources.docs` and reserves `sources.repo` for relevant repositories. The static `create_track` description still gives software sources only.
 
 ## Agent guide
 
-**G01 · high.** The README offers a technology/comparison or repository workflow. Generic planning presumes a current release, release notes, maintainers, reproducible behavior, project mechanisms and sometimes a major version by default.
+**Personalization · fixed in [#435](https://github.com/startodel/startodel/issues/435).** [Rule 1](../agent-guide/10-rules.md#rules-for-external-agents) now asks for the learner’s goal, background in the subject and language. Never require a software stack or current project.
+
+**ADR clarification for #435.** The programming examples in [ADR 0008](../adr/0008-lesson-blocks.md#amendment--lesson-authoring-contract) and [ADR 0012](../adr/0012-agent-guidance-from-markdown.md#amendment--teaching-workflows-and-disclosed-references) describe one application of the Lesson contract. The general workflow uses a worked example, an explanation and a primary source appropriate to the subject. Prior questionnaire answers are optional. [ADR 0054](../adr/0054-runnable-and-annotated-code-blocks.md) applies to Code Blocks. Practice is optional ([ADR 0055](../adr/0055-optional-exercise-practice.md)) and belongs to the Track ([ADR 0056](../adr/0056-track-exercises.md)).
+
+**G01 · high · fixed in [#435](https://github.com/startodel/startodel/issues/435).** The README offers a technology/comparison or repository workflow. Generic planning presumes a current release, release notes, maintainers, reproducible behavior, project mechanisms and sometimes a major version by default.
 
 Location: [docs/agent-guide/README.md:18–18](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/README.md#L18), [docs/agent-guide/05-build-track-technology.md:2–5](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/05-build-track-technology.md#L2-L5), [docs/agent-guide/05-build-track-technology.md:14–19](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/05-build-track-technology.md#L14-L19).
 
-Proposed fix: `reword`. Make sources domain-dependent: primary text, edition, translation, date or repository revision as appropriate. Offer a historical/source-comparison example alongside the technology route.
+The general workflow starts with a goal, asks for subject-appropriate evidence and offers historical and software examples.
 
-**G02 · high.** The shared lesson and rules describe Prediction, smallest example and trace through runnable Code Blocks and line notes; the practical tip is framed as a command, debugging trick or habit. ‘Teach the requested technology’ is the general rule.
+**G02 · high · fixed in [#435](https://github.com/startodel/startodel/issues/435).** The shared lesson and rules describe Prediction, smallest example and trace through runnable Code Blocks and line notes; the practical tip is framed as a command, debugging trick or habit. ‘Teach the requested technology’ is the general rule.
 
 Location: [docs/agent-guide/07-lessons-and-blocks.md:15–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L15-L26), [docs/agent-guide/05-build-track-technology.md:21–22](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/05-build-track-technology.md#L21-L22), [docs/agent-guide/10-rules.md:14–17](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/10-rules.md#L14-L17).
 
-Proposed fix: `reword`. Specify a worked example with relevant evidence for any subject. Make runnable stdout/Code Notes a conditional branch. Give examples of a chronology/table, a short historical explanation and a practical source-reading task.
+The shared contract traces a worked example to its evidence. Code Notes, output Predictions and the Runner apply to programming examples only.
 
-**G03 · medium.** Planning and self-review ask for a project or domain question testable in the Track's technology, use a passage/test/implementation to verify it, find a line that explains the result, and frame audience extensions around ‘production’ and ‘internals’.
+**G03 · medium · fixed in [#435](https://github.com/startodel/startodel/issues/435).** Planning and self-review ask for a project or domain question testable in the Track's technology, use a passage/test/implementation to verify it, find a line that explains the result, and frame audience extensions around ‘production’ and ‘internals’.
 
 Location: [docs/agent-guide/07-lessons-and-blocks.md:38–56](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L38-L56), [docs/agent-guide/10-rules.md:17–17](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/10-rules.md#L17).
 
-Proposed fix: `reword`. Use subject experience and evidence type, including passages and source provenance; reserve programming diagnostics for software topics. Keep one concept per Lesson and verifiable goals.
+Planning and review now check prior knowledge, source provenance and the reasoning behind an answer.
 
-**G04 · medium.** Framing and retrieval presume a project, a Track technology or a runnable demonstration. Conditional Code instructions in the same paragraph are fine, but the entry sentence does not name a non-programming context.
+**G04 · medium · fixed in [#435](https://github.com/startodel/startodel/issues/435).** Framing and retrieval presume a project, a Track technology or a runnable demonstration. Conditional Code instructions in the same paragraph are fine, but the entry sentence does not name a non-programming context.
 
 Location: [docs/agent-guide/03-user-workflow.md:11–12](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/03-user-workflow.md#L11-L12), [docs/agent-guide/04-agent-workflow.md:12–12](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/04-agent-workflow.md#L12), [docs/agent-guide/09-review-loop.md:17–17](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/09-review-loop.md#L17).
 
-Proposed fix: `reword`. Frame the work around a learner's question and use subject examples; retain the conditional Code and exact-stdout steps.
+The study and retrieval workflows use a learner question, a changed premise and an example from the subject.
 
-**G05 · medium.** Generic author review foregrounds running code, trace, test expectations and a visible test. The Code subsection is legitimate but practice should not imply every task has executable criteria.
+**G05 · medium · fixed in [#435](https://github.com/startodel/startodel/issues/435).** Generic author review foregrounds running code, trace, test expectations and a visible test. The Code subsection is legitimate but practice should not imply every task has executable criteria.
 
 Location: [docs/agent-guide/11-content-audit.md:13–15](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/11-content-audit.md#L13-L15), [docs/agent-guide/11-content-audit.md:26–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/11-content-audit.md#L26), [docs/agent-guide/references/editorial-standard.md:122–128](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/references/editorial-standard.md#L122-L128).
 
-Proposed fix: `reword`. Make Code/Runner checks conditional. Review factual support and free-text rubric evidence when there is no executable work.
+The audit checks evidence and written answers against a rubric, reserving execution checks for programs.
 
-**G06 · medium.** The examples explicitly say Node.js/JavaScript, but all the entry-level general role models are programming examples. Even the editorial standard's optional task illustrates tests, not a text rubric.
+**G06 · medium · fixed in [#435](https://github.com/startodel/startodel/issues/435).** The examples explicitly say Node.js/JavaScript, but all the entry-level general role models are programming examples. Even the editorial standard's optional task illustrates tests, not a text rubric.
 
 Location: [docs/agent-guide/references/editorial-standard.md:3–3](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/references/editorial-standard.md#L3), [docs/agent-guide/references/editorial-standard.md:15–78](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/references/editorial-standard.md#L15-L78), [docs/agent-guide/references/roadmap-skeleton.md:7–31](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/references/roadmap-skeleton.md#L7-L31), [docs/agent-guide/references/reference-topic.md:8–36](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/references/reference-topic.md#L8-L36), [docs/agent-guide/07-lessons-and-blocks.md:58–67](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L58-L67).
 
-Proposed fix: `make optional`. Keep existing examples and add one alternative worked roadmap and Lesson with a text Comparison, source citation, Quiz and optional `explain` task.
+The roadmap, reference Topic, editorial standard and practice checklist now include historical evidence and written reasoning alongside programming.
 
 **G07 · low.** Editor/runtime docs, authored `write`/ `fix`/ `predict` recipes and the actual repository workflow are already specialized. `validate_exercise` explicitly describes `explain` as structure/rubric only in the detailed chapter.
 
@@ -204,11 +210,11 @@ Location: [docs/agent-guide/02-first-steps.md:10–14](https://github.com/starto
 
 Proposed fix: `leave as is`. Retain accurate connection and assessment instructions. Generalize the launch material (G01), not working setup details.
 
-**G09 · low.** Default glossary, Quiz and Translation examples rely on programming identifiers (`child`, `queueMicrotask`, snippets, literal code). General terminology and translation constraints do not require them.
+**G09 · low · fixed in [#435](https://github.com/startodel/startodel/issues/435).** Default glossary, Quiz and Translation examples rely on programming identifiers (`child`, `queueMicrotask`, snippets, literal code). General terminology and translation constraints do not require them.
 
 Location: [docs/agent-guide/07-lessons-and-blocks.md:30–36](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L30-L36), [docs/agent-guide/07-lessons-and-blocks.md:160–177](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L160-L177), [docs/agent-guide/07-lessons-and-blocks.md:273–281](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/07-lessons-and-blocks.md#L273-L281).
 
-Proposed fix: `reword`. Add one ordinary-domain worked example and scope exact identifier/code requirements explicitly to programming passages. Keep the broad Glossary and Quiz rules unchanged.
+The glossary, Quiz and Translation guidance give ordinary-language examples and scope code-specific requirements to programming.
 
 ## Bilingual UI and copy
 
@@ -262,11 +268,11 @@ Proposed fix: `leave as is`. Do not rename Codex/Claude Code, setup config, or s
 
 ## Installable skills and generated copies
 
-**S01 · high.** The generic build skill advertises learning ‘one technology’ and embeds the programming-first planning, lesson contract and rules.
+**S01 · high · fixed in [#435](https://github.com/startodel/startodel/issues/435).** The generic build skill advertises learning ‘one technology’ and embeds the programming-first planning, lesson contract and rules.
 
 Location: [scripts/skills.mjs:6–17](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/scripts/skills.mjs#L6-L17), [packages/skills/skills/startodel-build-track/SKILL.md:1–8](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/skills/startodel-build-track/SKILL.md#L1-L8), [docs/agent-guide/05-build-track-technology.md:2–5](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/05-build-track-technology.md#L2-L5).
 
-Proposed fix: `reword`. Fix the source chapters and skillDescription, then regenerate. Do not hand-edit the generated skill or change its identifier.
+The general skill keeps its identifier and now advertises any subject. Its chapters and references were rebuilt from source.
 
 **S02 · low.** The repository skill intentionally selects a verified revision and source/test trace for this specialized task. It also includes the same generic chapters.
 
@@ -274,17 +280,17 @@ Location: [scripts/skills.mjs:9–16](https://github.com/startodel/startodel/blo
 
 Proposed fix: `leave as is`. Keep the specialized description and workflow. Any generic corrections flow in when regenerated; no separate edit.
 
-**S03 · medium.** Even skills for onboarding, Reviews, audit and GrillSessions inherit the shared Rules, including ‘Teach the requested technology’; the review and audit skills inherit their respective chapter phrasing too.
+**S03 · medium · fixed in [#435](https://github.com/startodel/startodel/issues/435).** Even skills for onboarding, Reviews, audit and GrillSessions inherit the shared Rules, including ‘Teach the requested technology’; the review and audit skills inherit their respective chapter phrasing too.
 
 Location: [scripts/skills.mjs:19–47](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/scripts/skills.mjs#L19-L47), [docs/agent-guide/10-rules.md:14–17](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/docs/agent-guide/10-rules.md#L14-L17), [packages/skills/skills/startodel-onboarding/SKILL.md:1–21](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/skills/startodel-onboarding/SKILL.md#L1-L21), [packages/skills/skills/startodel-review-loop/SKILL.md:1–24](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/skills/startodel-review-loop/SKILL.md#L1-L24), [packages/skills/skills/startodel-content-audit/SKILL.md:1–22](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/skills/startodel-content-audit/SKILL.md#L1-L22), [packages/skills/skills/startodel-grill/SKILL.md:1–20](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/skills/startodel-grill/SKILL.md#L1-L20).
 
-Proposed fix: `reword`. Change the Rule and shared chapters at source (G02–05), then regenerate all skills together.
+Regenerated all six skills with the same subject-neutral Rules, including personalization and the revised study examples.
 
-**S04 · low.** The package README is handwritten and lists generic building as ‘technology Tracks’. The guide JSON, skill Markdown and copied references are outputs, not additional independent assumptions.
+**S04 · low · fixed in [#435](https://github.com/startodel/startodel/issues/435).** The package README is handwritten and lists generic building as ‘technology Tracks’. The guide JSON, skill Markdown and copied references are outputs, not additional independent assumptions.
 
 Location: [packages/skills/README.md:3–5](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/packages/skills/README.md#L3-L5), [apps/web/server/mcp/guide.generated.json:1–12](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.generated.json#L1-L12), [scripts/guide.mjs:48–75](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/scripts/guide.mjs#L48-L75), [scripts/skills.mjs:31–47](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/scripts/skills.mjs#L31-L47).
 
-Proposed fix: `reword`. Describe the general Track skill as subject-neutral in the README and list ‘repository’ as an opt-in specialization. Update generated copies only with the normal generators in a later change.
+The skills README distinguishes general Track design from the optional repository workflow. The normal builds produce all generated copies.
 
 ## Walkthrough: Ancient Greece
 

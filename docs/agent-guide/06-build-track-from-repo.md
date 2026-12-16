@@ -7,7 +7,7 @@ skillDescription: Build a Track from a repository when the learning goal depends
 
 # Build a Track from a repository
 
-Use `get_profile` to establish the author’s goal and `list_topics` to find relevant prior work. Ground the Track in a real repository revision before applying the Track design workflow, including the Available Languages agreement. The app never translates.
+Only use this workflow when the goal depends on a specific codebase. Otherwise follow [Design and verify a Track](05-build-track-technology.md). Use `get_profile` to establish the author’s goal and `list_topics` to find relevant prior work. Ground the Track in a real repository revision before applying the Track design workflow, including the Available Languages agreement. The app never translates.
 
 Apply the [editorial standard](references/editorial-standard.md) to repository examples. Keep names and paths exact. Tell the learner where a fragment fits and which behavior the pinned test demonstrates.
 
