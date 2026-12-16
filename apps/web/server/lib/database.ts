@@ -1,4 +1,4 @@
-import { createHmac } from "node:crypto";
+import { hkdfSync } from "node:crypto";
 import { env } from "node:process";
 import { isUuid } from "@startodel/core";
 import { database } from "./pool";
@@ -38,9 +38,12 @@ function orderSeed(userId: string) {
     // are random even for seeded screenshots. Never override production.
     if (env.NODE_ENV === "test" && env.SCREENSHOT_SEED !== undefined) return env.SCREENSHOT_SEED;
     if (!secret) throw new Error("NUXT_APP_SECRET is required");
-    return createHmac("sha256", secret)
-      .update("exercise-order/v1/" + userId + "/" + exerciseId)
-      .digest("hex");
+    // The application secret is the only key material. Learner and
+    // Exercise UUIDs are public context, identical for Session and MCP.
+    const context = userId + "/" + exerciseId;
+    return Buffer.from(hkdfSync("sha256", secret, "exercise-order/v1", context, 32)).toString(
+      "hex",
+    );
   };
 }
 

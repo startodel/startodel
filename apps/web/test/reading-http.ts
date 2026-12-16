@@ -41,6 +41,7 @@ export function readingHttpTests(
   env: () => { db: Database; origin: string },
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
+  rpc: (method: string, params: unknown, headers: Record<string, string>) => Promise<Response>,
 ) {
   test("short answers in a Session are verified privately, with unlimited Attempts and explicit help", async () => {
     const cookie = (await signIn("exercise-answer", "ru")) + "; startodel_language=ru";
@@ -194,6 +195,13 @@ export function readingHttpTests(
     await owner.markLessonRead(lesson.id);
     const view = await (await request(url, cookie)).json();
     expect(view.body.items.map((item: { id: string }) => item.id)).not.toEqual(order);
+    const { token } = await owner.mcpTokens.create("Order learner");
+    const read = await rpc(
+      "tools/call",
+      { name: "read_track_exercise", arguments: { exerciseId: exercise.id } },
+      { authorization: "Bearer " + token },
+    );
+    expect((await read.json()).result.structuredContent.body.items).toEqual(view.body.items);
     for (const invalid of [
       { order: order.slice(1) },
       { order: [...order, "extra"] },
