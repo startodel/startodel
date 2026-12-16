@@ -2834,12 +2834,15 @@ export function learningMcpTests(
         expect(chapters(guide)).not.toContain(repo);
         expect(guide.learnerContext).toEqual({ ...personal, goals: [goal] });
       }
-      for (const goal of [
-        "Learn Node.js",
-        "Learn Python",
-        "React 19 с нуля",
-        "https://github.com/nodejs/node",
-      ]) {
+      const archive = "https://github.com/history/athens-inscriptions";
+      for (const url of [archive, "https://github.com/nodejs/node"]) {
+        await call("update_profile", { goals: [url] });
+        const guide = await call("get_guide");
+        expect(guide.nextSteps[0].id).toBe("first-steps");
+        expect(chapters(guide)).toContain(repo);
+        expect(guide.learnerContext).toEqual({ ...personal, goals: [url] });
+      }
+      for (const goal of ["Learn Node.js", "Learn Python", "React 19 с нуля"]) {
         await call("update_profile", { goals: [goal] });
         const guide = await call("get_guide");
         expect(guide.nextSteps[0].id).toBe("build-track-technology");
@@ -2858,8 +2861,12 @@ export function learningMcpTests(
       const guide = await call("get_guide", { track: materials.slug });
       expect(guide.learnerContext).toEqual({ ...personal, goals });
       expect(chapters(guide)).not.toContain(repo);
+      const transcripts = await call("create_track", {
+        title: "Athenian inscriptions",
+        sources: { repo: archive },
+      });
       const runtime = await call("create_track", {
-        title: "Timers",
+        title: "Node.js timers",
         sources: { repo: "https://github.com/nodejs/node" },
       });
       await call("upsert_topics", { topics: [{ slug: "council", title: "Council" }] });
@@ -2875,12 +2882,19 @@ export function learningMcpTests(
         expect(neutral.learnerContext).toEqual({ ...personal, goals });
         expect(chapters(neutral)).not.toContain(repo);
       }
+      await call("attach_topics_to_track", { trackId: transcripts.id, slugs: ["council"] });
       for (const mode of ["learn", "author"]) {
         const neutral = await call("get_guide", { track: history.id, mode });
         expect(chapters(neutral)).not.toContain(repo);
         expect(JSON.stringify(neutral.nextSteps)).not.toMatch(
           /repository|runner|software|code block/i,
         );
+        const sourced = await call("get_guide", { track: transcripts.slug, mode });
+        expect(chapters(sourced)).toContain(repo);
+        if (mode === "learn") expect(sourced.learnerContext).toEqual({ ...personal, goals });
+        else
+          expect(sourced.nextSteps.at(-1)).toMatchObject({ id: "rules", tools: ["check_track"] });
+
         const coding = await call("get_guide", { track: runtime.slug, mode });
         expect(chapters(coding)).toContain(repo);
         if (mode === "learn") expect(coding.learnerContext).toEqual({ ...software, goals });

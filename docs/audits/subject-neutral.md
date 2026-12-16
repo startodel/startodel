@@ -124,7 +124,7 @@ A first Track starts at `first-steps` unless the learner names software in their
 
 Location: [apps/web/server/mcp/tools.ts:59–63](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/tools.ts#L59-L63), [apps/web/server/mcp/guide.ts:257–287](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/server/mcp/guide.ts#L257-L287).
 
-The Profile is unchanged. The guide now returns stack, experience, years and level hint only for programming. The selected or current Track takes precedence over previous goals. Neither the Next Step nor the dashboard substitutes the stack for a learning goal.
+The Profile is unchanged. The guide now returns stack, experience, years and level hint only for programming. A repository of source material alone is not evidence of programming. The selected or current Track takes precedence over previous goals. Neither the Next Step nor the dashboard substitutes the stack for a learning goal.
 
 **M05 · medium · fixed in [#438](https://github.com/startodel/startodel/issues/438).** General Track-check documentation tells agents to call `validate_exercise` separately ‘for Runner findings on each Track Exercise’, lists code-only signals alongside ordinary coverage, and calls the optional write check ‘write exercise’. Output evaluation itself only runs when a qualifying Code Block exists.
 

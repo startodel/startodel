@@ -1,7 +1,7 @@
 import { canonicalHash, type ProfileQuestionnaire } from "@startodel/core";
 import ru from "../../i18n/locales/ru.json";
 import { primaryReviewCount } from "../../shared/next-step";
-import { namesTechnology, nextStep } from "../lib/next-step";
+import { namesRepository, namesTechnology, nextStep } from "../lib/next-step";
 import sections from "./guide.generated.json";
 import { resolveTrack, type ToolCatalog, type UserData } from "./register";
 export { sections };
@@ -75,8 +75,12 @@ function russianReason(step: ReturnType<typeof nextStep>, scoped: boolean) {
 
 async function trackGuidance(data: UserData, trackId: string) {
   const subject = await data.getGuideSubject(trackId);
-  const offerRepository = !!subject && (subject.repo || namesTechnology(subject.title));
-  return { offerRepository, programming: offerRepository || !!subject?.hasCode };
+  // A repository can host source material such as historical transcriptions.
+  const technology = !!subject && namesTechnology(subject.title);
+  return {
+    offerRepository: technology || !!subject?.repo,
+    programming: technology || !!subject?.hasCode,
+  };
 }
 
 async function authorGuide(
@@ -279,7 +283,11 @@ export async function guide(
   const firstSoftwareTrack = id === "build-track-technology";
   const { offerRepository, programming } = trackId
     ? await trackGuidance(data, trackId)
-    : { offerRepository: firstSoftwareTrack, programming: firstSoftwareTrack };
+    : {
+        offerRepository:
+          firstSoftwareTrack || (id === "first-steps" && goals.some(namesRepository)),
+        programming: firstSoftwareTrack,
+      };
   const current = section(id);
   const related: Record<string, string[]> = {
     "first-steps": ["build-track-technology"],
