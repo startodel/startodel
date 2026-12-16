@@ -126,7 +126,17 @@ function nearest(pc: number, position: number) {
   return pc + Math.round((position - pc) / 12) * 12;
 }
 
-type Voice = "rhodes" | "string" | "felt" | "vibes" | "bass" | "pad" | "kick" | "snare" | "hat";
+type Voice =
+  | "pocketKeys"
+  | "rhodes"
+  | "string"
+  | "felt"
+  | "vibes"
+  | "bass"
+  | "pad"
+  | "kick"
+  | "snare"
+  | "hat";
 type Event = {
   voice: Voice;
   note: number;
@@ -158,7 +168,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
   const motif = contours[Math.floor(rand() * contours.length)]!;
   const rhythm = rhythms[Math.floor(rand() * rhythms.length)]!;
   const answer = answers[Math.floor(rand() * answers.length)]!;
-  const keyVoice: Voice = style === 2 ? "string" : "rhodes";
+  const pocket = preset === "pocket";
+  const keyVoice: Voice = pocket ? "pocketKeys" : style === 2 ? "string" : "rhodes";
   const lead: Voice = style === 0 ? "felt" : style === 1 ? "vibes" : "string";
   const accents = style < 3 && seed % 3 !== 0;
   const events: Event[] = [];
@@ -209,8 +220,8 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
       const row = candidates.slice(i, i + 4);
       const cost =
         row.reduce((sum, n, j) => sum + Math.abs(voicing[j]! - n) ** 1.3, 0) +
-        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - 61) * 1.5 +
-        Math.max(0, 52 - row[0]!);
+        Math.abs(row.reduce((x, y) => x + y, 0) / 4 - (pocket ? 64 : 61)) * 1.5 +
+        Math.max(0, (pocket ? 56 : 52) - row[0]!);
       if (cost < best) {
         best = cost;
         picked = row;
@@ -260,7 +271,7 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
           keyVoice,
           note,
           position + at + i * (style === 2 ? 0.017 : 0.009),
-          hold,
+          pocket && !outro ? hold * 0.82 : hold,
           (style === 2 ? 0.139 : 0.104) * (at ? 0.72 : 1),
           -0.2 + i * 0.09,
         ),
@@ -269,7 +280,16 @@ function arrangement({ seed, preset, seconds, key: tonic }: Request) {
     if (bridgeBar && !outro) {
       voicing
         .slice(1)
-        .forEach((note, i) => add("pad", note, position, 3.55, 0.022, i % 2 ? -0.6 : 0.54));
+        .forEach((note, i) =>
+          add(
+            "pad",
+            note,
+            position,
+            pocket ? 2.95 : 3.55,
+            pocket ? 0.014 : 0.022,
+            i % 2 ? -0.6 : 0.54,
+          ),
+        );
     }
     const bass = 32 + ((pc + 4) % 12);
     const fifth = bass < 40 ? bass + 7 : bass - 5;
@@ -360,6 +380,17 @@ function oscillator(voice: Voice, n: number) {
         (0.78 * Math.sin(phase + (0.14 + 0.5 * e(0.14)) * s(2.002)) * e(1.16) +
           0.26 * s(1.002) * e(0.79) +
           0.19 * s(2) * e(0.58));
+    if (voice === "pocketKeys") {
+      // Keep space above the bass without EQ or thinning on the other instruments.
+      const tine =
+        (1 - e(0.0042)) *
+        (0.77 * Math.sin(phase + (0.13 + 0.49 * e(0.12)) * s(2.002)) * e(0.92) +
+          0.24 * s(1.002) * e(0.61) +
+          0.21 * s(2) * e(0.43) +
+          0.115 * s(3.007) * e(0.21));
+      low += (tine - low) * 0.058;
+      x[i] = tine - low * 0.3;
+    }
     if (voice === "felt")
       x[i] =
         (1 - e(0.005)) *
@@ -412,7 +443,16 @@ function renderEvent(a: Piece, event: Event, voices: Map<number, Float32Array>, 
     tone = oscillator(voice, note);
     voices.set(id, tone);
   }
-  const release = voice === "bass" ? 0.053 : voice === "pad" ? 0.31 : soft ? 0.132 : 0.066;
+  const release =
+    voice === "pocketKeys"
+      ? 0.043
+      : voice === "bass"
+        ? 0.053
+        : voice === "pad"
+          ? 0.31
+          : soft
+            ? 0.132
+            : 0.066;
   const start = Math.round(time * sampleRate);
   const hold = Math.round(duration * sampleRate);
   const length = Math.min(
@@ -423,7 +463,14 @@ function renderEvent(a: Piece, event: Event, voices: Map<number, Float32Array>, 
   const factor = Math.exp(-1 / (sampleRate * release));
   const l = strength * Math.sqrt(1 - pan),
     r = strength * Math.sqrt(1 + pan);
-  const air = voice === "bass" || voice === "kick" ? 0.013 : soft ? 0.19 : 0.109;
+  const air =
+    voice === "pocketKeys"
+      ? 0.061
+      : voice === "bass" || voice === "kick"
+        ? 0.013
+        : soft
+          ? 0.19
+          : 0.109;
   const echo = Math.round(sampleRate * (soft ? 0.14 : 0.031));
   const echo2 = Math.round(sampleRate * (soft ? 0.21 : 0.047));
   let envelope = 1;
@@ -455,6 +502,7 @@ export function render(request: Request): Piece {
   const n = request.seconds * sampleRate;
   const a: Piece = { left: new Float32Array(n), right: new Float32Array(n), key, bpm };
   const names: Voice[] = [
+    "pocketKeys",
     "rhodes",
     "string",
     "felt",
@@ -479,7 +527,9 @@ export function render(request: Request): Piece {
       peak = Math.max(peak, Math.abs(y));
     }
   }
-  const gain = Math.min(0.113 / Math.sqrt(power / (2 * n)), 0.72 / peak);
+  // The leaner voicing needs a touch less compensation to sit at the same loudness.
+  const target = request.preset === "pocket" ? 0.1105 : 0.113;
+  const gain = Math.min(target / Math.sqrt(power / (2 * n)), 0.72 / peak);
   for (const x of [a.left, a.right]) for (let i = 0; i < n; i++) x[i] = x[i]! * gain;
   return a;
 }
