@@ -220,19 +220,19 @@ The glossary, Quiz and Translation guidance give ordinary-language examples and 
 
 ## Bilingual UI and copy
 
-**U01 · medium.** The ‘variety’ verdict praises course quality based on code and tells agents to put code, a Quiz and an Exercise in every Lesson. In Russian, ‘тест’ can also be confused with executable tests. The checked consumer is the planned Agent Fit showcase, not a live constraint.
+**U01 · medium · fixed in [#444](https://github.com/startodel/startodel/issues/444).** The ‘variety’ verdict praises course quality based on code and tells agents to put code, a Quiz and an Exercise in every Lesson. In Russian, ‘тест’ can also be confused with executable tests. The checked consumer is the planned Agent Fit showcase, not a live constraint.
 
 Location: [apps/web/i18n/locales/en.json:1271–1275](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L1271-L1275), [apps/web/i18n/locales/ru.json:1271–1275](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L1271-L1275), [apps/web/app/components/ui/AgentFit.vue:58–63](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/ui/AgentFit.vue#L58-L63), [apps/web/app/components/showcase/planned/Agent.vue:5–26](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/showcase/planned/Agent.vue#L5-L26).
 
 Proposed fix: `reword`. Before the component ships, rate diversity by worked example, evidence and proportionate practice, with no fixed code quota.
 
-**U02 · low.** ‘Learn a new technology’ / ‘Освоить новую технологию’ is a translated goal on the prompt path for people who have that legacy value, alongside interview/work goals. Not a current mandatory onboarding choice.
+**U02 · low · fixed in [#444](https://github.com/startodel/startodel/issues/444).** ‘Learn a new technology’ / ‘Освоить новую технологию’ is a translated goal on the prompt path for people who have that legacy value, alongside interview/work goals. Not a current mandatory onboarding choice.
 
 Location: [apps/web/i18n/locales/en.json:798–802](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L798-L802), [apps/web/i18n/locales/ru.json:798–802](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L798-L802), [apps/web/app/composables/useGoalLabels.ts:4–10](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/composables/useGoalLabels.ts#L4-L10), [apps/web/app/composables/useFirstTrackPrompt.ts:5–10](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/composables/useFirstTrackPrompt.ts#L5-L10).
 
 Proposed fix: `reword`. Keep the stored enum/string compatible, but use subject-neutral presentation for generic learning goals; label explicitly software-specific choices as such.
 
-**U03 · medium.** The creator Story describes the platform as ‘for developers and teams’, a task in your own code, and developer onboarding. These are valid origin stories, but the positioning can sound like an eligibility rule.
+**U03 · medium · fixed in [#444](https://github.com/startodel/startodel/issues/444).** The creator Story describes the platform as ‘for developers and teams’, a task in your own code, and developer onboarding. These are valid origin stories, but the positioning can sound like an eligibility rule.
 
 Location: [apps/web/i18n/locales/en.json:202–228](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L202-L228), [apps/web/i18n/locales/ru.json:202–228](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L202-L228), [apps/web/app/components/ui/story/StoryProblem.vue:8–19](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/ui/story/StoryProblem.vue#L8-L19).
 
@@ -244,13 +244,13 @@ Location: [apps/web/i18n/locales/en.json:232–292](https://github.com/startodel
 
 Proposed fix: `leave as is`. Keep evidence about the creator and the optional developer demonstration accurate. Do not use the six-stack demo as the default instructional surface.
 
-**U05 · low.** The invalid Quiz text message always ends by telling the author where to move code snippets, even if they only entered a multi-line history prompt.
+**U05 · low · fixed in [#444](https://github.com/startodel/startodel/issues/444).** The invalid Quiz text message always ends by telling the author where to move code snippets, even if they only entered a multi-line history prompt.
 
 Location: [apps/web/i18n/locales/en.json:919–919](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L919), [apps/web/i18n/locales/ru.json:919–919](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L919), [apps/web/shared/publish-issue.ts:37–56](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/shared/publish-issue.ts#L37-L56).
 
 Proposed fix: `reword`. Keep the one-line formatting requirement and qualify the snippet instruction with ‘if the question includes code’.
 
-**U06 · low.** The folder-export hint presents a repository as the natural home for one file per Lesson. The layout is useful for source reading groups or archives too.
+**U06 · low · fixed in [#444](https://github.com/startodel/startodel/issues/444).** The folder-export hint presents a repository as the natural home for one file per Lesson. The layout is useful for source reading groups or archives too.
 
 Location: [apps/web/i18n/locales/en.json:1146–1148](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/en.json#L1146-L1148), [apps/web/i18n/locales/ru.json:1146–1148](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/i18n/locales/ru.json#L1146-L1148), [apps/web/app/components/ui/TrackExport.vue:19–22](https://github.com/startodel/startodel/blob/7921d51789c88acf29c0f61ea16cf0c0b90de862/apps/web/app/components/ui/TrackExport.vue#L19-L22).
 

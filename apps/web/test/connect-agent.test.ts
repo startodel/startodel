@@ -15,7 +15,7 @@ test("both starter prompts ask for Lessons, Quizzes and a way to resume", () => 
   expect(en.next.buildPrompt).toMatch(
     /get_guide.*\{goals\}.*objectives.*2-6 Lessons per Topic.*Quiz.*prompt/i,
   );
-  expect(ru.next.buildPrompt).toMatch(/get_guide.*\{goals\}.*цели.*от 2 до 6 уроков.*тест.*запрос/);
+  expect(ru.next.buildPrompt).toMatch(/get_guide.*\{goals\}.*цели.*от 2 до 6 уроков.*квиз.*запрос/);
 });
 
 test("each client has its own instructions and the picker reads them from the catalogs", () => {
