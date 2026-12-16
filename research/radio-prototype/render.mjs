@@ -23,7 +23,8 @@ const SR = 44100;
 const SECONDS = 60;
 const CACHE = join(tmpdir(), "startodel-radio-prototype");
 const PIANO_URL = "https://cdn.jsdelivr.net/npm/@audio-samples/piano-mp3-velocity1@1.0.5/audio";
-const DRUM_URL = "https://raw.githubusercontent.com/meel-hd/lofi-engine/master/public/assets/engine/DrumSamples";
+const DRUM_URL =
+  "https://raw.githubusercontent.com/meel-hd/lofi-engine/master/public/assets/engine/DrumSamples";
 
 function rng(seed) {
   let x = seed >>> 0;
@@ -62,7 +63,8 @@ function decodeStereo(mp3) {
 
 function peakNormalize(buffer, peak = 0.85) {
   let max = 1e-8;
-  for (const ch of [buffer.left, buffer.right]) for (const v of ch) max = Math.max(max, Math.abs(v));
+  for (const ch of [buffer.left, buffer.right])
+    for (const v of ch) max = Math.max(max, Math.abs(v));
   const g = peak / max;
   for (const ch of [buffer.left, buffer.right]) for (let i = 0; i < ch.length; i++) ch[i] *= g;
   return buffer;
@@ -143,7 +145,17 @@ function biquad(type, freq, q) {
     a1 = -2 * cos;
     a2 = 1 - alpha;
   }
-  return { b0: b0 / a0, b1: b1 / a0, b2: b2 / a0, a1: a1 / a0, a2: a2 / a0, x1: 0, x2: 0, y1: 0, y2: 0 };
+  return {
+    b0: b0 / a0,
+    b1: b1 / a0,
+    b2: b2 / a0,
+    a1: a1 / a0,
+    a2: a2 / a0,
+    x1: 0,
+    x2: 0,
+    y1: 0,
+    y2: 0,
+  };
 }
 
 function tick(f, x) {
@@ -213,7 +225,6 @@ function scheduleReference(bank, drums, seed) {
   const quarter = 60 / 156;
   const piano = silence();
   const beat = silence();
-  const keys = ["C", "Cs", "D", "Ds", "E", "F", "Fs", "G", "Gs", "A", "As", "B"];
   const scaleShape = [-5, -3, -1, 0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19];
   const chords = [
     { degree: 0, intervals: [0, 4, 7, 11, 14, 17, 21], next: [1, 2, 3, 4, 5, 6] },
@@ -276,7 +287,9 @@ function scheduleReference(bank, drums, seed) {
     const root = 48 + key + chord.degree;
     const notes = voicing(chord).map((interval) => root + interval);
     const at = bar * whole + human();
-    notes.forEach((note, i) => playNote(piano, bank, note, at + i * 0.012, whole * 0.92, 0.34, -0.15 + i * 0.1));
+    notes.forEach((note, i) =>
+      playNote(piano, bank, note, at + i * 0.012, whole * 0.92, 0.34, -0.15 + i * 0.1),
+    );
     const next = progress === progression.length - 1 ? 0 : progress + 1;
     if (progress === 4 || progress === 0) {
       kickOff = random() < 0.15;
@@ -400,9 +413,25 @@ function schedulePrototype(bank, seed) {
     const stab = b % 4 === 2;
     chord.forEach((note, i) => {
       const when = at + i * (0.014 + random() * 0.012);
-      playNote(piano, bank, note, when, stab ? quarter * 1.3 : held, stab ? 0.28 : 0.38, -0.28 + i * 0.16);
+      playNote(
+        piano,
+        bank,
+        note,
+        when,
+        stab ? quarter * 1.3 : held,
+        stab ? 0.28 : 0.38,
+        -0.28 + i * 0.16,
+      );
       if (stab)
-        playNote(piano, bank, note + (i === 3 ? 0 : 12), when + quarter * 2.5, quarter * 1.1, 0.1, 0.2);
+        playNote(
+          piano,
+          bank,
+          note + (i === 3 ? 0 : 12),
+          when + quarter * 2.5,
+          quarter * 1.1,
+          0.1,
+          0.2,
+        );
     });
     if (b % 8 !== 4) {
       const step = quarter / 2;
@@ -410,7 +439,17 @@ function schedulePrototype(bank, seed) {
         const off = s % 2 === 1;
         const when = at + s * step + (off ? quarter * 0.16 : 0) + (random() - 0.5) * 0.012;
         const hatGain = (s % 2 === 0 ? 0.22 : 0.13) * (random() < 0.1 ? 0 : 1);
-        if (hatGain) mix(beat, s === 7 && b % 4 === 3 ? open : hat, when, 1, hatGain * 0.8, hatGain, 0.12, 0.02);
+        if (hatGain)
+          mix(
+            beat,
+            s === 7 && b % 4 === 3 ? open : hat,
+            when,
+            1,
+            hatGain * 0.8,
+            hatGain,
+            0.12,
+            0.02,
+          );
       }
       mix(beat, kick, at + (random() - 0.5) * 0.008, 1, 0.32, 0.32, 0.22, 0.02);
       if (random() < 0.72) mix(beat, kick, at + quarter * 2.66, 1, 0.14, 0.14, 0.16, 0.02);
@@ -438,7 +477,7 @@ function schedulePrototype(bank, seed) {
 function noiseSample(seed, i) {
   let x = (seed + i * 747796405) >>> 0;
   x = Math.imul(x ^ (x >>> 16), 0x7feb352d);
-  return ((x ^ (x >>> 15)) >>> 0) / 4294967296 * 2 - 1;
+  return (((x ^ (x >>> 15)) >>> 0) / 4294967296) * 2 - 1;
 }
 
 function synthKick() {
@@ -494,8 +533,20 @@ function synthHat(seed, decay = 0.045) {
 function pink(n, amount, seed) {
   const left = new Float32Array(n);
   const right = new Float32Array(n);
-  let b0 = 0, b1 = 0, b2 = 0, b3 = 0, b4 = 0, b5 = 0, b6 = 0;
-  let c0 = 0, c1 = 0, c2 = 0, c3 = 0, c4 = 0, c5 = 0, c6 = 0;
+  let b0 = 0,
+    b1 = 0,
+    b2 = 0,
+    b3 = 0,
+    b4 = 0,
+    b5 = 0,
+    b6 = 0;
+  let c0 = 0,
+    c1 = 0,
+    c2 = 0,
+    c3 = 0,
+    c4 = 0,
+    c5 = 0,
+    c6 = 0;
   for (let i = 0; i < n; i++) {
     const w = noiseSample(seed, i);
     const v = noiseSample(seed ^ 4, i);
@@ -545,7 +596,9 @@ function wow(bus, depth) {
     lineR[i % SR] = bus.right[i];
     const t = i / SR;
     const delay =
-      (0.007 + depth * 0.004 * Math.sin(2 * Math.PI * 0.21 * t) + depth * 0.0015 * Math.sin(2 * Math.PI * 0.53 * t)) *
+      (0.007 +
+        depth * 0.004 * Math.sin(2 * Math.PI * 0.21 * t) +
+        depth * 0.0015 * Math.sin(2 * Math.PI * 0.53 * t)) *
       SR;
     const read = (line) => {
       let p = i - delay;
@@ -638,8 +691,14 @@ function writeWav(path, bus) {
   wav.write("data", 36);
   wav.writeUInt32LE(n * 4, 40);
   for (let i = 0; i < n; i++) {
-    wav.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(bus.left[i] * 32767))), 44 + i * 4);
-    wav.writeInt16LE(Math.max(-32767, Math.min(32767, Math.round(bus.right[i] * 32767))), 46 + i * 4);
+    wav.writeInt16LE(
+      Math.max(-32767, Math.min(32767, Math.round(bus.left[i] * 32767))),
+      44 + i * 4,
+    );
+    wav.writeInt16LE(
+      Math.max(-32767, Math.min(32767, Math.round(bus.right[i] * 32767))),
+      46 + i * 4,
+    );
   }
   writeFileSync(path, wav);
 }

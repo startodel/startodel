@@ -22,14 +22,14 @@ Every 16–48 bars `autoDJTransition` picks a new key and progression and sweeps
 
 ### Timbre and mix
 
-| Stage | What the code does | File |
-| --- | --- | --- |
-| Piano | `Tone.Sampler` of minor-third one-shots, then a 1000 Hz lowpass and a stereo widener at 0.5 | `src/lib/engine/Piano/Piano.ts` |
-| Kick | One MP3, −3 dB | `src/lib/engine/Drums/Kick.ts` |
-| Snare | One MP3, 6000 Hz lowpass, −6 dB, widener 0.3 | `src/lib/engine/Drums/Snare.ts` |
-| Hat | One MP3, 2400 Hz lowpass, −9 dB, widener 0.7 | `src/lib/engine/Drums/Hat.ts` |
-| Bed | Pink `Tone.Noise`, lowshelf at 2000 Hz with default gain 0 (no shelf cut), −32 dB | `src/lib/engine/Drums/Noise.ts` |
-| Master | Compressor threshold −6 dB, ratio 3, attack 0.5 s, release 0.1 s, then a 2000 Hz lowpass | `PlayButton.svelte` lines 41–47 |
+| Stage  | What the code does                                                                          | File                            |
+| ------ | ------------------------------------------------------------------------------------------- | ------------------------------- |
+| Piano  | `Tone.Sampler` of minor-third one-shots, then a 1000 Hz lowpass and a stereo widener at 0.5 | `src/lib/engine/Piano/Piano.ts` |
+| Kick   | One MP3, −3 dB                                                                              | `src/lib/engine/Drums/Kick.ts`  |
+| Snare  | One MP3, 6000 Hz lowpass, −6 dB, widener 0.3                                                | `src/lib/engine/Drums/Snare.ts` |
+| Hat    | One MP3, 2400 Hz lowpass, −9 dB, widener 0.7                                                | `src/lib/engine/Drums/Hat.ts`   |
+| Bed    | Pink `Tone.Noise`, lowshelf at 2000 Hz with default gain 0 (no shelf cut), −32 dB           | `src/lib/engine/Drums/Noise.ts` |
+| Master | Compressor threshold −6 dB, ratio 3, attack 0.5 s, release 0.1 s, then a 2000 Hz lowpass    | `PlayButton.svelte` lines 41–47 |
 
 `Tone.Sampler` in 14.9.17 uses attack 0 and release 0.1 s. `triggerAttackRelease(notes, "1n")` plays the start of a long piano recording for about 1.5 s and fades. There is no bitcrush, no tape-wow node, and no convolution reverb on the music. The muffled, noisy character is the 1 kHz piano filter, the 2 kHz master filter, the pink bed, and the sampled hammer and decay.
 
@@ -49,17 +49,17 @@ The drum one-shots (`kick.mp3` 3,387 bytes, `hat.mp3` 4,641 bytes, `snare.mp3` 1
 
 Main at `4de9a9a`. The exporter is `scripts/radio-wav.mjs` (the task text says `radio-wav.ts`). Six styles, seed 307, 60 s. Raw integrated loudness is already near −17 LUFS because `render` normalizes RMS. The failure is spectrum and repetition, not loudness.
 
-| Render | Centroid | Crest | Sub 20–80 | Bass 80–250 | Low-mid 250–800 | Mid 800–2500 | LUFS | LRA |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| main pocket (Soft beats) | 198 Hz | 16.3 dB | 0.33 | 0.39 | 0.27 | 0.007 | −17.2 | 4.0 LU |
-| main cafe (Quiet jazz) | 196 Hz | 16.5 dB | 0.27 | 0.42 | 0.31 | 0.01 | −17.3 | |
-| main house | 204 Hz | 15.4 dB | 0.29 | 0.38 | 0.32 | 0.01 | −19.5 | 1.8 LU |
-| main downtempo | 151 Hz | 16.6 dB | 0.30 | 0.51 | 0.19 | 0.00 | −18.2 | |
-| #441 cafe | 199 Hz | 17.8 dB | 0.51 | 0.37 | 0.10 | 0.02 | −17.6 | 5.5 LU |
-| #441 downtempo | 189 Hz | 10.2 dB | 0.16 | 0.59 | 0.25 | 0.01 | −17.8 | |
-| reference recreation | 316 Hz | 18.0 dB | 0.29 | 0.11 | 0.53 | 0.04 | −17.8 | 2.4 LU |
-| prototype seed 307 | 313 Hz | 19.7 dB | 0.11 | 0.33 | 0.46 | 0.04 | −18.7 | 2.3 LU |
-| prototype seed 1847 | 324 Hz | 18.7 dB | 0.11 | 0.30 | 0.50 | 0.04 | | |
+| Render                   | Centroid |   Crest | Sub 20–80 | Bass 80–250 | Low-mid 250–800 | Mid 800–2500 |  LUFS |    LRA |
+| ------------------------ | -------: | ------: | --------: | ----------: | --------------: | -----------: | ----: | -----: |
+| main pocket (Soft beats) |   198 Hz | 16.3 dB |      0.33 |        0.39 |            0.27 |        0.007 | −17.2 | 4.0 LU |
+| main cafe (Quiet jazz)   |   196 Hz | 16.5 dB |      0.27 |        0.42 |            0.31 |         0.01 | −17.3 |        |
+| main house               |   204 Hz | 15.4 dB |      0.29 |        0.38 |            0.32 |         0.01 | −19.5 | 1.8 LU |
+| main downtempo           |   151 Hz | 16.6 dB |      0.30 |        0.51 |            0.19 |         0.00 | −18.2 |        |
+| #441 cafe                |   199 Hz | 17.8 dB |      0.51 |        0.37 |            0.10 |         0.02 | −17.6 | 5.5 LU |
+| #441 downtempo           |   189 Hz | 10.2 dB |      0.16 |        0.59 |            0.25 |         0.01 | −17.8 |        |
+| reference recreation     |   316 Hz | 18.0 dB |      0.29 |        0.11 |            0.53 |         0.04 | −17.8 | 2.4 LU |
+| prototype seed 307       |   313 Hz | 19.7 dB |      0.11 |        0.33 |            0.46 |         0.04 | −18.7 | 2.3 LU |
+| prototype seed 1847      |   324 Hz | 18.7 dB |      0.11 |        0.30 |            0.50 |         0.04 |       |        |
 
 Band figures are a share of power. #441 pocket, daylight, ambient, and house are byte-identical to main (SHA-256). Only cafe and downtempo changed. Air above 6 kHz is negligible in every row, including the reference, because both engines lowpass.
 
@@ -83,12 +83,12 @@ Soft House on main is the same family of sines (`apps/web/app/radio/soft-house.t
 
 Only CC0, or a license that allows a public commercial product (MIT, CC BY with attribution). NC, ND, and unknown are out.
 
-| | Quality | Size | CPU | Seed | License | Effort |
-| --- | --- | --- | --- | --- | --- | --- |
-| a. Better offline synthesis | Limited. FM and a noise-burst kit can add click and mud. They do not add a hammer and a soundboard. KoalaFi, lofi-studio, and LoFiComposer are MIT and already this approach (Tone.js, no samples). | No asset fetch. | Similar to today (main pocket renders 60 s in about 0.7 s here). | Kept. | Clean. | Medium, and the ceiling is audible. |
-| b. CC0 one-shots, generative arrangement | This is what reached the reference spectrum in the prototype, once the notes are long enough and the filter leaves 250–800 Hz. #441 is this option with the notes cut to 1 s at 16 kHz and aimed at a brush trio. | A useful bank is a few MB, fetched with the worker. #441's pack is 803,200 bytes and too small in the wrong way. | Sample playback of 60 s was about 1.7 s here at 44.1 kHz. Same order as today's synth. | Kept, if the renderer stays offline. | Karoryfer Osiris, Sneakybass, and Swirly are CC0 at the pins in PR 441. Salamander is CC BY 3.0, usable if the player credits Alexander Holm. | The next few PRs. |
-| c. Tone.js realtime | The engine proves the sound. Tone's scheduler is `Math.random()`, `humanize`, and a live clock. That fights ADR 0059's seeded offline buffers, the 1.2 s overlap, and the skip crossfade. | About 80 KB gzip for `tone@14.9.17/build/Tone.js`, plus samples. Tree-shaking Tone is poor. | A live graph is light, but the app would hold the context instead of two PCM buffers. | Lost, unless every `Math.random` is replaced. | Code is MIT. Samples are a separate question. | A second player beside `station.ts`. |
-| d. Other engines | Strudel (<https://github.com/tidalcycles/strudel>) is AGPL-3.0 (the `LICENSE` file on `main`). Linking it would pull the AGPL over the MIT app. Felucca's LOFI engine is MIT C DSP, not a browser arrangement. generative.fm was not audited file by file; do not assume its samples are usable. | | | | | |
+|                                          | Quality                                                                                                                                                                                                                                                                                          | Size                                                                                                             | CPU                                                                                    | Seed                                          | License                                                                                                                                       | Effort                               |
+| ---------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- | --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| a. Better offline synthesis              | Limited. FM and a noise-burst kit can add click and mud. They do not add a hammer and a soundboard. KoalaFi, lofi-studio, and LoFiComposer are MIT and already this approach (Tone.js, no samples).                                                                                              | No asset fetch.                                                                                                  | Similar to today (main pocket renders 60 s in about 0.7 s here).                       | Kept.                                         | Clean.                                                                                                                                        | Medium, and the ceiling is audible.  |
+| b. CC0 one-shots, generative arrangement | This is what reached the reference spectrum in the prototype, once the notes are long enough and the filter leaves 250–800 Hz. #441 is this option with the notes cut to 1 s at 16 kHz and aimed at a brush trio.                                                                                | A useful bank is a few MB, fetched with the worker. #441's pack is 803,200 bytes and too small in the wrong way. | Sample playback of 60 s was about 1.7 s here at 44.1 kHz. Same order as today's synth. | Kept, if the renderer stays offline.          | Karoryfer Osiris, Sneakybass, and Swirly are CC0 at the pins in PR 441. Salamander is CC BY 3.0, usable if the player credits Alexander Holm. | The next few PRs.                    |
+| c. Tone.js realtime                      | The engine proves the sound. Tone's scheduler is `Math.random()`, `humanize`, and a live clock. That fights ADR 0059's seeded offline buffers, the 1.2 s overlap, and the skip crossfade.                                                                                                        | About 80 KB gzip for `tone@14.9.17/build/Tone.js`, plus samples. Tree-shaking Tone is poor.                      | A live graph is light, but the app would hold the context instead of two PCM buffers.  | Lost, unless every `Math.random` is replaced. | Code is MIT. Samples are a separate question.                                                                                                 | A second player beside `station.ts`. |
+| d. Other engines                         | Strudel (<https://github.com/tidalcycles/strudel>) is AGPL-3.0 (the `LICENSE` file on `main`). Linking it would pull the AGPL over the MIT app. Felucca's LOFI engine is MIT C DSP, not a browser arrangement. generative.fm was not audited file by file; do not assume its samples are usable. |                                                                                                                  |                                                                                        |                                               |                                                                                                                                               |                                      |
 
 Unusable as shipped by lofi-engine: the drum MP3s (unknown), the Pixabay beds published after 9 January 2019 (not CC0, no standalone redistribution), and any ambience file whose hash is not pinned to a license.
 
