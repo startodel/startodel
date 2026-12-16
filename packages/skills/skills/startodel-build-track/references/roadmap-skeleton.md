@@ -12,7 +12,26 @@
 
 Use the Topic summary for one short plain-text sentence about the problem or core mental model. Save each planned objective as one item in that Topic’s `objectives` array, in order, without the planning numbers.
 
-## Filled example
+## Ancient Greece: read an Athenian agenda
+
+**`audience`** — For readers who know what a vote is and are new to how the Athenian Assembly worked.
+
+**`description`**
+
+Edit a museum label so that each claim about a decision in Athens has evidence.
+
+- Identify two requirements for a vote in the Assembly.
+- Distinguish an agenda entry from a record of the result.
+
+**Topic: Before the vote.** A proposal can appear on the agenda without ever coming to a vote. No prerequisite Topics.
+
+1. Identify the Council’s role before a vote.
+2. Name the officials who put a question on the agenda.
+3. Explain why an agenda entry alone cannot establish approval.
+
+**Lessons.** In “Who prepares a question?” (1, 2), match the two actions in the [last sentence of Part 45, _The Athenian Constitution_, translated by F. G. Kenyon](https://classics.mit.edu/Aristotle/athenian_const.3.3.html) to the Council and the Prytanes. Swap the actors in a draft caption and ask readers to correct it. Quiz them on each role. In “Did the Assembly approve the repair?” (3), test a museum label against an imaginary agenda. Diagram two possible results. Ask which claim the source supports and which additional evidence would settle the question. For optional practice, give the reader a different label to revise and justify (`explain`). See the [worked Lesson](reference-topic.md).
+
+## Node.js: copy a CSV file
 
 **`audience`** — For developers who know basic JavaScript and have never used Node.js file streams.
 
