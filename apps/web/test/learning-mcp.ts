@@ -805,6 +805,304 @@ export function learningMcpTests(
       expect(fake.requests).toHaveLength(0);
     }, 15000);
 
+    test("answer Steps keep private keys by id on an Owner edit, or replace and regrade on a new hash", async () => {
+      const { call, author, ref, id, fake, app } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      const common = { kind: "answer", hints: [], explanation: "Read the map." };
+      const place = {
+        ...common,
+        id: "place",
+        instructions: "Name the city.",
+        mode: "text",
+        acceptedAnswers: ["  ATHENS ", "Pallas-private"],
+      };
+      const count = {
+        ...common,
+        id: "count",
+        instructions: "How far?",
+        mode: "number",
+        value: 123.456,
+        tolerance: 0.0123,
+      };
+      const body = {
+        type: "exercise",
+        title: "A map",
+        difficulty: "easy",
+        introduction: "Locate the city.",
+        capstone: false,
+        statement: {
+          goal: "Read a map.",
+          requirements: [],
+          constraints: [],
+          estimatedMinutes: 3,
+          examples: [],
+        },
+        steps: [place, count],
+      };
+      const create = { ...ref, unlockedBy: [id], body };
+      for (const [step, field] of [
+        [{ ...place, acceptedAnswers: undefined }, "acceptedAnswers"],
+        [{ ...place, acceptedAnswers: ["valid", " "] }, "acceptedAnswers"],
+        [{ ...count, tolerance: -1 }, "tolerance"],
+        [{ ...count, tolerance: undefined }, "tolerance"],
+      ] as const) {
+        const response = await author.client.callTool({
+          name: "validate_exercise",
+          arguments: { exercise: { ...body, steps: [step] } },
+        });
+        expect(response.isError).toBe(true);
+        expect(JSON.stringify(response.content)).toContain(field);
+      }
+      const saved = await call("create_track_exercise", create);
+      const target = { exerciseId: saved.id };
+      const get = () => call("get_track_exercise", target);
+      const original = await get();
+      function privateKeys(...values: unknown[]) {
+        expect(JSON.stringify(values)).not.toMatch(
+          /acceptedAnswers|ATHENS|Pallas-private|tolerance|123\.456|0\.0123|Sparta-private|456\.789|Афины|Секрет/,
+        );
+      }
+      privateKeys(
+        original,
+        saved,
+        await call("list_track_exercises", ref),
+        await call("get_track_graph", ref),
+      );
+      expect((await call("validate_exercise", target)).findings).toEqual([]);
+      const update = { ...target, expectedRevision: original.revision };
+      const [text, numeric] = original.body.steps;
+      for (const altered of [
+        [{ ...text, id: "new" }, numeric],
+        [{ ...text, mode: "number" }, numeric],
+        [text, { ...numeric, value: 987 }],
+        [text, { ...numeric, tolerance: 0 }],
+        [{ ...text, acceptedAnswers: [] }, numeric],
+      ]) {
+        const result = await author.client.callTool({
+          name: "update_track_exercise",
+          arguments: { ...update, body: { ...original.body, steps: altered } },
+        });
+        expect(result.isError).toBe(true);
+        expect(await get()).toEqual(original);
+      }
+      const edited = { ...original.body, title: "A new title", steps: [numeric, text] };
+      const kept = await call("update_track_exercise", { ...update, body: edited });
+      expect(
+        (await call("update_track_exercise", { ...update, body: edited }, true)).error,
+      ).toMatch(/revision/);
+      const track = await owner.setTrackVisibility(ref.trackId, "public", true);
+      const learner = await connect(undefined, app.origin);
+      const reader = forUser(environment().db, learner.user.id);
+      const submit = (stepId: string, answer: string) =>
+        learner.call("submit_exercise_attempt", { ...target, stepId, answer });
+      const read = () => learner.call("read_track_exercise", target);
+      await reader.enrollTrack((await owner.getPublicHandle())!, track!.slug);
+      expect(
+        await learner.call(
+          "submit_exercise_attempt",
+          { ...target, stepId: "place", answer: "athens" },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      await reader.markLessonRead(id);
+      const failed = await submit("count", "0");
+      expect(failed).toMatchObject({ serverVerified: true, assessment: "not-yet" });
+      expect(
+        await learner.call(
+          "assess_exercise_attempt",
+          { ...target, attemptId: failed.id, assessment: "got-it" },
+          true,
+        ),
+      ).toEqual({ error: "Not found" });
+      expect(await submit("place", "Athens!")).toMatchObject({
+        serverVerified: true,
+        assessment: "got-it",
+      });
+      expect(await read()).toMatchObject({
+        outcome: "not-started",
+        steps: [{ solved: false }, { solved: true }],
+      });
+      await owner.markLessonRead(id);
+      expect(
+        await call("submit_exercise_attempt", { ...target, stepId: "count", answer: "123,46" }),
+      ).toMatchObject({ assessment: "got-it" });
+      const replaced = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: kept.revision,
+        body: {
+          ...edited,
+          steps: [
+            { ...numeric, value: 456.789, tolerance: 0.002 },
+            { ...text, acceptedAnswers: ["Sparta-private"] },
+          ],
+        },
+      });
+      expect(replaced.hash).not.toBe(kept.hash);
+      expect(await read()).toMatchObject({
+        hash: replaced.hash,
+        steps: [{ solved: false }, { solved: false }],
+      });
+      expect((await submit("place", "Athens!")).assessment).toBe("not-yet");
+      expect((await submit("count", "123,46")).assessment).toBe("not-yet");
+      expect((await submit("count", "456,791")).assessment).toBe("got-it");
+      const delivery = {
+        ...target,
+        stepId: "place",
+        answer: "sparta-PRIVATE.",
+        submissionId: randomUUID(),
+      };
+      const passed = await learner.call("submit_exercise_attempt", delivery);
+      expect(passed).toMatchObject({ assessment: "got-it", serverVerified: true });
+      expect(await learner.call("submit_exercise_attempt", delivery)).toEqual(passed);
+      const history = await learner.call("list_exercise_attempts", target);
+      expect(history).toHaveLength(6);
+      expect(history.at(-1)).toMatchObject({ versionStatus: "outdated" });
+      expect((await read()).outcome).toBe("solved");
+      privateKeys(
+        kept,
+        replaced,
+        await get(),
+        await read(),
+        failed,
+        passed,
+        history,
+        await learner.call("get_track_graph", ref),
+      );
+      expect(fake.requests).toHaveLength(0);
+    }, 20000);
+
+    test("a single answer Step accepts original and current Reading Language variants, never stale or foreign keys", async () => {
+      const { call, ref, author, id, fake } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      await owner.updateTrack(ref.trackId, { language: "en", availableLanguages: ["en", "ru"] });
+      await owner.markLessonRead(id);
+      const body = {
+        type: "exercise",
+        kind: "answer",
+        mode: "text",
+        title: "Capital",
+        difficulty: "easy",
+        capstone: false,
+        introduction: "Recall the capital.",
+        statement: {
+          goal: "Name it.",
+          requirements: [],
+          constraints: [],
+          estimatedMinutes: 2,
+          examples: [],
+        },
+        hints: [],
+        explanation: "Read the map.",
+        acceptedAnswers: ["Athens"],
+      };
+      const translation = {
+        language: "ru",
+        exercise: { title: "Столица", acceptedAnswers: ["Афины"] },
+      };
+      const create = { ...ref, unlockedBy: [id], body, translation };
+      expect(
+        (
+          await call(
+            "create_track_exercise",
+            { ...create, translation: { language: "ru", exercise: { title: "Столица" } } },
+            true,
+          )
+        ).error,
+      ).toMatch(/acceptedAnswers/);
+      const saved = await call("create_track_exercise", create);
+      const target = { exerciseId: saved.id };
+      const get = () => call("get_track_exercise", target);
+      const redacted = await get();
+      expect(JSON.stringify(redacted)).not.toMatch(/acceptedAnswers|Афины|Athens/);
+      const edit = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: redacted.revision,
+        body: { ...redacted.body, title: "City" },
+        translation: redacted.translations[0],
+      });
+      expect(await call("read_track_exercise", { ...target, language: "ru" })).toMatchObject({
+        body: { title: "Столица" },
+      });
+      const answer = async (language: string, answer: string) =>
+        (await call("submit_exercise_attempt", { ...target, language, answer })).assessment;
+      expect(await answer("en", "афины")).toBe("not-yet");
+      expect(await answer("ru", "афины")).toBe("got-it");
+      const second = await call("create_track_exercise", create);
+      expect(
+        (
+          await call("submit_exercise_attempt", {
+            exerciseId: second.id,
+            language: "ru",
+            answer: "ATHENS.",
+          })
+        ).assessment,
+      ).toBe("got-it");
+      const replacement = await call("update_track_exercise", {
+        ...target,
+        expectedRevision: edit.revision,
+        translation: {
+          language: "ru",
+          exercise: { title: "Столица", acceptedAnswers: ["Спарта"] },
+        },
+      });
+      expect(replacement.hash).not.toBe(edit.hash);
+      const third = await call("create_track_exercise", create);
+      await call("update_track_exercise", {
+        exerciseId: third.id,
+        expectedRevision: third.revision,
+        body: { ...body, acceptedAnswers: ["Sparta"] },
+      });
+      expect(
+        await call("read_track_exercise", { exerciseId: third.id, language: "ru" }),
+      ).toMatchObject({ body: { title: "Capital" } });
+      expect(
+        (
+          await call("submit_exercise_attempt", {
+            exerciseId: third.id,
+            language: "ru",
+            answer: "афины",
+          })
+        ).assessment,
+      ).toBe("not-yet");
+      expect(fake.requests).toHaveLength(0);
+    }, 15000);
+
+    test("a mixed answer Step and code Step close only after both pass", async () => {
+      const { call, ref, author, id, fake } = await runnerFixture();
+      const owner = forUser(environment().db, author.user.id);
+      await owner.markLessonRead(id);
+      const { id: _id, ...body } = exerciseV2;
+      const number = {
+        id: "sum",
+        kind: "answer",
+        mode: "number",
+        instructions: "Add one to two.",
+        value: 3,
+        tolerance: 0,
+        hints: [],
+        explanation: "Count forward.",
+      };
+      const { id: exerciseId } = await call("create_track_exercise", {
+        ...ref,
+        unlockedBy: [id],
+        body: { ...body, steps: [number, ...body.steps] },
+      });
+      expect(
+        (await call("submit_exercise_attempt", { exerciseId, stepId: "sum", answer: "3,0" }))
+          .assessment,
+      ).toBe("got-it");
+      expect(fake.requests).toHaveLength(0);
+      expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("not-started");
+      fake.replies.push(incrementReport(true));
+      await call("submit_exercise_attempt", {
+        exerciseId,
+        stepId: "first",
+        files: { "inc.js": "export const inc = n => n+1" },
+      });
+      expect(fake.requests).toHaveLength(1);
+      expect((await call("read_track_exercise", { exerciseId })).outcome).toBe("solved");
+    }, 15000);
+
     test("only the original Owner can author Track Exercises and read private v2 bodies", async () => {
       const { author, app, call, ref, id, topicId } = await runnerFixture();
       const { id: _blockId, ...body } = exerciseV2;

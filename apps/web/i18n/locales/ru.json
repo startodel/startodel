@@ -1064,6 +1064,9 @@
     "withHelp": "С помощью {count}"
   },
   "exercisePractice": {
+    "numericAnswer": "Ответ числом",
+    "correct": "Верно",
+    "incorrect": "Неверно",
     "note": "Заметка к попытке",
     "addNote": "Добавить заметку",
     "editNote": "Изменить заметку",

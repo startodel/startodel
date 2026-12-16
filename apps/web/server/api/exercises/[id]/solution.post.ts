@@ -1,3 +1,4 @@
+import { requestUiLocale } from "../../../lib/reading";
 import { BlockId } from "@startodel/core";
 import { defineHandler } from "nuxt/server";
 import { z } from "zod";
@@ -9,5 +10,7 @@ const reveal = z.strictObject({ stepId: BlockId.optional(), confirmed: z.literal
 export default defineHandler(async (event) => {
   const data = await userData(event);
   const { stepId } = await readTrackInput(event, reveal);
-  return found(await data.revealTrackExerciseSolution(rowId(event), stepId));
+  return found(
+    await data.revealTrackExerciseSolution(rowId(event), stepId, requestUiLocale(event)),
+  );
 });

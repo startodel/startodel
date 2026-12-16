@@ -458,6 +458,91 @@ describe.skipIf(!url)("two independent Topic Catalogs", () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
+  test("a translated answer Step cannot commit an old key after a concurrent translation-only edit", async () => {
+    const { track, send, receive } = await enrolledExercise();
+    await alice.updateTrack(track.id, { language: "en", availableLanguages: ["en", "ru"] });
+    await bob.markLessonRead(receive.id);
+    const translation = (title: string, key?: string) => ({
+      language: "ru" as const,
+      exercise: {
+        title,
+        steps: [{ id: "city", instructions: "Столица?", ...(key && { acceptedAnswers: [key] }) }],
+      },
+    });
+    const exercise = (await alice.createTrackExercise(track.id, {
+      body: {
+        type: "exercise",
+        introduction: "Read the map.",
+        difficulty: "easy",
+        capstone: false,
+        statement: explanation.statement,
+        steps: [
+          {
+            id: "city",
+            kind: "answer",
+            instructions: "Capital?",
+            mode: "text",
+            acceptedAnswers: ["Athens"],
+            files: [],
+            checks: [],
+            hints: [],
+            explanation: "Follow the map.",
+          },
+        ],
+      },
+      unlockedBy: [send.id, receive.id],
+      translation: translation("Карта", "Афины"),
+    }))!;
+    const submit = (answer: string) =>
+      bob.checkTrackExercise(
+        exercise.id,
+        { stepId: "city", answer },
+        async () => {
+          throw new Error("Unexpected Runner");
+        },
+        "ru",
+      );
+    // Hold the author lock while the learner reads and checks against the prior committed key.
+    const { updated, pending } = await db.transaction(async (tx) => {
+      const updated = (await forUser(tx, owners[0]!).updateTrackExercise(
+        exercise.id,
+        { translation: translation("Карта", "Афины город") },
+        exercise.revision,
+      ))!;
+      const pending = Promise.allSettled([submit("Афины")]);
+      await vi.waitFor(
+        async () => {
+          const {
+            rows: [state],
+          } = await tx.execute<{ waiting: boolean }>(
+            sql`select exists(select 1 from pg_stat_activity where pg_backend_pid()=any(pg_blocking_pids(pid))) as waiting`,
+          );
+          expect(state?.waiting).toBe(true);
+        },
+        { timeout: 3000 },
+      );
+      return { updated, pending };
+    });
+    expect(updated.hash).not.toEqual(exercise.hash);
+    expect((await pending)[0]).toMatchObject({
+      status: "rejected",
+      reason: new RangeError("The Exercise changed. Reload before checking again."),
+    });
+    expect(await bob.trackExerciseHistory(exercise.id)).toEqual([]);
+    expect(await submit("Афины")).toMatchObject({ assessment: "not-yet" });
+    const edited = (await alice.updateTrackExercise(
+      exercise.id,
+      { translation: translation("Другая карта") },
+      updated.revision,
+    ))!;
+    expect(edited.hash).toBe(updated.hash);
+    expect(await bob.readTrackExercise(exercise.id, "ru")).toMatchObject({
+      body: { title: "Другая карта" },
+    });
+    expect(await submit("Афины город")).toMatchObject({ assessment: "got-it" });
+    expect((await bob.readTrackExercise(exercise.id))?.outcome).toBe("solved");
+  }, 10000);
+
   test("a Track Exercise reveal closes it before an in-flight Check can save, preserving earlier retries", async () => {
     const { exercise, track, receive } = await enrolledExercise({
       ...explanation,

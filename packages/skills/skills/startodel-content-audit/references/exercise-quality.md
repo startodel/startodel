@@ -4,7 +4,9 @@ Use `create_track_exercise` for new practice. When designing or revising a Track
 
 **Pick the Step kind for your subject.** Use `explain` for reasoning against a rubric, `predict` for exact program output, and `write` or `fix` for code with executable Checks. Use a Quiz for single choice.
 
-**Planned, not yet available.** Do not create `answer` or `order` Steps. `answer` will check a short text response or a number. `order` will check a sequence of items.
+For a short fact, use `answer` with `mode: "text"` and nonempty `acceptedAnswers` in the original and each Translation. For a quantity, use `mode: "number"`, `value` and an absolute `tolerance` of zero or more. State the unit and test both boundaries. The server checks the response without running code. Keep the key out of learner-facing text.
+
+**Planned, not yet available.** Do not create `order` Steps. They will check a sequence of items.
 
 ## Self-review checklist
 

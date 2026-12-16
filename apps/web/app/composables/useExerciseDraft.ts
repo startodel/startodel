@@ -15,7 +15,8 @@ export function useExerciseDraft(
   const version = prefix ? prefix + hash + ":" : undefined;
   const key = version ? version + (stepId ?? "") : undefined;
   const starters = referenceAnswer ? [] : task.files.filter((file) => file.role === "starter");
-  const text = referenceAnswer || task.kind === "predict" || task.kind === "explain";
+  const text =
+    referenceAnswer || task.kind === "predict" || task.kind === "explain" || task.kind === "answer";
   const original: Record<string, string> = text
     ? { answer: "" }
     : Object.fromEntries(starters.map((file) => [file.path, file.content]));

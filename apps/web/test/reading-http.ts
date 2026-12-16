@@ -42,6 +42,117 @@ export function readingHttpTests(
   request: Request,
   signIn: (name: string, language?: string) => Promise<string>,
 ) {
+  test("short answers in a Session are verified privately, with unlimited Attempts and explicit help", async () => {
+    const cookie = (await signIn("exercise-answer", "ru")) + "; startodel_language=ru";
+    const { user } = await (await request("/api/me", cookie)).json();
+    const owner = forUser(env().db, user.id);
+    const track = await owner.createTrack({
+      title: "Cities",
+      language: "en",
+      availableLanguages: ["en", "ru"],
+    });
+    const topic = await owner.upsertTopic({ slug: "cities", title: "Cities" });
+    await owner.attachTopics(track.id, [topic.slug]);
+    const lesson = (await owner.createLesson({
+      topicId: topic.id,
+      title: "Cities",
+      blocks: [quiz],
+    }))!;
+    const shared = {
+      kind: "answer" as const,
+      checks: [],
+      files: [],
+      explanation: "Follow the map.",
+      hints: [{ tier: "nudge" as const, text: "Read the legend." }],
+    };
+    const input = {
+      unlockedBy: [lesson.id],
+      body: {
+        type: "exercise" as const,
+        capstone: false,
+        difficulty: "easy" as const,
+        title: "Map",
+        introduction: "Read.",
+        statement: {
+          goal: "Check your map.",
+          requirements: [],
+          constraints: [],
+          estimatedMinutes: 3,
+          examples: [],
+        },
+        steps: [
+          {
+            ...shared,
+            id: "capital",
+            mode: "text" as const,
+            instructions: "Capital?",
+            acceptedAnswers: ["Athens"],
+          },
+          {
+            ...shared,
+            id: "distance",
+            mode: "number" as const,
+            instructions: "Distance?",
+            value: 249.232,
+            tolerance: 0.0345,
+          },
+        ],
+      },
+      translation: {
+        language: "ru" as const,
+        exercise: {
+          title: "Карта",
+          steps: [
+            { id: "capital", instructions: "Столица?", acceptedAnswers: ["Афины"] },
+            { id: "distance", instructions: "Расстояние?" },
+          ],
+        },
+      },
+    };
+    const create = async () =>
+      "/api/exercises/" + (await owner.createTrackExercise(track.id, input))!.id;
+    const url = await create();
+    const post = (path: string, body: unknown) => request(path, cookie, "POST", body);
+    const check = async (stepId: string, answer: string) =>
+      (await post(url + "/check", { stepId, answer })).json();
+    expect((await request(url, cookie)).status).toBe(404);
+    await owner.markLessonRead(lesson.id);
+    const view = await (await request(url, cookie)).json();
+    expect(view.body).toMatchObject({
+      title: "Карта",
+      steps: [{ instructions: "Столица?", mode: "text" }, { mode: "number" }],
+    });
+    expect(
+      (await post(url + "/check", { stepId: "capital", answer: "x", assessment: "got-it" })).status,
+    ).toBe(400);
+    const wrong = await check("capital", "Rome");
+    expect(wrong).toMatchObject({ assessment: "not-yet", serverVerified: true, feedback: null });
+    expect((await post(url + "/check", { attemptId: wrong.id, assessment: "got-it" })).status).toBe(
+      404,
+    );
+    expect((await check("capital", "афины!")).assessment).toBe("got-it");
+    expect((await check("distance", "249,3 km")).assessment).toBe("not-yet");
+    expect((await check("distance", "249,24")).assessment).toBe("got-it");
+    const final = await (await request(url, cookie)).json();
+    expect(final.outcome).toBe("solved");
+    const history = await (await request(url + "/attempts", cookie)).json();
+    expect(history).toHaveLength(4);
+    expect(JSON.stringify([view, wrong, final, history])).not.toMatch(
+      /acceptedAnswers|Athens|Афины|249\.232|tolerance|0\.0345/,
+    );
+    const second = await create();
+    expect(
+      await (await post(second + "/hint", { stepId: "distance", tier: "nudge" })).json(),
+    ).toMatchObject({ hint: { text: "Read the legend." } });
+    expect(
+      await (await post(second + "/solution", { stepId: "capital", confirmed: true })).json(),
+    ).toEqual({
+      outcome: "solved-with-help",
+      solution: { explanation: "Follow the map.", files: [] },
+    });
+    expect((await post(second + "/check", { stepId: "distance", answer: "249" })).status).toBe(409);
+  }, 15000);
+
   test("Track Exercise Session routes require access and all reads, keep help private and reject new work after closure", async () => {
     const cookie = await signIn("exercise-reader");
     const other = await signIn("exercise-stranger");

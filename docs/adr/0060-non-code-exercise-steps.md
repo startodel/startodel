@@ -2,13 +2,13 @@
 
 ## Status
 
-Accepted on 2026-12-16. Design only. Neither Step kind is available for authoring yet. This records the decisions in [#446](https://github.com/startodel/startodel/issues/446) for [#406](https://github.com/startodel/startodel/issues/406).
+Accepted on 2026-12-16. The `answer` Step is implemented in [#448](https://github.com/startodel/startodel/issues/448). The `order` Step is planned. This records the decisions in [#446](https://github.com/startodel/startodel/issues/446) for [#406](https://github.com/startodel/startodel/issues/406).
 
 ## Context
 
 A history learner can already explain why one event led to another. Naming the place where it happened or putting events in chronological order calls for a different check. Neither task needs a program or a judgment against a rubric. [Finding B08](../audits/subject-neutral.md) identified this gap.
 
-The [Step schema](../../packages/core/src/content.ts) has four kinds. For ordinary Track Exercises, the [server](../../packages/db/src/exercises.ts) runs Checks for `write` and `fix` through the Runner. For `predict` it runs the visible program and compares the prediction with [exact stdout](../../packages/core/src/runner.ts). For `explain` the learner submits text. A `got-it` assessment by the learner or their agent against the rubric [passes the Step](../../packages/db/src/track-exercise-practice.ts). See [ADR 0055](0055-optional-exercise-practice.md) and [ADR 0056](0056-track-exercises.md). [ADR 0058](0058-auto-migrate-legacy-exercises.md) covers the exception for migrated tasks.
+The [Step schema](../../packages/core/src/content.ts) had four kinds before this decision. For ordinary Track Exercises, the [server](../../packages/db/src/exercises.ts) runs Checks for `write` and `fix` through the Runner. For `predict` it runs the visible program and compares the prediction with [exact stdout](../../packages/core/src/runner.ts). For `explain` the learner submits text. A `got-it` assessment by the learner or their agent against the rubric [passes the Step](../../packages/db/src/track-exercise-practice.ts). See [ADR 0055](0055-optional-exercise-practice.md) and [ADR 0056](0056-track-exercises.md). [ADR 0058](0058-auto-migrate-legacy-exercises.md) covers the exception for migrated tasks.
 
 Track Exercises are optional. They never enter [Review](../../packages/db/src/practice.ts) or change Mastery. Only passing Quizzes can [raise Mastery to 2 automatically](../../packages/core/src/review.ts), as specified in [ADR 0013](0013-mastery-auto-raise.md).
 
@@ -32,6 +32,10 @@ Track Exercises are optional. They never enter [Review](../../packages/db/src/pr
 
 ## Consequences
 
-The [Owner Tool `get_track_exercise`](../../apps/web/server/mcp/track-exercises.ts) currently returns the full original body, while the [learner Tool `read_track_exercise`](../../apps/web/server/mcp/exercises.ts) returns an unlocked learner view. For the new kinds, the Owner response must omit the verification keys too. The two Tools keep their distinct access rules.
+Both the [Owner Tool](../../apps/web/server/mcp/track-exercises.ts) and the [learner Tool](../../apps/web/server/mcp/exercises.ts) omit `acceptedAnswers`, `value` and `tolerance`. Hints and the worked explanation are separate from the key. An Attempt records the learner’s own input and a server verdict (`serverVerified`, `test_execution`), not the expected answer or a Runner report. A learner or agent cannot override it.
+
+**Editing private keys.** `update_track_exercise` requires `expectedRevision` for an answer body edit or Translation. Under the Track lock, an omitted key retains the stored key for the same Step id and mode, regardless of position. An unnamed single task matches only another single task of the same mode. Supply a complete `acceptedAnswers` list or both `value` and `tolerance` to replace a key. New ids, mode changes and switches between a single task and Steps require complete keys. Reject a partial replacement or missing match and roll back the edit. Revalidate the complete body before storing it.
+
+**Translations and versioning.** A Translation carries the source Block Hash. Apply the same retention rule to translated text answers only within the same language and a current Translation. Refresh a Translation alongside an original edit to retain the keys. Otherwise use the original until fresh variants are supplied. Never translate numbers. The Exercise version includes the original Block Hash and each current translated text key by language and Step id. Changing a key invalidates open Step credit even when the prompt stays unchanged. A translated title edit alone does not. This shared version lets a learner switch languages between Steps. Recheck access, language and version under lock before saving a verdict. Closed outcomes remain final.
 
 A learner can recall a fact, order events and explain their reasoning in one Exercise without changing how it unlocks or closes. Until each kind ships, the guide must mark it as planned and direct authors to the available kinds.

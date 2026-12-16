@@ -412,8 +412,44 @@ const exerciseTask = {
   explanation: NonemptyText.max(50_000),
   rubric: criteria.optional(),
 };
-const exerciseStep = z.strictObject({ ...exerciseTask, id, instructions: exerciseText });
-export type ExerciseTask = Omit<z.infer<typeof exerciseStep>, "id" | "instructions">;
+const acceptedAnswers = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(5000)
+      .regex(/[^\s\p{P}]/u, "Supply a non-empty answer before trailing punctuation"),
+  )
+  .min(1)
+  .max(100);
+const answerTask = {
+  kind: z.literal("answer"),
+  mode: z.enum(["text", "number"]),
+  acceptedAnswers: acceptedAnswers.optional(),
+  value: z.number().optional(),
+  tolerance: z.number().nonnegative().optional(),
+  instructions: exerciseTask.instructions,
+  hints: exerciseTask.hints,
+  explanation: exerciseTask.explanation,
+  // Keep the shared file and Check projections uniform without accepting Runner work.
+  files: z.array(exerciseFile).max(0).default([]),
+  checks: z.array(exerciseCheck).max(0).default([]),
+  rubric: z.never().optional(),
+};
+const stepFields = { id, instructions: exerciseText };
+const exerciseStep = z.discriminatedUnion("kind", [
+  z.strictObject({ ...exerciseTask, ...stepFields }),
+  z.strictObject({ ...answerTask, ...stepFields }),
+]);
+export type AnswerTask = Extract<z.infer<typeof exerciseStep>, { kind: "answer" }>;
+export type ExerciseTask =
+  | Omit<AnswerTask, "id" | "instructions">
+  | Omit<Exclude<z.infer<typeof exerciseStep>, AnswerTask>, "id" | "instructions">;
+
+export function programTask(task: ExerciseTask) {
+  return task.kind === "write" || task.kind === "fix" || task.kind === "predict";
+}
 
 export function exerciseTaskForStep(block: ExerciseV2 | MigratedExercise, stepId?: string) {
   return "steps" in block
@@ -438,6 +474,7 @@ function validateExercise(
     command?: string;
   } & (ExerciseTask | { steps: ExerciseTask[] }),
   ctx: z.RefinementCtx,
+  editing = false,
 ) {
   function issue(path: (string | number)[], message: string) {
     ctx.addIssue({ code: "custom", path, message });
@@ -448,6 +485,28 @@ function validateExercise(
   let executable = false;
   for (const [i, task] of ("steps" in block ? block.steps : [block]).entries()) {
     const prefix = "steps" in block ? ["steps", i] : [];
+    if (task.kind === "answer") {
+      const { acceptedAnswers, value, tolerance } = task;
+      if (
+        editing &&
+        acceptedAnswers === undefined &&
+        value === undefined &&
+        tolerance === undefined
+      )
+        continue;
+      if (task.mode === "text") {
+        if (!acceptedAnswers)
+          issue([...prefix, "acceptedAnswers"], "Supply at least one accepted answer");
+        if (value !== undefined || tolerance !== undefined)
+          issue(prefix, "Only number answers take value and tolerance");
+      } else {
+        if (acceptedAnswers !== undefined) issue(prefix, "Only text answers take acceptedAnswers");
+        if (value === undefined) issue([...prefix, "value"], "Supply a numeric target");
+        if (tolerance === undefined)
+          issue([...prefix, "tolerance"], "Supply an absolute tolerance of zero or greater");
+      }
+      continue;
+    }
     const { files, kind, checks, rubric } = task;
     for (const file of files) length += file.content.length;
     const has = (role: z.infer<typeof exerciseFile>["role"]) =>
@@ -527,7 +586,9 @@ function validateExercise(
     );
 }
 
-function exerciseBodies<T extends z.ZodType>(idSchema: T) {
+function exerciseBodies<T extends z.ZodType>(idSchema: T, editing = false) {
+  const validate = (body: Parameters<typeof validateExercise>[0], ctx: z.RefinementCtx) =>
+    validateExercise(body, ctx, editing);
   const shared = {
     type: z.literal("exercise"),
     id: idSchema,
@@ -540,7 +601,8 @@ function exerciseBodies<T extends z.ZodType>(idSchema: T) {
     command: z.literal("test").optional(),
   };
   return [
-    z.strictObject({ ...shared, ...exerciseTask }).superRefine(validateExercise),
+    z.strictObject({ ...shared, ...exerciseTask }).superRefine(validate),
+    z.strictObject({ ...shared, ...answerTask }).superRefine(validate),
     z
       .strictObject({
         ...shared,
@@ -550,29 +612,70 @@ function exerciseBodies<T extends z.ZodType>(idSchema: T) {
           .max(8)
           .refine(uniqueIds, "Step ids must be unique within an Exercise"),
       })
-      .superRefine(validateExercise),
+      .superRefine(validate),
   ] as const;
 }
 
 export { id as BlockId };
-export const ExerciseV2Input = z.union(exerciseBodies(id.optional()));
+function answerIssue(issue: z.core.$ZodRawIssue) {
+  if (issue.code !== "invalid_union") return;
+  for (const nested of issue.errors.flat()) {
+    if (
+      nested.path.some(
+        (field) => field === "acceptedAnswers" || field === "value" || field === "tolerance",
+      )
+    )
+      return nested.path.join(".") + ": " + nested.message;
+  }
+}
+export const ExerciseV2Input = z.union(exerciseBodies(id.optional()), { error: answerIssue });
 export type ExerciseV2Input = z.infer<typeof ExerciseV2Input>;
 export type ExerciseV2 = ExerciseV2Input & { id: string };
 
 const lessonIds = z
   .array(z.guid().toLowerCase())
   .refine((ids) => new Set(ids).size === ids.length, "Supply distinct Lesson ids");
+export type ExerciseTranslation = z.infer<typeof ExerciseTranslationFields>;
+const translatedTask = z
+  .strictObject({
+    instructions: exerciseText,
+    acceptedAnswers,
+    checks: z.array(exerciseCheck.omit({ visibility: true })).max(20),
+    hints: exerciseTask.hints,
+    explanation: exerciseTask.explanation,
+    rubric: criteria,
+  })
+  .partial();
+export const ExerciseTranslationFields = translatedTask.extend({
+  title: shortTitle,
+  introduction: exerciseText.optional(),
+  statement: statement.omit({ estimatedMinutes: true }).partial().optional(),
+  steps: z.array(translatedTask.extend({ id })).min(1).max(8).optional(),
+});
+
+export const TrackExerciseTranslation = z.strictObject({
+  language: PreferredLanguage,
+  exercise: ExerciseTranslationFields,
+});
+
+// Only update can defer complete key validation until the stored row is locked.
+export const TrackExerciseEdit = z.union(exerciseBodies(z.never().optional(), true), {
+  error: answerIssue,
+});
 export const TrackExerciseInput = z.strictObject({
-  body: z.union(exerciseBodies(z.never().optional())).superRefine((body, ctx) => {
-    for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
-      if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
-        ctx.addIssue({
-          code: "custom",
-          path: "steps" in body ? ["steps", i, "checks"] : ["checks"],
-          message: "Track Exercises require executable Checks for write and fix",
-        });
-    }
-  }),
+  body: z
+    .union(exerciseBodies(z.never().optional()), { error: answerIssue })
+    .superRefine((body, ctx) => {
+      for (const [i, task] of ("steps" in body ? body.steps : [body]).entries()) {
+        if ((task.kind === "write" || task.kind === "fix") && !executableTask(task))
+          ctx.addIssue({
+            code: "custom",
+            path: "steps" in body ? ["steps", i, "checks"] : ["checks"],
+            message: "Track Exercises require executable Checks for write and fix",
+          });
+      }
+    }),
+  translation: TrackExerciseTranslation.optional(),
   unlockedBy: lessonIds.min(1),
   relatedLessons: lessonIds.optional(),
   position: z.int().nonnegative().optional(),
@@ -824,23 +927,6 @@ export const CodeTranslationFields = z.strictObject({
     .max(CODE_GROUP_FILES.max)
     .optional(),
 });
-export type ExerciseTranslation = z.infer<typeof ExerciseTranslationFields>;
-const translatedTask = z
-  .strictObject({
-    instructions: exerciseText,
-    checks: z.array(exerciseCheck.omit({ visibility: true })).max(20),
-    hints: exerciseTask.hints,
-    explanation: exerciseTask.explanation,
-    rubric: criteria,
-  })
-  .partial();
-const ExerciseTranslationFields = translatedTask.extend({
-  title: shortTitle,
-  introduction: exerciseText.optional(),
-  statement: statement.omit({ estimatedMinutes: true }).partial().optional(),
-  steps: z.array(translatedTask.extend({ id })).min(1).max(8).optional(),
-});
-
 // MCP reports only the outer union issue. Keep the specific note error through update and batch ops.
 export function blockUnionError(
   issue: z.core.$ZodRawIssue | z.core.$ZodIssueInvalidUnion,

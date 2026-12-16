@@ -207,4 +207,84 @@ export async function checkTrackExercisePage({
   await visit(path);
   await list.getByText(copy.trackExercise.helped, { exact: true }).waitFor();
   await capture("outcomes");
+  // One non-code page covers both keyboards and both outcomes without hitting the Runner.
+  const key = {
+    kind: "answer",
+    hints: [
+      {
+        tier: "nudge",
+        text: russian ? "Разделите расстояние на время." : "Divide the distance by the time.",
+      },
+    ],
+    explanation: russian
+      ? "Скорость равна отношению пути ко времени."
+      : "Speed is the distance divided by time.",
+  };
+  const problem = await owner.createTrackExercise(track.id, {
+    unlockedBy: [start.id],
+    body: {
+      type: "exercise",
+      title: russian ? "Темп прогулки" : "Walking pace",
+      difficulty: "easy",
+      capstone: false,
+      introduction: russian
+        ? "За полчаса Анна прошла 1,5 км по набережной."
+        : "Anna walks 1.5 km along the river in half an hour.",
+      statement: {
+        goal: russian ? "Определите среднюю скорость Анны." : "Find Anna’s average speed.",
+        estimatedMinutes: 3,
+        requirements: [],
+        constraints: [],
+        examples: [],
+      },
+      steps: [
+        {
+          ...key,
+          id: "unit",
+          mode: "text",
+          instructions: russian
+            ? "Запишите сокращение для километров в час."
+            : "Write an abbreviation for kilometres per hour.",
+          acceptedAnswers: russian ? ["км/ч"] : ["km/h", "kph"],
+        },
+        {
+          ...key,
+          id: "speed",
+          mode: "number",
+          instructions: russian
+            ? "Сколько километров Анна пройдёт за час с такой скоростью?"
+            : "How many kilometres would Anna cover in one hour at this pace?",
+          value: 3,
+          tolerance: 0,
+        },
+      ],
+    },
+  });
+  const calls = runner.requests.length;
+  await visit(prefix + "/exercises/" + problem.id);
+  const field = page.locator(".s-exercise-step input");
+  const check = button(copy.exercisePractice.check);
+  await field.waitFor();
+  assert.equal(await field.getAttribute("inputmode"), "text");
+  assert.ok(await check.isDisabled());
+  await capture("answer-text");
+  await field.fill(russian ? "км" : "km");
+  await check.click();
+  await page.getByText(copy.exercisePractice.incorrect, { exact: true }).waitFor();
+  await field.fill(russian ? "КМ/Ч." : "KM/H.");
+  await field.press("Enter");
+  await page.getByText(copy.exercisePractice.correct, { exact: true }).waitFor();
+  await page.locator(".s-solve__steps button").nth(1).click();
+  assert.equal(await field.getAttribute("inputmode"), "decimal");
+  await field.fill("2,5");
+  await check.click();
+  await page.getByText(copy.exercisePractice.incorrect, { exact: true }).waitFor();
+  await button(copy.lesson.showHint).click();
+  await page.getByText(key.hints[0].text).waitFor();
+  await capture("answer-number");
+  await field.fill("3,0");
+  await check.click();
+  await page.getByText(copy.trackExercise.closed, { exact: true }).waitFor();
+  assert.equal(await field.isEditable(), false);
+  assert.equal(runner.requests.length, calls);
 }

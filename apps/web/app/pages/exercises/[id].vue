@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import type { StepActions } from "../../ui-types/exercise";
 definePageMeta({ layout: "app", key: (route) => route.path });
-const { t } = useI18n();
+const { t, locale } = useI18n();
+const headers = { "x-startodel-locale": locale.value };
 const route = useRoute();
 const url = `/api/exercises/${encodeURIComponent(String(route.params.id))}` as const;
-const { data, error, refresh } = await useFetch(url);
+const { data, error, refresh } = await useFetch(url, { headers });
 if (error.value)
   throw createError({ statusCode: error.value.statusCode, message: t("common.error") });
 useHead({ title: () => data.value?.body.title ?? t("block.exercise") });
@@ -14,6 +15,7 @@ const actions: StepActions = {
     try {
       const { hint } = await $fetch(`${url}/hint`, {
         method: "POST",
+        headers,
         body: { stepId: stepId ?? undefined, tier },
       });
       return hint.text;
@@ -25,6 +27,7 @@ const actions: StepActions = {
     try {
       const { solution, outcome } = await $fetch(`${url}/solution`, {
         method: "POST",
+        headers,
         body: { stepId: stepId ?? undefined, confirmed: true },
       });
       data.value = { ...data.value!, outcome };
@@ -37,6 +40,7 @@ const actions: StepActions = {
     try {
       const result = await $fetch(`${url}/check`, {
         method: "POST",
+        headers,
         body:
           "attemptId" in input
             ? input

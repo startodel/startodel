@@ -1,4 +1,16 @@
-import { blockHash, TrackExerciseInput } from "@startodel/core";
+import {
+  completeKeys,
+  exerciseTranslations,
+  exerciseVersionData,
+  localizedExercise,
+  ownerBody,
+} from "./exercise-translation.ts";
+import {
+  blockHash,
+  TrackExerciseInput,
+  TrackExerciseTranslation,
+  assertTranslationLanguage,
+} from "@startodel/core";
 import { and, between, count, eq, getTableColumns, inArray, ne, sql } from "drizzle-orm";
 import { checkRevision } from "./content-write.ts";
 import type { Connection } from "./index.ts";
@@ -7,6 +19,7 @@ import {
   lessons,
   trackExerciseLessons as links,
   trackExercises,
+  trackExerciseTranslations,
   tracks,
   trackTopics,
 } from "./schema.ts";
@@ -22,6 +35,7 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
     return connection
       .select({
         ...getTableColumns(trackExercises),
+        localized: exerciseTranslations,
         unlockedBy: ids("unlockedBy"),
         relatedLessons: ids("relatedLessons"),
       })
@@ -32,7 +46,19 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
   }
 
   function withHash(row: Awaited<ReturnType<typeof read>>[number]) {
-    return { ...row, hash: blockHash(row.body) };
+    const { localized, ...fields } = row;
+    return { ...fields, ...exerciseVersionData(row.body, localized) };
+  }
+
+  function forAuthor(row: ReturnType<typeof withHash>) {
+    return {
+      ...row,
+      body: ownerBody(row.body),
+      translations: row.translations.map(({ language, exercise }) => ({
+        language,
+        exercise: ownerBody(exercise),
+      })),
+    };
   }
 
   async function getTrackExercise(id: string, connection: Connection) {
@@ -57,7 +83,11 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
                 .where(ownedId(trackExercises, userId, target.exerciseId)),
             );
       const [track] = await tx
-        .select({ id: tracks.id })
+        .select({
+          id: tracks.id,
+          language: tracks.language,
+          availableLanguages: tracks.availableLanguages,
+        })
         .from(tracks)
         .where(and(eq(tracks.userId, userId), parent))
         .for("update");
@@ -68,21 +98,28 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
       if ("exerciseId" in target) {
         if (!current) return;
         checkRevision("Track Exercise", current, target.expectedRevision);
+        const hasAnswer = (body: typeof current.body) =>
+          ("steps" in body ? body.steps : [body]).some((step) => step.kind === "answer");
+        if (
+          target.expectedRevision === undefined &&
+          (patch.translation || (patch.body && (hasAnswer(current.body) || hasAnswer(patch.body))))
+        ) {
+          throw new RangeError("Pass expectedRevision when editing an answer or Translation.");
+        }
       }
       // Validate placement independently. Never feed an operator body back
       // through the author schema for an edit that does not replace it.
-      const placement = TrackExerciseInput.omit({ body: true }).parse({
+      const placement = TrackExerciseInput.omit({ body: true, translation: true }).parse({
         unlockedBy: patch.unlockedBy ?? current?.unlockedBy,
         relatedLessons: patch.relatedLessons ?? current?.relatedLessons,
         position: patch.position ?? current?.position,
       });
       const { unlockedBy, relatedLessons = unlockedBy } = placement;
+      const edited = patch.body && current ? completeKeys(patch.body, current.body) : patch.body;
       const body =
         current?.migration === "legacy" && patch.body === undefined
           ? current.body
-          : TrackExerciseInput.shape.body.parse(
-              patch.body === undefined ? current?.body : patch.body,
-            );
+          : TrackExerciseInput.shape.body.parse(edited ?? current?.body);
       const ids = new Set([...unlockedBy, ...relatedLessons]);
       const members = await tx
         .select({ id: lessons.id, topicId: lessons.topicId })
@@ -137,6 +174,26 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
             .returning()
         : await tx.insert(trackExercises).values({ userId, trackId, position, body }).returning();
       const exerciseId = row!.id;
+      if (patch.translation) {
+        if (row!.migration === "legacy")
+          throw new RangeError("Replace the legacy body before translating.");
+        const { language, exercise } = TrackExerciseTranslation.parse(patch.translation);
+        assertTranslationLanguage(track.language, language);
+        if (!track.availableLanguages.includes(language))
+          throw new RangeError("Choose an Available Language.");
+        const previous = current?.translations.find((t) => t.language === language);
+        // Fills only omitted text keys on matching Steps; a failure rolls back the entire edit.
+        localizedExercise(TrackExerciseInput.shape.body.parse(body), exercise, previous?.exercise);
+        const values = { exercise, sourceHash: blockHash(body), updatedAt: new Date() };
+        await tx
+          .insert(trackExerciseTranslations)
+          .values({ userId, exerciseId, language, ...values })
+          .onConflictDoUpdate({
+            target: [trackExerciseTranslations.exerciseId, trackExerciseTranslations.language],
+            set: values,
+            setWhere: eq(trackExerciseTranslations.userId, userId),
+          });
+      }
       if (current)
         await tx
           .delete(links)
@@ -154,19 +211,22 @@ export function trackExercisesForOwner(db: Connection, userId: string) {
           })),
         ),
       );
-      return withHash({ ...row!, unlockedBy, relatedLessons });
+      return forAuthor((await getTrackExercise(exerciseId, tx))!);
     });
   }
 
   return {
-    getTrackExercise: (id: string) => getTrackExercise(id, db),
+    async getTrackExercise(id: string) {
+      const row = await getTrackExercise(id, db);
+      return row && forAuthor(row);
+    },
     async listTrackExercises(trackId: string) {
       const [track] = await db
         .select({ id: tracks.id })
         .from(tracks)
         .where(ownedId(tracks, userId, trackId));
       if (!track) return;
-      return (await read(db).where(inTrack(trackId))).map(withHash);
+      return (await read(db).where(inTrack(trackId))).map((row) => forAuthor(withHash(row)));
     },
     createTrackExercise(trackId: string, input: TrackExerciseInput) {
       return write({ trackId }, input);
