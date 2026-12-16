@@ -35,16 +35,16 @@ Build one task. Do not emit `steps`. Keep the Lesson Block id out of the body. [
 
 Use `splitPrompt` and `splitSolution` in [`packages/core/src/exercise-migration.ts`](../../packages/core/src/exercise-migration.ts) for the goal, requirements, examples and the solution split. Where the draft inserts a TODO, or sets `runtime` and `command`, use the rules in this section instead.
 
-| Legacy field | Track Exercise body |
-| --- | --- |
-| `kind`, or omitted | `kind`. Omitted means `write`. Never `fix`. |
-| `title` | `title` when it matches `shortTitle` (trimmed, 1–120 characters). Otherwise omit it and record `titleOmitted`. |
-| `prompt` | `introduction`, and the source for `statement`. |
-| `solution` | The solution file and `explanation`, via `splitSolution`. |
-| `hints` | `hints`, via the tier merge below. |
-| `language` | The program path only. It does not set `runtime`. |
-| `starterCode` | The `starter` or `readonly` file below. |
-| `requiredForPracticeCompletion` | Drop. Practice already ignores it. |
+| Legacy field                    | Track Exercise body                                                                                            |
+| ------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `kind`, or omitted              | `kind`. Omitted means `write`. Never `fix`.                                                                    |
+| `title`                         | `title` when it matches `shortTitle` (trimmed, 1–120 characters). Otherwise omit it and record `titleOmitted`. |
+| `prompt`                        | `introduction`, and the source for `statement`.                                                                |
+| `solution`                      | The solution file and `explanation`, via `splitSolution`.                                                      |
+| `hints`                         | `hints`, via the tier merge below.                                                                             |
+| `language`                      | The program path only. It does not set `runtime`.                                                              |
+| `starterCode`                   | The `starter` or `readonly` file below.                                                                        |
+| `requiredForPracticeCompletion` | Drop. Practice already ignores it.                                                                             |
 
 `statement.goal` is the `splitPrompt` goal when that string matches `NonemptyText.max(500)`. Otherwise use the first nonempty line of `prompt`, trimmed, and keep the first 500 characters when the line is longer. Record `goalTruncated` when the line is cut. `statement.requirements` is the `splitPrompt` list, keeping at most the first 20 items and dropping any item longer than 5,000 characters. Record `requirementsDropped` when any item is dropped. Use `[]` when none remain. `statement.examples` is the `splitPrompt` pairs, keeping at most the first 10 and dropping any pair whose `input` or `output` is longer than 5,000 characters. Record `examplesDropped`. Use `[]` when none remain. `statement.constraints` is `[]`. `capstone` is `false`.
 
