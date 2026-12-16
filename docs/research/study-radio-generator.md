@@ -10,6 +10,8 @@ The real chain, confirmed again from the source while the capture ran: sampled p
 
 ### What to build
 
+The arrangement in this list is the v2 plan. v4, below, is the current listening target.
+
 Keep the offline seeded Worker. Realtime Tone is not required. The site's quality is the samples, the dark filter, and a simple bar-long groove, not the live scheduler. `Math.random` is still a reason to stay offline and seeded.
 
 Two styles only. The other four can go later.
@@ -51,6 +53,32 @@ I have not heard these. The capture is the real site. The new pieces use the rig
 Stay with ADR 0059's Worker, seed, and 24 kHz playback buffers. Do not move to Tone.js. Fetch one CC0/CC-BY one-shot bank when Play is pressed. Credit Alexander Holm if Salamander ships. A production pack should trim the long upright notes; they are most of the 24 MiB. Render cost of this script is small next to a two-minute piece.
 
 The sections below are the first pass. They explain the engine and why the sine radio and PR 441 are weak. Do not use the first prototype's spectral table as a target. The capture above is the target.
+
+## v4
+
+v3 turned the beat down and the jazz piano into short fragments. v4 puts the beat back in front and keeps a trio playing. It is still study music: the same cell all the way through, no fills, no crashes, no filter dip, no solo.
+
+Lo-fi takes the engine's bar from `PlayButton.svelte` and `Chord.ts` (MIT). Tempo is 156, so the bar is 1.538 s. Swing is the Tone 14.9.17 rule at amount 1: quarter-grid hits stay put, and an off-quarter eighth slips by up to a third of a beat. The kick cell is the engine's 16-step pattern: downbeat, the swung and of 4 on the first bar, downbeat of the second bar. Snare is on beat 3 of every bar. Hats are on every quarter and stay quiet. Chords are the engine's seven-chord Markov, four notes, held for the bar. The engine has no bass part, so this mix does not add one. The low end is the kick: kick-mic sub plus a quieter front-mic punch, both CC0, then a tanh drive on the drum bus and a 5.5 dB sidechain on the piano. Drum timing humanize is ±12 ms. The engine uses ±20 ms.
+
+Three things are not copied, because they fight studying. The engine drops the kick, snare, hats, or melody at random, and every 16–48 bars it closes the master filter to 300 Hz for two seconds. Those are left out, so every bar has a kick and a snare. The engine's ghost kick on beat 2 of the second bar plays about 10% of the time; here it plays every time, quieter, and that bar also gets a kick on beat 4. Without that, a one-second window in the hole sat about 8 dB under the cluster of the and-of-4 kick and the next downbeat. The melody is a four-note cell in a small range, repeated, well under the chord. The engine walks a new scale tone on many eighths. Voicings stay inside a tenth.
+
+Jazz is a medium walk at 104 or 108 BPM. Comping is a Charleston plus the and of 4, every bar, and the notes are held so the longest silence in the piano is 0.18 s. The bass walks on every beat (longest gap 0.02 s). The ride is the full spang-a-lang at a moderate level, brushes on 2 and 4, a soft kick on 1 and 3. The head is four chord tones inside the comping register, on beats 1 and 3, quieter than the chord. No fills.
+
+v3's image fix stays: no wow, low end under 150 Hz mono, impulse trimmed to 50 ms and high-passed, wet 0.06 (lo-fi) and 0.075 (jazz). Lo-fi piano lowpass is 2.6 kHz and the master is 5 kHz with a −2 dB shelf at 4.2 kHz. Jazz piano stays clear (6.8 kHz) and the master shelf is −1.5 dB.
+
+90 s mp3s, loudnorm −14 LUFS, are in `research/radio-prototype/renders-v4/`. Stem RMS is before the reverb send.
+
+| Piece             | BPM | Piano |  Bass |   Kit | Cymbal | Correlation | Side/mid | Kick/keys |         Envelope |
+| ----------------- | --: | ----: | ----: | ----: | -----: | ----------: | -------: | --------: | ---------------: |
+| reference capture | 156 |       |       |       |        |       0.781 |    0.128 |   +6.3 dB | 0.432 at 1.544 s |
+| lofi 307          | 156 | −23.5 |  none | −14.4 |  −49.9 |       0.854 |    0.079 |   +5.1 dB | 0.370 at 1.544 s |
+| lofi 1847         | 156 | −23.2 |  none | −14.5 |  −49.9 |       0.853 |    0.079 |   +5.3 dB | 0.372 at 1.544 s |
+| jazz 411          | 104 | −24.9 | −25.9 | −34.1 |  −36.8 |       0.737 |    0.152 |           | 0.599 at 2.310 s |
+| jazz 883          | 108 | −24.5 | −25.3 | −33.9 |  −36.7 |       0.822 |    0.107 |           | 0.702 at 2.218 s |
+
+Kick/keys is the power from 20–120 Hz divided by the power from 250–2000 Hz, on the mixed file, so the capture and the new pieces use the same number. The capture has no stems. Integrated loudness of the four mp3s is −14.3 to −14.4 LUFS. Loudness range is 0.5–0.7 LU for lo-fi and 1.8 LU for jazz. Across 58 lo-fi bars, none is missing a kick or a snare, and the piano never goes quiet for more than 0.06 s. Across the jazz bars, none is missing a comp or a bass note.
+
+Decoded samples, then about 2.9 s to render 90 s. The Worker budget is unchanged: 24 kHz stereo, and a master lowpass at 5–8 kHz still fits the 12 kHz Nyquist.
 
 ## First pass
 
@@ -214,3 +242,4 @@ Under `/opt/cursor/artifacts/radio/`, loudness-matched:
 2. `scripts/radio-wav.mjs` writes with `flag: "wx"` (line 35). A second render to the same path throws `EEXIST`. The prototype's first pass also requested `Fs1v1.mp3` and got HTTP 404; the pack uses `F%231v1.mp3`. The first mix was far too much kick (centroid 139 Hz, sub share 0.53) and had to be rendered again.
 3. The task names `scripts/radio-wav.ts`. The file is `scripts/radio-wav.mjs`. Pixabay responded HTTP 403 from this VM, so only `night-ambience-17064` was confirmed from a search result, not by opening the page. There is no loudness or spectrum mode on the exporter, so every comparison was a separate Python pass over the WAV.
 4. A `--analyze` flag on `scripts/radio-wav.mjs` that prints LUFS, centroid, and the six bands, and that overwrites the output path, would have cut the measurement loop roughly in half. A single sentence in ADR 0059 naming 250–800 Hz as the band that has to move would have made #441's 16 kHz, 1-second trims an obvious miss before another draft.
+5. v4's first lo-fi pass put the kit 17 dB over the piano, then the next pass left a one-second hole about 8 dB down, because the engine's second bar has no kick between beat 2 and the next downbeat. The 1-second RMS print showed that. Stem RMS alone did not. The capture's kick-to-keys figure has to be measured on the mix (20–120 Hz over 250–2000 Hz); the capture has no stems.

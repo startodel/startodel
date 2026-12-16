@@ -1,8 +1,9 @@
 /**
  * Research renderer for two study-radio styles. Not part of the app.
+ * v4 ports the lofi-engine bar (156 BPM, swung eighths) and a continuous trio.
  *
  *   node research/radio-prototype/render-v2.mjs lofi 307 out.wav
- *   node research/radio-prototype/render-v2.mjs jazz 902 out.wav
+ *   node research/radio-prototype/render-v2.mjs jazz 411 out.wav
  *
  * Samples are local files listed in samples.manifest.json. They are not
  * committed. SALAMANDER_DIR defaults to the velocity-1 cache from the
@@ -88,7 +89,9 @@ function loadKit() {
   return {
     piano: loadPiano(),
     kick: [3, 4, 5, 6].map((v) => d(`kickmic_vl${v}.wav`)),
+    kickClick: [3, 4, 5, 6].map((v) => d(`ks_vl${v}_rr1.wav`)),
     snare: [3, 4, 5, 6].map((v) => d(`snaremic_vl${v}.wav`)),
+    snareBody: [3, 4, 5, 6].map((v) => d(`sc_vl${v}_rr1.wav`)),
     ghost: d("se_vl4_rr1.wav"),
     rim: d("ss_vl4_rr1.wav"),
     hat: [2, 3, 4].map((v) => d(`hc_vl${v}_rr1.wav`)),
@@ -173,19 +176,6 @@ function play(bus, sample, when, gain, pan, rate = 1, hold = 99, release = 0.08,
   }
 }
 
-function layer(list, velocity) {
-  const index = Math.max(0, Math.min(list.length - 1, Math.floor(velocity * list.length)));
-  return list[index];
-}
-
-const QUALITY = {
-  m9: [0, 3, 7, 10, 14],
-  m11: [0, 3, 7, 10, 17],
-  M9: [0, 4, 7, 11, 14],
-  dom13: [0, 4, 7, 10, 14, 21],
-  dom9: [0, 4, 7, 10, 14],
-};
-
 function voiceLead(pcs, previous, low, high) {
   const notes = [];
   let cursor = previous.slice();
@@ -211,358 +201,460 @@ function chordPcs(root, quality) {
   return quality.map((interval) => (root + interval) % 12);
 }
 
+function nudge(random, amount) {
+  return (random() * 2 - 1) * amount;
+}
+
+// Tone 14.9.17 Transport swing at amount 1, subdivision 8n, ppq 192.
+// Quarter-grid events stay put. Off-quarter events slip by up to a third of a beat.
+function swung(ticks, quarter, random, human) {
+  const ppq = 192;
+  let seconds = (ticks / ppq) * quarter;
+  if (ticks % ppq !== 0) {
+    const progress = (ticks % ppq) / ppq;
+    seconds += (quarter / 3) * Math.sin(progress * Math.PI);
+  }
+  if (human) seconds += nudge(random, human);
+  return Math.max(0, seconds);
+}
+
+function coverageGap(events, names, seconds) {
+  const spans = events
+    .filter((event) => names.includes(event.name))
+    .map((event) => [event.time, event.time + (event.hold || 0.05) + (event.release || 0) * 0.35])
+    .sort((a, b) => a[0] - b[0]);
+  let covered = 0;
+  let worst = 0;
+  for (const [start, end] of spans) {
+    if (start > seconds) break;
+    if (start - covered > worst) worst = start - covered;
+    covered = Math.max(covered, end);
+  }
+  if (seconds - covered > worst) worst = seconds - covered;
+  return worst;
+}
+
+function missingBars(events, name, bar, bars) {
+  let missing = 0;
+  for (let index = 0; index < bars; index++) {
+    const start = index * bar - 0.03;
+    const end = (index + 1) * bar - 0.03;
+    if (!events.some((event) => event.name === name && event.time >= start && event.time < end))
+      missing += 1;
+  }
+  return missing;
+}
+
+const LOFI_CHORDS = [
+  { semi: 0, intervals: [0, 4, 7, 11, 14, 17, 21], next: [1, 2, 3, 4, 5, 6] },
+  { semi: 2, intervals: [0, 3, 7, 10, 14, 17, 21], next: [2, 4, 6] },
+  { semi: 4, intervals: [0, 3, 7, 10, 13, 17, 20], next: [3, 5] },
+  { semi: 5, intervals: [0, 4, 7, 11, 14, 18, 21], next: [1, 4] },
+  { semi: 7, intervals: [0, 4, 7, 10, 14, 17, 21], next: [0, 2, 5] },
+  { semi: 9, intervals: [0, 3, 7, 10, 14, 17, 20], next: [1, 3] },
+  { semi: 11, intervals: [0, 3, 6, 10, 13, 17, 20], next: [0, 2] },
+];
+const INTERVAL_WEIGHTS = [0.1, 0.3, 0.2, 0.15, 0.15, 0.025, 0.025, 0.05];
+const FIVE_TO_FIVE = [-5, -3, -1, 0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 17, 19];
+
+function nextChord(random) {
+  const choice = (chord) => chord.next[Math.floor(random() * chord.next.length)];
+  let chord = LOFI_CHORDS[Math.floor(random() * LOFI_CHORDS.length)];
+  const progression = [];
+  for (let i = 0; i < 8; i++) {
+    progression.push(chord);
+    chord = LOFI_CHORDS[choice(chord)];
+  }
+  return progression;
+}
+
+function closeVoicing(chord, random) {
+  const upper = chord.intervals.slice(1, 4);
+  for (let i = upper.length - 1; i > 0; i--) {
+    const j = Math.floor(random() * (i + 1));
+    const swap = upper[i];
+    upper[i] = upper[j];
+    upper[j] = swap;
+  }
+  for (let i = 1; i < upper.length; i++) while (upper[i] < upper[i - 1]) upper[i] += 12;
+  const notes = [0, ...upper];
+  for (let i = 1; i < notes.length; i++) while (notes[i] > 16) notes[i] -= 12;
+  notes.sort((a, b) => a - b);
+  return notes;
+}
+
+function scaleStep(random, downRoom, upRoom) {
+  const down = downRoom > 1;
+  const up = upRoom > 1;
+  if (!down && !up) return 0;
+  const descend = down && (!up || random() < 0.5);
+  const weights = INTERVAL_WEIGHTS.slice(0, descend ? downRoom : upRoom);
+  const roll = random() * weights.reduce((sum, weight) => sum + weight, 0);
+  let cursor = 0;
+  let dist = 0;
+  for (; dist < weights.length; dist++) {
+    cursor += weights[dist];
+    if (roll <= cursor) break;
+  }
+  dist = Math.min(dist, 2);
+  return descend ? -dist : dist;
+}
+
+function motifOf(random) {
+  let pos = 6;
+  const motif = [pos];
+  for (let i = 0; i < 3; i++) {
+    const roomDown = Math.min(pos - 4, 4);
+    const roomUp = Math.min(10 - pos, 4);
+    pos = Math.max(4, Math.min(10, pos + scaleStep(random, roomDown, roomUp)));
+    motif.push(pos);
+  }
+  return motif;
+}
+
+function placeNote(events, kit, midi, time, gain, pan, hold, release, name) {
+  const sample = nearestPiano(kit.piano, midi);
+  events.push({
+    bus: "piano",
+    sample,
+    rate: 2 ** ((midi - sample.midi) / 12),
+    time,
+    gain,
+    pan,
+    hold,
+    release,
+    name,
+  });
+}
+
+/**
+ * Lo-fi groove taken from lofi-engine (MIT, PlayButton.svelte + Chord.ts):
+ * 156 BPM, swing 1, chords on the whole note, kick on the 8n cell
+ * [x . . . . . . x | x . . . . . . .], snare on beat 3, hats on quarters.
+ * Study radio keeps that cell on every bar. It does not copy the engine's
+ * random instrument dropouts, the 10% ghost kick, or the 2 second filter dip.
+ * There is no bass instrument in the engine; the low end is the kick.
+ */
 function scheduleLofi(kit, seed) {
   const random = rng(seed);
-  const bpm = 74 + Math.floor(random() * 13);
+  const bpm = 156;
   const quarter = 60 / bpm;
   const bar = quarter * 4;
-  const key = [0, 2, 3, 5, 7, 8, 10][Math.floor(random() * 7)];
-  const forms = [
-    [
-      [0, "m9"],
-      [8, "M9"],
-      [3, "M9"],
-      [10, "dom9"],
-      [0, "m11"],
-      [8, "M9"],
-      [5, "m9"],
-      [7, "dom13"],
-    ],
-    [
-      [0, "m9"],
-      [5, "m9"],
-      [10, "dom9"],
-      [3, "M9"],
-      [2, "m9"],
-      [7, "dom13"],
-      [0, "m11"],
-      [0, "m9"],
-    ],
-    [
-      [0, "m9"],
-      [8, "M9"],
-      [0, "m11"],
-      [7, "dom9"],
-      [5, "m9"],
-      [3, "M9"],
-      [10, "dom9"],
-      [0, "m9"],
-    ],
-  ];
-  const order = [0, 1, 0, 2];
+  const ppq = 192;
+  const barTicks = ppq * 4;
+  const key = Math.floor(random() * 12);
   const events = [];
   const kicks = [];
-  let previous = [];
-  const bars = Math.floor((SECONDS - 0.4) / bar);
-  for (let b = 0; b < bars; b++) {
-    const section = order[Math.floor(b / 8) % order.length];
-    const chart = forms[section];
-    const [degree, quality] = chart[b % 8];
-    const root = (key + degree) % 12;
-    const at = b * bar;
-    const swing = 0.26;
-    const eighth = quarter / 2;
-    const hatTime = (step) => at + step * eighth + (step % 2 ? eighth * swing : 0);
-    const sparse = section === 2 && b % 8 > 3;
-    if (!sparse) {
-      const kickVel = 0.45 + random() * 0.2;
-      events.push({
-        bus: "kit",
-        sample: layer(kit.kick, kickVel),
-        time: at + (random() - 0.5) * 0.006,
-        gain: 0.28,
-        pan: 0,
-        mono: true,
-      });
-      kicks.push(at);
-      if (random() < 0.35) {
-        const t = hatTime(5) + quarter * 0.15;
-        events.push({
-          bus: "kit",
-          sample: layer(kit.kick, 0.25),
-          time: t,
-          gain: 0.1,
-          pan: 0,
-          mono: true,
-        });
-        kicks.push(t);
-      }
-      for (const beat of [1, 3]) {
-        events.push({
-          bus: "kit",
-          sample: layer(kit.snare, 0.35 + random() * 0.2),
-          time: at + beat * quarter + (random() - 0.5) * 0.008,
-          gain: 0.13,
-          pan: 0,
-          mono: true,
-        });
-      }
-      if (random() < 0.22)
-        events.push({
-          bus: "kit",
-          sample: kit.ghost,
-          time: hatTime(3),
-          gain: 0.03,
-          pan: 0,
-          mono: true,
-        });
-      if (b % 16 === 15)
-        events.push({
-          bus: "kit",
-          sample: kit.rim,
-          time: at + quarter * 3.5,
-          gain: 0.05,
-          pan: 0,
-          mono: true,
-        });
-      const hatSteps = b % 2 === 0 ? [0, 3, 4] : [0, 4];
-      for (const step of hatSteps) {
-        if (random() < 0.2) continue;
-        events.push({
-          bus: "cymbal",
-          sample: layer(kit.hat, 0.2 + random() * 0.25),
-          time: hatTime(step) + (random() - 0.5) * 0.004,
-          gain: 0.07 + random() * 0.02,
-          pan: 0.28,
-        });
-      }
-    } else if (b % 2 === 0) {
-      events.push({
-        bus: "kit",
-        sample: layer(kit.kick, 0.3),
-        time: at,
-        gain: 0.2,
-        pan: 0,
-        mono: true,
-      });
-      kicks.push(at);
+  let progression = nextChord(random);
+  let motif = motifOf(random);
+  let chordIndex = 0;
+  const bars = Math.floor((SECONDS - 0.25) / bar);
+  for (let index = 0; index < bars; index++) {
+    if (index > 0 && index % 32 === 0) {
+      progression = nextChord(random);
+      motif = motifOf(random);
+      chordIndex = 0;
     }
-    const pcs = chordPcs(root, QUALITY[quality]);
-    const notes = voiceLead(pcs, previous, 52, 79);
-    previous = notes;
-    const long = b % 2 === 0 || section === 0;
-    notes.forEach((midi, i) => {
-      const sample = nearestPiano(kit.piano, midi);
+    const chord = progression[chordIndex % progression.length];
+    chordIndex += 1;
+    const origin = index * barTicks;
+    const body = kit.kick[2 + (index % 2)];
+    const click = kit.kickClick[2 + (index % 2)];
+    // Bar 2 of the engine cell has only the downbeat, plus a ghost the engine
+    // plays 10% of the time. Play that ghost every time, quieter, so the bar
+    // does not dip.
+    const kickTicks =
+      index % 2 === 0
+        ? [
+            [0, 1],
+            [7 * (ppq / 2), 0.72],
+          ]
+        : [
+            [0, 1],
+            [ppq, 0.7],
+            [3 * ppq, 0.85],
+          ];
+    for (const [tick, scale] of kickTicks) {
+      const time = swung(origin + tick, quarter, random, 0.012);
       events.push({
-        bus: "piano",
-        sample,
-        rate: 2 ** ((midi - sample.midi) / 12),
-        time: at + i * (0.016 + random() * 0.012),
-        gain: (i === notes.length - 1 ? 0.26 : 0.2) * (long ? 1 : 0.78),
-        pan: -0.08 + i * 0.05,
-        hold: long ? bar * 0.92 : quarter * 1.7,
-        release: 0.45,
+        bus: "kit",
+        sample: body,
+        time,
+        gain: 1.4 * scale,
+        pan: 0,
+        mono: true,
+        name: "kick",
       });
+      events.push({
+        bus: "kit",
+        sample: click,
+        time,
+        gain: 0.14 * scale,
+        pan: 0.08,
+        name: "kick-click",
+      });
+      kicks.push(time);
+    }
+    const snareAt = swung(origin + ppq * 2, quarter, random, 0.01);
+    events.push({
+      bus: "kit",
+      sample: kit.snare[2 + (index % 2)],
+      time: snareAt,
+      gain: 0.48,
+      pan: 0.05,
+      name: "snare",
     });
-    if (!long) {
-      notes.forEach((midi, i) => {
-        const sample = nearestPiano(kit.piano, midi);
-        events.push({
-          bus: "piano",
-          sample,
-          rate: 2 ** ((midi - sample.midi) / 12),
-          time: at + quarter * 2.5 + i * 0.014,
-          gain: 0.14,
-          pan: -0.06 + i * 0.04,
-          hold: quarter * 1.3,
-          release: 0.3,
-        });
+    events.push({
+      bus: "kit",
+      sample: kit.snareBody[2 + (index % 2)],
+      time: snareAt,
+      gain: 0.22,
+      pan: 0,
+      mono: true,
+      name: "snare-body",
+    });
+    for (let beat = 0; beat < 4; beat++) {
+      events.push({
+        bus: "cymbal",
+        sample: kit.hat[0],
+        time: swung(origin + beat * ppq, quarter, random, 0.006),
+        gain: 0.09,
+        pan: 0.28,
+        name: "hat",
       });
     }
-    const low = 36 + root;
-    const fifth = low + 7 > 48 ? low - 5 : low + 7;
-    const bassHit = (midi, beat, gain) => {
-      const found = nearestBass(kit.bass, midi);
-      events.push({
-        bus: "bass",
-        sample: found.sample,
-        rate: found.rate,
-        time: at + beat * quarter,
-        gain,
-        pan: 0,
-        mono: true,
-        hold: quarter * 0.95,
-        release: 0.12,
-      });
-    };
-    bassHit(low, 0, 0.12);
-    if (!sparse) bassHit(fifth, 2, 0.075);
-    if (b % 8 === 7) bassHit((low + 10) % 12 < 5 ? low + 10 : low - 2, 3.5, 0.12);
-    if (b % 4 === 2 && section !== 2) {
-      const scale = [0, 2, 3, 5, 7, 8, 10];
-      let cursor = 4 + (seed % 3);
-      for (let step = 0; step < 6; step++) {
-        if (random() > 0.45) continue;
-        cursor = Math.max(
-          0,
-          Math.min(10, cursor + (random() < 0.5 ? -1 : 1) * (random() < 0.7 ? 1 : 2)),
-        );
-        const pc = (key + scale[cursor % 7]) % 12;
-        const midi = 72 + ((pc - 0 + 12) % 12);
-        const sample = nearestPiano(kit.piano, midi);
-        events.push({
-          bus: "piano",
-          sample,
-          rate: 2 ** ((midi - sample.midi) / 12),
-          time: hatTime(step) + quarter * 0.5,
-          gain: 0.18,
-          pan: 0.12,
-          hold: quarter * 0.8,
-          release: 0.25,
-        });
-      }
+    const chordTime = Math.max(0, index * bar + nudge(random, 0.01));
+    const root = 48 + key + chord.semi;
+    closeVoicing(chord, random).forEach((interval, voice) => {
+      placeNote(
+        events,
+        kit,
+        root + interval,
+        chordTime,
+        0.3,
+        -0.1 + voice * 0.06,
+        bar * 0.94,
+        0.14,
+        "chord",
+      );
+    });
+    for (const [step, beat] of [
+      [0, 0],
+      [1, 2],
+    ]) {
+      const pos = motif[(index % 2) * 2 + step];
+      placeNote(
+        events,
+        kit,
+        60 + key + FIVE_TO_FIVE[pos],
+        index * bar + beat * quarter + nudge(random, 0.008),
+        0.06,
+        0.1,
+        quarter * 1.7,
+        0.12,
+        "motif",
+      );
     }
   }
   return {
     bpm,
     events,
     kicks,
-    crackle: 0.035,
-    pianoHz: 6500,
-    masterHz: 9000,
+    crackle: 0.018,
+    pianoHp: 110,
+    mud: -2.2,
+    pianoHz: 2600,
+    masterHz: 5000,
+    shelf: -2,
+    hatHz: 3000,
+    kitHp: 28,
+    kitHz: 5200,
+    drive: 2.15,
+    pump: 5.5,
     reverb: "hall",
-    wet: 0.07,
+    wet: 0.06,
     wow: 0,
+    pianoWidth: 0.9,
+    cymbalWidth: 1.15,
+    audit: {
+      bar,
+      bars,
+      kickMissing: missingBars(events, "kick", bar, bars),
+      snareMissing: missingBars(events, "snare", bar, bars),
+      pianoGap: coverageGap(events, ["chord", "motif"], bars * bar),
+    },
   };
 }
 
+const JAZZ_M7 = [0, 3, 7, 10];
+const JAZZ_7 = [0, 4, 7, 10];
+const JAZZ_MAJ = [0, 4, 7, 11];
+const JAZZ_CHARTS = [
+  [
+    { deg: 2, third: 3, pcs: JAZZ_M7 },
+    { deg: 7, third: 4, pcs: JAZZ_7 },
+    { deg: 0, third: 4, pcs: JAZZ_MAJ },
+    { deg: 9, third: 3, pcs: JAZZ_M7 },
+  ],
+  [
+    { deg: 0, third: 4, pcs: JAZZ_MAJ },
+    { deg: 9, third: 3, pcs: JAZZ_M7 },
+    { deg: 2, third: 3, pcs: JAZZ_M7 },
+    { deg: 7, third: 4, pcs: JAZZ_7 },
+  ],
+];
+
+function bassMidi(target, previous) {
+  let midi = target;
+  while (midi - previous > 7) midi -= 12;
+  while (previous - midi > 7) midi += 12;
+  while (midi < 36) midi += 12;
+  while (midi > 55) midi -= 12;
+  return midi;
+}
+
+/**
+ * Medium swing trio. The same comping cell, walk, and ride pattern run
+ * every bar. The head is four chord tones inside the comping register.
+ */
 function scheduleJazz(kit, seed) {
   const random = rng(seed ^ 0x9e3779b9);
-  const bpm = 96 + Math.floor(random() * 16);
+  const bpm = 104 + (Math.abs(seed) % 3) * 4;
   const quarter = 60 / bpm;
+  const eighth = quarter / 2;
   const bar = quarter * 4;
-  const key = [0, 2, 3, 5, 7, 9, 10][Math.floor(random() * 7)];
-  // ii V I vi, then a bridge that aims at ii.
-  const pages = [
-    [
-      [2, "m9"],
-      [7, "dom13"],
-      [0, "M9"],
-      [9, "m9"],
-      [2, "m9"],
-      [7, "dom9"],
-      [0, "M9"],
-      [0, "M9"],
-    ],
-    [
-      [4, "m9"],
-      [9, "dom13"],
-      [2, "m9"],
-      [7, "dom9"],
-      [4, "m11"],
-      [9, "dom13"],
-      [2, "m9"],
-      [7, "dom13"],
-    ],
-  ];
+  const key = Math.floor(random() * 12);
+  const chart = JAZZ_CHARTS[(seed >>> 3) % 2];
   const events = [];
-  let previous = [];
-  let walk = 40 + key;
   const bars = Math.floor((SECONDS - 0.3) / bar);
-  for (let b = 0; b < bars; b++) {
-    const bridge = Math.floor(b / 8) % 4 === 2;
-    const chart = pages[bridge ? 1 : 0];
-    const [degree, quality] = chart[b % 8];
-    const root = (key + degree) % 12;
-    const at = b * bar;
-    const pcs = chordPcs(root, QUALITY[quality]);
-    const tones = pcs.map((pc) => pc);
-    const notes = voiceLead(tones, previous, 58, 81);
-    previous = notes;
-    const pattern = b % 4;
-    const hits =
-      pattern === 0 ? [0, 2.5] : pattern === 1 ? [1.66] : pattern === 2 ? [0.5, 2] : [0, 3];
-    for (const beat of hits) {
-      notes.forEach((midi, i) => {
-        const sample = nearestPiano(kit.piano, midi);
-        events.push({
-          bus: "piano",
-          sample,
-          rate: 2 ** ((midi - sample.midi) / 12),
-          time: at + beat * quarter + i * 0.018 + (random() - 0.5) * 0.008,
-          gain: beat < 1 ? 0.24 : 0.18,
-          pan: -0.06 + i * 0.04,
-          hold: quarter * (pattern === 1 ? 1.4 : 1.8),
-          release: 0.35,
-        });
+  let previousVoicing = [];
+  let previousBass = 40 + key;
+  for (let index = 0; index < bars; index++) {
+    const chord = chart[index % chart.length];
+    const next = chart[(index + 1) % chart.length];
+    const at = index * bar;
+    const rootPc = (key + chord.deg) % 12;
+    const notes = voiceLead(chordPcs(rootPc, chord.pcs), previousVoicing, 52, 69);
+    previousVoicing = notes;
+    const comp = [
+      [0, quarter * 1.55],
+      [quarter + eighth * (5 / 3), quarter * 1.45],
+      [3 * quarter + eighth * (5 / 3), quarter * 1.15],
+    ];
+    for (const [offset, hold] of comp) {
+      notes.forEach((midi, voice) => {
+        placeNote(events, kit, midi, at + offset, 0.2, -0.06 + voice * 0.05, hold, 0.32, "comp");
       });
     }
-    const next = chart[(b + 1) % 8];
-    const nextRoot = (key + next[0]) % 12;
+    const headTones = [0, chord.third, 7, chord.third];
+    const headRoot = 64 + rootPc;
+    for (const [step, beat] of [
+      [0, 0],
+      [1, 2],
+    ]) {
+      placeNote(
+        events,
+        kit,
+        headRoot + headTones[(index % 2) * 2 + step],
+        at + beat * quarter,
+        0.07,
+        0.06,
+        quarter * 1.35,
+        0.28,
+        "head",
+      );
+    }
+    const rootMidi = 36 + rootPc;
+    const nextRoot = 36 + ((key + next.deg) % 12);
+    const approach = nextRoot + (nextRoot > rootMidi ? -1 : 1);
+    const walk = [rootMidi, rootMidi + 7, rootMidi + chord.third, approach];
     for (let beat = 0; beat < 4; beat++) {
-      let target;
-      if (beat === 3) target = 36 + ((nextRoot + 11) % 12);
-      else {
-        const choices = [root, (root + 3) % 12, (root + 7) % 12, (root + 10) % 12].map(
-          (pc) => 36 + pc,
-        );
-        target = choices.reduce((best, midi) =>
-          Math.abs(midi + (midi < walk - 5 ? 12 : 0) - walk) <
-          Math.abs(best + (best < walk - 5 ? 12 : 0) - walk)
-            ? midi
-            : best,
-        );
-        if (target < 36) target += 12;
-        if (target > 50) target -= 12;
-      }
-      walk = target < 36 ? target + 12 : target > 55 ? target - 12 : target;
-      const found = nearestBass(kit.bass, walk);
+      const midi = bassMidi(walk[beat], previousBass);
+      previousBass = midi;
+      const found = nearestBass(kit.bass, midi);
       events.push({
         bus: "bass",
         sample: found.sample,
         rate: found.rate,
-        time: at + beat * quarter + (random() - 0.5) * 0.012,
-        gain: beat === 0 ? 0.12 : 0.09,
+        time: at + beat * quarter,
+        gain: 0.22,
         pan: 0,
         mono: true,
-        hold: quarter * 0.86,
+        hold: quarter * 0.92,
         release: 0.08,
+        name: "bass",
       });
     }
-    const skip = 2 / 3;
-    for (const beat of [0, 2, 1 + skip]) {
-      if (random() < 0.12) continue;
+    const rideAt = [
+      [0, 0.38],
+      [quarter, 0.3],
+      [quarter + eighth * (5 / 3), 0.24],
+      [2 * quarter, 0.3],
+      [3 * quarter, 0.27],
+      [3 * quarter + eighth * (5 / 3), 0.22],
+    ];
+    for (const [offset, gain] of rideAt) {
       events.push({
         bus: "cymbal",
-        sample: kit.ride[beat > 2 ? 1 : 0],
-        time: at + beat * quarter + (random() - 0.5) * 0.004,
-        gain: 0.055 + random() * 0.015,
-        pan: -0.26,
-        hold: 0.7,
-        release: 0.04,
+        sample: kit.ride[0],
+        time: at + offset,
+        gain,
+        pan: 0.22,
+        hold: 0.62,
+        release: 0.16,
+        name: "ride",
       });
     }
-    if (b % 4 === 0)
+    for (const beat of [1, 3]) {
       events.push({
-        bus: "cymbal",
-        sample: kit.stir[b % 8 === 0 ? 0 : 1],
-        time: at,
-        gain: 0.05,
-        pan: -0.16,
-        hold: bar * 1.6,
-        release: 0.15,
-      });
-    if (b % 16 === 15)
-      events.push({
-        bus: "cymbal",
+        bus: "kit",
         sample: kit.dig,
-        time: at + quarter * 3.5,
-        gain: 0.05,
-        pan: 0.15,
-        hold: 0.3,
-        release: 0.04,
+        time: at + beat * quarter,
+        gain: 0.14,
+        pan: 0.04,
+        name: "brush",
       });
+    }
+    for (const beat of [0, 2]) {
+      events.push({
+        bus: "kit",
+        sample: kit.kick[1],
+        time: at + beat * quarter,
+        gain: 0.16,
+        pan: 0,
+        mono: true,
+        name: "kick",
+      });
+    }
   }
   return {
     bpm,
     events,
     kicks: [],
-    crackle: 0.028,
-    pianoHz: 11000,
-    masterHz: 14000,
+    crackle: 0.012,
+    pianoHp: 90,
+    mud: -1.6,
+    pianoHz: 6800,
+    masterHz: 7800,
+    shelf: -1.5,
+    hatHz: 5200,
+    kitHp: 42,
+    kitHz: 4800,
+    drive: 1.35,
+    pump: 0,
     reverb: "cafe",
-    wet: 0.09,
+    wet: 0.075,
     wow: 0,
+    pianoWidth: 0.62,
+    cymbalWidth: 0.75,
+    audit: {
+      bar,
+      bars,
+      pianoGap: coverageGap(events, ["comp", "head"], bars * bar),
+      bassGap: coverageGap(events, ["bass"], bars * bar),
+      compMissing: missingBars(events, "comp", bar, bars),
+      bassMissing: missingBars(events, "bass", bar, bars),
+    },
   };
 }
 
@@ -593,26 +685,31 @@ function renderEvents(kit, plan) {
       Boolean(event.mono),
     );
   }
-  if (plan.kicks.length) {
+  if (plan.pump > 0 && plan.kicks.length) {
+    const depth = 1 - 10 ** (-plan.pump / 20);
+    const n = Math.round(0.11 * SR);
     for (const time of plan.kicks) {
       const start = Math.max(0, Math.round(time * SR));
-      const n = Math.round(0.09 * SR);
       for (let i = 0; i < n && start + i < frames; i++) {
-        const duck = 1 - 0.22 * Math.exp(-i / (0.03 * SR));
+        const duck = 1 - depth * Math.exp(-i / (0.038 * SR));
         piano.left[start + i] *= duck;
         piano.right[start + i] *= duck;
       }
     }
   }
   runChain(piano, [
-    biquad("highpass", 130, 0.7),
-    biquad("peak", 300, 0.9, -4.5),
+    biquad("highpass", plan.pianoHp || 120, 0.7),
+    biquad("peak", 320, 0.9, plan.mud ?? -2),
     biquad("lowpass", plan.pianoHz, 0.7),
   ]);
-  narrow(piano, 0.38);
-  runChain(kitBus, [biquad("highpass", 35, 0.7), biquad("peak", 300, 1, -3.5)]);
-  runChain(cymbal, [biquad("highpass", 200, 0.7), biquad("lowpass", 7000, 0.7)]);
-  narrow(cymbal, 0.45);
+  narrow(piano, plan.pianoWidth || 0.38);
+  if (plan.drive > 1) saturate(kitBus, plan.drive);
+  runChain(kitBus, [
+    biquad("highpass", plan.kitHp || 30, 0.7),
+    biquad("lowpass", plan.kitHz || 5200, 0.7),
+  ]);
+  runChain(cymbal, [biquad("highpass", 240, 0.7), biquad("lowpass", plan.hatHz || 3200, 0.7)]);
+  narrow(cymbal, plan.cymbalWidth || 1);
   runChain(bass, [biquad("lowpass", 280, 0.7)]);
   monoBelow(bass, 400);
   const crackle = silence(frames);
@@ -645,10 +742,22 @@ function renderEvents(kit, plan) {
     master.right[i] += wet.right[i - pre] * plan.wet;
   }
   monoBelow(master, 150);
-  runChain(master, [biquad("lowpass", plan.masterHz, 0.7)]);
+  runChain(master, [
+    biquad("lowpass", plan.masterHz, 0.7),
+    biquad("highshelf", 4200, 0.7, plan.shelf || 0),
+  ]);
   if (plan.wow > 0) wow(master, plan.wow);
   shape(master);
-  return { master, bpm: plan.bpm, levels, stereo: stereoStats(master) };
+  const period = plan.audit?.bar || 1.538;
+  return {
+    master,
+    bpm: plan.bpm,
+    levels,
+    stereo: stereoStats(master),
+    groove: grooveAt(master, period),
+    spread: levelSpread(master, period * (plan.audit?.bars || 1)),
+    audit: plan.audit,
+  };
 }
 
 function biquad(type, freq, q, gainDb = 0) {
@@ -676,6 +785,16 @@ function biquad(type, freq, q, gainDb = 0) {
     a0 = 1 + alpha / A;
     a1 = -2 * cos;
     a2 = 1 - alpha / A;
+  } else if (type === "highshelf") {
+    const A = 10 ** (gainDb / 40);
+    const beta = Math.sin(w0) / 2;
+    const root = 2 * Math.sqrt(A) * beta;
+    b0 = A * (A + 1 + (A - 1) * cos + root);
+    b1 = -2 * A * (A - 1 + (A + 1) * cos);
+    b2 = A * (A + 1 + (A - 1) * cos - root);
+    a0 = A + 1 - (A - 1) * cos + root;
+    a1 = 2 * (A - 1 - (A + 1) * cos);
+    a2 = A + 1 - (A - 1) * cos - root;
   } else {
     b0 = (1 - cos) / 2;
     b1 = 1 - cos;
@@ -904,13 +1023,70 @@ function wow(bus, depth) {
   bus.right = outR;
 }
 
+function saturate(bus, drive) {
+  const norm = Math.tanh(drive);
+  for (let i = 0; i < bus.left.length; i++) {
+    bus.left[i] = Math.tanh(bus.left[i] * drive) / norm;
+    bus.right[i] = Math.tanh(bus.right[i] * drive) / norm;
+  }
+}
+
+function grooveAt(bus, seconds) {
+  const hop = 512;
+  const n = Math.floor(bus.left.length / hop);
+  const env = new Float32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0;
+    const at = i * hop;
+    for (let k = 0; k < hop; k += 4)
+      sum += Math.abs(bus.left[at + k]) + Math.abs(bus.right[at + k]);
+    env[i] = sum;
+  }
+  let mean = 0;
+  for (let i = 0; i < n; i++) mean += env[i];
+  mean /= n;
+  let energy = 0;
+  for (let i = 0; i < n; i++) {
+    env[i] -= mean;
+    energy += env[i] * env[i];
+  }
+  const lag = Math.max(1, Math.round(seconds * (SR / hop)));
+  let corr = 0;
+  for (let i = 0; i < n - lag; i++) corr += env[i] * env[i + lag];
+  return corr / (energy + 1e-12);
+}
+
+function levelSpread(bus, seconds = SECONDS) {
+  const win = SR;
+  const limit = Math.min(bus.left.length, Math.floor(seconds * SR));
+  const vals = [];
+  for (let i = 0; i + win <= limit; i += win) {
+    let sum = 0;
+    let count = 0;
+    for (let k = 0; k < win; k += 16) {
+      sum += bus.left[i + k] ** 2 + bus.right[i + k] ** 2;
+      count += 2;
+    }
+    vals.push(20 * Math.log10(Math.sqrt(sum / count) + 1e-12));
+  }
+  const mean = vals.reduce((total, value) => total + value, 0) / vals.length;
+  const sd = Math.sqrt(vals.reduce((total, value) => total + (value - mean) ** 2, 0) / vals.length);
+  let min = vals[0];
+  let max = vals[0];
+  for (const value of vals) {
+    if (value < min) min = value;
+    if (value > max) max = value;
+  }
+  return { sd, span: max - min };
+}
+
 function shape(bus) {
   const n = bus.left.length;
   let env = 0;
   const attack = Math.exp(-1 / (0.02 * SR));
   const release = Math.exp(-1 / (0.18 * SR));
-  const threshold = 0.45;
-  const ratio = 1.8;
+  const threshold = 0.62;
+  const ratio = 1.5;
   for (let i = 0; i < n; i++) {
     const level = Math.max(Math.abs(bus.left[i]), Math.abs(bus.right[i]));
     env = level > env ? attack * env + (1 - attack) * level : release * env + (1 - release) * level;
@@ -956,7 +1132,7 @@ const kit = loadKit();
 const loaded = performance.now();
 const plan =
   style === "jazz" ? scheduleJazz(kit, Number(seedArg)) : scheduleLofi(kit, Number(seedArg));
-const { master, bpm, levels, stereo } = renderEvents(kit, plan);
+const { master, bpm, levels, stereo, groove, spread, audit } = renderEvents(kit, plan);
 writeWav(out, master);
 console.log(
   `${out}: ${style} seed ${seedArg} ${bpm.toFixed(1)} BPM, load ${Math.round(loaded - started)}ms, render ${Math.round(performance.now() - loaded)}ms`,
@@ -967,3 +1143,7 @@ console.log(
 console.log(
   `stereo correlation ${stereo.correlation.toFixed(3)} side/mid ${stereo.sideToMid.toFixed(3)}`,
 );
+console.log(
+  `groove@${(audit?.bar || 0).toFixed(3)}s ${groove.toFixed(3)} level-sd ${spread.sd.toFixed(2)} dB span ${spread.span.toFixed(2)} dB`,
+);
+console.log(`audit ${JSON.stringify(audit)}`);

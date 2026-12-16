@@ -367,6 +367,86 @@
       "license": "CC0-1.0",
       "credit": "OwlStorm / Ashe Kirk, Freesound 371583 (HQ preview of the CC0 WAV; the 32-bit original is behind a Freesound login)",
       "licenseUrl": "https://freesound.org/people/OwlStorm/sounds/371583/"
+    },
+    {
+      "role": "kick-punch",
+      "file": "drums/ks_vl3_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/ks_vl3_rr1.wav",
+      "bytes": 198568,
+      "sha256": "2ec4e8eb6f805f550a6eb6dee56c5df0d21cc42f4398d8f167b10401dc26556b",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "kick-punch",
+      "file": "drums/ks_vl4_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/ks_vl4_rr1.wav",
+      "bytes": 203376,
+      "sha256": "76867a5faba7e398ea22d9b2bc20b9c4214b68bd3f73ba1fcc220232aa59b112",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "kick-punch",
+      "file": "drums/ks_vl5_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/ks_vl5_rr1.wav",
+      "bytes": 197440,
+      "sha256": "d26f6917cd46c405fbc1cee6acaa62c7ad2acd2e26693749472c7956f320d175",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "kick-punch",
+      "file": "drums/ks_vl6_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/ks_vl6_rr1.wav",
+      "bytes": 194964,
+      "sha256": "5fd0d0ad0b8b352f7b58bd4402f3db647236cf52e50a159b854225f48d4c5d79",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "snare-body",
+      "file": "drums/sc_vl3_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/sc_vl3_rr1.wav",
+      "bytes": 224260,
+      "sha256": "b7659140d7d9a09aa75aa0203a5a552dec403549483395d5ce98dd24fdc90856",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "snare-body",
+      "file": "drums/sc_vl4_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/sc_vl4_rr1.wav",
+      "bytes": 223746,
+      "sha256": "5992afbcf17455e2b0e41d88f3b2080cda63ea7ec1bbf56931e5af41d8ddbe7b",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "snare-body",
+      "file": "drums/sc_vl5_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/sc_vl5_rr1.wav",
+      "bytes": 229396,
+      "sha256": "d3777c0bf85fc6c56416bbc3e870ad48da7fe11d0134e7d5ec78d4540b53d626",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
+    },
+    {
+      "role": "snare-body",
+      "file": "drums/sc_vl6_rr1.wav",
+      "url": "https://raw.githubusercontent.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/master/Samples/front_mic/sc_vl6_rr1.wav",
+      "bytes": 230596,
+      "sha256": "317658127fd94c4dceeca049fc31ed7a5fff69c0abb9809dd7e7f3fb06fde260",
+      "license": "CC0-1.0",
+      "credit": "Karoryfer Samples, Gogodze Phu Vol II",
+      "licenseUrl": "https://github.com/sfzinstruments/karoryfer.gogodze-phu-vol-ii/blob/master/LICENSE"
     }
   ]
 }
